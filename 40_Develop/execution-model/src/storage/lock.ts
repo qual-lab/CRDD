@@ -487,43 +487,6 @@ function observeStorageBinding(
 }
 
 /**
- * 同じ操作Ownerが構成する通常保存の有限入力。
- * @responsibility 既存の操作相関キーとfresh Repository借用を別に保持する。
- * @trace ARCH-000008
- * @shape opaque相関キー、通常Repository観測、元の未発行通知照合。
- * @invariant identityだけをOwner証明とせず、観測と候補検査を別に行う。
- * @boundary 信頼したHost構成だけ。外部JSONへ搬送しない。
- * @security 観測callbackを登録・永続化せず、生WriterやKernelを渡さない。
- * @compatibility 元の操作Mapと六値の通知相関を維持する。
- */
-export type OperationStorageAccess = Readonly<{
-  identity: object;
-  observeRepository: () => Readonly<{
-    purpose: "execution";
-    root: StorageRootInput;
-    operationId: string;
-    revalidate: () => boolean;
-  }> | null;
-}>;
-
-/**
- * 同じ実体に限る終端保存のHost観測。
- * @responsibility 終了済みの実行Ownerを復活させず、終端保存先の実体だけを再確認する。
- * @trace ARCH-000008
- * @shape 元Root、operationId、終端用途と同期再検証。
- * @invariant 通常実行・業務保存・回復読取りのContextと混用しない。
- * @boundary 元の回復又は終了Ownerから固定終端入口だけ。
- * @security この値自体から実行・回復Authorityを発行しない。
- * @compatibility 元の終端処理と一回使用証拠を別に要求する。
- */
-export type SettlementStorageAccess = Readonly<{
-  purpose: "settlement";
-  root: StorageRootInput;
-  operationId: string;
-  revalidate: () => boolean;
-}>;
-
-/**
  * own data propertyだけを読む。
  * @responsibility Proxyとaccessorを評価せずHost入力を取り出す。
  * @trace ARCH-000008

@@ -26,8 +26,15 @@ export async function requestAiSelection(
     { signal },
     browserSession,
   );
-  if (!response.ok) throw new Error("ai_selection_unavailable");
-  return validateAiSelectionResponse(await response.json());
+  if (response.status !== 200) throw new Error("ai_selection_unavailable");
+  const result = validateAiSelectionResponse(await response.json());
+  if (
+    result.status === "blocked" &&
+    result.reason !== "ai_selection_file_invalid" &&
+    result.reason !== "ai_selection_config_invalid"
+  )
+    throw new Error("ai_selection_unavailable");
+  return result;
 }
 
 /**
@@ -65,11 +72,17 @@ export function inspectWorkbenchSelectionResult(
     !["saved", "conflict", "blocked", "unknown"].includes(String(value.status))
   )
     throw new Error("workbench_selection_response_invalid");
-  if (
-    status !== undefined &&
-    status !== (value.status === "conflict" ? 409 : 200)
-  )
-    throw new Error("workbench_selection_response_invalid");
+  if (status !== undefined) {
+    const matchesHttp =
+      value.status === "saved"
+        ? status === 200
+        : value.status === "conflict"
+          ? status === 409
+          : value.status === "unknown"
+            ? status === 503
+            : status === 400 || status === 403 || status === 503;
+    if (!matchesHttp) throw new Error("workbench_selection_response_invalid");
+  }
   if (value.status === "saved") {
     const snapshot = validateAiSelectionSnapshot(value.snapshot);
     if (
@@ -78,7 +91,11 @@ export function inspectWorkbenchSelectionResult(
         JSON.stringify(ordered(config))
     )
       throw new Error("workbench_selection_response_invalid");
-  } else if (value.snapshot !== null || typeof value.reason !== "string")
+  } else if (
+    value.snapshot !== null ||
+    typeof value.reason !== "string" ||
+    !/^[a-z][a-z0-9_]*$/u.test(value.reason)
+  )
     throw new Error("workbench_selection_response_invalid");
   return value as AiSelectionSaveResult;
 }

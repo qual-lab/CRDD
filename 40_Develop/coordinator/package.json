@@ -10,10 +10,8 @@
   },
   "scripts": {
     "check": "npm run format:check && npm run typecheck && npm run lint && npm run execution-traceability:check && npm run task-design-traceability:check",
-    "claude-docker-adapter:coverage": "node --experimental-test-module-mocks --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test ./tests/unit/execution/claude-preparation.contract.test.ts ./tests/unit/selection/resolve.contract.test.ts",
     "test:claude-execution-plan": "node --test ./tests/unit/plain-data-snapshot.contract.test.ts ./tests/integration/claude-execution-plan.contract.test.ts",
     "test:task-execution": "node --experimental-test-module-mocks --test ./tests/integration/coordinator-task-execution.contract.test.ts ./tests/unit/execution/task-packet.contract.test.ts",
-    "dynamic-fake-provider:coverage": "node ./tests/support/check-dynamic-fake-provider-coverage.ts",
     "dynamic-fake-provider:verify-cancellation": "node ./tests/system/manual/verify-dynamic-fake-provider-cancellation.ts",
     "dynamic-fake-provider:verify-failures": "node ./tests/system/manual/verify-dynamic-fake-provider-failures.ts",
     "format": "biome format --write ../..",
@@ -24,8 +22,6 @@
     "test:docker-process-controller": "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/integration/docker-recovery.contract.test.ts ./tests/integration/docker-effect-dispatch.contract.test.ts ./tests/integration/docker-process-controller.contract.test.ts ./tests/integration/coordinator-claude-delegation.integration.test.ts",
     "test:host-recovery": "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/integration/host-recovery-record.contract.test.ts ./tests/integration/docker-repair-owner.contract.test.ts ./tests/integration/docker-restart-recovery-storage.contract.test.ts",
     "test:docker-recovery-production": "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/integration/docker-recovery.contract.test.ts ./tests/system/coordinator-docker-recovery-cli.integration.test.ts",
-    "provider-home:coverage": "node ./tests/support/check-provider-home-coverage.ts",
-    "provider-lifecycle:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test ./tests/unit/execution/root-path.contract.test.ts ./tests/unit/plain-data-snapshot.contract.test.ts ./tests/unit/execution/provider-home.contract.test.ts ./tests/unit/execution/provider-lifecycle.contract.test.ts",
     "task-design-traceability:check": "node ./tests/support/check-task-design-traceability.ts",
     "test:repository-operation": "node --experimental-test-module-mocks --test ./tests/integration/repository-operation.contract.test.ts ./tests/integration/docker-process-controller.contract.test.ts",
     "execution-traceability:check": "node ./tests/support/check-execution-traceability.ts",
@@ -37,7 +33,6 @@
     "test:docker-isolation-host": "tsc -p ./docker-isolation-tests-tsconfig.json && biome format ./tests/integration/docker-isolation-host.integration.test.ts && biome lint ./tests/integration/docker-isolation-host.integration.test.ts --error-on-warnings && node --test --test-concurrency=1 ./tests/integration/docker-isolation-host.integration.test.ts",
     "test:all": "npm run check && npm run test:run && npm run test:host-windows",
     "typecheck": "tsc -p ./tsconfig.strict.json && tsc -p ./tsconfig.tests.json",
-    "selection:coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test ./tests/unit/selection/resolve.contract.test.ts",
     "verify:provider": "node ./tests/system/manual/verify-provider-real.ts"
   },
   "engines": {

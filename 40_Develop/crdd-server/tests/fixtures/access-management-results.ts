@@ -58,15 +58,12 @@ try {
   const { MCP_CURRENT_ACCESS_TOOL } = await import(
     "../../src/transport/mcp-server.ts"
   );
-  const { createFixtureOAuthResolver } = await import(
-    "../support/mcp-http-listener.ts"
-  );
-  const { MCP_COORDINATOR_PROTOCOL_VERSION } = await import(
-    "../../src/transport/mcp-protocol.ts"
-  );
-  const { invokeMcpSource, isMcpInvalidArguments } = await import(
-    "./sdk-request.ts"
-  );
+  const { createFixtureOAuthResolver } = await import("./mcp-http.ts");
+  const {
+    invokeMcpSource,
+    isMcpInvalidArguments,
+    MCP_COORDINATOR_PROTOCOL_VERSION,
+  } = await import("./sdk-request.ts");
   const operationId = "00000000-0000-4000-8000-000000000001";
   const userId = "00000000-0000-4000-8000-000000000002";
   currentResult = {
@@ -86,7 +83,7 @@ try {
     {
       kind: "account",
       userId,
-      bindingId: operationId,
+      accountBindingId: operationId,
       expiresAt: Date.now() + 60_000,
     },
     () => ({ status: "completed", account: { role: "manager" } }),
@@ -109,13 +106,13 @@ try {
     assert.equal(response.status, status);
     return response.json();
   };
-  const request = {
+  const readRequest = {
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
     params: {
-      name: "crdd.update_user_name",
-      arguments: { operationId, expectedRevision: 7, userId, username: "test" },
+      name: "crdd.list_access_users",
+      arguments: {},
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
           MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -150,14 +147,8 @@ try {
         primaryFailure,
       };
       assert.deepEqual(await submit(503), {
-        status: "unavailable",
-        reason: "management_operation_unavailable",
-        operationId,
-        expectedRevision: 7,
-        observedRevision: 8,
-        publication: "confirmed",
-        cleanupConfirmed: false,
-        primaryFailure,
+        error: "management_result_unavailable",
+        details: mutationResult,
       });
     }
     assert.equal(update.mock.callCount(), failureReasons.length);
@@ -165,24 +156,13 @@ try {
       status: "rejected",
       reason: "management_request_rejected",
     };
-    assert.deepEqual(await submit(403), mutationResult);
+    assert.deepEqual(await submit(403), {
+      error: "management_write_rejected",
+      details: mutationResult,
+    });
   } finally {
     await http.close();
   }
-  const retired = await invokeMcpSource(
-    handler,
-    request,
-    new AbortController().signal,
-  );
-  assert.equal(retired.error?.code, -32602);
-  const readRequest = {
-    ...request,
-    params: {
-      ...request.params,
-      name: "crdd.list_access_users",
-      arguments: {},
-    },
-  };
   for (const reason of [
     "management_read_rejected",
     "management_read_unavailable",
@@ -214,8 +194,8 @@ try {
   assert.equal(current.mock.callCount(), beforeAuthentication);
 
   const currentRequest = {
-    ...request,
-    params: { ...request.params, name: MCP_CURRENT_ACCESS_TOOL, arguments: {} },
+    ...readRequest,
+    params: { ...readRequest.params, name: MCP_CURRENT_ACCESS_TOOL },
   };
   const beforeCurrentReads = current.mock.callCount();
   for (const role of ["developer", "manager", "administrator"] as const) {

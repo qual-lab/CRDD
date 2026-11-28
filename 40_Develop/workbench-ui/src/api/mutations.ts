@@ -10,7 +10,10 @@ import { QueryClient } from "@tanstack/react-query";
 import type { WorkspaceHttpRoutes } from "@qual-lab/crdd-server";
 import { requestWorkbench } from "./connection.ts";
 import { RESOURCE_ID, workbenchPath, workbenchRequest } from "./path.ts";
-import { validateAiRequestSnapshot } from "./response.ts";
+import {
+  readOperationResponse,
+  validateAiRequestSnapshot,
+} from "./response.ts";
 import type { RecordSubmission } from "./record.ts";
 import type { RepositorySubmission } from "./repository.ts";
 
@@ -116,7 +119,7 @@ export async function requestAiRequestAction(
     operation === "start" &&
     (response.status === 201 || response.status === 409)
   ) {
-    const value: unknown = await response.json();
+    const value = await readOperationResponse(response);
     if (
       value &&
       typeof value === "object" &&

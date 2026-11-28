@@ -5,7 +5,7 @@ import path from "node:path";
 import { linkAccountFromHost } from "@qual-lab/crdd-access-management";
 import { createFilesystemStoreRoot } from "../../src/initialization/root.ts";
 import { deriveRepositoryBindingId } from "../../src/repository/binding.ts";
-import type { GitHostLinkedRepository } from "../../src/repository/types.ts";
+import type { GitHostRepositoryReference } from "../../src/repository/types.ts";
 import type { AccessManagementState } from "../../src/storage/types.ts";
 
 /** 試験が作った専用Rootに限定し、保存の実型を利用側へ公開しない。 @trace RFD-ST-016 */
@@ -19,7 +19,7 @@ export function createSharedBrowserAccessFixture(
   const current = path.join(directory, "access-management.json");
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 2,
     operationId: "00000000-0000-4000-8000-000000000001",
     users: [
@@ -52,12 +52,15 @@ export function createSharedBrowserAccessFixture(
     addRepository(
       repositoryId: string,
       repositoryRoot: string,
-      hostedRepository: GitHostLinkedRepository,
+      hostedRepository: GitHostRepositoryReference,
     ) {
       state.registeredRepositories.push({
         repositoryId,
         repositoryRoot,
-        bindingId: deriveRepositoryBindingId(repositoryId, repositoryRoot),
+        repositoryBindingId: deriveRepositoryBindingId(
+          repositoryId,
+          repositoryRoot,
+        ),
         hostedRepository,
       });
     },

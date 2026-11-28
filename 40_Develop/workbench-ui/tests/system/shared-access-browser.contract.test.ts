@@ -480,7 +480,7 @@ async function requestBrowser(
   method: string,
   params: Record<string, unknown> = {},
   viewport?: Readonly<{ width: number; height: number }>,
-  evaluation: "single" | "composite" = "single",
+  evaluation: "single" | "composite" | "git-sequence" = "single",
   evaluationStep?: "document_ready" | "document_reload" | "shared_navigation",
 ): Promise<unknown> {
   const socket = new WebSocket(url);
@@ -495,9 +495,11 @@ async function requestBrowser(
         failure = new Error("shared_access_browser_protocol_timeout");
         socket.close();
       },
-      method === "Runtime.evaluate" && evaluation === "composite"
-        ? 60_000
-        : 25_000,
+      method === "Runtime.evaluate" && evaluation === "git-sequence"
+        ? 120_000
+        : method === "Runtime.evaluate" && evaluation === "composite"
+          ? 60_000
+          : 25_000,
     );
     socket.addEventListener("open", () => {
       sent = true;
@@ -961,7 +963,8 @@ function managementBrowserExpression(): string {
             ? {status:'rejected',reason:scenario==='conflict'?'management_revision_conflict':'management_request_rejected'}
             : {status:'unavailable',reason:'management_operation_unavailable',operationId:body.operationId,expectedRevision:body.expectedRevision,observedRevision:scenario==='cleanup'?body.expectedRevision+1:null,publication:scenario==='cleanup'?'confirmed':'unconfirmed',cleanupConfirmed:false,primaryFailure:scenario==='cleanup'?'cleanup_failed':'publication_failed'};
           const statusCode=scenario==='rejected'?403:scenario==='conflict'?409:503;
-          return Promise.resolve(new Response(JSON.stringify(result),{status:statusCode,headers:{'content-type':'application/json'}}));
+          const error=scenario==='rejected'?'management_write_rejected':scenario==='conflict'?'management_revision_conflict':'management_result_unavailable';
+          return Promise.resolve(new Response(JSON.stringify({error,details:result}),{status:statusCode,headers:{'content-type':'application/json'}}));
         }
       }
       return originalFetch.call(window,input,init);
@@ -992,7 +995,6 @@ function managementBrowserExpression(): string {
       role.requestSubmit();
       await waitFor(()=>formFor('updateUserRole',userId)?.elements.namedItem('currentRole').value==='manager'&&!formFor('updateUserRole',userId)?.querySelector('button').disabled,stage);
       const focused=document.activeElement===status();
-      const retiredControlsAbsent=!document.querySelector('#credential-administration,form[action="/api/access"],form[action="/api/access/connection"],form:has([name=operation][value=updateExposure]),form:has([name=operation][value=updateRoleContentAccess])');
       let conflictReads=[];
       for(const [scenario,expected] of [['rejected','受理されませんでした'],['conflict','最新の一覧を確認'],['unknown','保存の結果を確認できません'],['cleanup','保存は確認済みですが']]){
         const readStart=reads.length;
@@ -1002,7 +1004,7 @@ function managementBrowserExpression(): string {
       }
       stage='disconnect';injected='disconnect';formFor('updateUserName',userId).requestSubmit();
       await waitFor(()=>status()?.textContent.includes('現在投影の確認は完了していません')&&!formFor('updateUserName',userId),stage);
-      return {userId,writes,conflictReads,focused,storageEmpty:localStorage.length===0&&sessionStorage.length===0,retiredControlsAbsent};
+      return {userId,writes,conflictReads,focused,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
     }catch{return {failedStage:stage,writes};}
     finally{window.fetch=originalFetch;}
   })()`;
@@ -1445,15 +1447,15 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
       if (browserLogin) {
         await waitForBrowserCondition(
           pageUrl,
-          `Boolean(document.querySelector('form[action="/api/session/login/google"]'))&&!document.querySelector('form[action="/api/access/connection"]')`,
+          `Boolean(document.querySelector('form[action="/api/session/login/google"]'))`,
         );
         if (mode === "shared-session") {
           const response = await fetch(
             new URL("/api/workbench/context", handle.baseUrl),
           );
           assert.equal(response.status, 200);
-          const { login } = await response.json();
-          assert.deepEqual(login.loginProviders, [
+          const { access } = await response.json();
+          assert.deepEqual(access.loginProviders, [
             { id: "google", displayName: "Google" },
           ]);
           const hasLogin = (id: string, name: string) =>
@@ -1461,8 +1463,8 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           await waitForBrowserCondition(
             pageUrl,
             hasLogin(
-              login.loginProviders[0].id,
-              login.loginProviders[0].displayName,
+              access.loginProviders[0].id,
+              access.loginProviders[0].displayName,
             ),
           );
         }
@@ -1471,13 +1473,13 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           await browserLogin.connectGitHost(handle.baseUrl, cookie);
         if (mode === "shared-session") {
           const view = await fetch(
-            new URL("/api/workbench/overview", handle.baseUrl),
+            new URL("/api/workbench/context", handle.baseUrl),
             {
               headers: { cookie },
             },
           );
           assert.equal(view.status, 200);
-          const overview = await view.json();
+          const { access: overview } = await view.json();
           assert.equal(overview.view, "access");
           assert.equal(overview.authenticated, true);
           assert.deepEqual(
@@ -1627,10 +1629,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             { headers: { cookie: browserSession } },
           );
           assert.equal(afterRemoval.status, 403);
-          assert.equal(
-            await afterRemoval.text(),
-            "local_repository_access_unavailable\n",
-          );
+          assert.deepEqual(await afterRemoval.json(), {
+            error: "workbench_context_unavailable",
+          });
           assert.equal(git("rev-parse", "HEAD"), head);
           assert.equal(
             await readFile(path.join(target, "work.txt"), "utf8"),
@@ -1707,7 +1708,6 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             ],
             focused: true,
             storageEmpty: true,
-            retiredControlsAbsent: true,
           });
           const saved = await accessFixture.users();
           const invited = saved.filter(
@@ -1771,14 +1771,15 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-            const originalFetch=window.fetch;let posts=0,noCredential=true,stage='ready',diffReads=0,overviewFileQueries=0;
+            const originalFetch=window.fetch;let posts=0,noCredential=true,stage='ready',diffReads=0,overviewFileQueries=0,lastStatus=null,lastReason=null;
             const isGitWrite=${identifyGitWrite};
             window.fetch=(input,options)=>{
               const url=new URL(String(input),location.href);
               if(url.pathname==='/api/repositories/repository.next/worktree/diff'&&url.searchParams.get('path')==='work.txt')diffReads++;
               if(url.pathname==='/api/workbench/overview'&&['diffPath','treeDirectory','treeCursor'].some(name=>url.searchParams.has(name)))overviewFileQueries++;
-              if(isGitWrite(input,options)){posts++;noCredential=noCredential&&options?.credentials==='omit'&&!new Headers(options?.headers).has('authorization');}
-              return originalFetch(input,options);
+              if(!isGitWrite(input,options))return originalFetch(input,options);
+              posts++;lastStatus=null;lastReason=null;noCredential=noCredential&&options?.credentials==='omit'&&!new Headers(options?.headers).has('authorization');
+              return originalFetch(input,options).then(response=>{lastStatus=response.status;void response.clone().json().then(value=>{const reason=response.ok?value.reason:value.details?.reason??value.error;lastReason=typeof reason==='string'&&/^[a-z][a-z0-9_]*$/.test(reason)?reason:null;},()=>{});return response;});
             };
             /**
              * Git操作の描画と結果確定を期限内で待つ。
@@ -1786,13 +1787,13 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
              * @trace ERB-ST-022
              * @trace RFD-ST-015
              * @precondition Repository操作の本番DOM。
-             * @stimulus 10秒以内のpredicate成立を待つ。
+             * @stimulus 画面の反映は10秒、各Git操作のHTTP応答は30秒を上限として個別に待つ。
              * @observation 操作Formと固定結果reason。
              * @oracle 期限でgit_ui_unconfirmedとなり次操作へ進まない。
              * @cleanup Timerは各待機で完了し、親CaseがBrowser・Server・Profileを終了確認する。
              * @boundary 専用Browser内DOMの有限観測。返却は非秘密の判定だけ。
              */
-            const wait=async(predicate)=>{const end=Date.now()+10000;while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,40));}throw new Error('git_ui_unconfirmed');};
+            const wait=async(predicate,timeout=10000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,40));}throw new Error('git_ui_unconfirmed');};
             /**
              * 指定Git操作の現在Formを選ぶ。
              * @responsibility 指定Git操作の現在Formを選ぶ。
@@ -1817,6 +1818,24 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
              * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
              */
             const settled=(reason)=>document.querySelector('.repository-operation-surface .operation-result')?.innerText.includes(reason)&&!document.querySelector('.repository-operation-surface fieldset')?.disabled;
+            /**
+             * 同じ操作のHTTP応答と画面反映を分けて確認する。
+             * @responsibility 同一操作の応答・表示・次フォームを確認する。
+             * @trace ERB-ST-022
+             * @trace RFD-ST-015
+             * @precondition 試験が対象Formだけを選んでいる。
+             * @stimulus 同一操作を明示送信し、それぞれの期限で観測する。
+             * @observation HTTP状態、固定理由、画面の操作可否。
+             * @oracle 送信・HTTP成功・画面への反映を相互代用しない。
+             * @cleanup 親Caseが所有Browser・Serverを終了する。
+             * @boundary 試験DOMと同じ操作のfetch。自動再送なし。
+             */
+            const submitAndObserve=async(label,submit,status,reason,nextForm)=>{
+              const before=posts;
+              stage=label+'-response';submit();await wait(()=>posts>before&&lastStatus!==null,30000);
+              if(lastStatus!==status)throw new Error('git_response_not_confirmed');
+              stage=label+'-render';await wait(()=>settled(reason)&&(!nextForm||!!form(nextForm)));
+            };
             try{
               await wait(()=>!!form('prepare')&&!document.querySelector('#connection form'));
               stage='file-diff';
@@ -1825,22 +1844,24 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               fileLink().click();
               await wait(()=>[...document.querySelectorAll('#repository .repository-diff pre')].some(patch=>patch.textContent.includes('+working-next')));
               const dedicatedDiff=diffReads===1&&overviewFileQueries===0&&new URL(location.href).searchParams.get('diffPath')==='work.txt';
-              stage='stage';let operation=form('prepare');operation.requestSubmit();operation.requestSubmit();await wait(()=>settled('prepare_completed'));
+              let operation=form('prepare');await submitAndObserve('stage',()=>{operation.requestSubmit();operation.requestSubmit();},200,'prepare_completed','unprepare');
               const singleStage=posts===1&&!!form('unprepare');
-              stage='unstage';form('unprepare').requestSubmit();await wait(()=>settled('unprepare_completed')&&!!form('prepare'));
-              stage='restage';form('prepare').requestSubmit();await wait(()=>settled('prepare_completed')&&!!form('unprepare'));
-              stage='commit';operation=form('create_revision');operation.querySelector('[name=message]').value='Browser Git確認';operation.requestSubmit();await wait(()=>settled('revision_created')&&!!form('publish_revision'));
+              await submitAndObserve('unstage',()=>form('unprepare').requestSubmit(),200,'unprepare_completed','prepare');
+              await submitAndObserve('restage',()=>form('prepare').requestSubmit(),200,'prepare_completed','unprepare');
+              operation=form('create_revision');operation.querySelector('[name=message]').value='Browser Git確認';
+              await submitAndObserve('commit',()=>operation.requestSubmit(),201,'revision_created','publish_revision');
               const publication=form('publish_revision'), revision=publication.querySelector('[name=revisionIdentity]').value;
               const beforeConfirmation=posts;publication.requestSubmit();await new Promise(resolve=>setTimeout(resolve,100));const confirmationRequired=posts===beforeConfirmation;
-              stage='push';publication.querySelector('[name=humanConfirmed]').checked=true;publication.requestSubmit();publication.requestSubmit();await wait(()=>settled('publication_confirmed'));
+              publication.querySelector('[name=humanConfirmed]').checked=true;
+              await submitAndObserve('push',()=>{publication.requestSubmit();publication.requestSubmit();},200,'publication_confirmed');
               return{dedicatedDiff,singleStage,confirmationRequired,posts,noCredential,revision,selected:document.querySelector('[data-repository-id]')?.dataset.repositoryId,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
-            }catch(error){return{failedStage:stage,posts,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
+            }catch(error){return{failedStage:stage,posts,lastStatus,lastReason,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
             returnByValue: true,
           },
           undefined,
-          "composite",
+          "git-sequence",
         );
         assert.ok(
           normal && typeof normal === "object" && "revision" in normal,
@@ -1919,7 +1940,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
              */
             const panel=()=>document.querySelector('#workspaces'), button=(text)=>[...panel().querySelectorAll('button')].find(b=>b.textContent===text), notice=()=>panel().querySelector('[role=status]')?.textContent;
             const originalFetch=window.fetch;let creates=0,renames=0,corrupt=false,stage='queue',lastResult=null;
-            window.fetch=async(input,options)=>{const route=new URL(String(input),location.href).pathname;const method=options?.method??'GET';const collection=/^\\/api\\/repositories\\/[^/]+\\/workspaces$/.test(route);const item=/^\\/api\\/repositories\\/[^/]+\\/workspaces\\/[0-9a-f-]+$/.test(route);const command=collection&&method==='POST'?{operation:'create'}:item&&method==='PATCH'?{operation:'rename'}:item&&method==='GET'?{operation:'get'}:null;if(command?.operation==='create')creates++;if(command?.operation==='rename')renames++;const response=await originalFetch(input,options);if(command?.operation==='create'){lastResult={httpStatus:response.status};try{const value=await response.clone().json();lastResult={...lastResult,status:value.status,reason:/^[a-z_]+$/.test(value.data?.reason??'')?value.data.reason:null};}catch{lastResult={...lastResult,json:false};}}if(corrupt===true&&command?.operation==='rename'){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(typeof corrupt==='string'&&command?.operation==='get'){const result=await response.json();if(corrupt==='wrong-id')result.data.workspace.workspaceId='00000000-0000-4000-8000-000000000099';if(corrupt==='bad-paths')result.data.changedPaths=[{}];if(corrupt==='fixture-paths')result.data.changedPaths=['synthetic-changed.txt'];return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}if(corrupt==='bad-status'&&command?.operation==='rename'){const result=await response.json();result.data.status='made-up';return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}return response;};
+            window.fetch=async(input,options)=>{const route=new URL(String(input),location.href).pathname;const method=options?.method??'GET';const collection=/^\\/api\\/repositories\\/[^/]+\\/workspaces$/.test(route);const item=/^\\/api\\/repositories\\/[^/]+\\/workspaces\\/[0-9a-f-]+$/.test(route);const command=collection&&method==='POST'?{operation:'create'}:item&&method==='PATCH'?{operation:'rename'}:item&&method==='GET'?{operation:'get'}:null;if(command?.operation==='create')creates++;if(command?.operation==='rename')renames++;const response=await originalFetch(input,options);if(command?.operation==='create'){lastResult={httpStatus:response.status};try{const value=await response.clone().json();const outcome=response.ok?value.data:value.details?.data;const reason=outcome?.reason??value.error;lastResult={...lastResult,status:outcome?.status,reason:/^[a-z_]+$/.test(reason??'')?reason:null};}catch{lastResult={...lastResult,json:false};}}if(corrupt===true&&command?.operation==='rename'){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(typeof corrupt==='string'&&command?.operation==='get'){const result=await response.json();if(corrupt==='wrong-id')result.data.workspace.workspaceId='00000000-0000-4000-8000-000000000099';if(corrupt==='bad-paths')result.data.changedPaths=[{}];if(corrupt==='fixture-paths')result.data.changedPaths=['synthetic-changed.txt'];return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}if(corrupt==='bad-status'&&command?.operation==='rename'){const result=await response.json();result.data.status='made-up';return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}return response;};
             try{
               button('受付一覧を再取得').click();await wait(()=>panel().querySelector('select')?.options.length===3);
               const queue=panel().querySelector('select');queue.value='queue-a';queue.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -2411,7 +2432,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             const beforeRequest = await accessFixture.baseline();
             deniedReads = 0;
             const rejected = await requestBrowser(pageUrl, "Runtime.evaluate", {
-              expression: `(async()=>{const reply=await fetch('/api/workbench/overview?repositoryId=repository.next');return{status:reply.status,closedBody:await reply.text()==='local_repository_access_unavailable'+String.fromCharCode(10)};})()`,
+              expression: `(async()=>{const reply=await fetch('/api/workbench/overview?repositoryId=repository.next');const value=await reply.json();return{status:reply.status,closedBody:value.error==='workbench_context_unavailable'&&Object.keys(value).length===1};})()`,
               awaitPromise: true,
               returnByValue: true,
             });
@@ -2463,7 +2484,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           {
             expression: `(async()=>{
             const originalFetch=window.fetch;
-            let posts=0, reads=0, portfolioReads=0, failRead=false, corruptResponse=false, lastBody=null, stage='connect', createSurface=null, lastPostStatus=null, lastOverviewStatus=null;
+            let posts=0, reads=0, portfolioReads=0, failRead=false, corruptResponse=false, lastBody=null, stage='connect', createSurface=null, lastPostStatus=null, lastTopicListStatus=null;
             let releasePortfolio;
             const portfolioGate=new Promise(resolve=>{releasePortfolio=resolve;});
             window.fetch=async(input, options)=>{
@@ -2472,13 +2493,14 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 portfolioReads++;
                 if(portfolioReads===2) await portfolioGate;
               }
-              if(url.pathname==='/api/workbench/overview') reads++;
-              if(url.pathname==='/api/workbench/overview' && failRead) throw new Error('fixture_read_failure');
+              const isTopicCollectionRead=url.pathname.endsWith('/topics')&&(options?.method??'GET')==='GET';
+              if(isTopicCollectionRead) reads++;
+              if(isTopicCollectionRead && failRead) throw new Error('fixture_read_failure');
               const isRecordWrite=/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(url.pathname) && ['POST','PATCH','DELETE','PUT'].includes(options?.method);
               if(isRecordWrite) { posts++; lastBody=String(options.body); }
               const response=await originalFetch(input, options);
               if(isRecordWrite) lastPostStatus=response.status;
-              if(url.pathname==='/api/workbench/overview') lastOverviewStatus=response.status;
+              if(isTopicCollectionRead) lastTopicListStatus=response.status;
               if(isRecordWrite && corruptResponse) { await response.arrayBuffer(); return new Response('{',{headers:{'content-type':'application/json'}}); }
               return response;
             };
@@ -2569,7 +2591,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               stage='delete-forward';history.forward();await wait(()=>location.hash==='#topics' && !!document.querySelector('#topics'));
               const deleteHistoryConsistent=reads===afterDeleteReads+1 && !document.querySelector('#topics .operation-result')?.innerText.includes('record_deleted');
               return {singleCreate,selectedAfterCreate,portfolioRefreshed,detailUpdated,confirmationRequired,deletedToSameRepository,singleDeleteRead,deleteHistoryConsistent,posts};
-            } catch {const notice=document.querySelector('.record-operation-surface [role=status]');return {failedStage:stage,posts,portfolioReads,lastPostStatus,lastOverviewStatus,sameSurface:document.querySelector('.record-operation-surface')===createSurface,notice:notice?.innerText?.includes('未確認')?'unconfirmed':notice?.innerText?.includes('保存')?'saved':notice?'other':'absent'};} finally {releasePortfolio();window.fetch=originalFetch;}
+            } catch {const notice=document.querySelector('.record-operation-surface [role=status]');return {failedStage:stage,posts,portfolioReads,lastPostStatus,lastTopicListStatus,sameSurface:document.querySelector('.record-operation-surface')===createSurface,notice:notice?.innerText?.includes('未確認')?'unconfirmed':notice?.innerText?.includes('保存')?'saved':notice?'other':'absent'};} finally {releasePortfolio();window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
             returnByValue: true,
@@ -2596,7 +2618,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             const originalFetch=window.fetch;let posts=0,failRead=false,corruptResponse=false,lastBody=null,stage='read-failure';
             window.fetch=async(input,options)=>{
               const route=new URL(String(input),location.href).pathname;
-              if(route==='/api/workbench/overview' && failRead) throw new Error('fixture_read_failure');
+              if(route.endsWith('/topics') && (options?.method??'GET')==='GET' && failRead) throw new Error('fixture_read_failure');
               const isRecordWrite=/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(route) && ['POST','PATCH','DELETE','PUT'].includes(options?.method);
               if(isRecordWrite){posts++;lastBody=String(options.body);}
               const response=await originalFetch(input,options);
@@ -3105,7 +3127,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               pageUrl,
               "Runtime.evaluate",
               {
-                expression: `(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const panel=document.querySelector('#ai-selection-management');const form=panel.querySelector('form');const rect=panel.getBoundingClientRect();const controls=[...form.querySelectorAll('textarea,button')];form.querySelector('textarea').focus();return {width:innerWidth,height:innerHeight,pageOverflow:document.documentElement.scrollWidth>innerWidth+1,panelContained:rect.left>=-1&&rect.right<=innerWidth+1,...(rect.left>=-1&&rect.right<=innerWidth+1?{}:{bounds:{left:rect.left,right:rect.right,parentWidth:panel.parentElement.getBoundingClientRect().width,mainScroll:document.querySelector('main').scrollLeft}}),targetSizes:controls.every(c=>{const r=c.getBoundingClientRect();return r.width>=32&&r.height>=32;}),fontSizes:controls.every(c=>Number.parseFloat(getComputedStyle(c).fontSize)>=12),formPresent:controls.length>0};})()`,
+                expression: `(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const panel=document.querySelector('#ai-selection-management');const form=panel.querySelector('form');const rect=panel.getBoundingClientRect();const controls=[...form.querySelectorAll('textarea,button')];form.querySelector('textarea').focus();return {width:innerWidth,height:innerHeight,pageOverflow:document.documentElement.scrollWidth>innerWidth+1,panelContained:rect.left>=-1&&rect.right<=innerWidth+1,...(rect.left>=-1&&rect.right<=innerWidth+1?{}:{bounds:{left:rect.left,right:rect.right,parentWidth:panel.parentElement.getBoundingClientRect().width,mainScroll:document.querySelector('main').scrollLeft}}),targetSizes:controls.every(c=>{const r=c.getBoundingClientRect();return r.width>=32&&r.height>=32;}),fontSizes:controls.every(c=>Number.parseFloat(getComputedStyle(c).fontSize)>=12),formPresent:controls.length>0,keyboardNext:document.activeElement===form.querySelector('textarea')};})()`,
                 awaitPromise: true,
                 returnByValue: true,
               },
@@ -3234,7 +3256,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             expression: `(async()=>{
               const root=document.querySelector('[data-workbench-react-root]');
               const original=window.fetch;
-              let reads=0,sessionReads=0,legacyPosts=0,release=null,pendingSignal=null,stage='select';
+              let reads=0,sessionReads=0,release=null,pendingSignal=null,stage='select';
               const mount=()=>document.querySelector('[data-workbench-react-root]');
               const selected=()=>document.querySelector('[data-repository-id]')?.dataset.repositoryId;
               const url=()=>new URL(location.href);
@@ -3243,10 +3265,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const search=(repositoryId)=>{const form=document.createElement('form');form.method='get';form.action='/';if(repositoryId){const input=document.createElement('input');input.name='repositoryId';input.value=repositoryId;form.append(input);}mount().append(form);form.requestSubmit();form.remove();};
               window.fetch=async(input,options)=>{
                 const path=new URL(String(input),location.href);
-                if(path.pathname==='/api/access/connection')legacyPosts++;
                 if(path.pathname==='/api/workbench/overview'){
                   reads++;
-                  if(path.searchParams.has('pagehideDelay')){pendingSignal=options.signal;return new Promise(resolve=>{release=resolve;});}
+                  if(stage==='hide'&&path.searchParams.get('repositoryId')==='repository.latest'){pendingSignal=options.signal;return new Promise(resolve=>{release=resolve;});}
                   if(options.credentials==='same-origin'&&!new Headers(options.headers).has('authorization'))sessionReads++;
                 }
                 return original(input,options);
@@ -3280,7 +3301,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 stage='hide';
                 const restoredUrl=location.href;
                 const stale=await (await original('/api/workbench/overview?repositoryId=repository.latest',{credentials:'same-origin'})).json();
-                click('/?repositoryId=repository.latest&pagehideDelay=true');await wait(()=>typeof release==='function');
+                click('/?repositoryId=repository.latest');await wait(()=>typeof release==='function');
                 window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
                 const closed=root.childElementCount===0;
                 const cancelled=pendingSignal?.aborted===true;
@@ -3292,8 +3313,8 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
                 await wait(()=>selected()==='repository.unavailable');
                 const session=await original('/api/session',{credentials:'same-origin'});
-                return {currentSession,nativeGuards:guards.every(Boolean),closed,cancelled,hiddenRejected,resumedWithSession:session.status===200&&sessionReads>readsBeforeResume,legacyPosts,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
-              }catch(error){return {failedStage:stage,errorClass:error.name,legacyPosts,reads,sessionReads};}
+                return {currentSession,nativeGuards:guards.every(Boolean),closed,cancelled,hiddenRejected,resumedWithSession:session.status===200&&sessionReads>readsBeforeResume,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
+              }catch(error){return {failedStage:stage,errorClass:error.name,reads,sessionReads};}
               finally{window.fetch=original;}
             })()`,
             awaitPromise: true,
@@ -3310,7 +3331,6 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           cancelled: true,
           hiddenRejected: true,
           resumedWithSession: true,
-          legacyPosts: 0,
           storageEmpty: true,
         });
         assert.deepEqual(await accessFixture.baseline(), beforeNavigation);

@@ -662,7 +662,7 @@
 - [`06_Architecture/07_Detail_Architecture_Map.md`](<../../../06_Architecture/07_Detail_Architecture_Map.md>)
 - [`06_Architecture/Details/contract-migration/01_Architecture.md`](<../../../06_Architecture/Details/contract-migration/01_Architecture.md>)
 - [`06_Architecture/Details/coordinator/01_Architecture.md`](<../../../06_Architecture/Details/coordinator/01_Architecture.md>)
-- [`06_Architecture/Details/cros/01_Architecture.md`](<../../../06_Architecture/Details/cros/01_Architecture.md>)
+- [`06_Architecture/Details/cros/01_Architecture.md`](../CHG-000082/change.md#workbench-pre-oauth-history)
 - [`06_Architecture/Details/execution-intelligence/01_Architecture.md`](<../../../06_Architecture/Details/execution-intelligence/01_Architecture.md>)
 - [`06_Architecture/Details/execution-intelligence/02_Current_Implementation_Reality_Audit.md`](<../../../06_Architecture/Details/execution-intelligence/02_Current_Implementation_Reality_Audit.md>)
 - [旧参照][`06_Architecture/Details/mcp/01_Architecture.md`](<../../../06_Architecture/Details/mcp/01_Architecture.md>)

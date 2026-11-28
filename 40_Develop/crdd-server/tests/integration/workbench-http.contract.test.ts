@@ -181,6 +181,30 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     );
     assert.ok(operationIds.every((id) => typeof id === "string" && id !== ""));
     assert.equal(new Set(operationIds).size, operationIds.length);
+    for (const [resource, item] of Object.entries(
+      doc.paths as Record<string, Record<string, unknown>>,
+    ))
+      if (Object.hasOwn(item, "get")) {
+        const head = doc.paths[resource].head;
+        assert.ok(head, resource);
+        for (const response of Object.values(head.responses))
+          assert.equal(
+            Object.hasOwn(response as object, "content"),
+            false,
+            resource,
+          );
+      }
+    for (const resource of [
+      "/.well-known/crdd-workbench-health",
+      "/api/workbench/context",
+      "/api/workbench/overview",
+    ]) {
+      const get = await requestRaw(handle.baseUrl, resource, "GET");
+      const head = await requestRaw(handle.baseUrl, resource, "HEAD");
+      assert.equal(get.status, 200, resource);
+      assert.equal(head.status, get.status, resource);
+      assert.equal(head.body.length, 0, resource);
+    }
     assert.equal(doc.paths["/api/projects"].get.operationId, "list_projects");
     assert.deepEqual(
       doc.paths["/api/projects"].get.parameters.map(
@@ -256,11 +280,16 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/workspace"), false);
     const workspace = doc.paths["/api/repositories/{repositoryId}/workspaces"];
-    assert.deepEqual(Object.keys(workspace).sort(), ["get", "post"]);
+    assert.deepEqual(Object.keys(workspace).sort(), ["get", "head", "post"]);
+    assert.equal(
+      Object.hasOwn(workspace.head.responses["200"], "content"),
+      false,
+    );
     assert.equal(workspace.get.operationId, "list_workspaces");
     assert.equal(workspace.post.operationId, "create_workspace");
     assert.ok(workspace.post.responses["201"]);
-    assert.ok(workspace.post.responses["200"]);
+    assert.equal(Object.hasOwn(workspace.post.responses, "200"), false);
+    assert.ok(workspace.post.responses["409"]);
     const workspaceCreate =
       workspace.post.requestBody.content["application/json"].schema;
     assert.equal(workspaceCreate.additionalProperties, false);
@@ -309,17 +338,68 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       publication.requestBody.content["application/json"].schema.required,
       ["destination", "branch", "humanConfirmed"],
     );
+    for (const [resource, method, codes] of [
+      [`${repoRoute}/runs/{requestId}`, "get", [200, 400, 403, 404, 409, 503]],
+      [`${repoRoute}/workspaces`, "get", [200, 400, 404, 409, 503]],
+      [`${repoRoute}/workspaces/{workspaceId}`, "get", [200, 404, 409, 503]],
+      [
+        `${repoRoute}/workspaces/{workspaceId}/inspection`,
+        "get",
+        [200, 404, 409, 503],
+      ],
+      [`${repoRoute}/ai-selection`, "get", [200, 503]],
+      [`${repoRoute}/ai-selection`, "put", [200, 400, 403, 409, 503]],
+      [`${repoRoute}/revisions`, "post", [201, 403, 503]],
+    ] as const)
+      for (const code of codes)
+        assert.ok(
+          doc.paths[resource][method].responses[code],
+          `${method} ${resource}: ${code}`,
+        );
+    for (const [operation, code, detailField] of [
+      [workspace.post, 409, "data"],
+      [publication, 409, "revisionIdentity"],
+      [doc.paths[`${repoRoute}/runs/{requestId}`].get, 404, "observationState"],
+      [
+        doc.paths[`${repoRoute}/runs/{requestId}`].get,
+        409,
+        "repositoryRevision",
+      ],
+      [doc.paths[`${repoRoute}/ai-selection`].put, 409, "snapshot"],
+      [doc.paths[`${repoRoute}/topics`].post, 409, "filesystemEffectCount"],
+      [doc.paths[`${repoRoute}/ai-requests`].post, 409, "requestId"],
+    ] as const) {
+      const schema =
+        operation.responses[code].content["application/json"].schema;
+      assert.deepEqual(schema.required, ["error"]);
+      assert.equal(schema.additionalProperties, false);
+      assert.equal(schema.properties.error.type, "string");
+      const details = schema.properties.details;
+      const shape = details.$ref
+        ? doc.components.schemas[details.$ref.split("/").at(-1)]
+        : details;
+      assert.ok(Object.hasOwn(shape.properties, detailField), detailField);
+    }
     assert.equal(Object.hasOwn(doc.paths, "/api/records"), false);
     assert.equal(
       doc.paths["/api/repositories/{repositoryId}/activity"].get.operationId,
       "get_execution_activity",
     );
-    for (const retired of [
-      "/api/access",
-      "/api/access/connection",
-      "/api/access/credentials",
-    ])
-      assert.equal(Object.hasOwn(doc.paths, retired), false, retired);
+    const activity = doc.paths["/api/repositories/{repositoryId}/activity"];
+    assert.ok(activity.get.responses["403"].content);
+    assert.deepEqual(Object.keys(activity.get.responses), [
+      "200",
+      "400",
+      "403",
+      "404",
+      "503",
+    ]);
+    assert.deepEqual(
+      Object.keys(activity.head.responses),
+      Object.keys(activity.get.responses),
+    );
+    for (const response of Object.values(activity.head.responses))
+      assert.equal(Object.hasOwn(response as object, "content"), false);
     assert.equal(
       Object.hasOwn(doc.components?.securitySchemes ?? {}, "bearerAuth"),
       false,
@@ -333,7 +413,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       const entry = doc.paths[`${aiRepository}/${target}`];
       assert.deepEqual(
         Object.keys(entry),
-        target === "ai-request" ? ["get", "put"] : ["get"],
+        target === "ai-request" ? ["get", "head", "put"] : ["get", "head"],
       );
       assert.deepEqual(
         entry.get.parameters.map(
@@ -459,12 +539,26 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     );
     const viewResponse =
       doc.paths["/api/workbench/overview"].get.responses["200"];
+    assert.deepEqual(
+      doc.paths["/api/workbench/overview"].get.parameters.map(
+        (parameter: { name: string }) => parameter.name,
+      ),
+      ["repositoryId"],
+    );
     for (const name of ["crdd/workbench/view/v1", "projectData"])
       assert.ok(viewResponse.description.includes(name), name);
     const stateRoute =
       doc.paths["/api/repositories/{repositoryId}/runs/{requestId}"];
-    assert.deepEqual(Object.keys(stateRoute), ["get"]);
+    assert.deepEqual(Object.keys(stateRoute), ["get", "head"]);
     assert.equal(stateRoute.get.operationId, "get_execution_state");
+    const stateDenial =
+      stateRoute.get.responses["403"].content["application/json"].schema;
+    assert.deepEqual(stateDenial.required, ["error"]);
+    assert.deepEqual(Object.keys(stateDenial.properties), ["error"]);
+    assert.equal(
+      Object.hasOwn(stateRoute.head.responses["403"], "content"),
+      false,
+    );
     assert.deepEqual(
       stateRoute.get.parameters.map(
         ({
@@ -630,6 +724,9 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       { Origin: executionOrigin },
     );
     assert.equal(allowedHeaders.status, 400);
+    assert.deepEqual(JSON.parse(allowedHeaders.body.toString()), {
+      error: "execution_input_invalid",
+    });
     const repeatedOrigin = await requestTransport(
       handle.baseUrl,
       executionPath,
@@ -638,6 +735,9 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       { Origin: [executionOrigin, executionOrigin] },
     );
     assert.equal(repeatedOrigin.status, 403);
+    assert.deepEqual(JSON.parse(repeatedOrigin.body.toString()), {
+      error: "execution_access_unavailable",
+    });
     const rejectedRunHead = await requestRaw(
       handle.baseUrl,
       "/api/repositories/sample/runs/run-1",
@@ -662,17 +762,17 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     ])
       assert.equal(
         (await requestRaw(handle.baseUrl, legacy, "POST")).status,
-        legacy.startsWith("/api/") ? 404 : 405,
+        404,
       );
     const definitionBase =
       "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}";
     assert.equal(Object.hasOwn(doc.paths, "/api/execution/definition"), false);
     for (const [resource, methods] of [
       ["definition", ["post"]],
-      ["objectives", ["get", "post"]],
+      ["objectives", ["get", "head", "post"]],
       ["objectives/{objectiveId}", ["delete", "patch"]],
-      ["plan", ["get", "put"]],
-      ["tasks", ["get", "post"]],
+      ["plan", ["get", "head", "put"]],
+      ["tasks", ["get", "head", "post"]],
       ["tasks/{taskId}", ["delete", "patch"]],
     ] as const)
       assert.deepEqual(
@@ -772,15 +872,27 @@ test("Express受付は現行のPath・Method・HEAD・固定拒否を維持す�
       ["GET", "/project/", 404, "not_found\n"],
       ["GET", "/%70roject", 404, "not_found\n"],
       ["GET", "/unknown", 404, "not_found\n"],
-      ["GET", "/api/workbench/view", 404, ""],
-      ["GET", "/api/workbench/view?route=%2Fproject", 404, ""],
-      ["POST", "/unknown", 405, "method_not_allowed\n"],
+      ["GET", "/api/workbench/view", 404, '{"error":"resource_not_found"}'],
+      ["HEAD", "/api/workbench/view", 404, ""],
+      ["GET", "/api/projects/%ZZ", 400, '{"error":"invalid_request"}'],
+      ["HEAD", "/api/projects/%ZZ", 400, ""],
+      [
+        "GET",
+        "/api/workbench/view?route=%2Fproject",
+        404,
+        '{"error":"resource_not_found"}',
+      ],
+      ["POST", "/unknown", 404, "not_found\n"],
       ["OPTIONS", "/", 405, "method_not_allowed\n"],
       ["PUT", "/", 405, "method_not_allowed\n"],
-      ["POST", "/api/workspace/", 404, ""],
-      ["POST", "/api/workspace", 404, ""],
-      ["POST", "/api/projects/project.example", 405, "method_not_allowed\n"],
-      ["POST", "/candidate/action", 405, "method_not_allowed\n"],
+      ["POST", "/api/workspace/", 404, '{"error":"resource_not_found"}'],
+      ["POST", "/api/workspace", 404, '{"error":"resource_not_found"}'],
+      [
+        "POST",
+        "/api/projects/project.example",
+        405,
+        '{"error":"method_not_allowed"}',
+      ],
     ] as const) {
       const response = await fetch(`${handle.baseUrl}${pathname}`, {
         method,

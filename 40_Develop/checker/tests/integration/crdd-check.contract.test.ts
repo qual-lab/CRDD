@@ -2464,41 +2464,6 @@ test("UX要求分析Directoryの全欠落を拒否する", () => {
 });
 
 /**
- * Discoveryひな型へ空の共通Evidence Rootを再導入できないを検証する。
- *
- * @responsibility Discoveryひな型へ空の共通Evidence Rootを再導入できないの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Discoveryひな型へ空の共通Evidence Rootを再導入できないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("Discoveryひな型へ空の共通Evidence Rootを再導入できない", () => {
-  const root = dispositionFixtureRoot();
-  write(
-    path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n",
-  );
-  write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
-  fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
-  write(
-    path.join(root, "template", "01_Discovery", "Evidence", ".gitkeep"),
-    "",
-  );
-  const result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) =>
-        finding.code === "phase-repository-legacy-root-present" &&
-        finding.path === "template/01_Discovery/Evidence",
-    ),
-    `${result.stdout}\n${result.stderr}`,
-  );
-});
-
-/**
  * Discovery分析は工程と役割を識別できる成果物種別を宣言するを検証する。
  *
  * @responsibility Discovery分析は工程と役割を識別できる成果物種別を宣言するの合否判定を所有する。
@@ -2994,18 +2959,18 @@ test("横断UX成果物は全UX IDを重複なく投影する", () => {
 });
 
 /**
- * UXからIAを飛び越える旧Handoffを再導入できないを検証する。
+ * UXからIAを飛び越える下流への引渡しの拒否を検証する。
  *
- * @responsibility UXからIAを飛び越える旧Handoffを再導入できないの合否判定を所有する。
+ * @responsibility UXからIAを飛び越える下流への引渡しを拒否するの合否判定を所有する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UXからIAを飛び越える旧Handoffを再導入できないの対象操作を実行する。
+ * @stimulus UXからIAを飛び越える下流への引渡しを拒否するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("UXからIAを飛び越える旧Handoffを再導入できない", () => {
+test("UXからIAを飛び越える下流への引渡しを拒否する", () => {
   const root = dispositionFixtureRoot();
   fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
   write(
@@ -3021,7 +2986,7 @@ test("UXからIAを飛び越える旧Handoffを再導入できない", () => {
   assert.ok(
     result.report.findings.some(
       (finding) =>
-        finding.code === "ux-direct-downstream-handoff-reintroduced" &&
+        finding.code === "ux-downstream-handoff-invalid" &&
         finding.path === "02_UX/01_User_Experience.md",
     ),
     `${result.stdout}\n${result.stderr}`,
@@ -3082,44 +3047,12 @@ test("UXの正規Handoffへ言い換えた直接接続を追加できない", ()
     assert.ok(
       result.report.findings.some(
         (finding) =>
-          finding.code === "ux-direct-downstream-handoff-reintroduced" &&
+          finding.code === "ux-downstream-handoff-invalid" &&
           finding.path === relativePath,
       ),
       `${relativePath}\n${result.stdout}\n${result.stderr}`,
     );
   }
-});
-
-/**
- * UXひな型へ空の共通Evidence Rootを再導入できないを検証する。
- *
- * @responsibility UXひな型へ空の共通Evidence Rootを再導入できないの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus UXひな型へ空の共通Evidence Rootを再導入できないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("UXひな型へ空の共通Evidence Rootを再導入できない", () => {
-  const root = dispositionFixtureRoot();
-  write(
-    path.join(root, "01_Discovery", "01_Product_Discovery.md"),
-    "# Discovery\n",
-  );
-  write(path.join(root, "02_UX", "01_User_Experience.md"), "# UX\n");
-  fs.mkdirSync(path.join(root, "02_UX", "Analysis"), { recursive: true });
-  write(path.join(root, "template", "02_UX", "Evidence", ".gitkeep"), "");
-  const result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) =>
-        finding.code === "phase-repository-legacy-root-present" &&
-        finding.path === "template/02_UX/Evidence",
-    ),
-    `${result.stdout}\n${result.stderr}`,
-  );
 });
 
 /**
@@ -8923,20 +8856,6 @@ ${evaluatedChecklist(checklistItemsFromTemplate("template/07_Quality/Definitions
     );
     write(targetPath, original);
   }
-  const legacyQualityPath = path.join(
-    root,
-    "07_Quality",
-    "04_Test_Catalog.json",
-  );
-  write(legacyQualityPath, "{}\n");
-  result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) => finding.code === "quality-legacy-layout-reintroduced",
-    ),
-    `${result.stderr}\n${result.stdout}`,
-  );
-  fs.rmSync(legacyQualityPath);
 
   writeQualityMapping(
     mapping.replace(
@@ -10091,25 +10010,25 @@ test("Project ContextとRepository ManifestのIdentity競合を拒否する", ()
 });
 
 /**
- * Canonical案内文書の名称移行後に旧表題を残さないを検証する。
+ * 正規の案内文書に異なる表題を付けると拒否することを検証する。
  *
- * @responsibility Canonical案内文書の名称移行後に旧表題を残さないの合否判定を所有する。
+ * @responsibility 正規の案内文書の表題契約を検証する。
  * @trace RCM-IT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Canonical案内文書の名称移行後に旧表題を残さないの対象操作を実行する。
+ * @stimulus Roadmapの正規表題を異なる表題に変えて検査する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
  */
-test("Canonical案内文書の名称移行後に旧表題を残さない", () => {
+test("正規の案内文書に異なる表題を付けると拒否する", () => {
   const root = dispositionFixtureRoot();
   const roadmapPath = path.join(root, "99_Roadmap", "01_Roadmap.md");
   write(
     roadmapPath,
     fs
       .readFileSync(roadmapPath, "utf8")
-      .replace("# Roadmap", "# CRDD Product Roadmap"),
+      .replace("# Roadmap", "# Different title"),
   );
   const result = runChecker(root);
   assert.ok(
@@ -10119,35 +10038,6 @@ test("Canonical案内文書の名称移行後に旧表題を残さない", () =>
         finding.path === "99_Roadmap/01_Roadmap.md",
     ),
     `${result.stdout}\n${result.stderr}`,
-  );
-});
-
-/**
- * Work Lifecycle契約は旧Evidence集約Pathの再導入を拒否するを検証する。
- *
- * @responsibility Work Lifecycle契約は旧Evidence集約Pathの再導入を拒否するの合否判定を所有する。
- * @trace AUH-IT-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Work Lifecycle契約は旧Evidence集約Pathの再導入を拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
- */
-test("Work Lifecycle契約は旧Evidence集約Pathの再導入を拒否する", () => {
-  const root = dispositionFixtureRoot();
-  write(
-    path.join(root, "07_Quality", "Verification_Results", "restored.md"),
-    "# Restored legacy evidence\n",
-  );
-  const result = runChecker(root);
-  assert.ok(
-    result.report.findings.some(
-      (finding) =>
-        finding.code === "legacy-work-lifecycle-path-present" &&
-        finding.path === "07_Quality/Verification_Results",
-    ),
-    `${result.stderr}\n${result.stdout}`,
   );
 });
 
@@ -10290,10 +10180,7 @@ test("Change契約は代表ファイルだけを示す旧表示を拒否する",
     "# Change\n\n変更ID: CHG-000065\n\n### 影響ファイル\n\n<details>\n<summary>代表ファイルを表示</summary>\n\n- [`change.md`](./change.md)\n\n</details>\n\n### 主な反映ファイル\n",
   );
   const result = runChecker(root);
-  for (const expectedCode of [
-    "change-impact-files-contract-invalid",
-    "legacy-change-impact-heading",
-  ])
+  for (const expectedCode of ["change-impact-files-contract-invalid"])
     assert.ok(
       result.report.findings.some(
         (finding) =>
@@ -14521,18 +14408,18 @@ test("実物のGitサブモジュール内チェッカーから適用先を確�
 });
 
 /**
- * 構造上の欠落・旧配置・予約領域・中央集約をまとめて検出するを検証する。
+ * 構造上の欠落・予約領域・中央集約をまとめて検出する。
  *
- * @responsibility 構造上の欠落・旧配置・予約領域・中央集約をまとめて検出するの合否判定を所有する。
+ * @responsibility 構造上の欠落・予約領域・中央集約の検出を確認する。
  * @trace AUH-IT-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 構造上の欠落・旧配置・予約領域・中央集約をまとめて検出するの対象操作を実行する。
+ * @stimulus 不備を含むリポジトリに対して検査を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary AUH-IT-003=Direct Boundary: checker Test Source→対象契約
  */
-test("構造上の欠落・旧配置・予約領域・中央集約をまとめて検出する", () => {
+test("構造上の欠落・予約領域・中央集約をまとめて検出する", () => {
   const root = fixture();
   initializeGit(root);
   makeStructure(root);
@@ -14546,7 +14433,6 @@ test("構造上の欠落・旧配置・予約領域・中央集約をまとめ�
   const codes = new Set(result.report.findings.map((finding) => finding.code));
   for (const code of [
     "missing-crdd-folder",
-    "legacy-crdd-folder",
     "reserved-crdd-folder",
     "develop-markdown",
     "central-root-folder",

@@ -21,7 +21,10 @@ import {
   inspectRecordResponse,
   type RecordSubmission,
 } from "../api/record.ts";
-import type { RecordActionView } from "../api/response.ts";
+import {
+  readOperationResponse,
+  type RecordActionView,
+} from "../api/response.ts";
 
 /**
  * 既存Formの一回送信・結果通知・fresh表示を共用する。
@@ -127,7 +130,7 @@ export function RecordOperationPanel({
         throw new Error("workbench_record_outcome_unconfirmed");
       known = inspectRecordResponse(
         form,
-        await response.json(),
+        await readOperationResponse(response),
         response.status,
         request.success,
       );

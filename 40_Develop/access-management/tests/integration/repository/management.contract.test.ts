@@ -18,9 +18,9 @@ import test from "node:test";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import { readCurrentAccessState } from "../../../src/authorization/current.ts";
 import {
-  readGitHostLinkedAccessCandidates,
-  resolveGitHostLinkedAccessCollection,
-  resolveGitHostLinkedAccessDirectories,
+  readSharedAccessCandidates,
+  resolveSharedAccessCollection,
+  resolveSharedAccessDirectories,
   readHostInitializationState,
 } from "../../../src/index.ts";
 import {
@@ -49,11 +49,11 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
   const user = state.users.find(({ role }) => role === "developer");
   const registration = state.registeredRepositories[0];
   assert.ok(user && registration);
-  const bindingId = crypto.randomUUID();
+  const accountBindingId = crypto.randomUUID();
   const link = {
     issuer: "https://accounts.google.com",
     subject: "synthetic-developer",
-    bindingId,
+    accountBindingId,
   };
   user.accountLinks = [link];
   const filename = path.join(f.directory, "access-management.json");
@@ -61,7 +61,7 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
   const principal = {
     kind: "account" as const,
     userId: user.userId,
-    bindingId,
+    accountBindingId,
     expiresAt: Date.now() + 60_000,
   };
   const incomplete = bytes({
@@ -71,7 +71,7 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
       {
         repositoryId: "missing-host",
         repositoryRoot: registration.repositoryRoot,
-        bindingId: deriveRepositoryBindingId(
+        repositoryBindingId: deriveRepositoryBindingId(
           "missing-host",
           registration.repositoryRoot,
         ),
@@ -80,7 +80,7 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
   });
   fs.writeFileSync(filename, incomplete);
   assert.equal(
-    readGitHostLinkedAccessCandidates(f.root, principal).status,
+    readSharedAccessCandidates(f.root, principal).status,
     "unavailable",
   );
   assert.equal(readHostInitializationState(f.root).status, "unknown");
@@ -88,13 +88,13 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
   assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
 
   save();
-  const read = readGitHostLinkedAccessCandidates(f.root, principal);
+  const read = readSharedAccessCandidates(f.root, principal);
   assert.equal(read.status, "current");
   if (read.status !== "current") assert.fail("missing valid principal");
   assert.deepEqual(read.candidates, [
     {
       repositoryId: registration.repositoryId,
-      bindingId: registration.bindingId,
+      repositoryBindingId: registration.repositoryBindingId,
       hostedRepository: registration.hostedRepository,
     },
   ]);
@@ -102,38 +102,18 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
     Object.isFrozen(read.candidates[0]?.hostedRepository.providerData),
     true,
   );
-  const { host, repositoryId } = registration.hostedRepository;
-  const legacy = {
-    ...state,
-    registeredRepositories: state.registeredRepositories.map((item) =>
-      item === registration
-        ? {
-            ...item,
-            hostedRepository: { host, repositoryId, installationId: "24" },
-          }
-        : item,
-    ),
-  };
-  assert.equal(parseAccessManagementState(bytes(legacy)).status, "invalid");
   const checked = {
     managementRevision: read.managementRevision,
     candidates: read.candidates,
     allowUnrelatedRevision: true as const,
   };
-  assert.deepEqual(
-    resolveGitHostLinkedAccessDirectories(f.root, principal, checked),
-    [
-      {
-        repositoryId: registration.repositoryId,
-        root: registration.repositoryRoot,
-      },
-    ],
-  );
-  const resolved = resolveGitHostLinkedAccessCollection(
-    f.root,
-    principal,
-    checked,
-  );
+  assert.deepEqual(resolveSharedAccessDirectories(f.root, principal, checked), [
+    {
+      repositoryId: registration.repositoryId,
+      root: registration.repositoryRoot,
+    },
+  ]);
+  const resolved = resolveSharedAccessCollection(f.root, principal, checked);
   assert.equal(resolved.status, "completed");
   if (resolved.status !== "completed")
     assert.fail("missing verified repository");
@@ -143,7 +123,7 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
   state.revision++;
   save();
   assert.equal(
-    resolveGitHostLinkedAccessCollection(f.root, principal, checked).status,
+    resolveSharedAccessCollection(f.root, principal, checked).status,
     "completed",
   );
   const previous = registration.hostedRepository;
@@ -156,14 +136,14 @@ test("Gitホスト結合の確定は現在の本人と登録だけを照合し�
     state.revision++;
     save();
     assert.equal(
-      resolveGitHostLinkedAccessDirectories(f.root, principal, checked),
+      resolveSharedAccessDirectories(f.root, principal, checked),
       null,
     );
   }
-  link.bindingId = crypto.randomUUID();
+  link.accountBindingId = crypto.randomUUID();
   state.revision++;
   save();
-  assert.deepEqual(readGitHostLinkedAccessCandidates(f.root, principal), {
+  assert.deepEqual(readSharedAccessCandidates(f.root, principal), {
     status: "revoked",
   });
 });
@@ -203,7 +183,7 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     repositoryId: "93",
   };
   fs.writeFileSync(f.currentPath, bytes(state));
-  const read = readGitHostLinkedAccessCandidates(f.root, f.principal);
+  const read = readSharedAccessCandidates(f.root, f.principal);
   assert.equal(read.status, "current");
   if (read.status !== "current")
     assert.fail("hosted registration fixture unavailable");
@@ -212,7 +192,7 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     candidates: [...read.candidates].reverse(),
   };
   const resolve = () =>
-    resolveGitHostLinkedAccessCollection(f.root, f.principal, checked);
+    resolveSharedAccessCollection(f.root, f.principal, checked);
   const complete = resolve();
   assert.equal(complete.status, "completed");
   if (complete.status !== "completed") assert.fail();
@@ -246,15 +226,12 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
     assert.equal(manifestReads, 2);
     manifestReads = 0;
     const expired = { ...f.principal, expiresAt: Date.now() - 1 };
+    assert.deepEqual(resolveSharedAccessCollection(f.root, expired, checked), {
+      status: "unavailable",
+      reason: "repository_access_rejected",
+    });
     assert.deepEqual(
-      resolveGitHostLinkedAccessCollection(f.root, expired, checked),
-      {
-        status: "unavailable",
-        reason: "repository_access_rejected",
-      },
-    );
-    assert.deepEqual(
-      resolveGitHostLinkedAccessCollection(f.root, f.principal, {
+      resolveSharedAccessCollection(f.root, f.principal, {
         ...checked,
         candidates: [f.candidate, f.candidate],
       }),
@@ -312,7 +289,7 @@ test("本人権限は旧公開範囲を投影せず、現在の管理候補を�
       repositoryId: id,
       repositoryRoot: root,
       hostedRepository: observeFixtureDirectory(root).hostedRepository,
-      bindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
+      repositoryBindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
     });
   }
   const current = path.join(f.directory, "access-management.json");
@@ -353,7 +330,7 @@ test("本人権限は旧公開範囲を投影せず、現在の管理候補を�
       for (const operation of [
         "registerRepository",
         "unregisterRepository",
-        "manageAiProfiles",
+        "manageAiSelection",
       ])
         expected.push({ operation });
     }
@@ -421,7 +398,7 @@ test("旧容量上限を超えるUser登録を保存し再読取りできる", (
   const repository = {
     repositoryId: "capacity-fixture",
     repositoryRoot: `${path.parse(f.directory).root.replaceAll("\\", "/")}x`,
-    bindingId: `binding-${"0".repeat(32)}`,
+    repositoryBindingId: `binding-${"0".repeat(32)}`,
     hostedRepository: observeFixtureDirectory(f.directory).hostedRepository,
   };
   f.state.registeredRepositories.push(repository);
@@ -431,7 +408,7 @@ test("旧容量上限を超えるUser登録を保存し再読取りできる", (
   const normalized = path
     .resolve(repository.repositoryRoot)
     .replace(/[\\/]+$/u, "");
-  repository.bindingId = `binding-${createHash("sha256")
+  repository.repositoryBindingId = `binding-${createHash("sha256")
     .update(
       `${repository.repositoryId}\n${process.platform === "win32" ? normalized.toLowerCase() : normalized}`,
       "utf8",
@@ -847,7 +824,7 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
     assert.ok(opened > 0);
     const { principal, candidate, state } =
       attachGitHostLinkedContentFixture(f);
-    const collection = resolveGitHostLinkedAccessCollection(f.root, principal, {
+    const collection = resolveSharedAccessCollection(f.root, principal, {
       managementRevision: state.revision,
       candidates: [candidate],
     });

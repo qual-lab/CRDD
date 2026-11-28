@@ -84,7 +84,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 2026-10-13の旧Shared Host撤去候補では、下段のShared GatewayによるRFD-ST-004観測と13／46の移管件数は当時のEvidence適用範囲として保持する。新しいAM／MCP／Workbench経路のST成立や現在の全体件数へ流用しない。旧Gateway専用試験は撤去し、現在認証・各能力はaccess-capabilities、TLS・公開CLI終了はstreamable-http、独立Adapterの4 Caseは責務別試験へ接続する。正式191項目・Not Runを維持し、現在の件数・実行・Evidenceは⑥で再照合する。
 
-現在の是正：Workbench通常管理候補は全44回帰・実Browser六件・Visual27測定が成功したが、固定候補の独立レビューはMajor1／Moderate4でFail。完全MCP Endpoint契約、結果集合の一意性、操作別成功ID、配置文書、Remote Browserの未確認を是正する。既採用Targetに従ってRemote全Consumerを単一Endpointへ切り替え、旧Backend→CROS RESTを置換するため、影響範囲を計画へ拡張済み。旧成功を新経路の根拠へ流用せず、新候補の回帰・Browser・終了保証・独立レビューを再実行する。正式191項目とAM全体は未完了。[是正範囲](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#workbench-remote全consumerのmcp単一路への切替--2026-10-13)を参照する。以下の局所成功は各先行候補の範囲に限る。
+当時の是正範囲（履歴）: Workbench通常管理候補は全44回帰・実Browser六件・Visual27測定が成功したが、固定候補の独立レビューはMajor1／Moderate4でFail。完全MCP Endpoint契約、結果集合の一意性、操作別成功ID、配置文書、Remote Browserの未確認を是正する。既採用Targetに従ってRemote全Consumerを単一Endpointへ切り替え、旧バックエンドの共有REST経路を置換するため、影響範囲を計画へ拡張済み。旧成功を新経路の根拠へ流用せず、新候補の回帰・Browser・終了保証・独立レビューを再実行する。正式191項目とAM全体は未完了。[是正範囲](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#workbench-remote全consumerのmcp単一路への切替--2026-10-13)を参照する。以下の局所成功は各先行候補の範囲に限る。
 
 現在の局所結果：通常三ロールの本人読取りをMCPへ接続し、管理結果の共通投影をAMへ集約した。AM全150件／MCP全85件の計235件と各書式・型・Lint成功、固定21Pathの限定独立レビュー残指摘0。本人だけの閉投影、Role変更／失効の現在性、初回非提供、管理候補・他ユーザー・資格の非開示を確認した。Workbench管理画面へ必要な意味・読順・個別改訂・実Browser／Visual再評価義務は伝播済みだが、画面・POST・Remote接続は未実装。Remote登録M1、公開Launcher、旧REST撤去、正式191項目とAM全体完成は残る。[現在の計画](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#workbench通常管理と本人表示の本番接続着手--2026-10-13)を参照する。
 
@@ -100,7 +100,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 現在の計数同期結果：現行契約をRole別分担9行・11認可要求種別・通常保存7操作（User4＋Repository3）へ揃えた。ProfileのCatalog保存・鍵Lifecycle・初回設定・Host交換は通常保存7操作に含めない。権限や操作の増減ではなく、旧「通常6」の計数不整合を訂正する。[Owner同期候補](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#管理操作の計数同期候補--2026-10-12)は限定独立再レビューPass・全重大度の残指摘0で、計数Blockerは解消した。正式191項目Not Runと既存Checker指摘3057件は維持し、Quality全体Pass・Source Readyへ昇格しない。
 
-最新局所候補：AM現在認可による共有Profile管理をSource・実HTTPと実Catalog Storeへ接続した。AM60／AI Adapter30／CROS34／MCP68／Workbench33の計225 Case・各静的3軸とWorkbench Build成功。CROS／Workbench結果は旧比較Consumerの回帰であり、新RoleのWorkbench本番接続成立ではない。Catalog依存を構成した局所候補ではmanager／administratorが19 Tool、developerが15 Tool、Catalog未構成時は15 Tool。固定候補の限定独立再レビューはPass・残指摘0で、Repository全体Checkerの既知3057 errorsは未解消。正式191項目Not Run、本番Launcher／Workbench・鍵配送・旧REST撤去・全体Ready未成立を維持する。[接続範囲](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#共有ai-profile管理のrole採用と本番接続--2026-10-12)を参照する。以下の最新表記・件数・未接続表示は各先行段階の局所履歴であり、現在候補の完成証明へ流用しない。
+当時の局所候補（履歴）: AM現在認可による共有Profile管理をSource・実HTTPと実Catalog Storeへ接続した。AM60／AI Adapter30／旧共有バックエンド34／MCP68／Workbench33の計225 Case・各静的3軸とWorkbench Build成功。旧共有バックエンド／Workbench結果は旧比較Consumerの回帰であり、新RoleのWorkbench本番接続成立ではない。Catalog依存を構成した局所候補ではmanager／administratorが19 Tool、developerが15 Tool、Catalog未構成時は15 Tool。固定候補の限定独立再レビューはPass・残指摘0で、Repository全体Checkerの既知3057 errorsは未解消。正式191項目Not Run、本番Launcher／Workbench・鍵配送・旧REST撤去・全体Ready未成立を維持する。[接続範囲](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#共有ai-profile管理のrole採用と本番接続--2026-10-12)を参照する。以下の最新表記・件数・未接続表示は各先行段階の局所履歴であり、現在候補の完成証明へ流用しない。
 
 最新局所結果：現在のAM認証・認可からTopic／Meeting全12操作を実HTTPへ接続した。MCP65／Domain120／AM59の計244 Case・各静的3軸成功、限定独立再レビューPass・全重大度残指摘0。指定対象への実保存、現在Role／Exposure／失効、foreign Project保存拒否、Relation集合、14 Toolの公開Schemaを確認した。正式191項目Not Run、本番Launcher／Workbench切替・活動／Profile接続・鍵配送・旧REST撤去・全体Ready未成立は維持する。[対象と限界](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#am認証によるtopicmeeting-mcp接続--2026-10-12)を参照する。
 
@@ -114,7 +114,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 最新局所結果: 固定本文ReaderをPPR-IT-019、同じ試験内の成功Context→中立Source→PortfolioをPPR-IT-002の一部へ接続した。Domain全118 Case・静的3軸成功、固定10Pathの限定独立レビューPass・全重大度残指摘0。1 MiB境界／超過、種類・解析・三Identity不一致、途中変更・下位例外、descriptor終了を確認した。失敗はunavailableのままでmissingへ変換しない。認可・本番Consumer・ST／UAT・鍵管理／配送・旧REST撤去・191項目正式評価・全体Readyは未完了。下段の「実本文Reader未接続」はこの局所入口追加前の状態であり、本番認可からの搬送は現在も未接続。
 
-最新局所結果: 認可済みSourceの純粋Portfolio集約をDomainへ移管し、CROSの認可先行変換・HTTP／MCP／Workbenchの利用側を接続した。5Package計292 Case・各静的3軸・Workbench Build成功、固定22ファイルの限定独立再レビューPass・全重大度残指摘0。非許可Context参照0、欠測／Identity競合、順序、不変性、集合欠落拒否を確認した。欠測はSource Snapshotで未提供という旧表示で、実Filesystem不存在・Reader正常完了・unknown識別を保証しない。AM本番認可・実本文Reader・鍵管理／配送・公開ST／UAT・旧REST撤去・全体Ready・191項目正式評価は未完了。以下はAM実アクセス等の前段局所結果である。
+先行候補の局所結果（履歴）: 認可済みSourceの純粋Portfolio集約をDomainへ移管し、旧共有バックエンドの認可先行変換・HTTP／MCP／Workbenchの利用側を接続した。5Package計292 Case・各静的3軸・Workbench Build成功、固定22ファイルの限定独立再レビューPass・全重大度残指摘0。非許可Context参照0、欠測／Identity競合、順序、不変性、集合欠落拒否を確認した。欠測はSource Snapshotで未提供という旧表示で、実Filesystem不存在・Reader正常完了・unknown識別を保証しない。AM本番認可・実本文Reader・鍵管理／配送・公開ST／UAT・旧REST撤去・全体Ready・191項目正式評価は未完了。以下はAM実アクセス等の前段局所結果である。
 
 最新局所結果: 内容実アクセス解決をRFD-IT-013の一部へ接続した。AM全54 Case・静的3軸成功、固定9ファイルの限定独立再レビューPass・全重大度残指摘0。認可前／pending異常時の対象観測0、Binding改ざんのSchema拒否、manifest／Git不成立、解放不明時の内部値非返却、次要求への公開解除反映を確認した。本番Consumerの能力再利用0・Domain搬送・鍵管理・配送・全体STは未成立、191項目正式Not Runを維持する。以下51 Case以前はこの接続前の履歴であり、全体完成へ流用しない。
 
@@ -124,7 +124,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 最新局所候補: RFD-IT-024の初回資格保存部分に4 Caseを追加し、AM全33 Case・静的3軸成功。生鍵非保存・再表示禁止・Process喪失・Lock解放不明時の秘密非返却を確認した。固定10ファイルの限定独立再レビューPass・全重大度の残指摘0。初回全体・配送・認証・本番Consumerは未成立、191項目の正式評価Not Runを維持する。以下29 Case以前は前段の結果である。
 
-最新局所実行: Credential生成・照合のNode crypto技術面をRFD-IT-017／018へ接続し、AM全29 Case・静的3軸成功。固定13ファイルの限定独立再レビューPass・全重大度の残指摘0。固定KDF比較と不正形式拒否の結果であり、保存・認証・配送・鍵管理全体の成立ではない。191項目・正式評価Not Runを維持する。
+移行前の局所実行（現行OAuthの合格根拠には使わない）: Credential生成・照合のNode crypto技術面をRFD-IT-017／018へ接続し、AM全29 Case・静的3軸成功。固定13ファイルの限定独立再レビューPass・全重大度の残指摘0。固定KDF比較と不正形式拒否の結果であり、保存・認証・配送・鍵管理全体の成立ではない。191項目・正式評価Not Runを維持する。
 
 最新局所実行: 初回管理者の保存部分をRFD-IT-024へ接続した。再入場・生成前拒否・実Process喪失・二Process競合・出版後Lock解放不明を含むAM全27 Case・静的3軸成功。限定独立再レビューPass・全重大度の残指摘0。初回全体・Root準備・鍵・認証・本番Hostは未成立、191項目・正式評価Not Runを維持する。以下23 Caseは前段の結果である。
 
@@ -162,14 +162,14 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 2026-10-17のDocker Isolation再編では、開発実測Sessionに続き一般Task・四経路・二経路・結果記録を署名なしのSource観測へ接続した。対象四Suite84件は83成功・Windows link権限制限一件で、同一Caseの通常Host再実行は成功。契約側の同範囲独立実行も同じ結果、品質側の関連15Caseは成功し、両監査の残指摘0・限定Pass。正式197義務の成立数へは換算しない。旧専用署名API／Tool・配布graph、保持物・次Task、実隔離／Provider／取消／回収・E2Eは残る。[限定結果と残範囲](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#修復退避物の後続処置--着手前整合確認-2026-10-16)を正本とする。
 
-2026-10-14現在、Access Managementの専門Owner接続と旧CROS Package撤去は局所確認済み。正式な検証義務全体への評価・根拠対応は再照合中であり、Case成功数からLocal ItemのPass数を算出しない。通常認証・Exposure・実アクセス・Domain搬送・管理保存・Workbench／MCPの接続は局所実行済みで、設計伝播だけの状態ではない。一方、実Host対話からの初回設定・鍵操作の縦断と利用者の理解は未確認である。
+2026-10-14の固定版の確認（履歴）: Access Managementの専門Owner接続と旧共有バックエンドのパッケージ撤去は局所確認済み。正式な検証義務全体への評価・根拠対応は再照合中であり、Case成功数からLocal ItemのPass数を算出しない。通常認証・Exposure・実アクセス・Domain搬送・管理保存・Workbench／MCPの接続は局所実行済みで、設計伝播だけの状態ではない。一方、実Host対話からの初回設定・鍵操作の縦断と利用者の理解は未確認である。
 
 初回設定・鍵操作の実入口の未確認範囲と`RFD-UAT-007`／`RFD-UAT-027`は、人間判断により後続E2Eへ移した。未検証をPass・免除へ変更せず、それ以外の是正・固定候補回帰・独立レビュー後にコミット・プッシュし、Docker周りの責務分離・大改修へ進む。[今回の区切り](../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#今回の区切りと後続e2e--2026-10-14)を正本とする。
 
 | 項目 | 現在値 | 根拠・次の処置 |
 |---|---|---|
 | 全体状態 | ⑥の品質整合・正式評価を進行中 | 全体Quality Ready・リリース可能とはしない |
-| 現在対象 | v0.22.0 | CHG-000082の実行系再編を作業中。AM・Domain・Workbench・MCPの限定結果は保持する。CROSは全体概念であり旧Packageではない |
+| 現在対象 | v0.22.0 | CHG-000082の実行系再編を作業中。AM・Domain・Workbench・MCPの限定結果は保持する。共有Serverの認証・認可とリポジトリ横断表示は旧パッケージとは別の責務として扱う |
 | 設計集合 | 13定義・198 Local Item | Workspaceの実Git LifecycleをRFD-IT-029として1件追加。設計追加だけからSource／Test接続・実行・Passを推定しない。正式項目の再評価と個々の局所観測を分け、旧197件・191件の履歴は変更しない |
 | 観測済み | Coordinator通常1,833成功・対象外5・失敗0。Windows該当5件、Semantic16件等も成功 | [追従是正後の観測](../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#workspace-follow-up-remediation)を現在値とする。他の回帰群に未開始が残り、先行版の1,926件等の結果は現在の全体合格へ流用しない。局所件数を正式項目のPass数へ換算しない |
 | 未観測 | 正式198項目の全体評価、後続E2E・UATの未確認範囲を保持 | 新Workspace方式の正式評価は未完了。Source接続・局所実測済みの範囲と未評価を分ける。初回実Host・鍵実入口・利用者理解等は後続E2Eで確認し、局所成功を実Win32故障や実Provider全体成立へ換算しない |
@@ -192,7 +192,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 |---|---:|
 | Canonical入力 | 167 |
 | Quality検証目標 | 13 |
-| Local Item数 | 202 |
+| Local Item数 | 203 |
 
 ## 集計の履歴と現在への適用
 

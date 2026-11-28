@@ -3,6 +3,7 @@
  * @responsibility 取得済みCHG文書の限定条件と中立Issueを所有する。
  * @trace ARCH-000008
  */
+import { recordIdSources } from "../artifact/id.ts";
 import type { DocumentIssue } from "../artifact/types.ts";
 import type { ChangeDocument, ChangeIndex } from "./types.ts";
 
@@ -17,7 +18,6 @@ import type { ChangeDocument, ChangeIndex } from "./types.ts";
  */
 export function inspectChangePlacement(
   request:
-    | Readonly<{ kind: "filename"; path: string }>
     | Readonly<{
         kind: "evidence";
         heading: ChangeDocument;
@@ -32,12 +32,6 @@ export function inspectChangePlacement(
   let reason: string;
   let file: string;
   switch (request.kind) {
-    case "filename":
-      if (!/^CHG-[^.]+\.md$/u.test(request.path.split("/").at(-1) ?? ""))
-        return [];
-      reason = "legacy-change-trace-layout";
-      file = request.path;
-      break;
     case "evidence":
       if (!(request.identity.changeId && request.heading.hasStandardHeading))
         return [];
@@ -45,7 +39,9 @@ export function inspectChangePlacement(
       file = request.heading.source.path;
       break;
     case "aggregate": {
-      const id = request.aggregateName.match(/^CHG-(?:[0-9]{6}|XXXXXX)/u)?.[0];
+      const id = request.aggregateName.match(
+        new RegExp(`^(?:${recordIdSources.change}|CHG-XXXXXX)`, "u"),
+      )?.[0];
       if (id && request.document.changeId && id === request.document.changeId)
         return [];
       reason = "change-trace-aggregate-identity-mismatch";
@@ -125,15 +121,6 @@ export function validateChangeDocument(
       targetIdentity: aggregateId,
       location: { path: source.path },
       reason: "impact-files-contract-invalid",
-      details: {},
-    });
-  }
-  if (document.legacyImpactHeadings.length > 0) {
-    issues.push({
-      kind: "artifact.change.legacy-impact-heading",
-      targetIdentity: aggregateId,
-      location: { path: source.path },
-      reason: "legacy-impact-heading",
       details: {},
     });
   }
@@ -232,7 +219,6 @@ function isTemplateInvalid(document: ChangeDocument): boolean {
     !document.lines.some((line) =>
       /^<summary>全ファイルを表示<\/summary>$/mu.test(line.text),
     ) ||
-    document.lines.some((line) => /^### 主な反映ファイル$/mu.test(line.text)) ||
     !document.lines.some((line) =>
       /^\| Phase／Gate適用判断 \|/mu.test(line.text),
     ) ||

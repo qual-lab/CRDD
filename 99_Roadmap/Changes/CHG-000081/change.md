@@ -86,7 +86,7 @@ WorkbenchのWIP、画面案または既存実装を正解として逆算しな�
 - [`06_Architecture/Definitions/ARCH-000009/architecture_definition.md`](../../../06_Architecture/Definitions/ARCH-000009/architecture_definition.md)
 - [`06_Architecture/Definitions/ARCH-000013/architecture_definition.md`](../../../06_Architecture/Definitions/ARCH-000013/architecture_definition.md)
 - [旧参照][`06_Architecture/Details/crdd-domain-library/01_Architecture.md`](../../../06_Architecture/Details/crdd-domain-library/01_Architecture.md)
-- [`06_Architecture/Details/cros/01_Architecture.md`](../../../06_Architecture/Details/cros/01_Architecture.md)
+- [`06_Architecture/Details/cros/01_Architecture.md`](../CHG-000082/change.md#workbench-pre-oauth-history)
 - [旧参照][`06_Architecture/Details/project-operation/01_Architecture.md`](../../../06_Architecture/Details/project-operation/01_Architecture.md)
 - [`06_Architecture/Details/version-control/01_Architecture.md`](../../../06_Architecture/Details/version-control/01_Architecture.md)
 - [`07_Quality/03_Verification_Design.md`](../../../07_Quality/03_Verification_Design.md)

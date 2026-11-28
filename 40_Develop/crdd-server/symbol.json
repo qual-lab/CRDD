@@ -4,6 +4,18 @@
   "subsystem": "crdd-server",
   "symbols": [
     {
+      "symbolId": "crdd-server.git-host-configuration-failure",
+      "kind": "file",
+      "path": "src/service/git-host-configuration.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.operation-catalog",
+      "kind": "file",
+      "path": "src/transport/operation-catalog.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "crdd-server.transport-benchmark",
       "kind": "file",
       "path": "scripts/benchmark.ts",
@@ -68,6 +80,12 @@
       "kind": "file",
       "path": "src/service/session.ts",
       "archIds": ["ARCH-000012", "ARCH-000013"]
+    },
+    {
+      "symbolId": "crdd-server.mcp-authorization-store",
+      "kind": "file",
+      "path": "src/transport/mcp-oauth-store.ts",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.mcp-authorization",
@@ -535,7 +553,7 @@
     {
       "symbolId": "crdd-server.execution.runtime-definition",
       "kind": "file",
-      "path": "src/service/execution.ts",
+      "path": "src/service/execution-definition.ts",
       "archIds": ["ARCH-000008", "ARCH-000012", "ARCH-000013"]
     },
     {
@@ -567,7 +585,7 @@
     {
       "symbolId": "mcp.workspace.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp-workspace.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -845,7 +863,7 @@
     {
       "symbolId": "mcp.source.src.adapters.topic.meeting.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp-records.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"
@@ -1221,6 +1239,26 @@
       "archIds": ["ARCH-000012"]
     },
     {
+      "symbolId": "crdd-server.login-error",
+      "kind": "file",
+      "path": "src/service/login-error.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "workbench.http.write-outcome",
+      "kind": "file",
+      "path": "src/transport/api-outcome.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "workbench.test.http.write-outcome",
+      "kind": "test-suite",
+      "path": "tests/unit/api-outcome.contract.test.ts",
+      "qaIds": ["QA-000007"],
+      "localTestIds": ["RFD-UT-036"],
+      "verifies": ["workbench.http.write-outcome"]
+    },
+    {
       "symbolId": "workbench.http.lifecycle",
       "kind": "file",
       "path": "src/transport/api-http.ts",
@@ -1301,7 +1339,7 @@
     {
       "symbolId": "workbench.application.ai-request",
       "kind": "file",
-      "path": "src/service/execution.ts",
+      "path": "src/service/ai-request.ts",
       "archIds": [
         "ARCH-000010",
         "ARCH-000015"
@@ -1310,12 +1348,18 @@
     {
       "symbolId": "workbench.application.runtime-activity",
       "kind": "file",
-      "path": "src/service/execution.ts",
+      "path": "src/service/execution-activity.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000007",
         "ARCH-000012"
       ]
+    },
+    {
+      "symbolId": "crdd-server.execution.monitor-timing",
+      "kind": "file",
+      "path": "src/service/execution-access-policy.ts",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "workbench.application.owner-artifact-surface",
@@ -1406,7 +1450,7 @@
     {
       "symbolId": "workbench.http.repository",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/api-repository.ts",
       "archIds": [
         "ARCH-000009",
         "ARCH-000012"
@@ -1496,12 +1540,18 @@
     {
       "symbolId": "workbench.runtime-definition",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/api-execution.ts",
       "archIds": [
         "ARCH-000008",
         "ARCH-000012",
         "ARCH-000013"
       ]
+    },
+    {
+      "symbolId": "workbench.http.execution-runtime",
+      "kind": "file",
+      "path": "src/transport/api-execution.ts",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "workbench.test.integration.runtime-definition",

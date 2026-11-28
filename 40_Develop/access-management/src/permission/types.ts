@@ -72,7 +72,7 @@ export type ManagementRequest =
       operation:
         | "registerRepository"
         | "unregisterRepository"
-        | "manageAiProfiles";
+        | "manageAiSelection";
     }>;
 
 /**
@@ -96,7 +96,7 @@ export type ManagementPermission = "allowed" | "denied" | "invalid";
  * @invariant 鍵・初回・交換・内容本文を含めない。
  * @boundary Packageの管理読取り入力。
  * @security 種類の指定だけでは参照Authorityにならない。
- * @compatibility MCP公開Schemaや旧CROS全状態readではない。
+ * @compatibility 内部の管理状態全体やMCPの通信Schemaを公開しない。
  */
 export type ManagementReadKind = "users" | "registeredRepositories";
 
@@ -129,7 +129,7 @@ export type ManagementStateSnapshot = Readonly<{ revision: number }> &
         kind: "registeredRepositories";
         repositories: readonly Readonly<{
           repositoryId: string;
-          bindingId: string;
+          repositoryBindingId: string;
         }>[];
       }>
   );

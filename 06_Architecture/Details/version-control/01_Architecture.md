@@ -402,7 +402,7 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 | 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
 | Commit・Merge | `commitChanges`、`createCommit`、`mergeCommit`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`CommitCreateRequest`、`CommitCreateResult`、`CommitMergeRequest`、`CommitMergeResult` |
 | Ref | `createReference`、`removeReference`、`ReferenceCreateRequest`、`ReferenceRemoveRequest`、`ReferenceResult` |
-| Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`readOriginHttpsPublicationTarget`、`pushRepositoryRevision`、`RemoteTarget`、`RepositoryPushRequest` |
+| Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`pushRepositoryRevision`、`RemoteTarget`、`RepositoryPushRequest` |
 | 宣言と除外 | `readRepositorySubmodules`、`readRepositoryEntries`、`registerRepositoryLocalIgnore` |
 
 公開操作の入力構築・結果保持に必要な既存Request／Result型は、そのOwner定義をRootから公開する。型の複製や関数型からの迂回導出は行わない。内部Git ContextとTreeの構成要素単独の型は公開しない。

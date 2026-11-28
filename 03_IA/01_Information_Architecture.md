@@ -1,4 +1,4 @@
-# CRDD／CROSの情報アーキテクチャ
+# CRDDの情報アーキテクチャ
 
 状態: v0.22.0更新候補（公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
@@ -54,7 +54,7 @@ UXごとのIA分析
 | [IA-000006](Definitions/IA-000006/ia_definition.md) | Project・Repository・Binding・Projection | `UX-000009`、`UX-000011`、`UX-000015`、`UX-000034` |
 | [IA-000007](Definitions/IA-000007/ia_definition.md) | 手元の情報源と横断情報源 | `UX-000010`、`UX-000034` |
 | [IA-000008](Definitions/IA-000008/ia_definition.md) | 公開受付・通信方式・結果 | `UX-000012` |
-| [IA-000009](Definitions/IA-000009/ia_definition.md) | ユーザー・Role権限・接続資格・Repository範囲・Access Recovery | `UX-000013`、`UX-000035` |
+| [IA-000009](Definitions/IA-000009/ia_definition.md) | 利用者・管理ロール・外部主体の紐付け・登録対象・管理者復旧 | `UX-000013`、`UX-000035` |
 | [IA-000010](Definitions/IA-000010/ia_definition.md) | Meeting・Topic・候補・採否 | `UX-000014`、`UX-000033` |
 | [IA-000011](Definitions/IA-000011/ia_definition.md) | Tool能力・利用可否・配布根拠 | `UX-000016` |
 | [IA-000012](Definitions/IA-000012/ia_definition.md) | 実行時データ・保持・清掃 | `UX-000017`、`UX-000022` |

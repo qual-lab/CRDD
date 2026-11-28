@@ -1,8 +1,8 @@
 # Workbench Screen Architecture
 
 成果物種別: UI Detail — Screen Architecture
-対象Product: CROS Workbench
-状態: 更新候補（2026-10-12の鍵提示方式をUI／SPEC Detailまで伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。旧限定Pass／Hashは履歴。Architecture／Quality／Source・実画面・全体Readyは未成立）
+対象Product: CRDD Workbench
+状態: 更新候補（共有アクセスの現行導線を§13に記載。旧方式のGate・評価は履歴）
 維持責任者: Qual-Lab
 
 ## 1. 結論
@@ -51,7 +51,7 @@ Global Configuration
 | Portfolio | 複数Projectの差、注意、観測範囲から確認対象を選ぶ | PM、Management | 画面候補01 |
 | Project Work | 一つのProjectの現在地、根拠、判断、正本および次の仕事を扱う | Developer、PM、Management | 画面候補02〜11 |
 | Repository Work | Project上の意味と現在の作業差分を結び、共有可能な状態へ進める | Developer、Project Operator | 画面候補12 |
-| Configuration | CROS接続、Role別CredentialおよびAI Profileを安全に維持する | Developer、Administrator | 画面候補13〜15 |
+| Configuration | 旧共有接続、Role別CredentialおよびAI Profileを安全に維持する | Developer、Administrator | 画面候補13〜15 |
 
 AreaごとのComposition、Information Density、Visual Hierarchy、Interaction、Accessibilityおよび避ける表現はG4の人間判断後に`area.md`へ固定する。G1ではScreen境界とFlowだけを決め、Visual Directionを先取りしない。
 
@@ -71,7 +71,7 @@ AreaごとのComposition、Information Density、Visual Hierarchy、Interaction�
 | 画面候補10 | Runtime Activity | Project Work | 実行中Objective／Taskの状態、判断待ち、失敗および回復先を確認する | Project Workspace、AIへの依頼 | 判断を返した、回復へ進んだ、または監視を終えた | UI-000002、UI-000003、UI-000005、UI-000020 |
 | 画面候補11 | AIへの依頼 | Project Work | Project Contextと選択中の正本を基に、読取り助言または変更候補を明示してCodexやClaude Code等へ依頼し、事実・共有分析・追加推論を各項目の根拠参照付きで区別して次へ進む | Project Workspace、各Detail、選択Context | 根拠を開いた、提案を判断した、別Authorityで正式成果物へ反映した、または現在Sessionを終えた | UI-000007、UI-000010、UI-000012、UI-000016 |
 | 画面候補12 | Repository Worktree | Repository Work | Treeと差分を理解し、Stage／Unstage／Commit／通常Pushまで安全に進める | Project Workspace、Topic／Meeting／AIへの依頼 | CommitまたはPush結果を確認した、作業差分を残して戻った | UI-000006、UI-000015 |
-| 画面候補13 | Connection Setup | Configuration | CROS Endpointと渡されたRole別Credentialを登録し、許可範囲で接続する | 初回接続、接続切れ、接続先切替 | 接続した、再入力が必要と分かった、またはRepository単体利用へ戻った | UI-000008 |
+| 画面候補13 | Connection Setup | Configuration | 旧共有エンドポイントと渡されたRole別Credentialを登録し、許可範囲で接続する | 初回接続、接続切れ、接続先切替 | 接続した、再入力が必要と分かった、またはRepository単体利用へ戻った | UI-000008 |
 | 画面候補14 | Access Administration | Configuration | Role別Credentialを発行・失効・ローテーションし、回復が必要な状態を判断する | Administrator用Navigation | 通常管理を完了した、またはCLI限定Recoveryの案内へ移った | UI-000008、UI-000015 |
 | 画面候補15 | AI Profiles | Configuration | 仕事Profile、Provider、Model、推論設定および利用可否を理解・選択する | AIへの依頼、設定 | Profileを選択・保存した、または利用不能理由を理解した | UI-000010、UI-000013 |
 
@@ -208,13 +208,13 @@ Workbenchが所有するのは、選択中Contextを既存AI Runtimeへ渡す依
 ## 9. Connection／Administration Flow
 
 ```text
-[Remote CROSを利用]
+[当時の共有接続を利用]
        ↓
 [画面候補13 Connection Setup]
        ├─ Endpoint＋Credentialを登録 → 接続確認 → Projectへ
        ├─ credential_required → 再入力案内
        ├─ restricted／unavailable／unknown → 開示可能範囲だけ説明
-       └─ Repository単体利用 → CROS CredentialなしでProjectへ
+       └─ Repository単体利用 → 旧共有接続の資格なしでProjectへ
 
 [Administrator]
        ↓
@@ -252,7 +252,7 @@ Workbenchが所有するのは、選択中Contextを既存AI Runtimeへ渡す依
 | 正常な主要Flowを示した | PASS | §5〜§9 |
 | 分岐と戻る経路を示した | PASS | §5〜§9 |
 | 失敗、競合、部分成功、結果不明からの回復を示した | PASS | §6〜§10 |
-| Repository単体とRemote CROSの入口差を示した | PASS | §9 |
+| Repository単体と当時の共有接続の入口差を示した | PASS | §9 |
 | Role外の情報を推測表示しない | PASS | §9〜§10 |
 | 大量化し得る一覧・Tree・履歴を識別し、全件取得・全件描画を前提にしていない | PASS | §4.1 |
 | 具体的な取得・整合・権限・部分失敗契約をSPEC Detailへ分離した | PASS | §4.1 |
@@ -267,7 +267,7 @@ G1通過時点では、Hero Screen、Visual Direction、Visual Baseline、Second
 | Project WorkspaceとAIへの依頼面の分離 | 解決済み | Qual-Lab | AIへの依頼は補助入口とし、会話履歴の正本にしない | Provider利用の主経路を変更する時 |
 | Project Plan、Quality、Documentationの独立Screen粒度 | 解決済み | Qual-Lab | Project Workspaceの到達先として維持し、Heroで均等Card化しない | 実DataでNavigation過多が観測された時 |
 | Topic／MeetingのListとDetail分離 | 解決済み | Topic／Meeting利用者、Qual-Lab | 一覧とDetailを分け、一覧内操作は安全な定型処置に限定する | Dogfoodで往復負担が利用者成果を阻害した時 |
-| Access AdministrationのWorkbench範囲 | 解決済み | CROS Administrator、Qual-Lab | 通常の発行・失効・ローテーションを扱い、全管理者喪失はServer local CLIへ戻す | Credential運用で通常／Recovery境界が成立しない時 |
+| Access AdministrationのWorkbench範囲 | 解決済み | 当時の共有管理者、Qual-Lab | 通常の発行・失効・ローテーションを扱い、全管理者喪失はServer local CLIへ戻す | Credential運用で通常／Recovery境界が成立しない時 |
 
 これらはG1のScreen候補を固定実装へ昇格する前にG2〜G5で検証する。利用者成果、Owner、Authorityまたは情報境界が誤っていると判明した場合はUI Detail内で調整せず、該当するUI／UX／IAへ戻す。
 
@@ -284,7 +284,7 @@ G1通過時点では、Hero Screen、Visual Direction、Visual Baseline、Second
 - [x] G1: Topic／Meetingの登録・編集・終了・訂正・削除をFlow上で処置した
 - [x] G1: RepositoryのTree／Diff／Stage／Commit／確認付き通常PushをFlow上で処置した
 - [x] G1: Project Context、AI追加推論およびVersion Control状態を別のOwnerとして扱った
-- [x] G1: Repository単体利用とRole別Credentialを使うRemote CROS利用を分けた
+- [x] G1: Repository単体利用とRole別Credentialを使う当時の共有接続利用を分けた
 - [x] G1: Role外情報と非開示Repositoryを推測表示していない
 - [x] G1: 失敗、競合、部分成功および結果不明を成功へ畳んでいない
 - [x] G1: Recoveryを行き止まりや無条件再実行にしていない
@@ -301,37 +301,13 @@ G1通過時点では、Hero Screen、Visual Direction、Visual Baseline、Second
 
 ## 13. 現行UI-000008契約の追補投影
 
-基準Commit: `14546497`。今回の登録解除・鍵受け渡し判断は伝播候補・契約／品質限定独立再レビュー済み（残指摘0）。前判断のPassと§1〜12のGateは履歴として維持する。正本は[UI-000008](../Definitions/UI-000008/ui_definition.md)と[SCR-000008](Areas/configuration-trust/SCR-000008/screen.md)。画面候補13〜14の責務を最新判断へ対応させる追補であり、採用済み入口以外のLayout・表示案内・CMPを確定しない。既存15候補と20 SCR／20 PRTの件数は変更しない。
+§1〜12は画面構成を決めた当時の記録であり、接続鍵・公開範囲を使う旧導線を現行画面へ移さない。[UI-000008](../Definitions/UI-000008/ui_definition.md)と[共有Serverの利用案内](../../19_Workflows/04_MCP_Server.md)を参照する。画面候補と既存のIDは再採番しない。
 
-| 対象 | 現行の利用者目的・導線 | 旧記録から引き継がない意味 |
-|---|---|---|
-| 画面候補13 Connection Setup | 渡されたユーザー資格で接続し、自身表示名と現行Roleの許可内範囲・部分成立を確認する。資格要求／制限／利用不能／不明を区別し、Repository単体利用には資格を要求しない | Roleに直接紐づく資格、認証だけで全内容利用可能 |
-| 画面候補14 Access Administration | 鍵3操作は固定administratorの同一Process Workbenchで扱う。ユーザー登録・表示名、developer／managerの割当て・詳細権限、Repository登録・登録解除・公開範囲はmanager／administratorが扱う。administratorの付与・解除・降格・詳細権限と鍵はadministrator専用固定で、設定で委譲しない。managerによるadministrator表示名変更は許可する。対象IDと名前、管理能力と内容閲覧を別に扱う | User管理を対象外にする旧判断、Role別鍵のローテーション、Hostの通常発行・独立失効、MCPへの鍵公開、Bootstrap回復 |
-| 一覧・部分取得 | 他ユーザー参照を現在許可されている場合だけユーザー・非秘密資格情報を必要範囲で取得し、絞込み・継続読込・空・未取得・観測不能を区別する。Secretは一覧へ含めない | 参照未許可の主体に他ユーザーの一覧・存在・件数を開示すること、無制限取得・描画 |
+| 対象 | 現行の利用者目的・導線 |
+|---|---|
+| 画面候補13 接続 | 共有Serverへ外部ログインし、必要なGitホスト連携を行う。ログイン済み、連携なし、対象未選択、対象への許可なしを区別する。単体利用にはログインを要求しない |
+| 画面候補14 管理 | Workbenchの管理セッションで、現在許可された利用者・ロール・登録の変更を行う。managerにはadministratorの表示名やロールの変更を出さない。Repository登録自体を内容公開として表示しない |
+| 初回設定・管理者復旧 | Serverの信頼端末CLIへ案内する。WorkbenchやMCPから初回設定・再紐付けを実行しない |
+| 一覧・部分取得 | 許可された読取りだけを表示し、未取得や観測不能を空とみなさない。接続・管理ロールから内容閲覧を推定しない |
 
-```text
-鍵交換: Workbench固定administrator または Hostログイン済み操作者の対話CLI
-  → 指定ユーザー交換／全員交換を選ぶ
-  → 対象ID・表示名／失効範囲／既存発行先／保持情報を事前表示
-  → Host入口または全員交換だけ明示確認
-  → 旧資格失効 → 新資格発行 → 確定結果と新Secret一度表示 → 新資格で再入場
-  ├ 発行／記録不明 → 元発行Identityで再観測（交換由来だけ元exact Recovery）
-  ├ 発行／記録確定・受け渡し未確認 → 別明示交換（別Operation／Recovery）
-  └ 管理認証喪失 → 既存Host交換入口
-```
-
-指定ユーザー交換は対象の全旧有効資格を失効し同じ既存userIdへ発行する。他ユーザーの鍵は保持する。全員交換は操作中の管理者自身を含む全旧有効資格を失効し、指定した既存administratorへ発行する。他ユーザーはその管理者による通常再発行・再配布を待つ。両操作はユーザー情報・Role詳細権限・Repository登録・Product Dataを保持する。独立失効では新発行を行わない。
-
-新規発行は旧資格の失効を伴わず、Workbenchの固定administratorが既存ユーザーへ発行結果と用途限定・短命な応答で採用済み入口へ新Secretを一度だけ提示する。独立失効は同じ通常入口で失効結果または既知状態・確認先を返し、新発行・Secret・交換再入場を伴わない。上の交換Flowはこれら2操作へ適用しない。秘密の提示は通常の同一Process backendから操作administratorのWorkbenchへ、Host交換・初回ではHost端末へ用途限定・短命に搬送する。汎用MCP／一般Transport DTO・一覧・履歴・Log・Evidenceへ生Secretを公開・保存せず、対象本人の受領済みを推定しない。
-
-対象不明・必要な管理者不存在・必要状態の安全な観測不能・認可設定破損は新Effect前停止。秘密の再表示、結果不明の成功化、rollback、旧資格有効、開始済み取消完了を推定しない。通常Remote入口からHost回復の実行能力を推定しない。
-
-通常鍵操作のWorkbench／Host CLI分担は採用済み。MCPに鍵操作の一覧・Schema・登録・dispatchを公開しない。通常Host回復は交換2操作だけで、追加認証・専用資格・承認コード・OS管理者昇格なし、既存Root／Path検証を維持する。9 Role分担行の現在分担は[SCR-000008](Areas/configuration-trust/SCR-000008/screen.md)に従う。manager自身の内容範囲も変更前の現在認可→明示更新→次要求再評価と分け、更新受理を取得可能にしない。登録≠公開、解除≠Repository／Product Data削除。developerの管理拒否を自身・許可内利用の拒否へ広げない。
-
-初回Host設定は別の端末導線として[SCR-000008](Areas/configuration-trust/SCR-000008/screen.md#初回host設定の端末導線)へ接続する。双方未初期化確認→明示開始・表示名→最初のadministrator UUIDとHost端末への鍵一度提示・exact同鍵の初回確認用限定接続成功による受領・接続確認を扱う。4状態・元試行の再観測・作成済み管理者への別明示Host指定交換を区別する。Remote／MCP／自動起動へ公開しない。旧初回追補の限定Passは履歴。今回の鍵提示Flowは限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、旧§1〜12のGate・Visual評価を変更しない。
-
-未確認: 採用済み入口の具体Layout・表示案内・処置前情報・部分結果の実画面評価はUI Detail／UXへ戻して確定する。既存Visual Baselineは保持するが、この追補はVisual評価や新Gate通過の根拠ではない。
-
-今回の画面候補14では、登録解除は同じ受理済み操作で対象の登録と対応Exposureを除去する。別の先行公開解除を必須にせず、他登録・Exposure、対象Repository本体・Product Dataを保持する。両除去を確認した場合だけ解除完了とし、片側残存・観測不能を完了にしない。解除完了と開始済み操作終了未観測は別に保持し、取消成功・過去Effect 0・実資源終了を推定しない。新しい取消処置は追加しない。
-
-発行または結果記録が不明なら、Credential IDとは別の非秘密の元発行Identityと既知事実で現在再観測する。交換由来だけ元のexact Recoveryを保持し、通常発行へ交換Recoveryを作らない。発行・結果記録が確定し提示・引渡し（初回は同鍵の接続確認）だけ未確認なら「発行済み・受け渡し未確認」とし、確定発行を不明へ戻さない。秘密再表示・保存・自動再発行をせず、現在許可されたadministratorが別の明示交換を選ぶ。管理認証を失った場合は既存Host交換入口へ案内し、Workbench認可を迂回しない。詳細条件はSCR-000008／BHV-000012を参照し、遅延旧応答から失効鍵を利用可能と表示しない。
+登録解除は管理上の登録だけを除く。リポジトリ本体や作業内容の削除、開始済み処理の取消完了は意味しない。改訂競合、結果不明の場合は完了表示せず、現在状態を確認してから次の操作を選ぶ。旧画面の評価結果は現行の受入結果に流用しない。

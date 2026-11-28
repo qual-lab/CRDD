@@ -8,6 +8,7 @@ import {
   tableCells,
   tableRange,
 } from "../artifact/activity-table.ts";
+import { recordIdPatterns } from "../artifact/id.ts";
 import type { TopicPromotion } from "./types.ts";
 import { parseTopicMarkdown } from "./parse.ts";
 
@@ -31,7 +32,7 @@ export function applyTopicPromotion(
   markdown: string,
   promotion: TopicPromotion,
 ): string {
-  if (!/^CHG-\d{6}$/u.test(promotion.changeId))
+  if (!recordIdPatterns.change.test(promotion.changeId))
     throw new Error("project_operation_topic_promotion_target_invalid");
   assertSafeCell(
     promotion.reason,

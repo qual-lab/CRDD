@@ -185,7 +185,7 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| v0.20.1のOrchestrator、Coordinator、取消、判断再開、Recovery | Orchestrator／Coordinator | Orchestrator | 保持・責務分離 | [orchestrator:unit:objective-intake](../../../07_Quality/Registry/test-catalog.json)、[orchestrator:unit:state-query](../../../07_Quality/Registry/test-catalog.json)、[coordinator:integration:orchestrator-full-flow](../../../07_Quality/Registry/test-catalog.json) | 取消／判断再開の実装Evidence対応とWorkbench／CROS入口との接続は詳細設計で再確認する |
+| v0.20.1のOrchestrator、Coordinator、取消、判断再開、Recovery | Orchestrator／Coordinator | Orchestrator | 保持・責務分離 | [orchestrator:unit:objective-intake](../../../07_Quality/Registry/test-catalog.json)、[orchestrator:unit:state-query](../../../07_Quality/Registry/test-catalog.json)、[coordinator:integration:orchestrator-full-flow](../../../07_Quality/Registry/test-catalog.json) | 取消／判断再開の実装Evidence対応とWorkbench／MCP入口との接続は詳細設計で再確認する |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 

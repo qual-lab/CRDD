@@ -4,10 +4,14 @@
  * @boundary HTTP専用。MCP資格・管理書込みの許可は発行しない。
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { describeManagementPermissions } from "@qual-lab/crdd-access-management";
-import type { GitHostLinkedAccessSession } from "../service/access.ts";
 import {
   type AccountBinding,
+  describeManagementPermissions,
+} from "@qual-lab/crdd-access-management";
+import type { SharedAccessSession } from "../service/access.ts";
+import { gitHostConfigurationFailure } from "../service/git-host-configuration.ts";
+import type { GitHostLinkFlow, ReadGitHost } from "../service/git-host.ts";
+import {
   type AccountObservation,
   clientSessionLifetimeSeconds,
   createBrowserSessions,
@@ -18,8 +22,8 @@ import {
   type SessionGitHost,
   type VerifiedIdentity,
 } from "../service/session.ts";
-import type { GitHostLinkFlow, ReadGitHost } from "../service/git-host.ts";
 import {
+  createJsonReply,
   matchesRequestHost,
   matchesRequestOrigin,
   readActionForm,
@@ -28,13 +32,14 @@ import {
   sendResponseBody,
   setResponseHeaders,
 } from "./api-http.ts";
+import type { ApiErrorResponse } from "./api-types.ts";
 import type { LoginFlow, LoginStart } from "./login.ts";
 
 /** HTTP側が利用するセッションの読取り・切替・Cookie処置。 */
 export interface ClientSessionAccess {
-  readonly readGitHostLinkedAccessSession: (
+  readonly readSharedAccessSession: (
     request: IncomingMessage,
-  ) => GitHostLinkedAccessSession | null;
+  ) => SharedAccessSession | null;
   readonly readManagement: (
     request: IncomingMessage,
   ) => ManagementSessionObservation | null;
@@ -128,7 +133,7 @@ export function createClientSessionHandler(
     new Set(gitHostOptions?.map(({ linkFlow }) => linkFlow)).size !==
       gitHosts.size
   )
-    throw new Error("git_host_configuration_invalid");
+    throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
   const browser = createBrowserSessions({
     readAccount,
     acceptInvitation,
@@ -178,13 +183,9 @@ export function createClientSessionHandler(
       | "session_unavailable"
       | "git_host_revocation_unconfirmed" = "session_unavailable",
   ) =>
-    sendResponseBody(
-      response,
-      "text/plain; charset=utf-8",
-      `${reason}\n`,
-      false,
-      status,
-    );
+    createJsonReply(response)(status, {
+      error: reason,
+    } satisfies ApiErrorResponse);
   const redirect = (response: ServerResponse, location: string) => {
     setResponseHeaders(response);
     response.statusCode = 303;
@@ -428,13 +429,13 @@ export function createClientSessionHandler(
     }
     if (url.pathname !== sessionPath) return reject(response, 405);
     if (method === "DELETE") {
-      const status = await browser.signOut(token);
-      if (signal.aborted || response.destroyed) return;
-      if (status === "unavailable") return reject(response, 503);
       response.setHeader("Set-Cookie", [
         cookie(sessionCookie, "", "/api", 0),
         cookie(managementCookie, "", "/api", 0),
       ]);
+      const status = await browser.signOut(token);
+      if (signal.aborted || response.destroyed) return;
+      if (status === "unavailable") return reject(response, 503);
       if (status === "rejected") return reject(response, 401);
       if (status === "revocation_unavailable")
         return reject(response, 502, "git_host_revocation_unconfirmed");
@@ -471,8 +472,8 @@ export function createClientSessionHandler(
       operation: "open" | "close",
       isActive: () => boolean,
     ) => browser.changeManagement(sessionToken(request), operation, isActive),
-    readGitHostLinkedAccessSession: (request: IncomingMessage) =>
-      browser.readGitHostLinkedAccessSession(sessionToken(request)),
+    readSharedAccessSession: (request: IncomingMessage) =>
+      browser.readSharedAccessSession(sessionToken(request)),
     readMcpReferences: (request: IncomingMessage) =>
       browser.readMcpReferences(sessionToken(request)),
     clearInvalidCookies,

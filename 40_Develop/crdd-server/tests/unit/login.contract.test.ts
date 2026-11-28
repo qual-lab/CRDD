@@ -7,14 +7,35 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
-import { createLogin } from "../../src/transport/login.ts";
+import {
+  loginFailure,
+  readLoginFailure,
+} from "../../src/service/login-error.ts";
 import {
   configuredLoginProviders,
   defineLoginProvider,
   isLoginProviderName,
-  type LoginProviderProfile,
-  loginProviderProfiles,
+  type LoginProviderDefinition,
+  loginProviderRegistry,
 } from "../../src/service/login-providers.ts";
+import { createLogin } from "../../src/transport/login.ts";
+
+/** @trace ARCH-000012 */
+test("ログイン診断は既知の例外型だけから固定コードを取得する", () => {
+  assert.equal(
+    readLoginFailure(loginFailure("login_provider_unavailable")),
+    "login_provider_unavailable",
+  );
+  assert.equal(
+    readLoginFailure(new Error("login_provider_unavailable")),
+    undefined,
+  );
+  assert.throws(
+    () => loginProviderRegistry.google.readConfiguration({}),
+    (cause: unknown) =>
+      readLoginFailure(cause) === "login_configuration_invalid",
+  );
+});
 
 test("外部本人確認は同じブラウザーだけ、一度だけ完了し、署名を検証する", async (t) => {
   const issuer = "https://accounts.google.com";
@@ -111,7 +132,7 @@ test("外部本人確認は同じブラウザーだけ、一度だけ完了し�
     },
   );
   const login = await createLogin(
-    loginProviderProfiles.google.configure({
+    loginProviderRegistry.google.configure({
       clientId,
       clientSecret: "synthetic-client-secret",
     }),
@@ -245,14 +266,10 @@ test("外部本人確認は同じブラウザーだけ、一度だけ完了し�
   assert.equal(exchanges, 6);
   const oldest = await start();
   for (let index = 0; index < 127; index++) await login.start("/");
-  const newest = await start();
-  assert.equal(
-    await login.complete(oldest.reply, oldest.browserBinding, signal),
-    null,
-  );
+  await assert.rejects(start(), /login_provider_unavailable/u);
   assert.equal(exchanges, 6);
   assert.deepEqual(
-    await login.complete(newest.reply, newest.browserBinding, signal),
+    await login.complete(oldest.reply, oldest.browserBinding, signal),
     {
       identity: { issuer, subject: "google-subject" },
       returnTo: "/",
@@ -311,8 +328,8 @@ test("外部本人確認は同じブラウザーだけ、一度だけ完了し�
     invitationScope: "openid email profile",
     accountSelectionPrompt: "login",
     readVerifiedEmail: () => "linked@example.test",
-  } satisfies LoginProviderProfile<TenantSettings, "fixture-provider">);
-  const registry = { ...loginProviderProfiles, [fixture.id]: fixture };
+  } satisfies LoginProviderDefinition<TenantSettings, "fixture-provider">);
+  const registry = { ...loginProviderRegistry, [fixture.id]: fixture };
   assert.equal(isLoginProviderName(fixture.id), true);
   assert.equal(isLoginProviderName("bad/provider"), false);
   assert.equal(isLoginProviderName("9fixture"), false);

@@ -392,11 +392,6 @@ export function mapChangeDomainIssueToFinding(
   let code: string;
   let message: string;
   switch (issue.kind) {
-    case "artifact.change.legacy-change-trace-layout":
-      code = "legacy-change-trace-layout";
-      message =
-        "Flat CHG Markdown files are not canonical. Use 99_Roadmap/Changes/<CHG-ID>/change.md.";
-      break;
     case "artifact.change.change-trace-placement-evidence":
       code = "change-trace-placement";
       message =
@@ -416,11 +411,6 @@ export function mapChangeDomainIssueToFinding(
       code = "change-impact-files-contract-invalid";
       message =
         "The impact-file section must use the canonical disclosure label and contain only flat affected-path, deletion, or move entries.";
-      break;
-    case "artifact.change.legacy-impact-heading":
-      code = "legacy-change-impact-heading";
-      message =
-        "The legacy representative-file heading must not remain in a canonical Change.";
       break;
     case "artifact.change.phase-gate-contract-incomplete":
       code = "change-phase-gate-contract-incomplete";
@@ -500,7 +490,7 @@ export function mapUxDomainIssueToFinding(
         "Each UX requirement analysis must declare its REQ and preserve the six-stage visual-first analysis contract from problem and user outcome through synthesis, critical experience, validation, and downstream handoff, with one registry link.";
       break;
     case "artifact.ux.analysis-handoff-invalid":
-      code = "ux-direct-downstream-handoff-reintroduced";
+      code = "ux-downstream-handoff-invalid";
       message =
         "Requirement-specific UX analysis must preserve downstream meaning through IA, Quality Analysis / UX, and post-IA UI/SPEC relations rather than a direct Architecture or Verification handoff.";
       break;
@@ -529,7 +519,7 @@ export function mapUxDomainIssueToFinding(
         "Each canonical UX outcome must have a self-contained definition.";
       break;
     case "artifact.ux.definition-handoff-invalid":
-      code = "ux-direct-downstream-handoff-reintroduced";
+      code = "ux-downstream-handoff-invalid";
       message =
         "Canonical UX definitions must not directly assign Architecture or Verification work; those obligations flow through IA, UI/SPEC, and Quality Analysis / UX.";
       break;

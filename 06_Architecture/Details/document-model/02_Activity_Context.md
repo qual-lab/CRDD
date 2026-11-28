@@ -40,7 +40,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | Concurrency | PASS | 正本更新はIdentityと基準改訂版を確認し、競合を無言で上書きしない。 | [正本節](#6-topicとmeetingのlifecycle) |
 | Timing | PASS | Meeting発生、候補生成、採用、投影観測の時点を分ける。 | [正本節](#7-project-management-projection) |
 | Resource Lifecycle | PASS | CandidateとProjectionのOwner、保持、採否、再生成、清掃条件を分ける。 | [§12](#12-identityprojectioncandidate契約) |
-| External Boundary | PASS | 分離RepositoryとCROSを境界とし、アクセス不能Contextを推測しない。 | [正本節](#3-repository分離とアクセス境界) |
+| External Boundary | PASS | 分離Repositoryと共有Serverを境界とし、アクセス不能Contextを推測しない。 | [正本節](#3-repository分離とアクセス境界) |
 | Failure／Recovery | PASS | Repository IDをopaque identityとして扱い、Projectionの欠測・競合fieldを保持する。 | [§12](#12-identityprojectioncandidate契約) |
 | State／Consistency | PASS | Topic、Meeting、候補、採用先と履歴の状態を分ける。 | [§6](#6-topicとmeetingのlifecycle) |
 | Observability | PASS | 各表示値からSource、Revision、観測時点へ戻れるようにする。 | [§7](#7-project-management-projection) |
@@ -64,7 +64,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 ## 現行実装との照合
 
-2026-10-12の責務移管では、認可・同Project集合選定は旧CROS／将来AM構成へ残し、認可済み集合内の純粋なOwner判定をDomainの`activity/federate-relations.ts`へ移す。下表のCROS Composition所有は認可付き集合の解決を指し、Relationの0／1／複数Owner判定はDomain公開入口を共用する。新しい認可・保存・通信層は追加しない。旧版のSource照合結果をAM本番接続の成立へ流用しない。
+2026-10-12の責務移管では、認可・同Project集合選定は当時の共有バックエンドとその継承先のアクセス管理へ残し、認可済み集合内の純粋なOwner判定をDomainの`activity/federate-relations.ts`へ移す。下表の当時の共有バックエンドの合成責務は認可付き集合の解決を指し、Relationの0／1／複数Owner判定はDomain公開入口を共用する。新しい認可・保存・通信層は追加しない。旧版のSource照合結果をAM本番接続の成立へ流用しない。
 
 現行Sourceと既存試験は本詳細設計の正式入力ではない。本設計候補を固定した後、成立済み能力を失わないよう`Covered`、`Partial`、`Missing`、`Legacy`または`Implementation Detail`へ分類する。
 
@@ -72,7 +72,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 |---|---|---|---|
 | `src/topic/parse.ts・meeting/parse.ts` と各 `update.ts` | Covered | `parse.ts` は固定Metadata・状態・改訂・要約とMeeting終結条件を解析する。`update.ts` は昇格またはOutcome処置の本文を構成する | Cross-Repository Relation解決はApplication外の別境界 |
 | `src/storage/topic-meeting-store.ts` | Covered | 固定Pathでの登録・編集・一覧・取得、期待改訂競合、同一Repository一時File置換、Relation影響表示、誤登録理由＋明示確認の対象限定削除 | Cross-Repository Relation Resolverは別境界 |
-| `src/activity/operations.ts` | Covered | Workbench／MCPが共有するCRUD Command、ID Cursor Pagination、取得本文、削除確認、同一Repository内のMeeting Outcome処置、実在CHGへのTopic昇格接続、Topic／Meeting／CHG安定ID Relationの存在解決およびCROSがOwnerを解決するための対象存在確認を一つのApplication契約として提供 | 複数RepositoryのAuthority付きOwner解決はCROS Compositionが所有する |
+| `src/activity/operations.ts` | Covered | Workbench／MCPが共有するCRUD Command、ID Cursor Pagination、取得本文、削除確認、同一Repository内のMeeting Outcome処置、実在CHGへのTopic昇格接続、Topic／Meeting／CHG安定ID Relationの存在解決および共有ServerがOwnerを解決するための対象存在確認を一つのApplication契約として提供 | 複数RepositoryのAuthority付きOwner解決は共有Serverが所有する |
 | `src/release/parse.ts` | Covered | Current Release Projectionの固定三表をVersion、期限、Scope、依存および判断のRead Modelへ変換する | Roadmap／CHGの計画値そのものは所有しない |
 | `src/quality/parse.ts` | Covered | Quality Centerの完成Parse `parseQualityCenter` が、固定表示表を `result.currentProjection` に保持する | 表の欠測と品質状態・Checklistの局所診断は同じ原文から得るが、成立判定は独立する |
 
@@ -138,7 +138,7 @@ Project ID
 | Repository Binding ID | Repository IDと検証済みRoot／worktreeの実行時結合 | Project全体のAuthority、別Bindingの代替権限 |
 | Artifact ID | Topic、Meeting、CHG等の所有正本内Identity | Relation先のAuthorityまたは現在性 |
 
-v0.22のRepository ManifestはProject IDとRepository IDを別fieldとして保持する。同じProject IDに異なるRepository IDを関連付けられるが、同じRepository IDに複数の書込み可能Bindingがある場合は自動選択しない。Relation解決とOperation Authorizationを分離し、CROSは対象Binding、Principal、Policy、Revisionおよび操作AuthorityをRepositoryごとに再検証する。
+v0.22のRepository ManifestはProject IDとRepository IDを別fieldとして保持する。同じProject IDに異なるRepository IDを関連付けられるが、同じRepository IDに複数の書込み可能Bindingがある場合は自動選択しない。Relation解決とOperation Authorizationを分離し、共有Serverは対象の結び付き、主体、現在の実効権限、改訂および操作の権限をRepositoryごとに再検証する。
 
 Repository-local `.crdd`は、そのRepositoryの設定・状態・Evidence・一時物だけを保持する。Project IDが同じ別Repositoryの情報を、代表Repositoryの`.crdd`へ集約しない。
 
@@ -173,15 +173,15 @@ Logical Project: PRJ-001
 | 同じProject内で複数Repositoryが同じ責務をCanonical Ownerとして宣言する | 明示した分割規則がなければ`conflicting`として扱い、自動選択しない |
 | 同じ責務を分割所有する必要がある | Artifact IDのnamespace、partitionまたは対象範囲を別契約で明示する。Pathや検索順で所有者を決めない |
 
-Repository Manifestの既存`capabilities`はTool／Runtime Capabilityを表す。Context Responsibilityと混同せず、責務の宣言と操作許可を分ける。CROSは責務宣言だけでRepositoryを信頼せず、検証済みBindingと現在のCredential・Workspace許可範囲を交差させる。独立したTrust Policy Frameworkは今回の採用範囲に含めない。
+Repository Manifestの既存`capabilities`はTool／Runtime Capabilityを表す。Context Responsibilityと混同せず、責務の宣言と操作許可を分ける。Serverは責務宣言だけでRepositoryを許可せず、共有時は現在の登録と本人のGitホスト実効権限を確認する。ドキュメントモデルは認可済み入力の投影を担う。独立したTrust Policy Frameworkは今回の採用範囲に含めない。
 
 
-Repository名またはDirectory名は人間向け表示であり、Project IDまたはRepository IDの代用にしない。`PRJ-001-MGMT`、`PRJ-001-DEV`等の命名は利用者向けの例として使用できるが、CROSは名前のprefix／suffixからProject Relation、責務またはAuthorityを推定しない。
+Repository名またはDirectory名は人間向け表示であり、Project IDまたはRepository IDの代用にしない。`PRJ-001-MGMT`、`PRJ-001-DEV`等の命名は利用者向けの例として使用できるが、共有Serverは名前のprefix／suffixからProject Relation、責務またはAuthorityを推定しない。
 
 
 ## 3. Repository分離とアクセス境界
 
-Repository分離は、Git Hosting、Filesystem ACL、OS Userまたは公開入口がCROSの認可済みWorkspace範囲でRepository単位の読取りを実際に拒否できる場合に、情報アクセス境界として使用できる。CROS内の表示制御だけで同じOS Userが読めるRepositoryを隠しても、機密性の境界にはならない。
+Repository分離は、Git Hosting、Filesystem ACL、OS Userまたは公開入口が共有Serverのリポジトリ認可でRepository単位の読取りを実際に拒否できる場合に、情報アクセス境界として使用できる。共有Server内の表示制御だけで同じOS Userが読めるRepositoryを隠しても、機密性の境界にはならない。
 
 ```text
                          Project ID: PRJ-001
@@ -206,15 +206,15 @@ Repository分離は、Git Hosting、Filesystem ACL、OS Userまたは公開入�
 | `unavailable` | 登録済みだがBinding、Host、Networkまたは外部Serviceを現在利用できない | 認可拒否と混同せず、取得不能として保持する |
 | `unknown` | 存在、Binding、認証または観測結果を安全に確定できない | `restricted`や不存在へ推定せず、後続Effectを止める |
 
-Workbenchの`Unlock`表示は、Client側で別の有効なConnection Credentialを選び、CROS能力を提供するMCP Serverへ再接続する操作である。同一ProcessではWorkbench Serverから共通の認可付き内部APIを利用する。CROSは共通Password、User Directory、Role Directory、MFA、SSOまたはPassword Recoveryを実装せず、Token Hash、`workspace_ids[]`、`system_admin`および失効状態を持つ最小Credential Registryだけを置く。CredentialのWorkspace集合変更は次のRequestから有効とし、進行中TaskのAuthorityを遡及変更しない。
+この図・状態表の接続資格、`Unlock`、Workspace単位の公開範囲は移行前の比較資料である。現行の共有接続はWorkbenchの外部ログインとMCP向けOAuthを使い、内容を読む前に登録済み対象と本人のGitホスト権限をServerが確認する。
 
 既に同じLocal UserがRepository内容を読める状態では、Workbench上の再入力は誤操作防止または再確認には使えるが、情報アクセス制御とは表示しない。強い分離が必要な場合は、Repository Hosting権限、別OS Principal、Filesystem ACL、暗号化Volume等、対象環境が所有する境界を使用する。
 
 ### 3.1. 共通情報と縮約Projection
 
-別Repositoryへ正本本文を無条件に複製しない。現在のConnection Credentialに結合したWorkspaceがSource Repositoryを読める場合は、CROSが実行時にSource-aware Projectionを構成する。Personalでは検証済みLocal Bindingの範囲を用いる。
+別リポジトリへ正本本文を無条件に複製しない。共有のContextはServerが許可した情報源だけを集約する。単体は起動時に確定したリポジトリを使う。
 
-Source Repositoryを読めない利用者へ縮約情報を渡す場合、それは単なるCacheではなく、情報分類、公開対象、作成Authority、Source Revision、更新条件、保持および撤回を持つ別の公開成果物である。元Repositoryへのアクセス権がないことを理由に、CROSが自動で要約、匿名化または複製してはならない。
+Source Repositoryを読めない利用者へ縮約情報を渡す場合、それは単なるCacheではなく、情報分類、公開対象、作成Authority、Source Revision、更新条件、保持および撤回を持つ別の公開成果物である。元Repositoryへのアクセス権がないことを理由に、共有Serverが自動で要約、匿名化または複製してはならない。
 
 ## 4. 責務境界
 
@@ -306,7 +306,7 @@ Topic／Meetingを扱うRepositoryだけが、次の固定入口を持つ。扱�
    └ meeting.md
 ```
 
-Directory名のIDと本文Identityは一致しなければならない。6桁IDはProject内の正本Identityであり、Workbench、MCPまたはCROSごとに別IDを作らない。表示名をDirectory名へ複製せず、名称変更でPath Identityを変えない。
+Directory名のIDと本文Identityは一致しなければならない。6桁IDはProject内の正本Identityであり、Workbench、MCPまたは共有Serverごとに別IDを作らない。表示名をDirectory名へ複製せず、名称変更でPath Identityを変えない。
 
 | 正本 | 固定Metadata | 本文で保持する意味 | 保持しない意味 |
 |---|---|---|---|
@@ -317,7 +317,7 @@ Topic状態は`open`、`waiting`、`promoted`、`closed`を固定値とする。
 
 Meeting OutcomeはMeeting内で一意なLocal Identityを持ち、少なくとも種別、内容、状態、Owner、期限または再評価契機、および追跡先を保持する。状態は`pending`、`completed`、`transferred`、`promoted`、`rejected`を固定値とする。Meetingを`closed`にする時、`pending` Outcomeが0件であり、未完了Actionは追跡先へ`transferred`されていなければならない。
 
-同一Repository内の処置Commandは、Outcome表、Actionと移管表、Close判定、未処置Outcome一覧、Meeting状態および改訂を一つの検証済み次版へ変換する。`transferred`は同一ProjectのTopicまたは明示した責任主体、`promoted`は実在CHGまたは所有正本を追跡先とする。対象不存在、Project不一致、改訂競合、表の欠落またはpending Outcomeを残したCloseでは、新しいFilesystem Effectを発行しない。別Repositoryへの移管はCROSが対象Repositoryの書込みAuthorityとRoutingを成立させるまで実行しない。
+同一Repository内の処置Commandは、Outcome表、Actionと移管表、Close判定、未処置Outcome一覧、Meeting状態および改訂を一つの検証済み次版へ変換する。`transferred`は同一ProjectのTopicまたは明示した責任主体、`promoted`は実在CHGまたは所有正本を追跡先とする。対象不存在、Project不一致、改訂競合、表の欠落またはpending Outcomeを残したCloseでは、新しいFilesystem Effectを発行しない。別Repositoryへの移管は共有Serverが対象Repositoryの書込みAuthorityとRoutingを成立させるまで実行しない。
 
 Readerは固定Metadata、固定見出し、表構造および統制語彙を検査する。Directoryが存在しない場合は`not_configured`、Directoryは存在するが該当Itemがない場合だけ`empty`、読取り不能は`unknown`または`restricted`として区別する。不正な1件を黙って除外して残りを完全一覧として返さない。
 
@@ -381,7 +381,7 @@ Repository Project Context（固定Markdown）
 └ 次の一手
           │
           ├→ Human／Local AI
-          └→ MCP／CROS／Workbench
+          └→ MCP／共有Server／Workbench
 ```
 
 | 観点 | 契約 |
@@ -453,12 +453,12 @@ Human／AI／CLI／MCP
           └─→ 当該Repositoryの正本
 
 呼出し側の境界
-├ CROS: 別RepositoryのBinding・認可・Routing
+├ 共有Server: 別RepositoryのBinding・認可・Routing
 ├ Workbench Server: Browser表示API
 └ MCP Server: Machine向け搬送
 ```
 
-意味CoreはFilesystem Path、MCP DTO、Workbench表示形式または特定Project管理Toolへ依存しない。CRUD操作は宣言したRepository／保存公開APIを直接利用し、Git Commit／Pushを発行しない。CROSは別Repositoryの認可付きOwner解決を担当し、各正本が要求する更新Authorityを省略しない。Domain ModelからCROSやSurfaceをimportする逆依存を作らない。
+意味CoreはFilesystem Path、MCP DTO、Workbench表示形式または特定Project管理Toolへ依存しない。CRUD操作は宣言したRepository／保存公開APIを直接利用し、Git Commit／Pushを発行しない。共有Serverは別Repositoryの認可付きOwner解決を担当し、各正本が要求する更新Authorityを省略しない。Domain Modelから共有ServerやSurfaceをimportする逆依存を作らない。
 
 ## 10. 実装前の検証義務
 
@@ -469,7 +469,7 @@ Human／AI／CLI／MCP
 - 分離RepositoryがRestrictedでも、内容を漏らさず可視性状態を表現できる。
 - `credential_required`、`restricted`、`unavailable`および`unknown`を区別し、表示上のUnlockをAuthorityとして扱わない。
 - 読取り不能なRepositoryのArtifact ID、件数、要約または存在を許可範囲外へ漏らさない。
-- 同じOS Userが読めるRepositoryに対するCROS内ロックを、強い情報アクセス境界として表示しない。
+- 同じOS Userが読めるRepositoryに対する共有Server内ロックを、強い情報アクセス境界として表示しない。
 - 縮約Projectionを別Repositoryへ保存する場合、情報分類、作成Authority、Source Revision、更新・保持・撤回条件がない自動複製を拒否する。
 - 同じ責務の無宣言な重複所有を`conflicting`として扱い、検索順で正本を選ばない。
 - 同じRepository IDの競合Binding、Project Relation不一致、stale Revisionまたは観測不能でEffect 0になる。
@@ -486,14 +486,14 @@ Human／AI／CLI／MCP
 |---|---|---|
 | 各Top-level入口 | 一領域一入口、使用しない領域の空成果物禁止 | 具体名はDocumentation／Templateで固定 |
 | Commercial Schema | Projectと別責務、Project ID relation、Repository分離可能 | 見積・契約・会計の共通Schemaは対象外 |
-| Remote認証 | CROSのRequest Access Contextだけを利用する | 認証実装はCROS／MCP詳細が所有 |
+| Remote認証 | 共有ServerのRequest Access Contextだけを利用する | 認証実装は共有Server／MCP詳細が所有 |
 | Workbench | Projection利用側で正本・Authorityを所有しない | Framework、画面配置はUI／Developmentで選択 |
 
 ## 12. Identity／Projection／Candidate契約
 
 ### 12.1 Repository Identity
 
-`repository_id`はRepository Manifestが所有する安定したopaque stringである。Project ID、Filesystem Path、Remote URL、Repository名、Git revisionをIdentityとして再利用しない。CROS Trust Domain内で一意であり、値の見た目からProject relation、役割、権限または配置を推定しない。具体的な文字表現はSchema実装で選べるが、変更時は新Identityとして明示移行する。
+`repository_id`はRepository Manifestが所有する安定したopaque stringである。Project ID、Filesystem Path、Remote URL、Repository名、Git revisionをIdentityとして再利用しない。同じ共有Serverの登録内で一意であり、値の見た目からProject relation、役割、権限または配置を推定しない。具体的な文字表現はSchema実装で選べるが、変更時は新Identityとして明示移行する。
 
 ### 12.2 Project Management Projection
 

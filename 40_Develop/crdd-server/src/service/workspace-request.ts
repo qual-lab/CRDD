@@ -4,7 +4,18 @@
  * @trace ARCH-000012
  * @boundary 通信方式別の受付から専門Ownerへの接続。
  */
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
+
+/** 既知の読取り失敗を例外の文言に依存せず入口へ伝える。 */
+export class WorkspaceReadFailure extends Error {
+  readonly status: 400 | 404 | 409 | 503;
+
+  constructor(status: WorkspaceReadFailure["status"], reason: string) {
+    super(reason);
+    this.status = status;
+  }
+}
 
 /** Workspaceの実行基盤は、対象操作の受付時だけ読み込む。 @trace ARCH-000012 */
 export async function prepareWorkspaceOperation(
@@ -101,7 +112,7 @@ export function workspaceInputSchema(operation: string) {
     discardChanges: { type: "boolean" },
     relatedChangeIds: {
       type: "array",
-      items: { ...string, pattern: "^CHG-[0-9]{6}$" },
+      items: { ...string, pattern: recordIdPatterns.change.source },
     },
     selection: {
       type: "array",

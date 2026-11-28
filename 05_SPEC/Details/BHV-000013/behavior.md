@@ -17,7 +17,7 @@ Behavior ID: `BHV-000013`
 | 観点 | 判定 | 契約／理由 |
 |---|---|---|
 | Trigger | Applicable | 登録・編集・取得・一覧・終了・訂正・削除、またはMeeting Outcome処置を選ぶ時 |
-| Precondition | Applicable | 対象Identity、Owner Repository、現在改訂版、Relation、操作Authorityを確認できる。Remote CROSでは対象Repositoryを明示指定し、現在SessionのCredential、Workspace Grant、ExposureおよびRepository BindingをRequestごとに再確認する |
+| Precondition | Applicable | 対象Identity、Owner Repository、現在改訂版、Relation、操作Authorityを確認できる。共有では対象リポジトリを明示し、現在の本人・対象の登録と、操作に必要なGitホスト上の本人の実効権限を要求ごとに確認する |
 | Authority | Applicable | 通常更新、候補採否、物理削除を分け、削除前に人間の明示確認を得る。Repository IDの指定だけではAuthorityを生成しない |
 | Input | Applicable | 対象Repository、Topic／Meeting本文、記録時点、Relation、Decision／Action／候補、削除影響。Repository単体では対象Repository入力を要求しない |
 | Validation | Applicable | 前提条件、Authority、対象Identity、入力完全性および現在性をEffect前に確認する |

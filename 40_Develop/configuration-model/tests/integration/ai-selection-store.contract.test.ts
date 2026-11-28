@@ -219,19 +219,19 @@ test("初回保存・内容CAS・再保存は正本一件へ確定する", (t) =
  * @responsibility 読取り失敗を空設定へ丸めず正常な大容量設定を保存する。
  * @trace RCM-IT-005
  * @precondition 合成config領域。
- * @stimulus 不正bytes、重複key、旧形式、上限超過、hardlink。
+ * @stimulus 不正bytes、重複key、必須項目の欠落、上限超過、hardlink。
  * @observation blockedと元File保全。
  * @oracle 正常設定は旧1MiB上限を超えて保存・再読取りできる。
  * @cleanup 自己生成Rootだけ回収。
  * @boundary File bytesと設定Schema。
  */
-test("不正UTF-8・重複JSON・旧形式・hardlinkを拒否し大容量設定は保存する", (t) => {
+test("不正UTF-8・重複JSON・項目の欠落・hardlinkを拒否し大容量設定は保存する", (t) => {
   const f = fixture(t);
   fs.mkdirSync(f.directory, { recursive: true });
   for (const bytes of [
     Buffer.from([0xff]),
     Buffer.from('{"revision":1,"revision":1}'),
-    Buffer.from('{"profiles":[]}'),
+    Buffer.from('{"schemaRevision":1}'),
     Buffer.alloc(LEGACY_SELECTION_BYTES + 1, 32),
   ]) {
     fs.writeFileSync(f.file, bytes);

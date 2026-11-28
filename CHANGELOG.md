@@ -11,12 +11,25 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
+- Shared MCP accepts exact preregistered HTTP callback URLs on `localhost` as well as `127.0.0.1`. This does not change the server's listener or OAuth issuer URL.
+
+- Breaking storage change: Shared access-management state revision 5 uses `accountBindingId` for account links and `repositoryBindingId` for repository registrations. Revision 4 is rejected without migration or overwrite. Back up the old state and run initial setup again.
+
 - Test catalog revision 11 declares owner roots, environments, execution profiles, and shared paths. Optional registration checks use the Git index. There is no revision 10 reader and no migration for adopters that do not use their own catalog.
 - Shared CRDD uses external sign-in for Workbench and OAuth for MCP. Repository content access follows each user's effective permission at the Git host. The legacy connection-key flow and route-dispatched Workbench view endpoint are removed. Use the resource endpoints or MCP `2026-07-28`. MCP accepts the standard progress token on requests without sending progress notifications. See the [MCP workflow](19_Workflows/04_MCP_Server.md) for the Codex stdio settings.
 - Workbench reads project lists, execution activity, file trees, and file diffs through dedicated resources. The shared connection screen no longer embeds the project list or treats sign-in as repository access.
+- Breaking API change: In shared mode, use `/api/workbench/context` for sign-in and connection state. The overview requires a repository, no longer accepts Topic or Meeting filters, and no longer embeds their pages or AI selection settings; read the dedicated resources instead.
+- `crdd.get_execution_activity` now reads one repository, like REST. Omit `projectId` from calls. Shared MCP requires `repositoryId`; standalone MCP defaults to its startup repository.
+- Workbench uses `connection.state: "portfolio_available"` for the cross-repository view. Update Server and UI together; the former value is not accepted.
 - MCP ignores unknown fields at the top level of ordinary JSON-RPC requests and in `_meta`. The method's `params` object still rejects unsupported keys. The tool list returns all currently authorized tools in one page without a next cursor. Invalid tool arguments return the fixed message `Invalid arguments` rather than SDK validation details.
+- CRDD no longer revalidates the contents of `tools/call` metadata after SDK validation. HTTP and MCP recheck the current Manifest before publishing execution-definition results.
 - Signing out of Workbench also revokes shared MCP access, including requests still waiting for their body. Signing out does not cancel runs whose first task has already been authorized.
 - The CRDD Server development benchmark measures execution-definition requests through local HTTP and MCP stdio using synthetic repositories.
+- Shared Server now uses `qual-lab/crdd-server` in the operating-system user's data area. The former trust-domain environment variable is no longer used, and existing data is not migrated. Run initial setup for the new location. A second shared server still cannot use the same state directory.
+- REST consumers should expect `201 Created` for newly created objectives, tasks, decisions, answers, and Git revisions; `202 Accepted` for starting a run; and `409 Conflict` for revision or workspace-generation conflicts. REST error responses use a JSON `{error}` envelope; existing authorized operation or recovery information, when available, is under `details`. Successful status queries still return the observed state directly.
+- REST now distinguishes a successfully read resource from a rejected request or a resource that cannot be observed. Rejected writes use 4xx and unconfirmed write outcomes use 503. Check `details.reason` when an authorized operation result is present; MCP exposes the same operation result without the REST error code.
+- The checker no longer reports retired-layout-specific diagnostics. It still validates the current layout and handoff rules.
+- The Workbench health endpoint now reports `mode: "shared"` for a shared Server. The single-repository value remains `"repository"`.
 
 <a id="changelog-v0210-en"></a>
 
@@ -980,12 +993,25 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 ### 未リリース
 
+- 共有MCPのHTTPコールバックには `127.0.0.1` に加え `localhost` の事前登録済みURLを使える。Serverの待受およびOAuth発行者URLは変更しない。
+
+- 保存形式の互換性を壊す変更: 共有アクセス管理の改訂5では、アカウント紐付けに `accountBindingId`、Repository登録に `repositoryBindingId` を使う。改訂4は変換・上書きせず拒否する。旧データを退避し、初回設定をやり直す。
+
 - 試験台帳を改訂11へ変更。所有者ルート・実行環境・実行プロファイル・共有パスを宣言でき、任意の登録漏れ検査はGitインデックスを使う。改訂10の互換読込みはなく、独自の台帳を置いていない採用先の移行は不要。
 - 共有CRDDはWorkbenchの外部ログインとMCPのOAuthを使い、リポジトリの内容はGitホストでの本人の実効権限で認可する。旧接続鍵と、処理を切り替えるWorkbench表示入口は廃止。利用側はリソース別の入口かMCP `2026-07-28` を使う。MCPの通常要求は標準の進捗項目を受け流し、進捗通知は行わない。Codexのstdio設定は[MCPの利用案内](19_Workflows/04_MCP_Server.md)を参照する。
 - MCPは通常のJSON-RPC要求の最上位と `_meta` の未知の項目を無視する。メソッドの `params` にある非対応の項目は引き続き拒否する。Tool一覧は現在の認可で得た全件を一度に返し、次のカーソルは発行しない。不正なTool引数はSDKの検査詳細ではなく固定文言 `Invalid arguments` で知らせる。
+- `tools/call` のメタデータの内容はSDK検査後に再検査しない。HTTPとMCPは実行定義の結果を公開する前に現在のManifestを再確認する。
 - Workbenchからログアウトすると、本文を待っている要求を含め、共有MCPの認可が失効する。最初のTaskが認可済みの実行は、ログアウトだけでは取り消さない。
+- 共有Serverの保存先をOSユーザー領域の `qual-lab/crdd-server` に固定し、旧版の保存領域を選ぶ環境変数を廃止した。旧領域からは移行しないため、新しい領域で初回設定を行う。同じ保存領域への二重起動は引き続き拒否する。
+- RESTはObjective・Task・Decision・回答・Gitコミットの作成を201、実行開始の受付を202、改訂・Workspace世代の競合を409で返す。HTTPエラーのJSONは `{error}` に統一し、既知の処置や回復の情報は公開可能な場合に `details` へ入れる。成功した状態照会の本文は変えない。
+- RESTは対象の取得成功と、要求の拒否・対象自体の観測不能を区別する。書込みの拒否は4xx、結果未確定は503。認可済み結果がある場合は `details.reason` で区別でき、MCPはREST固有コードを含めず同じ操作結果を返す。
+- チェッカーは旧配置だけを検出する診断を廃止した。現行の配置と工程の引渡し規則は引き続き検査する。
+- Workbenchのヘルス応答の共有モードを `mode: "shared"` に変更した。単体の `"repository"` は変更しない。
 - CRDD Serverの開発計測では、合成リポジトリでHTTP APIとMCP stdioの実行定義操作を比較できる。
 - WorkbenchのProject一覧・実行活動・ファイルツリー・差分は専用のリソースから取得する。共有の接続画面にProject一覧を埋め込まず、ログインとリポジトリの閲覧許可を区別する。
+- APIの互換性を壊す変更: 共有のログイン・接続状態は `/api/workbench/context` から取得する。概要にはリポジトリの指定が必要で、Topic・Meetingの絞り込みも受け付けない。一覧やAI選定の現在設定は、それぞれの専用APIから取得する。
+- `crdd.get_execution_activity` はRESTと同じくリポジトリ一件を読む。呼出しから `projectId` を外す。共有MCPは `repositoryId` が必須で、単体MCPは省略時に起動リポジトリを使う。
+- Workbenchの横断表示では `connection.state: "portfolio_available"` を返す。ServerとUIは同じ版へ更新する。旧値は受け付けない。
 
 <a id="changelog-v0210-ja"></a>
 

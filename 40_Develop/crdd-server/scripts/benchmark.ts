@@ -14,12 +14,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { getRepository } from "@qual-lab/crdd-version-control";
 import { prepareRepositoryDataDirectory } from "../src/service/configuration.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../src/transport/mcp-protocol.ts";
 
 const entry = fileURLToPath(import.meta.url);
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const childMode = "--benchmark-child";
 const timeoutMs = 30_000;
+const benchmarkProtocolVersion = "2026-07-28";
 const repositoryId = "repository.benchmark";
 const target = { projectId: "project.benchmark", milestoneId: "milestone" };
 
@@ -248,7 +248,7 @@ async function runSample(
             },
             _meta: {
               "io.modelcontextprotocol/protocolVersion":
-                MCP_COORDINATOR_PROTOCOL_VERSION,
+                benchmarkProtocolVersion,
               "io.modelcontextprotocol/clientCapabilities": {},
             },
           },

@@ -92,7 +92,7 @@ PatternはProduct固有のVisual／Information Ruleであり、直ちに共通Co
 | 下流 | 保持する内容 | 先取りしない内容 |
 |---|---|---|
 | SPEC Detail | Collection取得、状態、失敗、継続読込、Git操作、Authority別開示 | APIや永続化方式 |
-| Architecture | Font配布、描画Surface、Git Adapter、CROS Projection、権限境界 | Frontend Frameworkの選択 |
+| Architecture | Font配布、描画Surface、Git Adapter、リポジトリ横断投影、権限境界 | Frontend Frameworkの選択 |
 | Quality | Visual Baseline、情報階層、Keyboard操作、欠測表示、破壊操作確認 | Test Toolの固定 |
 | Development | 再現可能なHTML／CSS Fixtureと採用Pattern候補 | FixtureをProduction実装とみなすこと |
 

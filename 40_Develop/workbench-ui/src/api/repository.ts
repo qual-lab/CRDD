@@ -231,17 +231,33 @@ export function readRepositorySubmission(
 export function readRepositoryOperationDisplay(
   submission: RepositorySubmission,
   value: unknown,
+  httpStatus?: number,
 ): RepositoryOperationDisplay {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("repository_outcome_unconfirmed");
   const result = value as Record<string, unknown>;
   const { status, reason, revisionIdentity } = result;
+  const unavailablePrepareFilter =
+    httpStatus === 503 &&
+    submission.completedReason === "prepare_completed" &&
+    status === "blocked" &&
+    reason === "prepare_external_filter_unavailable" &&
+    result.effectIssued === false &&
+    revisionIdentity === null;
   if (
     Object.keys(result).sort().join(",") !==
       "automaticRetryIssued,effectConfirmed,effectIssued,forcePublicationIssued,reason,revisionIdentity,status" ||
     (status !== "completed" && status !== "blocked" && status !== "unknown") ||
     typeof reason !== "string" ||
     !/^[a-z][a-z0-9_]*$/u.test(reason) ||
+    (httpStatus !== undefined &&
+      (status === "completed"
+        ? httpStatus !==
+          (submission.completedReason === "revision_created" ? 201 : 200)
+        : status === "unknown"
+          ? httpStatus !== 503
+          : !unavailablePrepareFilter &&
+            (httpStatus < 400 || httpStatus > 499))) ||
     result.automaticRetryIssued !== false ||
     result.forcePublicationIssued !== false ||
     typeof result.effectIssued !== "boolean" ||

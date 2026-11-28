@@ -28,6 +28,7 @@ import {
   parseUiIndex,
   parseUxIndex,
 } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import {
   getRepository,
   readRepositoryRevision,
@@ -141,7 +142,8 @@ export function inspectDocumentRepository(
       if (
         relativeParts.length !== 3 ||
         relativeParts[0] !== "Changes" ||
-        !/^(?:CHG-[0-9]{6}|CHG-XXXXXX)$/u.test(relativeParts[1]) ||
+        (relativeParts[1] !== "CHG-XXXXXX" &&
+          !recordIdPatterns.change.test(relativeParts[1])) ||
         relativeParts[2] !== "change.md"
       )
         continue;
@@ -751,13 +753,6 @@ export function inspectDocumentRepository(
       const finding = mapDocumentIdentityIssueToFinding(issue);
       add(finding.severity, finding.code, finding.path, finding.message);
     }
-    for (const issue of inspectChangePlacement({
-      kind: "filename",
-      path: relative(file),
-    })) {
-      const finding = mapChangeDomainIssueToFinding(issue);
-      add(finding.severity, finding.code, finding.path, finding.message);
-    }
     if (path.basename(file) === "change.md") {
       if (isEvidenceFile(file)) {
         const heading = readChangeTraceHeader(file);
@@ -877,16 +872,6 @@ export function inspectDocumentRepository(
         );
       }
     }
-    for (const name of [
-      "07_Workflows",
-      "08_Workflows",
-      "08_Quality",
-      "90_Release",
-    ]) {
-      if (lstatIfPresent(path.join(structureRoot, name))) {
-        add("error", "legacy-crdd-folder", relative(structureRoot), name);
-      }
-    }
     for (const entry of fs.readdirSync(structureRoot)) {
       const match = entry.match(/^(\d{2})_/u);
       const number = match ? Number(match[1]) : -1;
@@ -990,7 +975,7 @@ export function inspectDocumentRepository(
       "canonical document versions",
       "current bilingual release and migration-note completeness",
       "repository structure",
-      "legacy and reserved folders",
+      "reserved folders",
       "central root folders",
       "stable ID filename prohibition",
       "manual stable ID revision prohibition",

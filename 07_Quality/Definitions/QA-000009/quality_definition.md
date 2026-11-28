@@ -53,7 +53,7 @@ Windows端末出力の低層二Caseと、固定OS端末の取得・回収の低�
 |---|---|
 | [coordinator](../../../06_Architecture/Details/coordinator/01_Architecture.md) | 実行編成、Authority、外部Effect、候補、回収・回復と[Task詳細](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md)のObjective、Task、判断、取消、公開結果 |
 | [mcp-server](../../../06_Architecture/Details/mcp-server/01_Architecture.md) | Transport変換、公開Schema、Session、結果搬送 |
-| [workbench-server](../../../06_Architecture/Details/workbench-server/01_Architecture.md) | Repository単体／Local CROS／Remote CROSの入口差とAI依頼の外部送信境界 |
+| [workbench-server](../../../06_Architecture/Details/workbench-server/01_Architecture.md) | リポジトリ単体／共有CRDD Serverの入口差とAI依頼の外部送信境界 |
 
 
 退役領域の旧検証単位と保持義務は[統合表の処置](../../04_Quality_Integration.md#31-退役した設計単位の処置)に残す。現行詳細のCoverageへ混ぜず、上位の未接続を免除しない。
@@ -92,25 +92,25 @@ Windows端末出力の低層二Caseと、固定OS端末の取得・回収の低�
 | `EST-UAT-007` | 境界 | UAT | Acceptance／Entry Equivalence | CLI・MCP stdio・MCP HTTP・Workbench入口→同じ仕事 | User Acceptance | 同じ依頼、入力、権限、状態、結果を扱う複数入口と、入口固有の失敗 | 利用者が入口を切り替えて同じ仕事を開始・継続する | EST-UAT-007として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 入口が変わっても要求・権限判断・状態・結果の意味が変わらず、失敗境界を識別できる | EST-UAT-007、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「入口が変わっても要求・権限判断・状態・結果の意味が変わらず、失敗境界を識別できる」および終了後条件「重複Application／Provider Effect 0」を保存する | 重複Application／Provider Effect 0 | Manual |
 | `EST-UAT-008` | 境界 | UAT | Acceptance／Context Scope | 送信する仕事用情報一式と帰還結果→利用者 | User Acceptance | 情報源、改訂版、利用範囲、欠測・競合を持つ最小情報一式と帰還結果 | 利用者が送信範囲と結果の再利用可否を判断する | EST-UAT-008として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 全量投入や推測補完をせず、出所・現行性・不足を理解して同じ仕事へ戻せる | EST-UAT-008、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「全量投入や推測補完をせず、出所・現行性・不足を理解して同じ仕事へ戻せる」および終了後条件「未許可情報送信・正本Effect 0」を保存する | 未許可情報送信・正本Effect 0 | Manual |
 | `EST-UAT-009` | 境界 | UAT | Acceptance／Reconnect | 切断した依頼・同一識別情報・現在権限→利用者 | User Acceptance | 要求前切断、受理後切断、Effect後応答喪失、結果取得可能、回復必要の各状態 | 利用者が再実行・再照会・回復を選ぶ | EST-UAT-009として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 新規実行より同一依頼の状態確認を先に選び、別依頼や古い権限へ誤結合しない | EST-UAT-009、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「新規実行より同一依頼の状態確認を先に選び、別依頼や古い権限へ誤結合しない」および終了後条件「重複Provider Effect 0、未解消回復義務を保持」を保存する | 重複Provider Effect 0、未解消回復義務を保持 | Manual |
-| `EST-IT-010` | 境界 | IT | Surface Contract／Effect Equivalence | TS API・CLI・MCP・Workbench→同一Application Contract→正本 | Related 2 Blocks | 採用済みの対応非鍵入口、同一固定入力の正常・拒否・部分結果・取消、非採用入口。登録解除の両除去／片側残存／読戻し不明、両除去済みで旧実行終了未観測 | 採用済みの対応入口から同じ非鍵管理操作を実行し、明示的非対応入口の非公開を確認する | 入口Identity、操作別対象、変更前現在Roleの固定管理判定、受付操作・採用改訂、登録／Exposure両除去読戻しと不明段階、構造結果、Authority判定、取消結果を別に記録。正本差分・Effect件数を比較する | 採用済み対応非鍵入口が同じ契約と共有実装を使い、結果意味と正本更新が一致し独自Storeを作らない。解除完了は同一操作・改訂の両除去読戻しだけ。部分結果・旧実行終了不明を保持し、解除成功を取消完了へ変換しない。鍵3分岐／Host交換を入口同値の対象に混ぜない | EST-IT-010、入口別契約・結果・差分・Effect比較、Oracleを保存する | 非採用Toolの一覧・Schema・登録・dispatch 0、入口固有Store 0、暗黙再送0、取消後の所有資源残存0を実観測（結果statusから推定しない）。観測不能は0でなく未確認 | Automated |
+| `EST-IT-010` | 境界 | IT | 公開入口の結果とEffectの整合 | 採用済み入口 → 専門Owner → 正本 | Related 2 Blocks | 正常・拒否・部分結果・取消・登録解除と終了未観測 | 対応する読取りと、Workbenchの管理書込みを行い、MCPで管理書込みを提供しないことを確認する | 現在の主体・権限、対象、採用改訂、登録状態、結果搬送、取消、Effectを別に観測する | 登録解除後も本体・対象外を保持し、実行の終了を推定しない。既知の保存と公開・終了の不明を分ける | 入口別契約・結果・差分・Effectの比較 | 暗黙再送0。終了後の所有資源を実観測し、観測不能を不存在にしない | Automated |
 | `EST-ST-011` | 境界 | ST | Result Return／Correlation | 委譲実行→結果搬送→元Task・所有正本 | Related 2 Blocks | 正常帰還、拒否、帰還先消失、Revision競合、部分結果、再送を含む固定Task | 各結果を帰還先へ搬送し反映可否を判定する | Task・Request Identity、作成側、対象Revision、変更集合、Evidence参照、帰還先、Authority、Effect件数を相関する | 正常時だけ作成側・Revision・変更・Evidenceを保って元Task／正本へ帰還し、競合・再送を重複反映しない | EST-ST-011、全相関Identity、変更集合Hash、Evidence参照、判定理由、Effect件数を保存する | 拒否・競合・再送時の重複Effect 0 | Automated |
 | `EST-ST-012` | 異常 | ST | Stdio Transport Scenario | MCP stdio入口→Application→応答stream | System/E2E | UTF-8分割、EOF、取消競合、正常frameを含むProcess入力 | 実Process境界でframeを送受信する | byte列、frame、Application結果、取消・終了状態を記録する | framingを保ち分割・EOF・取消競合を成功応答へ畳まない | 入出力byte分類、結果、終了状態、判定 | handle／listener／child残存0 | Automated |
 | `EST-ST-013` | 異常 | ST | HTTP公開Process終了 | Workbench MCP Client→TLS終端／MCP HTTP公開入口→Application→Listener／Socket／Signal | System/E2E | 固定公開Launcher、正常TLS配置、Content-Length途中、slow body、idle keep-alive、Application実行中、重複Signal、close／join観測不能の各条件 | 実公開ProcessへHTTP要求を送り、各段階で終了を要求する。正常TLSと偽装Headerの試験は別scenarioにする | 受付停止、取消、Application join、body reader／handler／socket／listener終了、Signal登録解除、全Registry件数と最終終了結果を同じProcessへ相関する | 全所有資源の終端確認後だけ終了成功。未知を0へ畳まず、誤Host／Origin／偽装Forwarded HeaderではApplication Effect 0。終了中の新規受付0、同一依頼の再送0 | 固定候補・実TLS構成Identity、scenario、公開結果、各Registryと終了観測、未確認条件を保存する。Token・本文・生出力は保存しない | 全所有資源不存在、または正確な未解決義務保持。観測不能・取消未完了・close失敗を終了成功にしない | Automated |
 | `EST-IT-014` | 境界 | IT | Runtime活動の取消・待機終了 | MCP Adapter→Orchestrator活動Reader | Direct Boundary | 開始前に取消済みの要求、解放まで保留する非取消Reader | 開始前取消と開始後取消を別々に送り、開始後はReaderを解放する | Reader呼出し回数、開始・完了、応答保留、取消結果 | 開始前はReader零回。開始後は完了までjoinしてから取消応答を返し、再実行しない。Signal確認をReader中断の証明にしない | 固定入力、開始／完了順序、呼出し回数と取消結果を記録する。実Provider・実資源終端の成立は主張しない | 開始済みReader Promiseをjoinし、保留gateを解放する | Automated |
-| `EST-ST-015` | 境界 | ST | 旧接続鍵の拒否と管理境界 | 公開共有MCP → OAuth認可 → Tool一覧・Schema・登録・呼出し → 専門処理 | System/E2E | 旧方式で提示済みだった形式の試験用資格、無資格、現在のOAuth資格、各管理ロール。不正なOrigin・要求形式も与える。 | 旧鍵で `server/discover`・`tools/list`・`tools/call` を要求する。現行OAuthで許可されるツールの一覧と呼出しを正対照とし、非公開操作も直接要求する。 | 認証結果、一覧・Schema・登録・配送の各面、保存領域の参照・出版、内容および秘密値の返却。 | 旧鍵からの接続確定・通常操作・保存変更・秘密返却はいずれも0。鍵管理・内部管理状態・Host初期化・管理書込みは4面で非公開。現行OAuthで許可済みの操作は成立し、権限外の操作は一覧に出ず直接呼出しも拒否する。 | 固定版、非秘密入力分類、公開集合、認証・拒否・終了後の観測。資格値は記録しない | 拒否対象で永続変更0。正対照でも実行した操作以外の変更がない。 | Automated |
+| `EST-ST-015` | 境界 | ST | 共有OAuthと管理境界 | 公開共有MCP → OAuth認可 → Tool一覧・Schema・登録・呼出し → 専門処理 | System/E2E | 無資格、無効・期限切れ・宛先違い・スコープ不足のOAuthトークン、現在の有効なOAuthトークン、各管理ロール。不正なOrigin・要求形式も与える。 | 資格または権限がない要求を拒否し、現行OAuthで許可される一覧と呼出しを正対照とする。 | 認証結果、一覧・Schema・登録・配送、保存領域の参照・出版、内容と秘密値の返却。 | 拒否対象で通常操作・永続変更・秘密返却0。内部管理状態・Host初期化・管理書込みは非公開。許可済みの操作だけを一覧に出して呼び出せる。 | 固定版、入力区分、公開集合、認証・拒否・終了後の観測。トークン値は記録しない | 正対照でも実行した操作以外の変更がない。 | Automated |
 
 `EST-IT-014`の導出元は`REQ-000006`の入口間で同じ取消意味を保持する条件、`ARCH-000012`の接続Lifecycleと[MCP詳細のRuntime活動取消契約](../../../06_Architecture/Details/mcp-server/01_Architecture.md)である。入力拒否の`EST-IT-002`と、実公開Process終端の`EST-ST-013`を代替しない。
 
-活動の新Owner接続では、`EST-IT-002`で未知field・不正Cursor・Source相関不正を拒否し、`EST-IT-014`で実Reader開始前の呼出し0、開始後のjoin・取消応答・再実行0を確認する。`EST-IT-010`では同じOrchestrator公開観測をWorkbenchの直接Owner経路と独立MCP Surfaceから取得し、競合・欠測・出所・全体ページングを比較する。Readerの待機を取消できない場合もPromise競争で放棄しない。Workbench直接Owner接続は局所Sourceと実HTTP反例で評価する。同期活動読取り前の切断では履歴読取り0、読取り中の切断では対象二Rootを各一回読んでjoinし、Serverの成功本文0と次要求の正常取得を確認する。既存通信待機をReader前後へ適用し、強制途中取消や全公開Launcherの完成を主張しない。旧CROSの合成Reader試験は移管後の本番成立根拠に流用しない。
+活動の新Owner接続では、`EST-IT-002`で未知field・不正Cursor・Source相関不正を拒否し、`EST-IT-014`で実Reader開始前の呼出し0、開始後のjoin・取消応答・再実行0を確認する。`EST-IT-010`では同じOrchestrator公開観測をWorkbenchの直接Owner経路と独立MCP Surfaceから取得し、競合・欠測・出所・全体ページングを比較する。Readerの待機を取消できない場合もPromise競争で放棄しない。Workbench直接Owner接続は局所Sourceと実HTTP反例で評価する。同期活動読取り前の切断では履歴読取り0、読取り中の切断では対象二Rootを各一回読んでjoinし、Serverの成功本文0と次要求の正常取得を確認する。既存通信待機をReader前後へ適用し、強制途中取消や全公開Launcherの完成を主張しない。旧共有バックエンドの合成Reader試験は移管後の本番成立根拠に流用しない。
 
 
 共有実行系操作では、`EST-IT-010` の既存Integration SuiteでHTTP APIとMCPの両方から明示Repositoryへの開発権限とAM本人を既存Coordinator操作に渡す。Objective実行・判断送信・実行状態照会の結果を比較し、同一Projectの別Repository、対象省略、Project不一致、開発公開解除を分ける。HTTPの資格なし・操作トークン欠測も拒否する。始まったObjectiveの代役を待機させ、同一要求中に公開を解除した場合は終了を待って結果を非開示とし、再送がないことを確認する。代役や開始前の拒否を実AI・実行成功へ読み替えない。
 
 HTTP実行系の仕様表示では、開発用OpenAPIにGET・POSTだけが現れることと、フォーム搬送を記載することを確認する。実HTTPの必須Query欠測とOrigin欠測がそれぞれ既存の拒否に到達することを照合し、仕様生成を入力検査・認可の代用としない。
 
-EST-ST-015は、旧鍵で初回接続・通常操作が成立しないことと、現行OAuthの許可済み操作が成立することを対にして確認する。Host初期化・回復の成立はQA-000007が所有する。旧鍵での限定 `server/discover` や通常Bearer認証が成立した過去の試験結果は履歴とし、現行契約の合格根拠に使わない。EST-IT-010とEST-ST-015の全体評価は別途行う。
+EST-ST-015は、現在のOAuth資格とロールに応じた一覧・呼出し、および無資格・無効資格の拒否を確認する。Host初期化・回復の成立はQA-000007が所有する。移行前の初回接続・Bearer方式の結果は履歴として保持し、現行契約の合格根拠にはしない。EST-IT-010とEST-ST-015の全体評価は別途行う。
 
-通常7保存操作の固定分担・保存・読戻しはQA-000007／RFD-UT-020・RFD-IT-021・RFD-ST-022が所有し、EST-IT-010は搬送同値だけを検証する。MCP Tool／CLI／APIをこのQuality更新で新規採用しない。非採用経路は非公開を確認する。鍵3操作のMCP非公開とHost交換2操作は同値比較の対象外。Profile管理は現在manager／administratorに確定済みで、内容・Catalog更新の検証はQA-000001が所有する。
+現行の通常5保存操作の固定分担・保存・読戻しはQA-000007／RFD-UT-020・RFD-IT-021・RFD-ST-022が所有する。EST-IT-010は、公開する操作の入口・搬送と、MCPに管理書込みを出さない境界を検証する。外部アカウントによる初回設定・管理者復旧は信頼端末のServer CLIの別境界とし、旧鍵方式の同値比較は現行のPass条件にしない。
 
 ## 二Surface再編の追加観測条件
 
@@ -118,7 +118,7 @@ EST-ST-015は、旧鍵で初回接続・通常操作が成立しないことと�
 
 | Local Item | 入力・反証 | 観測と終了後条件 |
 |---|---|---|
-| `EST-IT-001/002` | 正常TLS終端、誤Host／Origin、偽装Forwarded Header、認証不正、Exposure改訂変更、body途中、slow body、idle接続、終了競合 | 認証・Origin・Header処置を実Application呼出しと相関する。拒否時Effect 0。読取り不能を空成功へ変えず、終了時reader／socket残存と未確認を区別する。実TLS配置と模擬Headerを別Evidenceにする。 |
+| `EST-IT-001/002` | 正常TLS終端、誤Host／Origin、偽装Forwarded Header、認証不正、登録・本人の認可の変更、body途中、slow body、idle接続、終了競合 | 認証・Origin・Header処置を実Application呼出しと相関する。拒否時Effect 0。読取り不能を空成功へ変えず、終了時reader／socket残存と未確認を区別する。実TLS配置と模擬Headerを別Evidenceにする。 |
 | `EST-IT-010` | 同一Activity／Profile要求をWorkbenchの直接Owner経路と独立MCP Surfaceから処理。cursor／limit、expectedRevision、認可失効、保存後応答喪失 | 同じ入力、意味結果、欠測、現在認可と保存Effectを比較する。Transport変更で新Authorityを作らず、応答喪失による自動再送・二重保存0。一方のSurfaceだけの成功で他方の成立を主張しない。 |
 | `EST-ST-013` | body受信中・idle keep-alive・Application実行中の終了、重複Signal、close／join不明 | 受付停止→取消→join→Listener／Socket回収→Signal解除を公開Processから確認する。各Registryの空を実観測し、未知を不存在へ変更しない。stdioの`EST-ST-012`とは別に判定する。 |
 
@@ -159,7 +159,7 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 | 既存項目 | 接続する観測とOracle |
 |---|---|
 | EST-IT-002 | 採用Tool名の全数・非衝突、tools/listとdispatchの同集合、操作別閉Schema、必須／未知／重複field・型・境界値。不正入力後のAM呼出し0。Bearer・管理Rootの引数0、Path／Binding／秘密の応答0 |
-| EST-IT-010 | WorkbenchとMCPは同じAM読取り結果を利用する。既知publication・cleanup・一次失敗の搬送はWorkbenchで検証し、MCPの管理書込みは全て非公開とする。入口固有Store・認可判定0。四readの各改訂と既存filterを保ち、改訂混在を同一Snapshotへ合成しない。認可／観測不明や出力上限超過を部分／空成功にしない |
+| EST-IT-010 | WorkbenchとMCPは同じAM読取り結果を使う。利用者一覧と登録済みリポジトリ一覧は各応答の改訂を保ち、別の改訂を一つに合成しない。Workbenchの管理書込みは保存確定・後処理・一次失敗を区別し、MCPには公開しない。拒否・観測不能を空成功にしない。 |
 | EST-ST-013 | 実HTTPの開始前取消はAM呼出し0、開始後は同期処理の終了待ちと応答抑止。保存後切断／出力失敗の自動再送0、次要求でfresh状態観測。Server終了後の所有Listener／Request／Socket終了を確認 |
 
 現在manager／administratorの管理Tool追加とdeveloper追加0を実HTTPで確認し、Role変更／失効後の次list／callを反証する。AM Rootと要求Bearerを持たないstdio／Local依存では追加0・fallback0。独立MCPは全管理書込みを非公開に固定し、採用Toolの閉集合を実際の構成と照合する。Workbenchの管理操作数からMCP Tool数を推定しない。RFD-IT-021／ST-022は管理・保存・表示の意味Ownerであり、この通信検査だけから七保存や利用者理解の成立を主張しない。
@@ -174,9 +174,9 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 同Originの既知リンク／GET検索／popstateは`EST-ST-013`で本番Bundle→Model API→同React Root更新を確認する。移動後の資格Header、明示Repository選択の保持、遅延表示の世代不一致拒否、POST／外部／別タブの非横取りを区別する。pagehide／pageshowの合成通知でRoot解放と資格なし再開を反証する場合、実Browser cacheの保存復元確認とは表示しない。未公開Repositoryへの移動で認証だけ維持できても、内容選択の成立へ流用しない。
 
-選択内容GETは`RFD-IT-024`／`EST-IT-002`／`EST-IT-010`で、今回AM許可集合と明示Repository／Context／manifestの相関、無資格・非登録・Exposure解除の内容拒否、起動Rootへのfallback 0を確認する。本文取得中の選択Exposure・資格失効、同Project sibling解除、Binding／manifest差では、公開直前の管理改訂と正規化全集合再確認によって内容・Relation・Git・Portfolioの部分公開0を確認する。集合の同値な順序変更は許容し、重複Repository IDの正逆／同値入力では認証・Root open／read 0を観測する。`aiProfiles: null`は未取得であり、不正Objectや欠測を補完せず、単体Catalogの維持と共有AI入力の無効化を別々に検査する。実Browserの三つの自己生成Repository間移動は`EST-ST-013`の限定範囲として、選択維持・遅延応答不採用・未接続保存の無効表示と区別する。内容POST・本文リンク・共有TLS・公開CLIと正式項目全体の成立を、このGET結果から推定しない。
+選択内容GETは、明示リポジトリ・Context・Manifestの相関と、現在の登録・本人のGitホスト実効権限を確認する。待機中の登録解除・紐付け喪失・対象差では本文を公開せず、起動リポジトリへ代替しない。拒否・観測不能時の部分公開0、リンク先と表示対象の一致、ブラウザーの遅延応答不採用を別々に観測する。このGETの確認だけから内容POST・共有TLS・正式項目全体の成立を推定しない。
 
-通常管理の直接接続では`EST-IT-010`でStandalone／CROSの同じAM API・結果・実保存を比較し、MCP Listener／Clientを使わない。Workbenchの登録は両配置で現在管理Roleに限り許可し、登録だけで公開0、降格後の管理拒否、閉入力・非秘密結果、保存後の応答不明・再送0を維持する。MCP自身の登録非公開は別Surfaceの義務であり、Workbenchの登録拒否へ転用しない。
+共有Workbenchの通常管理は、`EST-IT-010`の確認範囲で管理書込みと実保存を照合する。対象の現在の管理ロールと期待改訂を確認し、登録だけで内容を公開しない。降格後の書込み拒否や保存後の応答不明・自動再送なしを区別する。単体は共有の管理登録を提供しない。MCPでの管理書込み非公開は別の入口の検証義務とする。
 
 `EST-IT-002`へ同Origin資格搬送の閉検査を接続する。別Origin・Caller指定Authorization・事前取消では送信0、鍵切替・切断後の遅延応答は採用0、16 MiB超過はReader取消・解放、再送0を観測する。接続POSTは200の閉JSONだけで本人・内容・鍵を返さず、303をmanual fetchで成功確認する実装は反例とする。合成fetch／streamの成功を実BrowserやAM認可の成立へ流用しない。
 
@@ -184,9 +184,9 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 開始後取消は`EST-IT-002`の別反例として、fetch待機中と本文Reader待機中を確認する。同じSignalを搬送し、abort後は固定失敗・Reader lock解放・各fetch一回・再送0を観測する。非取消の通信失敗を取消へ捏造しない。局所Transport終了を保存rollbackや外部Effect終了の証明へ流用しない。
 
-## 旧CROS試作品の撤去と検証義務 — 2026-10-14
+## 旧共有バックエンドの試作品の撤去と検証義務 — 2026-10-14
 
-旧`surface/operation.ts`の四Surface名を付けたメモリOwnerと結果帰還の純値Oracleは、本番SurfaceやTask保存・処置集合更新・Evidence搬送を行わないため撤去した。EST-IT-010は現在のWorkbench直接Ownerと独立MCPの部分接続を保持するが、全採用入口の同値確認はOPEN。EST-ST-011はCoordinator／Orchestratorの実帰還境界としてOPEN・正式Not Runを保持し、5Cの承認済み持越しと区別する。旧試験の削除をQA ID廃止・Pass・代替完了へ読み替えない。過去Evidenceは不変更で、当時SourceはGit Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312` の`40_Develop/cros/src/surface/operation.ts`と専用試験から再構成する。
+旧`surface/operation.ts`の四Surface名を付けたメモリOwnerと結果帰還の純値Oracleは、本番SurfaceやTask保存・処置集合更新・Evidence搬送を行わないため撤去した。EST-IT-010は現在のWorkbench直接Ownerと独立MCPの部分接続を保持するが、全採用入口の同値確認はOPEN。EST-ST-011はCoordinator／Orchestratorの実帰還境界としてOPEN・正式Not Runを保持し、5Cの承認済み持越しと区別する。旧試験の削除をQA ID廃止・Pass・代替完了へ読み替えない。過去Evidenceは不変更で、当時SourceはGit Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312` の[旧実装と専用試験の記録](../../../99_Roadmap/Changes/CHG-000082/second-stage-plan.md#旧cros試作品の撤去--2026-10-13)から再構成する。
 
 Runtime活動の入力・結果拒否は`EST-IT-002`、現在Role認可と非開示は`RFD-IT-013`、取消と待機終了は`EST-IT-014`で確認する。開始前取消のReader零回、開始後取消の読取りjoin・応答保留・join後取消を別々に観測する。非取消Readerに対するSignal確認だけをReader中断や外部資源不存在の証明へ昇格しない。同Host Workbenchの直接経路では、同Projectの許可全Rootを既存Orchestrator Readerへ渡し、二つの実EI履歴25件の20件＋続き5件、別Project除外、Cursor不正の先頭戻り0、現在状態と履歴不明の独立、初期化0を確認する。活動取得後のAM全集合不一致はMain全体の拒否とし、Reader故障だけのunknown表示と区別する。Server終了・切断の実Transport利用側は`EST-ST-013`で別途確認する。
 

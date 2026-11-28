@@ -10,12 +10,11 @@ import {
   type FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
 import {
-  resolveGitHostLinkedDevelopmentAccess,
-  type GitHostLinkedAccessSession,
+  resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
 } from "./access.ts";
-import { getModelCatalog, type ModelCatalog } from "@qual-lab/crdd-ai-adapter";
+import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import {
-  readRepositoryAiSelection,
   saveRepositoryAiSelection,
   validateAiSelectionConfig,
   type AiSelectionCatalog,
@@ -456,39 +455,16 @@ export type AiSelectionView = Readonly<{
   selection: AiSelectionReadResult;
 }>;
 
-/**
- * 現在RepositoryのAI設定を再観測する。
- * @responsibility 選択Rootの設定だけを技術Catalogとともに返す。
- * @trace ARCH-000012
- * @input root: 検証済みRepository能力。
- * @returns 設定観測と同梱技術Catalog。
- * @precondition 共有利用時は呼出し元が現在認可を確認済み。
- * @postcondition File不存在を保持する。
- * @effect 一つの設定Fileの読取りのみ。
- * @failure 不明はblockedのまま返す。
- * @invariant Host Catalogへfallbackしない。
- * @boundary 専門OwnerとWorkbench投影。
- * @security 認証状態を推定しない。
- * @concurrency 一回の読取りSnapshotを利用する。
- */
-export function readAiSelectionView(root: string): AiSelectionView {
-  const catalog = getModelCatalog();
-  return Object.freeze({
-    catalog,
-    selection: readRepositoryAiSelection(root, catalog.catalog),
-  });
-}
-
 export function canManageAiSelection(
   accessRoot: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
+  session: SharedAccessSession,
 ): boolean {
   if (session.isCurrent?.() === false) return false;
   const actor = readCurrentAccess(accessRoot, session.principal);
   return (
     actor.status === "completed" &&
     evaluateManagementPermission(actor.user.role, {
-      operation: "manageAiProfiles",
+      operation: "manageAiSelection",
     }) === "allowed"
   );
 }
@@ -515,7 +491,7 @@ export async function resolveAiSelectionAccess(
   localRepositoryId: string | undefined,
   signal: AbortSignal,
   browser?: Readonly<{
-    session: GitHostLinkedAccessSession | null;
+    session: SharedAccessSession | null;
     // 読取りは通常セッション、書込みは元の短命管理セッションも必要。
     confirmManagement: (() => boolean) | null;
   }>,
@@ -539,7 +515,7 @@ export async function resolveAiSelectionAccess(
     confirmManagement?.() !== false &&
     canManageAiSelection(accessRoot, session);
   if (!permitted()) throw new Error("ai_selection_access_unavailable");
-  const target = await resolveGitHostLinkedDevelopmentAccess(
+  const target = await resolveSharedDevelopmentAccess(
     accessRoot,
     session,
     repositoryId,

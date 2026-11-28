@@ -31,7 +31,7 @@ import {
   invokeMcpCoordinatorRequest,
   isMcpInvalidArguments,
 } from "../fixtures/sdk-request.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import { inspectTaskStageDiagnostic } from "../../../coordinator/tests/support/task-diagnostic.ts";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 
@@ -1336,10 +1336,7 @@ test("公開状態照会は世代取得なしで現行DTOと旧形式拒否を�
   let reads = 0;
   let returned: unknown = state;
   const dependencies = {
-    authenticateClient: () => ({
-      status: "verified",
-      principalId: "principal-a",
-    }),
+    resolvePrincipalId: () => "principal-a",
     runObjective: async () => assert.fail("unexpected_execution"),
     getProjectState: async () => {
       reads++;

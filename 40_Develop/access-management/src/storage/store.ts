@@ -438,7 +438,7 @@ export function ordinaryChange(
           return (
             old?.issuer === link.issuer &&
             old.subject === link.subject &&
-            old.bindingId === link.bindingId
+            old.accountBindingId === link.accountBindingId
           );
         }) ??
           true) &&

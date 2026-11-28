@@ -1,5 +1,5 @@
 /**
- * 現行の管理保存形式と旧方式の拒否を確認する。
+ * 現行の管理保存形式と初期化の整合を確認する。
  * @trace RFD-UT-028
  */
 import assert from "node:assert/strict";
@@ -11,11 +11,11 @@ import type { AccessManagementState } from "../../../src/storage/types.ts";
 
 const initial = "00000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000002";
-const bindingId = "00000000-0000-4000-8000-000000000003";
+const accountBindingId = "00000000-0000-4000-8000-000000000003";
 function fresh(): AccessManagementState {
   return {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 1,
     operationId: initial,
     users: [
@@ -27,7 +27,7 @@ function fresh(): AccessManagementState {
           {
             issuer: "https://login.example.test",
             subject: "fixture",
-            bindingId,
+            accountBindingId,
           },
         ],
       },
@@ -44,26 +44,21 @@ function fresh(): AccessManagementState {
 const parse = (value: unknown) =>
   parseAccessManagementState(Buffer.from(JSON.stringify(value)));
 
-test("第4版は旧版・旧鍵項目・不正な初回状態を受理しない", () => {
+test("現行の管理保存形式は未知の項目と不正な初回状態を拒否する", () => {
   const value = fresh();
   assert.deepEqual(parse(value), { status: "parsed", state: value });
-  for (const schemaRevision of [1, 2, 3, 5])
-    assert.equal(parse({ ...value, schemaRevision }).status, "invalid");
-  for (const field of [
-    "credentials",
-    "unresolvedKeyExchanges",
-    "roleContentAccess",
-    "exposure",
-  ])
-    assert.equal(parse({ ...value, [field]: [] }).status, "invalid");
+  assert.equal(parse({ ...value, schemaRevision: 4 }).status, "invalid");
+  assert.equal(parse({ ...value, unknownField: [] }).status, "invalid");
   for (const initialization of [
-    { ...value.initialization, stage: "credential_stored" },
-    { ...value.initialization, connection: "confirmed" },
-    { ...value.initialization, confirmationCredentialId: "0".repeat(24) },
-    { ...value.initialization, initialUserId: bindingId },
+    { ...value.initialization, stage: "unknown" },
+    { ...value.initialization, connection: "unknown" },
+    { ...value.initialization, initialUserId: accountBindingId },
   ])
     assert.equal(parse({ ...value, initialization }).status, "invalid");
-  assert.equal(parse({ ...value, operationId: bindingId }).status, "invalid");
+  assert.equal(
+    parse({ ...value, operationId: accountBindingId }).status,
+    "invalid",
+  );
   assert.equal(
     parse({ ...value, users: [{ ...value.users[0], accountLinks: [] }] })
       .status,
@@ -78,14 +73,17 @@ test("第4版は旧版・旧鍵項目・不正な初回状態を受理しない"
 test("現在の利用者・本人紐付け・登録参照を閉形式で保つ", () => {
   const value = fresh();
   value.revision = 2;
-  value.operationId = bindingId;
+  value.operationId = accountBindingId;
   const repositoryRoot = path.resolve("fixture");
   const repositoryId = "repository.fixture";
   value.registeredRepositories = [
     {
       repositoryId,
       repositoryRoot,
-      bindingId: deriveRepositoryBindingId(repositoryId, repositoryRoot),
+      repositoryBindingId: deriveRepositoryBindingId(
+        repositoryId,
+        repositoryRoot,
+      ),
       hostedRepository: {
         provider: "github",
         host: "github.com",
@@ -95,6 +93,45 @@ test("現在の利用者・本人紐付け・登録参照を閉形式で保つ",
     },
   ];
   assert.equal(parse(value).status, "parsed");
+  const user = value.users[0];
+  const link = user?.accountLinks?.[0];
+  const repository = value.registeredRepositories[0];
+  assert.ok(user && link && repository);
+  const { accountBindingId: accountId, ...identity } = link;
+  const { repositoryBindingId: repositoryIdBinding, ...registration } =
+    repository;
+  for (const invalid of [
+    {
+      ...value,
+      users: [
+        { ...user, accountLinks: [{ ...identity, bindingId: accountId }] },
+      ],
+    },
+    {
+      ...value,
+      registeredRepositories: [
+        { ...registration, bindingId: repositoryIdBinding },
+      ],
+    },
+    {
+      ...value,
+      users: [
+        {
+          ...user,
+          accountLinks: [
+            { ...identity, accountBindingId: repositoryIdBinding },
+          ],
+        },
+      ],
+    },
+    {
+      ...value,
+      registeredRepositories: [
+        { ...registration, repositoryBindingId: accountId },
+      ],
+    },
+  ])
+    assert.equal(parse(invalid).status, "invalid");
   const duplicate = structuredClone(value);
   const duplicateUser = duplicate.users[0];
   assert.ok(duplicateUser);
@@ -103,7 +140,7 @@ test("現在の利用者・本人紐付け・登録参照を閉形式で保つ",
   const wrong = structuredClone(value);
   const wrongRegistration = wrong.registeredRepositories[0];
   assert.ok(wrongRegistration);
-  wrongRegistration.bindingId = "binding-invalid";
+  wrongRegistration.repositoryBindingId = "binding-invalid";
   assert.equal(parse(wrong).status, "invalid");
   const unknownHostField = structuredClone(value);
   const host = unknownHostField.registeredRepositories[0]?.hostedRepository;

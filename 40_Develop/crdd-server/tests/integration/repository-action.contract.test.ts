@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inspectRepositoryActionResult } from "../../src/service/repository.ts";
-import { readRepositoryWrite } from "../../src/transport/api-server.ts";
+import { readRepositoryWrite } from "../../src/transport/api-repository.ts";
 
 test("Git書込みの操作・リポジトリ・送信するコミットはHTTP経路だけで確定する", () => {
   const base = "/api/repositories/repo.a";

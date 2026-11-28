@@ -3291,6 +3291,8 @@
         "prestart_cancel_reader_zero",
         "started_reader_joined_before_cancel_response",
         "coordinator_public_root_source_connection",
+        "standalone_activity_defaults_to_startup_repository",
+        "activity_result_correlates_with_repository",
         "real_objective_workspace_results_preserved_in_mcp_projection"
       ],
       "mandatoryByDefault": true
@@ -3346,7 +3348,7 @@
       "postconditions": [
         "help_exit_zero",
         "invalid_arguments_exit_64",
-        "cros_environment_unavailable_exit_2",
+        "shared_environment_unavailable_exit_2",
         "missing_host_configuration_and_fresh_or_corrupt_host_state_report_distinct_reasons_without_changes",
         "missing_saved_git_host_reference_blocks_shared_cli_without_rewrite",
         "rejected_entry_no_listener_announcement",
@@ -3354,7 +3356,7 @@
         "unified_origin_mismatch_rejected",
         "shared_oauth_and_supported_git_host_required",
         "unlinked_administrator_rejected_before_listening",
-        "shared_mcp_oauth_metadata_and_legacy_bearer_rejection_via_loopback_public_origin_and_tls_proxy",
+        "shared_mcp_oauth_metadata_and_invalid_token_rejection_via_loopback_public_origin_and_tls_proxy",
         "unified_close_cancels_and_joins_pending_mcp",
         "shared_store_rejects_second_server_process",
         "shared_server_rejects_unissued_store_root_without_lock",
@@ -3491,10 +3493,7 @@
         "selection_unobserved_not_defaulted",
         "selected_get_previous_results_absent",
         "selected_content_denied_after_registration_removal",
-        "retired_connection_rejected_for_completed_and_pending_state",
-        "retired_connection_publication_zero",
         "unauthenticated_shared_startup_does_not_read_content",
-        "retired_key_never_authenticates_shared_view",
         "authorized_repository_content_revision_preserved_in_portfolio"
       ],
       "mandatoryByDefault": true
@@ -3626,9 +3625,7 @@
         "operation_target_constraints_preserved",
         "unknown_input_not_allowed",
         "accessor_proxy_not_executed",
-        "management_judgement_no_io",
-        "retired_content_and_exposure_mutations_not_exported",
-        "retired_scope_update_requests_invalid_for_every_role"
+        "management_judgement_no_io"
       ],
       "mandatoryByDefault": true
     },
@@ -5593,27 +5590,6 @@
       "mandatoryByDefault": true
     },
     {
-      "id": "coordinator:integration:coverage",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/coverage.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "platform",
-        "access",
-        "ts",
-        "coverage"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "boundary_result_observed",
-        "owned_resources_settled_or_reported"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
       "id": "coordinator:integration:task-design-traceability",
       "owner": "coordinator",
       "path": "40_Develop/coordinator/tests/integration/task-design-traceability.contract.test.ts",
@@ -6188,11 +6164,9 @@
         "publication_and_cleanup_preserved",
         "read_rejection_distinct_from_unknown",
         "current_access_minimal_projection",
-        "current_access_omits_legacy_content_scope_and_exposure",
         "current_access_rejection_distinct_from_unknown",
         "current_access_internal_management_not_disclosed",
         "mcp_management_read_whole_at_and_above_previous_utf8_limit",
-        "retired_mcp_mutation_not_dispatched",
         "cancelled_request_producer_zero",
         "owned_child_joined",
         "fixture_root_absent"
@@ -6217,8 +6191,7 @@
         "google_invitation_consumed_once",
         "account_binding_replacement_invalidates_old_session",
         "invitation_cleanup_interruption_preserved",
-        "current_account_reads_state_and_retired_key_opens_nothing",
-        "retired_key_never_opens_state_or_observes_directory_for_management_writes"
+        "current_account_reads_state"
       ],
       "mandatoryByDefault": true
     },
@@ -6339,6 +6312,27 @@
       "mandatoryByDefault": true
     },
     {
+      "id": "crdd-server:unit:api-outcome",
+      "owner": "crdd-server",
+      "path": "40_Develop/crdd-server/tests/unit/api-outcome.contract.test.ts",
+      "level": "unit",
+      "kind": "contract",
+      "semanticTags": [
+        "rest",
+        "write-outcome",
+        "recovery"
+      ],
+      "environment": "node_process",
+      "externalProviderEffect": false,
+      "humanInput": false,
+      "postconditions": [
+        "known_write_reasons_map_to_fixed_http_responses",
+        "unknown_reasons_fail_closed_without_details",
+        "unconfirmed_effect_and_recovery_override_known_rejections"
+      ],
+      "mandatoryByDefault": true
+    },
+    {
       "id": "crdd-server:unit:login",
       "owner": "crdd-server",
       "path": "40_Develop/crdd-server/tests/unit/login.contract.test.ts",
@@ -6356,7 +6350,8 @@
         "oidc_engine_applies_profile_issuer_tenant_email_and_authorization_parameters",
         "verified_one_time_oidc_callback",
         "registered_provider_owns_tenant_configuration_and_rejects_wrong_metadata_issuer",
-        "oldest_pending_login_is_replaced_at_capacity",
+        "login_diagnostics_accept_only_typed_failures",
+        "pending_login_at_capacity_rejects_new_and_preserves_oldest",
         "same_browser_binding_required"
       ],
       "mandatoryByDefault": true
@@ -6403,11 +6398,14 @@
         "authorized_repository_write_only",
         "shared_repository_scope_excludes_outside_and_preserves_saved_registration",
         "shared_repository_scope_rejects_link_escape_and_root_replacement",
-        "shared_mcp_content_does_not_fall_back_to_legacy_exposure",
-        "http_project_and_activity_do_not_accept_legacy_bearer",
-        "http_record_operations_do_not_accept_legacy_bearer",
-        "http_workspace_and_definition_do_not_accept_legacy_bearer",
-        "shared_execution_does_not_accept_legacy_bearer_or_publish_state",
+        "shared_mcp_content_requires_current_git_host_permission",
+        "http_project_and_activity_require_browser_session",
+        "run_state_http_distinguishes_absence_conflict_and_unavailable",
+        "overview_preserves_partial_success_when_ai_observation_fails",
+        "http_error_details_match_authorized_mcp_operation_result",
+        "http_record_operations_require_browser_session",
+        "http_workspace_and_definition_require_browser_session",
+        "shared_execution_rejects_invalid_credentials_without_publishing_state",
         "selection_current_management_session_and_host_permissions",
         "selection_identity_cas_preserved",
         "selection_fault_no_repository_fallback",
@@ -6445,7 +6443,7 @@
         "mcp_published_tool_names_match_role_allowlist_exactly",
         "shared_execution_target_and_principal_bound",
         "shared_execution_result_withheld_after_access_loss",
-        "oauth_mcp_rejects_legacy_connection_key",
+        "oauth_mcp_rejects_invalid_token",
         "oauth_mcp_start_and_resume_without_git_host_have_no_effect",
         "management_binding_and_secret_not_disclosed",
         "unregister_preserves_repository_body",
@@ -6470,10 +6468,8 @@
         "google_management_same_revision_accepts_only_one_change",
         "google_repository_removal_preserves_product_data",
         "google_management_binding_loss_withholds_result_not_publication",
-        "google_oauth_configuration_closes_legacy_credential_surface",
         "shared_execution_ignores_unrelated_management_revision",
         "shared_execution_distinguishes_revocation_target_change_and_unknown",
-        "hosted_execution_authorization_does_not_use_legacy_kdf",
         "shared_execution_reauthorization_denial_blocks_later_publication",
         "shared_objective_auth_loss_cancels_only_affected_target"
       ],
@@ -6894,7 +6890,7 @@
         "runtime",
         "http",
         "transport",
-        "cros-mode",
+        "shared-mode",
         "existing-host-root",
         "https-public-origin",
         "tls-deployment-header-boundary"
@@ -7190,26 +7186,6 @@
         "passive-no-host-creation",
         "host-probe-resource-recording",
         "host-probe-recovery-reentry"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:dynamic-fake-provider-coverage",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/dynamic-fake-provider-coverage.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "dynamic",
-        "fake",
-        "provider",
-        "coverage"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -7523,25 +7499,6 @@
         "provider",
         "billing",
         "policy"
-      ],
-      "environment": "node_process",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:unit:provider-home-coverage",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/unit/provider-home-coverage.contract.test.ts",
-      "level": "unit",
-      "kind": "contract",
-      "semanticTags": [
-        "provider",
-        "home",
-        "coverage"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
@@ -8263,8 +8220,7 @@
         "selection_post_once_fresh_get_and_unmount_cancellation",
         "test_root_bootstrap_independent",
         "cleanup_failure_no_fixture_residual",
-        "retired_credential_administration_panel_absent",
-        "shared_google_login_shown_without_legacy_connection_form",
+        "shared_google_login_shown",
         "shared_browser_logout_revokes_server_session",
         "shared_browser_starts_with_no_registered_repository_and_no_content_projection",
         "shared_browser_registers_git_host_repository_and_stages_and_unstages_only",
@@ -8274,7 +8230,7 @@
         "shared_management_rest_invites_renames_and_changes_role",
         "shared_management_revision_conflict_refetch_without_retry",
         "shared_management_response_loss_and_confirmed_publication_are_distinct",
-        "same_tab_cookie_session_used_without_legacy_bearer",
+        "same_tab_uses_current_cookie_session_without_authorization_header",
         "get_search_and_history_refetched",
         "selected_repository_preserved",
         "selected_root_display_correlated",
@@ -8301,7 +8257,7 @@
         "browser_profile_absent",
         "workbench_listener_absent",
         "artifact_selected_root_text_only",
-        "artifact_navigation_uses_current_git_host_identity_without_legacy_exposure",
+        "artifact_navigation_uses_current_git_host_identity",
         "artifact_history_refetched",
         "artifact_url_provenance_exact",
         "artifact_shared_null_selection_rejected",
@@ -8315,7 +8271,6 @@
         "git_saved_read_failure_preserved",
         "git_unknown_response_not_unsaved",
         "git_unknown_operation_preserved_after_fresh_get",
-        "retired_management_and_connection_forms_absent",
         "git_blocked_distinct",
         "git_retry_get_only",
         "git_late_response_not_adopted"
@@ -9149,26 +9104,6 @@
       "humanInput": false,
       "postconditions": [
         "result_observed"
-      ],
-      "mandatoryByDefault": true
-    },
-    {
-      "id": "coordinator:integration:runtime-retirement",
-      "owner": "coordinator",
-      "path": "40_Develop/coordinator/tests/integration/legacy-signature-retirement.contract.test.ts",
-      "level": "integration",
-      "kind": "contract",
-      "semanticTags": [
-        "runtime",
-        "retirement",
-        "boundary"
-      ],
-      "environment": "local_component_boundary",
-      "externalProviderEffect": false,
-      "humanInput": false,
-      "postconditions": [
-        "retired_entries_absent",
-        "current_consumers_independent"
       ],
       "mandatoryByDefault": true
     },

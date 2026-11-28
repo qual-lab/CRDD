@@ -9,6 +9,7 @@
 import { type ReactElement, useEffect, useRef, useState } from "react";
 
 import { requestWorkspace } from "../api/mutations.ts";
+import { readOperationResponse } from "../api/response.ts";
 import { WorkbenchPanel } from "./elements.ts";
 
 /** HTTPのWorkspace表示で使う値だけを保持する。 @trace ARCH-000012 */
@@ -283,6 +284,12 @@ export function WorkspacePanel({
     const current = ++generation.current;
     const abort = new AbortController();
     controller.current = abort;
+    const reading =
+      command.operation === "list" ||
+      command.operation === "get" ||
+      command.operation === "inspect" ||
+      command.operation === "candidate-diff";
+    let httpStatus: number | undefined;
     try {
       const response = await requestWorkspace(
         repositoryId,
@@ -290,18 +297,26 @@ export function WorkspacePanel({
         abort.signal,
         browserSession,
       );
-      if (!response.ok) throw new Error("workspace_outcome_unconfirmed");
-      const result = await response.json();
+      httpStatus = response.status;
+      if (reading && httpStatus !== 200)
+        throw new Error("workspace_outcome_unconfirmed");
+      const result = await readOperationResponse(response);
       if (current !== generation.current || abort.signal.aborted) return;
       if (
-        result?.contract !== "crdd-server/workspace-surface/v1" ||
+        result === null ||
+        typeof result !== "object" ||
+        !("contract" in result) ||
+        result.contract !== "crdd-server/workspace-surface/v1" ||
+        !("projectId" in result) ||
         result.projectId !== projectId ||
+        !("operation" in result) ||
         result.operation !== command.operation ||
+        !("data" in result) ||
         !result.data ||
         typeof result.data !== "object"
       )
         throw new Error("workspace_response_invalid");
-      const data = result.data;
+      const data = result.data as Record<string, unknown>;
       if (command.operation === "list") {
         if (
           !Array.isArray(data.entries) ||
@@ -344,6 +359,9 @@ export function WorkspacePanel({
         command.operation === "inspect" ||
         command.operation === "candidate-diff"
       ) {
+        const selection = data.selection as
+          | Partial<FilePreview["selection"]>
+          | undefined;
         if (
           data.baseCommit !==
             (command.operation === "inspect"
@@ -355,18 +373,22 @@ export function WorkspacePanel({
               : workspace?.candidate?.candidateCommit) ||
           (command.operation === "candidate-diff" &&
             data.candidateCommit !== workspace?.candidate?.candidateCommit) ||
-          data.selection?.path !== command.path ||
+          !selection ||
+          selection.path !== command.path ||
           typeof data.patch !== "string" ||
           typeof data.binary !== "boolean" ||
           !(data.content === null || typeof data.content === "string") ||
           !(
-            data.selection.blobId === null ||
-            typeof data.selection.blobId === "string"
+            selection.blobId === null || typeof selection.blobId === "string"
           ) ||
-          ![null, "100644", "100755"].includes(data.selection.mode)
+          selection.mode === undefined ||
+          ![null, "100644", "100755"].includes(selection.mode)
         )
           throw new Error("workspace_response_invalid");
-        setPreview(data as FilePreview);
+        setPreview({
+          ...(data as Omit<FilePreview, "selection">),
+          selection: selection as FilePreview["selection"],
+        });
         setBinaryConfirmed(false);
         setNotice(
           command.operation === "inspect"
@@ -389,12 +411,34 @@ export function WorkspacePanel({
           setNotice("現在の作業領域と変更を取得しました。");
         } else {
           if (
-            !["completed", "blocked"].includes(data.status) ||
+            (data.status !== "completed" &&
+              data.status !== "blocked" &&
+              data.status !== "unknown") ||
             typeof data.reason !== "string" ||
-            !/^[a-z_]+$/u.test(data.reason)
+            !/^[a-z][a-z0-9_]*$/u.test(data.reason) ||
+            (data.status === "completed"
+              ? httpStatus !== (command.operation === "create" ? 201 : 200)
+              : data.status === "unknown"
+                ? httpStatus !== 503
+                : httpStatus < 400 || (httpStatus >= 500 && httpStatus !== 503))
           )
             throw new Error("workspace_response_invalid");
           setPaths([]);
+          if (httpStatus === 503) {
+            setNeedsRefresh(true);
+            setPendingCreate(null);
+            setWorkspace(null);
+            setPreview(null);
+            setSelection([]);
+            setConfirmed(false);
+            setDiscardConfirmed(false);
+            setNotice(
+              data.manualRecoveryRequired === true
+                ? `操作結果は未確認です: ${data.reason}。回復が必要です。再送しないでください。`
+                : `操作結果は未確認です: ${data.reason}。再送せず、同じ対象を再取得してください。`,
+            );
+            return;
+          }
           if (command.operation === "create") {
             setPendingCreate(null);
             if (
@@ -412,12 +456,14 @@ export function WorkspacePanel({
               return;
             }
             if (data.reason === "workspace_creation_branch_head_changed") {
+              setNeedsRefresh(true);
               setNotice(
                 "指定したブランチのHEADを確認できません。ブランチと現在のHEADを確認してから作成してください。",
               );
               return;
             }
           }
+          if (httpStatus === 409) setNeedsRefresh(true);
           setNotice(
             `${data.status === "completed" ? "操作完了" : "操作停止"}: ${data.reason}。変更一覧は再取得してください。`,
           );
@@ -430,17 +476,29 @@ export function WorkspacePanel({
       }
     } catch {
       if (current === generation.current && !abort.signal.aborted) {
-        if (browserSession) {
+        if (browserSession || (reading && httpStatus === 404)) {
           setRows([]);
           setCursor(null);
           setQueueId("");
           setWorkspace(null);
         }
+        if (browserSession || (httpStatus !== undefined && httpStatus >= 400))
+          setPaths([]);
         setNeedsRefresh(true);
         setNotice(
-          browserSession
-            ? "現在の結果を確認できません。古い内容は非表示にしました。再送せず、一覧を再取得してください。"
-            : "結果未確認です。表示は最後に取得した値です。操作は自動再送せず、同じ対象を再取得してください。",
+          reading && httpStatus === 404
+            ? "対象の作業領域を取得できません。一覧から対象を確認してください。"
+            : reading && httpStatus === 409
+              ? "作業領域の対象が変わりました。現在の一覧を再取得してください。"
+              : reading && httpStatus === 503
+                ? "現在の作業領域を確認できません。時間をおいて再取得してください。"
+                : httpStatus !== undefined &&
+                    httpStatus >= 400 &&
+                    httpStatus < 500
+                  ? "要求は拒否されました。現在の一覧を再取得し、対象と操作権限を確認してください。"
+                  : browserSession
+                    ? "現在の結果を確認できません。古い内容は非表示にしました。再送せず、一覧を再取得してください。"
+                    : "結果未確認です。表示は最後に取得した値です。操作は自動再送せず、同じ対象を再取得してください。",
         );
         setPreview(null);
         setSelection([]);

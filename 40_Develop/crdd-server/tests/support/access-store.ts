@@ -15,24 +15,17 @@ import {
 } from "@qual-lab/crdd-access-management";
 
 /** 所有済みの試験領域だけに空のHost保存先を作る。 @trace ARCH-000012 */
-export function prepareAccessStore(
-  ownedDirectory: string,
-  trustDomainId = "access-fixture",
-) {
-  assert.match(trustDomainId, /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u);
+export function prepareAccessStore(ownedDirectory: string) {
   assert.equal(fs.realpathSync.native(ownedDirectory), ownedDirectory);
   const input = resolveHostRootInput({
-    CROS_TRUST_DOMAIN_ID: trustDomainId,
     LOCALAPPDATA: ownedDirectory,
     HOME: ownedDirectory,
     XDG_STATE_HOME: ownedDirectory,
   });
   assert.ok(input);
-  let directory = ownedDirectory;
-  for (const segment of [input.publisher, input.application, trustDomainId]) {
-    directory = path.join(directory, segment);
-    fs.mkdirSync(directory);
-  }
+  const directory = path.join(ownedDirectory, "qual-lab", "crdd-server");
+  fs.mkdirSync(path.dirname(directory), { recursive: true });
+  fs.mkdirSync(directory);
   const root = readExistingHostRoot(input);
   assert.ok(root);
   assert.equal(readFilesystemStoreDirectory(root), directory);

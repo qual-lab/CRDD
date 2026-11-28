@@ -404,7 +404,7 @@ Host Contextは元の借用から明示的に渡し、HTTP／MCP入力、保存J
 
 Core定義のMCP公開は、計画・Objective・Taskの読取り3件と、明示初期化・計画保存・Objective／Taskの作成／更新／削除8件を操作別のツールに分ける。`repositoryId`、`projectId`、`milestoneId` と操作固有の入力をツールへ直接渡す。初期化は既存の不存在条件、それ以外の変更は全体CASを要求し、既存定義の更新・削除では対象定義Hashも照合する。Plan新規保存時の対象定義Hashは既存契約どおりnullであり、作成操作へ架空の旧Hashを要求しない。自動再取得・再適用・実行開始を行わない。判断の承認・Queue投入・Managed Executionの更新は含めない。Domainの結果を`structuredContent`へ搬送し、保存不明とexact回復参照を失敗メッセージへ潰さない。
 
-共有接続はAMの`resolveRuntimeContentAccess`が通常本人・development許可・Repository登録・公開範囲・同じ管理改訂・Manifest・Rootへ結合する。Domainの`ExecutionModelAccess.revalidate`は処置前と返却前にも同じ条件を検査する。操作Context・Tokenは要求内だけに置き、Store・cache・公開応答へ含めない。これは現在認可の接続であり、新しい権限発行ではない。
+共有の定義操作はServerが、現在の本人、登録済み対象、Gitホスト上の本人の実効権限、Manifestと保存Rootに結び付ける。実行モデルは処置前に `ExecutionModelAccess.revalidate` を使い、Serverは結果公開前に同じ境界を再確認する。認可の情報は要求内に閉じ、実行モデルの保存や公開結果に資格を含めない。
 
 保存先`.crdd/execution-model/{state.json,state.pending.json,history.jsonl,history.pending.jsonl}`を使用する。保存先のディレクトリ名だけを変更し、旧state.lock markerは復活させない。製品コードは新配置だけへ接続し、旧形式・旧配置の実データ移行はフロントAI手順とする。全Path集合の公開は撤去し、各保存Ownerが自分の固定所在を内部で束縛する。保存ファイル名・内容形式は変更せず、旧aliasは残さない。保持設定`.crdd/config/coordinator.json`は今回変更しない。[配置・初期化境界](03_Repository_Storage.md#共通状態保存の配置切替--2026-10-28)と[移行・切戻し手順](../../../19_Workflows/01_Coordinator_Runtime.md#runtime-domain-storage-migration)へ接続する。
 

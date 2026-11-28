@@ -59,7 +59,10 @@ test("本人読取りは拒否・材料不明・解放不明でDTOを返さな�
   prepare(f, next);
   const pending = path.join(f.directory, "access-management.pending.json");
   const before = fs.readFileSync(pending);
-  const wrong = { ...f.principals.manager, bindingId: crypto.randomUUID() };
+  const wrong = {
+    ...f.principals.manager,
+    accountBindingId: crypto.randomUUID(),
+  };
   assert.deepEqual(readCurrentAccessState(f.root, wrong), {
     status: "unavailable",
     reason: "current_access_authentication_rejected",

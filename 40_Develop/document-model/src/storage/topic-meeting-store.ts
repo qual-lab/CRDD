@@ -29,12 +29,25 @@ import type {
   TopicMeetingRepository,
   TopicMeetingWriteResult,
 } from "../activity/types.ts";
+import { recordIdPatterns, recordIdSources } from "../artifact/id.ts";
 import { parseMeetingMarkdown } from "../meeting/parse.ts";
 import { parseTopicMarkdown } from "../topic/parse.ts";
 
 const KIND_CONTRACT = Object.freeze({
-  topic: Object.freeze({ directory: "22_Topics", prefix: "TOPIC" }),
-  meeting: Object.freeze({ directory: "23_Meetings", prefix: "MTG" }),
+  topic: Object.freeze({
+    directory: "22_Topics",
+    location: new RegExp(
+      `^22_Topics/${recordIdSources.topic}/topic\\.md$`,
+      "u",
+    ),
+  }),
+  meeting: Object.freeze({
+    directory: "23_Meetings",
+    location: new RegExp(
+      `^23_Meetings/${recordIdSources.meeting}/meeting\\.md$`,
+      "u",
+    ),
+  }),
 });
 
 /**
@@ -224,7 +237,7 @@ export function createTopicMeetingRepository(
 
   const location = (kind: ProjectOperationRecordKind, id: string) => {
     const contract = KIND_CONTRACT[kind];
-    if (!new RegExp(`^${contract.prefix}-\\d{6}$`, "u").test(id))
+    if (!recordIdPatterns[kind].test(id))
       throw new Error("project_operation_record_id_invalid");
     const directory = path.resolve(root, contract.directory, id);
     const file = path.resolve(
@@ -290,9 +303,9 @@ export function createTopicMeetingRepository(
           if (!markdown.includes(id)) return false;
           if (expectedProjectId !== undefined) {
             const normalized = relative.split(path.sep).join("/");
-            if (/^22_Topics\/TOPIC-\d{6}\/topic\.md$/u.test(normalized))
+            if (KIND_CONTRACT.topic.location.test(normalized))
               parseRecord("topic", markdown, expectedProjectId);
-            if (/^23_Meetings\/MTG-\d{6}\/meeting\.md$/u.test(normalized))
+            if (KIND_CONTRACT.meeting.location.test(normalized))
               parseRecord("meeting", markdown, expectedProjectId);
           }
           return true;
@@ -441,8 +454,7 @@ export function createTopicMeetingRepository(
       const records = readdirSync(rootDirectory, { withFileTypes: true })
         .filter(
           (entry) =>
-            entry.isDirectory() ||
-            new RegExp(`^${contract.prefix}-\\d{6}$`, "u").test(entry.name),
+            entry.isDirectory() || recordIdPatterns[kind].test(entry.name),
         )
         .flatMap((entry) => {
           const document = readDocument(kind, entry.name);
@@ -458,7 +470,7 @@ export function createTopicMeetingRepository(
       });
     },
     hasChange: (id) => {
-      if (!/^CHG-\d{6}$/u.test(id))
+      if (!recordIdPatterns.change.test(id))
         throw new Error("project_operation_change_id_invalid");
       const file = path.resolve(root, "99_Roadmap", "Changes", id, "change.md");
       if (!file.startsWith(`${root}${path.sep}`))

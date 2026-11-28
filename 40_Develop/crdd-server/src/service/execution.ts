@@ -1,395 +1,41 @@
 /**
- * HTTPとMCPの実行操作をCoordinator、実行定義をExecution Modelへ接続する。
+ * Objective・状態照会・判断の実行をCoordinatorへ接続する。
  * @packageDocumentation
- * @responsibility 実行の対象・主体・公開前再照合と、実行定義の入力形式・操作対応を共通化する。
+ * @responsibility 対象・主体・受付・取消と結果公開の現在性を結合する。
  * @trace ARCH-000012
  * @trace ARCH-000013
- * @boundary 通信方式に依存しない実行・定義受付とCoordinator・Execution Model・AM。
+ * @boundary 通信からCoordinator実行所有者への接続。
  */
-
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { setTimeout } from "node:timers/promises";
-import { types } from "node:util";
-import type { AuthorizedRepository } from "@qual-lab/crdd-access-management";
 import {
   type FilesystemStoreRoot,
   onAccessStatePublication,
 } from "@qual-lab/crdd-access-management";
-import {
-  inspectAiSelectionChoice,
-  readRepositoryManifest,
-} from "@qual-lab/crdd-configuration-model";
-import type {
-  ExecutionActivityObservation,
-  ExecutionActivityRequest,
-  ExecutionSelection,
-  SingleTaskCommand,
-  WorkspaceResult,
-} from "@qual-lab/crdd-coordinator";
+import type { CoordinatorDecisionFailureReason } from "@qual-lab/crdd-coordinator";
 import {
   createLocalPrincipalId,
-  createObjective,
-  createTask,
-  deleteObjective,
-  deleteTask,
-  type ExecutionModelAccess,
-  ExecutionStorageBlockedError,
-  initializeExecutionState,
   isPrincipalId,
-  queryObjectives,
-  queryPlan,
-  queryTasks,
-  savePlan,
-  updateObjective,
-  updateTask,
 } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
-  type Repository,
   readGitUser,
-  readRepositoryRevision,
-  registerRepositoryLocalIgnore,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
-  type GitHostLinkedAccessSession,
-  type GitHostLinkedExecutionAccess,
-  openGitHostLinkedExecutionAccess,
-  resolveGitHostLinkedDevelopmentAccess,
+  type SharedAccessSession,
+  type SharedExecutionAccess,
+  type SharedRepositoryAccess,
+  openSharedExecutionAccess,
+  resolveSharedDevelopmentAccess,
 } from "./access.ts";
-import { RESOURCE_ID, UUID } from "./identity.ts";
-
-/** サーバーが許可した定義操作と、その初回保存の準備。 @trace ARCH-000012 */
-export type DefinitionAccess = ExecutionModelAccess &
-  Readonly<{
-    readInitialPlanRevision: () => string | null;
-    prepareDirectory: () => boolean;
-    canPublish?: ExecutionModelAccess["revalidate"];
-  }>;
-
-/**
- * 確定した保存先とサーバー所有の初回準備を定義操作へ渡す。
- * @trace ARCH-000012
- * @precondition 呼出し元が同じRepositoryの認可と正規ディレクトリを確認する。
- */
-export function createDefinitionAccess(
-  repository: Repository,
-  directory: string,
-  principalId: string,
-  revalidate: ExecutionModelAccess["revalidate"],
-): DefinitionAccess {
-  return {
-    root: { directory },
-    principalId,
-    readInitialPlanRevision: () =>
-      readRepositoryRevision(repository)?.revisionIdentity ?? null,
-    prepareDirectory: () => {
-      const ignore = registerRepositoryLocalIgnore(repository, ".crdd/");
-      if (ignore.status !== "registered")
-        throw new ExecutionStorageBlockedError({
-          ...ignore,
-          reason: "repository_runtime_data_ignore_registration_blocked",
-        });
-      return true;
-    },
-    revalidate,
-  };
-}
-
-/** 起動先の識別子と現在の定義対象を結び付ける。 @trace ARCH-000012 */
-export function resolveLocalDefinitionAccess(
-  repository: Repository,
-  repositoryId: string,
-  signal: AbortSignal,
-): DefinitionAccess | null {
-  if (signal.aborted) return null;
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (!root) return null;
-  const initial = readRepositoryManifest(root);
-  if (
-    initial.status !== "ready" ||
-    initial.manifest.repositoryId !== repositoryId
-  )
-    return null;
-  const gitUser = readGitUser(repository);
-  const principalId =
-    gitUser.status === "completed"
-      ? createLocalPrincipalId(gitUser.email)
-      : null;
-  if (!principalId) return null;
-  return createDefinitionAccess(
-    repository,
-    root,
-    principalId,
-    (operation, target) => {
-      if (
-        signal.aborted ||
-        (operation !== "definition.read" && operation !== "definition.write") ||
-        target.projectId !== initial.manifest.projectId ||
-        resolveVerifiedRepositoryRoot(repository) !== root
-      )
-        return false;
-      const current = readRepositoryManifest(root);
-      return (
-        current.status === "ready" && current.identity === initial.identity
-      );
-    },
-  );
-}
-
-/** 外部権限の照会は保存ロックの前に完了する。 @trace ARCH-000012 */
-export async function resolveGitHostLinkedDefinitionAccess(
-  root: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
-  repositoryId: string,
-  write: boolean,
-  signal: AbortSignal,
-): Promise<DefinitionAccess | null> {
-  const access = await resolveGitHostLinkedDevelopmentAccess(
-    root,
-    session,
-    repositoryId,
-    write,
-    signal,
-    { reuseOriginConfiguration: true },
-  );
-  if (!access || signal.aborted) return null;
-  const repository = getRepository(access.ownerRoot);
-  if (repository.status !== "completed") return null;
-  const canPublish: ExecutionModelAccess["revalidate"] = (operation, target) =>
-    !signal.aborted &&
-    operation === (write ? "definition.write" : "definition.read") &&
-    target.projectId === access.projectId &&
-    resolveVerifiedRepositoryRoot(repository.capability) === access.ownerRoot &&
-    access.authorize();
-  return {
-    ...createDefinitionAccess(
-      repository.capability,
-      access.ownerRoot,
-      session.principal.userId,
-      canPublish,
-    ),
-    canPublish,
-  };
-}
-
-export const definitionReadFields = {
-  plan: [],
-  objectives: [],
-  tasks: ["queueId"],
-} as const;
-
-export const definitionWriteFields = {
-  initialize: ["expectedAbsence"],
-  "plan.save": ["expected", "definition", "expectedDefinitionHash"],
-  "objective.create": ["expected", "definition"],
-  "objective.update": [
-    "expected",
-    "objectiveId",
-    "definition",
-    "expectedDefinitionHash",
-  ],
-  "objective.delete": ["expected", "objectiveId", "expectedDefinitionHash"],
-  "task.create": ["expected", "definition"],
-  "task.update": ["expected", "taskId", "definition", "expectedDefinitionHash"],
-  "task.delete": ["expected", "taskId", "expectedDefinitionHash"],
-} as const;
-
-type ExecutionDefinitionOperation =
-  | keyof typeof definitionReadFields
-  | keyof typeof definitionWriteFields;
-
-const definitionBase =
-  "/api/repositories/:repositoryId/projects/:projectId/milestones/:milestoneId";
-
-// 一つの定義操作に一つずつHTTPリソースとMCPツールを対応させる。
-export const executionDefinitionResources = {
-  plan: {
-    method: "get",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.get_execution_plan",
-  },
-  objectives: {
-    method: "get",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.list_objectives",
-  },
-  tasks: {
-    method: "get",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.list_tasks",
-  },
-  initialize: {
-    method: "post",
-    path: `${definitionBase}/definition`,
-    tool: "crdd.initialize_execution_definition",
-  },
-  "plan.save": {
-    method: "put",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.save_execution_plan",
-  },
-  "objective.create": {
-    method: "post",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.create_objective",
-  },
-  "objective.update": {
-    method: "patch",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.update_objective",
-  },
-  "objective.delete": {
-    method: "delete",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.delete_objective",
-  },
-  "task.create": {
-    method: "post",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.create_task",
-  },
-  "task.update": {
-    method: "patch",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.update_task",
-  },
-  "task.delete": {
-    method: "delete",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.delete_task",
-  },
-} as const satisfies Record<
-  ExecutionDefinitionOperation,
-  {
-    method: "get" | "post" | "put" | "patch" | "delete";
-    path: string;
-    tool: `crdd.${string}`;
-  }
->;
-
-type ExecutionDefinitionInput = Readonly<
-  Record<string, unknown> & { projectId: unknown; milestoneId: unknown }
->;
-
-type ExecutionDefinitionCommand = Readonly<{
-  operation: ExecutionDefinitionOperation;
-  input: ExecutionDefinitionInput;
-}>;
-
-/**
- * 通信形式から取り出した操作を、読み書きの区分に従って捕捉する。
- * @responsibility 操作名と必須・余剰fieldの扱いを二つの入口で一致させる。
- * @trace ARCH-000012
- * @boundary 入力の形だけを受付し、値の意味・認可・CASはExecution Modelに委ねる。
- */
-export function validateExecutionDefinitionCommand(
-  value: unknown,
-  mode: "read" | "write",
-): ExecutionDefinitionCommand | null {
-  const fieldsByOperation: Partial<
-    Record<ExecutionDefinitionOperation, readonly string[]>
-  > = mode === "read" ? definitionReadFields : definitionWriteFields;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const command = value as Record<string, unknown>;
-  if (!Object.hasOwn(command, "operation")) return null;
-  const rawOperation = command.operation;
-  if (typeof rawOperation !== "string") return null;
-  const operation = rawOperation as ExecutionDefinitionOperation;
-  const operationFields = Object.hasOwn(fieldsByOperation, operation)
-    ? fieldsByOperation[operation]
-    : undefined;
-  if (!operationFields) return null;
-  const allowedFields = [
-    "operation",
-    "projectId",
-    "milestoneId",
-    ...operationFields,
-  ];
-  const receivedFields = Object.keys(command);
-  if (
-    allowedFields.some(
-      (key) =>
-        (operation !== "tasks" || key !== "queueId") &&
-        !Object.hasOwn(command, key),
-    ) ||
-    receivedFields.some((key) => !allowedFields.includes(key))
-  )
-    return null;
-  const { operation: _operation, projectId, milestoneId, ...input } = command;
-  return { operation, input: { projectId, milestoneId, ...input } };
-}
-
-/**
- * 通信側が確定した現在認可で、定義操作を一度だけ発行する。
- * @responsibility 操作とExecution Model APIの対応を所有し、結果を再解釈しない。
- * @trace ARCH-000008
- * @trace ARCH-000012
- * @boundary 通信の認可・取消・結果配送を代替しない。
- */
-export function executeDefinitionOperation(
-  access: DefinitionAccess,
-  { operation, input }: ExecutionDefinitionCommand,
-): unknown {
-  // 型の絞り込みは検査ではない。Execution Modelの検査・認可・CASをそのまま使う。
-  switch (operation) {
-    case "initialize":
-      return initializeExecutionState(
-        access,
-        input as Parameters<typeof initializeExecutionState>[1],
-        access.prepareDirectory,
-      );
-    case "plan.save": {
-      const plan = input as Parameters<typeof savePlan>[1];
-      const initialSourceRevision =
-        plan.expectedDefinitionHash === null &&
-        typeof plan.projectId === "string" &&
-        typeof plan.milestoneId === "string" &&
-        access.revalidate("definition.write", {
-          projectId: plan.projectId,
-          milestoneId: plan.milestoneId,
-        })
-          ? access.readInitialPlanRevision()
-          : null;
-      return savePlan({ ...access, initialSourceRevision }, plan);
-    }
-    case "objective.create":
-      return createObjective(
-        access,
-        input as Parameters<typeof createObjective>[1],
-      );
-    case "objective.update":
-      return updateObjective(
-        access,
-        input as Parameters<typeof updateObjective>[1],
-      );
-    case "objective.delete":
-      return deleteObjective(
-        access,
-        input as Parameters<typeof deleteObjective>[1],
-      );
-    case "task.create":
-      return createTask(access, input as Parameters<typeof createTask>[1]);
-    case "task.update":
-      return updateTask(access, input as Parameters<typeof updateTask>[1]);
-    case "task.delete":
-      return deleteTask(access, input as Parameters<typeof deleteTask>[1]);
-    case "plan":
-      return queryPlan(access, input as Parameters<typeof queryPlan>[1]);
-    case "objectives":
-      return queryObjectives(
-        access,
-        input as Parameters<typeof queryObjectives>[1],
-      );
-    case "tasks":
-      return queryTasks(access, input as Parameters<typeof queryTasks>[1]);
-  }
-}
+import { executionAccessCheckIntervalMs } from "./execution-access-policy.ts";
+import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
+import { readLocalManifestBinding } from "./repository-scope.ts";
 
 /** 既存の直接構成で与える実行操作。 @trace ARCH-000012 */
 export type CoordinatorExecutionDependencies = Readonly<{
-  authenticateClient: () => unknown;
+  resolvePrincipalId: () => string | null;
   runObjective: (
     request: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
@@ -424,7 +70,7 @@ export function objectiveRequestSchema(exclude: readonly string[] = []) {
     type: "string",
     pattern: RESOURCE_ID.source,
   });
-  const rev = Object.freeze({ type: "string", pattern: "^[0-9a-f]{40,64}$" });
+  const rev = Object.freeze({ type: "string", pattern: GIT_OBJECT_ID.source });
   const list = () =>
     Object.freeze({
       type: "array",
@@ -644,8 +290,8 @@ type ActiveObjectiveTarget = Readonly<{
   scope: "local" | "shared";
   repositoryId: string | null;
   ownerRoot: string;
-  bindingId?: string | undefined;
-  gitHostLinkedBinding?: string | undefined;
+  repositoryBindingId?: string | undefined;
+  gitHostRepositoryIdentity?: string | undefined;
   principalId: string;
   projectId: string;
   requestId: string;
@@ -670,8 +316,8 @@ function sameObjectiveTarget(
     a.scope === b.scope &&
     a.repositoryId === b.repositoryId &&
     a.ownerRoot === b.ownerRoot &&
-    a.bindingId === b.bindingId &&
-    a.gitHostLinkedBinding === b.gitHostLinkedBinding &&
+    a.repositoryBindingId === b.repositoryBindingId &&
+    a.gitHostRepositoryIdentity === b.gitHostRepositoryIdentity &&
     a.principalId === b.principalId &&
     a.projectId === b.projectId &&
     a.requestId === b.requestId
@@ -767,59 +413,179 @@ export type CoordinatorExecutionConfiguration =
   | Readonly<{
       scope: "shared";
       objectiveRuns?: ObjectiveRuns;
-      observeClient?: NonNullable<GitHostLinkedAccessSession["observeClient"]>;
+      observeClient?: NonNullable<SharedAccessSession["observeClient"]>;
       credentials: {
         root: FilesystemStoreRoot;
-        hosted: GitHostLinkedAccessSession;
+        hosted: SharedAccessSession;
+        admittedRepository?: SharedRepositoryAccess;
       };
     }>;
 
 type CoordinatorModule = typeof import("@qual-lab/crdd-coordinator");
-const executionAccessCheckIntervalMs = 15_000;
-// 監視間隔にGitホストの応答待ちと小さな実行遅延の余地を含める。
-const executionAccessObservationLifetimeMs = 25_000;
+
+/** 実行開始・再開・判断が公開する既知の失敗理由。 下位結果の未登録理由に公開上の意味を付与しない。 @trace ARCH-000012 */
+export type ExecutionWriteReason =
+  | CoordinatorDecisionFailureReason
+  | "ai_selection_boundary_unconfirmed"
+  | "ai_selection_choice_unsupported"
+  | "ai_selection_config_invalid"
+  | "ai_selection_file_invalid"
+  | "ai_selection_not_configured"
+  | "ai_selection_observation_failed"
+  | "ai_selection_read_unconfirmed"
+  | "ai_selection_request_invalid"
+  | "coordinator_acceptance_boundary_unknown"
+  | "coordinator_acceptance_decision_duplicate"
+  | "coordinator_acceptance_decision_not_applied"
+  | "coordinator_acceptance_decision_request_invalid"
+  | "coordinator_acceptance_revision_mismatch"
+  | "coordinator_acceptance_state_saved_history_unconfirmed"
+  | "coordinator_binding_not_verified"
+  | "coordinator_cancelled_before_task_effect"
+  | "coordinator_decision_state_saved_history_unconfirmed"
+  | "coordinator_execution_identity_mismatch"
+  | "coordinator_execution_input_invalid"
+  | "coordinator_execution_observation_unknown"
+  | "coordinator_existing_state_identity_mismatch"
+  | "coordinator_explicit_workspace_adoption_required"
+  | "coordinator_external_recovery_required"
+  | "coordinator_lease_unavailable"
+  | "coordinator_objective_already_cancelled"
+  | "coordinator_objective_already_running"
+  | "coordinator_objective_cancelled_before_start"
+  | "coordinator_objective_human_decision_required"
+  | "coordinator_objective_leased"
+  | "coordinator_objective_preparation_blocked"
+  | "coordinator_objective_queued_waiting_foreground"
+  | "coordinator_objective_recovery_required"
+  | "coordinator_objective_replan_required"
+  | "coordinator_objective_request_identity_conflict"
+  | "coordinator_objective_request_invalid"
+  | "coordinator_objective_request_not_found"
+  | "coordinator_objective_request_reused"
+  | "coordinator_objective_running"
+  | "coordinator_objective_selection_mismatch"
+  | "coordinator_objective_waiting_foreground"
+  | "coordinator_operation_cancelled"
+  | "coordinator_owner_loss_recovery_unresolved"
+  | "coordinator_quality_acceptance_required"
+  | "coordinator_queue_generation_conflict"
+  | "coordinator_queue_identity_conflict"
+  | "coordinator_queue_input_invalid"
+  | "coordinator_queue_observation_unknown"
+  | "coordinator_queue_owner_mismatch"
+  | "coordinator_queue_release_not_settled"
+  | "coordinator_queue_release_settlement_unconfirmed"
+  | "coordinator_queue_settlement_unconfirmed"
+  | "coordinator_recovery_result_unresolved"
+  | "coordinator_replan_required"
+  | "coordinator_snapshot_absent"
+  | "coordinator_snapshot_binding_invalid"
+  | "coordinator_snapshot_input_invalid"
+  | "coordinator_snapshot_invalid_or_unconfirmed"
+  | "coordinator_snapshot_lock_contended"
+  | "coordinator_snapshot_lock_owner_invalid"
+  | "coordinator_snapshot_lock_release_unconfirmed"
+  | "coordinator_snapshot_lock_unavailable"
+  | "coordinator_snapshot_schema_invalid"
+  | "coordinator_state_generation_conflict"
+  | "coordinator_state_observation_unknown"
+  | "coordinator_state_query_invalid"
+  | "coordinator_task_execution_set_invalid"
+  | "coordinator_task_recovery_batch_invalid"
+  | "coordinator_task_recovery_batch_mismatch"
+  | "coordinator_task_recovery_not_settled"
+  | "coordinator_task_recovery_required"
+  | "coordinator_task_request_invalid"
+  | "coordinator_tasks_already_integration_pending"
+  | "coordinator_tasks_completed_integration_pending"
+  | "coordinator_terminal_replay_mismatch"
+  | "coordinator_workspace_adoption_required"
+  | "coordinator_workspace_git_unavailable"
+  | "coordinator_workspace_not_found"
+  | "coordinator_workspace_preparation_failed"
+  | "coordinator_workspace_state_unavailable"
+  | "coordinator_workspace_target_changed"
+  | "coordinator_workspace_target_mismatch"
+  | "coordinator_workspace_target_observation_unconfirmed"
+  | "coordinator_workspace_target_unconfirmed"
+  | "decision_answer_conflict"
+  | "decision_answer_invalid"
+  | "decision_answered_unapplied"
+  | "decision_application_conditions_unmet"
+  | "decision_application_invalid"
+  | "decision_application_not_evaluated"
+  | "decision_blocker_reproposal_invalid"
+  | "decision_blocker_retired"
+  | "decision_closure_conflict"
+  | "decision_closure_invalid"
+  | "decision_history_observation_unknown"
+  | "decision_history_recovery_required"
+  | "decision_history_unconfirmed"
+  | "decision_identity_conflict"
+  | "decision_identity_invalid"
+  | "decision_identity_retired"
+  | "decision_input_invalid"
+  | "decision_not_answered"
+  | "decision_not_observed"
+  | "decision_not_pending"
+  | "decision_observation_time_invalid"
+  | "decision_proposal_not_current"
+  | "decision_queue_changed"
+  | "decision_records_retired"
+  | "decision_replay_state_changed"
+  | "decision_request_invalid"
+  | "decision_result_invalid"
+  | "decision_scope_approval_pending"
+  | "decision_state_saved_history_unconfirmed"
+  | "decision_target_changed"
+  | "decision_target_changed_before_save"
+  | "decision_target_mismatch"
+  | "mcp_execution_access_unavailable";
 
 type ExecutionTarget = Readonly<{
   ownerRoot: string;
-  bindingId?: string | undefined;
-  gitHostLinkedBinding?: string | undefined;
+  repositoryBindingId?: string | undefined;
+  gitHostRepositoryIdentity?: string | undefined;
   principalId: string;
   authorize?: () => boolean;
   authorizeAdmission?: () => boolean;
   watch?: Readonly<{
     accessRoot: FilesystemStoreRoot;
     revocationSignal?: AbortSignal | undefined;
-    observe: GitHostLinkedExecutionAccess["observe"];
+    observe: SharedExecutionAccess["observe"];
   }>;
-  refresh?: GitHostLinkedExecutionAccess["refresh"];
+  refresh?: SharedExecutionAccess["refresh"];
 }>;
 
 /** 短い照会・判断を本人のGitホスト権限へ結び付ける。資格はCoordinatorへ渡さない。 @trace ARCH-000012 */
-async function resolveGitHostLinkedExecutionTarget(
+async function resolveSharedExecutionTarget(
   root: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
+  session: SharedAccessSession,
   repositoryId: string,
   projectId: string,
   write: boolean,
   signal: AbortSignal,
+  admittedRepository?: SharedRepositoryAccess,
 ): Promise<ExecutionTarget | null> {
   const current = () => !signal.aborted && (session.isCurrent?.() ?? true);
   if (!current()) return null;
-  const target = await resolveGitHostLinkedDevelopmentAccess(
+  const target = await resolveSharedDevelopmentAccess(
     root,
     session,
     repositoryId,
     write,
     signal,
+    admittedRepository ? { admittedRepository } : undefined,
   );
   if (!target || target.projectId !== projectId || !current()) return null;
   return {
     ownerRoot: target.ownerRoot,
-    bindingId: target.bindingId,
+    repositoryBindingId: target.repositoryBindingId,
     principalId: session.principal.userId,
-    gitHostLinkedBinding:
-      "gitHostLinkedBinding" in target
-        ? target.gitHostLinkedBinding
+    gitHostRepositoryIdentity:
+      "gitHostRepositoryIdentity" in target
+        ? target.gitHostRepositoryIdentity
         : undefined,
     authorize: () => current() && target.authorize() && current(),
   };
@@ -838,19 +604,26 @@ function resolveLocalExecutionTarget(
     resolveVerifiedRepositoryRoot(repository.capability) !== repositoryRoot
   )
     return null;
-  if (repositoryId !== undefined) {
-    const manifest = readRepositoryManifest(repositoryRoot);
-    if (
-      manifest.status !== "ready" ||
-      manifest.manifest.repositoryId !== repositoryId
-    )
-      return null;
-  }
+  const binding = readLocalManifestBinding(repositoryRoot, repositoryId);
+  if (
+    binding.status !== "ready" &&
+    (repositoryId !== undefined || binding.status !== "missing")
+  )
+    return null;
   const user = readGitUser(repository.capability);
   const principalId =
     user.status === "completed" ? createLocalPrincipalId(user.email) : null;
   return principalId && !signal.aborted
-    ? { ownerRoot: repositoryRoot, principalId }
+    ? {
+        ownerRoot: repositoryRoot,
+        principalId,
+        authorize: () =>
+          !signal.aborted &&
+          binding.isCurrent() &&
+          (binding.status === "ready" ||
+            resolveVerifiedRepositoryRoot(repository.capability) ===
+              repositoryRoot),
+      }
     : null;
 }
 
@@ -981,13 +754,14 @@ export async function executeCoordinatorOperation(
     "scope" in configuration &&
     configuration.scope === "shared" &&
     repositoryId !== null
-      ? resolveGitHostLinkedExecutionTarget(
+      ? resolveSharedExecutionTarget(
           configuration.credentials.root,
           configuration.credentials.hosted,
           repositoryId,
           projectId,
           write,
           signal,
+          configuration.credentials.admittedRepository,
         )
       : null;
   const id = (value: unknown): value is string =>
@@ -1000,8 +774,8 @@ export async function executeCoordinatorOperation(
     scope: scope ?? "local",
     repositoryId,
     ownerRoot: target.ownerRoot,
-    bindingId: target.bindingId,
-    gitHostLinkedBinding: target.gitHostLinkedBinding,
+    repositoryBindingId: target.repositoryBindingId,
+    gitHostRepositoryIdentity: target.gitHostRepositoryIdentity,
     principalId: target.principalId,
     projectId,
     requestId,
@@ -1016,7 +790,6 @@ export async function executeCoordinatorOperation(
     if (
       !captured ||
       typeof captured !== "object" ||
-      Reflect.ownKeys(captured).length !== 3 ||
       !("projectId" in captured && id(captured.projectId)) ||
       !("requestId" in captured && id(captured.requestId)) ||
       !(
@@ -1058,7 +831,7 @@ export async function executeCoordinatorOperation(
     return { kind: signal.aborted ? "cancelled" : "access_denied" } as const;
   }
   if (operation === "objective" && scope !== null) {
-    // 対象選択と外部照会の前に、Coordinatorの正式受付で計画を一度だけ確定する。
+    // 実行先の選択と監視開始より先に、Coordinatorの正式受付で計画を一度だけ確定する。
     const request = inspectCoordinatorObjectiveRequest(captured);
     if (!request) return { kind: "invalid" } as const;
     let target: ExecutionTarget | null;
@@ -1070,18 +843,19 @@ export async function executeCoordinatorOperation(
         repositoryId !== null
       ) {
         const { root, hosted } = configuration.credentials;
-        const admission = await openGitHostLinkedExecutionAccess(
+        const admission = await openSharedExecutionAccess(
           root,
           hosted,
           repositoryId,
           { projectId: request.projectId, permission: "write" },
           signal,
+          configuration.credentials.admittedRepository,
         );
         closeTarget = admission?.close;
         target = admission && {
           ownerRoot: admission.ownerRoot,
-          bindingId: admission.bindingId,
-          gitHostLinkedBinding: admission.gitHostLinkedBinding,
+          repositoryBindingId: admission.repositoryBindingId,
+          gitHostRepositoryIdentity: admission.gitHostRepositoryIdentity,
           principalId: admission.principalId,
           authorize: () => admission.observe() === "current",
           authorizeAdmission: admission.authorizedAtAdmission,
@@ -1345,29 +1119,7 @@ export async function executeCoordinatorOperation(
         authorize = target.authorize;
       }
     } else {
-      const authenticated = configuration.authenticateClient();
-      if (
-        authenticated &&
-        typeof authenticated === "object" &&
-        !types.isProxy(authenticated) &&
-        (Object.getPrototypeOf(authenticated) === Object.prototype ||
-          Object.getPrototypeOf(authenticated) === null) &&
-        Reflect.ownKeys(authenticated).length === 2
-      ) {
-        const status = Object.getOwnPropertyDescriptor(authenticated, "status");
-        const principal = Object.getOwnPropertyDescriptor(
-          authenticated,
-          "principalId",
-        );
-        if (
-          status?.enumerable &&
-          Object.hasOwn(status, "value") &&
-          status.value === "verified" &&
-          principal?.enumerable &&
-          Object.hasOwn(principal, "value")
-        )
-          principalId = principal.value;
-      }
+      principalId = configuration.resolvePrincipalId();
     }
     if (scope === "shared" && !authorize?.()) principalId = undefined;
   } catch {
@@ -1420,6 +1172,26 @@ export async function executeCoordinatorOperation(
             ? null
             : decisionResult
           : inspectCoordinatorStateQueryResult(result);
+    if (operation === "state" && !value) {
+      if (signal.aborted) return { kind: "cancelled" } as const;
+      const refusal = inspectCoordinatorObjectiveResult(result);
+      // 対象確定前の拒否には照会IDや観測結果がない。公開結果へ補完しない。
+      if (
+        refusal?.status === "blocked" &&
+        refusal.effectState === "no_effect" &&
+        refusal.cleanupConfirmed === true &&
+        refusal.manualRecoveryRequired === false
+      ) {
+        if (refusal.reason === "coordinator_state_query_invalid")
+          return { kind: "invalid" } as const;
+        if (
+          refusal.reason ===
+            "coordinator_authenticated_principal_not_verified" ||
+          refusal.reason === "coordinator_repository_root_not_verified"
+        )
+          return { kind: "access_denied" } as const;
+      }
+    }
     let launchId: string | null = null;
     if (operation === "state" && value) {
       if (
@@ -1459,809 +1231,3 @@ export async function executeCoordinatorOperation(
   }
   return { kind: "result_unconfirmed" } as const;
 }
-
-/**
- * 現在許可された活動対象を同じCoordinator Readerへ渡す。
- * @trace ARCH-000012
- * @boundary 通信入口で確定した対象と、活動の実保存観測。
- * @security 遅延読込み後に現在認可を再確認し、資格・管理情報をReaderへ渡さない。
- * @concurrency 取消済みではReaderを開始せず、開始後はReaderの完了を待つ。
- */
-export async function readAuthorizedExecutionActivity(
-  query: Omit<ExecutionActivityRequest, "repositories">,
-  selected: readonly (Pick<AuthorizedRepository, "root" | "repositoryId"> & {
-    manifest: Pick<AuthorizedRepository["manifest"], "projectId">;
-  })[],
-  authorize: () => boolean,
-  signal: AbortSignal,
-): Promise<ExecutionActivityObservation> {
-  const { queryActivity } = await import("@qual-lab/crdd-coordinator");
-  if (signal.aborted || !authorize())
-    throw new Error("runtime_activity_unavailable");
-  const repositories = selected.map((entry) => {
-    const repository = getRepository(entry.root);
-    if (signal.aborted || repository.status !== "completed")
-      throw new Error("runtime_activity_unavailable");
-    return {
-      projectId: entry.manifest.projectId,
-      repositoryId: entry.repositoryId,
-      root: repository.capability,
-    };
-  });
-  const observation = await queryActivity(
-    {
-      ...query,
-      repositories,
-    },
-    signal,
-  );
-  // 同期読取り中に届いた切断通知を処理する機会を置いてから、公開可否を確定する。
-  await setTimeout(0);
-  if (
-    signal.aborted ||
-    repositories.some(
-      (repository, index) =>
-        resolveVerifiedRepositoryRoot(repository.root) !==
-        selected[index]?.root,
-    )
-  )
-    throw new Error("runtime_activity_unavailable");
-  return observation;
-}
-
-/** 指定Repositoryだけの活動を現在認可で読み、同じ対象の結果だけを返す。 @trace ARCH-000012 */
-export async function readRepositoryExecutionActivity(
-  repositoryId: string,
-  page: Pick<ExecutionActivityRequest, "cursor" | "limit">,
-  configuration:
-    | { scope: "local"; repositoryRoot: string }
-    | {
-        scope: "shared";
-        credentials: {
-          root: FilesystemStoreRoot;
-          hosted: GitHostLinkedAccessSession;
-        };
-      },
-  signal: AbortSignal,
-  expectedProjectId?: string,
-) {
-  if (signal.aborted) return null;
-  const target = await (async () => {
-    if (configuration.scope === "local") {
-      const root = configuration.repositoryRoot;
-      const manifest = readRepositoryManifest(root);
-      if (
-        manifest.status !== "ready" ||
-        manifest.manifest.repositoryId !== repositoryId
-      )
-        return null;
-      return {
-        ownerRoot: root,
-        projectId: manifest.manifest.projectId,
-        authorize() {
-          const current = readRepositoryManifest(root);
-          return (
-            current.status === "ready" && current.identity === manifest.identity
-          );
-        },
-      };
-    }
-    const credentials = configuration.credentials;
-    return resolveGitHostLinkedDevelopmentAccess(
-      credentials.root,
-      credentials.hosted,
-      repositoryId,
-      false,
-      signal,
-    );
-  })();
-  if (
-    !target ||
-    signal.aborted ||
-    (expectedProjectId !== undefined && target.projectId !== expectedProjectId)
-  )
-    return null;
-  const { ownerRoot, projectId } = target;
-  const authorize = () =>
-    !signal.aborted &&
-    !(
-      configuration.scope === "shared" &&
-      configuration.credentials.hosted.isCurrent?.() === false
-    ) &&
-    target.authorize() &&
-    !signal.aborted;
-  const observation = await readAuthorizedExecutionActivity(
-    { ...page, projectId },
-    [{ root: ownerRoot, repositoryId, manifest: { projectId } }],
-    authorize,
-    signal,
-  );
-  const { parseExecutionActivityObservation } = await import(
-    "@qual-lab/crdd-coordinator"
-  );
-  const checked = parseExecutionActivityObservation(observation);
-  if (
-    !checked ||
-    checked.projectId !== projectId ||
-    checked.sources.length !== 1 ||
-    checked.sources.some((source) => source.repositoryId !== repositoryId) ||
-    !authorize()
-  )
-    throw new Error("execution_activity_unavailable");
-  return checked;
-}
-
-/** Workbenchが受け付けるAI依頼の用途区分。 */
-export type AiRequestMode = "read_only_advice" | "workspace_edit";
-
-/** AI依頼の入力・対象・実行条件を受け付ける要求。 */
-export type AiRequestCommand = SingleTaskCommand;
-
-/** AI依頼の受付結果と追跡参照。 */
-export type AiRequestStartResult = Readonly<{
-  status: "accepted" | "blocked";
-  requestId: string | null;
-  reason: string | null;
-}>;
-
-/** AI依頼の開始・照会・取消・終了を結ぶWorkbench側の操作契約。 */
-export type AiRequests = Readonly<{
-  start: (
-    request: AiRequestCommand,
-    signal?: AbortSignal,
-    admissionCurrent?: () => boolean,
-  ) => Promise<AiRequestStartResult>;
-  observe: (
-    requestId: string,
-    signal?: AbortSignal,
-  ) => Promise<AiRequestSnapshot>;
-  cancel: (
-    requestId: string,
-    signal?: AbortSignal,
-  ) => Promise<AiRequestSnapshot>;
-  join?: (requestId: string) => Promise<void>;
-  close?: () => Promise<void>;
-}>;
-
-export type AiSession = {
-  owner: AiRequests;
-  currentId: string | null;
-  authorize: () => boolean;
-  canWrite: boolean;
-};
-
-export type ObservedAiSelection = Readonly<{
-  snapshot: AiRequestSnapshot;
-  canPublish: () => boolean;
-}>;
-
-export type AiSessionOperation =
-  | "read"
-  | "view"
-  | "select"
-  | "cancel"
-  | AiRequestMode;
-
-type RetirableAiOwner = {
-  tasks: Pick<AiRequests, "close">;
-  busy: number;
-  lastUsed: number;
-  retiring?: Promise<void>;
-};
-
-/** 容量の整理では、進行中の仕事や終了が確認できない所有者を外さない。 */
-export async function retireIdleAiOwner<T extends RetirableAiOwner>(
-  owners: Map<string, T>,
-) {
-  const oldest = [...owners]
-    .filter(([, owner]) => owner.busy === 0 && !owner.retiring)
-    .sort((left, right) => left[1].lastUsed - right[1].lastUsed)[0];
-  if (!oldest) return false;
-  const [key, owner] = oldest;
-  owner.retiring = Promise.resolve().then(() => owner.tasks.close?.());
-  await owner.retiring;
-  if (owners.get(key) === owner) owners.delete(key);
-  return true;
-}
-
-/** OAuthの要求資格と、開始後も存続する同一本人・対象の実行監視を分離する。 */
-export function createGitHostLinkedAiSessions(
-  factory: (
-    repository: Repository,
-    projectId: string,
-    principalId: string,
-    authorize: () => boolean,
-  ) => AiRequests,
-) {
-  type Publication = { denied: boolean };
-  type AccessObservation = {
-    host: string;
-    reference: string;
-    observedAt: number | null;
-    currentTarget: () => boolean;
-    runtimeSignal: AbortSignal;
-    publication: Publication;
-  };
-  type Owner = {
-    tasks: AiRequests;
-    opened: boolean;
-    busy: number;
-    lastUsed: number;
-    retiring?: Promise<void>;
-    observations: Map<string, AccessObservation>;
-  };
-  const owners = new Map<string, Owner>();
-  const retain = (owner: Owner) => {
-    owner.busy++;
-    return () => {
-      owner.busy--;
-      owner.lastUsed = Date.now();
-    };
-  };
-  const selections = new WeakMap<
-    object,
-    Map<string, { owner: string; requestId: string; publication?: Publication }>
-  >();
-  const running = new Set<Promise<void>>();
-  let closing = false;
-  const ownerKey = (
-    session: GitHostLinkedAccessSession,
-    repositoryId: string,
-    target: {
-      bindingId: string;
-      gitHostLinkedBinding: string;
-      ownerRoot: string;
-      projectId: string;
-    },
-  ) =>
-    JSON.stringify([
-      session.principal.userId,
-      session.principal.bindingId,
-      repositoryId,
-      target.bindingId,
-      target.gitHostLinkedBinding,
-      target.ownerRoot,
-      target.projectId,
-    ]);
-  async function open(
-    root: FilesystemStoreRoot,
-    session: GitHostLinkedAccessSession,
-    repositoryId: string,
-    operation: AiSessionOperation,
-    signal: AbortSignal,
-    observedRequestId?: string,
-  ): Promise<AiSession | null> {
-    const browser = session.browserSessionKey;
-    if (!browser || closing || signal.aborted) return null;
-    if (operation === "view" && !selections.get(browser)?.has(repositoryId))
-      return null;
-    if (operation === "view" || operation === "read") {
-      const selection = selections.get(browser)?.get(repositoryId);
-      const requestId =
-        operation === "view" ? selection?.requestId : observedRequestId;
-      const entry =
-        selection && requestId === selection.requestId
-          ? owners.get(selection.owner)
-          : undefined;
-      const observation = requestId
-        ? entry?.observations.get(requestId)
-        : undefined;
-      // 次の照会より先に実行が終了しても、選択に確定した拒否を残す。
-      if (selection?.requestId === requestId && selection?.publication?.denied)
-        return null;
-      if (entry && requestId && observation) {
-        const fresh = () =>
-          !closing &&
-          !entry.retiring &&
-          !signal.aborted &&
-          !observation.publication.denied &&
-          !observation.runtimeSignal.aborted &&
-          observation.observedAt !== null &&
-          performance.now() - observation.observedAt <
-            executionAccessObservationLifetimeMs &&
-          selections.get(browser)?.get(repositoryId) === selection &&
-          entry.observations.get(requestId) === observation &&
-          session.isCurrent?.() !== false &&
-          session.readHostReference?.(observation.host) ===
-            observation.reference;
-        if (!fresh()) return null;
-        return {
-          owner: {
-            ...entry.tasks,
-            async observe(id, requestSignal) {
-              if (id !== requestId || !fresh())
-                throw new Error("workbench_ai_access_unavailable");
-              const release = retain(entry);
-              try {
-                return await entry.tasks.observe(id, requestSignal);
-              } finally {
-                release();
-              }
-            },
-          },
-          currentId: requestId,
-          canWrite: false,
-          authorize: () => fresh() && observation.currentTarget() && fresh(),
-        };
-      }
-    }
-    const start =
-      operation === "workspace_edit" || operation === "read_only_advice";
-    const admission = start
-      ? await openGitHostLinkedExecutionAccess(
-          root,
-          session,
-          repositoryId,
-          {
-            projectId: null,
-            permission: operation === "workspace_edit" ? "write" : "read",
-          },
-          signal,
-        )
-      : null;
-    const access = start
-      ? null
-      : await resolveGitHostLinkedDevelopmentAccess(
-          root,
-          session,
-          repositoryId,
-          false,
-          signal,
-        );
-    let ownedAdmission = admission;
-    try {
-      const target = admission ?? access;
-      const authorizeTarget = () =>
-        !closing &&
-        !signal.aborted &&
-        (admission
-          ? admission.authorizeRequest()
-          : access?.authorize() === true);
-      if (!target || !authorizeTarget()) return null;
-      const key = ownerKey(session, repositoryId, target);
-      let owner = owners.get(key);
-      if (!owner) {
-        if (operation === "view") return null;
-        while (!owner && owners.size >= 100) {
-          const attempted = await retireIdleAiOwner(owners).catch(() => true);
-          if (!authorizeTarget()) return null;
-          owner = owners.get(key);
-          if (!attempted) break;
-        }
-      }
-      if (!owner) {
-        if (owners.size >= 100) return null;
-        const repository = getRepository(target.ownerRoot);
-        if (repository.status !== "completed" || !authorizeTarget())
-          return null;
-        const { observeBinding } = target;
-        owner = {
-          tasks: factory(
-            repository.capability,
-            target.projectId,
-            session.principal.userId,
-            () => !closing && observeBinding() === "current",
-          ),
-          opened: false,
-          busy: 0,
-          lastUsed: Date.now(),
-          observations: new Map(),
-        };
-        owners.set(key, owner);
-      }
-      const entry = owner;
-      if (entry.retiring || (operation === "view" && !entry.opened))
-        return null;
-      const mustUseExecutionObservation = () => {
-        if (operation !== "read" && operation !== "view") return false;
-        const selected = selections.get(browser)?.get(repositoryId);
-        if (
-          !selected ||
-          selected.owner !== key ||
-          (operation === "read" && selected.requestId !== observedRequestId)
-        )
-          return false;
-        return (
-          selected.publication?.denied === true ||
-          entry.observations.has(selected.requestId)
-        );
-      };
-      // 過去の依頼として受け付けた後に同じ依頼が選択されたら、監視側の判断を優先する。
-      const authorize = () =>
-        !entry.retiring &&
-        owners.get(key) === entry &&
-        !mustUseExecutionObservation() &&
-        authorizeTarget();
-      const taskOwner = entry.tasks;
-      if (admission && !taskOwner.join) return null;
-      if (!selections.get(browser)) selections.set(browser, new Map());
-      const selection = selections.get(browser);
-      if (!selection) return null;
-      if (admission) ownedAdmission = null;
-      const releaseUnused = () => admission?.close?.();
-      let startedPublication: Publication | undefined;
-      if (admission)
-        signal.addEventListener("abort", releaseUnused, { once: true });
-      return {
-        owner: {
-          ...taskOwner,
-          async observe(requestId, requestSignal) {
-            if (!authorize())
-              throw new Error("workbench_ai_access_unavailable");
-            const release = retain(entry);
-            try {
-              const result = await taskOwner.observe(requestId, requestSignal);
-              if (
-                operation !== "read" &&
-                operation !== "view" &&
-                authorize() &&
-                result.requestId === requestId &&
-                result.mode !== null
-              )
-                entry.opened = true;
-              return result;
-            } finally {
-              release();
-            }
-          },
-          async cancel(requestId, requestSignal) {
-            if (!authorize())
-              throw new Error("workbench_ai_access_unavailable");
-            const release = retain(entry);
-            try {
-              return await taskOwner.cancel(requestId, requestSignal);
-            } finally {
-              release();
-            }
-          },
-          async start(command, requestSignal) {
-            signal.removeEventListener("abort", releaseUnused);
-            if (
-              !admission ||
-              !taskOwner.join ||
-              command.mode !== operation ||
-              !authorize()
-            ) {
-              releaseUnused();
-              return {
-                status: "blocked",
-                requestId: null,
-                reason: "workbench_ai_access_unavailable",
-              };
-            }
-            const stop = new AbortController();
-            const done = new AbortController();
-            const runtimeSignal = AbortSignal.any([stop.signal, done.signal]);
-            const reference = session.readHostReference?.(admission.host);
-            const observation: AccessObservation | undefined = reference
-              ? {
-                  host: admission.host,
-                  reference,
-                  observedAt: performance.now(),
-                  currentTarget: admission.observeTarget,
-                  runtimeSignal,
-                  publication: { denied: false },
-                }
-              : undefined;
-            let refresh: Promise<void> | undefined;
-            const discard = () => stop.abort();
-            requestSignal?.addEventListener("abort", discard, { once: true });
-            if (requestSignal?.aborted) discard();
-            const revoke = () => {
-              if (observation) observation.publication.denied = true;
-              discard();
-            };
-            const stopIfRevoked = (status: string) => {
-              if (status === "revoked" || status === "target_changed") revoke();
-            };
-            const revalidate = () => {
-              const status = admission.observe();
-              if (observation && status !== "current")
-                observation.observedAt = null;
-              stopIfRevoked(status);
-              return undefined;
-            };
-            const unsubscribe = onAccessStatePublication(root, revalidate);
-            admission.revocationSignal?.addEventListener("abort", revoke, {
-              once: true,
-            });
-            const timer = setInterval(() => {
-              if (runtimeSignal.aborted) return;
-              revalidate();
-              if (runtimeSignal.aborted || refresh) return;
-              refresh = admission
-                .refresh(runtimeSignal)
-                .then(
-                  (status) => {
-                    if (!runtimeSignal.aborted) {
-                      if (observation)
-                        observation.observedAt =
-                          status === "current" ? performance.now() : null;
-                      stopIfRevoked(status);
-                    }
-                  },
-                  () => {
-                    if (observation) observation.observedAt = null;
-                  },
-                )
-                .finally(() => {
-                  refresh = undefined;
-                });
-            }, executionAccessCheckIntervalMs).unref();
-            const close = async () => {
-              clearInterval(timer);
-              unsubscribe();
-              done.abort();
-              if (entry.observations.get(command.requestId) === observation)
-                entry.observations.delete(command.requestId);
-              admission.revocationSignal?.removeEventListener("abort", revoke);
-              await refresh;
-              admission.close?.();
-            };
-            const release = retain(entry);
-            let transferred = false;
-            try {
-              if (!authorize())
-                return {
-                  status: "blocked",
-                  requestId: null,
-                  reason: "workbench_ai_access_unavailable",
-                };
-              const result = await taskOwner.start(
-                command,
-                stop.signal,
-                authorize,
-              );
-              if (
-                result.status === "accepted" &&
-                result.requestId === command.requestId
-              )
-                entry.opened = true;
-              if (
-                result.status === "accepted" &&
-                result.requestId === command.requestId &&
-                result.reason === null
-              ) {
-                if (observation)
-                  entry.observations.set(command.requestId, observation);
-                startedPublication = observation?.publication;
-                const settled = taskOwner
-                  .join(command.requestId)
-                  .then(close, close)
-                  .finally(release);
-                running.add(settled);
-                void settled.then(
-                  () => running.delete(settled),
-                  () => running.delete(settled),
-                );
-                transferred = true;
-              }
-              return result;
-            } finally {
-              requestSignal?.removeEventListener("abort", discard);
-              if (!transferred)
-                try {
-                  await close();
-                } finally {
-                  release();
-                }
-            }
-          },
-        },
-        get currentId() {
-          const selected = selection.get(repositoryId);
-          return selected?.owner === key ? selected.requestId : null;
-        },
-        set currentId(id) {
-          if (id === null) selection.delete(repositoryId);
-          else {
-            const selected = selection.get(repositoryId);
-            if (
-              !startedPublication &&
-              selected?.owner === key &&
-              selected.requestId === id
-            )
-              return;
-            const publication =
-              entry.observations.get(id)?.publication ?? startedPublication;
-            selection.set(repositoryId, {
-              owner: key,
-              requestId: id,
-              ...(publication ? { publication } : {}),
-            });
-          }
-        },
-        authorize,
-        canWrite: access?.canWrite ?? operation === "workspace_edit",
-      };
-    } finally {
-      ownedAdmission?.close?.();
-    }
-  }
-  return {
-    open,
-    async observeSelected(
-      session: GitHostLinkedAccessSession,
-      target: AuthorizedRepository,
-      signal: AbortSignal,
-    ): Promise<ObservedAiSelection | null> {
-      const browser = session.browserSessionKey;
-      if (
-        !browser ||
-        closing ||
-        signal.aborted ||
-        session.isCurrent?.() === false
-      )
-        return null;
-      const selection = selections.get(browser);
-      const selected = selection?.get(target.repositoryId);
-      if (!selected || selected.publication?.denied) return null;
-      const key = ownerKey(session, target.repositoryId, {
-        bindingId: target.bindingId,
-        gitHostLinkedBinding: JSON.stringify(target.hostedRepository),
-        ownerRoot: target.root,
-        projectId: target.manifest.projectId,
-      });
-      const owner = selected.owner === key ? owners.get(key) : undefined;
-      if (!owner?.opened || owner.retiring) return null;
-      const observation = owner.observations.get(selected.requestId);
-      const available = () =>
-        !selected.publication?.denied &&
-        owner.observations.get(selected.requestId) === observation &&
-        (!observation ||
-          (!observation.publication.denied &&
-            !observation.runtimeSignal.aborted &&
-            observation.observedAt !== null &&
-            performance.now() - observation.observedAt <
-              executionAccessObservationLifetimeMs &&
-            session.readHostReference?.(observation.host) ===
-              observation.reference));
-      if (!available()) return null;
-      const release = retain(owner);
-      const result = await owner.tasks
-        .observe(selected.requestId, signal)
-        .finally(release);
-      if (result.requestId !== selected.requestId) return null;
-      return {
-        snapshot: result,
-        canPublish: () =>
-          !closing &&
-          !signal.aborted &&
-          !owner.retiring &&
-          owners.get(key) === owner &&
-          available() &&
-          session.isCurrent?.() !== false &&
-          selection?.get(target.repositoryId) === selected,
-      };
-    },
-    async close() {
-      closing = true;
-      const results = await Promise.allSettled(
-        [...owners.values()].map(
-          ({ tasks, retiring }) => retiring ?? tasks.close?.(),
-        ),
-      );
-      owners.clear();
-      const monitors = await Promise.allSettled(running);
-      if (
-        [...results, ...monitors].some((result) => result.status === "rejected")
-      )
-        throw new Error("workbench_ai_close_unconfirmed");
-    },
-  };
-}
-
-/**
- * 単体・共有の開始入力を、既存の実行要求に変換する。
- * @responsibility 明示選定と用途を検査し、単体にだけ適用してきた入力条件を維持する。
- * @trace ARCH-000015
- * @boundary 形式の解析と現在認可は受付側、実行可否はCoordinatorが所有する。
- */
-export function prepareAiRequestStart(
-  input: Readonly<{
-    mode: string | null;
-    explicitChoice: unknown;
-    requestId: string;
-    workType: string | null;
-    prompt: string;
-    allowedPaths: string;
-    workspaceId: string | null;
-  }>,
-  requestScope: "local" | "shared",
-): AiRequestCommand {
-  const choice =
-    input.explicitChoice === undefined
-      ? null
-      : inspectAiSelectionChoice(input.explicitChoice);
-  if (input.explicitChoice !== undefined && !choice)
-    throw new Error("workbench_ai_request_choice_invalid");
-  const { mode } = input;
-  if (mode !== "read_only_advice" && mode !== "workspace_edit")
-    throw new Error("workbench_ai_request_mode_invalid");
-  const local = requestScope === "local";
-  const prompt = local ? input.prompt.trim() : input.prompt;
-  const allowedPaths = input.allowedPaths
-    .split(/\r?\n/u)
-    .map((line) => {
-      const value = line.trim();
-      return local ? value.replaceAll("\\", "/") : value;
-    })
-    .filter(Boolean);
-  if (local) {
-    if (prompt.length === 0 || prompt.length > 16_000)
-      throw new Error("workbench_ai_request_prompt_invalid");
-    if (
-      allowedPaths.length > 64 ||
-      new Set(allowedPaths).size !== allowedPaths.length ||
-      allowedPaths.some(
-        (value) =>
-          value.length > 512 ||
-          value.startsWith("/") ||
-          /^[A-Za-z]:/u.test(value) ||
-          value.split("/").includes(".."),
-      ) ||
-      (mode === "read_only_advice" && allowedPaths.length !== 0) ||
-      (mode === "workspace_edit" && allowedPaths.length === 0)
-    )
-      throw new Error("workbench_ai_request_allowed_paths_invalid");
-  }
-  const contextReferences = ["PROJECT_CONTEXT.md"];
-  const command: AiRequestCommand = {
-    requestId: input.requestId,
-    mode,
-    workType: input.workType?.trim() || null,
-    ...(choice ? { choice } : {}),
-    prompt,
-    contextReferences: local
-      ? Object.freeze(contextReferences)
-      : contextReferences,
-    allowedPaths: local ? Object.freeze(allowedPaths) : allowedPaths,
-    workspaceId: input.workspaceId?.trim() || null,
-  };
-  return local ? Object.freeze(command) : command;
-}
-/**
- * AI結果の一項目と、その意味を支える正本参照。
- *
- * @responsibility 結果本文を根拠参照から切り離さずWorkbench表示へ搬送する。
- * @trace ARCH-000015
- * @shape textと一件以上のRepository相対参照を持つ。
- * @invariant 参照のない本文を事実、共有分析または追加推論として扱わない。
- * @boundary 外部AI結果とWorkbench表示Modelの境界。
- * @security 参照は表示用Identityであり、任意Path読取りAuthorityを付与しない。
- * @compatibility 利用側はtextとreferencesだけへ依存する。
- */
-export type AiResultItem = Readonly<{
-  text: string;
-  references: readonly string[];
-}>;
-
-/** 同一AI依頼の進行・終端・回復情報の公開投影。 */
-export type AiRequestSnapshot = Readonly<{
-  requestId: string;
-  mode: AiRequestMode | null;
-  executionSelection: ExecutionSelection | null;
-  status:
-    | "accepted"
-    | "running"
-    | "completed"
-    | "blocked"
-    | "cancelled"
-    | "unknown";
-  reason: string | null;
-  facts: readonly AiResultItem[];
-  resultAvailable: boolean;
-  sharedAnalysis: readonly AiResultItem[];
-  additionalInferences: readonly AiResultItem[];
-  nextOptions: readonly AiResultItem[];
-  candidate: null;
-  workspaceResult?: WorkspaceResult | null;
-  taskId?: string | null;
-  attemptId?: string | null;
-  operationId?: string | null;
-  executionStatus?: string | null;
-  primaryFailure?: string | null;
-  cleanupConfirmed?: boolean;
-  recoveryIds?: readonly string[];
-  secondaryFailures?: readonly string[];
-}>;

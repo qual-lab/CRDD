@@ -233,7 +233,7 @@ test("TaskのWorkspace直接観測は元対象を照合し取消では観測し�
         const taskId = "task-a", state = { tasks: [], repositoryRevision: "revision-a" };
         const execution = { authorityBindingId: "authority-a" };
         const observeStarted = () => {};
-        const firstTaskObservation = undefined;
+        const handoffObservation = undefined;
         const waitForPreparation = async (observe) => observe();
         const preparationRefusal = (signal) => signal.aborted ? "cancelled" : "denied";
         const isCleanStateContention = () => false;

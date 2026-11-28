@@ -16,36 +16,52 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import {
-  parseRepositoryProjectContextMarkdown,
   parseQualityCenter,
+  parseRepositoryProjectContextMarkdown,
   parseRepositoryReleaseProjectionMarkdown,
 } from "@qual-lab/crdd-document-model";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
+  type OwnerArtifactCatalog,
+  readArtifactSelection,
   readOwnerArtifact,
   readOwnerArtifactCatalog,
   readProjectViewData,
-  type OwnerArtifactCatalog,
-} from "../../src/app.ts";
-import { readArtifactSelection } from "../../src/service/project-context.ts";
+} from "../../src/service/project-context.ts";
+import { createLocalRecords } from "../../src/service/topic.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
 );
 
+/** 概要とは独立した、選んだリポジトリの記録一覧を取得する。 */
+async function readDedicatedRecordLists(root: string, repositoryId: string) {
+  const records = createLocalRecords(
+    root,
+    repositoryId,
+    new AbortController().signal,
+  );
+  const topics = await records.list({ kind: "topic" });
+  const meetings = await records.list({ kind: "meeting" });
+  assert.equal(topics.status, "complete");
+  assert.equal(meetings.status, "complete");
+  assert.ok(topics.page && meetings.page);
+  return { topics: topics.page, meetings: meetings.page };
+}
+
 /**
- * Project ContextとCapability状態を同じRepository Snapshotから取得できることを検証する。
+ * Project Contextと専用の記録一覧を同じRepositoryから取得できることを検証する。
  *
  * @responsibility Consumer固有Storeなしで五場面を取得し、未配置Topic／Meetingをnot_configuredとして保持する。
  * @trace PPR-IT-019
  * @precondition 現行RepositoryにPROJECT_CONTEXT.mdがあり、22_Topics／23_Meetingsは未配置である。
- * @stimulus 検証済みRepository RootからWorkbench Project Surfaceを読む。
+ * @stimulus 検証済みRepository RootからWorkbench Project Surfaceと専用の記録一覧を読む。
  * @observation Identity、場面Key、Topic状態およびMeeting状態を観測する。
  * @oracle 五場面が同じ順序で返り、Topic／Meetingを0件またはavailableへ誤分類しない。
  * @cleanup N/A: 固定FileとMetadataの読取りだけである。
  * @boundary PPR-IT-019=Direct Boundary: workbench Test Source→対象契約
  */
-test("共通Project Contextを読み未構成Capabilityを明示する", async () => {
+test("共通Project Contextと専用一覧は未構成Capabilityを明示する", async () => {
   const surface = await readProjectViewData(repositoryRoot);
 
   assert.equal(surface.context.projectId, "qual-lab.crdd");
@@ -53,9 +69,15 @@ test("共通Project Contextを読み未構成Capabilityを明示する", async (
     surface.context.scenes.map((scene) => scene.key),
     ["current", "risk", "decision", "reason", "next"],
   );
-  assert.equal(surface.topics.state, "not_configured");
-  assert.deepEqual(surface.topics.items, []);
-  assert.equal(surface.meetings.state, "not_configured");
+  assert.equal(Object.hasOwn(surface, "topics"), false);
+  assert.equal(Object.hasOwn(surface, "meetings"), false);
+  const records = await readDedicatedRecordLists(
+    repositoryRoot,
+    surface.context.repositoryId,
+  );
+  assert.equal(records.topics.status, "not_configured");
+  assert.deepEqual(records.topics.records, []);
+  assert.equal(records.meetings.status, "not_configured");
   assert.equal(surface.ownerArtifacts.state, "available");
   assert.equal(surface.plan.state, "available");
   const release = parseRepositoryReleaseProjectionMarkdown(
@@ -101,7 +123,7 @@ test("共通Project Contextを読み未構成Capabilityを明示する", async (
         artifact.sourceSection === "1. 今どうなっているか",
     ),
   );
-  assert.deepEqual(surface.meetings.items, []);
+  assert.deepEqual(records.meetings.records, []);
   assert.equal(surface.repository.state, "available");
   assert.equal(surface.repository.changeSet?.observationComplete, true);
   assert.equal(surface.repository.changeSet?.repositoryPathReported, false);
@@ -314,7 +336,7 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
  * @responsibility Directory Identityと本文Identityを照合し、実Recordを一覧へ接続する。
  * @trace CPR-IT-008
  * @precondition Repository-local試験領域にProject Contextと正しいTopic／Meeting正本を配置する。
- * @stimulus 一時Repository RootからWorkbench Project Surfaceを読む。
+ * @stimulus 一時Repository Rootから概要と専用の記録一覧を読む。
  * @observation Topic／Meetingの構成状態、Identity、状態およびpending Outcome数を観測する。
  * @oracle 両集合がavailableとなり、正本の値だけが一件ずつ返る。
  * @cleanup Repository-local試験領域をfinallyで再帰削除する。
@@ -344,6 +366,22 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
       partialContext,
       "utf8",
     );
+    const configDirectory = path.join(fixtureRoot, ".crdd", "config");
+    await mkdir(configDirectory, { recursive: true });
+    await writeFile(
+      path.join(configDirectory, "repository-manifest.json"),
+      JSON.stringify({
+        schema: "crdd/repository-manifest/v2",
+        projectId: intake.result.projectId,
+        repositoryId: intake.result.repositoryId,
+        repositoryRole: intake.result.repositoryRole,
+        displayName: "記録一覧の試験",
+        capabilities: [],
+        contextSurfaces: [],
+        externalSendPolicy: null,
+      }),
+      "utf8",
+    );
     await mkdir(path.join(fixtureRoot, "22_Topics", "TOPIC-000042"), {
       recursive: true,
     });
@@ -368,11 +406,21 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
       partialContext,
     );
 
-    assert.equal(surface.topics.state, "available");
-    assert.equal(surface.topics.items[0]?.topicId, "TOPIC-000042");
-    assert.equal(surface.meetings.state, "available");
-    assert.equal(surface.meetings.items[0]?.meetingId, "MTG-000042");
-    assert.equal(surface.meetings.items[0]?.pendingOutcomeCount, 1);
+    const records = await readDedicatedRecordLists(
+      fixtureRoot,
+      surface.context.repositoryId,
+    );
+    assert.equal(records.topics.status, "available");
+    assert.equal(records.topics.records.length, 1);
+    const topic = records.topics.records[0];
+    assert.ok(topic && "topicId" in topic);
+    assert.equal(topic.topicId, "TOPIC-000042");
+    assert.equal(records.meetings.status, "available");
+    assert.equal(records.meetings.records.length, 1);
+    const meeting = records.meetings.records[0];
+    assert.ok(meeting && "meetingId" in meeting);
+    assert.equal(meeting.meetingId, "MTG-000042");
+    assert.equal(meeting.pendingOutcomeCount, 1);
     assert.equal(surface.plan.state, "not_configured");
     assert.equal(surface.quality.state, "not_configured");
     assert.equal(surface.repository.state, "unknown");

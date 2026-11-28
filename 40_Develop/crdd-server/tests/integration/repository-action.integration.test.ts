@@ -18,7 +18,132 @@ import path from "node:path";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { startWorkbench } from "../../src/app.ts";
+import { readRepositoryFiles } from "../../src/service/repository.ts";
+
+/** 読取り中の実体置換では、同じManifestやContextの本文を公開しない。 @trace RFD-IT-014 */
+test("作業ツリー一覧・差分は読取り後に元と同じRepository実体だけを公開する", async (t) => {
+  const fixture = createRepositoryTestDirectory("workbench-files-root-");
+  t.after(fixture.cleanup);
+  for (const manifest of [true, false]) {
+    const parent = path.join(fixture.path, manifest ? "manifest" : "context");
+    fs.mkdirSync(parent);
+    for (const name of ["initial", "replacement"]) {
+      const root = path.join(parent, name);
+      fs.mkdirSync(root);
+      const git = (...args: string[]) =>
+        childProcess.execFileSync("git", ["-C", root, ...args], {
+          stdio: "pipe",
+          windowsHide: true,
+        });
+      git("init", "--quiet", "--template=");
+      fs.writeFileSync(path.join(root, "change.txt"), "previous\n");
+      git("add", "change.txt");
+      git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture",
+      );
+      fs.writeFileSync(path.join(root, "change.txt"), "current\n");
+      if (manifest) {
+        const config = path.join(root, ".crdd", "config");
+        fs.mkdirSync(config, { recursive: true });
+        fs.writeFileSync(
+          path.join(config, "repository-manifest.json"),
+          JSON.stringify({
+            schema: "crdd/repository-manifest/v2",
+            projectId: "project.fixture",
+            repositoryId: "repository.fixture",
+            displayName: "合成",
+            repositoryRole: "development",
+            capabilities: ["domain-model", "mcp-server"],
+            contextSurfaces: ["crdd-context"],
+            externalSendPolicy: null,
+          }),
+        );
+      } else {
+        fs.writeFileSync(
+          path.join(root, "PROJECT_CONTEXT.md"),
+          "# Project Context\n\nProject ID: project.fixture\nRepository ID: repository.fixture\nRepository Role: development\n" +
+            [
+              "今どうなっているか",
+              "何が危ない、または止まっているか",
+              "今、人間が決めることは何か",
+              "なぜこの状態・判断になったか",
+              "次に何をすべきか",
+            ]
+              .map(
+                (title, index) =>
+                  `\n## ${index + 1}. ${title}\n\n### 結論\n\n合成の作業ツリー試験。\n\n| 項目 | 内容 |\n|---|---|\n| 試験 | 固定 |\n`,
+              )
+              .join(""),
+        );
+      }
+    }
+    const root = path.join(parent, "initial");
+    const alternate = path.join(parent, "replacement");
+    const parked = path.join(parent, "parked");
+    const session = {
+      scope: "local" as const,
+      repositoryRoot: root,
+      target: {
+        repositoryId: "repository.fixture",
+        projectId: "project.fixture",
+        allowMissingManifest: !manifest,
+      },
+    };
+    for (const request of [
+      { kind: "tree" as const, directory: "" },
+      { kind: "diff" as const, path: "change.txt" },
+    ]) {
+      const read = () =>
+        readRepositoryFiles(
+          "repository.fixture",
+          request,
+          session,
+          new AbortController().signal,
+        );
+      assert.equal(
+        (await read())?.kind,
+        request.kind,
+        manifest ? "Manifest" : "Project Context",
+      );
+      // 同期読取り完了から公開のための非同期再確認までの間に置換する。
+      const pending = read();
+      fs.renameSync(root, parked);
+      fs.renameSync(alternate, root);
+      try {
+        await assert.rejects(pending, {
+          message: "repository_files_unavailable",
+        });
+      } finally {
+        fs.renameSync(root, alternate);
+        fs.renameSync(parked, root);
+      }
+    }
+    if (manifest) {
+      fs.writeFileSync(
+        path.join(root, ".crdd", "config", "repository-manifest.json"),
+        "{",
+      );
+      await assert.rejects(
+        readRepositoryFiles(
+          "repository.fixture",
+          { kind: "tree", directory: "" },
+          session,
+          new AbortController().signal,
+        ),
+        { message: "repository_files_unavailable" },
+      );
+    }
+  }
+});
 
 /**
  * 当該Git切断試験のWorker通知と終了を有限時間で結合する。
@@ -351,10 +476,14 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       form("prepare", { path: "../outside" }),
       form("prepare", { path: "--all" }),
       form("prepare", { path: "work.txt", force: "true" }),
-      form("prepare", { path: "work.txt", repositoryId: "repo.unknown" }),
-      form("prepare", { path: "work.txt", repositoryId: "repo.0" }),
     ])
       assert.equal((await send(bad)).status, 400);
+    for (const repositoryId of ["repo.unknown", "repo.0"])
+      assert.equal(
+        (await send(form("prepare", { path: "work.txt", repositoryId })))
+          .status,
+        403,
+      );
     const duplicate = form("prepare", { path: "work.txt" });
     duplicate.append("path", "work.txt");
     assert.equal((await send(duplicate)).status, 400);
@@ -364,7 +493,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
           origin: "https://example.invalid",
         })
       ).status,
-      400,
+      403,
     );
     assert.equal(mutationCalls, 0);
     const indexBeforeFilter = fs.readFileSync(path.join(b, ".git", "index"));
@@ -374,8 +503,10 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       "*.txt filter=synthetic\n",
     );
     const filterResponse = await send(form("prepare", { path: "work.txt" }));
-    assert.equal(filterResponse.status, 200);
-    const filterResult = await filterResponse.json();
+    assert.equal(filterResponse.status, 503);
+    const { error: filterError, details: filterResult } =
+      await filterResponse.json();
+    assert.equal(filterError, "repository_action_outcome_unconfirmed");
     assert.equal(filterResult.reason, "prepare_external_filter_unavailable");
     assert.equal(filterResult.effectIssued, false);
     assert.equal(filterResult.effectConfirmed, false);
@@ -397,7 +528,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(run(b, ["diff", "--cached", "--name-only"]), "");
     await (await send(form("prepare", { path: "work.txt" }))).arrayBuffer();
     response = await send(form("create_revision", { message: "b-only" }));
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 201);
     const committed = await response.json();
     assert.equal(committed.reason, "revision_created");
     assert.equal(committed.revisionIdentity, run(b, ["rev-parse", "HEAD"]));
@@ -424,7 +555,14 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         humanConfirmed: "true",
       },
     ])
-      assert.equal((await send(form("publish_revision", fields))).status, 400);
+      assert.equal(
+        (await send(form("publish_revision", fields))).status,
+        fields.humanConfirmed === "false"
+          ? 400
+          : fields.revisionIdentity === oldHeadB
+            ? 409
+            : 403,
+      );
     assert.equal(mutationCalls, beforePush);
     run(b, ["config", "branch.main.merge", "refs/heads/changed"]);
     response = await send(
@@ -435,7 +573,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         humanConfirmed: "true",
       }),
     );
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 403);
     assert.equal(mutationCalls, beforePush);
     run(b, ["config", "branch.main.merge", "refs/heads/main"]);
     response = await send(
@@ -454,15 +592,17 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     );
     assert.equal(mutationCalls, beforePush + 1);
     response = await send(form("create_revision", { message: "empty" }));
-    assert.equal(response.status, 200);
-    const blocked = await response.json();
+    assert.equal(response.status, 403);
+    const { error: blockedError, details: blocked } = await response.json();
+    assert.equal(blockedError, "repository_action_rejected");
     assert.equal(blocked.status, "blocked");
     assert.equal(blocked.effectIssued, true);
     assert.equal(blocked.effectConfirmed, false);
     injectProcessFailure = true;
     response = await send(form("unprepare", { path: "work.txt" }));
-    assert.equal(response.status, 200);
-    const unknown = await response.json();
+    assert.equal(response.status, 503);
+    const { error: unknownError, details: unknown } = await response.json();
+    assert.equal(unknownError, "repository_action_outcome_unconfirmed");
     assert.equal(unknown.status, "unknown");
     assert.equal(unknown.reason, "repository_effect_unknown");
     assert.equal(unknown.automaticRetryIssued, false);

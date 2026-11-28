@@ -2,196 +2,153 @@
 
 成果物種別: Architecture定義
 Architecture ID: `ARCH-000013`
-状態: 更新候補（2026-10-12の最小鍵提示契約を伝播。今回差分は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）。旧限定Passは履歴。Source・本番接続は未成立）
+状態: v0.22の共有アクセスへ更新中。旧方式の限定Passは現行の実装・公開の成立根拠にしない。
 維持責任者: Qual-Lab
 
 ## 1. 責務と境界
 
-Repository登録の利用者入口はWorkbenchだけとする（2026-10-13人間判断）。manager／administratorの既存管理分担とサーバー上の対象Root検証を維持し、登録だけで公開しない。MCPには、登録・解除・公開範囲変更を含む管理書込みのツール・入力Schema・登録・呼出しを置かない。本人照会と、現在の管理権限で許可された管理読取りを維持する。鍵3操作のMCP非公開は別の固定境界として維持する。
+Repository登録・解除などの通常の管理書込みはWorkbenchの管理セッションに限る。manager／administratorの管理分担とサーバー上の対象Root検証を維持し、登録だけで内容を公開しない。MCPには管理書込みを置かず、本人照会と、現在の管理権限で許可された管理読取りだけを提供する。
 
-Credentialから既存ユーザーを識別し、管理要求は現行Roleの固定管理分担、内容要求はRole内容設定・Repository公開範囲・実アクセスで要求ごとに評価する。ユーザー・Role内容・Repository接続登録／Exposureの管理、資格発行／独立失効／鍵交換、Context集約は別責務とする。CROSはシステム全体の概念であり、認証・認可Packageの名前ではない。
+外部ログインで確認した紐付けから既存ユーザーを識別する。管理要求は現在のロール、内容要求は登録済みの対象とGitホストでの本人の実効権限で評価する。外部ログイン、ブラウザーのセッション、MCP向けOAuth、Contextの集約は別の責務とする。旧方式の記述は現在の認可条件を定義しない。現行APIの詳細は[アクセス管理の設計](../../Details/access-management/01_Architecture.md#public-surface-closure)を参照する。
 
 | 区分 | 内容 |
 |---|---|
-| 状態Owner | Access Management: ユーザー、Role詳細権限、資格・失効・鍵交換の相関、初回管理状態・非秘密試行相関、認可用接続／公開情報。Domain Model: 認可済み対象のContext・Portfolio投影 |
-| 所有する責務 | 最小ユーザー管理、現行Role認可、Credential Lifecycle、Exposureと実アクセスの別判定、限定鍵交換、明示初回Host設定、認可済みRepository集合の解決とSource-aware Federation |
-| 所有しない責務 | 一般IAM、メール・Password・本人確認・自己登録／自己編集・SSO、複数Role、個別追加権限、個人行動監査、Repository内部ACL、Transport／Server Lifecycle、Task取消、認可破損修復 |
-| 主な外部境界 | Remote Client、Host管理入口、既存Credential保存領域、Repository群。秘密値と許可外Identityを公開しない |
+| 状態Owner | アクセス管理: 利用者、ロール、外部主体の紐付け、招待、登録リポジトリ。Server: ブラウザーセッション、MCP OAuth、Gitホスト連携。ドメインモデル: 認可済みのコンテキスト投影 |
+| 所有する責務 | 管理権限と内容権限の分離、外部本人確認とローカル利用者の対応、対象ごとの現在認可、認可済みリポジトリの集約 |
+| 所有しない責務 | 自己登録、汎用ID管理、Gitホスト側の権限設定、リポジトリ内部の個別ACL、実行・回復の状態管理 |
+| 主な外部境界 | Webクライアント、MCPクライアント、信頼端末の管理者CLI、外部ログイン提供元、Gitホスト。秘密値と許可外の対象を公開しない |
 
-WorkbenchとMCPは、同一Hostの専門Package APIへ認可を維持して直接接続する対等な入口である。別Processであることを理由にWorkbenchをMCPへ依存させない。各要求で現在Role・操作権限・Exposure・失効・取得可能性を評価し、Domain Modelは認可済みRepository集合を入力にContextを集約する。CredentialやGrantの解釈をDomainへ持ち込まず、認可を迂回させない。既存の内容領域workspaceId(s)と新設Workspaceは[別の契約](../../Details/coordinator/05_Workspace.md#2-方式識別所有境界)とし、内容閲覧権限から作業操作の許可を推定しない。
+WorkbenchとMCPは別の認証経路を持つが、同じ現在認可を使う。内容の読み取り／書き込みは、登録済みの対象に対する本人のGitホスト上の実効権限で区別する。管理ロールを内容権限とみなさず、Repository IDやWorkspace IDだけで権限を付与しない。ドメインモデルにCookieやOAuthの解釈を持ち込まない。
 
-共有HostはWorkbench／MCP／内部能力／Repository群の配置形態で、第三のCROS REST・Gateway・Shared Server専用Lifecycleは撤去対象を維持する。ただし認可・非開示・Origin／TLS・終了保証を撤去しない。Browser↔Workbench RESTは維持する。
+共有HostはWorkbench／MCP／内部能力／Repository群の配置形態で、独立した旧共有REST・Gateway・専用Lifecycleは撤去対象を維持する。ただし認可・非開示・Origin／TLS・終了保証を撤去しない。Browser↔Workbench RESTは維持する。
 
-単体／CROSは起動時に明示選択し、設定の存在から自動切替しない。単体は検証済み起動Repository一つで資格不要、CROSは現在許可された集合を扱う。Repository操作の入力形式はそろえ、対象IDをAuthorityへ昇格しない。初回CROS設定はログイン済みHost操作者の明示操作で、管理用表示名を入力し、最初のadministrator UUIDを作成して同userIdの鍵をHost端末へ一度提示する。通常Host回復2操作とは別で、既存状態・鍵喪失を再初期化しない。MCP／Remote Workbench／Server自動起動へ初期化能力を公開せず、追加認証・OS昇格を設けない。単体利用の前提にしない。
+単体と共有は起動時に選ぶ。単体は検証済みの起動リポジトリ一つを対象とし、Workbenchとstdioを使う。共有は外部ログインと本人の許可を必要とし、MCPのHTTP接続はOAuthで認証する。共有の初回管理者は信頼端末でServerの管理者CLIを明示的に実行して紐付ける。既存状態を上書きせず、単体の前提にもしない。
+
+後続節に残る接続鍵・範囲指定・限定接続の記録は移行前の判断と根拠であり、v0.22の受付条件・公開操作・検証の合格条件には適用しない。
 
 ## 2. UI観点の入力
 
-| 正式分析 | 引き継ぐ意味 |
-|---|---|
-| [UI-000008](../../Analysis/UI-000008/architecture_analysis.md) | 自身・対象IDと表示名・現行範囲、通常管理、2操作×2入口、三可視境界、登録解除の両除去表示、元発行再観測／確定後の別明示交換／現在administrator非接続時Hostの導線、初回4状態と個別結果・通常管理への移行 |
+[UI-000008](../../Analysis/UI-000008/architecture_analysis.md)から、ログイン状態・管理可否・内容アクセスを区別して表示する条件を引き継ぐ。画面の操作表示は認可を発行しない。
 
 ## 3. SPEC観点の入力
 
-| 正式分析 | 引き継ぐ意味 |
-|---|---|
-| [SPEC-000012](../../Analysis/SPEC-000012/architecture_analysis.md) | ユーザー資格と現行Roleで認証認可し、独立失効と鍵交換を分け、情報保持・処置前停止・処置後不明・現在再観測と初回Host設定の開始・中断・成立条件を成立させる |
-
-両分析は独立したSibling Contractとして統合する。UI／SPECの意味を本定義で変更しない。UI工程Exit未完了のため、今回は採用済み契約の是正伝播であり通常Handoff・Architecture Readyではない。
+[SPEC-000012](../../Analysis/SPEC-000012/architecture_analysis.md)から、確認済み外部主体による本人識別、要求ごとの現在認可、管理と内容の分離、信頼端末の管理者設定・復旧の条件を引き継ぐ。通常の工程Handoffではなく、v0.22の変更判断の反映である。
 
 ## 4. 両観点の統合判断
 
 | 入力 | 観点 | State Owner | Authority | Effect／非該当 | Failure Boundary | Lifecycle |
 |---|---|---|---|---|---|---|
-| UI-000008 | 認識・表示 | 認識・表示の意味はUI、状態の確定はAccess Management等の実Owner | UIはAuthorityを発行しない | 通常管理とHost、操作範囲を別軸表示し、UI自身はEffectを発行しない | 全4組の事前表示、Hostまたは全員交換だけ明示確認し、部分結果を隠さない | 通常鍵操作はWorkbench、通常Host回復CLIは交換2のみ、MCP鍵操作非公開を維持する。初回の4状態・個別結果・通常管理への導線を保持し、具体表示・案内は未確定 |
-| SPEC-000012 | 状態・振る舞い | Access Managementのユーザー／Role／資格／認可・鍵交換状態。認可済み集約はDomain Model | 通常鍵3操作は固定administrator、Hostはログイン済みローカル操作者 | 通常管理は9 Role分担行の担当Roleで対象だけを更新し、鍵交換は鍵だけ変更する | 事前条件、旧失効、新発行、結果記録・提示結果を分離し、発行／記録不明は元Identityで再観測する | 確定後の受け渡し不明は別明示交換、現在administrator非接続は既存Host。登録解除は両除去読戻し、初回は元試行相関確定後に生成し、同鍵限定接続・確認保存／読戻し・短命清掃・Lock終了を確認するまで完了しない |
+| UI-000008 | 本人・操作可否・結果の表示 | Server／アクセス管理 | 表示は権限を発行しない | 確認した結果だけを表示 | 拒否と保存後不明を分離 | 通常と短命の管理セッションを区別 |
+| SPEC-000012 | 現在認可と保存 | アクセス管理 | 現在の紐付け・ロールと対象別の実効権限 | 認可・期待改訂がそろった管理要求だけ変更 | 観測不能を許可や成功にしない | 初回設定・再紐付け・通常管理を分離 |
 
-| 管理操作 | developer | manager | administrator |
+| 操作 | developer | manager | administrator |
 |---|---|---|---|
-| ユーザー登録・表示名変更 | 不許可 | 許可 | 許可 |
-| developer／managerの割当て・変更 | 不許可 | 許可 | 許可 |
-| administratorの付与・解除・降格を含むRole変更 | 不許可 | 不許可 | 許可 |
-| developer／managerの詳細権限設定 | 不許可 | 許可 | 許可 |
-| administratorの詳細権限設定 | 不許可 | 不許可 | 許可 |
-| 鍵の発行・独立失効・交換 | 不許可 | 不許可 | 許可 |
-| Repository登録・登録解除 | 不許可 | 許可 | 許可 |
-| Repository公開範囲設定 | 不許可 | 許可 | 許可 |
-| 共有AI Profileの一覧・登録・変更・確認付き削除 | 不許可 | 許可 | 許可 |
+| 利用者の登録 | 不許可 | developer／managerのみ | 許可 |
+| 表示名の変更 | 不許可 | developer／managerのみ | 許可 |
+| ロールの変更 | 不許可 | 変更前後ともdeveloper／managerのみ | 許可 |
+| リポジトリの登録・登録解除 | 不許可 | 許可 | 許可 |
+| 管理セッションの開始・AI選定の管理認可 | 不許可 | 許可 | 許可 |
 
-Profile管理可否は要求ごとに現在資格・初回完了・Roleから判定し、許可／拒否／観測不能を分ける。内容・Schema・StoreとProfile限定操作は[ARCH-000010](../ARCH-000010/architecture_definition.md)に保持し、AMへ集約しない。別OwnerのAM管理改訂とCatalog改訂を同一視せず、AM LockをCatalog操作中まで保持しない。認可時点以後のRole変更は次操作から反映し、Provider・鍵・Repository内容の権限をProfile許可から派生しない。
-
-固定管理認可は現行RoleとARCH-000013の9 Role分担行から判定し、Role内容設定から派生させない。manager／administratorはユーザー登録・表示名変更、developer／managerのRole変更・内容設定、Repository登録・登録解除・Exposureを管理する。administratorの付与・解除・降格・詳細権限と鍵操作はadministrator専用。managerはadministratorの表示名だけ変更可。
+招待の再発行は対象者・紐付け状態を別途確認する。管理操作は要求ごとの現在認可を使い、管理可否から内容権限を派生させない。操作要求の計数と保存操作の区別は[管理APIの設計](../../Details/access-management/02_Management_State_and_API.md#管理の計数単位)を参照する。
 
 ## 5. 構造と依存方向
 
 ```text
-Workbench／MCP／管理入口
-  → Access Management（現在認可）
-       ├ ユーザー・Role・資格・公開／接続情報の管理
-       ├ Host明示初回設定（管理状態・元試行→最初のユーザー・資格）
-       ├ 許可されたRepository集合の解決
-       └ 指定ユーザー交換／全員交換と同じRecoveryへの再入場
-  → 認可済みDomain情報
-       → Domain Model（Context／Portfolio投影）
-       → 公開可能な結果を元入口へ搬送
+Workbench（外部ログイン）／MCP（OAuth）
+  → CRDD Server（通信・外部本人確認・Gitホストの実効権限）
+       → アクセス管理（紐付け・現在ロール・登録・管理認可）
+       → 認可済み入力 → ドメインモデル（Context／横断表示）
+信頼端末の管理者CLI → 外部本人確認 → アクセス管理の初回設定／再紐付け
 ```
 
-これは論理責務の接続であり、新しいFramework、Server、Registry、LockまたはAPIを追加する指示ではない。認可判断をDomainへ移さず、Transport・AI Profile内容・Task進行をAccess Managementへ集約しない。
+ドメインモデルは認証や通信を所有せず、与えられた認可済み入力だけを扱う。管理者CLIはWorkbench／MCPを起動しない。
 
 ## 6. データ・状態・Interface
 
-Access Managementは期限なしの資格照合と要求毎の現在認可を分離する。時間経過による失効・交換を担当するTimerや更新Workerは設けない。明示失効・交換、現在権限の変更、形式不正・観測不能の拒否を保持する。旧失効資格の復活や旧CROS保存形式の移行完了は、この設計判断から推定しない。
-
 | 入力 | State Owner | Authority | Effect／非該当 |
 |---|---|---|---|
-| UI-000008 | UIは認識・表示、Access Management等の実Ownerは確定状態 | UI表示は認証・認可Authorityではない | UIは永続状態を更新せず、許可された操作結果だけを表示する |
-| SPEC-000012 | Access Managementはユーザー・Role・資格・交換、Domain Modelは認可済み投影 | 現行Roleの固定管理分担または信頼済みHost入口 | 操作別の対象だけを更新し、認可不能・観測不能では新Effectを発行しない |
+| UI-000008 | Serverがセッションを所有 | 現在の認可結果を表示に用いる | 表示自体に保存作用なし |
+| SPEC-000012 | アクセス管理が利用者・登録・改訂を所有 | 現在ロールと期待改訂を保存内で再照合 | 許可された対象の管理状態だけを変更 |
 
-| 対象 | 関係と所有境界 |
+| 対象 | 正本と利用条件 |
 |---|---|
-| ユーザー | 安定userId（UUID）・管理用表示専用名・一つのRole。改名／同名はIdentityやAuthorityを変更しない |
-| Role詳細権限 | developer／manager／administratorのRoleが内容設定を所有。固定管理分担と別軸で、ユーザー／Credentialへの個別追加権限なし。鍵を含む固定管理分担のON／OFF設定なし |
-| 資格／Session | Credential ID→userId。現在認可時に現行Roleを参照し、古い権限を固定しない。Sessionから永続認証Storeを新設しない |
-| Exposure／実アクセス | 公開範囲と現在取得可能性を別判定。不明を許可／不存在へ丸めない |
-| 鍵交換相関 | 同じRecovery ID、種別・入口・対象・既存発行先・失効確定範囲・発行結果・再入場。非秘密の耐久情報としてProcess喪失後も保持 |
-| 初回設定 | 双方未初期化、確認済み途中、既存、観測不能を区別。ユーザー成立前の状態・非秘密元試行相関はAMが所有し、成立後にUUID／資格へ結ぶ。試行参照は非Authorityで、交換Recovery・Lock回復・Credential IDへ転用しない |
-| 状態軸 | 利用5区分と部分成立、資格の有効／失効／不明、回復の確認待ち／進行中／blocked／completed。永続resetting／rotationなし |
+| 利用者、ロール、外部紐付け | アクセス管理。安定した利用者IDを主体とし、表示名・メールアドレスを認可に使わない |
+| リポジトリ登録 | アクセス管理。対象と登録の結び付けは、アクセスできる内容の一覧ではない |
+| ブラウザーセッション、MCP認可、Gitホスト連携 | Server。要求時に現在性を評価し、以前の許可を次の要求へ持ち越さない |
+| リポジトリ本文とコンテキスト | 検証済みの対象から機能所有者が取得し、本人の実効権限内に限って公開する |
 
-- 通常管理の入力: 新規登録は予定Role・表示名（managerはdeveloper／managerのみ）、既存Role変更は対象ID・前後Role（managerは前後ともdeveloper／managerのみ）、名前変更は対象ID・新表示名（ID・Role・Credential保持）、Role内容設定は対象Role・変更内容、Repository管理は対象ID・現在登録／公開状態・変更内容を確認する。新規対象へ既存ID・変更前Roleを要求しない。
-
-manager自身も変更前の現在管理認可→明示的なRole内容設定／Exposure更新→次要求の現行Role・Exposure・実アクセス再評価の順に処置する。更新受理≠内容取得、管理≠内容自動付与、登録≠公開、登録解除≠Repository／Product Data削除を維持する。
-
-既存のユーザー／Host側管理領域と秘密保護境界を維持し、Repositoryへ秘密を移さない。Package改名を理由に保存Rootを変更しない。UUID版・生成方式、表示名構文、Verifier方式、物理Schema・File配置・更新確定方式は詳細設計で既存契約と照合する。新Storeや互換Readerを先取りしない。
-
-登録解除は同じ受理操作・採用改訂で対象登録と対応Exposureを除去し、両読戻し確認で完了する。対象外の登録・ExposureとRepository本体・Product Dataは保持する。片側残存や観測不能を完了とせず、両除去から開始済み処理の取消やEffect 0を推定しない。これは論理更新契約であり、物理的なatomic保存方式の成立を主張しない。
+永続管理状態の改訂は対象に対する期待改訂との比較に使う。登録解除は対象登録だけを変更し、他の登録やリポジトリ本体を削除しない。保存の具体契約は[管理APIと保存設計](../../Details/access-management/02_Management_State_and_API.md)に従う。
 
 ## 7. 失敗・回復・観測
 
-| 操作 | 失効範囲 | 新資格の発行先 |
-|---|---|---|
-| 指定ユーザー交換 | 対象既存userIdの全旧有効資格 | 同じ既存userId。他ユーザーの鍵は保持 |
-| 全員交換 | 全ユーザーの全旧有効資格。操作中管理者自身も含む | 指定した既存administrator userId。他ユーザー再発行・再配布は管理者の通常管理 |
-| 独立失効 | 認可された対象資格 | 新発行なし。以後の要求拒否 |
+認証不成立、対象の許可なし、観測不能では新しい処置を許可せず、非許可対象の存在や秘密を公開しない。保存後に応答・清掃・解放を確認できない場合は、未保存や再実行許可とみなさない。現在状態の照会と元の要求の完了を区別する。
 
-- 通常の鍵操作は現行administrator、Host回復入口はログイン済みローカル操作者を信頼する。通常Host回復は鍵交換2操作だけで、追加認証・専用資格・承認コード・OS管理者昇格を要求しない。既存ユーザー単位RootとPath検証を維持し、任意Rootや別OSユーザーの状態へ越境しない。全4組で対象ID・表示名・失効範囲・発行先・保持情報を事前表示し、Hostまたは全員交換の3組だけ明示確認する。
-- 通常管理は対象・変更前の現在管理認可・操作に必要な状態を安全に確認不能、または認可破損なら新Effect前停止。manager許可の通常管理へadministrator存在条件を追加しない。
-- 鍵処置は発行の既存userId、独立失効のCredential-userId結合、交換の対象・必要資格集合・全員交換の指定既存administrator等を操作別に確認し、不明・不成立なら新鍵Effect前停止。Hostへ追加資格認証を要求せず、認可設定を修復しない。
-- 鍵交換はuserId・表示名・Role・詳細権限・Repository登録・Product Dataを保持。特別ユーザー、追加権限、回復専用Bootstrapを作らない。
-- 発行または非秘密結果記録が不明なら、Credential IDとは別の元発行Identityで既知事実を再観測する。交換由来だけ元exact Recoveryを保持し、通常発行へ交換Recoveryを追加しない。この不明段階から新しい交換を開始しない。
-- 発行・記録確定後の提示・引渡し（初回は同鍵接続確認）不明は「発行済み・受け渡し未確認」とし、確定発行を不明へ戻さない。Secret再保存・再表示・自動再発行なし。現在administratorが既存交換を別Operation／Recoveryとして明示選択できる。元処理のIdentity・事実を維持し、各交換内部だけsame exactを維持する。
-- 別の指定ユーザー交換は先発行鍵を含む対象の全旧有効資格を失効し同じuserIdへ発行する。全員交換は全旧有効資格を失効し指定既存administratorへ発行する。遅延旧応答で失効鍵を利用可能と案内せず、別交換成功を旧Secret受領・rollback・取消完了としない。現在administrator認証が成立しない場合は既存Host交換入口だけを用い、一般の認可失敗をHostへ迂回させない。
-- 再入場では現在状態と現在Authorityを再確認する。保存記録からAuthority、完了、rollback、旧鍵有効、開始済み取消完了を推定しない。
-- 生Secretは通常の操作administratorのWorkbench画面、Host交換・初回設定のHost端末へ用途限定・短命に搬送して一度提示する。一般MCP／DTO・一覧・ログ・Evidence・会話へ公開・保存・再表示しない。通常の提示は対象本人の製品外引渡し・受領を証明せず、追加受領操作や記録を作らない。鍵交換成功・失効はTask取消完了や過去Effect 0を証明しない。
+ログアウトは新規要求を止め、開始済みの実行は該当する権限や紐付けを失った場合に停止対象とする。停止要求、取消完了、残存資源の回収完了は区別する。
 
 ### 7.1 初回Host設定
 
-既存Root／Pathの検証下で管理状態と進行中初期化記録の双方未初期化を確認し、Host明示開始を受け付ける。単一File不在、Root作成、別Root、読取不能、破損、Lock使用中、未解決回復を未初期化証明にしない。確認済み元試行相関を非秘密で耐久確定してからUUID作成・資格発行へ進む。具体確定方法・Root準備は未完了である。
-
-状態遷移と処理順は[AM詳細§4.1](../../Details/access-management/01_Architecture.md#41-初回host設定のstateとsequence)で具体化する。Host一度提示→exact同鍵の初回確認用限定接続成功→確認の保存・読戻し・短命材料清掃とLock終了→初回completed・通常Authorityの順とする。限定接続中は通常管理・内容Authorityを発行せず、いずれか未確認・失敗・観測不能なら完了表示と通常Authorityは0。KDF一致・callback完了・通信到達だけで接続成功にしない。発行／記録不明は元試行再観測、両確定後の提示または接続確認だけ不明は既存Host指定交換を別明示操作とする。別UUID・自動再発行・再初期化・Secret保存／再表示0。初回試行を交換Recoveryへ統合しない。
-
-Host交換後は、同じ初回試行・作成ユーザーの確認対象を、直近に一度提示した新しい有効資格へ結び直す必要がある。旧資格・元発行の既知事実は保持し、新交換成功を旧Secret受領の証明にしない。具体Binding・接続Owner・Protocol・保存Schemaは詳細設計で確定する。現Sourceの通常認証や初回資格Bindingをそのまま初回確認へ流用しない。
-
-Repository登録・Exposure・内容権限の自動付与とProduct Data変更は0。表示名は識別補助でAuthorityではない。通常管理9分担とHost回復2操作は維持し、管理者不存在・認可破損を初期化で修復しない。
+最初の管理者は信頼端末で外部本人確認を完了したときだけ新規保存する。既存管理者の再紐付けは明示した対象を更新し、初期化に戻さない。旧領域を探索せず、単体モードの前提にもしない。
 
 ## 8. 品質・保護・運用
 
-非認証Remote情報0と、信頼されたHost操作者への初回結果表示を混同しない。
-
-三可視境界（自身表示可／非認証User情報0／現在他ユーザー参照を許可されていない主体への他User一覧・存在・件数0）、Repository非開示、管理と内容閲覧の分離、現行Role反映をすべての利用側で維持する。
-
 | 入力 | 保護する失敗境界 | 検証意図 |
 |---|---|---|
-| UI-000008 | 非認証・非許可主体へのIdentity開示、秘密再表示、部分結果の全体完了化 | 三可視境界、対象・影響の事前表示、一度提示、失敗・不明・再入場表示を反証する |
-| SPEC-000012 | 古いRole固定、登録と公開の混同、失効・発行・提示・初回確認・取消の混同 | 現在認可、操作別Effect、両除去読戻し、exact Recovery、初回4段階と通常Authority非発行を反証する |
+| UI-000008 | 表示上の許可から内容権限を推定しない | 管理と内容の表示、拒否と不明を区別する |
+| SPEC-000012 | 観測不能・改訂競合から書き込まない | 対象外への作用がなく、保存後不明を未保存に丸めないことを観測する |
 
-継承Openは、代表利用者・Qual-Labによる自身表示とID・利用不能理由・接続負担の理解、管理者／Host運用者・Qual-Labによる対象識別・確認負担・採用済みWorkbench／Host CLIの具体表示・案内の評価。実利用、Pilot、回復実測または前提変更で再評価する。未確認の定量条件・画面・配布手順を確定せず、上流の意味不足はUI／SPECへ戻す。
+| 確認する境界 | 期待する反証 |
+|---|---|
+| 現在の管理認可 | managerによるadministratorの表示名・ロールの変更を拒否し、改訂競合は保存しない |
+| 内容の公開 | 管理ロールだけでは閲覧や書込みを許さず、認可を失って結果を公開しない |
+| 初回設定・復旧 | 観測不能や既存保存を未初期化扱いせず、同じ保存先への共有Serverの二重起動を拒否する |
+| 非開示 | 秘密・内部パスや許可のない対象の存在を応答・ログへ出さない |
 
 ### 未確認事項・人間判断・戻り条件
 
 | 入力 | 継承する未確認事項 | 判断者 | 現在判定 | 再評価契機 |
 |---|---|---|---|---|
-| UI-000008 | 自身表示とID、利用不能理由、接続負担、対象識別と具体表示・案内の理解 | 代表利用者、管理者／Host運用者、Qual-Lab | OPEN。未確認の定量条件・画面・配布手順は確定しない | 実利用、Pilot、回復実測、表示・案内の固定候補 |
-| SPEC-000012 | 初回限定接続の具体Owner／Protocol、保存Schema、旧状態移行、本番Consumer | Qual-Lab、人間の決定権限者 | OPEN。論理契約だけを保持し実装成立へ引き上げない | 詳細設計、Source接続、移行設計、本番実境界確認 |
+| UI-000008 | 実画面の操作理解と結果表示 | 利用者受入責任者 | OPEN | 固定候補で実画面を確認後 |
+| SPEC-000012 | 実アカウントの初回設定、再紐付けと外部クライアントの接続 | 運用者・検証責任者 | OPEN | 外部境界の承認と縦断確認後 |
 
-Architecture固有の追加人間判断はない。入力の意味不足または競合はUI／SPECへ戻し、詳細設計・Source・旧Evidenceから補完しない。
+Architecture固有の追加人間判断: 現時点でなし。上の未確認を合格として扱わない。
+
+固定候補の全体回帰、実アカウント・実クライアントでの縦断と人間受入は、それぞれ実施した証跡で判断する。旧方式の局所Passを根拠にしない。公開操作や認可の意味に差があれば、該当する正本と変更記録へ戻す。
 
 ### 8.1 UI／SPEC Detailの配置制約
 
 | Detail Source | Source Definition | SCR／PRT／Interaction／BHV | Relation／N:N | Coverage | 未解決Gap／戻し先 |
 |---|---|---|---|---|---|
-| [SCR-000008／PRT-000008](../../../04_UI/Details/Areas/configuration-trust/SCR-000008/screen.md) | UI-000008 | 対象・事前表示・状態・部分結果・一度表示Secret、初回入力・4状態・通常管理への導線 | Source UIとの直接Relation | Covered | Layoutと採用済みWorkbench／Host CLIの具体表示・案内はUI Detailへ戻す |
-| [BHV-000012](../../../05_SPEC/Details/BHV-000012/behavior.md) | SPEC-000012 | Trigger・Authority・Validation・失効／発行・結果・Recovery、初回開始・途中・提示・引渡し（初回は同鍵接続確認）不明の分岐 | Source SPECとの直接Relation | Covered | 振る舞い変更はSPEC Detailへ戻す |
+| [SCR-000008／PRT-000008](../../../04_UI/Details/Areas/configuration-trust/SCR-000008/screen.md) | UI-000008 | 現在の管理対象と操作候補、不明時の表示、初回設定・復旧の案内 | Source UIとの直接Relation | Partial | 現行Workbenchの表示とHost CLI案内を照合する |
+| [BHV-000012](../../../05_SPEC/Details/BHV-000012/behavior.md) | SPEC-000012 | 現在認可、改訂競合、登録・解除、初回設定と再紐付けの条件 | Source SPECとの直接Relation | Partial | 現行の書込み・拒否・公開結果を接続試験で確認する |
 
 担当Interaction Relation: `PRT-000008.spec-000012`
 
 全体の逆引きと詳細設計領域への配置は[UI／SPEC Detail Architecture Traceability](../../08_UI_SPEC_Detail_Traceability.md)を中央統合投影とし、本定義は上記RelationのArchitecture責務を局所所有する。
 
-登録解除・鍵受け渡し・旧初回設定の限定レビューは当時の固定版だけに適用する。今回の最小提示方式を反映した基本設計・詳細・横断・Surface候補は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）。Quality・Source・具体保存・本番接続は未完了であり、旧Pass・旧Evidenceを流用しない。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
+切替前の限定レビューは当時の固定版に限り、現行の合格根拠に使わない。
 
 ## 9. 互換性・移行・成立済み能力
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| Remote Project ContextのBearer検証、許可範囲だけのPortfolio、単体資格不要、Listener終了 | [旧Evidence](../../../99_Roadmap/Changes/CHG-000082/Evidence/260927-2029_phase4-remote-project-context-mcp.md) | Access Managementで認可済集合を解決し、Domain Model投影をMCPへ搬送 | 旧Evidenceは履歴として保持 | 旧Remote Project Context MCPの固定Evidence | 現行Roleとユーザー資格で公開・非開示・終了境界を再検証し、旧Workspace集合方式のPassを流用しない |
-| 旧CROS資格管理・Host回復 | [現在の処置](../../../99_Roadmap/Changes/CHG-000082/source-owner-map.md#現在の撤去処置--2026-10-14) | Access Managementと承認済み管理入口 | 旧Package撤去済み。旧Detailsは履歴比較のみ | [現行AM設計](../../Details/access-management/01_Architecture.md) | MCP／Workbenchの新契約、正式191項目、全体検証は未完了 |
-| 最小ユーザー管理・鍵交換2操作 | 現行AM設計と既存局所Source／試験 | Access ManagementからWorkbench等の利用側 | 論理契約と局所接続を保持 | 現行Detailsと局所検証記録 | 新Schema、保存移行、本番接続、実境界Evidenceは未完了。現在の旧Sourceから成立を推定しない |
+| 対象ごとの現在認可と非開示 | アクセス管理／現在の紐付けとGitホスト実効権限 | アクセス管理とServer | 保持 | [変更記録](../../../99_Roadmap/Changes/CHG-000082/change.md) | 現行の固定候補で確認 |
+| 信頼端末での管理者初回設定と復旧 | 初回設定／確認済み外部主体 | Server CLIとアクセス管理 | 方式を置換 | [切替前の記録](../../../99_Roadmap/Changes/CHG-000082/change.md#access-management-retired-design) | 旧データは自動移行しない |
 
-旧Evidenceは歴史記録として不変。最新構成への移行はフロントAIの手順で扱い、旧互換Readerを追加しない方針を維持する。ただし具体的な保存変更は未確定で、現行秘密Fileの操作をこの設計更新で許可しない。
+保持する保証は、単体の資格不要、明示対象への現在認可、許可対象に限ったコンテキスト、読取り／書込みの分離、受付・取消・終了の区別である。接続鍵、限定接続、内容範囲、公開範囲は互換として残さない。旧保存領域の自動移行と既存データへの操作は行わない。
+
+[切替前の設計と証跡](../../../99_Roadmap/Changes/CHG-000082/change.md#access-management-retired-design)は履歴として参照し、現行の完成判定には使わない。
 
 ## 10. 実装と検証への引き渡し
 
-- 認可判定・ユーザー／Role／資格・鍵交換状態のOwnerをAccess Management、認可済みContext集約をDomain Modelへ分け、MCP／Workbenchは同じ認可契約を使う。
+- アクセス管理は利用者・紐付け・ロール・登録状態と管理権限を所有する。Serverは現在の本人と対象を確認し、Gitホスト上の読み取り／書き込み権限を適用する。ドメインモデルは認可済みの入力だけを集約する。
 - v0.22の管理者初回設定・再紐付けでは、[Serverの管理者CLI](../../Details/workbench-server/01_Architecture.md#host-admin-cli)が本人確認の通信とHostの対話を所有し、アクセス管理は検証済み主体を受けて保存する。旧鍵交換のHost CLIは公開しない。旧鍵方式の内部実装と試験は、撤去が完了するまで切替前の契約として区別する。
 - 初回設定ではAMが未初期化の確認と保存の確定を担当する。未確認・失敗・観測不能を成功扱いしない。限定接続と鍵交換の検証は切替前の方式に限り、現在のGoogle本人確認と管理者保存に流用しない。具体内部操作はAM詳細を参照する。
-- Qualityへ渡す意味は9 Role分担行×三Roleの許可／拒否／不明、managerのadministrator名前のみ変更、developer管理拒否≠自身利用拒否、操作別対象、自己範囲変更の時間順、登録≠公開、解除≠削除、通常管理・要求毎認可・同名／改名・2操作×2入口・独立失効・3可視境界・処置前停止・処置後不明・再入場・情報保持・秘密非再表示・取消非証明。初回の相関確定前Effect0、二重作成0、Secret非保存・再表示0、登録・公開・内容自動付与0、個別事実≠全体完了、元試行と別交換の非混同も含む。Local Item、試験、EvidenceはQualityで対応付ける。
-- Task進行・取消・回復はOrchestrator等の既存Ownerに残す。資格の失効／交換で開始済み処理の完了を推定しない。
+- 品質保証では、管理書込みの入口とロール分担、managerによるadministratorの変更拒否、登録と内容公開の分離、失効・観測不能と処置後不明の区別を現在の契約で検証する。
+- Task進行・取消・回復はCoordinatorと実行モデルの責務に残す。ログアウトは新規要求を止めるが、開始済み実行を止めない。該当する権限・紐付けの喪失に対して停止を要求しても、取消完了や回復完了を推定しない。
 
 ## 11. 情報源と現行照合
 
-追加の検証義務は、片側除去／観測不能、対象外変更、両除去済み・開始済み終了未観測、元発行IdentityとCredential IDの混同、通常発行への交換Recovery追加、不明段階からの新交換、確定発行の不明化、別交換と元処理の相関混同、遅延失効鍵の利用案内、別交換成功による旧受領・rollback・取消推定である。保存確定・提示結果観測・保持清掃・公開readは詳細設計の未完了事項として別に閉じる。
-
-意味入力は2・3節の独立分析。Detailと対応レビューは具体制約／対応の照合、CHGは採用・変更履歴、旧Source／Evidenceは成立済み能力の比較に限定する。実装・Quality移管・Architecture Readyの主張は未完了。
-
-AM初回詳細は候補反映済みである。横断モデル・Workbench／MCP詳細・Quality・公開入口／Schema／移行・Source・実境界確認は未完了で、UI工程Exitと通常Handoff、全体Readyを主張しない。
+意味入力は2・3節の独立分析、具体仕様はオーナーの詳細設計、採用と変更履歴は[CHG-000082](../../../99_Roadmap/Changes/CHG-000082/change.md)を参照する。旧Source・Evidenceは切替前の比較だけに使い、固定候補の確認前に全体Readyを主張しない。
 
 ## Checklist
 

@@ -79,7 +79,6 @@ import type {
 import {
   acquireExecutionStateLock,
   acquireSnapshotPilotLock,
-  acquireStorageOwner,
   acquireStorageOwnerForRepository,
   blocked,
   borrowStorageOwner,
@@ -854,44 +853,6 @@ export function updateHistoryOwned(
   } catch {
     return blocked;
   }
-}
-
-/**
- * 単独履歴要求を共通Ownerの取得・保存・一回解放へ閉じる。
- * @responsibility 借用保存と外側の解放を分離する。
- * @trace ARCH-000004
- * @input workingDirectory: Repository内、recordJson: 要約又はnull、now: 評価時刻。
- * @returns 保存と解放の確認結果。
- * @precondition Repositoryを検証できる。
- * @postcondition completedではOwnerを解放済み。
- * @effect 共通短期排他と履歴保存。
- * @failure 取得・保存・解放不明はblocked。
- * @invariant stateと保持物を削除しない。
- * @boundary 公開履歴入口と保存Owner。
- * @security 保存Rootを入力Pathから直接構築しない。
- * @concurrency 外部待機を含めない。
- */
-export function updateHistoryPilot(
-  workingDirectory: Parameters<typeof acquireStorageOwner>[0],
-  recordJson: string | null,
-  now = Date.now(),
-) {
-  const acquired = acquireStorageOwner(workingDirectory);
-  if (acquired.status !== "completed")
-    return {
-      status: "blocked" as const,
-      reason: acquired.reason,
-      manualRecoveryRequired: acquired.manualRecoveryRequired,
-      recoveryId: acquired.recoveryId,
-    };
-  const owner = acquired.value;
-  const result = updateHistoryOwned(owner, recordJson, now);
-  return owner.release()
-    ? result
-    : {
-        status: "blocked" as const,
-        reason: "coordinator_history_owner_release_unknown",
-      };
 }
 
 /**

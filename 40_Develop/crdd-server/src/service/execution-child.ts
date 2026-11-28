@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { CoordinatorObjectiveRequest } from "@qual-lab/crdd-coordinator";
-import { loginProviderProfiles } from "./login-providers.ts";
+import { loginProviderRegistry } from "./login-providers.ts";
 import { isGitHostCredentialEnvironment } from "./git-host.ts";
 
 type ObjectiveTarget = Readonly<{ projectId: string; workspaceId?: string }>;
@@ -23,7 +23,7 @@ const closeGraceMs = 2_000;
 const loginEnvironmentNames = new Set([
   "CRDD_LOGIN_PROVIDERS",
   "CRDD_SHARED_REPOSITORY_ROOTS",
-  ...Object.values(loginProviderProfiles).flatMap(
+  ...Object.values(loginProviderRegistry).flatMap(
     ({ environmentNames }) => environmentNames,
   ),
 ]);

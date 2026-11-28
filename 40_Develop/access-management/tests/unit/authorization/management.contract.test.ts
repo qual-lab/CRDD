@@ -34,28 +34,28 @@ const ROLES: readonly AccessRole[] = ["developer", "manager", "administrator"];
 test("三Roleと現行管理操作の固定分担", () => {
   assert.deepEqual(Object.keys(publicApi).sort(), [
     "acceptInvitation",
-    "checkGitHostLinkedRepositoryRegistration",
+    "checkSharedRepositoryRegistration",
     "describeManagementPermissions",
     "evaluateManagementPermission",
     "initializeAdministratorFromHost",
     "linkAccountFromHost",
-    "observeGitHostLinkedExecutionBinding",
+    "observeSharedExecutionBinding",
     "onAccessStatePublication",
     "readAccount",
     "readAdministratorFromHost",
     "readCurrentAccess",
     "readExistingHostRoot",
     "readFilesystemStoreDirectory",
-    "readGitHostLinkedAccessCandidates",
     "readHostInitializationState",
     "readManagementState",
     "readManagementUsersForDisplay",
+    "readSharedAccessCandidates",
     "registerRepository",
     "registerUser",
     "renewInvitation",
-    "resolveGitHostLinkedAccessCollection",
-    "resolveGitHostLinkedAccessDirectories",
     "resolveHostRootInput",
+    "resolveSharedAccessCollection",
+    "resolveSharedAccessDirectories",
     "unregisterRepository",
     "updateUserName",
     "updateUserRole",
@@ -82,11 +82,11 @@ test("三Roleと現行管理操作の固定分担", () => {
   assert.deepEqual(publicTypes, [
     "AccessRole",
     "AccountAccessPrincipal",
+    "AccountBinding",
     "AuthorizedRepository",
     "CurrentAccessOutcome",
     "FilesystemStoreRoot",
-    "GitHostLinkedAccessCandidate",
-    "GitHostLinkedRepository",
+    "GitHostRepositoryReference",
     "HostInitializationStateResult",
     "ManagementOperationOutcome",
     "ManagementPermission",
@@ -94,6 +94,7 @@ test("三Roleと現行管理操作の固定分担", () => {
     "ManagementReadOutcome",
     "ManagementRequest",
     "RepositoryAccessCollectionResult",
+    "SharedRepositoryCandidate",
   ]);
   const rows: readonly Readonly<{
     request: ManagementRequest;
@@ -124,7 +125,7 @@ test("三Roleと現行管理操作の固定分担", () => {
       permittedRoles: ["manager", "administrator"],
     },
     {
-      request: { operation: "manageAiProfiles" },
+      request: { operation: "manageAiSelection" },
       permittedRoles: ["manager", "administrator"],
     },
   ];
@@ -209,10 +210,10 @@ test("操作固有のRole対象と全変更前後組合せ", () => {
 
 /**
  * 入力閉包と未知値を許可・権限不足へ丸めないことを確認する。
- * @responsibility 欠落・余分field・旧Role・未知操作をinvalidとして検査する。
+ * @responsibility 欠落・余分field・未知Role・未知操作をinvalidとして検査する。
  * @trace RFD-UT-020
  * @precondition 不正値と、形式的に正しい不許可要求を分けて用意する。
- * @stimulus 不正actor、代表操作の対象欠測、Role対象の未知・型不正、余分・symbol・旧形式を評価する。
+ * @stimulus 不正actor、代表操作の対象欠測、Role対象の未知・型不正、余分・symbolを評価する。
  * @observation invalidとdeniedの区別を取得する。
  * @oracle 不正はactorの許可状態によらずinvalid、有効なdeveloper管理要求はdenied。
  * @cleanup N/A: 外部資源を使わない。
@@ -228,18 +229,13 @@ test("未知値と操作別必須・禁止fieldを拒否", () => {
     { operation: "registerUser" },
     { operation: "registerUser", plannedRole: "management" },
     { operation: "updateUserName" },
-    { operation: "updateRoleContentAccess", targetRole: "manager" },
-    { operation: "updateExposure" },
     { operation: "updateUserRole", currentRole: "developer" },
     { operation: "updateUserRole", currentRole: "other", nextRole: "manager" },
-    { operation: "fromHost" },
-    { operation: "manageAiProfiles", systemAdmin: true },
-    { operation: "issueCredential" },
-    { operation: "revokeCredential" },
-    { operation: "exchangeCredentials" },
+    { operation: "unknownOperation" },
+    { operation: "manageAiSelection", systemAdmin: true },
     { operation: "registerRepository", targetRole: "developer" },
     { operation: "unregisterRepository", [Symbol("extra")]: true },
-    Object.create({ operation: "updateExposure" }),
+    Object.create({ operation: "registerRepository" }),
   ];
   for (const actor of ROLES) {
     for (const request of invalidRequests) {
@@ -248,7 +244,7 @@ test("未知値と操作別必須・禁止fieldを拒否", () => {
   }
   for (const actor of [null, undefined, "management", "root", {}, 1]) {
     assert.equal(
-      evaluateManagementPermission(actor, { operation: "manageAiProfiles" }),
+      evaluateManagementPermission(actor, { operation: "manageAiSelection" }),
       "invalid",
     );
   }
@@ -276,7 +272,7 @@ test("accessorとProxy非実行・入力不変", () => {
   const accessor = Object.defineProperty({}, "operation", {
     get() {
       calls++;
-      return "manageAiProfiles";
+      return "manageAiSelection";
     },
     enumerable: true,
   });

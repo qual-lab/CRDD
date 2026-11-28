@@ -4,11 +4,15 @@
  * @boundary リポジトリのURLから資格の送信先を選ばない。
  */
 import { randomUUID } from "node:crypto";
-import type { GitHostLinkedRepository } from "@qual-lab/crdd-access-management";
+import type {
+  AccountBinding,
+  GitHostRepositoryReference,
+} from "@qual-lab/crdd-access-management";
+import { gitHostConfigurationFailure } from "./git-host-configuration.ts";
 import { gitHubProvider } from "./git-host-github.ts";
 
 /** ブラウザーのセッション所有者が使う、Gitホストへの本人連携。 */
-export type ApprovedGitHostLink = Readonly<{
+export type ApprovedGitHostConnection = Readonly<{
   accountId: string;
   accessToken: string;
   expiresAt: number;
@@ -22,7 +26,7 @@ export type GitHostLinkFlow = Readonly<{
     sessionId: string,
     isCurrentSession: () => boolean,
     signal: AbortSignal,
-  ): Promise<ApprovedGitHostLink | null>;
+  ): Promise<ApprovedGitHostConnection | null>;
 }>;
 
 /** 提供元に依存しない、接続した本人の対象リポジトリへの実効権限。 */
@@ -30,7 +34,6 @@ export type GitHostRepositoryAccess =
   | { status: "allowed"; read: true; write: boolean; name: string | null }
   | { status: "denied" | "unavailable" };
 
-type AccountBinding = Readonly<{ userId: string; bindingId: string }>;
 type GitHostDisconnect = "revoked" | "unconfirmed" | "absent";
 const maximumLinks = 128;
 const maximumLinksPerUser = 8;
@@ -53,20 +56,20 @@ type GitHostBindingInput = {
   isCurrent?: () => boolean;
 };
 type GitHostAccessInput = {
-  reference: GitHostLinkedRepository;
+  reference: GitHostRepositoryReference;
   userAccessToken: string;
   signal?: AbortSignal;
   isCurrent?: () => boolean;
 };
 type GitHostMonitor = (input: {
-  reference: GitHostLinkedRepository;
+  reference: GitHostRepositoryReference;
   accountId: string;
   signal: AbortSignal;
 }) => Promise<GitHostPermissionObservation>;
 
 type GitHostIdentity = Omit<GitHostConfiguration, "providerData">;
 type ReadGitHostSecret = (name: unknown) => string | undefined;
-type GitHostProfile = Readonly<{
+type GitHostProviderMetadata = Readonly<{
   kind: string;
   displayName: string;
   defaultHost?: string;
@@ -80,7 +83,7 @@ type GitHostOperations = Readonly<{
   readRepositoryName: (remote: string) => string | null;
   observeBinding: (
     input: GitHostBindingInput,
-  ) => Promise<GitHostLinkedRepository | null>;
+  ) => Promise<GitHostRepositoryReference | null>;
   observeAccess: (
     input: GitHostAccessInput,
   ) => Promise<GitHostRepositoryAccess>;
@@ -89,12 +92,12 @@ type GitHostOperations = Readonly<{
   ) => (input: GitHostAccessInput) => Promise<GitHostRepositoryAccess>;
   observePermission?: GitHostMonitor;
 }>;
-export type GitHostProvider<C> = GitHostProfile &
+export type GitHostProvider<C> = GitHostProviderMetadata &
   Readonly<{
     parseConfiguration: (value: unknown, readSecret?: ReadGitHostSecret) => C;
     bind: (identity: GitHostIdentity, configuration: C) => GitHostOperations;
   }>;
-type RegisteredGitHostProvider = GitHostProfile &
+type RegisteredGitHostProvider = GitHostProviderMetadata &
   Readonly<{
     configure: (
       identity: GitHostIdentity,
@@ -105,9 +108,9 @@ type RegisteredGitHostProvider = GitHostProfile &
 export function registerGitHostProvider<C>(
   provider: GitHostProvider<C>,
 ): RegisteredGitHostProvider {
-  const { parseConfiguration, bind, ...profile } = provider;
+  const { parseConfiguration, bind, ...metadata } = provider;
   return {
-    ...profile,
+    ...metadata,
     configure(identity, value, readSecret) {
       const configuration = parseConfiguration(value, readSecret);
       return () => bind(identity, configuration);
@@ -146,7 +149,7 @@ export function configuredGitHosts(
   registered = providers,
 ): ConfiguredGitHost[] {
   if (!Array.isArray(value) || value.length > 16)
-    throw new Error("git_hosts_configuration_invalid");
+    throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
   const hosts = new Set<string>();
   return value.map((entry: unknown) => {
     if (
@@ -157,7 +160,7 @@ export function configuredGitHosts(
         (key) => !["host", "provider", "apiBase", "providerData"].includes(key),
       )
     )
-      throw new Error("git_hosts_configuration_invalid");
+      throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     const {
       host,
       provider: kind,
@@ -181,7 +184,7 @@ export function configuredGitHosts(
         (typeof apiBase !== "string" ||
           provider.acceptsApiBase?.(apiBase, host) !== true))
     )
-      throw new Error("git_hosts_configuration_invalid");
+      throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     const identity: GitHostIdentity = {
       host,
       provider: provider.kind,
@@ -210,13 +213,13 @@ export interface BoundGitHost {
   readonly id: string;
   readonly host: string;
   readonly displayName: string;
-  readonly acceptsReference: (reference: GitHostLinkedRepository) => boolean;
+  readonly acceptsReference: (reference: GitHostRepositoryReference) => boolean;
   readonly createLinkFlow: GitHostOperations["createLinkFlow"];
   readonly revokeUserToken: GitHostOperations["revokeUserToken"];
   readonly readRepositoryName: GitHostOperations["readRepositoryName"];
   readonly observeBinding: (
     input: Omit<GitHostBindingInput, "host">,
-  ) => Promise<GitHostLinkedRepository | null>;
+  ) => Promise<GitHostRepositoryReference | null>;
   readonly observeAccess: GitHostOperations["observeAccess"];
   readonly createAccessObservation?: NonNullable<
     GitHostOperations["createAccessObservation"]
@@ -232,7 +235,7 @@ export function bindGitHost({
 }: ConfiguredGitHost): BoundGitHost {
   const { host } = configuration;
   const operations = createOperations();
-  const acceptsReference = (reference: GitHostLinkedRepository) =>
+  const acceptsReference = (reference: GitHostRepositoryReference) =>
     reference.host === host && reference.provider === provider.kind;
   const acceptsRemote = (remote: string) => {
     const url = URL.parse(remote);
@@ -293,7 +296,7 @@ export function bindGitHost({
 export type ReadGitHost = (host: string) => BoundGitHost | undefined;
 
 /** 対話資格の読取り、実行監視参照、明示失効を分離する。 */
-export interface GitHostLinks {
+export interface GitHostConnections {
   readonly save: (
     binding: AccountBinding,
     linked: { accountId: string; accessToken: string; expiresAt: number },
@@ -324,7 +327,7 @@ export interface GitHostLinks {
 export function openGitHostExecutionAccess(
   gitHost:
     | Readonly<{
-        links: GitHostLinks;
+        links: GitHostConnections;
         observePermission?: GitHostMonitor;
       }>
     | undefined,
@@ -337,10 +340,10 @@ export function openGitHostExecutionAccess(
 }
 
 /** 同じ本人とGitホストアカウントの参照を保ち、対話用資格だけを更新する。 @trace ARCH-000012 */
-export function createGitHostLinks(
+export function createGitHostConnections(
   collectGrantReferences: () => ReadonlySet<string> = () => new Set(),
   revokeUserToken?: GitHostOperations["revokeUserToken"],
-): GitHostLinks {
+): GitHostConnections {
   type Link = AccountBinding & {
     accountId: string;
     accessToken: string | null;
@@ -357,7 +360,8 @@ export function createGitHostLinks(
   >();
   const signOuts = new Map<string, Promise<boolean>>();
   const sameBinding = (link: Link, binding: AccountBinding) =>
-    link.userId === binding.userId && link.bindingId === binding.bindingId;
+    link.userId === binding.userId &&
+    link.accountBindingId === binding.accountBindingId;
   const clearCredential = (link: Link) => {
     clearTimeout(link.timer);
     link.timer = undefined;
@@ -499,7 +503,7 @@ export function createGitHostLinks(
       const closing = disconnections.get(reference);
       if (closing)
         return closing.binding.userId === binding.userId &&
-          closing.binding.bindingId === binding.bindingId
+          closing.binding.accountBindingId === binding.accountBindingId
           ? closing.result
           : "absent";
       const link = links.get(reference);

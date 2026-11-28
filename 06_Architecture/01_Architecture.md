@@ -108,7 +108,7 @@ REQ、UXおよびIAは由来確認に限って参照する。現行Architecture�
 | ARCH-000017 | 公式素材管理と利用側 | 権利・用途・対象版の根拠を維持する。 |
 | ARCH-000018 | Execution Intelligence Writer、Coordinator内Execution／Taskの観測作成 | Event不変性と通常履歴の保持期間を区別する。 |
 
-Workbench ServerとMCP Serverを二つの公開Serverとし、Browser向けRESTは維持する。独立CROS REST／Gateway／Shared Server Runtimeは能力・認可・終了保証を新Ownerへ移管してから撤去する。Linux等のShared利用は配置形態であり、今回新しいDeploy／Backup製品を追加しない。
+WorkbenchのRESTとMCPは同じCRDD Serverが提供する別の入口とする。単体ではWorkbenchとstdio、共有ではWorkbenchとOAuth付きMCP HTTPを利用する。独立したGatewayや第三のServerは追加しない。Linux等での常設は配置形態であり、今回新しいDeploy／Backup製品を追加しない。
 
 ## Architecture横断モデル
 
@@ -174,7 +174,7 @@ ARCH-IDは全体の基本設計Identityであり、詳細設計領域のIdentity
 
 ### 初回Host設定の引渡し範囲
 
-開始条件・状態・処理順の正本は[ARCH-000013](Definitions/ARCH-000013/architecture_definition.md)と[Access Management詳細](Details/access-management/01_Architecture.md#41-初回host設定のstateとsequence)。既存SCR-000008／BHV-000012への配置候補を横断01〜08とWorkbench／MCP詳細で照合する。内部操作名は候補であり、外部API・CLI引数・Source接続を確定しない。Qualityでは初回開始、既存拒否、途中再観測、情報不足時停止、初回と通常交換の分離を新しい検証義務へ接続する。
+現行の開始条件・状態・処理順は[ARCH-000013](Definitions/ARCH-000013/architecture_definition.md)と[管理者の初回設定と復旧](Details/access-management/01_Architecture.md#5-管理者の初回設定と復旧)を参照する。Qualityでは明示開始、既存状態の上書き拒否、観測不能での停止、初回設定と既存管理者の再紐付けの分離を確認する。旧鍵方式の検証とは区別する。
 
 ## 7. 次工程への引渡し
 

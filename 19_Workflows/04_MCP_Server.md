@@ -38,11 +38,13 @@ Codexでこの版が試験機能になっている場合、利用者の `~/.code
 
 MCPとWorkbenchは独立した公開契約であり、一つの待受でも資格・認可を相互代用しない。明示 `--shared` は既存Hostのアクセス管理を使い、設定ファイルの存在で自動切替しない。最初の管理者はHost端末で設定し、利用者、管理ロール、リポジトリの登録はWorkbenchで管理する。MCPのアクセス管理は本人照会・利用者一覧・登録リポジトリ一覧のうち現在権限で許されたものだけを公開する。アクセス管理の書込みはMCPから行えない。
 
-1. **初回だけ**、Serverを運用するOSユーザーの対話端末で `CROS_TRUST_DOMAIN_ID` とOS標準の保存先が使えることを確認し、[Googleで初回設定・復旧](#google-host-setup)に従って最初の管理者を設定する。現行の保存形式で既存管理者の紐付けを直す場合は `--link-admin` を使う。旧保存形式の自動変換や再初期化は行わない。初期設定が途中、または現在の管理者にGoogleの紐付けが一件もない場合、共有Serverは起動しない。
-2. [共有OAuthの起動設定](#shared-oauth-startup)を揃え、起動リポジトリで、同じOSユーザーと `CROS_TRUST_DOMAIN_ID` を使い、`node 00_CRDD/template/tools/crdd-server.ts --shared --port <port>` を実行する。公式Repository内の確認ではコマンドの `00_CRDD/` を省く。初期設定済みのHostを再起動するときは、この手順から始める。
+1. **初回だけ**、Serverを運用するOSユーザーの対話端末で[Googleで初回設定・復旧](#google-host-setup)に従い、最初の管理者を設定する。既存管理者の紐付けを直す場合は `--link-admin` を使う。初期設定が途中、または現在の管理者にGoogleの紐付けが一件もない場合、共有Serverは起動しない。
+2. [共有OAuthの起動設定](#shared-oauth-startup)を揃え、起動リポジトリで、初回設定と同じOSユーザー・同じOS標準の保存領域を使い、`node 00_CRDD/template/tools/crdd-server.ts --shared --port <port>` を実行する。公式Repository内の確認ではコマンドの `00_CRDD/` を省く。初期設定済みのHostを再起動するときは、この手順から始める。
+
+共有Serverの状態はOSユーザーの領域に固定する。Windowsは `%LOCALAPPDATA%/qual-lab/crdd-server`、Linuxは `${XDG_STATE_HOME:-$HOME/.local/state}/qual-lab/crdd-server` を使う。保存先の識別子を指定する必要はない。同じ保存領域では、ポートを替えても二重起動できない。本番と検証を分ける場合は、それぞれ専用のOSユーザーとそのユーザー領域を使う。旧保存領域は読み込まず、自動移行もしない。旧領域しかない場合は、新しい領域で初回設定から行う。
 3. 初回管理者は起動URLをブラウザーで開き、「Googleでログイン」から紐付けたアカウントでログインする。初期設定の状態が不明なら、表示された状態を確認し、保存物を消す・上書きする・初期化し直す操作は行わない。
 
-Gitホストへの参照が欠けたリポジトリ登録が保存されている場合は、共有Serverは起動しない。保存の版が4でも、欠けた登録を読み飛ばしたり自動補完したりしない。管理者の紐付け直しでは修復できないため、保存物を保全して運用担当者に確認する。単体モードはこの登録を使わない。
+Gitホストへの参照が欠けたリポジトリ登録が保存されている場合は、保存形式が改訂5でも共有Serverは起動しない。欠けた登録を読み飛ばしたり自動補完したりしない。管理者の紐付け直しでは修復できないため、保存物を保全して運用担当者に確認する。単体モードはこの登録を使わない。
 
 共有時は公開Originの両設定を同じHTTPS Originにするか、両方とも省略する。違う値や一方だけの指定では起動しない。省略時のループバックHTTPでは、ブラウザーのCookieを同じ端末の別ポートから隔離できないため、端末の利用者とローカルサービスを信頼できる検証だけに使う。共有運用ではHTTPSの公開Originとリバースプロキシを使う。`--shared` は `--docs`・`--mcp-stdio` と併用できない。どのモードでもServer自身をLANやインターネットへ直接公開しない。
 
@@ -59,6 +61,8 @@ GitHub Appは、組織が所有する非公開AppをServerごとに一つ登録�
 開始済み実行の権限監視用にServerが取得するインストールトークンは、対象リポジトリの `Metadata: Read` に限定する。これは本人の権限を照会するための最小権限で、コンテンツの操作権限ではない。対話的な内容操作には別に本人の実効権限と、GitHub App側の対応する `Contents` 権限（読み取り、または読み書き）が必要になる。[GitHubのリポジトリ権限照会API](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)を参照する。
 
 共有起動で有効にするログイン提供元は、起動環境の `CRDD_LOGIN_PROVIDERS` にJSON配列で指定する。v0.22は `["google"]` のみ対応する。未指定・空・重複・未対応は拒否する。Googleの `CRDD_GOOGLE_CLIENT_ID` と `CRDD_GOOGLE_CLIENT_SECRET`、登録クライアント一覧の `CRDD_MCP_OAUTH_CLIENTS`（`[{"id":"desktop","redirects":["http://127.0.0.1:18443/callback"]}]` 形式）、署名用RSA秘密鍵PEMの `CRDD_MCP_OAUTH_SIGNING_KEY` が必要。提供元の一覧と必要な設定はすべてHostの起動環境へ渡す。不足している場合は起動しない。Googleの戻り先には共有Originの `/api/session/login/google/callback` を登録する。公開Originを指定しないときは固定の `--port` が必要。例のクライアントIDと戻り先は実値に置き換える。Serverを再起動したら、MCPクライアントは接続許可をやり直す。
+
+端末上のMCPクライアントがHTTPの戻り先を使う場合、`CRDD_MCP_OAUTH_CLIENTS` に `127.0.0.1` または `localhost` の実際の戻り先を登録する。たとえばClaude Codeが `http://localhost:18446/callback` を使うなら、ポートとパスを含むそのURLを登録する。両ホスト名は同一視しない。この許可はクライアントの戻り先だけに適用し、CRDD Serverの待受・公開Origin・Googleの戻り先設定は変わらない。
 
 ログアウト時にブラウザーのセッションが切れている場合は、本人を確認できないためMCPの利用許可やGitホスト連携を解除しない。Workbenchで再ログインしてから、改めてログアウトする。
 
@@ -86,13 +90,15 @@ GitHub Appには共有Originの `/api/session/git/github/callback` を登録す�
 
 公開HTTPS Originを指定する場合は、同じ値を起動リポジトリの`.crdd/config/mcp-server.json`と`.crdd/config/workbench-server.json`の両方へ設定する。ポートはCLI引数で指定する。[MCP設定例](../template/.crdd/config/mcp-server.example.json)と[Workbench設定例](../template/.crdd/config/workbench-server.example.json)は同じ例示用Originを使用し、実設定として自動採用しない。利用者、外部ログインとの紐付け、登録済みリポジトリはアクセス管理の状態が正本であり、手編集する設定を別に作らない。保存境界と移行は[Access Management設計](../06_Architecture/Details/access-management/02_Management_State_and_API.md)を参照する。
 
-共有運用には専用のHTTPSホスト名を使う。`127.0.0.1` のHTTPで共有を試す場合、Cookieは同じホストの別ポートから隔離されない。同居する利用者とローカルサービスを信頼できる検証用端末だけで使う。
+共有運用には専用のHTTPSホスト名を使う。`127.0.0.1` のHTTPではCookieを同じホストの別ポートから隔離できないため、共有モードであっても開発・検証用途に限る。同居する利用者とローカルサービスを信頼できる端末だけで使う。
 
 外部TLS終端はクライアント由来の転送ヘッダーを除去し、`x-forwarded-proto=https`と期待する`x-forwarded-host`を設定して公開Hostを保持する。内部の待受への直接到達は運用側で禁止する。WorkbenchとMCPは同じ公開Originを使い、MCPのプロトコル要求は `/mcp` に送る。HTTPのServerは標準入力の終了で停止しない。BearerやTLS秘密鍵をリポジトリ設定・起動引数・ログへ保存しない。旧設定の移行・清掃はフロントAIがOwner停止・明示対応・読戻しを確認して実施し、Serverに旧形式の代替処理を追加しない。
 
 <a id="google-host-setup"></a>
 
 ### Googleで初回設定・復旧
+
+v0.22の開発中に作成した改訂4の共有アクセス管理状態は読み込まないため、初回設定からやり直す。旧データを作成済みの場合は、共有Serverを停止し、上記のOSユーザーの保存領域を管理者が退避してから、同じユーザーで初回設定を行う。管理者・利用者・Repository登録は引き継がれないため、必要なものを再登録する。Serverや初回設定コマンドが旧データを削除・上書きすることはない。
 
 1. Host操作に使うGoogleクライアントに `http://127.0.0.1:<固定ポート>/api/session/host-admin/callback` を登録する。Hostの対話端末に `CRDD_GOOGLE_CLIENT_ID` と `CRDD_GOOGLE_CLIENT_SECRET` を設定する。この操作にはMCPのクライアント一覧・署名鍵は不要。
 2. `crdd-server` を、新規Hostでは `--initialize`、初期設定済みHostでは対象の管理者UUIDを指定して `--link-admin` で実行する。どちらも `--provider google` と登録した固定ポートを指定し、`--shared`・`--mcp-stdio`・`--docs` とは併用しない。端末のURLを同じPCのブラウザーで開く。
@@ -118,6 +124,8 @@ GitHub連携を有効にした場合、Googleでログイン後にWorkbenchの�
 Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Contextの詳細は `GET /api/repositories/{repositoryId}/projects/{projectId}/context` または `crdd.get_project_context` から取得する。一覧の `repositoryIds` から、現在許可されている詳細の対象を選ぶ。単体の対象は起動リポジトリだけで、Manifestに対象を照合してから本文を読む。共有の詳細ツールには `repositoryId` と `projectId` の両方を渡す。同一Projectでも、詳細には指定リポジトリの情報だけを返す。共有モードでは対象への本人の読み取り権限と、GitHub固有の追加条件であるAppの権限を確認する。
 
 Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/topics`、`GET …/topics/{topicId}`、`GET …/meetings`、`GET …/meetings/{meetingId}`、または対応する `crdd.list_topics`、`crdd.get_topic`、`crdd.list_meetings`、`crdd.get_meeting` を使う。共有MCPでは `repositoryId`、詳細には記録の `id` を指定する。単体MCPは起動リポジトリを使う。詳細に `relationScope: "repository"` がある場合、関連情報はそのリポジトリ内に限られ、同じProjectの別リポジトリを探索していない。
+
+実行活動は `GET /api/repositories/{repositoryId}/activity` または `crdd.get_execution_activity` で、リポジトリ一件分を取得する。共有MCPでは `repositoryId` が必須。単体MCPでは省略でき、指定する場合は起動リポジトリに限る。ページ指定は `cursor` と `limit`。MCPの活動照会に `projectId` は渡さない。
 
 共有では両方の通信入口で、登録されたリポジトリに対する本人の現在の実効権限（読み取り／書き込み）をGitホストで確認する。GitHub Appの権限確認はGitHub固有の条件である。ローカルのHTTPS接続先も認可済みの外部リポジトリと一致させ、CRDDの管理ロールを内容の権限として扱わない。
 

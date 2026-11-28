@@ -21,7 +21,7 @@ import { locked } from "../storage/lock.ts";
  * @responsibility AM入力不存在・進行段階・既存・観測不能を分離する。
  * @trace ARCH-000013
  * @shape fresh／existing／unknown。
- * @invariant freshはAM入力だけの不存在で、旧CROS入力不存在やHost初期化Authorityではない。
+ * @invariant freshは現行の管理状態の不存在だけを示し、Host初期化の許可ではない。
  * @boundary 信頼されたHost内部OwnerとAM保存Owner。MCP／HTTPへ公開しない。
  * @security Secret・salt・Verifier・Root・User一覧を含めない。
  * @compatibility 現行保存形式だけ。旧形式を補完・変換しない。

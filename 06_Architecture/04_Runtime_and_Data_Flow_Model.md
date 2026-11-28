@@ -18,7 +18,7 @@ Last Updated: 2026-10-11
 
 旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
 
-現在の鍵提示Flowは、通常の提示と観測外の本人受領を分離し、初回だけHost提示→exact同鍵限定接続→確認保存・読戻し・清掃／Lock終了→completedと通常Authorityを結ぶ。Schemaをこの横断モデルで新設しない。今回Flow差分は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）。
+移行前の記録: 鍵提示・初回限定接続の流れは当時の限定レビュー対象である。現行の外部主体確認・管理者保存の成立根拠には用いない。
 
 ## 1. この成果物が所有すること
 
@@ -180,42 +180,13 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
 ### 2.6 接続認可・Context集約・鍵交換
 
 ```text
-接続Credential → 既存userId → 現行Role詳細権限
-                                │
-Workspace／Exposure・実アクセス ─┤
-                                ▼
-                 Access Management（要求毎認可）
-                                │ 許可済みRepository集合
-                                ▼
-                 Domain Model（Context集約）
-                                │ 根拠・Coverage・不完全性
-                                ▼
-                 許可されたWorkbench／MCPの利用側
-
-Workbenchの現行administrator または 信頼したHostログイン操作者
-                 │ 交換種別・対象・既存発行先
-                 ▼
-     Access Management（旧失効前に同じexact Recoveryへ結合）
-        ├→ 旧資格失効の確定範囲
-        ├→ 新資格発行・結果記録の確定／不明
-        ├→ 提示結果（本人受領は観測外）の確定／不明（発行結果と別の事実）
-        ├→ 同じRecoveryの非秘密耐久状態
-        └→ 生Secretは許可された発行結果へ用途限定・短命な応答で採用済み入口へ一度提示する
-             -x 保存／ログ／Evidence／会話／再表示
+Workbenchの外部ログイン／共有MCPのOAuth
+    → 現在のCRDD利用者と対象登録を確認
+    → 本人のGitホスト実効権限（読み取り／書き込み）
+    → 認可済みの情報源だけをContextへ投影
 ```
 
-ユーザーは安定userId（UUID）、管理用表示専用名、一つのRoleを持つ。Roleが詳細権限を所有し、CredentialはuserIdへ結合する。改名・同名からIdentityを再生成せず、Credential／Sessionへ旧権限を固定しない。認証Contextは認証・搬送の単位であり、新しい永続Session Storeを意味しない。DomainはCredentialやGrantを解釈せず、許可済み集合からの投影だけを所有する。
-
-通常の鍵発行・独立失効・交換は、同一Process Workbenchの現行administrator専用固定操作である。通常Host回復はログイン済みローカル操作者を信頼する対話CLIの交換2操作だけとし、追加認証・専用資格・承認コード・OS管理者昇格なしで既存Root／Path検証を維持する。MCPの一覧・Schema・登録・dispatchへ鍵操作を置かない。固定管理認可は現行RoleとARCH-000013の9 Role分担行から判定し、Role内容設定から派生させない。manager／administratorはユーザー登録・表示名変更、developer／managerのRole変更・内容設定、Repository登録・登録解除・Exposureを管理する。administratorの付与・解除・降格・詳細権限と鍵操作はadministrator専用。managerはadministratorの表示名だけ変更可。
-
-鍵交換はuserId・表示名・Role・詳細権限・Repository登録・Product Dataを保持して鍵だけを変更する。指定ユーザー交換は対象既存userIdの全旧有効資格を失効させ同じuserIdへ新発行する。他ユーザーの鍵は保持する。全員交換は操作中管理者を含む全旧有効資格を失効させ、指定した既存administrator userIdへ新発行する。他ユーザーへの再発行・配布は管理者の通常鍵発行として扱う。
-
-| 操作 | 対象と流れ | 独立した観測事実・禁止事項 |
-|---|---|---|
-| 通常管理 | 操作別入力 → 変更前の現在管理認可 → 明示更新 → 結果搬送 → 次要求の内容認可 | 新規登録は予定Role、既存Role変更は前後Role、名前変更は対象ID・新名前、Role内容は対象Role、Repositoryは登録／公開状態。manager自身も変更前の現在管理認可→明示的なRole内容設定／Exposure更新→次要求の現行Role・Exposure・実アクセス再評価の順に処置する。更新受理≠内容取得、管理≠内容自動付与、登録≠公開、登録解除≠Repository／Product Data削除を維持する。登録解除は同じ受理操作・採用改訂で登録と対応Exposureを除去し、両読戻し確認時だけ完了。対象外・本体を保持し、開始済み取消を証明しない。結果不明を成功化せず交換Recoveryを追加しない |
-| 新規資格発行 | 既存対象userId → 固定administratorのWorkbench入口 → 発行結果 | 発行・結果記録・提示結果（本人受領は観測外）を分離する。旧資格失効0、交換Recoveryなし。後続搬送失敗だけで確定済み発行を不明へ戻さない |
-| 独立失効 | exact対象資格Identityと既存userIdへの結合 → 同じWorkbench入口 → 失効結果 | 確定／不明を区別し、同じユーザーの別資格へ範囲を拡大しない。新発行・Secret・交換再入場0 |
-| 指定ユーザー／全員交換 | WorkbenchまたはHost入口 → 旧失効前のexact Recovery結合 → 失効 → 発行 → 結果記録 → 提示結果（本人受領は観測外） | 全4組を事前表示し、Hostまたは全員交換の3組だけ明示確認。段階ごとの事実を同じRecoveryへ保持し、Secretを保存／再表示しない |
+管理要求はWorkbenchから現在の管理ロールで別に判定する。ログイン、登録、管理ロールから内容権限を推定しない。表示名やメールアドレスだけで既存利用者を決めない。旧鍵交換は提供せず、過去の判断は[変更記録](../99_Roadmap/Changes/CHG-000082/change.md)で追跡する。
 
 ## 3. 横断状態遷移
 
@@ -425,44 +396,11 @@ Workbenchの現行administrator または 信頼したHostログイン操作者
 
 ### 鍵交換の段階と状態
 
-以下は[ARCH-000013](Definitions/ARCH-000013/architecture_definition.md)の横断投影であり、物理Schemaや新しい状態実値を定義しない。通常入口は同一Process Workbenchの現行administrator、Host入口は信頼したログイン済みローカル操作者とし、同じ交換2操作へ接続する。
-
-| 段階／契機 | 必要な条件・処置 | Effectと結果 | 再入場・終了後観測 |
-|---|---|---|---|
-| 処置前 | 現在Authority、既存対象・必要な管理者、必要状態・認可健全性を確認。全4組を事前表示、Hostまたは全員交換だけ明示確認 | 条件不明／破損なら新Effect 0で停止 | 認可破損修復・Role初期化・特別User／Bootstrapなし |
-| 相関確定 | 旧資格失効より前に交換を同じexact Recovery IDへ結合 | 失効開始前から各結果・非秘密耐久記録を同じIDで追跡 | 後続失敗・Process喪失・再入場でも別Recoveryを重ねない |
-| 旧資格失効 | 指定ユーザーまたは全員のexactな範囲を処置 | 確定した失効範囲を保持。後続要求を拒否 | 全員交換は現在管理者の旧資格も失効。入口の現在Authorityと交換結果を区別する |
-| 新資格発行 | 同じOperationの既存発行先を使用 | 発行確定または不明を失効結果と別に保持 | 生Secretを保存せず許可された結果へ用途限定・短命な応答で採用済み入口へ一度提示する |
-| 発行未確定・Process喪失 | 既知失効と未確定の発行結果を非秘密耐久状態に保存 | 完了・rollback・旧鍵有効を推定しない。確定済みの段階は保持 | 同じRecovery IDを保持し、現在状態と現在Authorityで再観測。Secretを再表示しない |
-| 発行または結果記録が不明 | Credential IDとは別の非秘密な元発行Identityと既知事実を保持 | 確定済み発行を後続の記録失敗だけで不明へ戻さず、新交換を開始しない | 元処理を再観測。交換由来だけ元exact Recovery、通常発行に交換Recoveryを新設しない |
-| 発行・結果記録確定、提示・引渡し（初回は同鍵接続確認）未確認 | 「発行済み・受け渡し未確認」と表示し、現在administratorが既存の交換を別操作として明示選択 | Secret保存・再表示・自動再発行なし。旧事実・元発行Identityを保持 | 別Operation／別Recoveryで開始し、各交換内だけsame exact。現在administrator非接続時は既存Host交換入口へ |
-| 別交換の対象と終了 | 指定は先発行鍵を含む対象User全旧有効資格→同じ既存userId。全員は先発行鍵を含む全旧有効資格→指定既存administrator | 指定では他User鍵を保持。全員では他Userを通常再発行・配布へ戻す。現在対象・認可と4組表示／3組確認を再適用 | 遅延旧応答で失効鍵を利用可能表示しない。別交換成功≠旧Secret受領・rollback・開始済み取消 |
-| 結果確定・提示 | 失効・発行・結果記録・提示結果を照合。通常の本人受領は観測外 | 未確認段階をcompletedへ畳まない。追加受領操作・通常Receiptなし | 鍵交換の完了は本人受領・Task取消完了・過去Effect 0を証明しない |
-
-Workbench／Host CLIの入口分担は採用済みであり、具体的な保存確定方式、再入場API、画面・入力・提示方式・初回限定接続確認方式と元発行Identity／提示結果観測の具体保存・搬送はDetailsへ残す。3分岐の処置方針自体は採用済みで、物理成立とは区別する。保存した参照はAuthorityそのものではなく、現在Authorityへの再結合なしに回復処置を許可しない。
+旧鍵交換は退役した。履歴は[変更記録](../99_Roadmap/Changes/CHG-000082/change.md)を参照する。現行のログアウトは新規要求を止めるが、開始済みの実行を止めない。開始済み実行は対象の現在権限・紐付けを別に監視する。
 
 ### 初回Host設定の状態・データフロー投影
 
-詳細は[Access ManagementのStateとSequence](Details/access-management/01_Architecture.md#41-初回host設定のstateとsequence)を正本とし、新しい状態実値や物理Schemaを定義しない。
-
-```text
-既存Root・双方未初期化を確認＋Host明示開始
-  → 非秘密元試行相関の耐久確定・読戻し
-  → administrator UUIDユーザー作成
-  → 同じuserIdへ鍵発行 → 結果記録
-  → Host一度提示 → exact同鍵の初回限定接続成功
-  → 確認保存・読戻し・短命材料清掃／Lock終了 → 初回completed・通常Authority
-  未確認・失敗・観測不能 → completed表示0・通常Authority0
-```
-
-| 観測した状態 | 流れ・個別事実 |
-|---|---|
-| 未試行・双方未初期化確認済み | 明示開始時だけ新試行を作る。事前に試行やUUIDを推定しない |
-| 既存管理状態あり | 初期化しない。通常の鍵喪失は既存Host交換へ戻す |
-| 確認済み途中試行あり | 元試行だけを再観測。作成・発行済みを未初期化へ戻さない |
-| Root／観測／記録／排他等が不明 | 新作成を停止し、確認済み元試行がある場合だけ再観測する |
-
-論理的な`initialization`進行記録は短命な`access-management.pending.json`、`unresolvedKeyExchanges`、Lock回復と別に扱う。発行／記録不明と、両確定後のHost提示／限定接続確認未確認を区別する。通常は本人受領を観測せず、初回だけ同鍵接続成功を確認する。Host明示交換後の新提示資格へのBinding、具体Schema・確認方式・清掃処置は詳細設計OPENで、一度表示や部分結果から全体完了を推定しない。
+信頼端末のServer管理者CLIが外部本人確認を行う。アクセス管理は未初期化を確認し、最初の管理者と確認済み外部主体の紐付けを一度確定する。既存状態・未確定材料・観測不能は初期化や上書きの根拠にせず、既存管理者の再紐付けは別の明示操作にする。詳細は[管理者CLI](Details/workbench-server/01_Architecture.md#host-admin-cli)を参照する。
 
 ## 4. 概念Entity関係
 
@@ -518,7 +456,7 @@ Project実行
 
 Relationはアクセス権や採用Authorityを自動生成しない。`Project ID`と`Repository ID`は別Identityであり、一つのProjectが複数Repositoryを持てる。
 
-認可済み集合はCredentialへ固定された永続権限ではない。Workspaceの公開範囲と現在取得可能性を別判定し、Domain Modelは許可されたRepository集合だけを受ける。ER5／ER6とR4／R5は本モデルの局所ラベルであり、新しい保存Entity／通信fieldを要求しない。
+上の認可Entity図にあるCredentialとExposureは移行前の比較用。現行は現在の外部紐付け・登録およびGitホスト上の実効権限から、要求ごとの範囲を決める。
 
 ## 5. 整合条件
 
@@ -530,7 +468,7 @@ Relationはアクセス権や採用Authorityを自動生成しない。`Project 
 | Acceptance Decision | Project、Objective／Milestone、根拠Revision、判断者、判断種別 | ProjectionからのAuthority生成、Task完了からObjective受入、Objective受入からMilestone受入 |
 | External Result | Request、Consent Scope、Provider Result、Candidate | returnedをadoptedへ自動昇格 |
 | Historical Context | Source、Occurred At、Applicable Revision、Currentness | historicalをcurrentへ自動採用 |
-| 接続認可 | Credential→userId、現行Role詳細権限、Exposure、実アクセス | 表示名をIdentityにすること、旧権限固定、管理から内容閲覧の生成 |
+| 接続認可 | 現在の外部紐付けと内部利用者、登録済みリポジトリ、本人のGitホスト実効権限 | 表示名・管理ロール・登録だけから内容権限を推定すること |
 | 新規発行／独立失効 | 発行は既存対象userId、独立失効はexact資格IdentityとuserIdへの結合。操作別結果 | 旧資格の自動失効、失効対象の拡大、独立失効による新発行・Secret、交換Recoveryの生成 |
 | 鍵交換 | 旧失効前から同じRecovery ID、交換種別、入口、対象・既存発行先、失効・発行・記録・提示結果（本人受領は観測外）の観測 | 同じ交換内の別Recovery生成、元発行不明からの新交換、自動再発行、失効鍵の遅延利用表示、Secret耐久化、unknownの成功化、確定発行の後続配送失敗による不明化、Authority復元、取消完了の推定 |
 

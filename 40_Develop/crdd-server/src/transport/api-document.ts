@@ -11,15 +11,18 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import {
   decisionRequestSchema,
-  definitionReadFields,
-  definitionWriteFields,
   executionDecisionTools,
-  executionDefinitionResources,
   objectiveCancellationSchema,
   objectiveRequestSchema,
 } from "../service/execution.ts";
-import { RESOURCE_ID } from "../service/identity.ts";
+import {
+  definitionReadFields,
+  definitionWriteFields,
+  executionDefinitionResources,
+} from "../service/execution-definition.ts";
+import { GIT_OBJECT_ID, RESOURCE_ID } from "../service/identity.ts";
 import { workspaceInputSchema } from "../service/workspace-request.ts";
+import { executionStateRoute, executionWriteRoutes } from "./api-execution.ts";
 import { matchesRequestHost, setResponseHeaders } from "./api-http.ts";
 import {
   aiRequestReadRoutes,
@@ -27,50 +30,623 @@ import {
   aiSelectionRoute,
   artifactResources,
   executionActivityRoute,
-  executionStateRoute,
-  executionWriteRoutes,
   projectContextRoutes,
-  repositoryFilesRoutes,
-  repositoryWriteRoutes,
   topicMeetingResources,
   workbenchContextPath,
   workspaceResources,
 } from "./api-server.ts";
+import {
+  repositoryFilesRoutes,
+  repositoryWriteRoutes,
+} from "./api-repository.ts";
 import {
   EXECUTION_ACTIVITY_TOOL,
   getTopicMeetingToolDefinitions,
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
   MCP_WORKSPACE_TOOLS,
-} from "./mcp-server.ts";
+} from "./operation-catalog.ts";
 import { objectiveRunTools } from "./mcp-types.ts";
 
 const string = { type: "string" } as const;
+const boolean = { type: "boolean" } as const;
+const integer = { type: "integer", minimum: 0 } as const;
+const nullValue = { type: "null" } as const;
+const reason = { ...string, pattern: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$" };
+const gitObjectId = { ...string, pattern: GIT_OBJECT_ID.source };
+const values = (...options: string[]) => ({ type: "string", enum: options });
+const nullable = (schema: object) => ({ anyOf: [schema, nullValue] });
+const arrayOf = (schema: object) => ({ type: "array", items: schema });
+const fields = (
+  properties: Record<string, object>,
+  optional: readonly string[] = [],
+) => ({
+  type: "object",
+  additionalProperties: false,
+  required: Object.keys(properties).filter((key) => !optional.includes(key)),
+  properties,
+});
+const schemaReference = (name: string) => ({
+  $ref: `#/components/schemas/${name}`,
+});
 const operationForTool = (tool: `crdd.${string}`) => tool.slice("crdd.".length);
 const localAccess = [] as const;
 const json = {
-  description: "既存操作の結果。HTTP成功だけで保存・実行の成功を示さない。",
+  description:
+    "要求を処理した結果。照会対象の状態と受付後の進行結果は本文で区別する。",
   content: { "application/json": { schema: { type: "object" } } },
+};
+const apiErrorSchema = (details?: object) =>
+  fields({ error: reason, ...(details && { details }) }, ["details"]);
+const apiErrorContent = { "application/json": { schema: apiErrorSchema() } };
+const errorResponse = (description: string, details?: object) => ({
+  description,
+  content: details
+    ? { "application/json": { schema: apiErrorSchema(details) } }
+    : apiErrorContent,
+});
+
+const workspaceCandidate = fields({
+  operationId: string,
+  name: nullable(string),
+  workspaceName: nullable(string),
+  phase: values("freezing", "fixed", "merging", "merged", "removing"),
+  baseCommit: gitObjectId,
+  candidateCommit: nullable(gitObjectId),
+  mergeCommit: nullable(gitObjectId),
+  target: nullable(
+    fields({ targetBranch: string, expectedTargetHead: gitObjectId }),
+  ),
+  disposition: nullable(values("adopted", "rejected")),
+  selection: arrayOf(
+    fields({
+      path: string,
+      blobId: nullable(gitObjectId),
+      mode: nullable(values("100644", "100755")),
+    }),
+  ),
+  relatedChangeIds: arrayOf(string),
+  primaryFailure: nullable(reason),
+  cleanupFailure: nullable(reason),
+  lastResult: nullable(
+    fields({
+      status: values("completed", "blocked"),
+      reason,
+      effectIssued: boolean,
+      cleanupConfirmed: boolean,
+    }),
+  ),
+});
+const workspaceView = fields({
+  workspaceId: string,
+  name: nullable(string),
+  generation: integer,
+  baseCommit: gitObjectId,
+  head: nullable(gitObjectId),
+  phase: values("creating", "ready", "discarding"),
+  holdUntil: nullable(string),
+  primaryFailure: nullable(reason),
+  candidate: nullable(workspaceCandidate),
+});
+const workspaceFailure = fields({
+  status: { const: "blocked" },
+  reason,
+  workspace: nullable(workspaceView),
+  gitEffectIssued: boolean,
+  cleanupConfirmed: nullable(boolean),
+  manualRecoveryRequired: boolean,
+  recoveryId: nullable(string),
+  releaseFailure: nullable(reason),
+  releaseRecoveryId: nullable(string),
+});
+
+const recordFields = {
+  projectId: string,
+  state: string,
+  revision: integer,
+  owner: string,
+  title: string,
+  summary: string,
+};
+const blockedRecordWrite = fields(
+  {
+    status: { const: "blocked" },
+    reason,
+    record: nullable({
+      oneOf: [
+        fields({ ...recordFields, topicId: string }),
+        fields({
+          ...recordFields,
+          meetingId: string,
+          occurredAt: string,
+          pendingOutcomeCount: integer,
+        }),
+      ],
+    }),
+    filesystemEffectCount: { type: "integer", enum: [0, 1] },
+    relationPaths: arrayOf(string),
+  },
+  ["relationPaths"],
+);
+
+const repositoryActionResult = (status: "blocked" | "unknown") =>
+  fields({
+    status: { const: status },
+    reason,
+    effectIssued: boolean,
+    effectConfirmed: { const: false },
+    revisionIdentity: nullable(gitObjectId),
+    automaticRetryIssued: { const: false },
+    forcePublicationIssued: { const: false },
+  });
+
+const aiSelectionSetupFailure = fields({
+  status: { const: "blocked" },
+  reason: { const: "repository_runtime_data_ignore_registration_blocked" },
+  effectIssued: boolean,
+  effectStateUnknown: boolean,
+  effectConfirmation: values("not_issued", "unknown"),
+  cleanupConfirmed: boolean,
+  retryAllowed: boolean,
+  recoveryReference: nullable(string),
+  repositoryPathReported: { const: false },
+});
+const aiSelectionSaveFailure = fields(
+  {
+    status: { const: "blocked" },
+    snapshot: nullValue,
+    reason,
+    recoveryId: string,
+    setupFailure: aiSelectionSetupFailure,
+  },
+  ["recoveryId", "setupFailure"],
+);
+const aiSelectionSaveUnknown = fields(
+  {
+    status: { const: "unknown" },
+    snapshot: nullValue,
+    reason,
+    publication: values("not_published", "unconfirmed", "confirmed"),
+    cleanupConfirmed: boolean,
+    recoveryId: nullable(string),
+    setupFailure: aiSelectionSetupFailure,
+    temporary: nullable(
+      fields({
+        repositoryBinding: string,
+        boundaryIdentity: string,
+        relativePath: string,
+        identity: nullable(
+          fields(
+            Object.fromEntries(
+              ["dev", "ino", "birthtimeNs", "size", "mtimeNs", "ctimeNs"].map(
+                (key) => [key, string],
+              ),
+            ),
+          ),
+        ),
+        status: { const: "cleanup_unconfirmed" },
+      }),
+    ),
+  },
+  ["setupFailure"],
+);
+
+const stateQueryFailure = fields(
+  {
+    contract: { const: "crdd-coordinator/state-query/v2" },
+    status: { const: "blocked" },
+    reason,
+    requestId: string,
+    projectId: string,
+    repositoryRevision: gitObjectId,
+    queueId: string,
+    launchId: string,
+    observationState: { const: "unknown" },
+    projection: nullValue,
+    cleanupConfirmed: { const: true },
+    manualRecoveryRequired: boolean,
+    effectState: { const: "no_effect" },
+  },
+  ["queueId", "launchId"],
+);
+
+const managementFailure = {
+  oneOf: [
+    fields({
+      status: { const: "rejected" },
+      reason: values(
+        "management_request_rejected",
+        "management_revision_conflict",
+      ),
+    }),
+    fields({
+      status: { const: "unavailable" },
+      reason: { const: "management_operation_unavailable" },
+      primaryFailure: reason,
+      operationId: string,
+      expectedRevision: integer,
+      observedRevision: nullable(integer),
+      publication: values("not_attempted", "unconfirmed", "confirmed"),
+      cleanupConfirmed: boolean,
+    }),
+  ],
+};
+
+const definitionConflict = fields({
+  status: { const: "conflict" },
+  value: nullValue,
+  reason: values("state_changed", "definition_changed"),
+});
+const definitionBlocked = fields({
+  status: { const: "blocked" },
+  value: nullValue,
+  reason,
+});
+const definitionUnknown = fields({
+  status: { const: "unknown" },
+  value: nullValue,
+  reason,
+  publication: values("not_published", "unconfirmed", "confirmed"),
+  recoveryReferences: arrayOf(string),
+});
+const definitionReadUnknown = fields(
+  {
+    status: { const: "unknown" },
+    value: nullValue,
+    reason,
+    recoveryReferences: arrayOf(string),
+  },
+  ["recoveryReferences"],
+);
+
+const executionFailureFields = {
+  reason: string,
+  cleanupConfirmed: boolean,
+  manualRecoveryRequired: boolean,
+  effectState: values("no_effect", "settled", "unknown"),
+};
+const executionProjection = fields(
+  {
+    projectId: string,
+    queueId: string,
+    milestoneId: string,
+    generation: integer,
+    milestoneState: string,
+    objectiveCounts: { type: "object", additionalProperties: integer },
+    taskCounts: { type: "object", additionalProperties: integer },
+    objectiveTaskSummaries: arrayOf(
+      fields({
+        objectiveId: string,
+        objectiveState: string,
+        taskCounts: { type: "object", additionalProperties: integer },
+      }),
+    ),
+    workProgress: values("not_started", "in_progress", "tasks_complete"),
+    qualityState: values(
+      "not_evaluated",
+      "integration_pending",
+      "accepted",
+      "blocked",
+    ),
+    humanDecisionRequired: boolean,
+    recoveryRequired: boolean,
+    nextAction: values(
+      "schedule_task",
+      "wait_for_task",
+      "verify_objective_integration",
+      "verify_milestone_integration",
+      "human_decision",
+      "recover",
+      "complete",
+    ),
+  },
+  ["queueId"],
+);
+const objectiveOperationFailure = {
+  oneOf: [
+    fields(
+      {
+        ...executionFailureFields,
+        contract: { const: "crdd-coordinator/public-runtime/v2" },
+        status: { const: "blocked" },
+        recoveryIds: arrayOf(string),
+      },
+      ["recoveryIds"],
+    ),
+    fields(
+      {
+        ...executionFailureFields,
+        contract: { const: "crdd-coordinator/objective-intake/v4" },
+        status: values("blocked", "cancelled"),
+        requestId: string,
+        projectId: string,
+        milestoneId: string,
+        queueId: nullable(string),
+        projection: nullable(executionProjection),
+        processRestartRequired: boolean,
+        recoveryIds: arrayOf(string),
+        recoveryObligations: arrayOf(
+          fields({
+            kind: values(
+              "host",
+              "docker",
+              "candidate",
+              "candidate_store",
+              "execution_process",
+            ),
+            recoveryId: string,
+          }),
+        ),
+        workspaceResults: arrayOf(
+          fields({
+            taskId: string,
+            attemptId: string,
+            operationId: string,
+            result: fields({
+              workspaceId: nullable(string),
+              changedPaths: nullable(arrayOf(string)),
+              canonicalRepositoryChanged: nullable(boolean),
+              changeAttribution: { const: "unattributed" },
+              workspaceDeletionIssued: { const: false },
+            }),
+          }),
+        ),
+      },
+      ["workspaceResults"],
+    ),
+  ],
+};
+
+const decisionResult = {
+  answer: fields({
+    principalId: string,
+    answeredAt: string,
+    selectedOption: values("resume", "cancel", "accept", "return", "wait"),
+    reason: nullable(string),
+    evidenceIds: arrayOf(string),
+  }),
+};
+const decisionFailureFields = {
+  ...executionFailureFields,
+  contract: { const: "crdd-coordinator/human-decision/v2" },
+  decisionId: nullable(string),
+  recoveryId: nullable(string),
+  decision: nullable(
+    fields(
+      {
+        decisionId: string,
+        blockerId: string,
+        respondentPrincipalId: string,
+        target: fields(
+          {
+            queueId: string,
+            projectId: string,
+            milestoneId: string,
+            kind: values("objective", "task", "milestone"),
+            id: string,
+            generation: integer,
+            repositoryRevision: gitObjectId,
+          },
+          ["queueId"],
+        ),
+        question: string,
+        requestedAt: string,
+        queueId: string,
+        kind: values("continuation", "acceptance"),
+        options: arrayOf(
+          fields({
+            value: values("resume", "cancel", "accept", "return", "wait"),
+            label: string,
+          }),
+        ),
+        status: values("pending", "answered", "applied", "invalidated"),
+        closedAt: string,
+        closeReason: string,
+        result: nullable({
+          oneOf: [
+            fields({
+              ...decisionResult,
+              status: { const: "applied" },
+              application: fields({
+                applicationId: string,
+                appliedAt: string,
+                beforeGeneration: integer,
+                afterGeneration: integer,
+                previousState: string,
+                nextState: string,
+                blockerResolved: boolean,
+              }),
+            }),
+            fields({
+              ...decisionResult,
+              status: { const: "unapplied" },
+              reason: string,
+            }),
+          ],
+        }),
+      },
+      ["queueId", "closedAt", "closeReason"],
+    ),
+  ),
+  history: nullable({
+    oneOf: [
+      fields({ status: { const: "confirmed" } }),
+      fields({ status: { const: "unconfirmed" }, reason: string }),
+    ],
+  }),
+};
+const decisionOperationFailure = fields({
+  ...decisionFailureFields,
+  status: { const: "blocked" },
+});
+const decisionOperationUnconfirmed = {
+  oneOf: [
+    schemaReference("DecisionOperationFailure"),
+    fields({
+      ...decisionFailureFields,
+      status: { const: "completed" },
+      reason: { const: "coordinator_decision_state_saved_history_unconfirmed" },
+      cleanupConfirmed: { const: false },
+      manualRecoveryRequired: { const: true },
+      effectState: { const: "settled" },
+    }),
+  ],
 };
 const readResponses = {
   "200": json,
+  "404": {
+    description: "現在の対象が見つからない。",
+    content: apiErrorContent,
+  },
+  "503": errorResponse("対象の現在の表現を取得できない。"),
   default: {
     description: "現在の対象・認可・入力を確認できない場合は結果を返さない。",
+    content: apiErrorContent,
   },
 };
 const headResponses = {
-  ...readResponses,
+  ...withoutResponseContent(readResponses),
   "200": { description: "取得可能。本文なし。" },
 };
 const writeErrors = {
-  "400": { description: "入力又は要求の受理条件が不成立。" },
-  "403": { description: "現在のアクセス条件又は搬送条件が不成立。" },
+  "400": {
+    description: "入力又は要求の受理条件が不成立。",
+    content: apiErrorContent,
+  },
+  "403": {
+    description: "現在のアクセス条件又は搬送条件が不成立。",
+    content: apiErrorContent,
+  },
+  "413": { description: "要求本文が上限を超えた。", content: apiErrorContent },
+  "415": { description: "対応しないContent-Type。", content: apiErrorContent },
   "503": {
     description: "結果の確定又は安全な返却が不能。再送許可を意味しない。",
+    content: apiErrorContent,
   },
-  default: { description: "操作固有の拒否又は内部失敗。" },
+  default: {
+    description: "操作固有の拒否又は内部失敗。",
+    content: apiErrorContent,
+  },
 };
 const writeResponses = { "200": json, ...writeErrors };
+const executionReadResponses = {
+  "200": json,
+  "400": writeErrors["400"],
+  "403": writeErrors["403"],
+  "503": writeErrors["503"],
+};
+const activityResponses = {
+  ...executionReadResponses,
+  "404": {
+    description: "対象リポジトリの実行活動を現在の認可で利用できない。",
+    content: apiErrorContent,
+  },
+};
+const runStateResponses = {
+  ...executionReadResponses,
+  "404": errorResponse("実行状態がまだ作成されていない。", stateQueryFailure),
+  "409": errorResponse(
+    "現在のリポジトリ改訂が照会の期待値と一致しない。",
+    stateQueryFailure,
+  ),
+  "503": errorResponse("対象の実行状態を観測できない。", stateQueryFailure),
+};
+const workspaceReadResponses = {
+  ...readResponses,
+  "400": writeErrors["400"],
+  "403": writeErrors["403"],
+  "409": errorResponse("対象又は照会の期待値が現在と一致しない。"),
+  "503": errorResponse("Workspaceの状態又は対象を確認できない。"),
+};
+const workspaceWriteResponses = {
+  ...writeErrors,
+  "400": errorResponse(
+    writeErrors["400"].description,
+    schemaReference("WorkspaceWriteFailure"),
+  ),
+  "403": errorResponse(
+    writeErrors["403"].description,
+    schemaReference("WorkspaceWriteFailure"),
+  ),
+  "404": errorResponse("対象を現在の認可で利用できない。"),
+  "409": errorResponse(
+    "Workspaceの期待世代又は対象の条件が一致しない。",
+    schemaReference("WorkspaceWriteFailure"),
+  ),
+  "503": errorResponse(
+    writeErrors["503"].description,
+    schemaReference("WorkspaceWriteFailure"),
+  ),
+};
+const aiSelectionReadResponses = {
+  ...readResponses,
+  "200": {
+    ...json,
+    description:
+      "設定の検証済み状態を取得した。未設定や設定内容の不正も取得した状態として返す。",
+  },
+  "403": writeErrors["403"],
+  "503": errorResponse("設定の現在状態を確認できない。"),
+};
+const definitionWriteErrors = {
+  ...writeErrors,
+  "404": errorResponse("操作の対象を利用できない。"),
+  "409": errorResponse("期待した定義改訂と現在の値が一致しない。", {
+    oneOf: [definitionConflict, definitionBlocked],
+  }),
+  "503": errorResponse(writeErrors["503"].description, definitionUnknown),
+};
+const definitionReadResponses = {
+  ...readResponses,
+  "400": writeErrors["400"],
+  "403": writeErrors["403"],
+  "503": errorResponse(writeErrors["503"].description, definitionReadUnknown),
+};
+
+function executionWriteErrors(details: object, unconfirmed: object = details) {
+  return {
+    ...writeErrors,
+    "404": errorResponse("現在の対象が見つからない。"),
+    "409": errorResponse("現在の改訂や実行条件と一致しない。", details),
+    "503": errorResponse(writeErrors["503"].description, unconfirmed),
+  };
+}
+
+/** HEADは失敗応答も本文を持たない。 */
+function withoutResponseContent(responses: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(responses).map(([status, response]) => [
+      status,
+      response && typeof response === "object"
+        ? Object.fromEntries(
+            Object.entries(response).filter(([key]) => key !== "content"),
+          )
+        : response,
+    ]),
+  );
+}
+
+/** GETと同じ照会で、本文だけを省くHEADの仕様を組み立てる。 */
+function documentGetAndHead<
+  T extends {
+    operationId: string;
+    summary: string;
+    responses: Record<string, unknown>;
+  },
+>(get: T) {
+  return {
+    get,
+    head: {
+      ...get,
+      operationId: `head_${get.operationId}`,
+      summary: `${get.summary}（本文なし）`,
+      responses: withoutResponseContent({
+        ...get.responses,
+        "200": headResponses["200"],
+      }),
+    },
+  };
+}
 
 /** Git書込みは実ルートのメソッド・URLと同じ粒度で公開する。 */
 const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
@@ -112,9 +688,7 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
         schema: {
           type: "string",
           pattern:
-            name === "revision"
-              ? "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
-              : RESOURCE_ID.source,
+            name === "revision" ? GIT_OBJECT_ID.source : RESOURCE_ID.source,
         },
       })),
       {
@@ -137,7 +711,26 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
         },
       },
     },
-    responses: writeResponses,
+    responses: {
+      ...writeErrors,
+      [operation === "create_revision" ? "201" : "200"]: json,
+      "403": errorResponse(
+        "操作を拒否した。",
+        repositoryActionResult("blocked"),
+      ),
+      "503": errorResponse("Git操作の結果を確認できない。", {
+        oneOf: [
+          repositoryActionResult("unknown"),
+          repositoryActionResult("blocked"),
+        ],
+      }),
+      ...(operation === "publish_revision" && {
+        "409": errorResponse(
+          "確認した改訂と現在の改訂が一致しない。",
+          repositoryActionResult("blocked"),
+        ),
+      }),
+    },
   };
   return paths;
 }, {});
@@ -209,7 +802,14 @@ function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
     responses: start
       ? {
           "201": json,
-          "409": { ...json, description: "開始は受理されなかった。" },
+          "409": errorResponse(
+            "開始は受理されなかった。",
+            fields({
+              status: { const: "blocked" },
+              requestId: nullable(string),
+              reason,
+            }),
+          ),
           ...writeErrors,
         }
       : writeResponses,
@@ -219,8 +819,14 @@ function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
 const recordPaths: Record<string, Record<string, unknown>> = {};
 const recordTools = getTopicMeetingToolDefinitions("required");
 const recordAccessResponses = {
-  "401": { description: "共有の接続資格を確認できない。" },
-  "404": { description: "指定した対象はこの接続から利用できない。" },
+  "401": {
+    description: "共有の本人確認が成立しない。",
+    content: apiErrorContent,
+  },
+  "404": {
+    description: "指定した対象はこの接続から利用できない。",
+    content: apiErrorContent,
+  },
 };
 for (const { method, path, kind, operation } of topicMeetingResources) {
   const pathname = path.replace(/:(\w+)/gu, "{$1}");
@@ -287,16 +893,40 @@ for (const { method, path, kind, operation } of topicMeetingResources) {
         ? {
             ...readResponses,
             ...recordAccessResponses,
-            "503": { description: "現在の文書や公開条件を確認できない。" },
+            "503": {
+              description: "現在の文書や公開条件を確認できない。",
+              content: apiErrorContent,
+            },
           }
         : {
             ...writeErrors,
             ...recordAccessResponses,
             [operation === "create" ? "201" : "200"]: json,
-            "409": { description: "保存条件または現在の改訂が一致しない。" },
-            "415": { description: "JSON以外は受付しない。" },
+            "409": errorResponse(
+              "保存条件または現在の改訂が一致しない。",
+              blockedRecordWrite,
+            ),
+            "503": errorResponse(
+              "公開できる保存結果を確認できない。",
+              fields({
+                status: { const: "unavailable" },
+                reason: { const: "record_publication_unconfirmed" },
+                effectState: { const: "unknown" },
+              }),
+            ),
           },
   };
+  if (method === "get")
+    recordPaths[pathname].head = {
+      operationId: `head_${operationForTool(toolName)}`,
+      summary: `${definition.title}（本文なし）`,
+      security: localAccess,
+      parameters,
+      responses: withoutResponseContent({
+        ...headResponses,
+        ...recordAccessResponses,
+      }),
+    };
 }
 
 const workspacePaths: Record<string, Record<string, unknown>> = {};
@@ -354,16 +984,21 @@ for (const { method, path, operation } of workspaceResources) {
           },
         }),
     responses:
-      operation === "create"
-        ? {
-            ...writeResponses,
-            "200": { ...json, description: "作成完了が確定しなかった操作結果" },
-            "201": { ...json, description: "作成済みのWorkspace" },
-          }
-        : method === "get"
-          ? readResponses
-          : writeResponses,
+      method === "get"
+        ? workspaceReadResponses
+        : {
+            ...workspaceWriteResponses,
+            [operation === "create" ? "201" : "200"]: json,
+          },
   };
+  if (method === "get")
+    workspacePaths[pathname].head = {
+      operationId: `head_${operationForTool(MCP_WORKSPACE_TOOLS[operation])}`,
+      summary: `Workspace: ${operation}（本文なし）`,
+      security: localAccess,
+      parameters,
+      responses: withoutResponseContent(workspaceReadResponses),
+    };
 }
 
 const definitionFields = { ...definitionReadFields, ...definitionWriteFields };
@@ -431,15 +1066,25 @@ for (const [key, route] of Object.entries(executionDefinitionResources)) {
       },
     }),
     responses: read
-      ? readResponses
+      ? definitionReadResponses
       : {
-          ...writeResponses,
-          "413": { description: "要求本文が上限を超えた。" },
-          ...(operation === "initialize" && {
-            "201": { ...json, description: "実行定義を作成した。" },
-          }),
+          ...definitionWriteErrors,
+          [route.method === "post" ? "201" : "200"]: json,
         },
   };
+  // 定義のGETはExpressで同じhandlerのHEADも登録される。書込みは対象外。
+  if (read) {
+    definitionPaths[pathname].head = {
+      operationId: `${operationForTool(route.tool)}Head`,
+      summary: `実行定義を本文なしで確認: ${operation}`,
+      security: localAccess,
+      parameters:
+        operation === "tasks"
+          ? [...parameters, query("queueId", false, definitionId)]
+          : parameters,
+      responses: withoutResponseContent(definitionReadResponses),
+    };
+  }
 }
 
 /** 指定されたHTTPクエリーを記述する。実際の検証は各Routeで行う。 @trace ARCH-000012 */
@@ -478,16 +1123,42 @@ const openApiDocument = {
       "単体loopback配置のHTTP操作の開発用参照。共有のログイン・管理操作、BrowserのHTML・静的資産、MCP JSON-RPCは対象外。AI実行は文書を有効にするだけでは利用できない。",
   },
   servers: [{ url: "/", description: "単体loopback配置（--docs）" }],
+  components: {
+    schemas: {
+      ManagementError: {
+        description:
+          "共有の管理経路が返す認可済みの操作結果。共有経路自体はこの単体向け文書では公開しない。",
+        ...apiErrorSchema(managementFailure),
+      },
+      ObjectiveOperationFailure: objectiveOperationFailure,
+      DecisionOperationFailure: decisionOperationFailure,
+      WorkspaceWriteFailure: fields({
+        contract: { const: "crdd-server/workspace-surface/v1" },
+        projectId: string,
+        operation: values(
+          "create",
+          "select",
+          "rename",
+          "hold",
+          "discard",
+          "freeze",
+          "adopt",
+          "close-candidate",
+        ),
+        data: workspaceFailure,
+      }),
+    },
+  },
   paths: {
     "/.well-known/crdd-workbench-health": {
-      get: {
+      ...documentGetAndHead({
         operationId: "readWorkbenchHealth",
         summary: "HTTP入口の稼働状態を取得",
         description:
           "疎通結果であり、AI・Repository・復旧状態の正常性を証明しない。",
         security: [],
         responses: readResponses,
-      },
+      }),
     },
     [projectContextRoutes.list]: {
       get: {
@@ -508,7 +1179,7 @@ const openApiDocument = {
       },
     },
     [projectContextRoutes.project.replace(/:(\w+)/gu, "{$1}")]: {
-      get: {
+      ...documentGetAndHead({
         operationId: "get_project",
         summary: "Projectの認可された情報源を取得",
         security: localAccess,
@@ -516,10 +1187,10 @@ const openApiDocument = {
           { name: "projectId", in: "path", required: true, schema: string },
         ],
         responses: readResponses,
-      },
+      }),
     },
     [projectContextRoutes.detail.replace(/:(\w+)/gu, "{$1}")]: {
-      get: {
+      ...documentGetAndHead({
         operationId: operationForTool(MCP_PROJECT_CONTEXT_GET_TOOL),
         summary: "指定リポジトリのProject Contextを取得",
         security: localAccess,
@@ -530,10 +1201,10 @@ const openApiDocument = {
           schema: string,
         })),
         responses: readResponses,
-      },
+      }),
     },
     [artifactResources.change.replace(/:(\w+)/gu, "{$1}")]: {
-      get: {
+      ...documentGetAndHead({
         operationId: "get_change_document",
         summary: "指定リポジトリの変更正本文書を取得",
         security: localAccess,
@@ -544,10 +1215,10 @@ const openApiDocument = {
           schema: string,
         })),
         responses: readResponses,
-      },
+      }),
     },
     [artifactResources.owner.replace(/:(\w+)/gu, "{$1}")]: {
-      get: {
+      ...documentGetAndHead({
         operationId: "get_owner_artifact",
         summary: "指定リポジトリの公開対象文書を取得",
         security: localAccess,
@@ -556,37 +1227,35 @@ const openApiDocument = {
           query("path", true),
         ],
         responses: readResponses,
-      },
+      }),
     },
     [workbenchContextPath]: {
-      get: {
+      ...documentGetAndHead({
         operationId: "readWorkbenchContext",
         summary: "Workbench共通の起動先またはログイン案内を取得",
         description: "概要・リポジトリ一覧・文書本文は含まない。",
         security: localAccess,
         responses: readResponses,
-      },
+      }),
     },
     "/api/workbench/overview": {
-      get: {
+      ...documentGetAndHead({
         operationId: "readWorkbenchOverview",
         summary: "現在表示可能なWorkbench投影を取得",
-        description: "共通画面または指定リポジトリの概要を取得する。",
+        description:
+          "指定リポジトリの概要を取得する。共有モードでは repositoryId が必須。",
         security: localAccess,
-        parameters: [
-          ...["repositoryId", "topicCursor", "meetingCursor"].map((name) =>
-            query(name),
-          ),
-        ],
+        parameters: [query("repositoryId")],
         responses: {
           ...readResponses,
+          "400": writeErrors["400"],
           "200": {
             ...json,
             description:
-              "画面応答のcontractはcrdd/workbench/view/v1。mainはprojectData、accessは接続画面の情報を返す。実行活動・作業ツリーの一覧と差分・各詳細・書込み結果は専用リソースで取得する。",
+              "選択したリポジトリの概要（crdd/workbench/view/v1、projectData）。接続状態は context、Topic・Meetingの一覧と詳細、AI選定、実行活動、作業ツリーは専用リソースで取得する。",
           },
         },
-      },
+      }),
     },
     ...definitionPaths,
     ...recordPaths,
@@ -594,29 +1263,27 @@ const openApiDocument = {
       [
         ...Object.entries(aiRequestReadRoutes).map(([kind, path]) => [
           path.replace(/:(\w+)/gu, "{$1}"),
-          {
-            get: {
-              operationId:
-                kind === "current" ? "readCurrentAiRequest" : "getAiRequest",
-              summary:
-                kind === "current"
-                  ? "指定リポジトリの現在のAI依頼を取得"
-                  : "指定したAI依頼を取得",
-              description:
-                "画面再構築や新たな依頼の開始・取消は行わない。共有では現在許可された接続の既存実行先のみを照会する。",
-              security: localAccess,
-              parameters: [...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
-                name,
-                in: "path",
-                required: true,
-                schema: string,
-              })),
-              responses: {
-                ...readResponses,
-                "403": { description: "現在の接続から対象を利用できない。" },
-              },
+          documentGetAndHead({
+            operationId:
+              kind === "current" ? "readCurrentAiRequest" : "getAiRequest",
+            summary:
+              kind === "current"
+                ? "指定リポジトリの現在のAI依頼を取得"
+                : "指定したAI依頼を取得",
+            description:
+              "画面再構築や新たな依頼の開始・取消は行わない。共有では現在許可された接続の既存実行先のみを照会する。",
+            security: localAccess,
+            parameters: [...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
+              name,
+              in: "path",
+              required: true,
+              schema: string,
+            })),
+            responses: {
+              ...readResponses,
+              "403": writeErrors["403"],
             },
-          },
+          }),
         ]),
         ...aiRequestWriteRoutes
           .filter(({ operation }) => operation !== "select")
@@ -644,16 +1311,13 @@ const openApiDocument = {
         operationId: "readAiSelection",
         summary: "RepositoryのAI選定設定を取得",
         security: localAccess,
-        responses: readResponses,
+        responses: aiSelectionReadResponses,
       },
       head: {
         operationId: "probeAiSelection",
         summary: "RepositoryのAI選定設定を本文なしで照会",
         security: localAccess,
-        responses: {
-          "200": { description: "取得を確認した。応答本文は返さない。" },
-          "403": { description: "照会条件が成立しない。応答本文は返さない。" },
-        },
+        responses: withoutResponseContent(aiSelectionReadResponses),
       },
       put: {
         operationId: "saveAiSelection",
@@ -690,7 +1354,21 @@ const openApiDocument = {
             },
           },
         },
-        responses: writeResponses,
+        responses: {
+          ...writeResponses,
+          "400": errorResponse("入力を受理できない。", aiSelectionSaveFailure),
+          "409": errorResponse(
+            "期待したAI選定の改訂と現在値が一致しない。",
+            fields({
+              status: { const: "conflict" },
+              reason: { const: "ai_selection_identity_conflict" },
+              snapshot: nullValue,
+            }),
+          ),
+          "503": errorResponse("保存結果又は後処理を確認できない。", {
+            oneOf: [aiSelectionSaveFailure, aiSelectionSaveUnknown],
+          }),
+        },
       },
     },
     [executionActivityRoute.replace(/:(\w+)/gu, "{$1}")]: {
@@ -699,18 +1377,21 @@ const openApiDocument = {
         summary: "対象リポジトリの実行活動を取得",
         security: localAccess,
         parameters: activityParameters,
-        responses: writeResponses,
+        responses: activityResponses,
       },
       head: {
         operationId: "headExecutionActivity",
         summary: "対象リポジトリの実行活動を本文なしで確認",
         security: localAccess,
         parameters: activityParameters,
-        responses: { ...writeResponses, "200": headResponses["200"] },
+        responses: withoutResponseContent({
+          ...activityResponses,
+          "200": headResponses["200"],
+        }),
       },
     },
     [executionStateRoute.replace(/:(\w+)/gu, "{$1}")]: {
-      get: {
+      ...documentGetAndHead({
         operationId: operationForTool(objectiveRunTools.state),
         summary: "対象リポジトリの実行状態を取得",
         description:
@@ -726,8 +1407,8 @@ const openApiDocument = {
             pattern: RESOURCE_ID.source,
           }),
         ],
-        responses: writeResponses,
-      },
+        responses: runStateResponses,
+      }),
     },
     ...Object.fromEntries(
       executionWriteRoutes.map((route) => {
@@ -796,15 +1477,34 @@ const openApiDocument = {
                           },
                         },
                       },
-                      "400": writeResponses["400"],
-                      "403": writeResponses["403"],
-                      "503": writeResponses["503"],
-                      "415": { description: "JSON以外は受付しない。" },
+                      ...writeErrors,
                     }
-                  : {
-                      ...writeResponses,
-                      "415": { description: "JSON以外は受付しない。" },
-                    },
+                  : route.action === "start"
+                    ? {
+                        ...executionWriteErrors(
+                          schemaReference("ObjectiveOperationFailure"),
+                        ),
+                        "202": {
+                          ...json,
+                          description:
+                            "開始要求を受理した。後続の進行や回復の完了は保証しない。",
+                        },
+                      }
+                    : {
+                        ...executionWriteErrors(
+                          schemaReference(
+                            route.operation === "decision"
+                              ? "DecisionOperationFailure"
+                              : "ObjectiveOperationFailure",
+                          ),
+                          route.operation === "decision"
+                            ? decisionOperationUnconfirmed
+                            : undefined,
+                        ),
+                        [route.action === "request" || route.action === "answer"
+                          ? "201"
+                          : "200"]: json,
+                      },
             },
           },
         ];

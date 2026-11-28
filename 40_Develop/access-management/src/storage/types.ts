@@ -6,7 +6,7 @@
  */
 
 import type { AccessRole } from "../role/types.ts";
-import type { GitHostLinkedRepository } from "../repository/types.ts";
+import type { GitHostRepositoryReference } from "../repository/types.ts";
 
 /**
  * 保存観測結果（StateStoreResult）を定義する。
@@ -52,25 +52,29 @@ type InitializationRecord = {
  * @invariant 現在参照は実在し、各IDは一意。通常Receiptと一般履歴は含まない。
  * @boundary 保存内部。返却値を公開DTOとして使用しない。
  * @security 認証の秘密値を保持しない。
- * @compatibility crdd-access-management/state、schemaRevision 4。旧内容・公開範囲は保持しない。
+ * @compatibility crdd-access-management/state、schemaRevision 5。旧内容・公開範囲は保持しない。
  */
 export type AccessManagementState = {
   contract: "crdd-access-management/state";
-  schemaRevision: 4;
+  schemaRevision: 5;
   revision: number;
   operationId: string;
   users: {
     userId: string;
     username: string;
     role: AccessRole;
-    accountLinks?: { issuer: string; subject: string; bindingId: string }[];
+    accountLinks?: {
+      issuer: string;
+      subject: string;
+      accountBindingId: string;
+    }[];
     invitation?: { email: string; digest: string; expiresAt: number };
   }[];
   registeredRepositories: {
     repositoryId: string;
     repositoryRoot: string;
-    bindingId: string;
-    hostedRepository: GitHostLinkedRepository;
+    repositoryBindingId: string;
+    hostedRepository: GitHostRepositoryReference;
   }[];
   initialization: InitializationRecord;
 };

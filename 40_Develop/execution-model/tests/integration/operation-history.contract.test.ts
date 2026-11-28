@@ -17,22 +17,46 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { retireStateRecords, transferHistory } from "../../src/index.ts";
-import {
-  initializeExecutionStore,
-  writeSnapshot,
-} from "../../src/composition/crud.ts";
+import { initializeExecutionStore } from "../../src/composition/crud.ts";
 import { encodeStateValue } from "../../src/composition/validation.ts";
-import { acquireSnapshotPilotLock } from "../../src/storage/lock.ts";
+import {
+  acquireSnapshotPilotLock,
+  acquireStorageOwner,
+} from "../../src/storage/lock.ts";
 import {
   ensurePhysicalExecutionDataArea,
   inspectHistorySettlement,
   readSnapshot,
   updateHistoryOwned,
-  updateHistoryPilot,
 } from "../../src/storage/store.ts";
+import { writeSnapshot } from "../fixtures/snapshot-writer.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const referenceTime = Date.parse("2026-10-05T00:00:00.000Z");
+
+/** 試験入力を既存の短期保存Owner内で一回処置する。 */
+function updateHistoryPilot(
+  workingDirectory: Parameters<typeof acquireStorageOwner>[0],
+  recordJson: string | null,
+  now = Date.now(),
+) {
+  const acquired = acquireStorageOwner(workingDirectory);
+  if (acquired.status !== "completed")
+    return {
+      status: "blocked" as const,
+      reason: acquired.reason,
+      manualRecoveryRequired: acquired.manualRecoveryRequired,
+      recoveryId: acquired.recoveryId,
+    };
+  const owner = acquired.value;
+  const result = updateHistoryOwned(owner, recordJson, now);
+  return owner.release()
+    ? result
+    : {
+        status: "blocked" as const,
+        reason: "coordinator_history_owner_release_unknown",
+      };
+}
 
 /**
  * 履歴確定後も同じ実行の終端を保存し、次回保守と再開で書き換えない。

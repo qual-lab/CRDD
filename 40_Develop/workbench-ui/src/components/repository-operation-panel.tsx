@@ -7,20 +7,21 @@
  * @security 資格は接続Ownerだけが扱う。
  */
 import {
-  useEffect,
-  useRef,
-  useState,
   type FormEvent,
   type ReactElement,
   type ReactNode,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
+import { requestRepositoryMutation } from "../api/mutations.ts";
 import {
-  readRepositorySubmission,
-  readRepositoryOperationDisplay,
   type RepositoryOperationDisplay,
   type RepositorySubmission,
+  readRepositoryOperationDisplay,
+  readRepositorySubmission,
 } from "../api/repository.ts";
-import { requestRepositoryMutation } from "../api/mutations.ts";
+import { readOperationResponse } from "../api/response.ts";
 
 /**
  * Git処置結果と後続の現在状態取得を分離する。
@@ -124,14 +125,20 @@ export function RepositoryOperationPanel({
     setNotice(null);
     setResult(null);
     let known: RepositoryOperationDisplay | null = null;
+    let httpStatus: number | undefined;
     try {
       const response = await requestRepositoryMutation(
         submission.request,
         owned.signal,
         browserSession,
       );
-      if (!response.ok) throw new Error("repository_outcome_unconfirmed");
-      known = readRepositoryOperationDisplay(submission, await response.json());
+      httpStatus = response.status;
+      const result = readRepositoryOperationDisplay(
+        submission,
+        await readOperationResponse(response),
+        response.status,
+      );
+      known = result;
       if (
         !mounted.current ||
         owned.signal.aborted ||
@@ -164,7 +171,10 @@ export function RepositoryOperationPanel({
         setNotice(
           known?.status === "completed"
             ? "操作の完了は確認済みです。現在のGit状態は未確認です。再送は行っていません。"
-            : known?.status === "blocked"
+            : known?.status === "blocked" ||
+                (httpStatus !== undefined &&
+                  httpStatus >= 400 &&
+                  httpStatus < 500)
               ? "操作は拒否されました。現在のGit状態は未確認です。再送は行っていません。"
               : "操作結果を確認できません。未処置と判断せず現在のGit状態を再取得してください。再送は行っていません。",
         );

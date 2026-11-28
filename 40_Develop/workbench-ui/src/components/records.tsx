@@ -6,6 +6,7 @@
  * @boundary 非秘密の表示ModelとBrowser DOM。
  * @security Reactのtext escapingと既存の資格非永続化を維持する。
  */
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type { ReactElement, ReactNode } from "react";
 import { EmptyState, WorkbenchPanel } from "./elements.ts";
 import { composeWorkbenchRecordDisplay } from "../api/view.ts";
@@ -151,7 +152,11 @@ export function RecordActions({
           <h4>採用済み変更へ接続</h4>
           <label>
             既存CHG ID
-            <input required name="changeId" pattern="CHG-[0-9]{6}" />
+            <input
+              required
+              name="changeId"
+              pattern={recordIdPatterns.change.source}
+            />
           </label>
           <label>
             採用理由
@@ -227,11 +232,6 @@ export function RecordCollection({
   const label = kind === "topic" ? "Topic" : "Meeting";
   const repositoryId =
     model.selectedRepositoryId ?? model.projectData.context.repositoryId;
-  const documentById = new Map(
-    model.recordDocuments
-      .filter((document) => document.kind === kind)
-      .map((document) => [document.id, document] as const),
-  );
   const prefix = kind === "topic" ? "topic" : "meeting";
   const next = new URLSearchParams();
   if (source.query.query !== undefined)
@@ -270,7 +270,6 @@ export function RecordCollection({
       <ul>
         {records.map((record) => {
           const id = "topicId" in record ? record.topicId : record.meetingId;
-          const document = documentById.get(id);
           return (
             <li key={id}>
               <strong>
@@ -286,13 +285,6 @@ export function RecordCollection({
                   ? `${record.state} / ${record.occurredAt} / pending ${record.pendingOutcomeCount}`
                   : `${record.state} / ${record.owner}`}
               </small>
-              {document === undefined ||
-              !model.recordActionsConfigured ? null : (
-                <RecordActions
-                  repositoryId={repositoryId}
-                  document={document}
-                />
-              )}
             </li>
           );
         })}

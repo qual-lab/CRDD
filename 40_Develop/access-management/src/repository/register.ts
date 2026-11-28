@@ -37,7 +37,7 @@ import {
 import type { AccessManagementState } from "../storage/types.ts";
 import { deriveRepositoryBindingId } from "./binding.ts";
 import type {
-  GitHostLinkedRepository,
+  GitHostRepositoryReference,
   RepositoryManagementResult,
 } from "./types.ts";
 
@@ -56,7 +56,7 @@ const ROOT_CODE_UNIT_LIMIT = 32_768;
 type ObserveRegistrationDirectory = (directory: string) => Readonly<{
   directory: string;
   isCurrent: () => boolean;
-  hostedRepository: GitHostLinkedRepository;
+  hostedRepository: GitHostRepositoryReference;
 }> | null;
 
 function acceptsRegistrationDirectory(value: unknown): value is string {
@@ -124,7 +124,7 @@ function acceptsRepositoryRegistrationChange(
 }
 
 /** 共有登録の事前判定。競合では保存・既存材料の清掃・外部照会を行わない。 */
-export function checkGitHostLinkedRepositoryRegistration(
+export function checkSharedRepositoryRegistration(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
   request: Readonly<{
@@ -231,7 +231,7 @@ function observeRegistration(
   return {
     repositoryId,
     repositoryRoot: root,
-    bindingId: deriveRepositoryBindingId(repositoryId, root),
+    repositoryBindingId: deriveRepositoryBindingId(repositoryId, root),
     hostedRepository,
   };
 }
@@ -270,7 +270,7 @@ function prepareRepositoryRegistrationChange(
     if (!registration) return null;
     if (
       current.registeredRepositories.some(
-        (item) => item.bindingId === registration.bindingId,
+        (item) => item.repositoryBindingId === registration.repositoryBindingId,
       )
     )
       return null;

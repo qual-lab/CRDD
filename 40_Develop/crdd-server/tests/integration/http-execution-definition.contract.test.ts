@@ -16,21 +16,89 @@ import { Socket } from "node:net";
 import path from "node:path";
 import test from "node:test";
 import {
-  createDefinitionAccess,
-  executeDefinitionOperation,
-  resolveLocalDefinitionAccess,
-} from "../../src/service/execution.ts";
-import { createExecutionDefinitionHandler } from "../../src/transport/api-server.ts";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import { contentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
-import {
   initializeExecutionState,
   queryPlan,
   type savePlan,
 } from "@qual-lab/crdd-execution-model";
+import { getRepository } from "@qual-lab/crdd-version-control";
+import { contentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
+import { taskExecutionSelections } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { taskExecutionSelections } from "../../../coordinator/tests/fixtures/ai-selection.ts";
+import {
+  createDefinitionAccess,
+  executeDefinitionOperation,
+  resolveLocalDefinitionAccess,
+} from "../../src/service/execution-definition.ts";
+import { readLocalManifestBinding } from "../../src/service/repository-scope.ts";
+import { createExecutionDefinitionHandler } from "../../src/transport/api-execution.ts";
+import { createSharedBodyAdmission } from "../../src/transport/api-http.ts";
+
+/**
+ * 共有HTTPの本人ごとの本文処理枠を検証する。
+ * @responsibility 同じ本人で2件まで、別の本人は独立し、終了時に枠を返すことを確認する。
+ * @trace RFD-IT-013
+ * @precondition 同じ共有Serverの受付関数と二つの合成本人IDを使う。
+ * @stimulus 同一・別本人の受付を重ね、既存受付の終了後に再受付する。
+ * @observation 一時枠の取得可否。
+ * @oracle 3件目の同一本人だけが拒否され、終了後は再受付される。
+ * @cleanup 試験内のすべての枠を返す。
+ * @boundary 受付枠。通信・Gitホスト認可の境界は共有の実HTTP試験で確認する。
+ */
+test("共有HTTPの本文処理枠は本人ごとに2件までで、終了後は再取得できる", () => {
+  const reserve = createSharedBodyAdmission();
+  const first = reserve("first");
+  const second = reserve("first");
+  const distinct = reserve("second");
+  assert.ok(first);
+  assert.ok(second);
+  assert.ok(distinct);
+  assert.equal(reserve("first"), undefined);
+  first();
+  const next = reserve("first");
+  assert.ok(next);
+  assert.equal(reserve("first"), undefined);
+  next();
+  second();
+  distinct();
+});
+
+/**
+ * 単体受付はManifestの内容だけでなく起動先の実体も再確認する。
+ * @trace PRL-IT-012
+ * @boundary 合成ディレクトリと正規のManifest Reader。
+ */
+test("Manifestが同じでも、単体Repositoryの実体の差し替えは拒否する", (t) => {
+  const directory = createRepositoryTestDirectory("workbench-manifest-root-");
+  t.after(directory.cleanup);
+  const root = path.join(directory.path, "current");
+  for (const name of ["current", "replacement"]) {
+    const config = path.join(directory.path, name, ".crdd", "config");
+    fs.mkdirSync(config, { recursive: true });
+    fs.writeFileSync(
+      path.join(config, "repository-manifest.json"),
+      JSON.stringify({
+        schema: "crdd/repository-manifest/v2",
+        projectId: "project.fixture",
+        repositoryId: "repository.fixture",
+        displayName: "合成",
+        repositoryRole: "development",
+        capabilities: ["domain-model", "mcp-server"],
+        contextSurfaces: ["crdd-context"],
+        externalSendPolicy: null,
+      }),
+    );
+  }
+  const initial = readLocalManifestBinding(root, "repository.fixture");
+  assert.equal(initial.status, "ready");
+  assert.equal(initial.isCurrent(), true);
+  fs.renameSync(root, path.join(directory.path, "original"));
+  fs.renameSync(path.join(directory.path, "replacement"), root);
+  const next = readLocalManifestBinding(root, "repository.fixture");
+  assert.equal(next.status, "ready");
+  assert.equal(next.identity, initial.identity);
+  assert.equal(initial.isCurrent(), false);
+});
 
 /**
  * 非導入の実行機能を読込拒否しても定義を編集できる。
@@ -154,8 +222,13 @@ test("Workbench RootはCoordinatorなしで起動・定義CRUD・再読取りす
       assert.equal(registered.split(/\\r?\\n/).filter(line=>line==='.crdd/').length,1);
       const plan={milestoneAcceptanceCriteria:['確認'],objectives:[{id:'objective',acceptanceCriteria:['確認']}],tasks:[{id:'task',objectiveId:'objective',dependencies:[],allowedPaths:['code.ts'],conflictKeys:[]}]};
       const saved=(await write({operation:'plan.save',expected:initial.version,expectedDefinitionHash:null,definition:plan})).value;assert.equal(saved.status,'saved',JSON.stringify(saved));
-      assert.equal((await write({operation:'plan.save',expected:initial.version,expectedDefinitionHash:null,definition:plan})).value.status,'conflict');
-      const objective=(await write({operation:'objective.create',expected:saved.version,definition:{id:'extra-objective',acceptanceCriteria:['新規']}})).value;
+      const conflict=await write({operation:'plan.save',expected:initial.version,expectedDefinitionHash:null,definition:plan});
+      assert.equal(conflict.status,409);
+      assert.equal(conflict.value.error,'execution_definition_conflict');
+      assert.equal(conflict.value.details.status,'conflict');
+      const objectiveResponse=await write({operation:'objective.create',expected:saved.version,definition:{id:'extra-objective',acceptanceCriteria:['新規']}});
+      assert.equal(objectiveResponse.status,201);
+      const objective=objectiveResponse.value;
       assert.equal(objective.status,'saved',JSON.stringify(objective));
       const objectiveUpdated=(await write({operation:'objective.update',objectiveId:'extra-objective',expected:objective.version,expectedDefinitionHash:objective.value.definitionHash,definition:{id:'extra-objective',acceptanceCriteria:['更新']}})).value;
       assert.equal(objectiveUpdated.status,'saved',JSON.stringify(objectiveUpdated));
@@ -164,7 +237,9 @@ test("Workbench RootはCoordinatorなしで起動・定義CRUD・再読取りす
       assert.equal(objectives.value.length,2);
       const objectiveDeleted=(await write({operation:'objective.delete',objectiveId:'extra-objective',expected:objectiveUpdated.version,expectedDefinitionHash:objectiveUpdated.value.definitionHash})).value;
       assert.equal(objectiveDeleted.status,'saved',JSON.stringify(objectiveDeleted));
-      const created=(await write({operation:'task.create',expected:objectiveDeleted.version,definition:{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['extra.ts'],conflictKeys:[]}})).value;assert.equal(created.status,'saved',JSON.stringify(created));
+      const createResponse=await write({operation:'task.create',expected:objectiveDeleted.version,definition:{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['extra.ts'],conflictKeys:[]}});
+      assert.equal(createResponse.status,201);
+      const created=createResponse.value;assert.equal(created.status,'saved',JSON.stringify(created));
       const taskUpdated=(await write({operation:'task.update',expected:created.version,taskId:'extra',expectedDefinitionHash:created.value.definitionHash,definition:{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['updated.ts'],conflictKeys:[]}})).value;
       assert.equal(taskUpdated.status,'saved',JSON.stringify(taskUpdated));
       const deleted=(await write({operation:'task.delete',expected:taskUpdated.version,taskId:'extra',expectedDefinitionHash:taskUpdated.value.definitionHash})).value;assert.equal(deleted.status,'saved',JSON.stringify(deleted));
@@ -325,10 +400,17 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
   );
   const localDefinitionDeclaration = sourceDeclaration(
     fs.readFileSync(
-      new URL("../../src/service/execution.ts", import.meta.url),
+      new URL("../../src/service/execution-definition.ts", import.meta.url),
       "utf8",
     ),
     "resolveLocalDefinitionAccess",
+  );
+  const manifestBindingDeclaration = sourceDeclaration(
+    fs.readFileSync(
+      new URL("../../src/service/repository-scope.ts", import.meta.url),
+      "utf8",
+    ),
+    "readLocalManifestBinding",
   );
   const capability = {};
   const root = "fixture-root";
@@ -353,16 +435,21 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
         reads++;
         return current;
       };
+      const bindManifest = new Function(
+        "readRepositoryManifest",
+        "observeDirectory",
+        `${manifestBindingDeclaration};return readLocalManifestBinding;`,
+      )(read, () => root);
       let authorize: () => boolean;
       if (owner === "workbench") {
         const resolveAccess = new Function(
           "getRepository",
-          "readRepositoryManifest",
+          "readLocalManifestBinding",
           "resolveVerifiedRepositoryRoot",
           `${localWorkspaceDeclaration};return resolveLocalWorkspaceAccess;`,
         )(
           () => ({ status: "completed", capability }),
-          read,
+          bindManifest,
           () => currentRoot,
         );
         const context = resolveAccess(root, "repository.fixture", signal);
@@ -372,7 +459,7 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
       } else {
         const makeRouting = new Function(
           "getRepository",
-          "readRepositoryManifest",
+          "readLocalManifestBinding",
           "resolveVerifiedRepositoryRoot",
           "resolveVerifiedRepositoryRootFromWorkingDirectory",
           "createTopicOperations",
@@ -387,7 +474,7 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
             capability,
             placement: { directory: root },
           }),
-          read,
+          bindManifest,
           () => currentRoot,
           () => root,
           () => ({}),
@@ -459,7 +546,7 @@ test("Server binは既定で統合しAI Sessionを起動だけでは作らない
       registerHooks({resolve(s,c,n){
         if(c.parentURL===command&&s==='../transport/mcp-server.ts')return {shortCircuit:true,url:moduleUrl("export const createMcpServerFactory=()=>({});export const readMcpServerConfiguration=async()=>({})")};
         if(c.parentURL===command&&s==='../transport/mcp-stdio.ts')return {shortCircuit:true,url:moduleUrl("export const runMcpStdio=async()=>({status:'completed',cleanupConfirmed:true})")};
-        if(c.parentURL===command&&s==='../app.ts')return {shortCircuit:true,url:moduleUrl("export async function readProjectViewData(){return {context:{projectId:'fixture'}}};export async function readWorkbenchServerConfiguration(){return {}};const ready=label=>{process.stdout.write(label+'|');setImmediate(()=>process.emit('SIGTERM'));return {publicUrl:'http://127.0.0.1:1',close:async()=>{}}};export async function startWorkbench(input){if(input.apiDocumentation&&input.aiRequests)throw Error('docs_ai');return ready(input.apiDocumentation?'DOCS_STARTED':'CORE_STARTED')};export async function startCrddServer(input){if(!input.localAccessRoot||!input.mcpOAuth||!input.loginProviders?.google||input.gitHosts?.[0]?.provider!=='github')throw Error('shared_missing');if(input.sharedAiRequestsFactory)input.sharedAiRequestsFactory({},'fixture','host',()=>true);return ready('SHARED_STARTED')}")};
+        if(c.parentURL===command&&s==='../app.ts')return {shortCircuit:true,url:moduleUrl("export async function readProjectViewData(){return {context:{projectId:'fixture'}}};export async function readWorkbenchServerConfiguration(){return {}};const ready=label=>{process.stdout.write(label+'|');setImmediate(()=>process.emit('SIGTERM'));return {publicUrl:'http://127.0.0.1:1',close:async()=>{}}};export async function startWorkbench(input){if(input.apiDocumentation&&input.aiRequests)throw Error('docs_ai');return ready(input.apiDocumentation?'DOCS_STARTED':'CORE_STARTED')};export async function startCrddServer(input){if(!input.sharedAccessRoot||!input.mcpOAuth||!input.loginProviders?.google||input.gitHosts?.[0]?.provider!=='github')throw Error('shared_missing');if(input.sharedAiRequestsFactory)input.sharedAiRequestsFactory({},'fixture','host',()=>true);return ready('SHARED_STARTED')}")};
         if(c.parentURL===command&&s==='./environment.ts')return {shortCircuit:true,url:moduleUrl("export const consumeOAuthEnvironment=(_environment,shared)=>shared?{loginProviders:{google:{clientId:'synthetic-cli',clientSecret:'synthetic-secret'}},mcpOAuth:{},gitHosts:[{provider:'github',host:'github.com',providerData:{clientId:'synthetic-cli',clientSecret:'synthetic-git-secret'}}]}:undefined;")};
         if(c.parentURL===command&&s==='@qual-lab/crdd-access-management')return {shortCircuit:true,url:moduleUrl("export const resolveHostRootInput=()=>({});export const readExistingHostRoot=()=>({});export const readHostInitializationState=(_root,{acceptsAdministratorIssuer})=>({status:'existing',administratorLinked:acceptsAdministratorIssuer('https://accounts.google.com')&&!acceptsAdministratorIssuer('https://fixture.invalid')});")};
         if(s==='@qual-lab/crdd-coordinator')return {shortCircuit:true,url:moduleUrl("process.stdout.write('AUTOMATION_LOADED|');export function openTaskSession(input){if(!input.rootCapability||!input.authorize())throw Error('binding');process.stdout.write('SESSION_CREATED|');return {}}")};
@@ -498,7 +585,6 @@ test("Server binは既定で統合しAI Sessionを起動だけでは作らない
     assert.doesNotMatch(result.output, /AUTOMATION_LOADED|SESSION_CREATED/u);
   }
   assert.equal(run(["--automation"]).status, 64);
-  assert.equal(run(["--cros"]).status, 64);
   assert.equal(run(["--port", "0", "--shared", "--docs"]).status, 64);
   const docs = run(["--docs", "--mcp-stdio"]);
   assert.equal(docs.status, 0);
@@ -660,17 +746,17 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
       const readBody = context.mock.method(incoming, "iterator", () =>
         assert.fail("共有セッション確認前に本文を読んだ"),
       );
-      const readGitHostLinkedSession = context.mock.fn(() => null);
+      const readSharedSession = context.mock.fn(() => null);
       const handler = createExecutionDefinitionHandler({
         getOrigin: () => origin,
         capability: repository.capability,
         accessRoot: f.root,
-        readGitHostLinkedSession,
+        readSharedSession,
       });
       const response = new ServerResponse(incoming);
       await handler(incoming, response, signal);
       assert.equal(response.statusCode, 403);
-      assert.equal(readGitHostLinkedSession.mock.callCount(), 1);
+      assert.equal(readSharedSession.mock.callCount(), 1);
       assert.equal(readBody.mock.callCount(), 0);
       assert.equal(
         fs.existsSync(

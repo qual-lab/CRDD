@@ -15,6 +15,7 @@ import {
 } from "react";
 import { WorkbenchPanel, ActionTokenInput, EmptyState } from "./elements.ts";
 import {
+  readOperationResponse,
   validateManagementResponse,
   type ManagementView,
   type ManagementResult,
@@ -215,7 +216,7 @@ export function ManagementPanel({
       if (!response.ok && ![403, 409, 503].includes(response.status))
         throw new Error("management_unavailable");
       const result = validateManagementResponse(
-        await response.json(),
+        await readOperationResponse(response),
         "mutation",
       );
       const conflict =

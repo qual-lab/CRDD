@@ -14,7 +14,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   invokeMcpRequest,
   isMcpInvalidArguments,
@@ -219,7 +219,10 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
   const modules = {
     runtime: new URL("../../src/transport/mcp-server.ts", import.meta.url).href,
     sdk: new URL("../fixtures/sdk-request.ts", import.meta.url).href,
-    definition: new URL("../../src/service/execution.ts", import.meta.url).href,
+    definition: new URL(
+      "../../src/service/execution-definition.ts",
+      import.meta.url,
+    ).href,
     vc: new URL(import.meta.resolve("@qual-lab/crdd-version-control")).href,
     em: new URL(import.meta.resolve("@qual-lab/crdd-execution-model")).href,
   };
@@ -241,7 +244,7 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
       assert.equal(Object.hasOwn(runtime,name),false);
     let automationCalls=0;
     const execution = runtime.createMcpServerFactory({coordinator:{
-      authenticateClient:()=>{automationCalls++;throw Error("unexpected");},
+      resolvePrincipalId:()=>{automationCalls++;throw Error("unexpected");},
       runObjective:async()=>{automationCalls++;},getProjectState:async()=>{automationCalls++;}
     }});
     const list = await sdk.invokeMcpSource(execution,{jsonrpc:"2.0",id:0,method:"tools/list",params:{_meta:${JSON.stringify(META)}}},new AbortController().signal);
@@ -257,13 +260,14 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     const access = createDefinitionAccess(verified.capability, ${JSON.stringify(root)}, "host-test", () => authorized);
     const target = {projectId:"project",milestoneId:"milestone"};
     let id = 0;
-    const call = async ({operation,...command}) => {
+    const responseFor = async ({operation,...command}) => {
       const name=executionDefinitionResources[operation].tool;
       const source=runtime.createMcpServerFactory({runtimeDefinition:()=>access});
       const response = await sdk.invokeMcpSource(source,{jsonrpc:"2.0", id:++id, method:"tools/call",params:{name,arguments:{repositoryId:"repository",...target,...command},_meta:${JSON.stringify(META)}}},new AbortController().signal);
       assert.equal(response.error, undefined, JSON.stringify(response));
-      return response.result.structuredContent;
+      return response;
     };
+    const call = async (command) => (await responseFor(command)).result.structuredContent;
     const write = (command) => call(command);
     const read = (operation) => call({operation});
     const initial = await write({operation:"initialize",expectedAbsence:true});
@@ -271,7 +275,9 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     const plan = {milestoneAcceptanceCriteria:["確認"],objectives:[{id:"objective",acceptanceCriteria:["確認"]}],tasks:[{id:"task",objectiveId:"objective",dependencies:[],allowedPaths:["src/code.ts"],conflictKeys:[]}]};
     const saved = await write({operation:"plan.save",expected:initial.version,expectedDefinitionHash:null,definition:plan});
     assert.equal(saved.status,"saved",JSON.stringify(saved));
-    assert.equal((await write({operation:"plan.save",expected:initial.version,expectedDefinitionHash:null,definition:plan})).status,"conflict");
+    const conflict = await responseFor({operation:"plan.save",expected:initial.version,expectedDefinitionHash:null,definition:plan});
+    assert.equal(conflict.result.isError,true);
+    assert.equal(conflict.result.structuredContent.status,"conflict");
     const created = await write({operation:"objective.create",expected:saved.version,definition:{id:"extra",acceptanceCriteria:["first"]}});
     assert.equal(created.status,"saved",JSON.stringify(created));
     const updated = await write({operation:"objective.update",expected:created.version,objectiveId:"extra",expectedDefinitionHash:created.value.definitionHash,definition:{id:"extra",acceptanceCriteria:["updated"]}});
@@ -306,8 +312,11 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     assert.deepEqual(shared.value.map(task=>[task.definition.allowedPaths,task.execution]),[[["queue-a.ts"],null]]);
     assert.equal((await call({operation:"tasks",queueId:"queue-b"})).status,"absent");
     authorized = false;
-    assert.equal((await read("plan")).status,"blocked");
-    assert.equal((await call({operation:"tasks",queueId:"missing"})).reason,"not_authorized");
+    for (const command of [{operation:"plan"},{operation:"tasks",queueId:"missing"}]) {
+      const denied=await responseFor(command);
+      assert.equal(sdk.mcpToolErrorText(denied),"Tool execution failed");
+      assert.equal(denied.result.structuredContent,undefined);
+    }
     process.stdout.write("core_tool_crud_passed");
   `,
     ],
@@ -332,7 +341,7 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     const sdk=await import(${JSON.stringify(modules.sdk)});
     assert.equal(imports,0);
     const fail=()=>{calls++;throw Error("unexpected");};
-    const source=runtime.createMcpServerFactory({coordinator:{authenticateClient:fail,runObjective:fail,getProjectState:fail}});
+    const source=runtime.createMcpServerFactory({coordinator:{resolvePrincipalId:fail,runObjective:fail,getProjectState:fail}});
     const request={jsonrpc:"2.0",id:1,method:"tools/call",params:{_meta:${JSON.stringify(META)},name:"crdd.get_execution_state",arguments:{requestId:"request-a",projectId:"project",repositoryRevision:"a".repeat(40)}}};
     const response=await sdk.invokeMcpSource(source,request,controller.signal);
     assert.equal(sdk.mcpToolErrorText(response),"Request cancelled");
@@ -462,8 +471,13 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
         conflictKeys: [],
       },
     }),
-  ).result.structuredContent;
-  assert.equal(stale.status, "conflict");
+  ).result;
+  assert.equal(stale.isError, true);
+  assert.deepEqual(stale.structuredContent, {
+    status: "conflict",
+    reason: "state_changed",
+    value: null,
+  });
   const tasks = entryCall(
     packet("crdd.list_tasks", {
       projectId: "project",
@@ -489,18 +503,16 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
   wrongRepository.params.arguments.repositoryId = "other";
   const denied = entryCall(wrongRepository);
   assert.ok(denied.error || denied.result?.isError);
-  assert.equal(
-    entryCall(
-      packet("crdd.get_execution_plan", {
-        projectId: "other",
-        milestoneId: "milestone",
-      }),
-    ).result.structuredContent.status,
-    "blocked",
+  const wrongProject = entryCall(
+    packet("crdd.get_execution_plan", {
+      projectId: "other",
+      milestoneId: "milestone",
+    }),
   );
+  assert.equal(mcpToolErrorText(wrongProject), "Tool execution failed");
+  assert.equal(wrongProject.result.structuredContent, undefined);
   assert.deepEqual(fs.readFileSync(stateFile), before);
   for (const args of [
-    ["--cros", "--automation", "--http", "--port", "0"],
     ["--mcp-stdio", "--automation"],
     ["--automation", "--automation", "--mcp-stdio"],
     ["--automation", "--mcp-stdio"],
@@ -564,8 +576,10 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
  * @boundary 公開MCP handlerとModule読込みの待機境界。
  */
 test("Workspaceは読込み待機前の入力を捕捉し取消失敗を区別する", () => {
-  const module = new URL("../../src/transport/mcp-server.ts", import.meta.url)
-    .href;
+  const operations = new URL(
+    "../../src/transport/operation-catalog.ts",
+    import.meta.url,
+  ).href;
   const sdkFixture = new URL("../fixtures/sdk-request.ts", import.meta.url)
     .href;
   for (const mode of ["mutation", "cancel"]) {
@@ -586,9 +600,9 @@ test("Workspaceは読込み待機前の入力を捕捉し取消失敗を区別�
         command.operation="invalid";command.expectedGeneration=-1;
         command.selection[0].path="../outside";command.relatedChangeIds[0]="invalid";
       }return next(s,c);}});
-      const api=await import(${JSON.stringify(module)});
+      const {MCP_WORKSPACE_TOOLS}=await import(${JSON.stringify(operations)});
       const {invokeMcpRequest,mcpToolErrorText}=await import(${JSON.stringify(sdkFixture)});
-      const packet=({operation,...input})=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:api.MCP_WORKSPACE_TOOLS.freeze,arguments:{repositoryId:"repository",...input},_meta:${JSON.stringify(META)}}});
+      const packet=({operation,...input})=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:MCP_WORKSPACE_TOOLS.freeze,arguments:{repositoryId:"repository",...input},_meta:${JSON.stringify(META)}}});
       const resolve=(repositoryId)=>{reads++;selected=repositoryId;return null;};
       const invoke=(input)=>invokeMcpRequest(input,{workspace:resolve},controller.signal);
       for(const invalid of [[],{...command,expectedGeneration:{}},{...command,selection:[0]},{...command,selection:[{path:"a",mode:"100644"}]}]){

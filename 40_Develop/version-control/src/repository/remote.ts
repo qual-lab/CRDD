@@ -8,14 +8,15 @@ import { isDeepStrictEqual } from "node:util";
 import { executeGit } from "../git/execute.ts";
 import {
   observeVerifiedRepositoryLayout,
-  resolveVerifiedRepositoryRoot,
   type Repository,
+  resolveVerifiedRepositoryRoot,
 } from "./location.ts";
 import type {
+  ChangesResult,
   RemoteTarget,
   RepositoryPushRequest,
-  ChangesResult,
 } from "./types.ts";
+
 /** Git子Processの出力・終了・起動失敗の観測値。 */
 type ProcessResult = Pick<
   SpawnSyncReturns<Buffer>,
@@ -159,42 +160,6 @@ function readLocalHttpsRemote(
   } catch {
     return null;
   }
-}
-
-/**
- * 確認されたHEADと公開Branchを、明示のHTTPS originだけへ結び付ける。
- * @trace ARCH-000009
- * @boundary 本人の認可と通信の分離は呼出し側。ここでは資格を受け取らず、Git送信もしない。
- */
-export function readOriginHttpsPublicationTarget(
-  repository: Repository,
-  request: RepositoryPushRequest,
-): Readonly<{
-  address: string;
-  revisionIdentity: string;
-  reference: string;
-}> | null {
-  if (request.destination !== "origin" || request.humanConfirmed !== true)
-    return null;
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (root === null) return null;
-  const target = readRemoteTarget(repository);
-  if (
-    target.status !== "available" ||
-    target.destination !== request.destination ||
-    target.branch !== request.branch ||
-    target.revisionIdentity !== request.revisionIdentity
-  )
-    return null;
-  const address = readLocalHttpsRemote(root, "url");
-  if (!address) return null;
-  const pushUrl = readLocalHttpsRemote(root, "pushurl");
-  if (pushUrl !== undefined && pushUrl !== address) return null;
-  return Object.freeze({
-    address,
-    revisionIdentity: request.revisionIdentity,
-    reference: `refs/heads/${request.branch}`,
-  });
 }
 
 /** 現在Branchの上流設定を観測し、URL・Credentialは公開しない。 */

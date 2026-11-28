@@ -1437,7 +1437,7 @@ test("保存競合のObjective再送は同版から返し、Queue欠測でも実
     "utf8",
   );
   const body = sourceDeclaration(source, "executeCoordinatorObjective");
-  const start = body.indexOf("  const queued =");
+  const start = body.indexOf("  const admitted =");
   const end = body.indexOf("  if (initialization)", start);
   assert.ok(start > 0 && end > start);
   const validationSource = fs.readFileSync(
@@ -1450,6 +1450,7 @@ test("保存競合のObjective再送は同版から返し、Queue欠測でも実
     ${stripTypeScriptTypes(sourceDeclaration(validationSource, "captureTaskStartCandidates"))}
     return async (queueInput, persistence, request, queueId, requestHash, initialization) => {
       const prepare = (attempt) => attempt();
+      const wait = undefined;
       const expectedTerminalState = undefined;
       ${objectiveStopProjection(body)}
       ${body.slice(start, end)}
@@ -2502,6 +2503,7 @@ test("未初期化の取得Owner例外は元intakeと全条件に限定する", 
   const evaluate = compileFunction(
     `return async (persistence,raw)=>{
     const queueId='queue-a';
+    const combinedAdmission=undefined;
     const prepare=(attempt)=>attempt();
     const inspectCoordinatorSnapshotLeaseAcquisitionOwner=(directory,binding,targetQueue)=>{
       assert.equal(directory,'root');assert.equal(binding,'binding');assert.equal(targetQueue,queueId);return raw;
@@ -2885,7 +2887,7 @@ test("初回Project読取りの未初期化例外は元intakeの全条件だけ�
     "blockWithoutProject",
     "queueId",
     "isCleanStateContention",
-    `${stripTypeScriptTypes(`async function intakeState() {const prepare=(attempt)=>attempt();${source.slice(start, end)} return state;}`)} return intakeState();`,
+    `${stripTypeScriptTypes(`async function intakeState() {const combinedAdmission=undefined;const prepare=(attempt)=>attempt();${source.slice(start, end)} return state;}`)} return intakeState();`,
   ) as (...args: unknown[]) => unknown;
   const base = Object.freeze({
     status: "blocked",

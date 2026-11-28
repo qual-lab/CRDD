@@ -41,6 +41,7 @@ export {
   type TaskSessionContext,
 } from "./api.ts";
 export {
+  type CoordinatorDecisionFailureReason,
   type CoordinatorDecisionRequest,
   inspectCoordinatorDecisionRequest,
 } from "./lifecycle/decision.ts";

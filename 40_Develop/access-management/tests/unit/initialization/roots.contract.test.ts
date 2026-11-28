@@ -11,82 +11,74 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { resolveCrosRuntimeRoots } from "../../../src/initialization/root.ts";
+import { resolveHostStoragePaths } from "../../../src/initialization/root.ts";
 
 /**
- * Windows CROS Rootはpublisher/application/trust-domain順で解決するを検証する。
+ * Windowsのホスト保存先を検証する。
  *
- * @responsibility Windows CROS Rootはpublisher/application/trust-domain順で解決するの合否判定を所有する。
+ * @responsibility Windowsのホスト保存先がOSユーザーのLocal AppDataに固定されることを確認する。
  * @trace RDL-UT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Windows CROS Rootはpublisher/application/trust-domain順で解決するの対象操作を実行する。
+ * @stimulus Windows用の絶対Local AppDataを渡す。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RDL-UT-005=Direct Boundary: runtime-data Test Source→対象契約
  */
-test("Windows CROS Rootはpublisher/application/trust-domain順で解決する", () => {
-  const roots = resolveCrosRuntimeRoots({
+test("Windowsのホスト保存先はLocal AppData配下のqual-lab/crdd-server", () => {
+  const roots = resolveHostStoragePaths({
     platform: "win32",
-    trustDomainId: "company-a",
-    publisher: "qual-lab",
-    application: "cros",
     localAppData: "C:\\Users\\example\\AppData\\Local",
   });
   assert.equal(
     roots?.state,
-    "C:\\Users\\example\\AppData\\Local\\qual-lab\\cros\\company-a",
+    "C:\\Users\\example\\AppData\\Local\\qual-lab\\crdd-server",
   );
 });
 
 /**
- * Linux CROS RootはXDGのconfig/state/runtimeを混在させないを検証する。
+ * Linux ホスト保存先はXDGのconfig/state/runtimeを混在させないを検証する。
  *
- * @responsibility Linux CROS RootはXDGのconfig/state/runtimeを混在させないの合否判定を所有する。
+ * @responsibility Linux ホスト保存先はXDGのconfig/state/runtimeを混在させないの合否判定を所有する。
  * @trace RDL-UT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Linux CROS RootはXDGのconfig/state/runtimeを混在させないの対象操作を実行する。
+ * @stimulus Linux ホスト保存先はXDGのconfig/state/runtimeを混在させないの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RDL-UT-005=Direct Boundary: runtime-data Test Source→対象契約
  */
-test("Linux CROS RootはXDGのconfig/state/runtimeを混在させない", () => {
-  const roots = resolveCrosRuntimeRoots({
+test("Linux ホスト保存先はXDGのconfig/state/runtimeを混在させない", () => {
+  const roots = resolveHostStoragePaths({
     platform: "linux",
-    trustDomainId: "company-a",
-    publisher: "qual-lab",
-    application: "cros",
     homeDirectory: "/home/example",
     xdgRuntimeDirectory: "/run/user/1000",
   });
-  assert.equal(roots?.config, "/home/example/.config/qual-lab/cros/company-a");
-  assert.equal(
-    roots?.state,
-    "/home/example/.local/state/qual-lab/cros/company-a",
-  );
-  assert.equal(roots?.temporary, "/run/user/1000/qual-lab/cros/company-a");
+  assert.equal(roots?.config, "/home/example/.config/qual-lab/crdd-server");
+  assert.equal(roots?.state, "/home/example/.local/state/qual-lab/crdd-server");
+  assert.equal(roots?.temporary, "/run/user/1000/qual-lab/crdd-server");
 });
 
 /**
- * 相対OS Rootと不正なTrust Domainは拒否するを検証する。
+ * 相対OS Rootを拒否することを検証する。
  *
- * @responsibility 相対OS Rootと不正なTrust Domainは拒否するの合否判定を所有する。
+ * @responsibility Windows・Linuxの相対OS Rootの拒否を検証する。
  * @trace RDL-UT-005
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 相対OS Rootと不正なTrust Domainは拒否するの対象操作を実行する。
+ * @stimulus 相対PathをWindowsとLinuxの入力へ渡す。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RDL-UT-005=Direct Boundary: runtime-data Test Source→対象契約
  */
-test("相対OS Rootと不正なTrust Domainは拒否する", () => {
+test("相対OS Rootは拒否する", () => {
   assert.equal(
-    resolveCrosRuntimeRoots({
+    resolveHostStoragePaths({ platform: "win32", localAppData: "relative" }),
+    null,
+  );
+  assert.equal(
+    resolveHostStoragePaths({
       platform: "linux",
-      trustDomainId: "Company A",
-      publisher: "qual-lab",
-      application: "cros",
       homeDirectory: "relative",
     }),
     null,
@@ -94,49 +86,25 @@ test("相対OS Rootと不正なTrust Domainは拒否する", () => {
 });
 
 /**
- * CROSのDirectory識別子文法だけを検証する。
- * @responsibility 退役するTrust Policyに依存せず、既存のPath構成条件を固定する。
+ * OSユーザーの保存領域が分離することを検証する。
+ * @responsibility 複数のOSユーザーの領域が同じ保存先を指さないことを確認する。
  * @trace RDL-UT-005
- * @precondition 合成Linux Homeと識別子候補だけを使う。
- * @stimulus 有効な短名・defaultと、不正な区切り・大文字・空値を渡す。
- * @observation 戻りPath又はnull。
- * @oracle 現行の小文字英数字とハイフンだけを受理し、defaultを新たに禁止しない。
+ * @precondition 実在しない二つのHomeを使う。
+ * @stimulus ユーザーごとにLinux用の保存先を求める。
+ * @observation 各ユーザーの状態保存先。
+ * @oracle 同じ固定サブディレクトリを、別々のHome配下に解決する。
  * @cleanup N/A: Filesystem操作なし。
- * @boundary AM内部のCROS所在計算。
+ * @boundary AM内部の保存先のパス計算。
  */
-test("CROSの識別子は既存のDirectory文法で判定する", () => {
-  for (const identity of ["company-a", "a", "a1-b2", "default"]) {
-    const roots = resolveCrosRuntimeRoots({
+test("Linuxのホスト保存先はOSユーザーの領域ごとに分離する", () => {
+  for (const user of ["first", "second"]) {
+    const roots = resolveHostStoragePaths({
       platform: "linux",
-      trustDomainId: identity,
-      publisher: identity,
-      application: "cros",
-      homeDirectory: "/home/example",
+      homeDirectory: `/home/${user}`,
     });
     assert.equal(
       roots?.state,
-      `/home/example/.local/state/${identity}/cros/${identity}`,
+      `/home/${user}/.local/state/qual-lab/crdd-server`,
     );
-  }
-  for (const identity of [
-    "org.example",
-    "org_example",
-    "Company-A",
-    "",
-    "../a",
-  ]) {
-    for (const field of ["trustDomainId", "publisher"] as const) {
-      assert.equal(
-        resolveCrosRuntimeRoots({
-          platform: "linux",
-          trustDomainId: "company-a",
-          publisher: "qual-lab",
-          application: "cros",
-          homeDirectory: "/home/example",
-          [field]: identity,
-        }),
-        null,
-      );
-    }
   }
 });

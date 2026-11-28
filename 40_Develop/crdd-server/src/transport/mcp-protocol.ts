@@ -15,35 +15,30 @@ import type {
   McpResponse,
 } from "./mcp-types.ts";
 
-export const MCP_COORDINATOR_PROTOCOL_VERSION = "2026-07-28" as const;
 export const MCP_SERVER_NAME = "crdd-mcp" as const;
 export const MCP_SERVER_VERSION = "0.22.0-development" as const;
 
-const callKeys = new Set(["_meta", "name", "arguments"] as const);
+const callKeys = new Set(["_meta", "name", "arguments"]);
 
 /**
- * MCPの入力がオブジェクトであり、指定時は必須キーだけを持つことを確認する。
+ * MCPの入力がオブジェクトであることを確認する。
  * @responsibility 解析済みの入力の形を検査し、所有権の変更やコピーは行わない。
  * @trace ARCH-000012
  * @boundary MCPのJSON入口と、JSON相当の値を渡す同一プロセスの呼び出し。
  */
 export function readRequestRecord(
   value: unknown,
-  keys?: ReadonlySet<string>,
 ): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  if (keys) {
-    const actual = Object.keys(value);
-    if (actual.length !== keys.size || actual.some((key) => !keys.has(key)))
-      return null;
-  }
   return value as Record<string, unknown>;
 }
 
-/** Tool共通のパラメーターとメタデータの形を確認する。 @trace ARCH-000012 */
+/** Tool共通のparamsで、CRDDが扱わないキーだけを拒否する。 @trace ARCH-000012 */
 function inspectMcpToolParameters(value: unknown) {
-  const params = readRequestRecord(value, callKeys);
-  return params && inspectMcpEnvelope(params._meta) ? params : null;
+  const params = readRequestRecord(value);
+  return params && Object.keys(params).every((key) => callKeys.has(key))
+    ? params
+    : null;
 }
 
 /** SDKの版判定後、CRDD固有の要求外枠だけを確定する。 @trace ARCH-000012 */
@@ -63,6 +58,7 @@ export function acceptMcpRequest(
       params: { name: params.name, arguments: args, _meta: params._meta },
     };
   }
+  // MCP 2026-07-28は通常要求の _meta に版と clientCapabilities を必須とする。
   const params = readRequestRecord(request.params);
   if (
     !params ||

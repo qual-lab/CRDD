@@ -420,7 +420,7 @@ CoordinatorとProject Runtimeでは、詳細設計の境界、状態、順序、
 - [旧参照][`40_Develop/coordinator/tests/unit/docker-runtime-state-binding.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/docker-runtime-state-binding.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/docker-wsl-state.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/docker-wsl-state.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/doctor.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/doctor.contract.test.ts)
-- [`40_Develop/coordinator/tests/unit/dynamic-fake-provider-coverage.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/dynamic-fake-provider-coverage.contract.test.ts)
+- `40_Develop/coordinator/tests/unit/dynamic-fake-provider-coverage.contract.test.ts`（削除）
 - [`40_Develop/coordinator/tests/unit/egress-proxy-policy.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/egress-proxy-policy.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/external-send-grant-runtime.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/external-send-grant-runtime.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/host-generation-loss-transition.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/host-generation-loss-transition.contract.test.ts)
@@ -440,7 +440,7 @@ CoordinatorとProject Runtimeでは、詳細設計の境界、状態、順序、
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-authority-runtime.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-authority-runtime.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-billing-policy.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-billing-policy.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-eligibility-runtime.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-eligibility-runtime.contract.test.ts)
-- [`40_Develop/coordinator/tests/unit/provider-home-coverage.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-home-coverage.contract.test.ts)
+- `40_Develop/coordinator/tests/unit/provider-home-coverage.contract.test.ts`（削除）
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-home-mount-grant-runtime.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-home-mount-grant-runtime.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-home-mount-grant.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-home-mount-grant.contract.test.ts)
 - [旧参照][`40_Develop/coordinator/tests/unit/provider-home-observation.contract.test.ts`](../../../40_Develop/coordinator/tests/unit/provider-home-observation.contract.test.ts)
@@ -523,7 +523,7 @@ CoordinatorとProject Runtimeでは、詳細設計の境界、状態、順序、
 - [`06_Architecture/Definitions/ARCH-000006/architecture_definition.md`](../../../06_Architecture/Definitions/ARCH-000006/architecture_definition.md)
 - [`06_Architecture/Definitions/ARCH-000013/architecture_definition.md`](../../../06_Architecture/Definitions/ARCH-000013/architecture_definition.md)
 - [旧参照][`06_Architecture/Details/crdd-domain-library/01_Architecture.md`](../../../06_Architecture/Details/crdd-domain-library/01_Architecture.md)
-- [`06_Architecture/Details/cros/01_Architecture.md`](../../../06_Architecture/Details/cros/01_Architecture.md)
+- [`06_Architecture/Details/cros/01_Architecture.md`](../CHG-000082/change.md#workbench-pre-oauth-history)
 - [`06_Architecture/Details/official-asset-governance/01_Architecture.md`](../../../06_Architecture/Details/official-asset-governance/01_Architecture.md)
 - [旧参照][`06_Architecture/Details/project-operation/01_Architecture.md`](../../../06_Architecture/Details/project-operation/01_Architecture.md)
 - [旧参照][`06_Architecture/Details/runtime-data/01_Architecture.md`](../../../06_Architecture/Details/runtime-data/01_Architecture.md)

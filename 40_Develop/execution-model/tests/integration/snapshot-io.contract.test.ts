@@ -40,12 +40,11 @@ import {
   type ProjectExecutionState,
   readProjectExecutionState,
 } from "../../src/index.ts";
-import * as privateStateCrud from "../../src/composition/crud.ts";
 import {
   initializeExecutionStore as initializeSnapshot,
-  writeSnapshot,
   writeSnapshotState,
 } from "../../src/composition/crud.ts";
+import { writeSnapshot } from "../fixtures/snapshot-writer.ts";
 import {
   encodeStateValue,
   hashExecutionStateContent,
@@ -161,7 +160,7 @@ test("snapshot production: reused state still requires exact current bytes and n
     const retainedHistory = "unconfirmed history\n";
     let reads = 0;
     let pendingStateOpens = 0;
-    let injected = false;
+    let readsAtInjection: number | undefined;
     const open = fs.openSync;
     const list = fs.readdirSync;
     const track = t.mock.method(
@@ -179,12 +178,11 @@ test("snapshot production: reused state still requires exact current bytes and n
       (...args: Parameters<typeof list>) => {
         // Reader内では変更せず、候補を受け取った物理Writerの一覧取得で差を出す。
         if (
-          !injected &&
+          readsAtInjection === undefined &&
           args[0] === directory &&
           new Error().stack?.includes("commitStateSnapshotOwned")
         ) {
-          assert.equal(reads, 2, "候補組立て用の本文再読を行わない");
-          injected = true;
+          readsAtInjection = reads;
           if (fault === "current-bytes") fs.writeFileSync(state, changed);
           else fs.writeFileSync(pendingHistory, retainedHistory);
         }
@@ -210,7 +208,8 @@ test("snapshot production: reused state still requires exact current bytes and n
         ],
       });
       assert.equal(reserved.status, "blocked", fault);
-      assert.equal(injected, true, fault);
+      // 受付本文は一度だけ読み、物理Writerは候補とは別に現在値を確認する。
+      assert.equal(readsAtInjection, 1, `${fault}: ${reserved.reason}`);
       assert.equal(pendingStateOpens, 0, fault);
     } finally {
       inject.mock.restore();
@@ -3713,7 +3712,7 @@ test("Decision State: 回答と対象状態を一回保存し同一再送では�
       .join("\n")}\n`,
   );
   fs.writeFileSync(historyFile, missingOldProposal);
-  const partialRetirement = privateStateCrud.writeSnapshot(
+  const partialRetirement = writeSnapshot(
     repository,
     "binding-a",
     encodeStateValue({
@@ -3758,7 +3757,7 @@ test("Decision State: 回答と対象状態を一回保存し同一再送では�
       assert.equal(stopped.value.history.status, "unconfirmed");
     assert.deepEqual(fs.readFileSync(file), bytes);
     assert.deepEqual(fs.readFileSync(historyFile), invalidHistory);
-    const retirement = privateStateCrud.writeSnapshot(
+    const retirement = writeSnapshot(
       repository,
       "binding-a",
       encodeStateValue({

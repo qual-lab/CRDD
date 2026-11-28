@@ -610,7 +610,7 @@ test("Repository-local ignoreは二つの実Process競合後も内容と再入�
     import.meta.dirname,
     "../fixtures/repository-ignore-writer.ts",
   );
-  const childProcesses = [".crdd/", ".cros/"].map((entry, index) => {
+  const childProcesses = [".crdd/", "fixture-output/"].map((entry, index) => {
     const readyPath = path.join(exchange, `ready-${index}`);
     const resultPath = path.join(exchange, `result-${index}.json`);
     return Object.freeze({
@@ -670,7 +670,7 @@ test("Repository-local ignoreは二つの実Process競合後も内容と再入�
     "utf8",
   );
   assert.match(content, /^\.crdd\/$/mu);
-  assert.match(content, /^\.cros\/$/mu);
+  assert.match(content, /^fixture-output\/$/mu);
   assert.equal(
     fs.existsSync(
       path.join(root, ".git", "info", ".crdd-runtime-exclude.lock"),

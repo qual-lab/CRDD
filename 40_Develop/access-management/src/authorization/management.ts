@@ -118,7 +118,7 @@ function projectManagementState(
           state.registeredRepositories.map((repository) =>
             Object.freeze({
               repositoryId: repository.repositoryId,
-              bindingId: repository.bindingId,
+              repositoryBindingId: repository.repositoryBindingId,
             }),
           ),
         ),

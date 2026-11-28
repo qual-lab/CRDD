@@ -100,7 +100,7 @@ Discoveryの業務プロセスViewを起点に、DiscoveryからVerificationま�
 - [`04_UI/01_User_Interface.md`](<../../../04_UI/01_User_Interface.md>)
 - [`05_SPEC/01_Behavior_Specification.md`](<../../../05_SPEC/01_Behavior_Specification.md>)
 - [`06_Architecture/Details/checker/01_Architecture.md`](<../../../06_Architecture/Details/checker/01_Architecture.md>)
-- [`06_Architecture/Details/cros/01_Architecture.md`](<../../../06_Architecture/Details/cros/01_Architecture.md>)
+- [`06_Architecture/Details/cros/01_Architecture.md`](../CHG-000082/change.md#workbench-pre-oauth-history)
 - [`06_Architecture/Details/execution-intelligence/01_Architecture.md`](<../../../06_Architecture/Details/execution-intelligence/01_Architecture.md>)
 - [旧参照][`06_Architecture/Details/project-operation/01_Architecture.md`](<../../../06_Architecture/Details/project-operation/01_Architecture.md>)
 - [旧参照][`06_Architecture/Details/project-runtime/01_Architecture.md`](<../../../06_Architecture/Details/project-runtime/01_Architecture.md>)

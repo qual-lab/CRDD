@@ -32,7 +32,7 @@ Quality／Development
 
 ## 2. 詳細設計領域
 
-旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。旧crosは現在Ownerへの退役案内であり、他ARCHの状態は再評価しない。
+旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。他ARCHの状態は再評価しない。
 
 現在の最小提示方式はAM詳細01の意味・順序、02の保存・確認対象Binding候補、Workbenchの短命提示、MCPの鍵非公開境界へ対応する。既存Details Relationを維持し、通常Receiptや新領域を追加しない。今回対応差分は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）、Source・Quality・本番接続は未完了。
 
@@ -49,7 +49,7 @@ Quality／Development
 | [docker-isolation](Details/docker-isolation/01_Architecture.md) | ARCH-000004、ARCH-000008 | 許可済みDocker／Processの隔離、実資源Lifecycle、失敗・回復・清掃後観測。新Workspace方式の実境界はOPEN | Candidate／Partial |
 | [execution-intelligence](Details/execution-intelligence/01_Architecture.md) | ARCH-000007、ARCH-000016、ARCH-000018 | Execution／Groupの記録・検索・集計。現EIの評価候補・Revision鮮度分類は退役し、上位義務への部分対応・未実装を詳細設計で明示 | Canonical |
 | [executor](Details/executor/01_Architecture.md) | ARCH-000008、ARCH-000015 | Provider単段の準備・開始・取消・終了、結果正規化と元回復証拠。Task順序・Queue・共通保存は所有しない | Candidate／Source移管済み。実AI・Dockerは未検証 |
-| [mcp-server](Details/mcp-server/01_Architecture.md) | ARCH-000005、ARCH-000012、ARCH-000013、ARCH-000015 | MCP ServerとしてMachine向け公開Transportを所有し、Orchestrator／Domain Model／CROSの公開契約へ接続する。Shared Host全体や受入判断Authorityは所有しない | Candidate |
+| [mcp-server](Details/mcp-server/01_Architecture.md) | ARCH-000005、ARCH-000012、ARCH-000013、ARCH-000015 | MCP ServerとしてMachine向け公開Transportを所有し、Coordinator・文書モデルと、共有アクセスの公開契約へ接続する。Shared Host全体や受入判断Authorityは所有しない | Candidate |
 | [活動Context（document-model）](./Details/document-model/02_Activity_Context.md) | ARCH-000005、ARCH-000006、ARCH-000016 | 文書モデルが活動Contextの意味・状態・正本保存と現在投影を所有する。実行受入判断は別Owner | Candidate |
 | [quality-change-control](Details/quality-change-control/01_Architecture.md) | ARCH-000003 | 固定改訂版に対する変更・監査・試験結果と品質状態の統合 | Canonical |
 | [Repository保存](./Details/execution-model/03_Repository_Storage.md) | ARCH-000009、ARCH-000011、ARCH-000013、ARCH-000016 | 各保存Ownerの配置・保持・実体・清掃。現在のModel境界は新3Ownerの01を正本とする | 既存契約維持、Owner移管の限定確認中 |
@@ -112,7 +112,6 @@ Access Managementの元試行確定前UUID／鍵Effect 0、双方未初期化確
 |---|---|---|---|
 | [platform-access](Details/platform-access/01_Architecture.md) | Coordinator／Docker Isolation／Executor／Lock | Retired | 製品Nativeと旧保証は撤去。保持する技術責務は現在Ownerへ接続する |
 | [domain-model](Details/domain-model/01_Architecture.md) | configuration-model／document-model／execution-model | Retired | 3モデルへ分離済み。旧入口・共通Facadeは提供しない |
-| [cros](Details/cros/01_Architecture.md) | Access Management／Document Model／Coordinator／Workbench | Retired | 旧Packageは撤去。認証・認可・活動と投影の現行Ownerへ分離 |
 | [artifact-signing](Details/artifact-signing/01_Architecture.md) | Coordinator／Version Control／Release Owner | Retired | 専用署名Packageは撤去。独立評価器・専用署名の開発待ちは設けず、既存Ownerの確認と公開判断を維持 |
 | [official-asset-governance](Details/official-asset-governance/01_Architecture.md) | Workbench／公式素材の判断Owner | Retired | 専用Packageは撤去。ARCH-000017の権利・用途判断を免除しない |
 | [runtime-trust](Details/runtime-trust/01_Architecture.md) | Coordinator／Deployment Owner | Retired | 旧評価器は廃止。独立Trust評価器は開発対象外。既存Ownerの具体的確認は維持 |

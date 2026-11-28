@@ -133,27 +133,24 @@ export function readFilesystemStoreDirectory(
   return capability.root;
 }
 
-export type CrosRootInput = Readonly<{
+export type HostStorageRootInput = Readonly<{
   platform: "win32" | "linux";
-  trustDomainId: string;
-  publisher: string;
-  application: "cros";
   localAppData?: string;
   xdgConfigHome?: string;
   xdgStateHome?: string;
   xdgRuntimeDirectory?: string;
   homeDirectory?: string;
 }>;
-const CROS_DIRECTORY_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
+const HOST_STORAGE_SUBDIRECTORY = ["qual-lab", "crdd-server"] as const;
 
 /**
- * Host環境から既存CROS配置契約の入力だけを選ぶ。
- * @responsibility Publisher・Applicationを固定し、任意Path引数や秘密環境値を読まない。
+ * Host環境から既存のホスト保存配置契約の入力だけを選ぶ。
+ * @responsibility OS標準の基準Pathだけを抽出し、用途別の名前や秘密環境値を読まない。
  * @trace ARCH-000013
  * @input Process Environmentと実OS。
  * @returns 固定用途Root入力、または不足・未対応のnull。
  * @precondition ログイン済みHostの環境であり、Remote要求ではない。
- * @postcondition CROS_TRUST_DOMAIN_IDとOS標準領域だけを搬送する。
+ * @postcondition OS標準領域だけを搬送する。
  * @effect N/A: 環境の選択だけ。
  * @failure 環境不足・未対応OSはnull。
  * @invariant Secret環境値・Repository Rootを保存先へ使わない。
@@ -163,25 +160,17 @@ const CROS_DIRECTORY_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
  */
 export function resolveHostRootInput(
   environment: NodeJS.ProcessEnv,
-): CrosRootInput | null {
-  const trustDomainId = environment.CROS_TRUST_DOMAIN_ID;
-  if (!trustDomainId) return null;
+): HostStorageRootInput | null {
   if (process.platform === "win32") {
     if (!environment.LOCALAPPDATA) return null;
     return {
       platform: "win32",
-      trustDomainId,
-      publisher: "qual-lab",
-      application: "cros",
       localAppData: environment.LOCALAPPDATA,
     };
   }
   if (process.platform !== "linux" || !environment.HOME) return null;
   return {
     platform: "linux",
-    trustDomainId,
-    publisher: "qual-lab",
-    application: "cros",
     homeDirectory: environment.HOME,
     ...(environment.XDG_CONFIG_HOME
       ? { xdgConfigHome: environment.XDG_CONFIG_HOME }
@@ -199,27 +188,19 @@ export function resolveHostRootInput(
  * AMの既存Host配置を値として解決する。
  * @responsibility 設定Fileを読まず、Host入力から同じstate/config/tmp配置を構成する。
  * @trace ARCH-000013
- * @input Hostから選別したCROS配置入力。
+ * @input Hostから選別した保存先の構成入力。
  * @returns 固定配置又はnull。
  * @effect N/A: Pathの値計算だけ。
  * @security Pathの実体確認と作成はAMの初期化Ownerが行う。
  */
-export function resolveCrosRuntimeRoots(input: CrosRootInput) {
-  if (
-    !CROS_DIRECTORY_ID.test(input.trustDomainId) ||
-    !CROS_DIRECTORY_ID.test(input.publisher) ||
-    input.application !== "cros"
-  )
-    return null;
-  const pathSegments = [
-    input.publisher,
-    input.application,
-    input.trustDomainId,
-  ];
+export function resolveHostStoragePaths(input: HostStorageRootInput) {
   if (input.platform === "win32") {
     if (!input.localAppData || !path.win32.isAbsolute(input.localAppData))
       return null;
-    const root = path.win32.join(input.localAppData, ...pathSegments);
+    const root = path.win32.join(
+      input.localAppData,
+      ...HOST_STORAGE_SUBDIRECTORY,
+    );
     return Object.freeze({
       platform: "win32",
       config: root,
@@ -236,10 +217,10 @@ export function resolveCrosRuntimeRoots(input: CrosRootInput) {
     path.posix.join(input.homeDirectory, ".local", "state");
   if (!path.posix.isAbsolute(configBase) || !path.posix.isAbsolute(stateBase))
     return null;
-  const config = path.posix.join(configBase, ...pathSegments);
-  const state = path.posix.join(stateBase, ...pathSegments);
+  const config = path.posix.join(configBase, ...HOST_STORAGE_SUBDIRECTORY);
+  const state = path.posix.join(stateBase, ...HOST_STORAGE_SUBDIRECTORY);
   const temporary = input.xdgRuntimeDirectory
-    ? path.posix.join(input.xdgRuntimeDirectory, ...pathSegments)
+    ? path.posix.join(input.xdgRuntimeDirectory, ...HOST_STORAGE_SUBDIRECTORY)
     : null;
   if (
     input.xdgRuntimeDirectory &&
@@ -262,7 +243,7 @@ export function resolveCrosRuntimeRoots(input: CrosRootInput) {
  * @invariant 作成集合は当該mkdir成功分だけで、自動削除のAuthorityではない。
  * @boundary 信頼済みHost内部Owner。絶対Path集合をRemote／CLI公開結果へ透過しない。
  * @security Credential・Verifierを読まない。
- * @compatibility 既存CROS配置契約のstate Rootだけ。Repositoryへ秘密を移さない。
+ * @compatibility 現行の固定state Rootだけ。旧領域の読取り・移行やRepositoryへの移設はしない。
  */
 type HostRootPreparationResult = Readonly<{
   createdDirectories: readonly string[];
@@ -327,11 +308,11 @@ function verifyHostDirectory(directory: string): fs.BigIntStats {
  * @concurrency 検証後も保存Ownerが各操作で現在状態を確認する。
  */
 export function readExistingHostRoot(
-  input: CrosRootInput,
+  input: HostStorageRootInput,
 ): FilesystemStoreRoot | null {
   try {
     if (input.platform !== process.platform) return null;
-    const roots = resolveCrosRuntimeRoots(input);
+    const roots = resolveHostStoragePaths(input);
     if (!roots) return null;
     const identity = verifyHostDirectory(roots.state);
     const root = createFilesystemStoreRoot(roots.state);
@@ -349,7 +330,7 @@ export function readExistingHostRoot(
  * 既存配置契約のHost state Rootだけを不足chainから準備する。
  * @responsibility 検証済みRoot、部分作成、旧入力の存在観測を結ぶ。
  * @trace ARCH-000013
- * @input ログイン済みHostから取得したCROS Root構成。
+ * @input ログイン済みHostから取得した保存先の構成。
  * @returns 内部Root Capabilityと読取りObserver、または作成済み集合を保持した停止。
  * @precondition 宣言OS baseの用途限定管理領域。default Linux HOMEは既存必須。任意絶対Pathの一般作成APIではない。
  * @postcondition 各mkdir後とCapability作成前に実体を再検証する。
@@ -361,13 +342,13 @@ export function readExistingHostRoot(
  * @concurrency EEXISTは再検証し、旧Writer停止はフロントAI切替前提として別に保持する。
  */
 export function prepareHostInitializationRoot(
-  input: CrosRootInput,
+  input: HostStorageRootInput,
 ): HostRootPreparationResult {
   const created: string[] = [];
   try {
     if (input.platform !== process.platform)
       throw new Error("host_platform_invalid");
-    const roots = resolveCrosRuntimeRoots(input);
+    const roots = resolveHostStoragePaths(input);
     const base =
       input.platform === "win32"
         ? input.localAppData

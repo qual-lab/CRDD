@@ -1,5 +1,6 @@
 /** Google固有の設定・発行者・メール証明を解釈する。 @trace ARCH-000012 */
-import type { LoginProviderProfile } from "./login-providers.ts";
+import { loginFailure } from "./login-error.ts";
+import type { LoginProviderDefinition } from "./login-providers.ts";
 
 type GoogleSettings = Readonly<{ clientId: string; clientSecret: string }>;
 const issuer = "https://accounts.google.com";
@@ -40,7 +41,7 @@ export const googleLogin = Object.freeze({
       !clientSecret ||
       !/^[!-~]{1,1024}$/u.test(clientSecret)
     )
-      throw new Error("login_configuration_invalid");
+      throw loginFailure("login_configuration_invalid");
     return { clientId, clientSecret };
   },
-} satisfies LoginProviderProfile<GoogleSettings, "google">);
+} satisfies LoginProviderDefinition<GoogleSettings, "google">);

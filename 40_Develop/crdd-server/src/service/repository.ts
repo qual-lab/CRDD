@@ -11,7 +11,6 @@ import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import {
   type ChangesResult,
@@ -30,10 +29,11 @@ import {
   unstagePaths,
 } from "@qual-lab/crdd-version-control";
 import {
-  type GitHostLinkedAccessSession,
-  resolveGitHostLinkedDevelopmentAccess,
+  type SharedAccessSession,
+  resolveSharedDevelopmentAccess,
 } from "./access.ts";
 import type { ProjectViewData } from "./project-context.ts";
+import { readLocalManifestBinding } from "./repository-scope.ts";
 
 /**
  * 公開要求が現在の送信先・Branch・Revisionを指していることを確認する。
@@ -42,19 +42,21 @@ import type { ProjectViewData } from "./project-context.ts";
  * @trace ARCH-000012
  * @boundary 現在認可済みRepositoryの観測。Pushは発行しない。
  */
-export function assertRepositoryActionTarget(
+export function checkRepositoryActionTarget(
   repository: Repository,
   request: RepositoryActionRequest,
-): void {
-  if (request.operation !== "publish_revision") return;
+): "current" | "rejected" | "revision_changed" {
+  if (request.operation !== "publish_revision") return "current";
   const target = readRemoteTarget(repository);
   if (
     target.status !== "available" ||
     target.destination !== request.destination ||
-    target.branch !== request.branch ||
-    target.revisionIdentity !== request.revisionIdentity
+    target.branch !== request.branch
   )
-    throw new Error("workbench_repository_publication_target_changed");
+    return "rejected";
+  return target.revisionIdentity === request.revisionIdentity
+    ? "current"
+    : "revision_changed";
 }
 /**
  * Workbenchの確定済み操作をGitの完成操作へ対応付ける。
@@ -160,22 +162,35 @@ export type LocalRepositoryFilesTarget = Readonly<{
   allowMissingManifest: boolean;
 }>;
 
-function observeLocalRepositoryFilesIdentity(
+function bindLocalRepositoryFiles(
   root: string,
   target: LocalRepositoryFilesTarget,
-): string | null {
-  const manifest = readRepositoryManifest(root);
-  if (manifest.status === "ready")
-    return manifest.manifest.repositoryId === target.repositoryId &&
-      manifest.manifest.projectId === target.projectId
-      ? `manifest:${manifest.identity}`
-      : null;
+): (() => boolean) | null {
+  const manifest = readLocalManifestBinding(
+    root,
+    target.repositoryId,
+    target.projectId,
+  );
+  if (manifest.status === "ready") return manifest.isCurrent;
+  if (manifest.status === "blocked")
+    throw new Error("repository_files_unavailable");
   if (manifest.status !== "missing" || !target.allowMissingManifest)
     return null;
   // Manifestなしで起動した単体だけ、現在のProject Contextから同じ対象を解決する。
+  const isCurrent = () =>
+    manifest.isCurrent() &&
+    matchesLocalProjectContext(root, target) &&
+    manifest.isCurrent();
+  return isCurrent() ? isCurrent : null;
+}
+
+function matchesLocalProjectContext(
+  root: string,
+  target: LocalRepositoryFilesTarget,
+): boolean {
   const file = path.join(root, "PROJECT_CONTEXT.md");
   const before = lstatSync(file, { bigint: true });
-  if (!before.isFile() || before.ino === 0n) return null;
+  if (!before.isFile() || before.ino === 0n) return false;
   const source = readFileSync(file, "utf8");
   const after = lstatSync(file, { bigint: true });
   if (
@@ -184,12 +199,12 @@ function observeLocalRepositoryFilesIdentity(
     before.mtimeNs !== after.mtimeNs ||
     before.size !== after.size
   )
-    return null;
+    return false;
   const { result } = parseRepositoryProjectContextMarkdown(source);
-  return result?.repositoryId === target.repositoryId &&
+  return (
+    result?.repositoryId === target.repositoryId &&
     result.projectId === target.projectId
-    ? "project-context"
-    : null;
+  );
 }
 
 /** 対象を認可してから、要求された作業ツリー資源だけを観測する。 @trace ARCH-000012 */
@@ -205,14 +220,14 @@ export async function readRepositoryFiles(
     | {
         scope: "shared";
         root: FilesystemStoreRoot;
-        session: GitHostLinkedAccessSession;
+        session: SharedAccessSession;
       },
   signal: AbortSignal,
 ): Promise<RepositoryFilesResponse | null> {
   if (signal.aborted) return null;
   const selected =
     input.scope === "shared"
-      ? await resolveGitHostLinkedDevelopmentAccess(
+      ? await resolveSharedDevelopmentAccess(
           input.root,
           input.session,
           repositoryId,
@@ -230,12 +245,12 @@ export async function readRepositoryFiles(
   const target = getRepository(selected.ownerRoot);
   if (target.status !== "completed" || signal.aborted)
     throw new Error("repository_files_unavailable");
-  const localIdentity =
+  const localBinding =
     "target" in selected
-      ? observeLocalRepositoryFilesIdentity(selected.ownerRoot, selected.target)
+      ? bindLocalRepositoryFiles(selected.ownerRoot, selected.target)
       : undefined;
   if (
-    localIdentity === null ||
+    localBinding === null ||
     selected.authorize?.() === false ||
     signal.aborted
   )
@@ -265,12 +280,9 @@ export async function readRepositoryFiles(
   if (
     signal.aborted ||
     resolveVerifiedRepositoryRoot(repository) !== selected.ownerRoot ||
-    ("target" in selected
-      ? observeLocalRepositoryFilesIdentity(
-          selected.ownerRoot,
-          selected.target,
-        ) !== localIdentity
-      : !selected.authorize()) ||
+    (localBinding !== undefined
+      ? !localBinding()
+      : selected.authorize?.() !== true) ||
     signal.aborted
   )
     throw new Error("repository_files_unavailable");

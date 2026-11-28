@@ -13,7 +13,7 @@ export type {
   AiRequestMode,
   AiRequestSnapshot,
   AiResultItem,
-} from "./service/execution.ts";
+} from "./service/ai-request.ts";
 export type {
   OwnerArtifactCatalog,
   ProjectPageResponse,

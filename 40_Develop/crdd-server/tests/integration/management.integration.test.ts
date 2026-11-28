@@ -32,7 +32,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   readAccount,
   registerRepository,
-  resolveGitHostLinkedAccessCollection,
+  resolveSharedAccessCollection,
 } from "@qual-lab/crdd-access-management";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
@@ -195,7 +195,7 @@ async function openIncompleteManagementBody({
   return request;
 }
 
-for (const mode of ["local", "cros"] as const) {
+for (const mode of ["local", "shared"] as const) {
   /**
    * 現行の管理RESTと、共有の本文読取り中に登録が解除される競合を確認する。
    * @responsibility Root・資格を公開せず、保存結果と現在投影を照合する。
@@ -238,10 +238,10 @@ for (const mode of ["local", "cros"] as const) {
       operationId = randomUUID();
     const invalidBearer = "synthetic-invalid-bearer";
     const identity = { issuer: "https://accounts.google.com", subject: userId };
-    const accountBinding = { userId, bindingId: randomUUID() };
+    const accountBinding = { userId, accountBindingId: randomUUID() };
     const state: AccessManagementState = {
       contract: "crdd-access-management/state",
-      schemaRevision: 4,
+      schemaRevision: 5,
       revision: 1,
       operationId,
       users: [
@@ -249,7 +249,9 @@ for (const mode of ["local", "cros"] as const) {
           userId,
           username: "管理者",
           role: "administrator",
-          accountLinks: [{ ...identity, bindingId: accountBinding.bindingId }],
+          accountLinks: [
+            { ...identity, accountBindingId: accountBinding.accountBindingId },
+          ],
         },
       ],
       registeredRepositories: [],
@@ -327,11 +329,12 @@ for (const mode of ["local", "cros"] as const) {
       const before = fs.readFileSync(current);
       const local = await startSharedFixture({
         workingDirectory: startup,
-        localAccessRoot: root,
+        sharedAccessRoot: root,
       });
       try {
         const access = assertViewResponse(
-          await (await fetch(`${local.baseUrl}/api/workbench/overview`)).json(),
+          (await (await fetch(`${local.baseUrl}/api/workbench/context`)).json())
+            .access,
         );
         assert.ok(access.view === "access");
         assert.equal(access.authenticated, false);
@@ -347,6 +350,8 @@ for (const mode of ["local", "cros"] as const) {
         ]) {
           const reply = await fetch(`${local.baseUrl}${route}`);
           assert.equal(reply.status, 200);
+          if (route === "/.well-known/crdd-workbench-health")
+            assert.equal((await reply.clone().json()).mode, "shared");
           if (route !== "/assets/crdd-brand-icon.jpg")
             assert.equal((await reply.text()).includes(forbiddenBody), false);
         }
@@ -358,7 +363,8 @@ for (const mode of ["local", "cros"] as const) {
         for (const hidden of [invalidBearer, owned, startup, forbiddenBody])
           assert.equal(modelText.includes(hidden), false);
         const otherBrowser = assertViewResponse(
-          await (await fetch(`${local.baseUrl}/api/workbench/overview`)).json(),
+          (await (await fetch(`${local.baseUrl}/api/workbench/context`)).json())
+            .access,
         );
         assert.ok(otherBrowser.view === "access");
         assert.equal(otherBrowser.authenticated, false);
@@ -439,7 +445,7 @@ for (const mode of ["local", "cros"] as const) {
       }
     };
     const signIn =
-      mode === "cros"
+      mode === "shared"
         ? await prepareSharedSignIn(t, [userId], hostRepositories)
         : undefined;
     if (signIn) configureRemote(target, hostRepositories[0]);
@@ -447,7 +453,7 @@ for (const mode of ["local", "cros"] as const) {
       workingDirectory: repository,
       ...(signIn && {
         ...signIn.options,
-        localAccessRoot: root,
+        sharedAccessRoot: root,
         sharedRepositoryRoots: [owned],
       }),
     });
@@ -457,7 +463,7 @@ for (const mode of ["local", "cros"] as const) {
      * @trace RFD-IT-013
      * @trace EST-IT-010
      * @precondition 自己生成Workbenchと公開ログインから取得したCookieだけを使う。
-     * @stimulus 同じHTTP操作をStandaloneとCROSで要求する。
+     * @stimulus 同じHTTP操作を単体と共有で要求する。
      * @observation 入力Headerと閉結果・実保存を確認する。
      * @oracle 共有は現在セッションと対象のGitホスト権限を照合する。
      * @cleanup N/A: 個々のResponseはCaseが読み切る。
@@ -481,10 +487,13 @@ for (const mode of ["local", "cros"] as const) {
         () => readAccount(root, identity, accountBinding),
       );
       const managementServer = management;
-      const model = await (
-        await fetchWorkbench(`${handle.baseUrl}/api/workbench/overview`)
+      const context = await (
+        await fetchWorkbench(
+          `${handle.baseUrl}/api/workbench/${mode === "shared" ? "context" : "overview"}`,
+        )
       ).json();
-      assert.equal(model.view, mode === "cros" ? "access" : "main");
+      const model = mode === "shared" ? context.access : context;
+      assert.equal(model.view, mode === "shared" ? "access" : "main");
       const actorReply = await fetch(
         `${managementServer.baseUrl}/api/access/me`,
         { headers: { cookie: managementServer.cookie } },
@@ -505,7 +514,7 @@ for (const mode of ["local", "cros"] as const) {
       assert.equal(actor.status, "completed");
       assert.ok("user" in actor);
       assert.equal(actor.user.userId, userId);
-      if (mode === "cros") {
+      if (mode === "shared") {
         const originalManagement = fs.readFileSync(current);
         const scopedSelection = JSON.parse(
           originalManagement.toString("utf8"),
@@ -513,7 +522,10 @@ for (const mode of ["local", "cros"] as const) {
         scopedSelection.registeredRepositories.push({
           repositoryId: "repository.fixture",
           repositoryRoot: target,
-          bindingId: deriveRepositoryBindingId("repository.fixture", target),
+          repositoryBindingId: deriveRepositoryBindingId(
+            "repository.fixture",
+            target,
+          ),
           hostedRepository: hosted(92),
         });
         const saved = Buffer.from(JSON.stringify(scopedSelection));
@@ -621,7 +633,7 @@ for (const mode of ["local", "cros"] as const) {
           );
         }
         assertManagementResponse(projection, view);
-        for (const hidden of [invalidBearer, owned, target, "bindingId"])
+        for (const hidden of [invalidBearer, owned, target, "accountBindingId"])
           assert.equal(text.includes(hidden), false);
       }
 
@@ -782,7 +794,7 @@ for (const mode of ["local", "cros"] as const) {
         const ownedTarget = {
           root: target,
           repositoryId: registered.repositoryId,
-          bindingId: registered.bindingId,
+          repositoryBindingId: registered.repositoryBindingId,
           manifest: manifest.manifest,
         };
         const readRecords = (
@@ -810,7 +822,7 @@ for (const mode of ["local", "cros"] as const) {
         );
         assert.equal(createdTopic.status, "completed");
         assert.ok(records.topic.getDocument("TOPIC-000001"));
-        if (mode === "cros") {
+        if (mode === "shared") {
           const linked = structuredClone(projectionState);
           fs.writeFileSync(current, JSON.stringify(linked));
           recordHandle = await startWorkbench({ workingDirectory: target });
@@ -879,7 +891,7 @@ for (const mode of ["local", "cros"] as const) {
             });
             assert.equal(conflict.status, 409);
             assert.equal(
-              (await conflict.json()).reason,
+              (await conflict.json()).details.reason,
               "record_revision_conflict",
             );
             assert.equal(
@@ -917,7 +929,7 @@ for (const mode of ["local", "cros"] as const) {
             });
             assert.equal(unconfirmed.status, 409);
             assert.equal(
-              (await unconfirmed.json()).reason,
+              (await unconfirmed.json()).details.reason,
               "record_delete_confirmation_required",
             );
             assert.ok(records[kind].getDocument(id));
@@ -1125,9 +1137,12 @@ for (const mode of ["local", "cros"] as const) {
                 } else {
                   assert.equal(reply.status, 503, failure);
                   assert.deepEqual(await reply.json(), {
-                    status: "unavailable",
-                    reason: "record_publication_unconfirmed",
-                    effectState: "unknown",
+                    error: "record_write_unconfirmed",
+                    details: {
+                      status: "unavailable",
+                      reason: "record_publication_unconfirmed",
+                      effectState: "unknown",
+                    },
                   });
                 }
               }
@@ -1196,7 +1211,7 @@ for (const mode of ["local", "cros"] as const) {
           );
           assert.equal(missingChange.status, 409);
           assert.equal(
-            (await missingChange.json()).reason,
+            (await missingChange.json()).details.reason,
             "topic_promotion_target_not_found",
           );
           assert.equal(
@@ -1228,7 +1243,7 @@ for (const mode of ["local", "cros"] as const) {
           );
           assert.equal(promotionConflict.status, 409);
           assert.equal(
-            (await promotionConflict.json()).reason,
+            (await promotionConflict.json()).details.reason,
             "record_revision_conflict",
           );
           const meetingMarkdown =
@@ -1249,7 +1264,7 @@ for (const mode of ["local", "cros"] as const) {
           );
           assert.equal(pendingClose.status, 409);
           assert.equal(
-            (await pendingClose.json()).reason,
+            (await pendingClose.json()).details.reason,
             "meeting_outcome_invalid",
           );
           assert.equal(
@@ -1305,7 +1320,12 @@ for (const mode of ["local", "cros"] as const) {
             selectedModel.projectData.context.projectId,
             "project.fixture",
           );
-          assert.equal(selectedModel.aiSelection?.selection.status, "missing");
+          assert.equal(Object.hasOwn(selectedModel, "aiSelection"), false);
+          const selectionRead = await fetchWorkbench(
+            `${handle.baseUrl}/api/repositories/repository.fixture/ai-selection`,
+          );
+          assert.equal(selectionRead.status, 200);
+          assert.equal((await selectionRead.json()).status, "missing");
           assert.equal(
             Object.hasOwn(selectedModel, "executionActivity"),
             false,
@@ -1317,9 +1337,17 @@ for (const mode of ["local", "cros"] as const) {
             Object.hasOwn(selectedModel, "recordActionResult"),
             false,
           );
-          assert.equal(selectedModel.aiSelectionManagement.snapshot, null);
+          assert.equal(
+            Object.hasOwn(selectedModel.aiSelectionManagement, "snapshot"),
+            false,
+          );
           assert.equal(selectedModel.aiSelectionManagement.allowed, false);
-          for (const secret of [invalidBearer, root.root, target, "bindingId"])
+          for (const secret of [
+            invalidBearer,
+            root.root,
+            target,
+            "accountBindingId",
+          ])
             assert.equal(body.includes(secret), false);
           const detail = await fetchWorkbench(
             `${handle.baseUrl}/api/repositories/repository.fixture/topics/TOPIC-000001`,
@@ -1332,20 +1360,19 @@ for (const mode of ["local", "cros"] as const) {
             `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.absent`,
           );
           assert.equal(absent.status, 403);
-          assert.equal(
-            await absent.text(),
-            "local_repository_access_unavailable\n",
-          );
+          assert.deepEqual(await absent.json(), {
+            error: "workbench_context_unavailable",
+          });
           const anonymous = await fetch(
             `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
           );
           assert.equal(anonymous.status, 403);
           const portal = assertViewResponse(
             await (
-              await fetchWorkbench(
-                `${handle.baseUrl}/api/workbench/overview?repositoryId=`,
-              )
-            ).json(),
+              await fetchWorkbench(`${handle.baseUrl}/api/workbench/context`)
+            )
+              .json()
+              .then((value) => value.access),
           );
           assert.equal(portal.view, "access");
           const sibling = path.join(owned, "sibling");
@@ -1406,7 +1433,10 @@ for (const mode of ["local", "cros"] as const) {
           scoped.registeredRepositories.push({
             repositoryId: "repository.sibling",
             repositoryRoot: sibling,
-            bindingId: deriveRepositoryBindingId("repository.sibling", sibling),
+            repositoryBindingId: deriveRepositoryBindingId(
+              "repository.sibling",
+              sibling,
+            ),
             hostedRepository: hosted(93),
           });
           configureRemote(sibling, hostRepositories[1]);
@@ -1438,7 +1468,10 @@ for (const mode of ["local", "cros"] as const) {
           scoped.registeredRepositories.push({
             repositoryId: "repository.foreign",
             repositoryRoot: foreign,
-            bindingId: deriveRepositoryBindingId("repository.foreign", foreign),
+            repositoryBindingId: deriveRepositoryBindingId(
+              "repository.foreign",
+              foreign,
+            ),
             hostedRepository: hosted(94),
           });
           configureRemote(foreign, hostRepositories[2]);
@@ -1655,7 +1688,9 @@ for (const mode of ["local", "cros"] as const) {
                       if (
                         !cancelled &&
                         specifier === "@qual-lab/crdd-coordinator" &&
-                        context.parentURL?.endsWith("/src/service/execution.ts")
+                        context.parentURL?.endsWith(
+                          "/src/service/execution-activity.ts",
+                        )
                       ) {
                         cancelled = true;
                         client.request?.destroy();
@@ -1846,10 +1881,11 @@ for (const mode of ["local", "cros"] as const) {
                         );
                         assert.ok(registration);
                         registration.repositoryRoot = replacement;
-                        registration.bindingId = deriveRepositoryBindingId(
-                          "repository.fixture",
-                          replacement,
-                        );
+                        registration.repositoryBindingId =
+                          deriveRepositoryBindingId(
+                            "repository.fixture",
+                            replacement,
+                          );
                       }
                       fs.writeFileSync(current, JSON.stringify(next));
                     }
@@ -1873,9 +1909,9 @@ for (const mode of ["local", "cros"] as const) {
                   );
                 } else {
                   assert.equal(stale.status, 403, scenario);
-                  assert.equal(
-                    await stale.text(),
-                    "local_repository_access_unavailable\n",
+                  assert.deepEqual(
+                    await stale.json(),
+                    { error: "workbench_context_unavailable" },
                     scenario,
                   );
                 }
@@ -1921,10 +1957,9 @@ for (const mode of ["local", "cros"] as const) {
                 `${handle.baseUrl}/api/workbench/overview?repositoryId=${selection}`,
               );
               assert.equal(duplicate.status, 403);
-              assert.equal(
-                await duplicate.text(),
-                "local_repository_access_unavailable\n",
-              );
+              assert.deepEqual(await duplicate.json(), {
+                error: "workbench_context_unavailable",
+              });
               assert.equal(reads, 0);
               assert.equal(opens, 0);
             }
@@ -1940,7 +1975,7 @@ for (const mode of ["local", "cros"] as const) {
           }
         }
         assert.equal(readRecords("repository.absent", signal), null);
-        if (mode === "cros") {
+        if (mode === "shared") {
           const removed = structuredClone(projectionState);
           removed.registeredRepositories = [];
           fs.writeFileSync(current, JSON.stringify(removed));
@@ -1948,10 +1983,9 @@ for (const mode of ["local", "cros"] as const) {
             `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
           );
           assert.equal(withdrawn.status, 403);
-          assert.equal(
-            await withdrawn.text(),
-            "local_repository_access_unavailable\n",
-          );
+          assert.deepEqual(await withdrawn.json(), {
+            error: "workbench_context_unavailable",
+          });
         }
       } finally {
         fs.writeFileSync(current, beforeLocalProjection);
@@ -1959,7 +1993,7 @@ for (const mode of ["local", "cros"] as const) {
       }
       let signalEntered!: () => void;
       let releaseRead!: () => void;
-      if (mode === "cros") {
+      if (mode === "shared") {
         // 進行中の本文読取りを管理RESTの登録解除で失効させる。
         const state = JSON.parse(
           fs.readFileSync(current, "utf8"),
@@ -1992,7 +2026,7 @@ for (const mode of ["local", "cros"] as const) {
       );
       syncBuiltinESMExports();
       try {
-        if (mode === "cros") {
+        if (mode === "shared") {
           oldRead = fetchWorkbench(
             `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
           ).then((response) => {
@@ -2025,10 +2059,9 @@ for (const mode of ["local", "cros"] as const) {
           releaseRead();
           const response = await oldRead;
           assert.equal(response.status, 403);
-          assert.equal(
-            await response.text(),
-            "local_repository_access_unavailable\n",
-          );
+          assert.deepEqual(await response.json(), {
+            error: "workbench_context_unavailable",
+          });
           assert.equal(
             oldReadSettled,
             true,
@@ -2062,8 +2095,10 @@ for (const mode of ["local", "cros"] as const) {
       fs.writeFileSync(current, JSON.stringify(final));
       const denied = await invite();
       assert.equal(denied.status, 403);
+      const body = await denied.json();
+      assert.equal(body.error, "management_write_rejected");
       assert.equal(
-        assertManagementResponse(await denied.json(), "mutation").status,
+        assertManagementResponse(body.details, "mutation").status,
         "rejected",
       );
       const readDenied = await fetch(`${managementServer.baseUrl}/api/users`, {
@@ -2071,8 +2106,7 @@ for (const mode of ["local", "cros"] as const) {
       });
       assert.equal(readDenied.status, 403);
       assert.deepEqual(await readDenied.json(), {
-        status: "unavailable",
-        reason: "management_read_rejected",
+        error: "management_read_rejected",
       });
       const beforeClose = fs.readFileSync(current);
       const closingRequest =
@@ -2124,14 +2158,10 @@ test("許可集合の実本文と本文版を中立Sourceへ渡す", (t) => {
   try {
     for (const allowed of [true, false]) {
       opened = 0;
-      const collection = resolveGitHostLinkedAccessCollection(
-        f.root,
-        f.principal,
-        {
-          managementRevision: f.state.revision,
-          candidates: allowed ? [f.candidate] : [],
-        },
-      );
+      const collection = resolveSharedAccessCollection(f.root, f.principal, {
+        managementRevision: f.state.revision,
+        candidates: allowed ? [f.candidate] : [],
+      });
       assert.equal(collection.status, "completed");
       if (collection.status !== "completed")
         throw new Error("collection unavailable");
@@ -2176,14 +2206,10 @@ test("許可集合の実本文と本文版を中立Sourceへ渡す", (t) => {
       } else assert.deepEqual(portfolio.projects, []);
     }
     fs.rmSync(target);
-    const collection = resolveGitHostLinkedAccessCollection(
-      f.root,
-      f.principal,
-      {
-        managementRevision: f.state.revision,
-        candidates: [f.candidate],
-      },
-    );
+    const collection = resolveSharedAccessCollection(f.root, f.principal, {
+      managementRevision: f.state.revision,
+      candidates: [f.candidate],
+    });
     assert.equal(collection.status, "completed");
     if (collection.status !== "completed")
       throw new Error("collection unavailable");

@@ -50,7 +50,7 @@ SPECはこれらを再定義せず、同じUX／IAから観測可能な条件、
 
 UI-000008の最新引渡しは[9 Role分担行分担](Definitions/UI-000008/ui_definition.md#管理操作の固定分担)と操作・Feedbackを参照する。managerの業務管理、administratorだけの管理者Role・詳細権限と鍵操作、manager自身の変更前認可→明示更新→次要求反映、登録≠公開・解除≠削除をSPEC-000012へ対応付ける。鍵3操作・MCP鍵0・Host交換2の既存境界は維持する。現行対応の判定はSPEC側の最新節だけに記録し、Detail以降の完了を推定しない。
 
-登録解除・鍵の受け渡し未確認の現在の限定投影：登録解除は対象の登録と対応Exposureを同じ受理操作で除去する。事前の別操作による公開解除を必須にせず、以後の対象CROSアクセスを停止する。他Repositoryの登録／Exposureと対象Repository本体・Product Dataは保持する。発行自体または結果記録が不明なら、Credential IDとは別の非秘密な元発行Identityで現在再観測し、新交換を開始しない。交換由来だけ元のsame exact Recoveryを保持し、通常発行へ交換Recoveryを新設しない。発行・結果記録が確定し提示・引渡し（初回は同鍵の接続確認）だけ未確認なら、「発行済み・受け渡し未確認」と示し、確定事実を維持する。Secretの保存・再表示・自動再発行はしない。現在認可されたadministratorが人間の明示した既存交換を新しく開始でき、そのOperation／Recoveryは元処理とは別にする。現在の管理認証を失った場合は、Workbench認可を迂回せず既存Host交換入口へ案内する。登録解除完了は開始済み操作の取消完了を証明しない。両関係の除去確認済みでも既存操作終了が未観測なら、解除完了とは別に未観測を保持し、取消成功・過去Effect 0・実資源終了へ読み替えない。新しい取消処置は追加しない。UIの事前影響表示・3分岐の案内をSPECの処置条件・別結果へ対応付け、登録だけまたはExposureだけの除去を解除成功にせず、孤立Exposureを現在公開中として示さないこと、他対象・本体の保持、発行／記録不明と受け渡しだけ未確認の分岐、元発行IdentityとCredential IDの区別、通常発行への交換Recovery新設0、明示新交換の別Identityと対象範囲、現在認可・Host案内、Secret再表示／自動再発行0、遅延旧応答の失効鍵利用案内0を反証する。新交換成功から元Secret受領・rollback・取消完了を推定しない。既存の全4組事前表示・3組明示確認を維持する。Detail候補へ伝播中・旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceへは今回未伝播であり、以前のDetail限定レビューを今回へ流用しない。
+現行の登録解除・管理者復旧のUI／SPEC対応は[現行の共有アクセスの差分照合](../05_SPEC/06_UI_SPEC_Correspondence.md#current-role-pair)を参照する。登録解除をリポジトリ削除や取消完了とは表示しない。旧鍵の受け渡し・限定接続は[切替履歴](../99_Roadmap/Changes/CHG-000082/change.md#access-management-retired-design)であり、今の引渡し条件ではない。
 
 ## 4. UI側の引き渡し完了条件
 
@@ -77,7 +77,7 @@ UI-000008の最新引渡しは[9 Role分担行分担](Definitions/UI-000008/ui_d
 
 ## 初回Host設定の現行伝播
 
-鍵提示方式の現在引渡しは[UI-000008](Definitions/UI-000008/ui_definition.md#鍵提示の表示面と完了feedback)の表示面・状態差を[SPEC-000012](../05_SPEC/Definitions/SPEC-000012/spec_definition.md#一度提示と初回接続確認の成立境界)の成立順・失敗条件へ対応付ける。追加受領操作なし、通常提示≠本人受領、初回接続確認前の完了表示0と通常Authority0を接続する。今回の対応は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、旧対応Passを流用しない。
+管理者の初回設定と再紐付けの表示は[UI-000008](Definitions/UI-000008/ui_definition.md#初回host設定の認識操作結果)から[SPEC-000012](../05_SPEC/Definitions/SPEC-000012/spec_definition.md#初回host設定の条件状態結果)の受付条件・結果へ対応付ける。共有ログイン、内容アクセス、管理操作の差は[現行の対応](../05_SPEC/06_UI_SPEC_Correspondence.md#current-role-pair)で確認し、切替前の限定Passを流用しない。
 
 今回更新前の固定版では、登録解除・鍵の受け渡し未確認に関するDefinition・1組対応・横断投影の限定独立再レビューが残指摘0だった。今回変更分の根拠へ流用しない。今回の鍵提示方式を反映したDefinition・現行対応・横断投影・Detailは候補伝播済み・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceは未追従で、実画面評価・工程Exitは未完了である。
 

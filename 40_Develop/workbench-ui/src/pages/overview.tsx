@@ -16,19 +16,16 @@ import {
   useState,
 } from "react";
 import { useLocation } from "react-router";
-import { requestWorkbench } from "../api/connection.ts";
 import { requestAiRequestAction } from "../api/mutations.ts";
-import { readWorkbenchQuery } from "../api/queries.ts";
 import type {
   AiRequestSnapshot,
   MainViewResponse,
   RecordActionView,
 } from "../api/response.ts";
-import { validateViewResponse } from "../api/response.ts";
 import {
   composeWorkbenchRecordDisplay,
-  createSelectedWorkbenchViewUrl,
   readCurrentAiRequest,
+  readViewResponse,
   readWorkbenchDisplayQuery,
 } from "../api/view.ts";
 import { RepositoryExecutionActivity } from "../components/activity-panel.tsx";
@@ -107,26 +104,12 @@ export function MainWorkbench({
     ): Promise<void> => {
       const selectedId = model.selectedRepositoryId;
       const currentUrl = window.location.href;
-      const target = createSelectedWorkbenchViewUrl(
-        new URL(currentUrl),
-        selectedId,
-      );
-      const next = await readWorkbenchQuery("view", signal, async (signal) => {
-        const response = await requestWorkbench(
-          target,
-          {
-            cache: "no-store",
-            credentials: "same-origin",
-            signal,
-          },
-          true,
-        );
-        if (!response.ok) throw new Error("workbench_view_unavailable");
-        return validateViewResponse(await response.json());
-      });
+      const next = await readViewResponse(new URL(currentUrl), signal);
       if (
         next.view !== "main" ||
         next.selectedRepositoryId !== selectedId ||
+        next.projectData.context.repositoryId !==
+          model.projectData.context.repositoryId ||
         signal.aborted ||
         window.location.href !== currentUrl
       )
@@ -157,7 +140,7 @@ export function MainWorkbench({
           : current,
       );
     },
-    [model.selectedRepositoryId],
+    [model.projectData.context.repositoryId, model.selectedRepositoryId],
   );
   const [activeSection, setActiveSection] = useState(
     () => window.location.hash.replace(/^#/u, "") || "overview",

@@ -9,6 +9,11 @@
  * @security Repository RootやFilesystem Pathを公開結果へ含めない。
  */
 
+import {
+  recordIdNumberSource,
+  recordIdPatterns,
+  recordIdSources,
+} from "../artifact/id.ts";
 import { applyMeetingOutcomeTreatment } from "../meeting/update.ts";
 import { applyTopicPromotion } from "../topic/update.ts";
 import type {
@@ -25,6 +30,9 @@ import type {
   TopicPromotionCommandResult,
 } from "./types.ts";
 
+const recordIdAlternatives = Object.values(recordIdSources).join("|");
+const recordMentions = new RegExp(`\\b(?:${recordIdAlternatives})\\b`, "gu");
+
 /** 一覧の値制約。通信側も同じ語彙・書式を公開できる。 @trace ARCH-000006 */
 export const recordListQueryConstraints = Object.freeze({
   topic: Object.freeze({
@@ -35,9 +43,25 @@ export const recordListQueryConstraints = Object.freeze({
     states: Object.freeze(["recorded", "closed", "corrected"]),
     sorts: Object.freeze(["id_asc", "title_asc", "state_asc", "occurred_desc"]),
   }),
-  relatedId: /^\s*(?:TOPIC|MTG|CHG|REQ|UX|IA|UI|SPEC|ARCH|QA)-\d{6}\s*$/u,
+  relatedId: new RegExp(
+    `^\\s*(?:${recordIdAlternatives}|(?:REQ|UX|IA|UI|SPEC|ARCH|QA)-${recordIdNumberSource})\\s*$`,
+    "u",
+  ),
   date: /^\d{4}-\d{2}-\d{2}$/u,
 });
+
+/** Document Modelが確認した一覧入力不正だけを、内部例外と区別する。 */
+class TopicMeetingListInputError extends Error {
+  readonly reason:
+    | "project_operation_list_query_invalid"
+    | "project_operation_list_cursor_invalid"
+    | "project_operation_list_limit_invalid";
+
+  constructor(reason: TopicMeetingListInputError["reason"]) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 /**
  * Topic／Meetingの検索・更新Application境界におけるidentityの処理境界を固定する。
@@ -87,7 +111,9 @@ function normalizeQuery(
     relation !== undefined &&
     !recordListQueryConstraints.relatedId.test(relation)
   )
-    throw new Error("project_operation_list_query_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_query_invalid",
+    );
   const { states: allowedStates, sorts: allowedSorts } =
     recordListQueryConstraints[kind];
   const states = Object.freeze(
@@ -96,7 +122,9 @@ function normalizeQuery(
     ),
   );
   if (!states.every((state) => allowedStates.includes(state)))
-    throw new Error("project_operation_list_query_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_query_invalid",
+    );
   const { date } = recordListQueryConstraints;
   if (
     kind === "topic" &&
@@ -104,7 +132,9 @@ function normalizeQuery(
       query?.occurredTo !== undefined ||
       query?.pendingOnly !== undefined)
   )
-    throw new Error("project_operation_list_query_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_query_invalid",
+    );
   if (
     (query?.occurredFrom !== undefined && !date.test(query.occurredFrom)) ||
     (query?.occurredTo !== undefined && !date.test(query.occurredTo)) ||
@@ -112,10 +142,14 @@ function normalizeQuery(
       query.occurredTo !== undefined &&
       query.occurredFrom > query.occurredTo)
   )
-    throw new Error("project_operation_list_query_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_query_invalid",
+    );
   const sort = query?.sort ?? (kind === "meeting" ? "occurred_desc" : "id_asc");
   if (!allowedSorts.includes(sort))
-    throw new Error("project_operation_list_query_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_query_invalid",
+    );
   return Object.freeze({
     ...(text ? { query: text } : {}),
     ...(states.length > 0 ? { states } : {}),
@@ -281,12 +315,16 @@ function decodeCursor(
   querySignature: string,
 ): CollectionCursor {
   if (cursor.length === 0)
-    throw new Error("project_operation_list_cursor_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_cursor_invalid",
+    );
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
   } catch {
-    throw new Error("project_operation_list_cursor_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_cursor_invalid",
+    );
   }
   if (
     !Array.isArray(value) ||
@@ -295,7 +333,9 @@ function decodeCursor(
     value[0] !== sort ||
     value[3] !== querySignature
   )
-    throw new Error("project_operation_list_cursor_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_cursor_invalid",
+    );
   return Object.freeze(value as string[]) as CollectionCursor;
 }
 
@@ -320,13 +360,12 @@ export function validateTopicMeetingListInput(
 ): void {
   const { cursor, limit = 20, query } = input;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
-    throw new Error("project_operation_list_limit_invalid");
+    throw new TopicMeetingListInputError(
+      "project_operation_list_limit_invalid",
+    );
   const normalized = normalizeQuery(kind, query);
   if (cursor !== undefined) {
-    const legacy = new RegExp(
-      `^${kind === "topic" ? "TOPIC" : "MTG"}-\\d{6}$`,
-      "u",
-    );
+    const legacy = recordIdPatterns[kind];
     if (!(legacy.test(cursor) && query === undefined))
       decodeCursor(
         cursor,
@@ -382,7 +421,7 @@ export function createTopicMeetingOperations(
     const ownId = identity(document.record);
     const relationIds = [
       ...new Set(
-        [...document.markdown.matchAll(/\b(?:TOPIC|MTG|CHG)-\d{6}\b/gu)]
+        [...document.markdown.matchAll(recordMentions)]
           .map((match) => match[0])
           .filter((relationId) => relationId !== ownId),
       ),
@@ -443,10 +482,7 @@ export function createTopicMeetingOperations(
         });
       let remainingRecords = filteredRecords;
       if (cursor !== undefined) {
-        const legacy = new RegExp(
-          `^${kind === "topic" ? "TOPIC" : "MTG"}-\\d{6}$`,
-          "u",
-        );
+        const legacy = recordIdPatterns[kind];
         if (legacy.test(cursor) && query === undefined) {
           remainingRecords = filteredRecords.filter(
             (record) => identity(record) > cursor,
@@ -657,7 +693,13 @@ export function readTopicMeetingList(
   ): TopicMeetingListReadResult => {
     if (signal?.aborted) return { status: "cancelled", page: null };
     if (access === null) return { status: "unavailable", page: null };
-    return { status: "complete", page: access[kind].list(accepted) };
+    try {
+      return { status: "complete", page: access[kind].list(accepted) };
+    } catch (error) {
+      if (error instanceof TopicMeetingListInputError)
+        return { status: "invalid", page: null };
+      throw error;
+    }
   };
   if (typeof resolveAccess === "function") return read(resolveAccess());
 

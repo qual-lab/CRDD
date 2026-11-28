@@ -19,6 +19,7 @@ import {
   ProtocolError,
 } from "@modelcontextprotocol/server";
 import { inspectServerPublicOrigin } from "../service/configuration.ts";
+import { matchesPublicDeploymentHeaders } from "./api-http.ts";
 import {
   finishMcpSdkRequest,
   acceptMcpRequest,
@@ -336,24 +337,9 @@ export function createMcpHttpRequestHandler(
     ): Promise<void> => {
       try {
         if (publicOrigin) {
-          const exactHeaders = [
-            ["host", publicOrigin.host],
-            ["x-forwarded-proto", "https"],
-            ["x-forwarded-host", publicOrigin.host],
-          ];
           const invalid =
-            exactHeaders.some(
-              ([name, expected]) =>
-                request.headers[name as string] !== expected ||
-                request.rawHeaders.filter(
-                  (value, index) =>
-                    index % 2 === 0 && value.toLowerCase() === name,
-                ).length !== 1,
-            ) ||
-            request.rawHeaders.filter(
-              (value, index) =>
-                index % 2 === 0 && value.toLowerCase() === "origin",
-            ).length > 1;
+            !matchesPublicDeploymentHeaders(request, publicOrigin) ||
+            (request.headersDistinct.origin?.length ?? 0) > 1;
           if (invalid) {
             respondJson(
               response,

@@ -3,6 +3,7 @@
  * @responsibility raw内容・出典を捕捉して単体診断を返し、Filesystemを観測しない。
  * @trace ARCH-000008
  */
+import { recordIdSources } from "../artifact/id.ts";
 import {
   captureDocumentSections,
   captureDocumentTableRows,
@@ -131,7 +132,6 @@ export function parseChangeDocument(
         location: { path: captured.path, line: impactLine + index },
       }))
       .filter((entry) => entry.text.trim().length > 0),
-    legacyImpactHeadings: captureMatches(captured, /^### 主な反映ファイル$/gmu),
     convergenceRows: convergenceBody
       .split(/\r?\n/u)
       .map((text, index) => ({ text, line: convergenceLine + index }))
@@ -184,7 +184,7 @@ export function parseChangeIndex(
   const selectedSection = sections[0] ?? null;
   const entries = Array.from(
     (selectedSection?.text ?? "").matchAll(
-      /\.\/Changes\/(CHG-[0-9]{6})\/change\.md/gu,
+      new RegExp(`\\./Changes/(${recordIdSources.change})/change\\.md`, "gu"),
     ),
     (match) => ({
       identity: match[1] as string,

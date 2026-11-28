@@ -217,24 +217,6 @@ export type AcceptanceTarget = "objective" | "milestone";
  */
 export type AcceptanceDecision = "accept" | "return" | "wait";
 
-/**
- * Coordinator受入判断の状態遷移入力を定義する。
- *
- * @responsibility exactな対象、判断および判断根拠の組を型境界として所有する。
- * @trace ARCH-000005
- * @shape 対象区分、対象ID、判断および根拠ID列を表す。
- * @invariant ObjectiveとMilestoneの対象IDを同じ入力で兼用しない。
- * @boundary N/A: 型宣言は外部境界を開かない。
- * @security N/A: Authority検証はApplication境界が所有し、本型は秘密値を保持しない。
- * @compatibility 利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type AcceptanceDecisionInput = Readonly<{
-  target: AcceptanceTarget;
-  targetId: string;
-  decision: AcceptanceDecision;
-  criterionEvidenceIds: readonly string[];
-}>;
-
 /** 判断の状態確定と履歴確定を分けて返す。未確定履歴を未適用へ畳まない。 */
 export type DecisionSaveValue = Readonly<{
   decision: Decision;

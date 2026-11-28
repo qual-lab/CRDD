@@ -252,6 +252,8 @@ test("明示無効化は判断を閉じるだけでBlockerとQueueを保持す�
   const requested = withHistoryFailure(request);
   assert.equal(requested.status, "completed", requested.reason);
   assert.equal(requested.history?.status, "unconfirmed");
+  assert.equal(requested.manualRecoveryRequired, true);
+  assert.equal(requested.cleanupConfirmed, false);
   const file = path.join(root, ".crdd", "execution-model", "state.json");
   const pending = fs.readFileSync(file, "utf8");
   const reentered = submitDecision(request, root, auth);
@@ -267,6 +269,8 @@ test("明示無効化は判断を閉じるだけでBlockerとQueueを保持す�
   const result = withHistoryFailure(close);
   assert.equal(result.history?.status, "unconfirmed");
   assert.equal(result.status, "completed", result.reason);
+  assert.equal(result.manualRecoveryRequired, true);
+  assert.equal(result.cleanupConfirmed, false);
   assert.equal(result.decision?.status, "invalidated");
   const saved = fs.readFileSync(file, "utf8");
   const closedReplay = submitDecision(close, root, auth);

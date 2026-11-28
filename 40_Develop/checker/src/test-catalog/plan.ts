@@ -38,51 +38,6 @@ export type RegressionExecutionStep =
   | RegressionStage
   | "windows_process_control";
 /**
- * regression-executionで使用するRegression Stage 結果の値契約を定義する。
- *
- * @responsibility Regression Stage 結果のProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000003
- * @shape RegressionStageResultが表すProperty、識別子およびRelationを型として固定する。
- * @invariant RegressionStageResultで宣言した値と責務の対応を維持する。
- * @boundary N/A: RegressionStageResultの宣言は外部境界を開かない。
- * @security N/A: RegressionStageResultはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility RegressionStageResultの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type RegressionStageResult = Readonly<{
-  stage: RegressionExecutionStep;
-  owners: readonly string[];
-  selected: readonly string[];
-  selectionReason: string;
-  execution: "automatic" | "human_input_required";
-  status:
-    | "completed"
-    | "failed"
-    | "not_run_due_to_prior_stage"
-    | "not_run_due_to_human_input";
-  exitCode: number | null;
-}>;
-
-/**
- * 回帰段階の公開集約結果を定義する。
- *
- * @responsibility 全段階の結果から、公開する状態、理由および終了Codeを一意に表す。
- * @trace ARCH-000003
- * @shape RegressionAggregateResultが表すProperty、識別子およびRelationを型として固定する。
- * @invariant 失敗または人間入力待ちを完了へ畳まない。
- * @boundary N/A: 型宣言は外部境界を開かない。
- * @security N/A: 型宣言はAuthority、秘密値または信頼判断を扱わない。
- * @compatibility 利用側は宣言済みPropertyと列挙値だけへ依存する。
- */
-export type RegressionAggregateResult = Readonly<{
-  status: "completed" | "blocked";
-  reason:
-    | "regression_stages_completed"
-    | "regression_stage_failed"
-    | "regression_human_input_required";
-  exitCode: number;
-}>;
-
-/**
  * regression-executionで使用するRegression Plan Entryの値契約を定義する。
  *
  * @responsibility Regression Plan EntryのProperty、Identity、状態制約を型境界として所有する。
@@ -201,47 +156,6 @@ export function buildRegressionStagePlan(
     },
     ...levelPlans.slice(integrationIndex + 1),
   ];
-}
-
-/**
- * 回帰段階の結果を公開結果へ集約する。
- *
- * @responsibility 失敗、人間入力待ち、完了の優先順位を固定し、部分成立を全体完了として返さない。
- * @trace ARCH-000003
- * @input stageResults: 固定計画の順序で記録した全段階結果。
- * @returns 公開状態、理由およびProcess終了Codeを返す。
- * @precondition 各段階結果は同じ固定計画の実行または未実行理由を表す。
- * @postcondition 失敗を最優先し、次に人間入力待ちを保持し、どちらもない場合だけ完了を返す。
- * @effect N/A: 入力を読み取るだけで外部または共有Effectを発行しない。
- * @failure N/A: 未知の状態は型境界で拒否され、この関数固有の例外分岐を持たない。
- * @invariant 人間入力待ちまたは失敗を成功へ畳まない。
- * @boundary 回帰段階の内部結果と公開Process結果の集約境界である。
- * @security N/A: Authorityや秘密値を扱わず、観測済み結果だけを集約する。
- * @concurrency N/A: 共有非同期状態を持たない同期処理である。
- */
-export function aggregateRegressionStageResults(
-  stageResults: readonly RegressionStageResult[],
-): RegressionAggregateResult {
-  const failedStage = stageResults.find((entry) => entry.status === "failed");
-  if (failedStage !== undefined)
-    return {
-      status: "blocked",
-      reason: "regression_stage_failed",
-      exitCode: failedStage.exitCode ?? 1,
-    };
-  if (
-    stageResults.some((entry) => entry.status === "not_run_due_to_human_input")
-  )
-    return {
-      status: "blocked",
-      reason: "regression_human_input_required",
-      exitCode: 2,
-    };
-  return {
-    status: "completed",
-    reason: "regression_stages_completed",
-    exitCode: 0,
-  };
 }
 
 /**

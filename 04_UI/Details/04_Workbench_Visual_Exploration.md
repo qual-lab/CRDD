@@ -1,7 +1,7 @@
 # Workbench Visual Exploration
 
 成果物種別: UI Detail — Visual Exploration
-対象Product: CROS Workbench
+対象Product: CRDD Workbench
 対象Hero: Project Workspace
 状態: Revalidated — G3／G4／G5 Passed
 維持責任者: Qual-Lab

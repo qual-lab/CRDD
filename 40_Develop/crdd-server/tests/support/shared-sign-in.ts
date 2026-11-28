@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer } from "node:net";
 import type { TestContext } from "node:test";
-import { startCrddServer, type WorkbenchStartRequest } from "../../src/app.ts";
+import { startCrddServer } from "../../src/app.ts";
+import type { WorkbenchStartRequest } from "../../src/transport/api-types.ts";
 
 export const testIssuer = "https://accounts.google.com";
 
 /** 共有HTTP試験も、合成OAuthの設定を備えた本番の起動入口を使う。 */
 export async function startSharedFixture(request: WorkbenchStartRequest) {
-  assert.ok(request.localAccessRoot);
+  assert.ok(request.sharedAccessRoot);
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   let port = request.port ?? 0;
   if (!port && !request.publicOrigin) {
@@ -27,7 +28,7 @@ export async function startSharedFixture(request: WorkbenchStartRequest) {
   }
   return startCrddServer({
     ...request,
-    localAccessRoot: request.localAccessRoot,
+    sharedAccessRoot: request.sharedAccessRoot,
     port,
     sharedRepositoryRoots: request.sharedRepositoryRoots ?? [
       request.workingDirectory,

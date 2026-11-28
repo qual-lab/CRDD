@@ -113,7 +113,7 @@ test("管理readは利用者と登録済みリポジトリの現在一覧だけ�
       repositoryId: id,
       repositoryRoot: root,
       hostedRepository: observeFixtureDirectory(root).hostedRepository,
-      bindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
+      repositoryBindingId: `binding-${createHash("sha256").update(`${id}\n${normalized}`).digest("hex").slice(0, 32)}`,
     });
   }
   const current = path.join(f.directory, "access-management.json");
@@ -179,12 +179,12 @@ test("管理readは利用者と登録済みリポジトリの現在一覧だけ�
             dto.repositories,
             f.state.registeredRepositories.map((item) => ({
               repositoryId: item.repositoryId,
-              bindingId: item.bindingId,
+              repositoryBindingId: item.repositoryBindingId,
             })),
           );
           for (const item of dto.repositories) {
             assert.deepEqual(Object.keys(item).sort(), [
-              "bindingId",
+              "repositoryBindingId",
               "repositoryId",
             ]);
             assert.equal(Object.isFrozen(item), true);

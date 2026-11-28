@@ -1,27 +1,7 @@
 /** 提供元固有の設定と発行者検査を、共通のログイン設定へ結合する。 @trace ARCH-000012 */
 import type { IDToken } from "openid-client";
+import { loginFailure } from "./login-error.ts";
 import { googleLogin } from "./login-google.ts";
-
-const loginFailureReasons = [
-  "login_configuration_invalid",
-  "login_provider_unavailable",
-  "host_login_origin_invalid",
-  "host_administrator_unavailable",
-  "host_initialization_unavailable",
-] as const;
-type LoginFailureReason = (typeof loginFailureReasons)[number];
-
-export function loginFailure(reason: LoginFailureReason): Error {
-  return new Error(reason);
-}
-
-export function readLoginFailure(
-  error: unknown,
-): LoginFailureReason | undefined {
-  return error instanceof Error
-    ? loginFailureReasons.find((reason) => reason === error.message)
-    : undefined;
-}
 
 export type PublicLoginProvider = Readonly<{ id: string; displayName: string }>;
 export function isLoginProviderName(id: string): boolean {
@@ -34,7 +14,7 @@ type Discovery = Readonly<{
   clientSecret: string;
 }>;
 
-export type LoginProviderProfile<C, Id extends string = string> = Readonly<{
+export type LoginProviderDefinition<C, Id extends string = string> = Readonly<{
   id: Id;
   displayName: string;
   environmentNames: readonly string[];
@@ -61,32 +41,32 @@ export type ConfiguredLoginProvider = PublicLoginProvider &
   }>;
 
 export function defineLoginProvider<C, const Id extends string>(
-  profile: LoginProviderProfile<C, Id>,
+  definition: LoginProviderDefinition<C, Id>,
 ) {
-  if (!isLoginProviderName(profile.id))
+  if (!isLoginProviderName(definition.id))
     throw loginFailure("login_configuration_invalid");
   return Object.freeze({
-    id: profile.id,
-    displayName: profile.displayName,
-    environmentNames: profile.environmentNames,
-    readConfiguration: profile.readConfiguration,
+    id: definition.id,
+    displayName: definition.displayName,
+    environmentNames: definition.environmentNames,
+    readConfiguration: definition.readConfiguration,
     configure(input: unknown): ConfiguredLoginProvider {
-      const config = profile.parseConfiguration(input);
+      const config = definition.parseConfiguration(input);
       if (!config) throw loginFailure("login_configuration_invalid");
       return {
-        id: profile.id,
-        displayName: profile.displayName,
-        discovery: profile.discovery(config),
+        id: definition.id,
+        displayName: definition.displayName,
+        discovery: definition.discovery(config),
         validateDiscoveryIssuer: (issuer) =>
-          profile.validateDiscoveryIssuer?.(issuer, config) ??
-          profile.validateIssuer(issuer, config),
-        acceptsIssuer: (issuer) => profile.validateIssuer(issuer, config),
+          definition.validateDiscoveryIssuer?.(issuer, config) ??
+          definition.validateIssuer(issuer, config),
+        acceptsIssuer: (issuer) => definition.validateIssuer(issuer, config),
         acceptsTenant: (claims) =>
-          profile.acceptsTenant?.(claims, config) ?? true,
-        invitationScope: profile.invitationScope,
-        readVerifiedEmail: profile.readVerifiedEmail,
-        ...(profile.accountSelectionPrompt && {
-          accountSelectionPrompt: profile.accountSelectionPrompt,
+          definition.acceptsTenant?.(claims, config) ?? true,
+        invitationScope: definition.invitationScope,
+        readVerifiedEmail: definition.readVerifiedEmail,
+        ...(definition.accountSelectionPrompt && {
+          accountSelectionPrompt: definition.accountSelectionPrompt,
         }),
       };
     },
@@ -97,36 +77,36 @@ type Registration = Readonly<{
   configure(input: unknown): ConfiguredLoginProvider;
 }>;
 
-export const loginProviderProfiles = Object.freeze({
+export const loginProviderRegistry = Object.freeze({
   [googleLogin.id]: defineLoginProvider(googleLogin),
 });
 
-export type LoginProviderId = keyof typeof loginProviderProfiles;
+export type LoginProviderId = keyof typeof loginProviderRegistry;
 export type LoginProviderConfiguration = Readonly<{
   [Id in LoginProviderId]?: ReturnType<
-    (typeof loginProviderProfiles)[Id]["readConfiguration"]
+    (typeof loginProviderRegistry)[Id]["readConfiguration"]
   >;
 }>;
 
 export function isLoginProviderId(value: unknown): value is LoginProviderId {
   return (
-    typeof value === "string" && Object.hasOwn(loginProviderProfiles, value)
+    typeof value === "string" && Object.hasOwn(loginProviderRegistry, value)
   );
 }
 
 /** 未登録の提供元を使わず、設定の詳細は対応する提供元だけが検査する。 */
 export function configuredLoginProviders(
   config: unknown,
-  registry: Readonly<Record<string, Registration>> = loginProviderProfiles,
+  registry: Readonly<Record<string, Registration>> = loginProviderRegistry,
 ): ConfiguredLoginProvider[] {
   if (!config || typeof config !== "object" || Array.isArray(config))
     throw loginFailure("login_configuration_invalid");
   const entries = Object.entries(config);
   if (!entries.length) throw loginFailure("login_configuration_invalid");
   return entries.map(([id, value]) => {
-    const profile = Object.hasOwn(registry, id) ? registry[id] : undefined;
-    if (!profile) throw loginFailure("login_configuration_invalid");
-    const provider = profile.configure(value);
+    const definition = Object.hasOwn(registry, id) ? registry[id] : undefined;
+    if (!definition) throw loginFailure("login_configuration_invalid");
+    const provider = definition.configure(value);
     if (provider.id !== id) throw loginFailure("login_configuration_invalid");
     return provider;
   });

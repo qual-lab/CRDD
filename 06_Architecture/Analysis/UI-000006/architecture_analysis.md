@@ -34,7 +34,7 @@
 
 | UX分析 | 利用者が得たい結果 | 対応するIA分析 | UIで成立させる対応 |
 |---|---|---|---|
-| [UX-000010](../../../04_UI/Analysis/UX-000010/ui_analysis.md) | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [IA-000007](../../../04_UI/Analysis/IA-000007/ui_analysis.md) | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力を見分ける。状態は「手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能」。導線は「Repository→手元の正本→作業、必要時だけCROS」 |
+| [UX-000010](../../../04_UI/Analysis/UX-000010/ui_analysis.md) | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [IA-000007](../../../04_UI/Analysis/IA-000007/ui_analysis.md) | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力を見分ける。状態は「手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能」。導線は「Repository→手元の正本→作業、必要時だけ横断表示」 |
 | [UX-000011](../../../04_UI/Analysis/UX-000011/ui_analysis.md) | 論理プロジェクトを一つに見ながら、参照・実行・回復の対象リポジトリと基点フォルダを取り違えずに選べる | [IA-000006](../../../04_UI/Analysis/IA-000006/ui_analysis.md) | プロジェクト（Project）、リポジトリ（Repository）、リポジトリの基点フォルダ（Repository Root）、結合情報（Binding）を見分ける。状態は「確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable）」。導線は「Project→Repository→Binding→検証済みRoot」 |
 
 UIはUX側の目的だけでも、IA側の対象一覧だけでも成立しない。各行の利用者成果を、対応する情報・状態・関係・導線で判断可能にした時だけ、このUIの意味が成立する。
@@ -48,7 +48,7 @@ Repository内作業と対象選択
         ↓
 現在状態・不足・制限
         ↓
-Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけCROS
+Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけ横断表示
 ```
 
 | IA分析 | 独立して見分ける対象 | 利用者にとっての意味 | 識別・関係 |
@@ -61,7 +61,7 @@ Project→Repository→Binding→検証済みRoot／Repository→手元の正本
 | IA-000006 | 対象範囲（Coverage） | 投影が扱えた範囲 | 情報源（Source）集合と状態 |
 | IA-000007 | 手元の情報（Local Context） | 現在Repositoryが所有する正本 | 検証済みリポジトリの基点フォルダ（Repository Root） |
 | IA-000007 | 手元の作業（Local Work） | 手元で開始・完了できる仕事 | 対象Repositoryへ結合 |
-| IA-000007 | リポジトリ横断情報源（Cross-repository Source） | CROSから得る追加情報 | 情報源（Source）とAccess State |
+| IA-000007 | リポジトリ横断情報源（Cross-repository Source） | 横断表示から得る追加情報 | 情報源（Source）とAccess State |
 | IA-000007 | 履歴管理能力（Version Control Capability） | 履歴を扱う差替可能な能力 | 接続口（Port）／利用能力（Capability）で識別 |
 
 同じ画面や応答へ置く場合も、上表の独立軸を一つの成功・信頼・完了へ畳まない。重要な不足、制限、判断要否は詳細へ隠さない。
@@ -72,7 +72,7 @@ Project→Repository→Binding→検証済みRoot／Repository→手元の正本
 
 | UX分析 | 利用者が行う判断・行動 | 重要な場面 | 必要なFeedback | 避ける失敗 |
 |---|---|---|---|---|
-| UX-000010 | 現在リポジトリだけで日常作業を完結する | 横断利用へ切り替える判断 | 手元を既定にし横断を任意に保つ | CROS未設定で手元作業まで止まる |
+| UX-000010 | 現在リポジトリだけで日常作業を完結する | 横断利用へ切り替える判断 | 手元を既定にし横断を任意に保つ | 共有Server未設定で手元作業まで止まる |
 | UX-000011 | プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する | 外部作用（Effect）対象を確定する直前 | 各識別情報と物理基点フォルダの結合を明示する | 同名や近いパスを同じ対象と誤認する |
 
 UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IAの状態・導線と対応付けて表示する。
@@ -82,7 +82,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 | UX／IAの対応 | 区別する状態 | 状態から進む導線 |
 |---|---|---|
 | UX-000011／IA-000006 | 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） | Project→Repository→Binding→検証済みRoot |
-| UX-000010／IA-000007 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけCROS |
+| UX-000010／IA-000007 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
 
 上表にない処理中、取消、回復その他の状態を一律に追加しない。値なし、未観測、古い値、競合、開示制限または結果不明は、該当するIA定義が要求する場合にだけ別状態として示す。
 
@@ -105,7 +105,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 | UX | IA | UIで観測可能にすべき操作・Feedback | SPEC側で未確定の振る舞い |
 |---|---|---|---|
-| UX-000010 | IA-000007 | 現在リポジトリだけで日常作業を完結する。手元を既定にし横断を任意に保つ | IA-000007 が示す状態・関係を入力条件、成功・停止条件へ接続し、「CROS未設定で手元作業まで止まる」を防ぐ観測可能な結果を確定する |
+| UX-000010 | IA-000007 | 現在リポジトリだけで日常作業を完結する。手元を既定にし横断を任意に保つ | IA-000007 が示す状態・関係を入力条件、成功・停止条件へ接続し、「共有Server未設定で手元作業まで止まる」を防ぐ観測可能な結果を確定する |
 | UX-000011 | IA-000006 | プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する。各識別情報と物理基点フォルダの結合を明示する | IA-000006 が示す状態・関係を入力条件、成功・停止条件へ接続し、「同名や近いパスを同じ対象と誤認する」を防ぐ観測可能な結果を確定する |
 
 SPECはこの表の結論を転記せず、UX観点とIA観点を別々に分析する。UIの操作に対応する発火条件・結果がない、またはSPECの結果を利用者が認識できない場合は対応レビューを通過しない。
@@ -199,7 +199,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 | 責務候補 | 状態Owner | 決定権限 | Effect／非該当 | 主な失敗境界 |
 |---|---|---|---|---|
-| [Repository境界とBindingのArchitecture定義](../../Definitions/ARCH-000009/architecture_definition.md) | Version Control PortとRepository Binding Resolver | UI契約はAuthorityを発行しない。利用者操作: 対象を選ぶ／Rootを確認する／正本を開く。 | UI契約はEffectを定義しない。状態・導線: 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけCROS /  | CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する |
+| [Repository境界とBindingのArchitecture定義](../../Definitions/ARCH-000009/architecture_definition.md) | Version Control PortとRepository Binding Resolver | UI契約はAuthorityを発行しない。利用者操作: 対象を選ぶ／Rootを確認する／正本を開く。 | UI契約はEffectを定義しない。状態・導線: 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけ横断表示 /  | 共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する |
 
 ### 観点別評価
 
@@ -208,7 +208,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 | Responsibility | 評価済み | [Repository境界とBindingのArchitecture定義](../../Definitions/ARCH-000009/architecture_definition.md)へ入力Contractを意味変更せず渡す。 |
 | Boundary／Component／Interface | 評価済み | 状態OwnerはVersion Control PortとRepository Binding Resolver。公開境界は入力定義のAuthority・Effect・制約を越えない。 |
 | Data／State Ownership | 評価済み | Version Control PortとRepository Binding ResolverをOwner候補とし、UI表示またはSPEC結果と内部状態を同一視しない。 |
-| Failure／Recovery | 評価済み | CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する。Recoveryは入力定義にある場合だけ保持する。 |
+| Failure／Recovery | 評価済み | 共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する。Recoveryは入力定義にある場合だけ保持する。 |
 | Security／Trust | 評価済み | 入力定義のAuthority、開示、Effect 0および非推定条件を保持する。 |
 | Quality Constraint | 評価済み | 未観測・不明・制限・失敗を成功または不存在へ丸めない。 |
 | Human Input | 継承あり | REQ-000008: 開発者が「現在リポジトリだけで日常作業を完結する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000036: 開発者が「日常作業をCommit SHAや特定Git実装から切り離す」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000009: プロジェクト運営者／PMが「プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000020: プロジェクト運営者／PMが「複数リポジトリを不完全性付きで一つのプロジェクトとして見る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000024: プロジェクト運営者／PMが「境界を越えた結果を同じタスクへ受け取る」を行う際の判断基準、許容負担、利用環境および失敗後の選択。 |

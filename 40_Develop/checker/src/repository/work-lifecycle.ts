@@ -17,6 +17,7 @@ import {
   parseSpecSequence,
   parseUiIndex,
 } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { mapChangeDomainIssueToFinding } from "../report/convert.ts";
 import {
   mapStableReleaseIssueToFinding,
@@ -52,20 +53,6 @@ export function inspectWorkLifecycleRepository(
   const read = (file: string) => fs.readFileSync(file, "utf8");
 
   if (repositoryMode === "generic") return;
-  for (const legacyPath of [
-    "90_Release",
-    "07_Quality/Verification_Results",
-    "template/90_Release",
-    "template/07_Quality/Verification_Results",
-  ]) {
-    if (fs.existsSync(path.join(root, legacyPath)))
-      add(
-        "error",
-        "legacy-work-lifecycle-path-present",
-        legacyPath,
-        "A legacy Work Lifecycle or centralized verification-results path must not be recreated.",
-      );
-  }
   const changesRoot = path.join(root, "99_Roadmap", "Changes");
   const changeIndexPath = path.join(root, "99_Roadmap", "02_Changes.md");
   if (
@@ -76,7 +63,8 @@ export function inspectWorkLifecycleRepository(
   const aggregateIds = fs
     .readdirSync(changesRoot, { withFileTypes: true })
     .filter(
-      (entry) => entry.isDirectory() && /^CHG-[0-9]{6}$/u.test(entry.name),
+      (entry) =>
+        entry.isDirectory() && recordIdPatterns.change.test(entry.name),
     )
     .filter((entry) =>
       lstatIfPresent(path.join(changesRoot, entry.name, "change.md"))?.isFile(),

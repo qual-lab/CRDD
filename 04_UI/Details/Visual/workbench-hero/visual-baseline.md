@@ -2,6 +2,8 @@
 
 状態: G5 Revalidation PASS
 
+この配下の試作HTML・対応する画像は、切替前の候補を示す設計記録である。試作HTMLの画面表示名は現行の製品名に合わせたが、画像は撮影当時のまま保持する。試作を現行画面の契約、認可の根拠にしない。[現行画面設計](../../02_Workbench_Screen_Architecture.md)を参照する。
+
 ## 1. 結論
 
 Workbenchは`A — Decision Rail`をVisual Baselineとする。暗色、高密度、判断優先の基調を用い、左Navigation、中央作業面、右Evidence Railで構成する。

@@ -5,19 +5,20 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
-  type AccountAccessPrincipal,
   type AccessRole,
+  type AccountAccessPrincipal,
+  type AccountBinding,
   evaluateManagementPermission,
 } from "@qual-lab/crdd-access-management";
 import {
-  createGitHostLinkedAccessSession,
-  type GitHostLinkedExecutionClientAccess,
+  createSharedAccessSession,
+  type SharedExecutionClientAccess,
 } from "./access.ts";
 import {
-  type ApprovedGitHostLink,
-  type GitHostLinks,
-  type ReadGitHost,
+  type ApprovedGitHostConnection,
+  type GitHostConnections,
   openGitHostExecutionAccess,
+  type ReadGitHost,
 } from "./git-host.ts";
 import type { RepositoryScope } from "./repository-scope.ts";
 import { matchesSecret } from "./secret.ts";
@@ -28,7 +29,6 @@ export type InvitationProof = Readonly<{
   email: string;
   emailVerified: true;
 }>;
-export type AccountBinding = Readonly<{ userId: string; bindingId: string }>;
 export type AccountObservation =
   | {
       status: "completed";
@@ -58,8 +58,8 @@ export type ManagementSessionChange =
 export type SessionGitHost = Readonly<{
   host: string;
   cancelPending: (id: string) => void;
-  links: GitHostLinks;
-  observePermission?: GitHostLinkedExecutionClientAccess["observePermission"];
+  links: GitHostConnections;
+  observePermission?: SharedExecutionClientAccess["observePermission"];
 }>;
 
 export const digestInvitation = (token: string) =>
@@ -99,7 +99,7 @@ function openManagementSession(
 
 type ClientSession = {
   identity: Readonly<{ issuer: string; subject: string }>;
-  binding: Readonly<{ userId: string; bindingId: string }>;
+  binding: Readonly<{ userId: string; accountBindingId: string }>;
   expiresAt: number;
   management?: ManagementSession;
   gitHostReferences: Map<string, string>;
@@ -126,7 +126,7 @@ function createClientSessions(
   const start = (
     id: string,
     identity: ClientSession["identity"],
-    { userId, bindingId }: ClientSession["binding"],
+    { userId, accountBindingId }: ClientSession["binding"],
     previous?: string,
   ) => {
     const now = Date.now();
@@ -136,7 +136,7 @@ function createClientSessions(
     const owned = [...sessions].filter(
       ([, session]) =>
         session.binding.userId === userId &&
-        session.binding.bindingId === bindingId,
+        session.binding.accountBindingId === accountBindingId,
     );
     for (const [key] of owned.slice(
       0,
@@ -149,7 +149,7 @@ function createClientSessions(
     }
     sessions.set(id, {
       identity,
-      binding: { userId, bindingId },
+      binding: { userId, accountBindingId },
       expiresAt: now + clientSessionLifetimeSeconds * 1_000,
       gitHostReferences: new Map(),
     });
@@ -273,14 +273,14 @@ export function createBrowserSessions({
       ? gitHost.links.read(reference, session.binding)
       : null;
   };
-  const readGitHostLinkedAccessSession = (token: string | undefined) => {
+  const readSharedAccessSession = (token: string | undefined) => {
     const entry = readSession(token);
     if (!entry) return null;
     const references = new Map(entry.session.gitHostReferences);
     const isCurrent = () =>
       sessions.get(entry.token) === entry.session &&
       entry.session.expiresAt > Date.now();
-    return createGitHostLinkedAccessSession({
+    return createSharedAccessSession({
       principal: {
         kind: "account" as const,
         ...entry.session.binding,
@@ -332,7 +332,11 @@ export function createBrowserSessions({
     return { status: "started", id } as const;
   }
   async function signOut(token: string | undefined) {
-    const account = readCurrent(token, false);
+    const entry = readSession(token);
+    if (token) removeSession(token, "ended");
+    const account = entry
+      ? readAccount(entry.session.identity, entry.session.binding)
+      : { status: "rejected" as const };
     if (account.status === "unavailable") return account.status;
     const revocations: Promise<boolean>[] = [];
     if (account.status === "completed") {
@@ -346,8 +350,6 @@ export function createBrowserSessions({
         revocations.push(gitHost.links.signOut(account.account.userId));
       }
     }
-    if (token) removeSession(token, "ended");
-
     return (await Promise.all(revocations)).every(Boolean)
       ? account.status
       : "revocation_unavailable";
@@ -366,7 +368,7 @@ export function createBrowserSessions({
       id: token,
       connected: (host: string) => activeHostToken(session, host) !== null,
       isCurrent,
-      save(host: string, approved: ApprovedGitHostLink | null) {
+      save(host: string, approved: ApprovedGitHostConnection | null) {
         const gitHost = gitHosts.get(host);
         if (
           !gitHost ||
@@ -418,7 +420,7 @@ export function createBrowserSessions({
     readCurrent,
     readManagement,
     changeManagement,
-    readGitHostLinkedAccessSession,
+    readSharedAccessSession,
     readMcpReferences,
     readGitAccount,
     close,

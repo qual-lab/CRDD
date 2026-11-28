@@ -366,33 +366,6 @@ export function parseMarkdownFences(lines: readonly string[]): {
 }
 
 /**
- * Markdownの指定第二階層Section本文を抽出する。
- * @responsibility Markdownの指定第二階層Section本文を抽出する。
- * @trace ARCH-000008
- * @input source: 可視本文。heading: 対象見出し。
- * @returns 既存のSection本文、または空文字列。
- * @precondition 呼出し元が対象を選択し本文を取得している。
- * @postcondition 最初に一致したSectionの本文だけを返す。
- * @effect N/A: 既読本文と局所値だけを扱う同期処理。
- * @failure 解析例外を伝播し不足を補完しない。
- * @invariant 最初の一致と次の第二階層見出しで区切る。
- * @boundary N/A: 同一Process内のMarkdown意味モデル検査。
- * @security 実在・認可・品質全体の成立を発行しない。
- * @concurrency N/A: 呼出し間の共有可変状態を持たない。
- */
-export const readMarkdownSection = (
-  source: string,
-  heading: string,
-): string => {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return (
-    source.match(
-      new RegExp(`^${escaped}\\s*$([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "mu"),
-    )?.[1] ?? ""
-  );
-};
-
-/**
  * 指定したH2節の全出現を位置付きで捕捉する。
  * @responsibility 最初／一意という工程側の選択前に、欠測と重複を保持する。
  * @trace ARCH-000008

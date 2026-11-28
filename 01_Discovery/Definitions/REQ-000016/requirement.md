@@ -12,7 +12,7 @@ Discoveryでの判断: 要求採用
 
 ## 対象と利用状況
 
-AI実行基盤を設定する運用者が、既存接続部で使えるProfile、Provider Adapter、モデル、推論設定およびCLI配置を更新する場面。Repository単体ではローカル設定、CROSではHost管理側のServer設定を使う。共有AI Profileの一覧・登録・変更・確認付き削除は、現在のmanagerまたはadministratorへ許可する。Profileは登録済みAdapterと許可Modelを参照する限定操作であり、Provider Adapter登録、Model Catalog変更、CLI配置の管理までmanagerへ委譲する判断ではない。接続資格と現在Roleの判定は[REQ-000041](../REQ-000041/requirement.md)へ接続する。
+AI実行基盤を設定する運用者が、Model Catalog、Provider Adapter、CLI配置を維持する場面。リポジトリのAI選定とこれらの基盤管理は別の操作とする。共有のAI選定の保存は、現在の管理権限と対象への本人の書込み権限に従い、基盤管理を委譲しない。管理認可は[REQ-000041](../REQ-000041/requirement.md)を参照する。
 
 ## 解く問題と望ましい変化
 
@@ -32,7 +32,7 @@ AI実行基盤を設定する運用者が、既存接続部で使えるProfile�
 - Profileは仕事の目的を表す安定IDを持ち、導入環境が追加できる
 - Profileは登録済みProvider Adapter、Adapterが許すModelおよび検証可能な推論設定へ接続する
 - Claude Code等の実行環境とgpt-6-astra等のModelを別の設定要素として扱う
-- Repository単体とCROSで同じProfile Schemaを使い、設定Ownerと保存先を分ける
+- 単体と共有は同じAI選定の契約を使い、各設定の所有者と保存先を区別する
 - 登録、Host可用、認証、処理許可を別々に判定する
 - 構成変更後も既存接続部の起動、取消、結果意味が変わらない
 

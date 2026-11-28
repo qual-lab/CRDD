@@ -18,8 +18,8 @@ export function isUnexpiredAccountPrincipal(
     principal.kind === "account" &&
     typeof principal.userId === "string" &&
     UUID_V4.test(principal.userId) &&
-    typeof principal.bindingId === "string" &&
-    UUID_V4.test(principal.bindingId) &&
+    typeof principal.accountBindingId === "string" &&
+    UUID_V4.test(principal.accountBindingId) &&
     Number.isSafeInteger(principal.expiresAt) &&
     principal.expiresAt > Date.now()
   );

@@ -5,12 +5,10 @@
  * @boundary OIDCの検証結果は本人確認だけ。CRDDのロール・管理許可ではない。
  */
 import * as oidc from "openid-client";
-import type { InvitationProof, VerifiedIdentity } from "../service/session.ts";
+import { loginFailure } from "../service/login-error.ts";
+import type { ConfiguredLoginProvider } from "../service/login-providers.ts";
 import { matchesSecret } from "../service/secret.ts";
-import {
-  type ConfiguredLoginProvider,
-  loginFailure,
-} from "../service/login-providers.ts";
+import type { InvitationProof, VerifiedIdentity } from "../service/session.ts";
 
 const loginLifetime = 5 * 60_000;
 const maximumPendingLogins = 128;
@@ -54,7 +52,7 @@ type PendingLogin = Readonly<{
  * @security コード・外部トークン・秘密を結果やエラーに転記しない。
  */
 export async function createLogin(
-  profile: ConfiguredLoginProvider,
+  provider: ConfiguredLoginProvider,
   input: {
     callback: URL;
     chooseAccount?: true;
@@ -62,7 +60,7 @@ export async function createLogin(
   },
 ): Promise<LoginFlow> {
   const callback = new URL(input.callback.href);
-  const { issuer, clientId, clientSecret } = profile.discovery;
+  const { issuer, clientId, clientSecret } = provider.discovery;
   const loopback =
     callback.protocol === "http:" && callback.hostname === "127.0.0.1";
   if (
@@ -94,7 +92,7 @@ export async function createLogin(
   } catch {
     throw loginFailure("login_provider_unavailable");
   }
-  if (!profile.validateDiscoveryIssuer(configuration.serverMetadata().issuer))
+  if (!provider.validateDiscoveryIssuer(configuration.serverMetadata().issuer))
     throw loginFailure("login_provider_unavailable");
   const pending = new Map<string, PendingLogin>();
 
@@ -108,24 +106,22 @@ export async function createLogin(
         redirect_uri: callback.href,
         scope:
           invitationDigest || input.accountLabel
-            ? profile.invitationScope
+            ? provider.invitationScope
             : "openid",
         code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
         code_challenge_method: "S256",
         state,
         nonce,
-        ...(input.chooseAccount && profile.accountSelectionPrompt
-          ? { prompt: profile.accountSelectionPrompt }
+        ...(input.chooseAccount && provider.accountSelectionPrompt
+          ? { prompt: provider.accountSelectionPrompt }
           : {}),
       });
       const now = Date.now();
       for (const [key, login] of pending) {
         if (login.expiresAt <= now) pending.delete(key);
       }
-      if (pending.size >= maximumPendingLogins) {
-        const oldest = pending.keys().next().value;
-        if (oldest !== undefined) pending.delete(oldest);
-      }
+      if (pending.size >= maximumPendingLogins)
+        throw loginFailure("login_provider_unavailable");
       pending.set(state, {
         browserBinding,
         verifier,
@@ -176,8 +172,8 @@ export async function createLogin(
           login.expiresAt <= Date.now() ||
           !claims ||
           typeof claims.iss !== "string" ||
-          !profile.acceptsIssuer(claims.iss) ||
-          !profile.acceptsTenant(claims) ||
+          !provider.acceptsIssuer(claims.iss) ||
+          !provider.acceptsTenant(claims) ||
           typeof claims.sub !== "string" ||
           !claims.sub ||
           claims.sub.length > 255
@@ -185,7 +181,7 @@ export async function createLogin(
           return null;
         const email =
           login.invitationDigest || input.accountLabel
-            ? profile.readVerifiedEmail(claims)
+            ? provider.readVerifiedEmail(claims)
             : null;
         const invitation = login.invitationDigest
           ? email !== null

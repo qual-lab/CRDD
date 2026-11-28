@@ -4,6 +4,12 @@
   "subsystem": "document-model",
   "symbols": [
     {
+      "symbolId": "document-model.record-id-grammar",
+      "kind": "file",
+      "path": "src/artifact/id.ts",
+      "archIds": ["ARCH-000006"]
+    },
+    {
       "symbolId": "document-model.communication-parse",
       "kind": "file",
       "path": "src/communication/parse.ts",

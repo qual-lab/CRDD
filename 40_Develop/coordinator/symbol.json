@@ -236,21 +236,6 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.integration.runtime-retirement",
-      "kind": "test-suite",
-      "path": "tests/integration/legacy-signature-retirement.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-004"
-      ],
-      "verifies": [
-        "coordinator.source.src.cli.command",
-        "coordinator.source.src.security.docker.recovery.runtime"
-      ]
-    },
-    {
       "symbolId": "coordinator.test.integration.runtime-assets",
       "kind": "test-suite",
       "path": "tests/integration/isolation-assets.contract.test.ts",
@@ -995,20 +980,6 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.integration.coverage",
-      "kind": "test-suite",
-      "path": "tests/integration/coverage.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-001"
-      ],
-      "verifies": [
-        "coordinator.source.scripts.check.platform.access.ts.coverage"
-      ]
-    },
-    {
       "symbolId": "coordinator.test.integration.task-design-traceability",
       "kind": "test-suite",
       "path": "tests/integration/task-design-traceability.contract.test.ts",
@@ -1666,20 +1637,6 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.unit.dynamic-fake-provider-coverage",
-      "kind": "test-suite",
-      "path": "tests/unit/dynamic-fake-provider-coverage.contract.test.ts",
-      "qaIds": [
-        "QA-000002"
-      ],
-      "localTestIds": [
-        "CQS-UT-010"
-      ],
-      "verifies": [
-        "coordinator.source.scripts.check.dynamic.fake.provider.coverage"
-      ]
-    },
-    {
       "symbolId": "coordinator.test.unit.egress-proxy-policy",
       "kind": "test-suite",
       "path": "tests/unit/egress-proxy-policy.contract.test.ts",
@@ -1755,20 +1712,6 @@
         "coordinator.host-execution.kernel-lock",
         "coordinator.source.src.security.provider.home.windows.adapter",
         "version-control.source.src.repository.location"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.unit.provider-home-coverage",
-      "kind": "test-suite",
-      "path": "tests/unit/provider-home-coverage.contract.test.ts",
-      "qaIds": [
-        "QA-000010"
-      ],
-      "localTestIds": [
-        "AIT-UT-005"
-      ],
-      "verifies": [
-        "coordinator.source.scripts.check.provider.home.coverage"
       ]
     },
     {
@@ -2283,14 +2226,6 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.scripts.check.platform.access.ts.coverage",
-      "kind": "module",
-      "path": "tests/support/coverage.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
       "symbolId": "coordinator.source.tests.support.task-design-traceability",
       "kind": "file",
       "path": "tests/support/task-design-traceability.ts",
@@ -2563,27 +2498,11 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.scripts.check.dynamic.fake.provider.coverage",
-      "kind": "module",
-      "path": "tests/support/check-dynamic-fake-provider-coverage.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
       "symbolId": "coordinator.source.src.core.host.generation.loss.transition",
       "kind": "file",
       "path": "src/lifecycle/host.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.scripts.check.provider.home.coverage",
-      "kind": "module",
-      "path": "tests/support/check-provider-home-coverage.ts",
-      "archIds": [
-        "ARCH-000010"
       ]
     },
     {

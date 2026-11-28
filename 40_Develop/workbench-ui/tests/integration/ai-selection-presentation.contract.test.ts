@@ -12,10 +12,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AiSelectionConfig } from "@qual-lab/crdd-configuration-model";
 import {
+  readOperationResponse,
   validateAiSelectionSnapshot,
   validateAiSelectionResponse,
 } from "../../src/api/response.ts";
-import { inspectWorkbenchSelectionResult } from "../../src/api/ai-selection.ts";
+import {
+  inspectWorkbenchSelectionResult,
+  requestAiSelection,
+} from "../../src/api/ai-selection.ts";
 
 /**
  * 表示境界へ渡す合成の通信データを用意する。
@@ -162,5 +166,95 @@ test("AI設定保存結果は送信内容へ相関し競合・不明を維持す
       temporary: null,
     }).status,
     "unknown",
+  );
+});
+
+/** 設定ファイルの状態と取得不能をHTTP結果どおりに区別する。 @trace EST-IT-002 */
+test("AI設定GETは未設定・設定不正を扱い、観測不能を成功にしない", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: "http://localhost" },
+  });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, "location", descriptor);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  const read = () =>
+    requestAiSelection("repo.a", new AbortController().signal, false);
+  let status = 200;
+  let body: unknown;
+  t.mock.method(globalThis, "fetch", (url: URL) => {
+    assert.equal(url.pathname, "/api/repositories/repo.a/ai-selection");
+    return Response.json(body, { status });
+  });
+  for (const [state, reason] of [
+    ["missing", "ai_selection_not_configured"],
+    ["blocked", "ai_selection_file_invalid"],
+    ["blocked", "ai_selection_config_invalid"],
+  ] as const) {
+    body = { status: state, reason, snapshot: null };
+    assert.deepEqual(await read(), body);
+  }
+  const details = {
+    status: "blocked",
+    reason: "ai_selection_read_unconfirmed",
+    snapshot: null,
+  };
+  status = 503;
+  body = { error: "ai_selection_unavailable", details };
+  await assert.rejects(read, /ai_selection_unavailable/u);
+  status = 200;
+  body = details;
+  await assert.rejects(read, /ai_selection_unavailable/u);
+});
+
+/** 保存拒否・結果不明の詳細だけを、それぞれ対応するHTTP状態で受理する。 @trace EST-IT-002 */
+test("AI設定PUTはエラー詳細を保持し何も確認できない応答を成功にしない", async () => {
+  const config = selectionConfig();
+  const blocked = {
+    status: "blocked",
+    reason: "ai_selection_config_invalid",
+    snapshot: null,
+  };
+  const unknown = {
+    status: "unknown",
+    reason: "ai_selection_save_unconfirmed",
+    snapshot: null,
+    publication: "unconfirmed",
+    cleanupConfirmed: false,
+    recoveryId: null,
+    temporary: null,
+  };
+  for (const [details, status] of [
+    [blocked, 400],
+    [unknown, 503],
+  ] as const) {
+    const result = await readOperationResponse(
+      Response.json({ error: details.reason, details }, { status }),
+    );
+    assert.deepEqual(
+      inspectWorkbenchSelectionResult(config, result, status),
+      details,
+    );
+    assert.throws(() => inspectWorkbenchSelectionResult(config, result, 200));
+  }
+  await assert.rejects(
+    readOperationResponse(
+      Response.json(
+        { error: "Server exception: /private/input", details: unknown },
+        { status: 503 },
+      ),
+    ),
+    /workbench_operation_result_unavailable/u,
+  );
+  await assert.rejects(
+    readOperationResponse(
+      Response.json(
+        { error: "ai_selection_save_unconfirmed" },
+        { status: 503 },
+      ),
+    ),
+    /workbench_operation_result_unavailable/u,
   );
 });

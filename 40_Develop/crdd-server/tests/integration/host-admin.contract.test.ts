@@ -41,7 +41,6 @@ test("Host管理CLIの引数拒否と非対話は保存領域と入出力を変�
   const repository = path.resolve(import.meta.dirname, "../../../..");
   const environment = {
     SystemRoot: process.env.SystemRoot,
-    CROS_TRUST_DOMAIN_ID: "local-test",
     LOCALAPPDATA: base,
     HOME: base,
     XDG_STATE_HOME: base,
@@ -241,7 +240,6 @@ test("Host CLIは確認済みアカウントを端末だけに表示してから
     "google",
     Number(origin.port),
     {
-      CROS_TRUST_DOMAIN_ID: "local-test",
       LOCALAPPDATA: base,
       HOME: base,
       XDG_STATE_HOME: base,

@@ -1,4 +1,4 @@
-# CRDD／CROSの体験品質期待
+# CRDDの体験品質期待
 
 状態: 候補（v0.22.0、公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
@@ -54,7 +54,7 @@
 | [UX-000010](Definitions/UX-000010/ux_definition.md) | 手元を既定にし横断を任意に保つ |
 | [UX-000011](Definitions/UX-000011/ux_definition.md) | 各識別情報と物理基点フォルダの結合を明示する |
 | [UX-000012](Definitions/UX-000012/ux_definition.md) | 公開契約・入力・権限判断・状態・結果を通信方式間で一致させる |
-| [UX-000013](Definitions/UX-000013/ux_definition.md) | 現行Role詳細権限・Exposure・実アクセスを満たす範囲だけを開示し、不足を補完しない |
+| [UX-000013](Definitions/UX-000013/ux_definition.md) | 本人のGitホスト実効権限で利用できる登録対象だけを開示し、不明を補完しない |
 | [UX-000014](Definitions/UX-000014/ux_definition.md) | 候補・判断・反映結果を区別する |
 | [UX-000015](Definitions/UX-000015/ux_definition.md) | 比較値から根拠・古さ・不足へ戻れる |
 | [UX-000016](Definitions/UX-000016/ux_definition.md) | Commit・配布集合・Manifest・実行基盤の対応を検証する |

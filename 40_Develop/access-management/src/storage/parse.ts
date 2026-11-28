@@ -8,7 +8,7 @@
 import { isAbsolute } from "node:path";
 import { types } from "node:util";
 import { deriveRepositoryBindingId } from "../repository/binding.ts";
-import type { GitHostLinkedRepository } from "../repository/types.ts";
+import type { GitHostRepositoryReference } from "../repository/types.ts";
 import type { AccessManagementState } from "./types.ts";
 
 export const UUID_V4 =
@@ -119,7 +119,7 @@ function ownDataRecord(value: unknown, limit: number) {
 /** 提供元の参照を補完せず検査し、保存用の独立値として返す。 */
 export function captureGitHostReference(
   value: unknown,
-): GitHostLinkedRepository | null {
+): GitHostRepositoryReference | null {
   const reference = ownDataRecord(value, 4);
   if (
     !reference ||
@@ -197,7 +197,7 @@ export function parseAccessManagementState(
     ]);
     if (
       state.contract !== "crdd-access-management/state" ||
-      state.schemaRevision !== 4 ||
+      state.schemaRevision !== 5 ||
       !Number.isSafeInteger(state.revision) ||
       (state.revision as number) < 1 ||
       typeof state.operationId !== "string" ||
@@ -244,25 +244,24 @@ export function parseAccessManagementState(
           throw new Error("invalid");
         const issuers = new Set<string>();
         for (const link of user.accountLinks) {
-          const { issuer, subject, bindingId } = requireClosedRecord(link, [
-            "issuer",
-            "subject",
-            "bindingId",
-          ]);
+          const { issuer, subject, accountBindingId } = requireClosedRecord(
+            link,
+            ["issuer", "subject", "accountBindingId"],
+          );
           if (
             !isAccountIssuer(issuer) ||
             !isAccountSubject(subject) ||
-            typeof bindingId !== "string" ||
-            !UUID_V4.test(bindingId) ||
+            typeof accountBindingId !== "string" ||
+            !UUID_V4.test(accountBindingId) ||
             issuers.has(issuer) ||
-            accountBindingIds.has(bindingId)
+            accountBindingIds.has(accountBindingId)
           )
             throw new Error("invalid");
           const identity = JSON.stringify([issuer, subject]);
           if (accountIdentities.has(identity)) throw new Error("invalid");
           issuers.add(issuer);
           accountIdentities.add(identity);
-          accountBindingIds.add(bindingId);
+          accountBindingIds.add(accountBindingId);
         }
       }
       if (hasInvitation) {
@@ -285,14 +284,15 @@ export function parseAccessManagementState(
       users.set(user.userId, user);
     }
     const repositories = new Set<string>();
-    const bindings = new Set<string>();
+    const repositoryBindingIds = new Set<string>();
     for (const value of state.registeredRepositories as unknown[]) {
       const repository = requireClosedRecord(value, [
         "repositoryId",
         "repositoryRoot",
-        "bindingId",
+        "repositoryBindingId",
         "hostedRepository",
       ]);
+      const { repositoryBindingId } = repository;
       if (
         typeof repository.repositoryId !== "string" ||
         !RESOURCE_ID.test(repository.repositoryId) ||
@@ -300,18 +300,18 @@ export function parseAccessManagementState(
         typeof repository.repositoryRoot !== "string" ||
         !isAbsolute(repository.repositoryRoot) ||
         /[\p{Cc}\p{Cs}]/u.test(repository.repositoryRoot) ||
-        typeof repository.bindingId !== "string" ||
-        !/^binding-[0-9a-f]{32}$/.test(repository.bindingId) ||
-        bindings.has(repository.bindingId)
+        typeof repositoryBindingId !== "string" ||
+        !/^binding-[0-9a-f]{32}$/.test(repositoryBindingId) ||
+        repositoryBindingIds.has(repositoryBindingId)
       )
         throw new Error("invalid");
       repositories.add(repository.repositoryId);
-      bindings.add(repository.bindingId);
+      repositoryBindingIds.add(repositoryBindingId);
       const expectedBinding = deriveRepositoryBindingId(
         repository.repositoryId,
         repository.repositoryRoot,
       );
-      if (repository.bindingId !== expectedBinding) throw new Error("invalid");
+      if (repositoryBindingId !== expectedBinding) throw new Error("invalid");
       if (!captureGitHostReference(repository.hostedRepository))
         throw new Error("invalid");
     }

@@ -17,7 +17,7 @@ IA定義 ── 対象・状態・関係 ───→ IA観点のSPEC分析 ─�
 UI定義 ───── pairs_with ───── SPEC定義
 ```
 
-登録解除・鍵の受け渡し未確認の現在の限定投影：登録解除は対象の登録と対応Exposureを同じ受理操作で除去する。事前の別操作による公開解除を必須にせず、以後の対象CROSアクセスを停止する。他Repositoryの登録／Exposureと対象Repository本体・Product Dataは保持する。発行自体または結果記録が不明なら、Credential IDとは別の非秘密な元発行Identityで現在再観測し、新交換を開始しない。交換由来だけ元のsame exact Recoveryを保持し、通常発行へ交換Recoveryを新設しない。発行・結果記録が確定し提示・引渡し（初回は同鍵の接続確認）だけ未確認なら、「発行済み・受け渡し未確認」と示し、確定事実を維持する。Secretの保存・再表示・自動再発行はしない。現在認可されたadministratorが人間の明示した既存交換を新しく開始でき、そのOperation／Recoveryは元処理とは別にする。現在の管理認証を失った場合は、Workbench認可を迂回せず既存Host交換入口へ案内する。Detail候補へ伝播中・旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceへは今回未伝播であり、以前のDetail限定レビューを今回へ流用しない。
+共有アクセスの現行契約は[SPEC-000012](Definitions/SPEC-000012/spec_definition.md#振る舞いの目的)を参照する。登録解除は対象の登録を除去するが、リポジトリ本体の削除や開始済み実行の取消完了を示さない。対象と現在認可を確認し、処置の確定と応答不明を分ける。旧鍵の保持・受け渡し・交換の記録は[変更記録](../99_Roadmap/Changes/CHG-000082/change.md#access-management-retired-design)に残す。
 
 ## 2. 入力と網羅状況
 
@@ -124,8 +124,8 @@ v0.22固有BHVはDiscovery後のCanonical Definitionから追加
 - [x] SPEC ReadyとUI／SPEC対応レビューを区別した
 - [x] ArchitectureまたはSourceから意味を逆輸入していない
 - 履歴: 今回更新前の固定版では、登録解除・鍵の受け渡し未確認に関するDefinition・1組対応・横断投影の限定独立再レビューが残指摘0だった。今回変更分の根拠へ流用しない。
-- OPEN: 今回の鍵提示方式を反映したDefinition・現行対応・横断投影・Detailは候補伝播済み・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceは未追従。実画面評価・工程Exitは未完了。
+- OPEN: 外部ログイン・現在認可に追従した定義の、実画面評価・工程Exitは未完了。切替前の鍵提示方式の限定再レビューは履歴とする。
 
 ## 初回Host設定の現行伝播
 
-鍵提示方式の現在契約は[SPEC-000012](Definitions/SPEC-000012/spec_definition.md#一度提示と初回接続確認の成立境界)から[BHV-000012](Details/BHV-000012/behavior.md)へ候補伝播した。通常の提示と観測外の対象本人引渡しを分け、初回だけ同鍵の限定接続成功・確認の保存／読戻し／清掃後に通常権限へ進む。具体入口Owner・方式・SchemaはArchitectureへの未決引渡しで、今回のレビュー前状態・旧Pass非流用・Source未成立を維持する。
+管理者の初回設定・既存管理者の再紐付けは[SPEC-000012](Definitions/SPEC-000012/spec_definition.md#初回host設定の条件状態結果)を参照する。[BHV-000012](Details/BHV-000012/behavior.md)の切替前の詳細と評価は、現行の初回設定・回復の根拠にしない。

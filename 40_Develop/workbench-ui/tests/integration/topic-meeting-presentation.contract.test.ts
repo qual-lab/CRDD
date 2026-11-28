@@ -270,7 +270,7 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
  * @cleanup N/A: URL値のみ。
  * @boundary 通信後の応答相関はCallerの確認対象。
  */
-test("fresh表示URLは選択と検索条件を落とさない", () => {
+test("fresh概要URLは選択だけを搬送し記録検索条件は混ぜない", () => {
   const current = new URL(
     "http://localhost/?repositoryId=repo-a&topicQuery=abc#topics",
   );
@@ -281,7 +281,7 @@ test("fresh表示URLは選択と検索条件を落とさない", () => {
   assert.equal(next.pathname, "/api/workbench/overview");
   assert.equal(next.searchParams.get("repositoryId"), "repo-a");
   assert.equal(next.searchParams.has("route"), false);
-  assert.equal(next.searchParams.get("topicQuery"), "abc");
+  assert.deepEqual([...next.searchParams.keys()], ["repositoryId"]);
   assert.throws(() => createSelectedWorkbenchViewUrl(current, "repo-b"));
   current.searchParams.append("repositoryId", "repo-a");
   assert.throws(() => createSelectedWorkbenchViewUrl(current, "repo-a"));

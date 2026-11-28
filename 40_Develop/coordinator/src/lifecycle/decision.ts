@@ -384,6 +384,24 @@ function validRequest(
 }
 
 /** 非秘密な停止結果だけを返し、状態保存不明を未実施へ丸めない。 */
+export type CoordinatorDecisionFailureReason =
+  | "coordinator_authenticated_principal_not_verified"
+  | "coordinator_decision_input_invalid"
+  | "coordinator_decision_not_observed"
+  | "coordinator_decision_observation_unknown"
+  | "coordinator_decision_result_unconfirmed"
+  | "coordinator_decision_revision_mismatch"
+  | "coordinator_decision_target_or_principal_mismatch"
+  | "coordinator_repository_root_not_verified";
+
+function knownContinuationBlocked(
+  reason: CoordinatorDecisionFailureReason,
+  decisionId: string | null = null,
+  recovery = false,
+) {
+  return continuationBlocked(reason, decisionId, recovery);
+}
+
 function continuationBlocked(
   reason: string,
   decisionId: string | null = null,
@@ -431,7 +449,11 @@ export function submitDecision(
   );
   return (
     confirmDecisionResult(result) ??
-    continuationBlocked("coordinator_decision_result_unconfirmed", null, true)
+    knownContinuationBlocked(
+      "coordinator_decision_result_unconfirmed",
+      null,
+      true,
+    )
   );
 }
 
@@ -445,18 +467,19 @@ function executeDecision(
     !authenticationContext ||
     !isPrincipalId(authenticationContext.principalId)
   )
-    return continuationBlocked(
+    return knownContinuationBlocked(
       "coordinator_authenticated_principal_not_verified",
     );
   const input = inspectCoordinatorDecisionRequest(rawRequest);
-  if (!input) return continuationBlocked("coordinator_decision_input_invalid");
+  if (!input)
+    return knownContinuationBlocked("coordinator_decision_input_invalid");
   try {
     let root: string;
     try {
       root =
         resolveVerifiedRepositoryRootFromWorkingDirectory(workingDirectory);
     } catch {
-      return continuationBlocked(
+      return knownContinuationBlocked(
         "coordinator_repository_root_not_verified",
         input.decisionId,
       );
@@ -481,7 +504,7 @@ function executeDecision(
         existing.target.generation !== input.generation ||
         existing.target.repositoryRevision !== input.repositoryRevision)
     )
-      return continuationBlocked(
+      return knownContinuationBlocked(
         "coordinator_decision_target_or_principal_mismatch",
         input.decisionId,
       );
@@ -490,7 +513,7 @@ function executeDecision(
     if (input.operation === "request") {
       const identity = readRepositorySnapshot(getRepository(root).capability);
       if (!identity || identity.revisionIdentity !== input.repositoryRevision)
-        return continuationBlocked(
+        return knownContinuationBlocked(
           "coordinator_decision_revision_mismatch",
           input.decisionId,
         );
@@ -523,7 +546,7 @@ function executeDecision(
       );
     } else {
       if (!existing)
-        return continuationBlocked(
+        return knownContinuationBlocked(
           "coordinator_decision_not_observed",
           input.decisionId,
         );
@@ -598,7 +621,7 @@ function executeDecision(
         effectState: failure.effectState,
       };
     }
-    return continuationBlocked(
+    return knownContinuationBlocked(
       "coordinator_decision_observation_unknown",
       input.decisionId,
       true,

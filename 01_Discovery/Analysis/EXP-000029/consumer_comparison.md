@@ -4,6 +4,8 @@
 探索ID: `EXP-000029`
 対象入力: [`PROJECT_CONTEXT.md`](../../../PROJECT_CONTEXT.md)
 
+> 用語注記：当時の名称「CROS」は、現在の共有Serverを指す。
+
 ## 1. 目的
 
 同じProject Context Projectionを、人間、AI、MCP、CROSおよびWorkbenchが別の意味へ作り替えず利用できるかを比較する。本資料は入口方式の採否を先取りせず、現在確認できた範囲と未接続範囲を分ける。

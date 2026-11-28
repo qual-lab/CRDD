@@ -18,8 +18,8 @@ import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
 import {
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
-} from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+} from "../../src/transport/operation-catalog.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 
 const META = Object.freeze({
   "io.modelcontextprotocol/protocolVersion": MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -271,9 +271,9 @@ test("MCP application publishes runtime and context tools without conflating the
   const calls = { authentication: 0, objective: 0, decision: 0, state: 0 };
   const dependencies = {
     coordinator: {
-      authenticateClient: () => {
+      resolvePrincipalId: () => {
         calls.authentication += 1;
-        return { status: "unknown" as const };
+        return null;
       },
       runObjective: async () => {
         calls.objective += 1;

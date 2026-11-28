@@ -118,7 +118,7 @@ function runtimeSpecifiers(
   const source = readFileSync(filePath, "utf8");
   const found = new Set<string>();
   const declarations =
-    /(?:^|\n)\s*(?:import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']\s*;/gu;
+    /(?:^|\n)\s*(?:import|export)\s+((?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+\w+))?))\s+from\s+["']([^"']+)["']\s*;/gu;
   for (const match of source.matchAll(declarations))
     if (carriesRuntimeValue(match[1] ?? "")) found.add(match[2] ?? "");
   const sideEffects = /(?:^|\n)\s*import\s+["']([^"']+)["']\s*;/gu;
@@ -242,15 +242,10 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
   assert.equal(
     [...visited].some((value) => {
       const relative = path.relative(repositoryRoot, value).split(path.sep);
-      return [
-        "mcp-server",
-        "workbench-server",
-        "cros",
-        "workbench-ui",
-      ].includes(relative[1] ?? "");
+      return relative[1] === "workbench-ui";
     }),
     false,
-    "server_has_no_retired_server_or_ui_runtime_dependency",
+    "server_has_no_ui_runtime_dependency",
   );
   assert.equal(
     [...visited].some((value) => value.endsWith(".tsx")),
@@ -287,10 +282,14 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
   const mcpEntries = ["mcp-server.ts", "mcp-http.ts", "mcp-stdio.ts"].map(
     (name) => path.join(transport, name),
   );
-  const apiEntries = ["api-server.ts", "api-http.ts", "api-document.ts"].map(
-    (name) => path.join(transport, name),
-  );
-  // 統一起動が各入口を組み立てる。Factoryと通信口は互いを取り込まない。
+  const apiEntries = [
+    "api-server.ts",
+    "api-document.ts",
+    "api-execution.ts",
+    "api-outcome.ts",
+    "api-repository.ts",
+  ].map((name) => path.join(transport, name));
+  // 共有HTTP部品は利用できる。RESTの受付・操作はMCPから取り込まない。
   for (const entry of mcpEntries) {
     assert.ok(visited.has(entry), path.basename(entry));
     const lowerTransport = [entry];
@@ -325,7 +324,7 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
  * @cleanup N/A: Source読取りのみ。Browser・Serverを起動しない。
  * @boundary Browser Build入口からの実行時依存。Canonical型のtype importは維持する。
  */
-test("Workbench BrowserはUIパッケージ内だけをRuntimeで参照する", () => {
+test("Workbench BrowserのRuntimeはUIと依存のない記録ID文法だけを読む", () => {
   const clientRoot = path.join(repositoryRoot, "40_Develop/workbench-ui/src");
   const clientPackageRoot = path.dirname(clientRoot);
   const clientManifest = JSON.parse(
@@ -354,7 +353,22 @@ test("Workbench BrowserはUIパッケージ内だけをRuntimeで参照する", 
     "react-router",
     "react-router/dom",
     "@tanstack/react-query",
+    "@qual-lab/crdd-document-model/record-identity",
   ]);
+  const documentModelRoot = path.join(
+    repositoryRoot,
+    "40_Develop/document-model",
+  );
+  const manifest = JSON.parse(
+    readFileSync(path.join(documentModelRoot, "package.json"), "utf8"),
+  );
+  const recordIdentity = manifest.exports?.["./record-identity"];
+  assert.equal(recordIdentity, "./src/artifact/id.ts");
+  assert.deepEqual(
+    runtimeSpecifiers(path.join(documentModelRoot, recordIdentity)),
+    [],
+    "browser_record_identity_is_a_runtime_leaf",
+  );
   while (pending.length > 0) {
     const current = pending.pop();
     assert.ok(current);
@@ -385,7 +399,7 @@ test("Workbench BrowserはUIパッケージ内だけをRuntimeで参照する", 
       else
         assert.ok(
           external.has(specifier),
-          "browser_runtime_external_allowlist",
+          `browser_runtime_external_allowlist: ${specifier} from ${path.basename(current)}`,
         );
     }
   }

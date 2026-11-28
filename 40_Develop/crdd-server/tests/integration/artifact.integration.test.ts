@@ -67,7 +67,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
   ] as const;
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 2,
     operationId: randomUUID(),
     users: [
@@ -76,7 +76,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         username: "自己生成管理者",
         role: "administrator",
         accountLinks: [
-          { issuer: testIssuer, subject, bindingId: randomUUID() },
+          { issuer: testIssuer, subject, accountBindingId: randomUUID() },
         ],
       },
     ],
@@ -159,7 +159,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     state.registeredRepositories.push({
       repositoryId,
       repositoryRoot: target,
-      bindingId: deriveRepositoryBindingId(repositoryId, target),
+      repositoryBindingId: deriveRepositoryBindingId(repositoryId, target),
       hostedRepository: {
         provider: "github",
         host: "github.com",
@@ -173,7 +173,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
   const session = await prepareSharedSignIn(t, [subject], gitRepositories);
   handle = await startSharedFixture({
     workingDirectory: repositoryRoot,
-    localAccessRoot: root,
+    sharedAccessRoot: root,
     ...session.options,
     sharedRepositoryRoots: [fixture],
   });
@@ -211,29 +211,33 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     try {
       const anonymousContext = await fetch(contextUrl);
       assert.equal(anonymousContext.status, 200);
-      const { contract, mode, login } = await anonymousContext.json();
-      assert.equal(contract, "crdd/workbench/context/v1");
-      assert.equal(mode, "shared");
-      assert.equal(login.authenticated, false);
-      assert.equal(Object.hasOwn(login, "portfolio"), false);
-      assert.ok(login.loginProviders.length > 0);
-      const signedInContext = await fetch(contextUrl, { headers });
-      assert.equal(signedInContext.status, 200);
-      assert.deepEqual(await signedInContext.json(), {
+      const {
         contract,
         mode,
-        login: null,
-      });
+        access: anonymous,
+      } = await anonymousContext.json();
+      assert.equal(contract, "crdd/workbench/context/v1");
+      assert.equal(mode, "shared");
+      assert.equal(anonymous.authenticated, false);
+      assert.equal(Object.hasOwn(anonymous, "portfolio"), false);
+      assert.ok(anonymous.loginProviders.length > 0);
+      const signedInContext = await fetch(contextUrl, { headers });
+      assert.equal(signedInContext.status, 200);
+      const signedIn = await signedInContext.json();
+      assert.equal(signedIn.contract, contract);
+      assert.equal(signedIn.mode, mode);
+      assert.equal(signedIn.access.authenticated, true);
+      assert.equal(Object.hasOwn(signedIn.access, "portfolio"), false);
       try {
         const altered = structuredClone(state);
         altered.revision++;
         const binding = altered.users[0]?.accountLinks?.[0];
         assert.ok(binding);
-        binding.bindingId = randomUUID();
+        binding.accountBindingId = randomUUID();
         fs.writeFileSync(current, JSON.stringify(altered));
         const revoked = await fetch(contextUrl, { headers });
         assert.equal(revoked.status, 200);
-        assert.equal((await revoked.json()).login.authenticated, false);
+        assert.equal((await revoked.json()).access.authenticated, false);
 
         fs.writeFileSync(current, "unreadable state");
         const unavailable = await fetch(contextUrl, { headers });

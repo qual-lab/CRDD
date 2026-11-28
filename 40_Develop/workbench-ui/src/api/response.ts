@@ -13,15 +13,38 @@ import type {
   AiSelectionSnapshot,
 } from "@qual-lab/crdd-configuration-model";
 import type { FederatedProjectProjection } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import type {
+  TopicMeetingListQuery,
+  TopicMeetingPage,
+} from "@qual-lab/crdd-document-model";
+import type { AiSelectionSaveResult } from "@qual-lab/crdd-configuration-model";
 import type {
   AiRequestSnapshot,
   ExecutionActivityObservation,
   ManagementResult,
   ManagementView,
   ProjectPageResponse,
-  ViewResponse,
+  AiSelectionView,
+  ViewResponse as ServerViewResponse,
 } from "@qual-lab/crdd-server";
 import { RESOURCE_ID, UUID_V4 } from "./path.ts";
+
+/** HTTPエラーの詳細と、成功時の操作結果を同じ検査へ渡す。 */
+export async function readOperationResponse(
+  response: Response,
+): Promise<unknown> {
+  const payload: unknown = await response.json();
+  if (response.ok) return payload;
+  if (
+    isRecord(payload) &&
+    Object.keys(payload).sort().join(",") === "details,error" &&
+    typeof payload.error === "string" &&
+    /^[a-z][a-z0-9_]*$/u.test(payload.error)
+  )
+    return payload.details;
+  throw new Error("workbench_operation_result_unavailable");
+}
 
 export type {
   AiRequestMode,
@@ -33,8 +56,37 @@ export type {
   OwnerArtifactCatalog,
   ProjectPlanObservation,
   ProjectQualityObservation,
-  ViewResponse,
 } from "@qual-lab/crdd-server";
+
+type OverviewResponse = Extract<ServerViewResponse, { view: "main" }>;
+type RecordCollectionState = Readonly<{
+  state: "available" | "not_configured" | "unknown";
+  items: TopicMeetingPage["records"];
+  reason: "record_invalid" | "observation_failed" | null;
+}>;
+
+/** ブラウザー内で概要と専用資源から組み立てる主画面。 */
+export type MainViewResponse = Omit<
+  OverviewResponse,
+  "projectData" | "aiSelectionCatalog" | "aiSelectionManagement"
+> & {
+  projectData: OverviewResponse["projectData"] & {
+    topics: RecordCollectionState;
+    meetings: RecordCollectionState;
+  };
+  topicPage: TopicMeetingPage;
+  meetingPage: TopicMeetingPage;
+  topicQuery: TopicMeetingListQuery;
+  meetingQuery: TopicMeetingListQuery;
+  aiSelection: AiSelectionView | null;
+  aiSelectionManagement: OverviewResponse["aiSelectionManagement"] & {
+    snapshot: NonNullable<AiSelectionView["selection"]["snapshot"]> | null;
+    result: AiSelectionSaveResult | null;
+  };
+};
+export type ViewResponse =
+  | Exclude<ServerViewResponse, OverviewResponse>
+  | MainViewResponse;
 
 // 各画面の型は公開された応答から取り出し、別の通信仕様を定義しない。
 export type AccessViewResponse = Extract<ViewResponse, { view: "access" }>;
@@ -87,7 +139,6 @@ export function validateGitHostConnections(
   });
 }
 export type ArtifactViewResponse = Extract<ViewResponse, { view: "artifact" }>;
-export type MainViewResponse = Extract<ViewResponse, { view: "main" }>;
 export type ProjectDetailResponse = Extract<
   ViewResponse,
   { view: "project-detail" }
@@ -342,12 +393,12 @@ export function validateRecordResource(
   });
 }
 
-/** 共通入口の狭い応答から、起動先または未ログイン案内だけを受け取る。 @trace ARCH-000012 */
+/** 共通入口の狭い応答から、起動先または共有の接続画面を受け取る。 @trace ARCH-000012 */
 export function validateWorkbenchContext(
   value: unknown,
 ):
   | { mode: "single"; repositoryId: string }
-  | { mode: "shared"; login: AccessViewResponse | null } {
+  | { mode: "shared"; access: AccessViewResponse } {
   if (!isRecord(value) || value.contract !== "crdd/workbench/context/v1")
     throw new Error("workbench_context_invalid");
   if (
@@ -359,14 +410,12 @@ export function validateWorkbenchContext(
     return { mode: "single", repositoryId: value.repositoryId };
   if (
     value.mode !== "shared" ||
-    Object.keys(value).sort().join(",") !== "contract,login,mode"
+    Object.keys(value).sort().join(",") !== "access,contract,mode"
   )
     throw new Error("workbench_context_invalid");
-  if (value.login === null) return { mode: "shared", login: null };
-  const login = validateViewResponse(value.login);
-  if (login.view !== "access" || login.authenticated)
-    throw new Error("workbench_context_invalid");
-  return { mode: "shared", login };
+  const access = validateViewResponse(value.access);
+  if (access.view !== "access") throw new Error("workbench_context_invalid");
+  return { mode: "shared", access };
 }
 
 /** 成果物リソースの出所と選択を照合し、画面の戻り先を構成する。 @trace ARCH-000016 */
@@ -431,7 +480,7 @@ function validateArtifactResponse(value: unknown): ArtifactViewResponse {
     throw new Error("workbench_client_model_invalid");
   const artifact = value.artifact;
   if (artifact.kind === "change") {
-    if (!/^CHG-\d{6}$/u.test(String(artifact.identity)))
+    if (!recordIdPatterns.change.test(String(artifact.identity)))
       throw new Error("workbench_client_model_invalid");
   } else if (artifact.kind === "owner") {
     const identity = String(artifact.identity);
@@ -704,7 +753,6 @@ const mainViewFields = new Set<string>([
   "topicQuery",
   "meetingPage",
   "meetingQuery",
-  "recordDocuments",
   "selectedRepositoryId",
   "recordActionsConfigured",
   "repositoryActions",
@@ -713,6 +761,61 @@ const mainViewFields = new Set<string>([
   "aiSelectionManagement",
   "aiRequest",
 ] satisfies readonly (keyof MainViewResponse)[]);
+
+const overviewFields = new Set<string>([
+  "contract",
+  "view",
+  "actionToken",
+  "projectData",
+  "portfolioAvailable",
+  "connection",
+  "selectedRepositoryId",
+  "recordActionsConfigured",
+  "repositoryActions",
+  "workspaceAccess",
+  "aiSelectionCatalog",
+  "aiSelectionManagement",
+  "aiRequest",
+] satisfies readonly (keyof OverviewResponse)[]);
+
+/** 専用資源を要求する前に概要の対象・応答形を検査する。 */
+export function validateOverviewResponse(value: unknown): OverviewResponse {
+  if (
+    !isRecord(value) ||
+    value.contract !== "crdd/workbench/view/v1" ||
+    value.view !== "main" ||
+    typeof value.actionToken !== "string" ||
+    !isMainViewResponse(value, true)
+  )
+    throw new Error("workbench_client_model_invalid");
+  return value as OverviewResponse;
+}
+
+/** 専用の記録一覧だけを、種別とページの外形へ照合する。 */
+export function validateRecordPage(
+  value: unknown,
+  kind: "topic" | "meeting",
+): TopicMeetingPage {
+  if (!isRecordPage(value, kind))
+    throw new Error("workbench_client_model_invalid");
+  return value;
+}
+
+function isRecordPage(
+  value: unknown,
+  kind: "topic" | "meeting",
+): value is TopicMeetingPage {
+  return (
+    isRecord(value) &&
+    Object.keys(value).sort().join(",") === "nextCursor,records,status" &&
+    ["available", "not_configured"].includes(String(value.status)) &&
+    Array.isArray(value.records) &&
+    value.records.every((record) => isOperationRecord(record, kind)) &&
+    isNullableString(value.nextCursor) &&
+    (value.status !== "not_configured" ||
+      (value.records.length === 0 && value.nextCursor === null))
+  );
+}
 
 /**
  * Main View Modelの全反復対象と無条件参照値を検査する。
@@ -729,9 +832,12 @@ const mainViewFields = new Set<string>([
  * @security Authorityや秘密値を生成せず、受信形状だけを検査する。
  * @concurrency N/A: 同期純粋処理である。
  */
-function isMainViewResponse(value: Record<string, unknown>): boolean {
-  if (Object.keys(value).some((field) => !mainViewFields.has(field)))
-    return false;
+function isMainViewResponse(
+  value: Record<string, unknown>,
+  overview = false,
+): boolean {
+  const fields = overview ? overviewFields : mainViewFields;
+  if (Object.keys(value).some((field) => !fields.has(field))) return false;
   const projectData = value.projectData;
   const ownerArtifacts = isRecord(projectData)
     ? projectData.ownerArtifacts
@@ -761,11 +867,7 @@ function isMainViewResponse(value: Record<string, unknown>): boolean {
     query: unknown,
     kind: "topic" | "meeting",
   ): boolean =>
-    isRecord(page) &&
-    ["available", "not_configured"].includes(String(page.status)) &&
-    Array.isArray(page.records) &&
-    page.records.every((record) => isOperationRecord(record, kind)) &&
-    isNullableString(page.nextCursor) &&
+    isRecordPage(page, kind) &&
     isRecord(query) &&
     (query.query === undefined || typeof query.query === "string") &&
     (query.states === undefined || isStringArray(query.states)) &&
@@ -815,8 +917,11 @@ function isMainViewResponse(value: Record<string, unknown>): boolean {
   return (
     isRecord(projectData) &&
     isProjectContext(projectData.context) &&
-    collectionIsValid(projectData.topics, "topic") &&
-    collectionIsValid(projectData.meetings, "meeting") &&
+    (overview
+      ? Object.keys(projectData).sort().join(",") ===
+        "context,ownerArtifacts,plan,quality,repository"
+      : collectionIsValid(projectData.topics, "topic") &&
+        collectionIsValid(projectData.meetings, "meeting")) &&
     isRecord(projectData.plan) &&
     planStateIsValid &&
     ["available", "not_configured", "unknown"].includes(
@@ -924,10 +1029,9 @@ function isMainViewResponse(value: Record<string, unknown>): boolean {
           projectData.repository.publicationTarget.revisionIdentity,
         ))) &&
     isNullableString(projectData.repository.reason) &&
-    recordPageIsValid(value.topicPage, value.topicQuery, "topic") &&
-    recordPageIsValid(value.meetingPage, value.meetingQuery, "meeting") &&
-    Array.isArray(value.recordDocuments) &&
-    value.recordDocuments.every(isRecordDocumentView) &&
+    (overview ||
+      (recordPageIsValid(value.topicPage, value.topicQuery, "topic") &&
+        recordPageIsValid(value.meetingPage, value.meetingQuery, "meeting"))) &&
     isNullableString(value.selectedRepositoryId) &&
     typeof value.recordActionsConfigured === "boolean" &&
     Array.isArray(value.repositoryActions) &&
@@ -944,7 +1048,7 @@ function isMainViewResponse(value: Record<string, unknown>): boolean {
           )
         : value.repositoryActions.length === 0) &&
         isRecord(value.connection) &&
-        value.connection.state === "cros_available" &&
+        value.connection.state === "portfolio_available" &&
         typeof value.selectedRepositoryId === "string" &&
         isRecord(projectData.context) &&
         value.selectedRepositoryId === projectData.context.repositoryId &&
@@ -954,17 +1058,25 @@ function isMainViewResponse(value: Record<string, unknown>): boolean {
     typeof value.portfolioAvailable === "boolean" &&
     isRecord(value.connection) &&
     Object.keys(value.connection).join(",") === "state" &&
-    ["repository", "cros_available"].includes(String(value.connection.state)) &&
-    (value.aiSelection === null ||
-      isWorkbenchSelectionSurface(value.aiSelection)) &&
+    ["repository", "portfolio_available"].includes(
+      String(value.connection.state),
+    ) &&
+    (overview
+      ? value.aiSelectionCatalog === null ||
+        isWorkbenchModelCatalog(value.aiSelectionCatalog)
+      : value.aiSelection === null ||
+        isWorkbenchSelectionSurface(value.aiSelection)) &&
     isRecord(aiAdministration) &&
     typeof aiAdministration.allowed === "boolean" &&
-    (snapshot === null || isWorkbenchSelectionSnapshot(snapshot)) &&
-    (aiAdministration.result === null ||
-      (isRecord(aiAdministration.result) &&
-        ["saved", "conflict", "blocked", "unknown"].includes(
-          String(aiAdministration.result.status),
-        ))) &&
+    (overview
+      ? Object.keys(aiAdministration).join(",") === "allowed" &&
+        (!aiAdministration.allowed || value.aiSelectionCatalog !== null)
+      : (snapshot === null || isWorkbenchSelectionSnapshot(snapshot)) &&
+        (aiAdministration.result === null ||
+          (isRecord(aiAdministration.result) &&
+            ["saved", "conflict", "blocked", "unknown"].includes(
+              String(aiAdministration.result.status),
+            )))) &&
     isRecord(value.aiRequest) &&
     typeof value.aiRequest.configured === "boolean" &&
     (value.aiRequest.additionalHosts === null ||
@@ -1343,14 +1455,23 @@ function isWorkbenchSelectionSnapshot(value: unknown): boolean {
  * @concurrency N/A: 同期局所値のみ。
  */
 function isWorkbenchSelectionSurface(value: unknown): boolean {
-  if (
-    !isRecord(value) ||
-    !isRecord(value.catalog) ||
-    typeof value.catalog.identity !== "string" ||
-    !isRecord(value.catalog.catalog) ||
-    value.catalog.catalog.contract !== "crdd/ai-model-catalog" ||
-    !Array.isArray(value.catalog.catalog.models) ||
-    !value.catalog.catalog.models.every(
+  if (!isRecord(value) || !isWorkbenchModelCatalog(value.catalog)) return false;
+  try {
+    validateAiSelectionResponse(value.selection);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWorkbenchModelCatalog(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.identity === "string" &&
+    isRecord(value.catalog) &&
+    value.catalog.contract === "crdd/ai-model-catalog" &&
+    Array.isArray(value.catalog.models) &&
+    value.catalog.models.every(
       (model) =>
         isRecord(model) &&
         typeof model.modelIdentifier === "string" &&
@@ -1358,14 +1479,7 @@ function isWorkbenchSelectionSurface(value: unknown): boolean {
         isStringArray(model.supportedEfforts) &&
         isStringArray(model.supportedPurposes),
     )
-  )
-    return false;
-  try {
-    validateAiSelectionResponse(value.selection);
-    return true;
-  } catch {
-    return false;
-  }
+  );
 }
 
 /**

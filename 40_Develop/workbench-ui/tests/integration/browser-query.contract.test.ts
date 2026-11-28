@@ -215,7 +215,14 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
     requestAiRequestAction("repository.fixture", start, signal),
   );
   replacementResponse = Response.json(
-    { status: "blocked", reason: "already_running", requestId: null },
+    {
+      error: "ai_request_rejected",
+      details: {
+        status: "blocked",
+        reason: "already_running",
+        requestId: null,
+      },
+    },
     { status: 409 },
   );
   assert.equal(
@@ -286,6 +293,71 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     status: "completed",
     reason: "publication_confirmed",
   });
+  assert.equal(
+    readRepositoryOperationDisplay(submission, response, 200).status,
+    "completed",
+  );
+  assert.throws(() =>
+    readRepositoryOperationDisplay(submission, response, 409),
+  );
+  const blocked = {
+    ...response,
+    status: "blocked",
+    reason: "publication_revision_changed",
+    effectIssued: false,
+    effectConfirmed: false,
+    revisionIdentity: null,
+  };
+  const unknown = {
+    ...response,
+    status: "unknown",
+    reason: "publication_result_unknown",
+    effectConfirmed: false,
+  };
+  for (const [value, status] of [
+    [blocked, 409],
+    [unknown, 503],
+  ] as const) {
+    assert.equal(
+      readRepositoryOperationDisplay(submission, value, status).status,
+      value.status,
+    );
+    assert.throws(() => readRepositoryOperationDisplay(submission, value, 200));
+  }
+  const prepare = readRepositorySubmission(
+    new URLSearchParams({
+      repositoryId: "repo.a",
+      actionToken: "fixture",
+      operation: "prepare",
+      path: "a.txt",
+    }),
+    "repo.a",
+    "fixture",
+  );
+  const unavailableFilter = {
+    ...blocked,
+    reason: "prepare_external_filter_unavailable",
+  };
+  assert.deepEqual(
+    readRepositoryOperationDisplay(prepare, unavailableFilter, 503),
+    { status: "blocked", reason: "prepare_external_filter_unavailable" },
+  );
+  assert.throws(() =>
+    readRepositoryOperationDisplay(submission, unavailableFilter, 503),
+  );
+  for (const mismatch of [
+    { reason: "unknown_reason" },
+    { effectIssued: true },
+    { effectConfirmed: true },
+    { revisionIdentity },
+  ])
+    assert.throws(() =>
+      readRepositoryOperationDisplay(
+        prepare,
+        { ...unavailableFilter, ...mismatch },
+        503,
+      ),
+    );
   for (const invalid of [
     { ...response, revisionIdentity: "b".repeat(40) },
     { ...response, effectConfirmed: false },
@@ -714,6 +786,7 @@ test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない"
     const module=new vm.SourceTextModule(source);
     await module.link(specifier=>{
       const values=specifier==='react'?hooks:specifier.endsWith('mutations.ts')?{requestAiSelectionSave:(repository, token, input, signal, browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(token,'fixed');assert.equal(input.expectedIdentity,'a'.repeat(64));assert.equal(input.configText,'{"draft":"unsaved"}');assert.equal(browserSession,true);return pending(repository,{signal});}}:specifier.endsWith('queries.ts')?{readWorkbenchQuery:(_purpose,signal,read)=>read(signal)}:specifier.endsWith('ai-selection.ts')?{inspectWorkbenchSelectionResult:(_config,value)=>value,requestAiSelection:async(repository,signal,browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(browserSession,true);const response=await pending(repository,{signal});return response.json();}}:{WorkbenchPanel:()=>null};
+      if (specifier.endsWith('/response.ts')) values.readOperationResponse = async (response) => response.json();
       return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value);});
     });
     await module.evaluate();
@@ -1081,15 +1154,14 @@ test("管理セッションの変更は対応するREST操作を一回だけ送�
           200,
         );
     }
-    for (const operation of ["updateRoleContentAccess", "updateExposure"])
-      assert.throws(
-        () =>
-          requestSessionManagementChange(
-            new URLSearchParams({ operation }),
-            signal,
-          ),
-        /management_unavailable/u,
-      );
+    assert.throws(
+      () =>
+        requestSessionManagementChange(
+          new URLSearchParams({ operation: "unknownOperation" }),
+          signal,
+        ),
+      /management_unavailable/u,
+    );
     assert.equal(sent, cases.length);
   } finally {
     fetch.mock.restore();

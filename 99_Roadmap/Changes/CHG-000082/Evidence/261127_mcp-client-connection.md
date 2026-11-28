@@ -27,3 +27,9 @@ Claude Codeは検証環境のPATHと通常の実行ファイル配置から確�
 合成リポジトリに必須の `PROJECT_CONTEXT.md` とマニフェストを用意し直したところ、CRDDは `server/discover` に成功したが、続く `tools/list` を `-32602` で拒否した。要求の項目名と型だけを観測し、Codexが標準の `_meta.progressToken`（数値）を送る一方、CRDDの許可集合にその項目がないことを確認した。[公式SDKの入力契約](https://ts.sdk.modelcontextprotocol.io/v2/api/%40modelcontextprotocol/server/server/mcp.html)に合わせ、CRDDは文字列・有限数値を受け取るだけとし、進捗通知を発行しない。
 
 是正後は同じ実Codexから `server/discover` と `tools/list` が成功し、`crdd.start_objective` を含む46件を取得した。クライアントが追加で照会した未提供の `resources/list` と `resources/templates/list` には `-32601` を返し、ツール一覧の取得には影響しなかった。合成リポジトリの単体stdioのみを確認し、実際のツール呼出し、モデル呼出し、共有OAuth、Claude Codeは未確認。
+
+## 2026-11-29：実クライアントの共有OAuth再確認
+
+通常の `--shared` と同じ環境設定の検査を通し、合成の管理状態を使って本番と同じ共有Serverの構成処理を起動した。Codex CLI `0.171.0-alpha.13.2` は `http://127.0.0.1:18445/callback`、Claude Code `2.1.332` は `http://localhost:18446/callback` をそれぞれ一つだけ事前登録した。両方でコード交換がHTTP 200となり、共有 `/mcp` の `server/discover` と `tools/list` がHTTP 200となった。Codexは49件のToolを取得し、Claude Codeは接続済みと表示された。Claude Codeの戻り先を未登録の `127.0.0.1` に置き換える対照要求は、リダイレクトなしのHTTP 400となった。
+
+Googleとの往復は合成し、実Googleでのログイン、モデル呼出し、Tool実行は行っていない。同じ設定検査と共有Serverでの確認であり、実OSユーザーの共有保存領域を読むCLI全体の起動は対象外。

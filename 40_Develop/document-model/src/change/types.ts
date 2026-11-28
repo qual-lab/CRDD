@@ -35,7 +35,6 @@ export type ChangeDocument = Readonly<{
   impactHeadings: readonly DocumentText[];
   impactBlock: DocumentText | null;
   impactLines: readonly DocumentText[];
-  legacyImpactHeadings: readonly DocumentText[];
   convergenceRows: readonly DocumentTableRow[];
 }>;
 

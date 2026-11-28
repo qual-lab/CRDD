@@ -64,7 +64,7 @@ function projectCurrentAccess(
   for (const operation of [
     "registerRepository",
     "unregisterRepository",
-    "manageAiProfiles",
+    "manageAiSelection",
   ] as const)
     candidates.push({ operation });
   return Object.freeze({

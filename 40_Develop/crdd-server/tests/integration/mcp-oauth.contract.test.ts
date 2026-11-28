@@ -14,7 +14,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import * as oidc from "openid-client";
-import { createGitHostLinks } from "../../src/service/git-host.ts";
+import { createGitHostConnections } from "../../src/service/git-host.ts";
 import { createApiServer } from "../../src/transport/api-http.ts";
 import {
   clientLoginPaths,
@@ -23,19 +23,19 @@ import {
 } from "../../src/transport/api-session.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 import {
+  createMcpIntrospection,
   createMcpOAuthEndpoint,
   createMcpOAuthInteraction,
   createMcpOAuthProvider,
-  createMcpOAuthStore,
   createMcpResourceMetadata,
-  createMcpIntrospection,
   createMcpTokenObserver,
   isMcpBrowserReturnPath,
   mcpScope,
   verifyMcpBearer,
 } from "../../src/transport/mcp-oauth.ts";
+import { createMcpOAuthStore } from "../../src/transport/mcp-oauth-store.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
 import { readMcpAccountSubject } from "../../src/transport/mcp-types.ts";
 
 test("SDKのBearer受付は拒否を分類し、認証済み主体だけをToolへ渡す", async (t) => {
@@ -283,7 +283,7 @@ test("MCP発行側は重複を拒否し、容量上限で既存の認可状態�
   assert.deepEqual(await code.find("0"), {});
 });
 
-test("認可途中の枠を使い切っても、発行済み状態と次の正規受付を保つ", async () => {
+test("認可途中の枠が満杯なら503を返し、保留中と発行済みの状態を保つ", async () => {
   const state = createMcpOAuthStore();
   const pending = state("Interaction");
   const session = state("Session");
@@ -304,27 +304,28 @@ test("認可途中の枠を使い切っても、発行済み状態と次の正�
   };
   await session.upsert("retained", approvedSession, 60);
   await token.upsert("issued", { accountId }, 60);
-  for (let index = 0; index < 256; index++)
+  for (let index = 0; index < 254; index++)
     await pending.upsert(String(index), { uid: String(index) }, 60);
-  assert.equal(await session.find("anonymous-first"), undefined);
-  assert.equal(await session.find("pre-consent"), undefined);
-  assert.ok(await pending.find("255"));
+  assert.equal(state.canStart(), false);
+  assert.ok(await session.find("anonymous-first"));
+  assert.ok(await session.find("pre-consent"));
   await state.runRequest(async () => {
     assert.ok(await pending.find("0"));
-    // 別要求で更新枠が回り、先に取得していた操作を再作成できないことを確認する。
-    await state.runRequest(() => pending.upsert("next", { uid: "next" }, 60));
     await assert.rejects(
-      pending.upsert("0", { uid: "0" }, 60),
-      /interaction_unavailable/u,
+      state.runRequest(() => pending.upsert("next", { uid: "next" }, 60)),
+      { statusCode: 503, allow_redirect: false },
     );
+    await pending.upsert("0", { uid: "0" }, 60);
   });
-  assert.equal(await pending.find("0"), undefined);
-  assert.ok(await pending.findByUid("next"));
+  assert.ok(await pending.find("0"));
+  assert.equal(await pending.findByUid("next"), undefined);
   await session.upsert("accepted", approvedSession, 60);
   await code.upsert("accepted", { accountId }, 60);
   assert.ok(await session.find("retained"));
   assert.ok(await token.find("issued"));
   assert.ok(await code.find("accepted"));
+  await pending.destroy("253");
+  assert.equal(state.canStart(), true);
   await pending.upsert("identified", { session: { accountId } }, 60);
   state.invalidateUser(accountId.split(":")[0] ?? "");
   assert.equal(await session.find("retained"), undefined);
@@ -381,27 +382,9 @@ test("発行記録は同じ利用者だけで上限を適用し、別の利用�
   assert.ok(await code.find("other-code"));
 });
 
-test("入替済み・期限切れの途中セッションは同じ要求から保存し直せない", async (t) => {
+test("途中セッションの明示振替は許し、期限切れからの保存は拒否する", async (t) => {
   const state = createMcpOAuthStore();
   const session = state("Session");
-  const interaction = state("Interaction");
-  await state.runRequest(async () => {
-    const observed = { uid: "held-uid" };
-    await session.upsert("held", observed, 60);
-    await state.runRequest(async () => {
-      for (let index = 0; index < 256; index++)
-        await interaction.upsert(String(index), {}, 60);
-    });
-    await assert.rejects(
-      session.upsert("held", observed, 60),
-      /interaction_unavailable/u,
-    );
-    await session.destroy("held");
-    await assert.rejects(
-      session.upsert("other-id", observed, 60),
-      /interaction_unavailable/u,
-    );
-  });
   await state.runRequest(async () => {
     const current = { uid: "fresh-uid" };
     await session.upsert("before-rotation", current, 60);
@@ -550,15 +533,15 @@ test("入口の照合は有効なトークンと同意を要求する", async (t
 test("MCP同意は同じGitアカウントの更新を引き継ぎ、別アカウントへは移らない", async (t) => {
   const state = createMcpOAuthStore();
   const host = "github.com";
-  const links = createGitHostLinks(() =>
+  const links = createGitHostConnections(() =>
     state.collectGrantHostReferences(host),
   );
   t.after(links.close);
   const owner = {
     userId: "00000000-0000-4000-8000-000000000011",
-    bindingId: "00000000-0000-4000-8000-000000000013",
+    accountBindingId: "00000000-0000-4000-8000-000000000013",
   };
-  const subject = `${owner.userId}:${owner.bindingId}`;
+  const subject = `${owner.userId}:${owner.accountBindingId}`;
   const now = Date.now();
   const link = {
     accountId: "29",
@@ -669,7 +652,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
   const provider = createMcpOAuthProvider(providerOptions, oauthState);
   const account = {
     userId: "00000000-0000-4000-8000-000000000021",
-    bindingId: "00000000-0000-4000-8000-000000000022",
+    accountBindingId: "00000000-0000-4000-8000-000000000022",
     username: "<合成ユーザー>",
     role: "developer" as const,
   };
@@ -996,7 +979,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
   const accepted = await verifier(tokens.access_token, signal);
   assert.equal(
     accepted.status === "completed" && accepted.subject,
-    `${account.userId}:${account.bindingId}`,
+    `${account.userId}:${account.accountBindingId}`,
   );
   assert.deepEqual(await verifier("unknown-token", signal), {
     status: "rejected",
@@ -1034,7 +1017,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
     token_type: "Bearer",
     scope: mcpScope,
     exp: Math.floor(Date.now() / 1_000) + 60,
-    sub: `${account.userId}:${account.bindingId}`,
+    sub: `${account.userId}:${account.accountBindingId}`,
     client_id: "mcp-fixture",
   };
   for (const [claims, expectedStatus] of [
@@ -1090,7 +1073,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
     (await verifier(tokens.access_token, signal)).status,
     "completed",
   );
-  const subject = `${account.userId}:${account.bindingId}`;
+  const subject = `${account.userId}:${account.accountBindingId}`;
   assert.equal(oauthState.hasCurrentToken(tokens.access_token, subject), true);
   assert.equal(readMcpAccountSubject(`${subject}:${gitHostReference}`), null);
   assert.equal(
@@ -1120,7 +1103,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
   assert.equal(
     oauthState.readGrantHostReference(
       tokens.access_token,
-      `${account.bindingId}:${account.userId}`,
+      `${account.accountBindingId}:${account.userId}`,
       "github.com",
     ),
     null,

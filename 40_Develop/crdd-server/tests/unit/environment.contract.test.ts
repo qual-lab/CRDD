@@ -11,6 +11,7 @@ import {
   readSharedOAuthConfiguration,
 } from "../../src/cli/environment.ts";
 import { bindGitHost, configuredGitHosts } from "../../src/service/git-host.ts";
+import { readGitHostConfigurationFailure } from "../../src/service/git-host-configuration.ts";
 
 test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に戻らない", () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -18,13 +19,23 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
     CRDD_GOOGLE_CLIENT_ID: "synthetic.apps.googleusercontent.com",
     CRDD_GOOGLE_CLIENT_SECRET: "synthetic-google-secret",
     CRDD_MCP_OAUTH_CLIENTS: JSON.stringify([
-      { id: "desktop", redirects: ["http://127.0.0.1:18443/callback"] },
+      { id: "codex", redirects: ["http://127.0.0.1:18445/callback"] },
+      { id: "claude", redirects: ["http://localhost:18446/callback"] },
     ]),
     CRDD_MCP_OAUTH_SIGNING_KEY: privateKey
       .export({ format: "pem", type: "pkcs8" })
       .toString(),
   };
   assert.equal(readSharedOAuthConfiguration({}), undefined);
+  const invalidGitHosts = "git_hosts_configuration_invalid";
+  assert.throws(
+    () => readSharedOAuthConfiguration({ CRDD_GIT_HOSTS: "[" }),
+    (error) => readGitHostConfigurationFailure(error) === invalidGitHosts,
+  );
+  assert.equal(
+    readGitHostConfigurationFailure(new Error(invalidGitHosts)),
+    undefined,
+  );
   const githubSettings = {
     host: "github.com",
     provider: "github",
@@ -175,7 +186,26 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
     message: "mcp_oauth_configuration_invalid",
   });
   assert.deepEqual(incomplete, {});
-  assert.equal(valid.mcpOAuth.clients[0]?.id, "desktop");
+  assert.deepEqual(valid.mcpOAuth.clients, [
+    { id: "codex", redirects: ["http://127.0.0.1:18445/callback"] },
+    { id: "claude", redirects: ["http://localhost:18446/callback"] },
+  ]);
+  for (const redirect of [
+    "http://localhost.example.test:18446/callback",
+    "http://localhost.:18446/callback",
+    "http://user@localhost:18446/callback",
+    "http://localhost:18446/callback#fragment",
+  ]) {
+    const invalid = {
+      ...github,
+      CRDD_MCP_OAUTH_CLIENTS: JSON.stringify([
+        { id: "claude", redirects: [redirect] },
+      ]),
+    };
+    assert.throws(() => consumeOAuthEnvironment(invalid, true), {
+      message: "mcp_oauth_configuration_invalid",
+    });
+  }
   assert.notEqual(
     readSharedOAuthConfiguration(github)?.mcpOAuth.verifier.secret,
     valid.mcpOAuth.verifier.secret,

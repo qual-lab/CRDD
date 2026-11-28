@@ -1,4 +1,4 @@
-# CRDD／CROSの情報のまとまりと導線
+# CRDDの情報のまとまりと導線
 
 状態: v0.22.0更新候補（公開済みの基準版: v0.21.0）
 担当責任者: Qual-Lab
@@ -52,13 +52,13 @@ Primary、Secondary、Referenceは情報上の優先度であり、画面の位�
 
 具体的なRoute、Sidebar、Tab、ButtonはUIが定める。IAが固定するのは、失ってはならない対象選択と到達関係である。
 
-初回CROS設定の導線は[IA-000009](Definitions/IA-000009/ia_definition.md#初回設定の情報関係と導線)へ投影する。通常Host回復の2操作とは別場面であり、具体RouteやUI部品をここで決めない。
+共有Serverの初回設定と既存管理者の復旧は、通常のログインや管理操作と分ける。信頼端末の手順は[利用案内](../19_Workflows/04_MCP_Server.md#google-host-setup)を参照し、画面の導線から端末操作の権限を与えない。
 
 ## 4. 利用場面による入口
 
 | 利用場面 | 既定の入口 | 必要時に進む先 |
 |---|---|---|
-| Repositoryの日常作業 | Repository内の正本・Tool | 横断情報が必要な場合だけCROS |
+| Repositoryの日常作業 | Repository内の正本・Tool | 横断情報が必要な場合だけ共有Server |
 | Project全体の判断 | MCP／Workbench | Source、個別Repository、判断対象 |
 | 複数Project比較 | Portfolio投影 | 個別Projectの差と根拠 |
 | 実行・回復 | Task／Operation結果 | Attempt、Effect、残存、Recovery |

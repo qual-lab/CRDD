@@ -4,6 +4,7 @@
  * @trace ARCH-000008
  */
 import { readMetadata, readSummary } from "../artifact/activity-table.ts";
+import { recordIdPatterns } from "../artifact/id.ts";
 import type { MeetingRecord, MeetingState } from "./types.ts";
 
 /**
@@ -77,7 +78,7 @@ export function parseMeetingMarkdown(markdown: string): MeetingRecord {
   const owner = readMetadata(lines, "維持責任者");
   const pendingOutcomeCount = countPendingOutcomes(lines);
   if (
-    !/^MTG-\d{6}$/u.test(meetingId) ||
+    !recordIdPatterns.meeting.test(meetingId) ||
     !title ||
     !Number.isSafeInteger(revision) ||
     revision < 1

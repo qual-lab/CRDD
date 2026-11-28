@@ -502,6 +502,8 @@ test("実保存の同一Milestoneにある2つのGraphを活動照会で区別�
   const cancelled = stateOf("queue-b");
   assert.equal(cancelled.reason, "coordinator_state_queue_cancelled");
   assert.ok("projection" in cancelled);
+  assert.equal(cancelled.status, "completed");
+  assert.equal(cancelled.observationState, "absent");
   assert.equal(cancelled.projection, null);
   execFileSync(
     "git",

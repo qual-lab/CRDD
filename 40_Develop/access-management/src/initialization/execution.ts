@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import {
   prepareHostInitializationRoot,
-  type CrosRootInput,
+  type HostStorageRootInput,
   type FilesystemStoreRoot,
 } from "./root.ts";
 import { locked } from "../storage/lock.ts";
@@ -38,7 +38,7 @@ import type {
  * @effect 同じ保存Lockの下で初回stateだけを作る。鍵の発行・旧状態の更新は行わない。
  */
 export function initializeAdministratorFromHost(
-  input: CrosRootInput,
+  input: HostStorageRootInput,
   username: string,
   identity: Readonly<{ issuer: string; subject: string }>,
   signal: AbortSignal,
@@ -79,7 +79,7 @@ export function initializeAdministratorFromHost(
       const userId = randomUUID();
       const state: AccessManagementState = {
         contract: "crdd-access-management/state",
-        schemaRevision: 4,
+        schemaRevision: 5,
         revision: 1,
         operationId: attemptId,
         users: [
@@ -88,7 +88,11 @@ export function initializeAdministratorFromHost(
             username,
             role: "administrator",
             accountLinks: [
-              { issuer: identity.issuer, subject, bindingId: randomUUID() },
+              {
+                issuer: identity.issuer,
+                subject,
+                accountBindingId: randomUUID(),
+              },
             ],
           },
         ],

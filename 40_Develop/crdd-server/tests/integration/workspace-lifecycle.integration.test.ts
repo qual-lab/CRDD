@@ -60,6 +60,7 @@ import {
   type WorkspaceManagementRequest,
   type WorkspaceView,
 } from "../../src/service/workspace.ts";
+import { WorkspaceReadFailure } from "../../src/service/workspace-request.ts";
 import { queryState } from "@qual-lab/crdd-coordinator";
 import { runTestCoordinatorOperation } from "../../../coordinator/tests/fixtures/task-persistence-fixture.ts";
 import {
@@ -72,6 +73,11 @@ import {
   readFixtureSnapshot,
 } from "../../../coordinator/tests/fixtures/workspace-surface.ts";
 import { canonicalJson } from "../../../coordinator/tests/support/contract-assertions.ts";
+import { MCP_WORKSPACE_TOOLS } from "../../src/transport/operation-catalog.ts";
+import {
+  invokeMcpRequest,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
+} from "../fixtures/sdk-request.ts";
 
 /** 共有FixtureにServer所有の操作だけを接続する。 @trace CPR-IT-001 */
 function fixture(t: TestContext, independent = false) {
@@ -2187,7 +2193,7 @@ test("計画の独立二Taskは同じWorkspaceで直列実行し明示採用後�
  * @cleanup fixtureのafterでexact Rootの不存在確認。
  * @boundary 外部Providerを使わない実Git結合。
  */
-test("公開Workspace操作は閉入力と世代を保ち固定候補だけを統合する", (t) => {
+test("公開Workspace操作は閉入力と世代を保ち固定候補だけを統合する", async (t) => {
   const f = fixture(t);
   const common = {
     projectId: "project-a",
@@ -2298,6 +2304,46 @@ test("公開Workspace操作は閉入力と世代を保ち固定候補だけを�
   });
   assert.equal(stale.status, "blocked");
   assert.equal(stale.reason, "coordinator_workspace_generation_conflict");
+  const staleTool = await invokeMcpRequest(
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: MCP_WORKSPACE_TOOLS.rename,
+        arguments: {
+          repositoryId: "repository-a",
+          ...common,
+          expectedGeneration: 0,
+          name: "古い",
+        },
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion":
+            MCP_COORDINATOR_PROTOCOL_VERSION,
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    },
+    {
+      workspace: () => ({
+        ownerRoot: f.root,
+        projectId: common.projectId,
+        authorize: () => true,
+      }),
+    },
+  );
+  assert.ok("result" in staleTool);
+  const result = staleTool.result as {
+    isError?: boolean;
+    structuredContent?: unknown;
+  };
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.structuredContent, {
+    contract: "crdd-server/workspace-surface/v1",
+    projectId: common.projectId,
+    operation: "rename",
+    data: stale,
+  });
   fs.writeFileSync(path.join(f.tree, "source.txt"), "selected\n");
   const preview = executeWorkspace(
     f.root,
@@ -2350,7 +2396,12 @@ test("公開Workspace操作は閉入力と世代を保ち固定候補だけを�
             { ...common, ...command },
             () => true,
           ),
-        /workspace_target_unavailable/u,
+        (error: unknown) =>
+          error instanceof WorkspaceReadFailure &&
+          error.status === 409 &&
+          /^coordinator_workspace_target_(?:changed|mismatch)$/u.test(
+            error.message,
+          ),
       );
     }
     assert.deepEqual(
@@ -4350,11 +4401,11 @@ test("Workspaceの保存失敗と解放失敗は元理由と両回復参照を�
       "utf8",
     ),
   );
-  const start = source.indexOf("export function manageWorkspace(");
+  const start = source.indexOf("class WorkspaceOperationFailure extends Error");
   const end = source.indexOf("export function workspaceWorktreeTarget(", start);
   assert.ok(start >= 0 && end > start);
   const body = source.slice(start, end).replace("export function", "function");
-  for (const saveFails of [true, false]) {
+  for (const saveOutcome of ["blocked", "completed", "throws"] as const) {
     let locations = 0;
     let observations = 0;
     /**
@@ -4408,7 +4459,9 @@ test("Workspaceの保存失敗と解放失敗は元理由と両回復参照を�
             save: () => assert.fail("Workspace intent write"),
             saveObservation: () => {
               observations++;
-              return saveFails
+              if (saveOutcome === "throws")
+                throw new Error("synthetic_private_exception");
+              return saveOutcome === "blocked"
                 ? blocked("save_failed", "recovery-a")
                 : { status: "completed", value: {} };
             },
@@ -4426,8 +4479,18 @@ test("Workspaceの保存失敗と解放失敗は元理由と両回復参照を�
     });
     assert.equal(observations, 1);
     assert.equal(locations, 1);
-    assert.equal(result.reason, saveFails ? "save_failed" : "release_failed");
-    assert.equal(result.recoveryId, saveFails ? "recovery-a" : "recovery-b");
+    assert.equal(
+      result.reason,
+      saveOutcome === "blocked"
+        ? "save_failed"
+        : saveOutcome === "completed"
+          ? "release_failed"
+          : "coordinator_workspace_operation_unconfirmed",
+    );
+    assert.equal(
+      result.recoveryId,
+      saveOutcome === "blocked" ? "recovery-a" : "recovery-b",
+    );
     assert.equal(result.releaseRecoveryId, "recovery-b");
     assert.equal(result.releaseFailure, "release_failed");
     assert.equal(result.manualRecoveryRequired, true);

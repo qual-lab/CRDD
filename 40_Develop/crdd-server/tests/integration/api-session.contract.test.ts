@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { createGitHostLinkedAccessSession } from "../../src/service/access.ts";
-import { createGitHostLinks } from "../../src/service/git-host.ts";
+import { createSharedAccessSession } from "../../src/service/access.ts";
+import { createGitHostConnections } from "../../src/service/git-host.ts";
 import { createApiServer } from "../../src/transport/api-http.ts";
 import {
   createApiApplication,
@@ -29,7 +29,7 @@ test("共有接続は受付で確定したホスト連携だけを使い、実�
   const host = "git.example.test";
   const binding = {
     userId: "00000000-0000-4000-8000-000000000001",
-    bindingId: "00000000-0000-4000-8000-000000000002",
+    accountBindingId: "00000000-0000-4000-8000-000000000002",
   };
   for (const browser of [false, true]) {
     let isCurrent = true;
@@ -37,7 +37,7 @@ test("共有接続は受付で確定したホスト連携だけを使い、実�
     let token: string | null = "fixture";
     let tokenReads = 0;
     let observeStarts = 0;
-    const session = createGitHostLinkedAccessSession({
+    const session = createSharedAccessSession({
       principal: { kind: "account", ...binding, expiresAt: Date.now() + 1000 },
       repositoryScope: () => false,
       readGitHost: () => undefined,
@@ -128,7 +128,7 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
         status: "completed",
         account: {
           userId: "00000000-0000-4000-8000-000000000001",
-          bindingId: "00000000-0000-4000-8000-000000000002",
+          accountBindingId: "00000000-0000-4000-8000-000000000002",
           username: "本人",
           role: "developer",
         },
@@ -259,7 +259,7 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
       status: "completed",
       account: {
         userId: identity.subject,
-        bindingId: `${identity.subject}-binding`,
+        accountBindingId: `${identity.subject}-binding`,
         username: identity.subject,
         role: "developer",
       },
@@ -343,7 +343,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     const account = {
       revision: 1,
       userId: "fixture-user",
-      bindingId: "fixture-link",
+      accountBindingId: "fixture-link",
       username: "利用者",
       role: "administrator" as "administrator" | "manager" | "developer",
     };
@@ -366,7 +366,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     let linkedSession: string | undefined;
     let githubLifetimeMs = 60_000;
     const revokedTokens: string[] = [];
-    const links = createGitHostLinks(undefined, async (token) => {
+    const links = createGitHostConnections(undefined, async (token) => {
       revokedTokens.push(token);
       return true;
     });
@@ -380,7 +380,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     });
     releasePendingRevocation = () => finishRevocation(false);
     let otherRevocations = 0;
-    const otherHostLinks = createGitHostLinks(undefined, async () => {
+    const otherHostLinks = createGitHostConnections(undefined, async () => {
       otherRevocations++;
       startRevocation();
       return revocation;
@@ -455,7 +455,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
         if (session)
           assert.deepEqual(session, {
             userId: account.userId,
-            bindingId: account.bindingId,
+            accountBindingId: account.accountBindingId,
           });
         if (accountUnavailable) return { status: "unavailable" };
         return registered
@@ -856,10 +856,9 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     finishRevocation(false);
     const rejectedDisconnect = await secondDisconnect;
     assert.equal(rejectedDisconnect.status, 502);
-    assert.equal(
-      await rejectedDisconnect.text(),
-      "git_host_revocation_unconfirmed\n",
-    );
+    assert.deepEqual(await rejectedDisconnect.json(), {
+      error: "git_host_revocation_unconfirmed",
+    });
     assert.equal(otherRevocations, 1);
     assert.equal(firstHandlerSettled, true);
     assert.equal(firstResponseEnds, 0);
@@ -1127,7 +1126,10 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       assert.deepEqual(invalidatedAccounts, []);
       assert.equal(links.read(retainedReference, account), "never_public");
       assert.equal(
-        links.read(retainedReference, { ...account, bindingId: "other" }),
+        links.read(retainedReference, {
+          ...account,
+          accountBindingId: "other",
+        }),
         null,
       );
     } finally {
@@ -1198,11 +1200,38 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
         .status,
       303,
     );
+    await begin();
+    const offlineBrowser = await request(callback, {
+      headers: callbackHeaders,
+    });
+    const offlineCookie = offlineBrowser.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("crdd-client-session="))
+      ?.split(";")[0];
+    assert.ok(offlineCookie);
     accountUnavailable = true;
-    assert.equal((await logout()).status, 503);
+    const offlineLogout = await request(sessionPath, {
+      method: "DELETE",
+      headers: { origin: origin.origin, cookie: offlineCookie },
+    });
+    assert.equal(offlineLogout.status, 503);
+    assert.ok(
+      offlineLogout.headers
+        .getSetCookie()
+        .some(
+          (cookie) =>
+            cookie.startsWith("crdd-client-session=;") &&
+            /max-age=0/iu.test(cookie),
+        ),
+    );
     assert.deepEqual(invalidatedAccounts, []);
     assert.equal(links.read(logoutReference, account), "never_public");
     accountUnavailable = false;
+    assert.equal(
+      (await request(sessionPath, { headers: { cookie: offlineCookie } }))
+        .status,
+      401,
+    );
     assert.equal((await logout()).status, 204);
     assert.deepEqual(revokedTokens, ["never_public"]);
     assert.deepEqual(invalidatedAccounts, [account.userId]);

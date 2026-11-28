@@ -13,7 +13,7 @@ IA ID: `IA-000007`
 
 | 入力UX | 利用者／場面 | 保持する対象 | 区別する状態 | 根拠・判断への導線 |
 |---|---|---|---|---|
-| [UX-000010](../../Analysis/UX-000010/ia_analysis.md) | 開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけCROS |
+| [UX-000010](../../Analysis/UX-000010/ia_analysis.md) | 開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -55,7 +55,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 |---|---|---|
 | 手元の情報（Local Context） | 現在Repositoryが所有する正本 | 検証済みリポジトリの基点フォルダ（Repository Root） |
 | 手元の作業（Local Work） | 手元で開始・完了できる仕事 | 対象Repositoryへ結合 |
-| リポジトリ横断情報源（Cross-repository Source） | CROSから得る追加情報 | 情報源Identityと許可範囲で識別し、Access Stateを保持する |
+| リポジトリ横断情報源（Cross-repository Source） | 横断表示から得る追加情報 | 情報源Identityと許可範囲で識別し、Access Stateを保持する |
 | 履歴管理能力（Version Control Capability） | 履歴を扱う差替可能な能力 | 接続口（Port）／利用能力（Capability）で識別 |
 | 履歴管理状態 | Staged、Unstaged、Untracked、Conflict等の現在状態 | Repository＋Path＋観測改訂版 |
 | 変更差分 | 変更前後の内容 | Repository＋Path＋比較基準 |
@@ -110,7 +110,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 ### 重要な失敗
 
-- `UX-000010`: CROS未設定で手元作業まで止まる
+- `UX-000010`: 共有Server未設定で手元作業まで止まる
 
 ### 制約・対象外
 
@@ -121,7 +121,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 | 入力UX | 重要場面 | 避ける失敗 | 品質期待 |
 |---|---|---|---|
-| UX-000010 | 横断利用へ切り替える判断 | CROS未設定で手元作業まで止まる | 手元を既定にし横断を任意に保つ |
+| UX-000010 | 横断利用へ切り替える判断 | 共有Server未設定で手元作業まで止まる | 手元を既定にし横断を任意に保つ |
 | UX-000034 | 外部へPushする直前 | 誤ったRemote、BranchまたはCommitを送り、失敗状態を隠す | 送信対象を示し、人間確認と終了後状態を保つ |
 
 各利用場面で、重要な失敗を避けながら品質期待を満たせることを確認する。具体的な試験項目と実行方法はQuality工程で設計する。

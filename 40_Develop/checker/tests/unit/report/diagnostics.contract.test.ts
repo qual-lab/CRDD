@@ -12,10 +12,6 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  captureArchitectureDetailTemplate,
-  captureArchitectureDocument,
-} from "../../../../document-model/src/architecture/parse.ts";
 import type { DocumentIssue } from "@qual-lab/crdd-document-model";
 import {
   inspectArchitectureConsistency,
@@ -57,6 +53,10 @@ import {
   parseUxIndex,
   parseUxPersonas,
 } from "@qual-lab/crdd-document-model";
+import {
+  captureArchitectureDetailTemplate,
+  captureArchitectureDocument,
+} from "../../../../document-model/src/architecture/parse.ts";
 import { createFindingCollector } from "../../../src/report/collect.ts";
 import {
   mapArchitectureDomainIssueToFinding,
@@ -153,13 +153,6 @@ test("Release・配置・ひな型の完成操作は旧診断へ接続する", (
       "noncanonical-evidence-filename",
       "old.md",
       "Evidence filenames must use YYMMDD[-HHmm]_<type> with a collision suffix only when needed.",
-    ],
-    [
-      inspectChangePlacement({ kind: "filename", path: "CHG-000001.md" }),
-      mapChangeDomainIssueToFinding,
-      "legacy-change-trace-layout",
-      "CHG-000001.md",
-      "Flat CHG Markdown files are not canonical. Use 99_Roadmap/Changes/<CHG-ID>/change.md.",
     ],
     [
       parseCommunication(
@@ -1178,7 +1171,7 @@ test("UX分析の実Issueは旧診断を維持する", () => {
       "Each UX requirement analysis must declare its REQ and preserve the six-stage visual-first analysis contract from problem and user outcome through synthesis, critical experience, validation, and downstream handoff, with one registry link.",
     ],
     [
-      "ux-direct-downstream-handoff-reintroduced",
+      "ux-downstream-handoff-invalid",
       "Requirement-specific UX analysis must preserve downstream meaning through IA, Quality Analysis / UX, and post-IA UI/SPEC relations rather than a direct Architecture or Verification handoff.",
     ],
     [
@@ -1239,7 +1232,7 @@ test("UX定義の実Issueは旧診断を維持する", () => {
       "Each canonical UX outcome must have a self-contained definition.",
     ],
     [
-      "ux-direct-downstream-handoff-reintroduced",
+      "ux-downstream-handoff-invalid",
       "Canonical UX definitions must not directly assign Architecture or Verification work; those obligations flow through IA, UI/SPEC, and Quality Analysis / UX.",
     ],
     [

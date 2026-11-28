@@ -26,9 +26,9 @@ import {
   resolveHostRootInput,
 } from "../../../src/index.ts";
 import {
-  type CrosRootInput,
+  type HostStorageRootInput,
   prepareHostInitializationRoot,
-  resolveCrosRuntimeRoots,
+  resolveHostStoragePaths,
 } from "../../../src/initialization/root.ts";
 import { readCurrent } from "../../../src/storage/store.ts";
 
@@ -74,24 +74,18 @@ function fixture(t: TestContext) {
   );
   const base = path.join(directory, "host");
   fs.mkdirSync(base);
-  const input: CrosRootInput =
+  const input: HostStorageRootInput =
     process.platform === "win32"
       ? {
           platform: "win32",
-          publisher: "qual-lab",
-          application: "cros",
-          trustDomainId: "local-test",
           localAppData: base,
         }
       : {
           platform: "linux",
-          publisher: "qual-lab",
-          application: "cros",
-          trustDomainId: "local-test",
           homeDirectory: base,
           xdgStateHome: base,
         };
-  const resolved = resolveCrosRuntimeRoots(input);
+  const resolved = resolveHostStoragePaths(input);
   assert.ok(resolved);
   t.after(() => {
     assert.equal(path.dirname(directory), parent);
@@ -101,9 +95,8 @@ function fixture(t: TestContext) {
   });
   const environment =
     process.platform === "win32"
-      ? { CROS_TRUST_DOMAIN_ID: "local-test", LOCALAPPDATA: base }
+      ? { LOCALAPPDATA: base }
       : {
-          CROS_TRUST_DOMAIN_ID: "local-test",
           HOME: base,
           XDG_STATE_HOME: base,
         };
@@ -256,7 +249,7 @@ test("Googleで初回管理者を設定すると鍵を作らず、同じ本人�
   assert.ok(root);
   const saved = readCurrent(root);
   assert.equal(saved.state.revision, 1);
-  assert.equal(saved.state.schemaRevision, 4);
+  assert.equal(saved.state.schemaRevision, 5);
   assert.equal(Object.hasOwn(saved.state, "roleContentAccess"), false);
   assert.equal(Object.hasOwn(saved.state, "exposure"), false);
   assert.equal(saved.state.users.length, 1);
@@ -294,7 +287,7 @@ test("Googleで初回管理者を設定すると鍵を作らず、同じ本人�
     readCurrentAccess(root, {
       kind: "account",
       userId: login.account.userId,
-      bindingId: login.account.bindingId,
+      accountBindingId: login.account.accountBindingId,
       expiresAt: Date.now() + 60_000,
     }).status,
     "completed",
@@ -354,6 +347,51 @@ test("旧版の範囲設定を含む管理状態を初期化や再紐付けで�
   assert.equal(linked.status, "unavailable");
   assert.equal(linked.publication, "not_attempted");
   assert.equal(fs.readFileSync(marker, "utf8"), before);
+  assert.deepEqual(fs.readdirSync(f.state), entries);
+});
+
+test("改訂4の管理状態を初期化や再紐付けで上書きしない", (t) => {
+  const f = fixture(t);
+  const identity = {
+    issuer: "https://accounts.google.com",
+    subject: "first-administrator",
+  };
+  const signal = new AbortController().signal;
+  assert.equal(
+    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
+    "completed",
+  );
+  const root = readExistingHostRoot(f.input);
+  assert.ok(root);
+  const { state } = readCurrent(root);
+  const user = state.users[0];
+  const link = user?.accountLinks?.[0];
+  assert.ok(user && link);
+  const { accountBindingId: bindingId, ...identityFields } = link;
+  const bytes = Buffer.from(
+    JSON.stringify({
+      ...state,
+      schemaRevision: 4,
+      users: [{ ...user, accountLinks: [{ ...identityFields, bindingId }] }],
+    }),
+  );
+  const current = path.join(f.state, "access-management.json");
+  fs.writeFileSync(current, bytes);
+  const entries = fs.readdirSync(f.state);
+  assert.equal(readHostInitializationState(root).status, "unknown");
+  assert.equal(
+    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
+    "unavailable",
+  );
+  const recovered = linkAccountFromHost(
+    root,
+    user.userId,
+    { ...identity, subject: "replacement-administrator" },
+    state.revision,
+  );
+  assert.equal(recovered.status, "unavailable");
+  assert.equal(recovered.publication, "not_attempted");
+  assert.deepEqual(fs.readFileSync(current), bytes);
   assert.deepEqual(fs.readdirSync(f.state), entries);
 });
 
@@ -502,7 +540,7 @@ test("通常Host ReaderはLinkと入力不正と二観測のIdentity差を拒否
       fs.mkdirSync(path.dirname(f.state), { recursive: true });
       fs.symlinkSync(target, f.state, "junction");
     } else if (mode === "parent-link") {
-      fs.mkdirSync(path.join(target, "cros", "local-test"), {
+      fs.mkdirSync(path.join(target, "crdd-server"), {
         recursive: true,
       });
       fs.symlinkSync(target, path.join(f.base, "qual-lab"), "junction");
@@ -513,16 +551,10 @@ test("通常Host ReaderはLinkと入力不正と二観測のIdentity差を拒否
           process.platform === "win32"
             ? {
                 platform: "linux",
-                publisher: "qual-lab",
-                application: "cros",
-                trustDomainId: "local-test",
                 homeDirectory: f.base,
               }
             : {
                 platform: "win32",
-                publisher: "qual-lab",
-                application: "cros",
-                trustDomainId: "local-test",
                 localAppData: f.base,
               };
       } else if (mode === "relative") {
@@ -606,7 +638,6 @@ test("Host Rootは不足chainだけ作成し再入場で追加作成しない", 
   assert.equal(first.status, "ready");
   assert.deepEqual(first.createdDirectories, [
     path.join(f.base, "qual-lab"),
-    path.join(f.base, "qual-lab", "cros"),
     f.state,
   ]);
   if (first.status !== "ready") return;
@@ -621,7 +652,7 @@ test("Host Rootは不足chainだけ作成し再入場で追加作成しない", 
     false,
   );
   for (const base of [`${f.base}${path.sep}`, `${f.base}${path.sep}.`]) {
-    const input: CrosRootInput =
+    const input: HostStorageRootInput =
       process.platform === "win32"
         ? { ...f.input, localAppData: base }
         : { ...f.input, xdgStateHome: base };
@@ -656,11 +687,11 @@ test("Hostの未作成宣言baseを既存祖先からexact順に作成する", (
     const f = fixture(t);
     const first = path.join(f.base, "state-parent");
     const missing = path.join(first, "state-base");
-    const input: CrosRootInput =
+    const input: HostStorageRootInput =
       process.platform === "win32"
         ? { ...f.input, localAppData: missing }
         : { ...f.input, xdgStateHome: missing };
-    const target = resolveCrosRuntimeRoots(input);
+    const target = resolveHostStoragePaths(input);
     assert.ok(target);
     if (mode === "file") fs.writeFileSync(first, "not-directory");
     if (mode === "link") fs.symlinkSync(f.base, first, "junction");
@@ -692,13 +723,7 @@ test("Hostの未作成宣言baseを既存祖先からexact順に作成する", (
       assert.deepEqual(
         result.createdDirectories,
         mode === "normal"
-          ? [
-              first,
-              missing,
-              path.join(missing, "qual-lab"),
-              path.join(missing, "qual-lab", "cros"),
-              target.state,
-            ]
+          ? [first, missing, path.join(missing, "qual-lab"), target.state]
           : mode === "partial"
             ? [first]
             : [],
@@ -769,7 +794,7 @@ test("Host Rootは不正親と部分作成・競合を別に処置する", (t) =
       target: fs.PathLike,
       options?: fs.MakeDirectoryOptions,
     ) => {
-      if (mode === "partial" && String(target) === path.join(publisher, "cros"))
+      if (mode === "partial" && String(target) === f.state)
         throw Object.assign(new Error("synthetic_mkdir_failure"), {
           code: "EACCES",
         });
@@ -784,11 +809,7 @@ test("Host Rootは不正親と部分作成・競合を別に処置する", (t) =
       assert.equal(result.status, mode === "race" ? "ready" : "blocked");
       assert.deepEqual(
         result.createdDirectories,
-        mode === "partial"
-          ? [publisher]
-          : mode === "race"
-            ? [path.join(publisher, "cros"), f.state]
-            : [],
+        mode === "partial" ? [publisher] : mode === "race" ? [f.state] : [],
       );
       if (mode === "partial")
         assert.equal(fs.statSync(publisher).isDirectory(), true);

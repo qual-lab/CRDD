@@ -141,8 +141,6 @@ test("保持設定は読取り専用で閉じたSchemaと真正不存在を区�
   const file = path.join(config, "coordinator.json");
   const eiFile = path.join(config, "execution-intelligence.json");
   const coordinatorFile = path.join(config, "coordinator.json");
-  const retiredFile = path.join(config, "orchestrator.json");
-  fs.writeFileSync(retiredFile, "retired_config_must_not_be_read");
   const currentDefault = readConfig(root);
   assert.equal(currentDefault.status, "ready");
   if (currentDefault.status !== "ready") throw new Error("current_default");
@@ -158,10 +156,6 @@ test("保持設定は読取り専用で閉じたSchemaと真正不存在を区�
   if (result.status !== "ready") throw new Error("valid");
   assert.deepEqual(result.config, valid);
   assert.equal(result.source, "file");
-  assert.equal(
-    fs.readFileSync(retiredFile, "utf8"),
-    "retired_config_must_not_be_read",
-  );
   assert.equal(Object.isFrozen(result.config), true);
   fs.writeFileSync(eiFile, "invalid_other_tool");
   assert.equal(readConfig(root).status, "ready");

@@ -70,8 +70,8 @@ export type FederatedProjectProjection = Readonly<{
  * @responsibility 許可済みProject集合と読取り専用性を公開結果へ固定する。
  * @trace ARCH-000005
  * @shape projectsとretainedAsSourceOfTruthを表す。
- * @invariant ProjectionをCROS固有の永続正本として保持しない。
- * @boundary CROS Project FederationとWorkbench／MCPの境界。
+ * @invariant 横断表示を独立した永続正本として保持しない。
+ * @boundary 認可済みのProject集合とWorkbench／MCPの境界。
  * @security 許可済みRepositoryから導出できないProjectを含めない。
  * @compatibility Project順序はprojectIdの昇順で安定する。
  */

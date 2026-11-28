@@ -39,7 +39,7 @@ Isolatedでは上位発行の小文字UUIDを使い、CRDD Serverが専用Branch
 
 候補の業務要求・表示名・関連CHGと既存保存DTOはDomainが所有する。CRDD Serverの`service/workspace.ts`が技術要求と保存結果を投影し、Intent保存後に同期的な`createCommit`→`createReference`、採用時の`mergeCommit`、明示終了時の`removeReference`を接続する。Commit生成と保持Refの間に保存やawaitを挟まず、Ref確定前又は短命Index回収未確認を候補固定成功としない。技術契約と実体照合は[Version Control](../version-control/01_Architecture.md#31-現行公開symbol)を正本とする。
 
-新設Workspaceの名称はこの作業領域に用いる。既存のdevelopment／managementを表す`workspaceId(s)`は内容領域（設計名`contentAreaId(s)`）へ改名する。権限の意味を変えず、Role／Exposure・Manifest・通信・保存Schemaと全利用側を同じ切替単位で更新する。内容領域への閲覧許可から新Workspace作成・実行・Mergeの許可を自動生成しない。既存の短命作業領域は一時実行領域等の実責務名へ改め、Dockerや外部CLIの予約語は変更しない。過去Evidenceの名称・署名・Hashは維持する。
+Workspace IDは作業領域だけを指す。共有のアクセス判定は現在の本人と対象Repositoryに対するGitホストの実効権限を使う。閲覧の許可からWorkspace作成・実行・Mergeの許可を推定しない。過去Evidenceの名称・署名・Hashは維持する。
 
 ## 3. Packageの責務と依存方向
 
@@ -60,7 +60,7 @@ MCP Client → MCP Server ────┼→ Orchestrator → Coordinator → AI
 | Coordinator | 一回のExecutor／Reviewer調整、短命実行状態、取消、通知と結果返却 | 業務Task／Queue／Workspace／Candidateの永続Lifecycle、採用・Promotion、Docker技術Lifecycle |
 | Version Control | Git Root／Worktree／Branch／Commit／Diff／Merge計算・取込・除去と操作後確認 | 採用判断、Task進行、認可、一般データ保管 |
 | Domain Model | Repository Identity／Manifest、Context解析・CRUD、Repository-local配置の共通契約 | Credential解釈、Git Ref更新、Task調停 |
-| Access Management | 共有接続の主体、Role、内容領域、登録・Exposureと要求ごとの認可 | Context本文、Workspace進行・Task成果の所有、Transport |
+| Access Management | 共有接続の主体、ロール、登録と現在の管理認可 | Gitホストでの内容権限、Context本文、Workspace進行・Task成果、通信 |
 | Docker Isolation | 実行環境の隔離、許可されたMount、開始・終了・取消・Container／Network回収、限定残存処置 | Workspace削除、Task採否、上位永続状態、Git操作の業務許可 |
 | AI Adapter | Provider固有CLI、Profile・認証手順、入出力差 | Orchestrator状態、Workspace寿命、採用判断 |
 | Workbench／MCP | 表示・操作またはProtocol、認可済み対象搬送、共通API利用 | 専用Queue、業務状態の第二正本、公開入口ごとのAI実行実装 |
@@ -223,7 +223,7 @@ Source・実Gitの成立範囲と残件は[変更計画の実装結果](../../..
 
 #### Workbench／MCPの公開接続契約（2026-10-18）
 
-両Surfaceは同じOrchestratorの閉じた入力・公開投影を直接利用する。Root・保存Binding・現在認可callbackはServerが所有し、外部入力へ露出しない。共有CROSでは三Role共通で対象Repositoryの現在`development`許可を要求し、managementのみ・失効・対象差・観測不能では拒否する。単体は資格不要の固定Rootを維持し、共有拒否から単体へfallbackしない。
+両入口はCoordinatorの操作へ接続する。Root・保存との結び付け・現在認可はServerが所有し、外部入力へ露出しない。共有では対象に対する本人の読み取り／書き込み権限を操作別に要求し、管理ロールだけ、失効、対象差、観測不能では許可しない。単体は起動時に検証した固定Rootを維持し、共有の拒否から単体へ切り替えない。
 
 一覧は上限と継続位置を持ち、現在Queue／Workspaceの所属と世代、固定CandidateのBase・Commit・名前・採否と処置結果を公開する。内部一時物・絶対Path・資格・保存Snapshot全体を返さない。変更確認はVCがBaseと現在fileのraw内容・Blob・modeを相関し、固定直前に内容変更を再検出する。削除・binary・欠測・切詰めを全文確認済みへ変換しない。
 
@@ -268,7 +268,7 @@ Workspace編集の本番構成は既存Hostの初回外部送信同意を維持�
 | 状況確認・助言 | 共通Taskの明示的な読取り専用種別として扱う。現行と同じ固定`PROJECT_CONTEXT.md`一件の投影・秘密検査・exact Profileを維持する。Repository／WorkspaceをProviderへ共有しない既存技術構成を再利用し、空の`allowedPaths`やPrompt指示を読取り専用隔離の証明にしない |
 | 変更作業 | 既存Workspace対象解決からDirect又はIsolatedの借用Treeへ接続する。所属Rootは保存・認可、実行TreeはAI編集の対象である。選択不能・不一致で起動Repositoryへfallbackしない |
 | 送信 | 現在Catalogの指定Profile、依頼種別、対象と送信するContextを一要求へ結合し、明示送信同意後にだけ既存Coordinatorへ渡す。Profileの希望をAuthorityとせず、助言同意を変更作業へ転用しない |
-| 状態・取消 | 既存Queue／Task／AttemptとWriterを使う。Workbenchの単一Process全体に共有された現在依頼変数をCROSの全主体・Repositoryへ流用しない。取消要求、元Taskの完了待ち、資源回収確認、結果公開を分ける |
+| 状態・取消 | 既存Queue／Task／AttemptとWriterを使う。Workbenchの単一Process全体に共有された現在依頼変数を共有Serverの全主体・リポジトリへ流用しない。取消要求、元Taskの完了待ち、資源回収確認、結果公開を分ける |
 | 助言結果 | 根拠参照付きの事実・共有分析・追加推論・次候補の閉じた結果を維持する。自由文、Task成功又はGit差分を四分類へ推測変換しない。生Provider出力をそのまま公開しない |
 | 変更結果 | TaskとWorkspaceの変更観測を返す。旧Bundleの生成・`integrateOrchestratorOperation`・旧`candidate/action`へ流さない。人間の変更確認→選択固定→固定差分→別採用へ接続し、Task完了・結果受領でCommit／Merge／Promotionしない |
 | 認可 | 単体は検証済み固定Repository、共有はAMの現在development許可へ接続する。受付、外部Effect前、待機後の公開で主体・Repository・Workspaceの所属と現在許可を再確認する。既存通常ObjectiveのOS判断StoreのPrincipalをAMのPrincipalと同一視せず、Workbenchから同APIを呼ぶだけの置換をしない |

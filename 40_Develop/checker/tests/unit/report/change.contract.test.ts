@@ -20,21 +20,21 @@ import { mapChangeDomainIssueToFinding } from "../../../src/report/convert.ts";
  * 実Domain結果から既存四分類の診断を確認する。
  * @responsibility 中立Issueの接続漏れと未知分類の正常化を拒否する。
  * @trace RCM-UT-002
- * @precondition 見出し不正とBlock／旧見出し／Phase不正の二本文を使う。
+ * @precondition 見出し不正とBlock／Phase不正の二本文を使う。
  * @stimulus Domain検査のIssueを変換する。
  * @observation 四field診断と例外を取得する。
- * @oracle 既存四code、位置、重要度を維持し未知分類は例外になる。
+ * @oracle 現行三code、位置、重要度を維持し未知分類は例外になる。
  * @cleanup N/A: 局所値だけを使う。
  * @boundary RCM-UT-002=N/A: 同期変換。
  */
-test("変更文書の四分類を既存診断へ接続する", () => {
+test("変更文書の三分類を既存診断へ接続する", () => {
   const issues = [
     ...parseChangeDocument(
       { path: "change.md", content: "" },
       { mode: "canonical", expectedIdentity: "CHG-000080" },
     ).issues,
     ...parseChangeDocument(
-      { path: "change.md", content: "### 影響ファイル\n### 主な反映ファイル" },
+      { path: "change.md", content: "### 影響ファイル" },
       { mode: "canonical", expectedIdentity: "CHG-000080" },
     ).issues,
   ];
@@ -44,7 +44,6 @@ test("変更文書の四分類を既存診断へ接続する", () => {
     [
       "change-impact-files-section-mismatch",
       "change-impact-files-contract-invalid",
-      "legacy-change-impact-heading",
       "change-phase-gate-contract-incomplete",
     ],
   );

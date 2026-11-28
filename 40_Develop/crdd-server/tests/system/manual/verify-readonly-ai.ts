@@ -4,32 +4,37 @@
  * @trace ARCH-000015
  * @security 本文・資格を保存せず、編集・採用・再送・再起動を行わない。
  */
-import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
+
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { openTaskSession } from "@qual-lab/crdd-coordinator";
-import { createLocalPrincipalId } from "@qual-lab/crdd-execution-model";
+import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import {
   type AiSelectionChoice,
   readRepositoryAiSelection,
 } from "@qual-lab/crdd-configuration-model";
+import { openTaskSession } from "@qual-lab/crdd-coordinator";
+import { createLocalPrincipalId } from "@qual-lab/crdd-execution-model";
 import {
+  getRepository,
   readGitUser,
   readRepositoryRevision,
-  getRepository,
 } from "@qual-lab/crdd-version-control";
-import { readProjectViewData, startWorkbench } from "../../../src/app.ts";
-import type { AiRequestSnapshot, AiRequests } from "../../../src/app.ts";
+import { startWorkbench } from "../../../src/app.ts";
+import type {
+  AiRequestSnapshot,
+  AiRequests,
+} from "../../../src/service/ai-request.ts";
+import { readProjectViewData } from "../../../src/service/project-context.ts";
 import {
   assessVerificationDockerInventory,
   observeVerificationDockerInventory,
   projectVerificationTransportFailure,
 } from "../../support/ai-verification-http.ts";
-import { createWorkbenchAiVerificationHttpClient } from "../../support/workbench-ai-client.ts";
 import { createReadonlyVerificationTiming } from "../../support/readonly-request-timing.ts";
+import { createWorkbenchAiVerificationHttpClient } from "../../support/workbench-ai-client.ts";
 
 /**
  * 固定の一回実行だけを受け付ける。

@@ -50,13 +50,14 @@ export function createSelectedWorkbenchViewUrl(
     (parameters.get("repositoryId") || null) !== repositoryId
   )
     throw new Error("workbench_view_selection_changed");
-  if (current.pathname === "/" || current.pathname === "/index.html")
-    parameters.delete("documentQuery");
-  stripOverviewParameters(parameters);
-  parameters.delete("route");
-  return `${workbenchViewPath}?${parameters}`;
+  return repositoryId === null
+    ? workbenchViewPath
+    : `${workbenchViewPath}?${new URLSearchParams({ repositoryId })}`;
 }
 
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import type { TopicMeetingListQuery } from "@qual-lab/crdd-document-model";
+import { requestAiSelection } from "./ai-selection.ts";
 import { requestWorkbench } from "./connection.ts";
 import { workbenchPath } from "./path.ts";
 import { readWorkbenchQuery } from "./queries.ts";
@@ -66,7 +67,9 @@ import {
   validateAiRequestSnapshot,
   validateArtifactResource,
   validateExecutionActivity,
+  validateOverviewResponse,
   validateProjectPage,
+  validateRecordPage,
   validateRecordResource,
   validateViewResponse,
   validateWorkbenchContext,
@@ -98,17 +101,90 @@ export async function readExecutionActivityPage(
   );
 }
 
-function stripOverviewParameters(parameters: URLSearchParams) {
-  for (const name of [
-    "portfolioQuery",
-    "portfolioState",
-    "portfolioCursor",
-    "activityCursor",
-    "treeDirectory",
-    "treeCursor",
-    "diffPath",
-  ])
-    parameters.delete(name);
+async function readRecordCollectionPage(
+  repositoryId: string,
+  kind: "topic" | "meeting",
+  search: URLSearchParams,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const query: TopicMeetingListQuery = {
+    sort: kind === "topic" ? "id_asc" : "occurred_desc",
+    ...Object.fromEntries(
+      [
+        ["Query", "query"],
+        ["Relation", "relation"],
+        ...(kind === "topic"
+          ? [["Owner", "owner"]]
+          : [
+              ["From", "occurredFrom"],
+              ["To", "occurredTo"],
+            ]),
+      ].flatMap(([suffix, field]) => {
+        const value = search.get(`${kind}${suffix}`)?.trim();
+        return value && field ? [[field, value]] : [];
+      }),
+    ),
+    ...(() => {
+      const state = search.get(`${kind}State`)?.trim();
+      const sort = search.get(`${kind}Sort`)?.trim();
+      return {
+        ...(state ? { states: [state] } : {}),
+        ...(sort === "title_asc" ||
+        (kind === "topic" ? sort === "state_asc" : sort === "id_asc")
+          ? { sort }
+          : {}),
+        ...(kind === "meeting" && search.get("meetingPending") === "true"
+          ? { pendingOnly: true }
+          : {}),
+      };
+    })(),
+  } as TopicMeetingListQuery;
+  const parameters = new URLSearchParams({ limit: "20" });
+  const cursor = search.get(`${kind}Cursor`);
+  if (cursor !== null) parameters.set("cursor", cursor);
+  for (const [name, value] of Object.entries(query)) {
+    if (Array.isArray(value)) {
+      for (const item of value) parameters.append(name, item);
+    } else parameters.set(name, String(value));
+  }
+  const path = workbenchPath(
+    [
+      "GET",
+      kind === "topic"
+        ? "/api/repositories/:repositoryId/topics"
+        : "/api/repositories/:repositoryId/meetings",
+    ],
+    { repositoryId },
+  );
+  const response = await requestWorkbench(
+    `${path}?${parameters}`,
+    { signal },
+    browserSession,
+  );
+  if (!response.ok) {
+    if (response.status !== 404 && response.status !== 503)
+      throw new Error("workbench_client_model_unavailable");
+    return {
+      page: {
+        status: "not_configured",
+        records: [],
+        nextCursor: null,
+      } as const,
+      collection: {
+        state: "unknown",
+        items: [],
+        reason: "observation_failed",
+      } as const,
+      query,
+    };
+  }
+  const page = validateRecordPage(await response.json(), kind);
+  return {
+    page,
+    collection: { state: page.status, items: page.records, reason: null },
+    query,
+  };
 }
 
 export class ProjectLoginRequired extends Error {}
@@ -197,7 +273,7 @@ export async function readCurrentAiRequest(
  * @returns 検査済みWorkbench Client Model。
  * @precondition Workbenchが同一Originで起動している。
  * @postcondition 不正JSONをReactへ渡さない。
- * @effect GET /api/workbench/overviewを一回発行する。
+ * @effect 共有の未選択画面はcontextだけを読み、選択後は対応する専用資源を読む。
  * @failure HTTPまたは契約不一致で例外を送出する。
  * @invariant Browser側で業務状態を補完しない。
  * @boundary Workbench JSON APIとBrowser Reactの境界。
@@ -237,7 +313,8 @@ export async function readViewResponse(
         throw new Error("workbench_client_model_unavailable");
       if (repositoryId === null) {
         const entry = await readContext();
-        if (entry.mode === "shared" && entry.login) return entry.login;
+        if (entry.mode === "shared" && !entry.access.authenticated)
+          return entry.access;
         if (entry.mode !== "single")
           throw new Error("workbench_client_model_unavailable");
         repositoryId = entry.repositoryId;
@@ -255,7 +332,8 @@ export async function readViewResponse(
       const response = await requestWorkbench(endpoint, { signal }, true);
       if (response.status === 401) {
         const entry = await readContext();
-        if (entry.mode === "shared" && entry.login) return entry.login;
+        if (entry.mode === "shared" && !entry.access.authenticated)
+          return entry.access;
       }
       if (!response.ok) throw new Error("workbench_client_model_unavailable");
       const model = validateArtifactResource(
@@ -282,7 +360,7 @@ export async function readViewResponse(
       let repositoryId = parameters.get("repositoryId");
       if (
         !id ||
-        !(kind === "topic" ? /^TOPIC-\d{6}$/u : /^MTG-\d{6}$/u).test(id) ||
+        !recordIdPatterns[kind].test(id) ||
         parameters.getAll("id").length !== 1 ||
         parameters.getAll("repositoryId").length > 1 ||
         repositoryId === ""
@@ -290,19 +368,7 @@ export async function readViewResponse(
         throw new Error("workbench_client_model_unavailable");
       if (repositoryId === null) {
         const entry = await readContext();
-        if (entry.mode === "shared") {
-          if (entry.login) return entry.login;
-          const overview = await requestWorkbench(
-            workbenchViewPath,
-            { signal },
-            true,
-          );
-          if (overview.ok) {
-            const view = validateViewResponse(await overview.json());
-            if (view.view === "access") return view;
-          }
-          throw new Error("workbench_client_model_unavailable");
-        }
+        if (entry.mode === "shared") return entry.access;
         repositoryId = entry.repositoryId;
       }
       const recordPath =
@@ -318,7 +384,8 @@ export async function readViewResponse(
       const response = await requestWorkbench(recordPath, { signal }, true);
       if (response.status === 401) {
         const entry = await readContext();
-        if (entry.mode === "shared" && entry.login) return entry.login;
+        if (entry.mode === "shared" && !entry.access.authenticated)
+          return entry.access;
       }
       if (!response.ok) throw new Error("workbench_client_model_unavailable");
       return validateRecordResource(
@@ -350,7 +417,8 @@ export async function readViewResponse(
       const response = await requestWorkbench(endpoint, { signal }, true);
       if (response.status === 401) {
         const context = await readContext();
-        if (context.mode === "shared" && context.login) return context.login;
+        if (context.mode === "shared" && !context.access.authenticated)
+          return context.access;
       }
       if (!response.ok) throw new Error("workbench_client_model_unavailable");
       const project: unknown = await response.json();
@@ -368,23 +436,85 @@ export async function readViewResponse(
         project,
       };
     }
-    if (url.pathname === "/" || url.pathname === "/index.html")
-      parameters.delete("documentQuery");
-    stripOverviewParameters(parameters);
-    parameters.delete("route");
+    const explicit = parameters.get("repositoryId") || null;
+    if (parameters.getAll("repositoryId").length > 1)
+      throw new Error("workbench_client_model_unavailable");
+    if (explicit === null) {
+      const entry = await readContext();
+      if (entry.mode === "shared") return entry.access;
+    }
     const response = await requestWorkbench(
-      `${workbenchViewPath}?${parameters.toString()}`,
+      createSelectedWorkbenchViewUrl(url, explicit),
       {
+        cache: "no-store",
         credentials: "same-origin",
         signal,
         headers: { accept: "application/json" },
       },
       true,
     );
+    if (response.status === 401 || response.status === 403) {
+      const entry = await readContext();
+      if (entry.mode === "shared" && !entry.access.authenticated)
+        return entry.access;
+    }
     if (!response.ok) throw new Error("workbench_client_model_unavailable");
-    const model = validateViewResponse(await response.json());
-    if (model.view !== "main" && model.view !== "access")
+    const { aiSelectionCatalog, aiSelectionManagement, ...model } =
+      validateOverviewResponse(await response.json());
+    const browserSession = model.workspaceAccess !== undefined;
+    const repositoryId = model.projectData.context.repositoryId;
+    if (
+      signal.aborted ||
+      (browserSession
+        ? model.selectedRepositoryId !== explicit
+        : explicit !== null && explicit !== repositoryId)
+    )
       throw new Error("workbench_client_model_unavailable");
-    return model;
+    const [topic, meeting, selection] = await Promise.all([
+      readRecordCollectionPage(
+        repositoryId,
+        "topic",
+        parameters,
+        signal,
+        browserSession,
+      ),
+      readRecordCollectionPage(
+        repositoryId,
+        "meeting",
+        parameters,
+        signal,
+        browserSession,
+      ),
+      aiSelectionCatalog === null
+        ? null
+        : requestAiSelection(repositoryId, signal, browserSession).catch(
+            () => null,
+          ),
+    ]);
+    if (signal.aborted) throw new Error("workbench_client_model_unavailable");
+    return validateViewResponse({
+      ...model,
+      projectData: {
+        ...model.projectData,
+        topics: topic.collection,
+        meetings: meeting.collection,
+      },
+      topicPage: topic.page,
+      topicQuery: topic.query,
+      meetingPage: meeting.page,
+      meetingQuery: meeting.query,
+      aiSelection:
+        aiSelectionCatalog !== null && selection !== null
+          ? { catalog: aiSelectionCatalog, selection }
+          : null,
+      aiSelectionManagement: {
+        allowed: aiSelectionManagement.allowed,
+        snapshot:
+          aiSelectionManagement.allowed && selection?.status === "available"
+            ? selection.snapshot
+            : null,
+        result: null,
+      },
+    });
   });
 }

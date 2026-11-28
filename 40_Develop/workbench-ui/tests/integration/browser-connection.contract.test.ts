@@ -164,6 +164,7 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
     page.searchParams.delete("repositoryId");
     const pending = new AbortController();
     let cancel = false;
+    let authenticated = false;
     globalThis.fetch = async (input) => {
       const path = new URL(String(input)).pathname;
       paths.push(path);
@@ -174,11 +175,11 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
       return Response.json({
         contract: "crdd/workbench/context/v1",
         mode: "shared",
-        login: {
+        access: {
           contract: "crdd/workbench/view/v1",
           view: "access",
           actionToken: "a".repeat(43),
-          authenticated: false,
+          authenticated,
         },
       });
     };
@@ -188,8 +189,83 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
       "/api/projects/project.example",
       "/api/workbench/context",
     ]);
+    authenticated = true;
+    await assert.rejects(readViewResponse(page, signal));
     cancel = true;
     await assert.rejects(readViewResponse(page, pending.signal));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous) Object.defineProperty(globalThis, "location", previous);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});
+
+/** 共有の未選択画面は認証状態によらずcontextだけを読む。 @trace EST-IT-002 */
+test("共有の未選択画面は概要なしでログインと接続状態を表示する", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const originalFetch = globalThis.fetch;
+  const origin = "http://127.0.0.1:12345";
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin },
+  });
+  const paths: string[] = [];
+  let authenticated = false;
+  let overviewStatus = 403;
+  globalThis.fetch = async (input) => {
+    const path = new URL(String(input)).pathname;
+    paths.push(path);
+    if (path === "/api/workbench/overview")
+      return Response.json(
+        { error: "workbench_context_unavailable" },
+        { status: overviewStatus },
+      );
+    assert.equal(path, "/api/workbench/context");
+    return Response.json({
+      contract: "crdd/workbench/context/v1",
+      mode: "shared",
+      access: {
+        contract: "crdd/workbench/view/v1",
+        view: "access",
+        actionToken: "a".repeat(43),
+        authenticated,
+      },
+    });
+  };
+  try {
+    for (const signedIn of [false, true]) {
+      authenticated = signedIn;
+      for (const route of ["/", "/topic?id=TOPIC-000001"]) {
+        const model = await readViewResponse(
+          new URL(route, origin),
+          new AbortController().signal,
+        );
+        assert.equal(model.view, "access");
+        assert.equal(model.authenticated, signedIn);
+      }
+    }
+    assert.deepEqual(paths, Array(4).fill("/api/workbench/context"));
+    const selected = new URL("/?repositoryId=private.fixture", origin);
+    for (const status of [401, 403]) {
+      overviewStatus = status;
+      authenticated = false;
+      const model = await readViewResponse(
+        selected,
+        new AbortController().signal,
+      );
+      assert.equal(model.view, "access");
+      assert.equal(model.authenticated, false);
+      authenticated = true;
+      await assert.rejects(
+        readViewResponse(selected, new AbortController().signal),
+      );
+      assert.deepEqual(paths.slice(-4), [
+        "/api/workbench/overview",
+        "/api/workbench/context",
+        "/api/workbench/overview",
+        "/api/workbench/context",
+      ]);
+    }
   } finally {
     globalThis.fetch = originalFetch;
     if (previous) Object.defineProperty(globalThis, "location", previous);
@@ -284,11 +360,11 @@ test("接続・管理操作は一度だけ正しいパスとJSONを送る", asyn
 test("プロキシの502をCRDD内の連携解除済みと見なさない", async () => {
   const crdd = {
     status: 502,
-    headers: { "content-type": "text/plain; charset=utf-8" },
+    headers: { "content-type": "application/json; charset=utf-8" },
   };
   assert.equal(
     await isGitHostRevocationUnconfirmed(
-      new Response("git_host_revocation_unconfirmed\n", crdd),
+      new Response('{"error":"git_host_revocation_unconfirmed"}', crdd),
     ),
     true,
   );
@@ -296,9 +372,18 @@ test("プロキシの502をCRDD内の連携解除済みと見なさない", asyn
     await isGitHostRevocationUnconfirmed(new Response("Bad gateway", crdd)),
     false,
   );
+  assert.equal(
+    await isGitHostRevocationUnconfirmed(
+      new Response(
+        '{"error":"git_host_revocation_unconfirmed","other":true}',
+        crdd,
+      ),
+    ),
+    false,
+  );
   const absent = new Response("git_host_link_absent\n", {
-    ...crdd,
     status: 200,
+    headers: { "content-type": "text/plain; charset=utf-8" },
   });
   assert.equal(await isGitHostRevocationUnconfirmed(absent), false);
   assert.equal(await isGitHostLinkAbsent(absent), true);

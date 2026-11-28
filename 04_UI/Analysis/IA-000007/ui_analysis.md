@@ -18,7 +18,7 @@ UXやREQを直接読んで不足を補完しない。この分析はIA定義か�
 |---|---|---|
 | 手元の情報（Local Context） | 現在Repositoryが所有する正本 | 検証済みリポジトリの基点フォルダ（Repository Root） |
 | 手元の作業（Local Work） | 手元で開始・完了できる仕事 | 対象Repositoryへ結合 |
-| リポジトリ横断情報源（Cross-repository Source） | CROSから得る追加情報 | 情報源（Source）とAccess State |
+| リポジトリ横断情報源（Cross-repository Source） | 横断表示から得る追加情報 | 情報源（Source）とAccess State |
 | 履歴管理能力（Version Control Capability） | 履歴を扱う差替可能な能力 | 接続口（Port）／利用能力（Capability）で識別 |
 
 UIでは「手元の情報（Local Context）、手元の作業（Local Work）、リポジトリ横断情報源（Cross-repository Source）、履歴管理能力（Version Control Capability）」の識別と関係を維持する。同名・近似値、未観測・不存在、現在値・古い値を表示都合でまとめない。
@@ -27,7 +27,7 @@ UIでは「手元の情報（Local Context）、手元の作業（Local Work）�
 
 | 利用場面 | 最初に見分ける対象 | 区別する状態 | 次の導線 |
 |---|---|---|---|
-| `UX-000010`／開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけCROS |
+| `UX-000010`／開発者／リポジトリで作業を始める時 | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
 
 ```text
 手元の情報源と横断情報源
@@ -51,7 +51,7 @@ IA定義が要求する状態区分:
 
 IA定義が要求する導線と責任:
 
-- 開発者: リポジトリで作業を始める時に「現在リポジトリだけで日常作業を完結する」ために必要な判断を行う。システムは「CROS未設定で手元作業まで止まる」を避けられるよう、手元を既定にし横断を任意に保つ。
+- 開発者: リポジトリで作業を始める時に「現在リポジトリだけで日常作業を完結する」ために必要な判断を行う。システムは「共有Server未設定で手元作業まで止まる」を避けられるよう、手元を既定にし横断を任意に保つ。
 
 値なし、未観測、古い値、競合、部分取得、開示制限および結果不明は、それぞれ利用者の次の判断が異なる場合に別の表示状態として扱う。開示できない対象は、その存在自体を示せるかも決定権限に従う。
 

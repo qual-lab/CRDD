@@ -66,7 +66,7 @@ Last Updated: 2026-10-11
 | Component | 含むArchitecture定義 | 状態Owner | 所有すること | 所有しないこと |
 |---|---|---|---|---|
 | 公開入口 | [公開Transportの意味同一性](Definitions/ARCH-000012/architecture_definition.md) | MCP／CLI Transport Adapter | decode／encode、接続、Application Contractへの搬送 | 業務意味、Provider実行、Authority追加 |
-| 利用範囲・接続管理 | [接続主体・Role権限・資格とRepository Federation](Definitions/ARCH-000013/architecture_definition.md) | Access Management: ユーザー／Role詳細権限／資格／認可／鍵交換状態。Domain Model: 認可済みContext集約 | 9 Role分担行の管理認可、Role内容とExposureによる内容認可、最小ユーザー・接続登録管理、資格・独立失効・鍵交換2操作、Exposureと取得可能性の別判定、許可集合を入力にしたFederation | 一般IAM、個別追加権限、認可設定破損修復、Repository内部ACL、Transport Lifecycle、Task取消 |
+| 利用範囲・接続管理 | [接続主体・管理権限とリポジトリの集約](Definitions/ARCH-000013/architecture_definition.md) | アクセス管理: 現在の利用者・ロール・外部紐付け・登録状態。Server: セッション・OAuth・Gitホスト連携。ドメインモデル: 認可済みContextの集約 | 現在の管理権限と本人のGitホスト上の実効権限を分離し、許可済み対象だけを集約する | 汎用ID管理、Gitホストの権限設定、リポジトリ内部ACL、Taskの進行・取消 |
 | 利用能力 | [Tool CapabilityとAIモデル構成](Definitions/ARCH-000010/architecture_definition.md) | Capability Registry、Model Configuration Resolver | Tool候補、構成検証、選択理由 | Tool実行、利用可能性の捏造 |
 | Project Application | [Project実行](Definitions/ARCH-000004/architecture_definition.md) | Coordinator内Task／Objective | Objective／Task、判断待ち、取消、Recovery、結果 | Provider選定、Transport、OS操作、人間判断 |
 | Project状態投影／受入判断記録 | [Project・Portfolio状態投影と受入判断記録](Definitions/ARCH-000005/architecture_definition.md) | Project Management Projection<br>Objective／Milestone Acceptance Decision Record | 投影: 正本を変えない現在状態・比較View<br>判断記録: Project運営者が明示したObjective／Milestoneの受入・差戻し・判断待ちの限定記録 | 投影: 受入判断の記録、その他の正本更新、優先順位の自動決定<br>判断記録: Task作成、Provider Effect、下位完了からの上位受入推定、読取りProjectionからのAuthority生成 |
@@ -85,7 +85,7 @@ Last Updated: 2026-10-11
 利用者入口
   Workbench Server ／ MCP Server ／ 運用CLI
       │               │
-      │ 編成要求      └── 認可済みCROS能力・Domain API
+      │ 編成要求      └── 認可済みの機能とドメインAPI
       ▼
   Coordinator（単一Package）
     Task／Objective
@@ -117,46 +117,32 @@ Last Updated: 2026-10-11
 
 | 実装Owner | 担当する論理責務 | 境界・所有禁止 |
 |---|---|---|
-| `workbench-server` | Browserの表示API、純粋CSR用データ、利用者操作と明示確認 | Browser向けRESTは維持する。独立したCROS REST／Gatewayを所有しない。 |
-| `mcp-server` | Machine向け搬送、Repository単体stdio／localhost HTTP、認可された共有CROS操作 | SPEC-000011の入力範囲を無断拡張しない。共有認可はARCH-000013との共同契約である。 |
+| `workbench-server` | Browserの表示API、純粋CSR用データ、利用者操作と明示確認 | Browser向けRESTは維持する。共有専用の独立REST／Gatewayを所有しない。 |
+| `mcp-server` | Machine向け搬送、単体stdio、共有OAuth付きHTTP、認可された共有操作 | SPEC-000011の入力範囲を無断拡張しない。共有認可はARCH-000013との共同契約である。 |
 | `coordinator` | Task／Objectiveの編成・状態・判断記録・候補採用・再入場と、単発Execution・Review・取消 | 人間判断を自動生成しない。ExecutionはTask／Objective状態・候補採用を所有せず、Task／ObjectiveはProvider固有CLI・Docker資源の技術処置を所有しない。 |
 | `ai-adapter` | Profile解決・管理、Provider別CLI／入力／出力／認証差 | 実行Authority、Docker資源、共通実行履歴Writerを所有しない。 |
 | `document-model` | Artifact／Context／Topic／Meeting／品質確認結果の意味と文書CRUD | 設定・実行モデルへ型を含め直接依存せず、認可済み期待値をConsumerから受ける。 |
 | `execution-model` | Objective／Task／Attempt／Queue／Workspace・Blocker・State／Historyと局所遷移・保存 | 設定取得・技術実行・Schedulingは所有せず、確定済み入力を検査する。 |
 | `configuration-model` | 宣言・AI希望設定・Network Policy・Runtime設定と設定保存 | 他モデルへの依存や汎用保存Helperの配布は行わない。 |
-| `access-management` | 最小ユーザー・Role詳細権限・Credential、要求毎認可、接続／公開情報、限定鍵交換 | Domain情報やTransport／Taskを所有せず、管理能力から内容閲覧を生成しない。新IAM／汎用Registryを作らない。Source移管・公開入口は未接続。 |
+| `access-management` | 利用者、ロール、外部主体の紐付け、リポジトリ登録、現在の管理認可 | 通信、Gitホスト上の権限、Task実行は所有しない。 |
 | `execution-intelligence` | 用途非依存のExecution／Groupの記録・検索・欠測を保つ集計 | CoordinatorがCRDD IDと最終診断をmetadataへ投影する。品質評価・改善提案・Task状態は現EIの責務外。上位評価義務の成立は別に扱う。 |
 | `version-control` | Root／Revisionの検証と明示されたGit操作 | Domainの保存をCommitへ自動変換しない。 |
 | `platform-access` | OS固有のProcess・Filesystem・ACL・Protocol保証 | Nodeで成立する共通処理やCoordinatorの業務状態を移管しない。 |
 
 現行実行の直接依存は、単一Coordinator内の `Task／Objective → Execution → AI Adapter` とする。Task側はExecutionが定義した通知関数を登録し、Executionが実行事実を通知する。通知は上位状態の更新完了や資源回収完了そのものではなく、各Ownerが確定した結果へ接続する。新しいEvent Bus、DIまたは汎用Port Frameworkは追加しない。
 
-Workbench／MCPは必要な内部Capabilityを利用する。同一ProcessのCROS利用は認可を維持した直接呼出し、別Processは同じHostでもMCPを利用する。ただし鍵操作はこの一般経路から除外し、MCPの一覧・Schema・登録・dispatchへ置かない。通常鍵3操作は同一Process Workbenchの固定administrator、通常Host回復はログイン済み操作者の対話CLI交換2操作だけとし、初回Host設定とは分離する。詳細な入口境界は[境界モデル](03_Boundary_and_Interface_Model.md#管理と鍵交換の公開境界)を参照する。Shared Serverは配置形態であり、第三の公開Runtimeではない。CROS REST／Gatewayの既存能力は移管・検証後に撤去し、名前の削除だけを置換完了としない。
+WorkbenchとMCPはServerの別の入口であり、認可済みの操作を専門パッケージへ直接接続する。WorkbenchからMCPを呼ばない。管理書込みはWorkbenchだけに公開する。[境界モデル](03_Boundary_and_Interface_Model.md#管理と鍵交換の公開境界)を参照する。
 
-固定管理分担のOwnerはAccess Managementで、Workbench／MCPは現在の管理認可を迂回しない。登録解除の登録・対応Exposure除去と両読戻しはAccess Managementが判定し、Repository本体の削除や開始済み操作の取消を所有しない。鍵の元発行Identity・既知結果はAccess Management、許可された一度の秘密搬送・未確認案内は入口Ownerが担う。発行／記録不明の再観測と、発行・記録確定後に管理者が選ぶ別交換を混同しない。詳細は[管理API・保存設計](Details/access-management/02_Management_State_and_API.md#5-鍵交換の段階と終了)へ接続する。Domain Modelへ渡すのは内容認可済み集合であり、管理許可をその代わりにしない。新Port／Frameworkは追加しない。
+固定の管理分担はアクセス管理が所有する。Workbenchは現在認可で管理書込みを行い、MCPにその書込みを出さない。Serverは登録とGitホストでの本人の読み取り／書き込み権限を確認する。登録は公開を意味せず、解除でも本体は残る。ドメインモデルへ渡すのは認可済みの集合だけとする。[現行の管理APIと保存設計](Details/access-management/02_Management_State_and_API.md#管理の計数単位)を参照する。
 
 ### 初回Host設定の所有者
 
-| 要素 | 所有者・接続 | 所有しないこと |
-|---|---|---|
-| 初期化状態・非秘密元試行相関・個別成立事実 | Access Managementの既存管理能力 | Domain Modelの業務Object、新Store、一般Recovery |
-| 明示開始・表示名入力・Host端末への秘密一度提示 | ログイン済みローカルHost操作者の対話入口 | Workbench／MCPからの自動開始、追加受領操作・認証・昇格 |
-| 状態説明とHost操作への案内 | Workbench | 初期化実行、秘密配送、Remote初期化状態照会の追加 |
-| 非公開境界 | MCP | 初期化Tool・状態照会・元試行参照の公開 |
-
-```text
-ローカルHost明示操作 → Access Managementの初回設定
-Workbench             → Host操作の案内のみ
-MCP                  → 初期化・状態照会を公開しない
-```
-
-詳しい成立条件は[Access Management詳細](Details/access-management/01_Architecture.md#41-初回host設定のstateとsequence)を正本とする。通常鍵操作・9 Role分担行・認可済みContext集約の所有者は変更しない。
+信頼端末で実行するServerの管理者CLIが、外部ログインと対話を所有する。アクセス管理は未初期化の確認、管理者と外部主体の紐付け、保存の確定を所有する。Workbench・MCPに初期化経路を置かない。詳しくは[管理者CLI](Details/workbench-server/01_Architecture.md#host-admin-cli)を参照する。
 
 ## 5. QAへ渡す検証単位
 
 旧固定版の履歴: 固定8管理分担、登録解除・通常鍵3分岐の前回限定レビューは履歴として保持する。今回は承認済み初回Host設定をARCH-000013とAccess Management詳細から横断モデル・Workbench／MCP詳細へ候補伝播する。今回の固定12文書は契約・品質の限定独立再レビュー済み・全重大度の残指摘0で、前回Passを流用していない。Quality・Source・具体API／物理保存・本番接続は未完了。Architecture Ready・QA Handoff・実装／実E2E成立は主張しない。
 
-現在の提示責務は、通常が同一Process Workbenchの操作administrator画面、初回／Host交換がHost端末。対象本人への引渡し・受領は製品外であり通常のOwnerを作らない。初回確認と保存はAM、具体Protocol Ownerは詳細設計OPEN。今回差分は限定再レビュー済み（最小鍵提示方式の伝播差分、全重大度0）。
 
 | 検証候補 | 主な対象 | 反証すること | 適する粒度候補 |
 |---|---|---|---|
@@ -173,5 +159,5 @@ Qualityはこの表を試験ID台帳として使わず、各検証設計で対�
 - [x] 18 ARCH-IDの意味を維持し、論理責務と実装Ownerを区別した。
 - [x] Coordinator内Task／ObjectiveからExecutionへの直接依存とExecution責務の単独利用を明示した。
 - [x] Provider差、実行Authority、業務状態、記録Writerを分離した。
-- [x] Browser RESTの維持とCROS REST／Gatewayの撤去目標を区別した。
+- [x] Browser RESTの維持と旧共有REST／Gatewayの撤去を区別した。
 - [ ] OPEN: 詳細API・全利用側への伝播は段階3、固定設計の独立レビューは段階4で確認する。Source移管・実境界成立は未評価である。

@@ -3,7 +3,7 @@
 成果物種別: UX分析
 
 状態: Googleログイン・共有MCP認可への切替を反映。実サービスでの体験評価は未実施
-分析対象: [REQ-000041 最小ユーザー識別とRole権限によるRemote CROS利用](../../../01_Discovery/Definitions/REQ-000041/requirement.md)
+分析対象: [REQ-000041 共有アクセスの本人確認と現在認可](../../../01_Discovery/Definitions/REQ-000041/requirement.md)
 
 ## 1. 要求の一次分析
 

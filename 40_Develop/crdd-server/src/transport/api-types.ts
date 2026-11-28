@@ -5,19 +5,11 @@
  */
 
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
-import type {
-  AiSelectionSaveResult,
-  AiSelectionSnapshot,
-} from "@qual-lab/crdd-configuration-model";
-import type {
-  PortfolioProjection,
-  TopicMeetingListQuery,
-  TopicMeetingPage,
-} from "@qual-lab/crdd-document-model";
+import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
 import type { Repository } from "@qual-lab/crdd-version-control";
 import type { AccessViewResponse } from "../service/access.ts";
 import type { AiSelectionView } from "../service/configuration.ts";
-import type { AiRequestSnapshot, AiRequests } from "../service/execution.ts";
+import type { AiRequestSnapshot, AiRequests } from "../service/ai-request.ts";
 import type { GitHostConfiguration } from "../service/git-host.ts";
 import type { LoginProviderConfiguration } from "../service/login-providers.ts";
 import type {
@@ -26,46 +18,64 @@ import type {
   ProjectViewData,
 } from "../service/project-context.ts";
 import type { RepositoryActionRequest } from "../service/repository.ts";
-import type {
-  RecordDetailResponse,
-  RecordDocumentView,
-} from "../service/topic.ts";
+import type { RecordDetailResponse } from "../service/topic.ts";
 import type { EmbeddedMcpOAuthOptions } from "./mcp-types.ts";
 
 /** REST受付が返す固定エラーコード。下位の例外本文や処置結果とは別契約。 */
 type ApiErrorCode =
   | "ai_request_outcome_unconfirmed"
   | "ai_request_rejected"
+  | "ai_selection_outcome_unconfirmed"
+  | "ai_selection_request_rejected"
+  | "ai_selection_revision_conflict"
   | "artifact_access_unavailable"
   | "artifact_input_invalid"
   | "artifact_unavailable"
   | "execution_activity_unavailable"
+  | "execution_access_unavailable"
+  | "execution_conflict"
+  | "execution_input_invalid"
+  | "execution_owner_unavailable"
+  | "execution_state_unavailable"
+  | "execution_result_unconfirmed"
   | "repository_files_unavailable"
+  | "repository_action_outcome_unconfirmed"
+  | "repository_action_rejected"
   | "execution_definition_unavailable"
+  | "execution_definition_conflict"
   | "git_host_connection_required"
+  | "git_host_revocation_unconfirmed"
   | "invalid_content_type"
   | "invalid_request"
   | "login_required"
+  | "method_not_allowed"
   | "management_result_unavailable"
+  | "management_read_rejected"
+  | "management_revision_conflict"
+  | "management_write_rejected"
   | "management_session_required"
   | "project_context_unavailable"
   | "record_unavailable"
+  | "record_write_conflict"
+  | "record_write_unconfirmed"
+  | "publication_revision_changed"
+  | "resource_not_found"
   | "request_body_too_large"
+  | "request_failed"
   | "request_rejected"
+  | "session_unavailable"
   | "workbench_context_unavailable"
   | "workspace_outcome_unconfirmed"
+  | "workspace_conflict"
+  | "workspace_operation_rejected"
+  | "coordinator_workspace_generation_conflict"
   | "workspace_request_unavailable"
   | "workspace_unavailable";
 
-export type ApiErrorResponse = Readonly<{ error: ApiErrorCode }>;
-
-/** 実行入口の既存 `{status: "blocked", reason}` に載るHTTP受付の拒否理由。 */
-export type ExecutionHttpFailureCode =
-  | "execution_access_unavailable"
-  | "execution_input_invalid"
-  | "execution_owner_unavailable"
-  | "execution_result_unconfirmed"
-  | "request_body_too_large";
+export type ApiErrorResponse = Readonly<{
+  error: ApiErrorCode;
+  details?: object;
+}>;
 
 /** Workbenchの公開先とRepository接続・任意の利用側機能の構成。 */
 export type WorkbenchStartRequest = Readonly<{
@@ -74,7 +84,7 @@ export type WorkbenchStartRequest = Readonly<{
   port?: number;
   apiDocumentation?: true;
   portfolio?: PortfolioProjection;
-  localAccessRoot?: FilesystemStoreRoot;
+  sharedAccessRoot?: FilesystemStoreRoot;
   loginProviders?: LoginProviderConfiguration;
   gitHosts?: readonly GitHostConfiguration[];
   sharedRepositoryRoots?: readonly string[];
@@ -90,7 +100,7 @@ export type WorkbenchStartRequest = Readonly<{
 /** 共有でHTTPとMCPを同じ待受へ接続する構成。 @trace ARCH-000012 */
 export type CrddServerStartRequest = WorkbenchStartRequest &
   Readonly<{
-    localAccessRoot: FilesystemStoreRoot;
+    sharedAccessRoot: FilesystemStoreRoot;
     mcpPublicOrigin?: string;
     mcpOAuth?: EmbeddedMcpOAuthOptions;
   }>;
@@ -108,19 +118,19 @@ export type WorkbenchHandle = Readonly<{
  * 主画面と起動が共有する接続形態の表示値。
  * @responsibility 単体と横断表示の既存区別だけを保持する。
  * @trace ARCH-000012
- * @shape repositoryまたはcros_available。
+ * @shape repositoryまたはportfolio_available。
  * @invariant 認証・認可結果または内容公開のAuthorityとして使わない。
  * @boundary 起動Compositionと主画面投影。
  * @security 資格・Rootを含まない。
- * @compatibility 既存の表示値と同一である。
+ * @compatibility Serverと同じ版のUIが読む。
  */
-export type WorkbenchConnectionState = "repository" | "cros_available";
+export type WorkbenchConnectionState = "repository" | "portfolio_available";
 
 /**
  * 一つの起動中だけ共有する表示値と直前結果。
  * @responsibility 既存変数の読取り・更新時点を変えず、操作受付と表示の間で保持する。
  * @trace ARCH-000012
- * @shape 現在投影、Repository別AI選択表示、単体操作結果、単体AI表示ID・Snapshot・Notice。
+ * @shape 現在投影、単体操作結果、単体AI表示ID・Snapshot。
  * @invariant 保存・clone・汎用更新APIを追加せず、共有AI Sessionと混在しない。
  * @boundary Server内の実Consumerだけで共有する型。
  * @security 認証資格や許可済みRootを表示状態のAuthorityとして保持しない。
@@ -128,7 +138,6 @@ export type WorkbenchConnectionState = "repository" | "cros_available";
  */
 export type WorkbenchPresentationState = {
   projectSurface: ProjectViewData | undefined;
-  aiSelection: AiSelectionView;
   pendingRecordRefresh?: object;
   currentAiRequestId: string | null;
   aiRequestSnapshot: AiRequestSnapshot | null;
@@ -152,14 +161,14 @@ export type WorkbenchPresentationState = {
  * @concurrency N/A: 不変Snapshotである。
  */
 type WorkbenchConnectionView = Readonly<{
-  state: "repository" | "cros_available";
+  state: WorkbenchConnectionState;
 }>;
 
 /**
- * Workbenchの主画面を一回描画できる閉じたBrowser Read Model。
- * @responsibility Main Viewの全表示値、用途限定Tokenおよび操作結果の型境界を所有する。
+ * Workbenchの主画面用の概要応答。
+ * @responsibility 概要固有の投影・用途限定Token・操作可否の形を所有する。
  * @trace ARCH-000012
- * @shape contract、view、actionToken、各Surface、Queryおよび一回表示結果で構成する。aiSelectionのnullは今回Ownerからの未取得で、欠測や空Catalogとは区別する。
+ * @shape contract、view、actionToken、概要の投影と表示用能力。記録一覧とAI選定は別資源。
  * @invariant viewはmainで、正本やApplication関数を所有しない。
  * @boundary Workbench Node ServerとMain Browser ScreenのJSON境界。
  * @security Remote Bearer、verifier、Private Key、Host Pathおよび永続Authorityを含めない。
@@ -172,20 +181,13 @@ export type MainViewResponse = Readonly<{
   projectData: ProjectViewData;
   portfolioAvailable: boolean;
   connection: WorkbenchConnectionView;
-  topicPage: TopicMeetingPage;
-  topicQuery: TopicMeetingListQuery;
-  meetingPage: TopicMeetingPage;
-  meetingQuery: TopicMeetingListQuery;
-  recordDocuments: readonly RecordDocumentView[];
   selectedRepositoryId: string | null;
   recordActionsConfigured: boolean;
   repositoryActions: readonly RepositoryActionRequest["operation"][];
   workspaceAccess?: "read" | "write" | "unavailable";
-  aiSelection: AiSelectionView | null;
+  aiSelectionCatalog: AiSelectionView["catalog"] | null;
   aiSelectionManagement: Readonly<{
-    snapshot: AiSelectionSnapshot | null;
     allowed: boolean;
-    result: AiSelectionSaveResult | null;
   }>;
   aiRequest: Readonly<{
     configured: boolean;

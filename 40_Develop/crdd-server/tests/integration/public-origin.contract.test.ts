@@ -17,12 +17,12 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
-import { prepareAccessStore } from "../support/access-store.ts";
+import { startWorkbench } from "../../src/app.ts";
 import {
+  readServerTransportConfiguration,
   readWorkbenchServerConfiguration,
-  startWorkbench,
-} from "../../src/app.ts";
-import { readServerTransportConfiguration } from "../../src/service/configuration.ts";
+} from "../../src/service/configuration.ts";
+import { prepareAccessStore } from "../support/access-store.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
@@ -304,7 +304,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     fs.writeFileSync(observationFile, "fixture");
     handle = await startSharedFixture({
       workingDirectory: repositoryRoot,
-      localAccessRoot: root,
+      sharedAccessRoot: root,
       publicOrigin: "https://workbench.example",
     });
     assert.equal(handle.publicUrl, "https://workbench.example");
@@ -320,7 +320,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     fs.closeSync(fs.openSync(observationFile, "r"));
     assert.equal(opens, 1, "fixture_open_observer_active");
     opens = 0;
-    const url = `${handle.baseUrl}/api/workbench/overview`;
+    const url = `${handle.baseUrl}/api/workbench/context`;
     const valid: Record<string, string | string[]> = {
       host: "workbench.example",
       "x-forwarded-proto": "https",
@@ -340,7 +340,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     const send = (
       headers: Record<string, string | string[]>,
       method = "GET",
-      requestPath = "/api/workbench/overview",
+      requestPath = "/api/workbench/context",
       withholdBody = false,
     ) =>
       new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -402,14 +402,30 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     assert.equal(invalidUrl.status, 500);
     assert.equal(invalidUrl.body, "workbench_request_failed\n");
     assert.equal(opens, 0);
-    const normalized = await send(valid, "GET", "/x/../api/workbench/overview");
+    const normalized = await send(valid, "GET", "/x/../api/workbench/context");
     assert.equal(normalized.status, 200);
-    assert.equal(JSON.parse(normalized.body).authenticated, false);
+    assert.equal(JSON.parse(normalized.body).access.authenticated, false);
     assert.equal(opens, 0);
     const normal = await send(valid);
     assert.equal(normal.status, 200);
-    assert.equal(JSON.parse(normal.body).authenticated, false);
-    assert.equal(Object.hasOwn(JSON.parse(normal.body), "portfolio"), false);
+    const context = JSON.parse(normal.body);
+    assert.deepEqual(Object.keys(context).sort(), [
+      "access",
+      "contract",
+      "mode",
+    ]);
+    assert.equal(context.mode, "shared");
+    assert.equal(context.access.authenticated, false);
+    assert.equal(context.access.view, "access");
+    assert.equal(Object.hasOwn(context.access, "portfolio"), false);
+    const head = await send(valid, "HEAD");
+    assert.equal(head.status, 200);
+    assert.equal(head.body, "");
+    assert.deepEqual(await send(valid, "GET", "/api/workbench/overview"), {
+      status: 400,
+      body: JSON.stringify({ error: "invalid_request" }),
+    });
+    assert.equal(opens, 0, "接続画面と対象未指定の拒否は保存領域を読まない");
     const bearer = { ...valid, authorization: "Bearer synthetic" };
     for (const [method, route] of [
       ["GET", "/api/workbench/overview"],

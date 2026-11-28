@@ -40,8 +40,8 @@ import {
   MCP_TOPIC_MEETING_TOOLS,
   MCP_TOPIC_PROMOTE_TOOL,
   MCP_TOPIC_UPDATE_TOOL,
-} from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+} from "../../src/transport/operation-catalog.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   invokeMcpRequest,
   isMcpInvalidArguments,
@@ -445,7 +445,7 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
         "project_operation_list_limit_invalid",
         "project_operation_list_query_invalid",
         "project_operation_list_cursor_invalid",
-      ]) {
+      ] as const) {
         const resolverFailure = await invokeMcpRequest(
           call(name, { repositoryId: "repository.a" }),
           {
@@ -480,7 +480,23 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
             meeting: { list },
           } as unknown as TopicMeetingAccess,
         });
-        assert.equal(mcpToolErrorText(fromOwner), "Invalid arguments");
+        assert.equal(mcpToolErrorText(fromOwner), "Tool execution failed");
+      }
+      // 実際のDocument Modelの一覧入力拒否は、同じ文言の内部例外と区別する。
+      const fixture = createRecordFixture("mcp-record-list-owner-");
+      try {
+        const kind = name === "crdd.list_topics" ? "topic" : "meeting";
+        const owner =
+          kind === "topic"
+            ? createTopicOperations(fixture)
+            : createMeetingOperations(fixture);
+        const access = { [kind]: { list: () => owner.list({ limit: 0 }) } };
+        const result = await invokeMcpRequest(call(name, {}), {
+          topicMeeting: access as unknown as TopicMeetingAccess,
+        });
+        assert.equal(mcpToolErrorText(result), "Invalid arguments");
+      } finally {
+        rmSync(fixture, { recursive: true, force: true });
       }
       // 旧容量境界は入力不正ではない。認可済み対象の解決まで進む。
       const beforeLongQuery = resolutions;

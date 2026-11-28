@@ -63,7 +63,7 @@ import { leaseAcquisitionRecoveryId } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
@@ -89,8 +89,8 @@ test("明示取消は現在の所有者と起動だけへ一度通知する", ()
     scope: "shared" as const,
     repositoryId: "repo.fixture",
     ownerRoot: import.meta.dirname,
-    bindingId: "binding.fixture",
-    gitHostLinkedBinding: "installation-1/repository-2",
+    repositoryBindingId: "binding.fixture",
+    gitHostRepositoryIdentity: "installation-1/repository-2",
     principalId: "user-owner",
     projectId: "project.fixture",
     requestId: "objective.fixture",
@@ -112,9 +112,9 @@ test("明示取消は現在の所有者と起動だけへ一度通知する", ()
       { ...target, repositoryId: "repo.other" },
       { ...target, projectId: "project.other" },
       { ...target, principalId: "user-other" },
-      { ...target, bindingId: "binding.other" },
-      { ...target, gitHostLinkedBinding: "installation-1/repository-3" },
-      { ...target, gitHostLinkedBinding: undefined },
+      { ...target, repositoryBindingId: "binding.other" },
+      { ...target, gitHostRepositoryIdentity: "installation-1/repository-3" },
+      { ...target, gitHostRepositoryIdentity: undefined },
     ]) {
       assert.equal(runs.read(other), null);
       assert.equal(runs.cancel(currentLaunch, other, request), false);
@@ -1587,7 +1587,7 @@ test("MCP semantic operations require a runtime-observed client principal before
       arguments: withoutOperation(objective()),
     }),
     dependencies({
-      authenticateClient: () => ({ status: "unknown" }),
+      resolvePrincipalId: () => null,
       runObjective: async () => {
         effects += 1;
         return { status: "completed" };
@@ -1617,10 +1617,10 @@ test("MCP semantic operations require a runtime-observed client principal before
 test("MCPは不正な共通項目と認証結果で実行を開始しない", async () => {
   let effects = 0;
   let getterCalls = 0;
-  for (const meta of [
-    [],
-    { ...META, "io.modelcontextprotocol/clientCapabilities": [] },
-  ]) {
+  for (const [meta, code] of [
+    [[], -32600],
+    [{ ...META, "io.modelcontextprotocol/clientCapabilities": [] }, -32602],
+  ] as const) {
     const result = await invokeMcpCoordinatorRequest(
       request("tools/call", {
         _meta: meta,
@@ -1634,7 +1634,7 @@ test("MCPは不正な共通項目と認証結果で実行を開始しない", as
         },
       }),
     );
-    assert.equal(result.error?.code, -32602);
+    assert.equal(result.error?.code, code);
   }
   assert.equal(effects, 0);
   const authentication = Object.defineProperties(
@@ -1657,7 +1657,7 @@ test("MCPは不正な共通項目と認証結果で実行を開始しない", as
       arguments: withoutOperation(objective()),
     }),
     dependencies({
-      authenticateClient: () => authentication,
+      resolvePrincipalId: () => authentication as unknown as string,
       runObjective: async () => {
         effects += 1;
         return { status: "completed" };
@@ -1851,9 +1851,7 @@ function dependencies(
       effectState: "no_effect",
     }),
     ...overrides,
-    authenticateClient:
-      overrides.authenticateClient ??
-      (() => ({ status: "verified", principalId: "principal-a" })),
+    resolvePrincipalId: overrides.resolvePrincipalId ?? (() => "principal-a"),
   };
 }
 
@@ -2119,9 +2117,9 @@ test("MCP Objectiveは不正選択と旧形式を認証・Core呼出し前に拒
         arguments: argumentsValue,
       }),
       dependencies({
-        authenticateClient: () => {
+        resolvePrincipalId: () => {
           calls += 1;
-          return { status: "verified", principalId: "principal-a" };
+          return "principal-a";
         },
         runObjective: async () => {
           calls += 1;
@@ -2419,7 +2417,7 @@ test("MCPの4判断ツールは対応する操作だけをCoordinatorへ渡す",
 test("MCP Decisionは旧差し替え入口を実行しない", async () => {
   const unexpected = () => assert.fail("legacy callback must not run");
   const input = {
-    ...dependencies({ authenticateClient: unexpected }),
+    ...dependencies({ resolvePrincipalId: unexpected }),
     submitDecision: unexpected,
   };
   const response = await invokeMcpCoordinatorRequest(

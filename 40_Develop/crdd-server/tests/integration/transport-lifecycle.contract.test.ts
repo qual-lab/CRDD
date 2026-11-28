@@ -884,10 +884,7 @@ function dependencies(
   overrides: Partial<McpCoordinatorDependencies> = {},
 ): McpCoordinatorDependencies {
   return {
-    authenticateClient: () => ({
-      status: "verified",
-      principalId: "integration-principal",
-    }),
+    resolvePrincipalId: () => "integration-principal",
     runObjective: async () => assert.fail("objective not expected"),
     getProjectState: async () => assert.fail("state query not expected"),
     ...overrides,

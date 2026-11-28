@@ -39,7 +39,7 @@ Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維
 
 | 入力 | 観点 | State Owner | Authority | Effect／非該当 | Failure Boundary | Lifecycle |
 |---|---|---|---|---|---|---|
-| UI-000006 | UI | Version Control PortとRepository Binding Resolver | UI契約はAuthorityを発行しない。利用者操作: 対象を選ぶ／Rootを確認する／正本を開く。 | UI契約はEffectを定義しない | CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する | 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけCROS /  |
+| UI-000006 | UI | Version Control PortとRepository Binding Resolver | UI契約はAuthorityを発行しない。利用者操作: 対象を選ぶ／Rootを確認する／正本を開く。 | UI契約はEffectを定義しない | 共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する | 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけ横断表示 /  |
 | SPEC-000010 | SPEC | Version Control PortとRepository Binding Resolver | 現在Repositoryで作業する主体。別RepositoryへのAuthorityは発行しない | 対象解決は読取り専用で、Repository・worktree・Git状態を変更しない。 | 名前やPath類似から別Repositoryを選ばず、曖昧時はEffect 0で停止する。 | [開始Path] -> [Repository Root検証] -> [Repository／Project／Binding解決]   └--曖昧／不正--> [Effect 0] |
 | SPEC-000031 | SPEC | Version Control PortとRepository Binding Resolver | Stage、Unstage、Commit、Pushは人間の選択に基づき、Push対象を明示確認する | Stage領域、Local Commit、Remote Branchを順に変更し得る。各Effectを別々に観測する | Conflict、Commit失敗、Push拒否、認証失敗、通信断、結果不明を成功へ畳まず、自動再送しない | Tree観測→差分選択→Stage／Unstage→Commit→Push確認→通常Push→終了後観測 |
 
@@ -48,7 +48,7 @@ Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維
 ```text
 [Architecture Responsibility]
 ├─ UI-000006 (UI)
-   確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけCROS / 
+   確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） / Project→Repository→Binding→検証済みRoot / ；手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 / Repository→手元の正本→作業、必要時だけ横断表示 /
 └─ SPEC-000010 (SPEC)
    [開始Path] -> [Repository Root検証] -> [Repository／Project／Binding解決]   └--曖昧／不正--> [Effect 0]
 └─ SPEC-000031 (SPEC)
@@ -71,7 +71,7 @@ Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維
 
 ## 7. 失敗・回復・観測
 
-- UI-000006: CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する Effect: UI契約はEffectを定義しない
+- UI-000006: 共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する Effect: UI契約はEffectを定義しない
 - SPEC-000010: 名前やPath類似から別Repositoryを選ばず、曖昧時はEffect 0で停止する。 Effect: 対象解決は読取り専用で、Repository・worktree・Git状態を変更しない。
 - SPEC-000031: Conflict、Commit失敗、Push拒否、認証失敗、通信断および結果不明を成功へ畳まない。Effect: Stage、Commit、Remote反映を別々に観測し、結果不明時は自動再送しない。
 
@@ -82,7 +82,7 @@ Version Controlは検証済みRoot／Revision型と明示Git操作のOwnerを維
 
 | 入力 | 保護する失敗境界 | 検証意図 |
 |---|---|---|
-| UI-000006 | CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
+| UI-000006 | 共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
 | SPEC-000010 | 名前やPath類似から別Repositoryを選ばず、曖昧時はEffect 0で停止する。 | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
 | SPEC-000031 | 誤対象を送らず、部分成立とPush結果不明を成功表示しない。 | Tree、差分選択、Stage、Commit、Push受理、Remote反映および終了後状態を別々に観測する。 |
 

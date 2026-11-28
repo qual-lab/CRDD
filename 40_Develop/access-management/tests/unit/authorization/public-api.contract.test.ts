@@ -44,7 +44,7 @@ test("公開操作は拒否を直接返しRootを観測・変更しない", () =
   const account = {
     kind: "account" as const,
     userId: operation,
-    bindingId: "00000000-0000-4000-8000-000000000002",
+    accountBindingId: "00000000-0000-4000-8000-000000000002",
     expiresAt: Date.now() + 60_000,
   };
   assert.deepEqual(access.readManagementState(root, account, "unknown"), {
@@ -186,7 +186,7 @@ test("公開投影は内部理由と非公開fieldを閉じた結果へ変換す
       user,
       contentAccess: { workspaceIds: [] },
       permittedRepositories: [],
-      managementOperations: [{ operation: "manageAiProfiles" as const }],
+      managementOperations: [{ operation: "manageAiSelection" as const }],
       path: "fixture-private-path",
     },
   };

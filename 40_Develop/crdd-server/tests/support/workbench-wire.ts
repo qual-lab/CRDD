@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import type {
   ManagementResult,
   ManagementView,
-  ViewResponse,
-} from "../../src/app.ts";
+} from "../../src/service/access.ts";
+import type { ViewResponse } from "../../src/transport/api-types.ts";
 
 const fieldsByView = {
   access: ["actionToken", "authenticated"],
@@ -28,15 +28,10 @@ const fieldsByView = {
     "projectData",
     "portfolioAvailable",
     "connection",
-    "topicPage",
-    "topicQuery",
-    "meetingPage",
-    "meetingQuery",
-    "recordDocuments",
     "selectedRepositoryId",
     "recordActionsConfigured",
     "repositoryActions",
-    "aiSelection",
+    "aiSelectionCatalog",
     "aiSelectionManagement",
     "aiRequest",
   ],

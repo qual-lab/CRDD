@@ -331,7 +331,8 @@ export function queryCoordinatorState(
               ? "coordinator_state_revision_mismatch"
               : "coordinator_state_observed";
   const observationState =
-    reason === "coordinator_state_absent"
+    reason === "coordinator_state_absent" ||
+    reason === "coordinator_state_queue_cancelled"
       ? "absent"
       : reason === "coordinator_state_observed"
         ? "observed"
@@ -418,8 +419,7 @@ export function queryState(
     const revised =
       identity && identity.revisionIdentity !== request.repositoryRevision;
     const observed = revised ? readExecutionState(storage, binding) : null;
-    const exactObservationBlocked =
-      request.queueId !== undefined && observed?.status === "blocked";
+    const observationBlocked = observed?.status === "blocked";
     const isolatedQueue =
       request.queueId !== undefined &&
       observed?.value?.queueEntries.some(
@@ -445,7 +445,7 @@ export function queryState(
       !identity ||
       (revised &&
         !isolatedQueue &&
-        !exactObservationBlocked &&
+        !observationBlocked &&
         (!adoptedPlan ||
           !workspacePlanReadyForAcceptance(
             repositoryRoot,
@@ -460,7 +460,9 @@ export function queryState(
       return Object.freeze({
         contract: COORDINATOR_STATE_QUERY_CONTRACT,
         status: "blocked" as const,
-        reason: "coordinator_state_revision_mismatch",
+        reason: identity
+          ? "coordinator_state_revision_mismatch"
+          : "coordinator_state_observation_unknown",
         requestId: request.requestId,
         projectId: request.projectId,
         repositoryRevision: request.repositoryRevision,
@@ -473,7 +475,7 @@ export function queryState(
       });
     // 分離Queueは同じ保存断面で照合する。別読取りを伴う既存の採用確認後はfreshな状態を読む。
     const snapshot =
-      (isolatedQueue || exactObservationBlocked) && observed
+      (isolatedQueue || observationBlocked) && observed
         ? observed
         : readExecutionState(storage, binding);
     if (
@@ -484,9 +486,10 @@ export function queryState(
       return Object.freeze({
         contract: COORDINATOR_STATE_QUERY_CONTRACT,
         status: "blocked" as const,
-        reason: exactObservationBlocked
-          ? "coordinator_state_observation_unknown"
-          : "coordinator_snapshot_not_initialized",
+        reason:
+          snapshot.status === "completed" && snapshot.value === null
+            ? "coordinator_snapshot_not_initialized"
+            : "coordinator_state_observation_unknown",
         requestId: request.requestId,
         projectId: request.projectId,
         repositoryRevision: request.repositoryRevision,

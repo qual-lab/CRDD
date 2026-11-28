@@ -33,14 +33,12 @@
             "package",
             "module",
             "file",
-            "class",
             "config",
             "schema",
             "migration",
             "resource",
             "verification-tool",
-            "test-suite",
-            "test-case"
+            "test-suite"
           ]
         },
         "path": {
@@ -89,7 +87,7 @@
         {
           "if": {
             "properties": {
-              "kind": { "enum": ["test-suite", "test-case"] }
+              "kind": { "const": "test-suite" }
             },
             "required": ["kind"]
           },

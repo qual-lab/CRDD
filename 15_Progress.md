@@ -494,7 +494,7 @@ CRDDは特定の開発方式を要求せず、外部の開発方式、フレー�
 
 ## 10.1. Repository Project Context
 
-各Repositoryは、ルートの`PROJECT_CONTEXT.md`に、そのRepositoryが現在所有・観測できる範囲のProject Contextを投影する。このファイルは進捗、Risk、判断または履歴の正本ではなく、人間、Local AI、MCP、CROSおよびWorkbenchが同じ現在理解へ到達するための人間可読かつ機械可読な入口である。
+各Repositoryは、ルートの`PROJECT_CONTEXT.md`に、そのRepositoryが現在所有・観測できる範囲のProject Contextを投影する。このファイルは進捗、Risk、判断または履歴の正本ではなく、人間、ローカルAI、MCPクライアントおよびWorkbenchが同じ現在理解へ到達するための人間可読かつ機械可読な入口である。
 
 `PROJECT_CONTEXT.md`は次のIdentityを先頭に持つ。
 

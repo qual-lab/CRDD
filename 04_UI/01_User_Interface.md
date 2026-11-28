@@ -21,7 +21,7 @@ REQ
 
 個別分析は[Analysis](Analysis/)に、現在有効なUI契約は[Definitions](Definitions/)に置く。`Analysis/UX-*`は全UXを利用者観点で、`Analysis/IA-*`は全IAを情報設計観点で独立して分析する。双方の分析は相手の正本を直接読んで不足を補完せず、UI定義で初めて対応付ける。これにより、利用者成果と情報構造のどちらか一方を暗黙の考慮へ退避しない。画面全体を横断した構造は、[表示面と領域](02_Surface_and_Region_Model.md)、[操作と表示状態](03_Interaction_and_State_Model.md)、[視覚表現とアクセシビリティ](04_Visual_and_Accessibility_Direction.md)、[UIとSPECの引き渡し](05_UI_SPEC_Handoff.md)へ投影する。現行実装との照合は[現行Interface参照](06_Current_Interface_Reference.md)に残す。
 
-登録解除・鍵の受け渡し未確認の現在の限定投影：登録解除は対象の登録と対応Exposureを同じ受理操作で除去する。事前の別操作による公開解除を必須にせず、以後の対象CROSアクセスを停止する。他Repositoryの登録／Exposureと対象Repository本体・Product Dataは保持する。発行自体または結果記録が不明なら、Credential IDとは別の非秘密な元発行Identityで現在再観測し、新交換を開始しない。交換由来だけ元のsame exact Recoveryを保持し、通常発行へ交換Recoveryを新設しない。発行・結果記録が確定し提示・引渡し（初回は同鍵の接続確認）だけ未確認なら、「発行済み・受け渡し未確認」と示し、確定事実を維持する。Secretの保存・再表示・自動再発行はしない。現在認可されたadministratorが人間の明示した既存交換を新しく開始でき、そのOperation／Recoveryは元処理とは別にする。現在の管理認証を失った場合は、Workbench認可を迂回せず既存Host交換入口へ案内する。Detail候補へ伝播中・旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceへは今回未伝播であり、以前のDetail限定レビューを今回へ流用しない。
+共有Serverでは、外部ログイン、Gitホスト連携、リポジトリへの内容アクセス、管理の可否を表示上も分ける。登録解除は対象の登録だけを取り除き、リポジトリ本体の削除や開始済み処理の取消完了を意味しない。結果不明では完了と表示せず、現在状態の確認へ案内する。初回設定と管理者復旧の導線は[Workbenchの現行画面設計](Details/02_Workbench_Screen_Architecture.md#13-現行ui-000008契約の追補投影)を参照する。
 
 ## 2. 入力と網羅状況
 
@@ -44,7 +44,7 @@ REQ
 | [UI-000005](Definitions/UI-000005/ui_definition.md) | 実行事実と故障境界の診断 | `UX-000006`、`UX-000008` | `IA-000004`、`IA-000020` |
 | [UI-000006](Definitions/UI-000006/ui_definition.md) | Repository内作業と対象選択 | `UX-000010`、`UX-000011`、`UX-000034` | `IA-000006`、`IA-000007` |
 | [UI-000007](Definitions/UI-000007/ui_definition.md) | 入口をまたぐ共通依頼・結果 | `UX-000012` | `IA-000008`、`IA-000023` |
-| [UI-000008](Definitions/UI-000008/ui_definition.md) | ユーザー・Role権限・接続資格とAccess回復 | `UX-000013`、`UX-000035` | `IA-000009` |
+| [UI-000008](Definitions/UI-000008/ui_definition.md) | 外部ログイン、利用者・ロール・登録の管理、管理者復旧 | `UX-000013`、`UX-000035` | `IA-000009` |
 | [UI-000009](Definitions/UI-000009/ui_definition.md) | Meeting・Topic・候補の処置 | `UX-000014`、`UX-000033` | `IA-000010` |
 | [UI-000010](Definitions/UI-000010/ui_definition.md) | Tool・AIモデル構成の選択 | `UX-000016`、`UX-000018` | `IA-000011`、`IA-000013` |
 | [UI-000011](Definitions/UI-000011/ui_definition.md) | 実行時データの保持・清掃 | `UX-000017`、`UX-000022` | `IA-000012`、`IA-000003` |
@@ -129,8 +129,8 @@ v0.22固有変更はDiscoveryから別途追加
 - OPEN: v0.22 Product固有GUIのPrototype／実画面評価と人間による工程Exit判断。v0.21移行のArchitecture／Quality伝播は完了している
 - [x] ArchitectureまたはSourceから意味を逆輸入していない
 - 履歴: 今回更新前の固定版では、登録解除・鍵の受け渡し未確認に関するDefinition・1組対応・横断投影の限定独立再レビューが残指摘0だった。今回変更分の根拠へ流用しない。
-- OPEN: 今回の鍵提示方式を反映したDefinition・現行対応・横断投影・Detailは候補伝播済み・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceは未追従。実画面評価・工程Exitは未完了。
+- OPEN: 外部ログイン・現在認可に追従した定義の、実画面評価・工程Exitは未完了。切替前の鍵提示方式の限定再レビューは履歴とする。
 
 ## 初回Host設定の現行伝播
 
-鍵提示方式の現在契約は[UI-000008](Definitions/UI-000008/ui_definition.md#鍵提示の表示面と完了feedback)へ、具体的な接点と状態差は[SCR-000008](Details/Areas/configuration-trust/SCR-000008/screen.md)へ候補伝播した。通常は操作administratorのWorkbench一度提示、初回とHost交換は端末一度提示とし、追加受領ボタンを設けない。初回接続未確認を利用可能と表示しない。今回の限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、旧Pass・実画面評価・工程Exitを流用しない。
+[UI-000008](Definitions/UI-000008/ui_definition.md#初回host設定の認識操作結果)の初回設定と既存管理者の再紐付けは、通常の共有ログインや管理画面と分けて信頼端末へ案内する。[SCR-000008の現行画面](Details/Areas/configuration-trust/SCR-000008/screen.md#v022の現行画面)を参照する。画面設計の照合から実接続や工程Exitを推定しない。

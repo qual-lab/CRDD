@@ -372,6 +372,7 @@ export function observeProjectFiles(
       head_matches_gitlink: isBaselineHeadMatchingGitlink,
     };
     const skippedSymbolicLinks: string[] = [];
+    const missingFiles = new Set<string>();
     const files = repositoryEntries.entries
       .filter((entry) => entry.kind === "file")
       .map((entry) => path.resolve(root, entry.relativePath))
@@ -381,12 +382,17 @@ export function observeProjectFiles(
           skippedSymbolicLinks.push(relative(item));
           return false;
         }
-        return lstatIfPresent(item)?.isFile() ?? false;
+        const stats = lstatIfPresent(item);
+        if (!stats) missingFiles.add(relative(item));
+        return stats?.isFile() ?? false;
       })
       .sort();
     return {
       files,
-      trackedFilePaths: repositoryEntries.trackedFilePaths,
+      trackedFilePaths:
+        repositoryEntries.trackedFilePaths?.filter(
+          (file) => !missingFiles.has(file),
+        ) ?? null,
       source: "git",
       git_failure: null,
       gitlink_detection: isStagedOutputValid

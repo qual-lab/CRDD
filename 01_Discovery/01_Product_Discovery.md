@@ -59,7 +59,7 @@ UXへ引き渡す
 | [EXP-000033 Project情報と作業ツリーを一つの入口で扱う](Analysis/EXP-000033/exploration.md) | Project情報とVersion Controlが分かれ、利用者が状況・差分・次の仕事を頭の中で結び直している | 要求採用 |
 | [EXP-000034 10月3日までにv0.22として何を成立させるか](Analysis/EXP-000034/exploration.md) | 設定済みの目標日に対し、Repository内、Project横断、AI利用構成、自動実行の候補範囲と完成条件が未分離 | Repository内＋Project横断＋AI利用構成を採用。自律Operationは後続へ分離 |
 | [EXP-000035 Project横断には二つの異なる見方がある](Analysis/EXP-000035/exploration.md) | 同じProjectの複数Repository統合と複数Project比較を一つの横断機能へ畳むと、単位とAuthorityが混ざる | 既存要求を維持。Federation後に読み取り専用Portfolioを投影 |
-| [EXP-000036 最小ユーザー識別とRoleでRemote CROSの利用範囲を分ける](Analysis/EXP-000036/exploration.md) | 一般的なアカウント管理は重いが、共有Credentialだけでは誰向けのIDか分からない | UUID・管理者用表示名・Role・Credential紐付けを最小採用。詳細権限はRoleが所有 |
+| [EXP-000036 共有利用で本人と管理権限を区別する探索（当時の記録）](Analysis/EXP-000036/exploration.md) | 発行済みの資格だけでは、本人と管理者に許された操作の違いが分かりにくい | 現行要求では、外部ログインで確認した利用者と管理ロール、対象に対する本人の実効権限を区別する |
 
 本台帳は探索の版別対象範囲や実装順を分類しない。まだ探索を始めない長期候補は[将来候補一覧](02_Product_Candidates.md)、版と作業状態は[Roadmap](../99_Roadmap/01_Roadmap.md)が所有する。
 
@@ -78,7 +78,7 @@ UXへ引き渡す
 | [REQ-000005](Definitions/REQ-000005/requirement.md) | 実行基盤責務と依存方向の分離 | [EXP-000014](Analysis/EXP-000014/exploration.md) | 要求採用 | Architecture、Development |
 | [REQ-000006](Definitions/REQ-000006/requirement.md) | ローカルMCP 通信方式間の意味統一 | [EXP-000015](Analysis/EXP-000015/exploration.md) | 要求採用 | Architecture、Verification |
 | [REQ-000007](Definitions/REQ-000007/requirement.md) | 出典と不完全性を保つプロジェクト全体の表示 | [EXP-000007](Analysis/EXP-000007/exploration.md) | 要求採用 | UX、IA、Verification |
-| [REQ-000008](Definitions/REQ-000008/requirement.md) | CROSなしで成立するリポジトリ作業 | [EXP-000019](Analysis/EXP-000019/exploration.md) | 要求採用 | UX、Architecture、RT |
+| [REQ-000008](Definitions/REQ-000008/requirement.md) | 共有Serverなしで成立するリポジトリ作業 | [EXP-000019](Analysis/EXP-000019/exploration.md) | 要求採用 | UX、Architecture、RT |
 | [REQ-000009](Definitions/REQ-000009/requirement.md) | プロジェクト・リポジトリ・基点フォルダの識別情報分離 | [EXP-000020](Analysis/EXP-000020/exploration.md) | 要求採用 | UX、IA、Architecture |
 | [REQ-000010](Definitions/REQ-000010/requirement.md) | Workbench・MCP・CLIの公開契約共有 | [EXP-000021](Analysis/EXP-000021/exploration.md) | 要求採用 | UX、UI／SPEC、Architecture |
 | [REQ-000011](Definitions/REQ-000011/requirement.md) | リモート接続の作業領域限定 | [EXP-000022](Analysis/EXP-000022/exploration.md) | 要求採用 | UX、Threat、SPEC、Architecture |
@@ -108,10 +108,10 @@ UXへ引き渡す
 | [REQ-000035](Definitions/REQ-000035/requirement.md) | 公式視覚素材の権利・用途・追跡 | [EXP-000012](Analysis/EXP-000012/exploration.md) | 要求採用 | Communication、リリース |
 | [REQ-000036](Definitions/REQ-000036/requirement.md) | 差し替え可能な履歴管理境界 | [EXP-000014](Analysis/EXP-000014/exploration.md) | 要求採用 | Architecture、全ツール |
 | [REQ-000037](Definitions/REQ-000037/requirement.md) | 任意期限を使った日程リスク分析 | [EXP-000031](Analysis/EXP-000031/exploration.md) | 要求採用 | Roadmap、Project Context、Front AI |
-| [REQ-000038](Definitions/REQ-000038/requirement.md) | Consumerに依存しない標準Project Context Projection | [EXP-000029](Analysis/EXP-000029/exploration.md) | 要求採用 | UX、IA、Documentation、Front AI、MCP、CROS、Workbench |
+| [REQ-000038](Definitions/REQ-000038/requirement.md) | Consumerに依存しない標準Project Context Projection | [EXP-000029](Analysis/EXP-000029/exploration.md) | 要求採用 | UX、IA、Documentation、Front AI、MCP、共有Server、Workbench |
 | [REQ-000039](Definitions/REQ-000039/requirement.md) | TopicとMeetingの共通操作 | [EXP-000032](Analysis/EXP-000032/exploration.md) | 要求採用 | UX、IA、UI／SPEC、Architecture、MCP、Workbench |
 | [REQ-000040](Definitions/REQ-000040/requirement.md) | Project情報と作業ツリーをつなぐWorkbench | [EXP-000033](Analysis/EXP-000033/exploration.md) | 要求採用 | UX、IA、UI／SPEC Detail、Architecture、Version Control、Workbench |
-| [REQ-000041](Definitions/REQ-000041/requirement.md) | 最小ユーザー識別とRole権限によるRemote CROS利用 | [EXP-000036](Analysis/EXP-000036/exploration.md) | 要求採用 | UX、Threat、SPEC、Architecture、Remote MCP、Workbench |
+| [REQ-000041](Definitions/REQ-000041/requirement.md) | 外部ログインと現在権限による共有利用 | [EXP-000036](Analysis/EXP-000036/exploration.md) | 要求採用 | UX、Threat、SPEC、Architecture、Remote MCP、Workbench |
 
 <a id="current-discovery-relations"></a>
 
@@ -128,7 +128,7 @@ Topic・Meetingの継続 ──────────┼→ プロジェクト
 人とAIの共通入口 ──────────────┘
 
 リモート 情報 ───────┐
-プロジェクト間の受け渡し ─┼→ CROSを介して安全に届く体験
+プロジェクト間の受け渡し ─┼→ 共有Serverを介して安全に届く体験
 利用者所有信頼 ─────┘
 
 ツール能力の発見 ──────┐
@@ -189,7 +189,7 @@ Roadmap、既存ArchitectureおよびWIPは、探索対象を見落とさない�
 
 | UXで扱うこと | Discoveryから渡す条件 | まだ証明できていないこと |
 |---|---|---|
-| リポジトリ内の普段の作業 | CROSやWorkbenchを使わなくても成立する | 横断機能追加後も負担が増えないか |
+| リポジトリ内の普段の作業 | 共有ServerやWorkbenchを使わなくても成立する | 横断機能追加後も負担が増えないか |
 | プロジェクトの現在地確認 | 現在事実、共有分析、追加推論、根拠、欠測、制限および競合を分け、一つの確認で現在地・Risk・判断待ち・理由・次候補を取得できる | 各AI、MCPおよびWorkbenchで同じ回答品質になるか |
 | 期限と日程リスク | Version期限と個別項目期限を独立して任意設定でき、未設定と確認漏れを区別する | 実計画でどの分析と提案が判断を改善するか |
 | 複数リポジトリのプロジェクト | 単一Repositoryでも成立し、分離時はOwnerと開示境界を保ってLogical Projectへ束ね、不足を隠さない | 代表構成以外でも理解できるか |
@@ -197,7 +197,7 @@ Roadmap、既存ArchitectureおよびWIPは、探索対象を見落とさない�
 | 複数プロジェクトの一覧 | 読取り専用とし、根拠プロジェクトへ戻れる | PM／経営・管理層に必要な情報が足りるか |
 | 人とAIの入口 | Workbench、MCP、CLIは同じApplication Capabilityを使い、入口固有の正本を作らない | 各入口で同じ意味と結果になるか |
 | Workbench | Project情報、Topic／Meeting、Attention、関係・経緯、作業Tree、Diff、Stage、Commitおよび確認付き通常Pushを一つの仕事へ接続する | Chat Agent＋MCPまたは既存Git Clientより判断負担を減らせるか |
-| リモート利用 | Repository単体はCredential不要。Remoteは最小ユーザー識別・Role詳細権限・表示専用名、非開示、CredentialリセットおよびHost限定Recoveryを扱う | 下流の正式伝播、実Network・保存・利用側での成立は未完了 |
+| リモート利用 | 単体での作業には外部ログイン不要。共有では外部主体を識別し、本人のGitホスト実効権限と管理ロールを別に扱う。管理者復旧は信頼端末で外部アカウントを再紐付けする | 実アカウント・実Network・利用側での全体確認は未完了 |
 | AI利用構成 | 安定した仕事Profileを、登録済みProvider Adapter、Modelおよび推論設定へ決定論的に解決し、ローカル設定とServer設定のOwnerを分ける | 追加Profileと複数の検証済み実行環境で運用負担が許容できるか |
 | UI／SPEC Detail | Definitionから画面・具体領域・詳しい振る舞いを導き、良い具体を人間が選んだ後に反復からPattern／Componentを見つける | Workbench PilotでVisual Quality、成果物負担および双方向Coverageが成立するか |
 

@@ -34,11 +34,11 @@
 
 ### 接続・管理の横断責務（UI-000008の現行投影）
 
-[UI-000008](Definitions/UI-000008/ui_definition.md)は、利用時の自身表示とRole許可・公開範囲・実アクセス、管理時のユーザー・Role権限・資格、鍵交換時の対象・影響・結果を扱う。上の論理表示面一覧だけから管理機能の配置を確定しない。Workbench／Host CLIの入口分担は採用済みで、具体表示・案内・配置は未確定で、[SCR-000008](Details/Areas/configuration-trust/SCR-000008/screen.md)の未確認事項へ接続する。
+[UI-000008](Definitions/UI-000008/ui_definition.md)の共有表示は、ログイン、許可された登録対象への内容アクセス、管理操作を別々に示す。本人のGitホスト実効権限を管理ロールで代用しない。
 
-通常管理とHost回復は入口・Authorityの違いであり、指定ユーザー交換／全員交換は処置範囲の違いである。Host実行能力を通常Remote表示へ持ち込まない。表示対象は現行認可と開示範囲内に限定し、管理能力から内容閲覧権限を推定しない。
+通常管理はWorkbenchの管理セッションに限る。管理者の初回設定・復旧は信頼端末のServer CLIへ案内し、共有の画面やMCPに実行操作を置かない。
 
-鍵の発行・独立失効・交換はadministrator専用固定で、Role詳細権限のON／OFF設定を設けない。通常鍵操作は同一Process Workbench backendだけで提供し、MCPには秘密値の有無を問わず鍵操作の一覧・Schema・登録・dispatchを公開しない。通常Host回復はログイン済みローカル操作者を信頼する対話CLIで交換2操作だけを扱い、追加認証・専用資格・承認コード・OS管理者昇格を要求しない。既存Root／Path検証を維持する。manager／administratorはユーザー登録・表示名変更、developer／managerの割当て・詳細権限、Repository登録・登録解除・公開範囲を管理する。administratorの付与・解除・降格を含むRole変更、administrator詳細権限と鍵3操作はadministratorだけが管理する。developerへ管理操作、managerへ管理者専用操作を設定で委譲しない。
+現在の管理操作はアクセス管理の判定を使う。managerにadministratorの表示名変更とロール変更を提示せず、登録だけで内容閲覧が可能になったとは表示しない。
 
 ```text
 ┌──────────────────────────────────────┐
@@ -69,7 +69,7 @@
 
 重大な停止、判断要求、回復義務または不完全性をDetailsへ隠さない。内部識別子や生Logを主表示にしない。
 
-登録解除・鍵の受け渡し未確認の現在の限定投影：登録解除は対象の登録と対応Exposureを同じ受理操作で除去する。事前の別操作による公開解除を必須にせず、以後の対象CROSアクセスを停止する。他Repositoryの登録／Exposureと対象Repository本体・Product Dataは保持する。発行自体または結果記録が不明なら、Credential IDとは別の非秘密な元発行Identityで現在再観測し、新交換を開始しない。交換由来だけ元のsame exact Recoveryを保持し、通常発行へ交換Recoveryを新設しない。発行・結果記録が確定し提示・引渡し（初回は同鍵の接続確認）だけ未確認なら、「発行済み・受け渡し未確認」と示し、確定事実を維持する。Secretの保存・再表示・自動再発行はしない。現在認可されたadministratorが人間の明示した既存交換を新しく開始でき、そのOperation／Recoveryは元処理とは別にする。現在の管理認証を失った場合は、Workbench認可を迂回せず既存Host交換入口へ案内する。Detail候補へ伝播中・旧固定版の限定Passは当時の履歴。今回の鍵提示方式は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）。Visual／Architecture／Quality／Sourceへは今回未伝播であり、以前のDetail限定レビューを今回へ流用しない。
+接続・管理・登録解除の現行契約は[Workbenchの現行画面設計](Details/02_Workbench_Screen_Architecture.md#13-現行ui-000008契約の追補投影)に従う。旧鍵の提示や公開範囲の切替を現行画面へ持ち込まない。
 
 ## 4. Workbenchの最小領域
 
@@ -104,4 +104,4 @@ Workbenchは表示面であり、正本、集計規則、Authority判定また�
 
 ## 初回Host設定の現行伝播
 
-鍵提示の表示面は[UI-000008](Definitions/UI-000008/ui_definition.md#鍵提示の表示面と完了feedback)を所有正本とし、Workbenchの管理者画面とHost端末を分ける。秘密一度提示を通常一覧・履歴から分離し、対象本人への製品外引渡しを受領済み面へしない。具体配置は[SCR-000008](Details/Areas/configuration-trust/SCR-000008/screen.md)の未決事項である。今回の契約は候補伝播・限定再レビュー済み（鍵提示方式伝播差分、全重大度0）で、Visual評価や実装成立を主張しない。
+接続面では外部ログインとGitホスト連携を分ける。通常管理のWorkbenchと、管理者の初回設定・再紐付けを行う信頼端末も分ける。[UI-000008](Definitions/UI-000008/ui_definition.md#表示面と情報の優先順位)と[SCR-000008の現行画面](Details/Areas/configuration-trust/SCR-000008/screen.md#v022の現行画面)を参照する。切替前の表示面に関する評価は実画面の成立に流用しない。

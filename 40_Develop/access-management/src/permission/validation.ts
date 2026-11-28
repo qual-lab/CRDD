@@ -73,7 +73,7 @@ export function evaluateManagementPermission(
     }
     case "registerRepository":
     case "unregisterRepository":
-    case "manageAiProfiles":
+    case "manageAiSelection":
     case "openManagementSession":
       expectedKeys = ["operation"];
       break;

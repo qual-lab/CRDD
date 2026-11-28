@@ -6,6 +6,7 @@
  * @boundary 同Originの要求・結果。認可と保存はServer Ownerが担当する。
  * @security 資格・物理Root・本文を結果へ追加しない。
  */
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type { RecordActionView } from "./response.ts";
 import { RESOURCE_ID, workbenchRequest } from "./path.ts";
 
@@ -106,8 +107,7 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
       success: 201,
     } as const;
   }
-  if (!(kind === "topic" ? /^TOPIC-\d{6}$/u : /^MTG-\d{6}$/u).test(id))
-    throw new Error(invalid);
+  if (!recordIdPatterns[kind].test(id)) throw new Error(invalid);
   const revision = form.get("expectedRevision") ?? "";
   const expectedRevision = Number(revision);
   if (!/^[1-9]\d*$/u.test(revision) || !Number.isSafeInteger(expectedRevision))
@@ -135,7 +135,7 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
     } as const;
   if (operation === "promote-topic" && kind === "topic") {
     const changeId = form.get("changeId") ?? "";
-    if (!/^CHG-\d{6}$/u.test(changeId)) throw new Error(invalid);
+    if (!recordIdPatterns.change.test(changeId)) throw new Error(invalid);
     return {
       ...workbenchRequest(
         ["POST", "/api/repositories/:repositoryId/topics/:topicId/promotion"],
@@ -218,7 +218,7 @@ export function inspectRecordResponse(
     const id = record[`${type}Id`];
     if (
       typeof id !== "string" ||
-      !(type === "topic" ? /^TOPIC-\d{6}$/u : /^MTG-\d{6}$/u).test(id) ||
+      !recordIdPatterns[type].test(id) ||
       Object.hasOwn(record, type === "topic" ? "meetingId" : "topicId") ||
       (operation !== "create" && id !== form.get("id"))
     )

@@ -872,7 +872,7 @@ test("現在修復診断は固定fieldと相関だけを表示する", () => {
 });
 
 /**
- * 新文法のparserは処置の混在と旧flagを拒否する。
+ * 現行のparserは処置の混在と不正な引数を拒否する。
  * @responsibility 移管後の正式APIとCLI取消・表示の接続を確認する。
  * @trace PRL-ST-001
  * @precondition 実CLI本文と有限代役、合成参照だけを使用する。
@@ -882,7 +882,7 @@ test("現在修復診断は固定fieldと相関だけを表示する", () => {
  * @cleanup VM内のみ。実Docker・認証・外部AIなし。
  * @boundary PRL-ST-001=Related 2 Blocks: 正式APIとCLI。
  */
-test("新文法のparserは処置の混在と旧flagを拒否する", () => {
+test("現行のparserは処置の混在と不正な引数を拒否する", () => {
   for (const args of [
     ["doctor"],
     ["doctor", "--isolation", "--json"],
@@ -904,15 +904,7 @@ test("新文法のparserは処置の混在と旧flagを拒否する", () => {
     ["recovery", "inspect", recoveryId, "--restart-docker"],
     ["recovery", "inspect", recoveryId, "--json", "--json"],
     ["recovery", "resume", recoveryId, "--json", "--json"],
-    ["recovery", "restart-docker", "invalid"],
-    ["maintenance", "retain-repair", recoveryId],
-    ["maintenance", "repair-docker"],
-    [
-      "maintenance",
-      "retain-repair",
-      `docker-repair.${"a".repeat(64)}.${"b".repeat(64)}`,
-    ],
-    ["recovery", "restart-docker", recoveryId],
+    ["recovery", "resume", "invalid", "--restart-docker"],
     ["recovery", "resume", recoveryId, "--restart-docker", "--restart-docker"],
     ["recovery", "resume", hostRecoveryId, "--restart-docker"],
     ["recovery", "resume", recoveryId, "--retain", recoveryId],

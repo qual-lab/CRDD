@@ -24,66 +24,79 @@ import {
   readManagementState,
 } from "@qual-lab/crdd-access-management";
 import type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
-import {
-  type PortfolioProjection,
-  type ProjectOperationRecordKind,
-  readTopicMeetingList,
-  recordListQueryConstraints,
-  type TopicMeetingAccess,
+import type {
+  PortfolioProjection,
+  TopicMeetingAccess,
 } from "@qual-lab/crdd-document-model";
 import {
-  createGitHostLinkedAccessSession,
-  type GitHostLinkedAccessSession,
-  resolveGitHostLinkedDevelopmentAccess,
+  createSharedAccessSession,
+  type SharedAccessSession,
+  resolveSharedDevelopmentAccess,
 } from "../service/access.ts";
 import { readServerTransportConfiguration } from "../service/configuration.ts";
-import type { DefinitionAccess } from "../service/execution.ts";
+import type { DefinitionAccess } from "../service/execution-definition.ts";
 import {
   type CoordinatorExecutionConfiguration,
   type CoordinatorExecutionDependencies,
   type DecisionAction,
   decisionRequestSchema,
-  definitionReadFields,
-  definitionWriteFields,
   executeCoordinatorOperation,
-  executeDefinitionOperation,
   executionDecisionTools,
-  executionDefinitionResources,
   type ObjectiveRuns,
   objectiveCancellationSchema,
   objectiveRequestSchema,
-  readRepositoryExecutionActivity,
-  resolveGitHostLinkedDefinitionAccess,
 } from "../service/execution.ts";
+import {
+  canPublishDefinitionResult,
+  definitionReadFields,
+  definitionWriteFields,
+  executeDefinitionOperation,
+  executionDefinitionResources,
+  resolveSharedDefinitionAccess,
+} from "../service/execution-definition.ts";
+import {
+  readRepositoryExecutionActivity,
+  type RepositoryExecutionActivityConfiguration,
+} from "../service/execution-activity.ts";
 import { RESOURCE_ID } from "../service/identity.ts";
 import {
   type ProjectContextTarget,
+  readSharedProjectPortfolio,
   summarizeProjectPortfolio,
-  readGitHostLinkedProjectPortfolio,
 } from "../service/project-context.ts";
 import {
-  createGitHostLinkedRecords,
-  executeRecordWrite,
-  type RecordActionName,
+  createSharedRecords,
   type RecordOperations,
-  readRecordWrite,
 } from "../service/topic.ts";
-import {
-  isWorkspaceRead,
-  prepareWorkspaceOperation,
-  workspaceInputSchema,
-} from "../service/workspace-request.ts";
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
   protocolComplete,
   protocolError,
 } from "./mcp-protocol.ts";
+import {
+  dispatchRoutedTopicMeetingCall,
+  dispatchTopicMeetingCall,
+  type McpRecordOperationsResolver,
+  type TopicMeetingAccessResolver,
+} from "./mcp-records.ts";
 import type {
   McpGrantAccess,
   McpServerFactory,
   McpTokenVerifier,
+  McpToolCall,
 } from "./mcp-types.ts";
+import {
+  dispatchWorkspaceTool,
+  getWorkspaceToolDefinitions,
+  type WorkspaceAccessResolver,
+} from "./mcp-workspace.ts";
+import {
+  EXECUTION_ACTIVITY_TOOL,
+  getTopicMeetingToolDefinitions,
+  MCP_PROJECT_CONTEXT_GET_TOOL,
+  MCP_PROJECT_CONTEXT_LIST_TOOL,
+} from "./operation-catalog.ts";
 import {
   type JsonRpcId,
   type McpResponse,
@@ -111,18 +124,8 @@ export type McpServerDependencies = Readonly<{
     | TopicMeetingAccess
     | ((signal: AbortSignal) => RecordOperations);
   topicMeetingRepositoryResolver?: TopicMeetingAccessResolver;
-  recordOperations?: (
-    repositoryId: string,
-    signal: AbortSignal,
-  ) => RecordOperations;
+  recordOperations?: McpRecordOperationsResolver;
   runtimeDefinition?: RuntimeContentAccessResolver;
-}>;
-
-/** SDK登録で一度受理したTool呼出し。 @trace ARCH-000012 */
-type McpToolCall = Readonly<{
-  id: JsonRpcId;
-  name: string;
-  arguments: unknown;
 }>;
 
 /**
@@ -238,7 +241,13 @@ export function createMcpServerFactory(
       }
       if (executionActivity)
         bindings.push({
-          definitions: mcpToolCatalog.activity,
+          definitions:
+            mcpToolCatalog.activity[
+              "repository" in executionActivity &&
+              executionActivity.repository.scope === "shared"
+                ? "shared"
+                : "single"
+            ],
           invoke: (call, current) =>
             dispatchActivityTool(call, executionActivity, current),
         });
@@ -394,22 +403,20 @@ function mcpToolFailure(code?: number): CallToolResult {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
-type McpGitHostLinkedAccess = Readonly<
+type McpSharedAccess = Readonly<
   Pick<McpGrantAccess, "readGrantHostReference"> & {
     readGitHost: import("../service/git-host.ts").ReadGitHost;
     repositoryScope: import("../service/repository-scope.ts").RepositoryScope;
     read: (
       host: string,
       reference: string,
-      binding: { userId: string; bindingId: string },
+      binding: { userId: string; accountBindingId: string },
     ) => string | null;
     open?: (
       host: string,
       reference: string,
-      binding: { userId: string; bindingId: string },
-    ) =>
-      | import("../service/access.ts").GitHostLinkedExecutionClientAccess
-      | null;
+      binding: { userId: string; accountBindingId: string },
+    ) => import("../service/access.ts").SharedExecutionClientAccess | null;
   }
 >;
 
@@ -438,11 +445,11 @@ function configureMcpAccount(
   subject: string,
   principal: AccountAccessPrincipal,
   isCurrent: () => boolean,
-  hostAccess?: McpGitHostLinkedAccess,
+  hostAccess?: McpSharedAccess,
   objectiveRuns?: ObjectiveRuns,
 ) {
   const observeClient: NonNullable<
-    GitHostLinkedAccessSession["observeClient"]
+    SharedAccessSession["observeClient"]
   > = async (currentSignal) => {
     const current = await verify(token, currentSignal);
     return current.status === "completed"
@@ -457,7 +464,7 @@ function configureMcpAccount(
     root,
     principal,
     isCurrent,
-    createGitHostLinkedAccessSession({
+    createSharedAccessSession({
       principal,
       isCurrent,
       readGitHost: (host) => hostAccess?.readGitHost(host),
@@ -483,7 +490,7 @@ export function createOAuthMcpAccess(
   root: FilesystemStoreRoot,
   verify: McpTokenVerifier,
   hasCurrentToken: McpGrantAccess["hasCurrentToken"],
-  hostAccess?: McpGitHostLinkedAccess,
+  hostAccess?: McpSharedAccess,
   objectiveRuns?: ObjectiveRuns,
 ) {
   const factory: McpServerFactory = {
@@ -526,9 +533,9 @@ function createSharedMcpSource(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
   isCurrent: () => boolean,
-  hosted: GitHostLinkedAccessSession,
+  hosted: SharedAccessSession,
   objectiveRuns?: ObjectiveRuns,
-  observeClient?: GitHostLinkedAccessSession["observeClient"],
+  observeClient?: SharedAccessSession["observeClient"],
   verifiedSubject?: string,
 ): McpServerFactory {
   return {
@@ -537,7 +544,7 @@ function createSharedMcpSource(
         ...(verifiedSubject && { verifiedSubject }),
         accessManagement: { root, principal, isCurrent },
         recordOperations: (repositoryId, current) =>
-          createGitHostLinkedRecords(root, hosted, repositoryId, current),
+          createSharedRecords(root, hosted, repositoryId, current),
         coordinator: {
           scope: "shared",
           ...(objectiveRuns && { objectiveRuns }),
@@ -545,7 +552,7 @@ function createSharedMcpSource(
           credentials: { root, hosted },
         },
         runtimeDefinition: (repositoryId, currentSignal, write) =>
-          resolveGitHostLinkedDefinitionAccess(
+          resolveSharedDefinitionAccess(
             root,
             hosted,
             repositoryId,
@@ -553,7 +560,7 @@ function createSharedMcpSource(
             currentSignal,
           ),
         workspace: (repositoryId, write, current) =>
-          resolveGitHostLinkedDevelopmentAccess(
+          resolveSharedDevelopmentAccess(
             root,
             hosted,
             repositoryId,
@@ -561,40 +568,8 @@ function createSharedMcpSource(
             current,
           ),
         executionActivity: {
-          /**
-           * 現在許可された同Projectの実保存活動を読む。
-           * @responsibility 各Callの現在認可を活動Ownerへ最小入力で接続する。
-           * @trace ARCH-000005
-           * @trace ARCH-000012
-           * @trace ARCH-000013
-           * @input Projectとページ要求。
-           * @returns 同Projectの観測、許可対象がない場合だけnull。
-           * @precondition 入力検査と開始前取消確認が完了している。
-           * @postcondition 許可対象全件を渡し、部分集合へ後退しない。
-           * @effect 現在認可、Root観測、実保存読取り。書込みは行わない。
-           * @failure 集合・Root不明は固定例外、Owner故障はAdapterが非開示にする。
-           * @invariant 各Callで再認可し、認証を観測型の正しさで代替しない。
-           * @boundary AM現在集合からCoordinator活動Owner。
-           * @security Token・AM Binding・RoleをOwnerや応答へ渡さない。
-           * @concurrency 開始したReaderを待ち、Adapterが取消後の公開を止める。
-           */
-          read: async ({ repositoryId, ...query }) => {
-            if (signal.aborted) throw new Error("runtime_activity_unavailable");
-            if (repositoryId !== undefined)
-              return readRepositoryExecutionActivity(
-                repositoryId,
-                query,
-                {
-                  scope: "shared",
-                  credentials: { root, hosted },
-                },
-                signal,
-                query.projectId,
-              );
-            // 共有OAuthの対象は単一のGitホスト連携登録に限定する。
-            // ID省略によって旧認可の集合へ戻さない。
-            return null;
-          },
+          repository: { scope: "shared", credentials: { root, hosted } },
+          signal,
         },
         /**
          * 現在許可対象の操作と同ProjectのRelation集合を構成する。
@@ -631,7 +606,7 @@ function createSharedMcpSource(
            * @concurrency cacheせず呼出し毎に現在認可する。同期I/Oの中断保証はしない。
            */
           readPortfolio: (target, current = signal) =>
-            readGitHostLinkedProjectPortfolio(root, hosted, current, target),
+            readSharedProjectPortfolio(root, hosted, current, target),
         },
       }).createServer(request, signal, observe);
     },
@@ -742,7 +717,8 @@ async function dispatchExecutionTool(
             manualRecoveryRequired: true,
             effectState: "unknown",
           };
-  const isError = result.status !== "completed";
+  const isError =
+    result.status !== "completed" || result.manualRecoveryRequired === true;
   return protocolComplete(params.id, {
     content: [
       {
@@ -1028,17 +1004,19 @@ async function dispatchExecutionDefinitionTool(
     const result = executeDefinitionOperation(access, command);
     if (signal.aborted)
       return protocolError(params.id, -32800, "Request cancelled");
-    if (
-      access.canPublish &&
-      !access.canPublish(
-        read ? "definition.read" : "definition.write",
-        command.input as Parameters<DefinitionAccess["revalidate"]>[1],
-      )
-    )
+    if (!canPublishDefinitionResult(access, command))
       throw new Error("runtime_content_access_unavailable");
+    const isError =
+      result !== null &&
+      typeof result === "object" &&
+      "status" in result &&
+      (result.status === "conflict" ||
+        result.status === "blocked" ||
+        result.status === "unknown");
     return protocolComplete(params.id, {
       content: [{ type: "text", text: JSON.stringify(result) }],
       structuredContent: result,
+      isError,
     });
   } catch {
     if (signal.aborted)
@@ -1048,131 +1026,6 @@ async function dispatchExecutionDefinitionTool(
       -32603,
       "Runtime definition outcome unavailable",
     );
-  }
-}
-
-/**
- * 要求内だけの現在Workspaceアクセス解決を定義する。
- * @responsibility Host指定をClientから受けずServerに限定する。
- * @trace ARCH-000013
- * @shape Root・Projectとfresh認可callback又は非開示null。
- * @invariant 次要求へ再利用しない。
- * @boundary 信頼したServer構成内部。
- * @security Root・関数はwireに載せない。
- * @compatibility AMの内容領域とGit Workspaceを分離する。
- */
-type WorkspaceAccess = Readonly<{
-  ownerRoot: string;
-  projectId: string;
-  authorize: () => boolean;
-}>;
-type WorkspaceAccessResolver = (
-  repositoryId: string,
-  write: boolean,
-  signal: AbortSignal,
-) => WorkspaceAccess | null | Promise<WorkspaceAccess | null>;
-
-export const MCP_WORKSPACE_TOOLS = Object.freeze({
-  list: "crdd.list_workspaces",
-  get: "crdd.get_workspace",
-  inspect: "crdd.inspect_workspace",
-  "candidate-diff": "crdd.get_workspace_candidate_diff",
-  create: "crdd.create_workspace",
-  select: "crdd.select_workspace",
-  rename: "crdd.rename_workspace",
-  hold: "crdd.hold_workspace",
-  freeze: "crdd.freeze_workspace",
-  adopt: "crdd.adopt_workspace",
-  "close-candidate": "crdd.close_workspace_candidate",
-  discard: "crdd.discard_workspace",
-} as const);
-
-/**
- * Tool一覧の操作別閉Schemaを返す。
- * @responsibility 読取りと明示書込みをClientへ区別する。
- * @trace ARCH-000012
- * @input N/A: 固定契約。
- * @returns 二Toolの記述。
- * @precondition N/A: 外部状態なし。
- * @postcondition 任意Root・callback・参照解放申告はSchemaにない。
- * @effect N/A: 値構築。
- * @failure N/A: 外部処理なし。
- * @invariant 自動採用や自動再送を案内しない。
- * @boundary MCP Tool一覧。
- * @security SchemaはAuthorityを発行しない。
- * @concurrency N/A: 局所値。
- */
-function getWorkspaceToolDefinitions() {
-  return Object.entries(MCP_WORKSPACE_TOOLS).map(([operation, name]) => ({
-    name,
-    description:
-      "人間が指定した対象・内容だけを扱います。固定と採用は別操作です。Task完了から固定・採用・破棄を自動発行せず、失敗時も自動再送しません。",
-    annotations: {
-      readOnlyHint: isWorkspaceRead(operation),
-      destructiveHint: !isWorkspaceRead(operation),
-      idempotentHint: false,
-    },
-    inputSchema: workspaceInputSchema(operation),
-  }));
-}
-
-async function dispatchWorkspaceTool(
-  params: McpToolCall,
-  resolve: WorkspaceAccessResolver,
-  signal: AbortSignal,
-): Promise<McpResponse> {
-  const operation = Object.entries(MCP_WORKSPACE_TOOLS).find(
-    ([, name]) => name === params.name,
-  )?.[0];
-  if (!operation) return protocolError(params.id, -32602, "Invalid params");
-  if (signal.aborted)
-    return protocolError(params.id, -32800, "Request cancelled");
-  // SDKが解析・検査した要求から、Workspaceの正式な入力を組み立てる。
-  const { repositoryId, ...input } = params.arguments as Record<
-    string,
-    unknown
-  > & { repositoryId: string };
-  const captured = Object.freeze({ ...input, operation });
-  let prepared: Awaited<ReturnType<typeof prepareWorkspaceOperation>>;
-  try {
-    prepared = await prepareWorkspaceOperation(captured, signal);
-  } catch {
-    return signal.aborted
-      ? protocolError(params.id, -32800, "Request cancelled")
-      : protocolError(params.id, -32603, "Workspace outcome unavailable");
-  }
-  let dispatched = false;
-  try {
-    if (signal.aborted)
-      return protocolError(params.id, -32800, "Request cancelled");
-    if (!prepared) return protocolError(params.id, -32602, "Invalid params");
-    const { command, executeWorkspace } = prepared;
-    const access = await resolve(
-      repositoryId,
-      !isWorkspaceRead(command.operation),
-      signal,
-    );
-    if (signal.aborted)
-      return protocolError(params.id, -32800, "Request cancelled");
-    if (!access) throw new Error("workspace_access_unavailable");
-    dispatched = true;
-    const result = executeWorkspace(
-      access.ownerRoot,
-      access.projectId,
-      command,
-      access.authorize,
-      signal,
-    );
-    if (signal.aborted)
-      return protocolError(params.id, -32603, "Workspace outcome unavailable");
-    return protocolComplete(params.id, {
-      content: [{ type: "text", text: JSON.stringify(result) }],
-      structuredContent: result,
-    });
-  } catch {
-    if (signal.aborted && !dispatched)
-      return protocolError(params.id, -32800, "Request cancelled");
-    return protocolError(params.id, -32603, "Workspace outcome unavailable");
   }
 }
 
@@ -1281,9 +1134,6 @@ async function dispatchProjectTool(
   });
 }
 
-export const MCP_PROJECT_CONTEXT_LIST_TOOL = "crdd.list_projects" as const;
-export const MCP_PROJECT_CONTEXT_GET_TOOL = "crdd.get_project_context" as const;
-
 /**
  * Project Context Tool Definitionsを取得する。
  *
@@ -1340,42 +1190,44 @@ function getProjectToolDefinitions(requireRepository = false) {
   ]);
 }
 
-export const EXECUTION_ACTIVITY_TOOL = "crdd.get_execution_activity" as const;
-
 /**
  * 認可適用済みの活動読取り依存を定義する。
  *
  * @responsibility MCPがRepository探索と認可を再実装しない読取り境界を固定する。
  * @trace ARCH-000005
  * @trace ARCH-000012
- * @shape readはProjectとページから観測または非開示nullを返す。
+ * @shape 注入Readerの戻り値は未検証の観測、または非開示null。
  * @invariant Reader完了を待ち、nullとunknownを混同しない。
  * @boundary MCP入力とCoordinator活動Ownerの境界。
  * @security 許可集合外のRepositoryを参照しない依存だけを渡す。
- * @compatibility Coordinatorの観測型を直接利用し、同型DTOを作らない。
+ * @compatibility 本番ReaderはCoordinatorの観測型を直接利用する。
  */
 type ExecutionActivityInput = Readonly<{
-  projectId: string;
   repositoryId?: string;
   cursor?: string;
   limit?: number;
 }>;
-type ExecutionActivityReader = Readonly<{
-  read(
-    query: ExecutionActivityInput & { readonly limit: number },
-    signal: AbortSignal,
-  ): Promise<ExecutionActivityObservation | null>;
-}>;
+type ExecutionActivityReader =
+  | Readonly<{
+      repository: RepositoryExecutionActivityConfiguration;
+      signal?: AbortSignal;
+    }>
+  | Readonly<{
+      read(
+        query: ExecutionActivityInput & { readonly limit: number },
+        signal: AbortSignal,
+      ): Promise<unknown>;
+    }>;
 
 /**
  * 実行状況と履歴を取得するToolの固定Schemaを返す。
  *
  * @responsibility 一覧とCallで同じ入力契約を公開する。
  * @trace ARCH-000012
- * @input N/A: 引数を受け取らない。
+ * @input 共有モードでRepository IDを必須にするか。
  * @returns 一つのTool記述。
  * @precondition N/A: 固定契約だけを構築する。
- * @postcondition projectIdを必須とし、余剰入力を許可しない。
+ * @postcondition 共有ではrepositoryIdを必須とし、余剰入力を許可しない。
  * @effect N/A: 値だけを構築する。
  * @failure N/A: 外部処理を行わない。
  * @invariant ページ上限は50、既定20である。
@@ -1383,22 +1235,18 @@ type ExecutionActivityReader = Readonly<{
  * @security Schemaから未許可Projectを開示しない。
  * @concurrency N/A: 共有状態を持たない。
  */
-export function getExecutionActivityToolDefinitions() {
+export function getExecutionActivityToolDefinitions(requireRepository = false) {
   return Object.freeze([
     Object.freeze({
       name: EXECUTION_ACTIVITY_TOOL,
       title: "実行状況と履歴を取得",
       description:
-        "現在参照可能なProjectの保存済み実行状況とページ単位の履歴を取得します。改訂と次の手順は保存済み状態の情報であり、現在の実行許可ではありません。",
+        "指定したリポジトリの保存済み実行状況とページ単位の履歴を取得します。単体では指定を省略すると起動リポジトリを使います。改訂と次の手順は現在の実行許可ではありません。",
       inputSchema: Object.freeze({
         type: "object",
         additionalProperties: false,
-        required: Object.freeze(["projectId"]),
+        required: Object.freeze(requireRepository ? ["repositoryId"] : []),
         properties: Object.freeze({
-          projectId: Object.freeze({
-            type: "string",
-            pattern: RESOURCE_ID.source,
-          }),
           repositoryId: Object.freeze({
             type: "string",
             pattern: RESOURCE_ID.source,
@@ -1422,25 +1270,46 @@ async function dispatchActivityTool(
   signal: AbortSignal,
 ): Promise<McpResponse> {
   const args = params.arguments as ExecutionActivityInput;
+  if ("repository" in dependencies && dependencies.signal !== undefined)
+    signal = AbortSignal.any([signal, dependencies.signal]);
   if (signal.aborted)
     return protocolError(params.id, -32800, "Request cancelled");
-  const requestedProjectId = args.projectId;
-  const input = { ...args, limit: args.limit ?? 20 };
-  let observation: ExecutionActivityObservation | null;
+  const requestedRepositoryId = args.repositoryId;
+  const page = {
+    limit: args.limit ?? 20,
+    ...(args.cursor === undefined ? {} : { cursor: args.cursor }),
+  };
+  let observation: unknown;
   let ownedObservation: ExecutionActivityObservation | null;
   try {
-    const { parseExecutionActivityObservation } = await import(
-      "@qual-lab/crdd-coordinator"
-    );
-    if (signal.aborted)
-      return protocolError(params.id, -32800, "Request cancelled");
-    observation = await dependencies.read(input, signal);
-    if (signal.aborted)
-      return protocolError(params.id, -32800, "Request cancelled");
-    ownedObservation =
-      observation === null
-        ? null
-        : parseExecutionActivityObservation(observation);
+    if ("repository" in dependencies) {
+      ownedObservation = await readRepositoryExecutionActivity(
+        requestedRepositoryId,
+        page,
+        dependencies.repository,
+        signal,
+      );
+      observation = ownedObservation;
+    } else {
+      // 注入Readerの戻り値はCoordinatorで検証済みとは限らない。公開前にこの境界で一度だけ検査する。
+      const { parseExecutionActivityObservation } = await import(
+        "@qual-lab/crdd-coordinator"
+      );
+      if (signal.aborted)
+        return protocolError(params.id, -32800, "Request cancelled");
+      observation = await dependencies.read(
+        requestedRepositoryId === undefined
+          ? page
+          : { ...page, repositoryId: requestedRepositoryId },
+        signal,
+      );
+      if (signal.aborted)
+        return protocolError(params.id, -32800, "Request cancelled");
+      ownedObservation =
+        observation === null
+          ? null
+          : parseExecutionActivityObservation(observation);
+    }
   } catch {
     return signal.aborted
       ? protocolError(params.id, -32800, "Request cancelled")
@@ -1451,7 +1320,10 @@ async function dispatchActivityTool(
   if (
     observation !== null &&
     (ownedObservation === null ||
-      ownedObservation.projectId !== requestedProjectId)
+      (!("repository" in dependencies) &&
+        requestedRepositoryId !== undefined &&
+        (ownedObservation.sources.length !== 1 ||
+          ownedObservation.sources[0]?.repositoryId !== requestedRepositoryId)))
   )
     return protocolError(params.id, -32603, "Execution activity unavailable");
   return protocolComplete(params.id, {
@@ -1460,7 +1332,7 @@ async function dispatchActivityTool(
         type: "text",
         text:
           observation === null
-            ? "指定したProjectの実行状況は現在の接続から取得できません。"
+            ? "対象リポジトリの実行状況は現在の接続から取得できません。"
             : "実行状況を取得しました。",
       }),
     ]),
@@ -1472,558 +1344,6 @@ async function dispatchActivityTool(
       }),
     isError: observation === null,
   });
-}
-
-/**
- * 試験で指定リポジトリのTopic／Meeting処理を差し込むための境界。
- *
- * @responsibility 明示したリポジトリIDを、試験から渡した処理へ結び付ける。
- * @trace ARCH-000005
- * @trace ARCH-000013
- * @shape repositoryIdを受け、対象の処理または対象を解決できない場合のnullを返す。
- * @boundary 共有本番はこの差し込み口ではなく、記録の読取り・書込み時にrecordOperationsで現在の対象を解決する。
- * @security この差し込み口で使う対象の許可は呼出し元が設定する。
- */
-type TopicMeetingAccessResolver = (
-  repositoryId: string,
-) => TopicMeetingAccess | null;
-
-/**
- * 共有MCPで指定されたリポジトリを、共通のTopic／Meeting処理へ結び付ける。
- *
- * @responsibility SDKで検査された引数からリポジトリIDを分け、対象に結び付く処理へ渡す。
- * @trace ARCH-000005
- * @trace ARCH-000013
- * @input call: SDKで検査されたTool呼出し、signal: 当該要求の取消、対象別の読取りまたは記録操作。
- * @returns 共通Topic／Meeting処理の応答または対象を開示しない失敗。
- * @precondition SDKの公開スキーマに適合し、共有リポジトリを明示している。
- * @postcondition 記録操作は業務入力と取消を確認し、有効な対象に対してだけ実行する。
- * @effect 許可済みApplicationが発行する一操作だけを許容する。
- * @failure 対象を観測または許可できない場合は処理せず、内部の認可情報を公開しない。
- * @invariant Repository Identityを暗黙選択または別RepositoryへFallbackしない。
- * @boundary 共有MCP Toolから対象リポジトリの記録サービスへの接続。
- * @security 拒否結果へRepositoryの存在、Role、WorkspaceまたはBindingを含めない。
- * @concurrency 一Requestで解決したApplicationだけを同じCallに使用する。
- */
-async function dispatchRoutedTopicMeetingCall(
-  call: McpToolCall,
-  resolveTopicMeetingAccess: TopicMeetingAccessResolver | undefined,
-  signal: AbortSignal,
-  records?: McpServerDependencies["recordOperations"],
-): Promise<McpResponse> {
-  const { repositoryId, ...localArguments } = call.arguments as Record<
-    string,
-    unknown
-  > & { repositoryId: string };
-  const resolveLocal = () => resolveTopicMeetingAccess?.(repositoryId) ?? null;
-  return dispatchTopicMeetingCall(
-    Object.freeze({
-      ...call,
-      arguments: Object.freeze(localArguments),
-    }),
-    resolveLocal,
-    signal,
-    records?.(repositoryId, signal),
-  );
-}
-
-/** 単体・共有の正規呼出しを、JSON-RPCの再構築なしで同じTool処理へ渡す。 @trace ARCH-000012 */
-async function dispatchTopicMeetingCall(
-  params: McpToolCall,
-  access: TopicMeetingAccess | (() => TopicMeetingAccess | null),
-  signal: AbortSignal,
-  records?: RecordOperations,
-): Promise<McpResponse> {
-  if (signal.aborted)
-    return protocolError(params.id, -32800, "Request cancelled");
-  const args = params.arguments as Record<string, unknown>;
-  const kind = params.name.includes("meeting") ? "meeting" : "topic";
-  let accessResolved = false;
-  try {
-    const operation = recordWriteOperations.get(params.name);
-    if (operation) {
-      const action = readRecordWrite(kind, operation, args);
-      if (!action) return protocolError(params.id, -32602, "Invalid params");
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      const resolveLocal = () =>
-        typeof access === "function" ? access() : access;
-      const result = records
-        ? await records.write(action)
-        : (() => {
-            const application = resolveLocal();
-            return !signal.aborted && application
-              ? executeRecordWrite(application, action)
-              : null;
-          })();
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      if (!result) return protocolError(params.id, -32602, "Invalid params");
-      return protocolComplete(params.id, {
-        content: Object.freeze([{ type: "text", text: result.reason }]),
-        structuredContent: result,
-        isError: result.status !== "completed",
-      });
-    }
-    if (
-      [MCP_TOPIC_LIST_TOOL, MCP_MEETING_LIST_TOOL].includes(
-        params.name as never,
-      )
-    ) {
-      // 形・上限は公開スキーマで検査済み。検索・ページ指定の意味は記録サービスが検査する。
-      const query = {
-        ...(args.query === undefined ? {} : { query: args.query as string }),
-        ...(args.states === undefined
-          ? {}
-          : { states: args.states as readonly string[] }),
-        ...(args.owner === undefined ? {} : { owner: args.owner as string }),
-        ...(args.relation === undefined
-          ? {}
-          : { relation: args.relation as string }),
-        ...(args.occurredFrom === undefined
-          ? {}
-          : { occurredFrom: args.occurredFrom as string }),
-        ...(args.occurredTo === undefined
-          ? {}
-          : { occurredTo: args.occurredTo as string }),
-        ...(args.pendingOnly === undefined
-          ? {}
-          : { pendingOnly: args.pendingOnly as boolean }),
-        ...(args.sort === undefined ? {} : { sort: args.sort as never }),
-      };
-      const listInput = {
-        ...(args.cursor === undefined ? {} : { cursor: args.cursor as string }),
-        ...(args.limit === undefined ? {} : { limit: args.limit as number }),
-        ...(Object.keys(query).length === 0 ? {} : { query }),
-      };
-
-      const result = records
-        ? await records.list({ kind, ...listInput })
-        : readTopicMeetingList(
-            { kind, ...listInput },
-            () => {
-              const application =
-                typeof access === "function" ? access() : access;
-              accessResolved = true;
-              return application;
-            },
-            signal,
-          );
-      if (signal.aborted || result.status === "cancelled")
-        return protocolError(params.id, -32800, "Request cancelled");
-      if (result.status !== "complete")
-        return protocolError(params.id, -32602, "Invalid params");
-      const page = result.page;
-      return protocolComplete(params.id, {
-        content: Object.freeze([
-          { type: "text", text: `${page.records.length}件を取得しました。` },
-        ]),
-        structuredContent: page,
-        isError: false,
-      });
-    }
-    if (
-      [MCP_TOPIC_GET_TOOL, MCP_MEETING_GET_TOOL].includes(params.name as never)
-    ) {
-      const id = args.id as string;
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      if (records) {
-        const result = await records.get(kind, id);
-        if (signal.aborted)
-          return protocolError(params.id, -32800, "Request cancelled");
-        if (!result) return protocolError(params.id, -32602, "Invalid params");
-        return protocolComplete(params.id, {
-          content: [{ type: "text", text: result.status }],
-          structuredContent: result,
-          isError: result.status !== "completed",
-        });
-      }
-      const application = typeof access === "function" ? access() : access;
-      accessResolved = true;
-      if (signal.aborted)
-        return protocolError(params.id, -32800, "Request cancelled");
-      if (application === null)
-        return protocolError(params.id, -32602, "Invalid params");
-      const observed = application[kind].getDocumentWithRelations(id);
-      const record = observed?.document.record ?? null;
-      const relations = observed?.relations ?? Object.freeze([]);
-      return protocolComplete(params.id, {
-        content: Object.freeze([
-          {
-            type: "text",
-            text: record ? `${id}を取得しました。` : `${id}は見つかりません。`,
-          },
-        ]),
-        structuredContent: Object.freeze({
-          status: record ? "completed" : "not_found",
-          record,
-          markdown: observed?.document.markdown ?? null,
-          relations,
-        }),
-        isError: record === null,
-      });
-    }
-  } catch (error) {
-    if (records && signal.aborted)
-      return protocolError(params.id, -32800, "Request cancelled");
-    if (
-      accessResolved &&
-      [MCP_TOPIC_LIST_TOOL, MCP_MEETING_LIST_TOOL].includes(
-        params.name as never,
-      ) &&
-      error instanceof Error &&
-      [
-        "project_operation_list_limit_invalid",
-        "project_operation_list_query_invalid",
-        "project_operation_list_cursor_invalid",
-      ].includes(error.message)
-    )
-      return protocolError(params.id, -32602, "Invalid params");
-    return protocolError(params.id, -32603, "Internal error");
-  }
-  return protocolError(params.id, -32601, "Method not found");
-}
-
-export const MCP_TOPIC_LIST_TOOL = "crdd.list_topics" as const;
-export const MCP_TOPIC_GET_TOOL = "crdd.get_topic" as const;
-export const MCP_TOPIC_CREATE_TOOL = "crdd.create_topic" as const;
-export const MCP_TOPIC_UPDATE_TOOL = "crdd.update_topic" as const;
-const MCP_TOPIC_DELETE_TOOL = "crdd.delete_topic" as const;
-export const MCP_TOPIC_PROMOTE_TOOL = "crdd.promote_topic" as const;
-const MCP_MEETING_LIST_TOOL = "crdd.list_meetings" as const;
-const MCP_MEETING_GET_TOOL = "crdd.get_meeting" as const;
-export const MCP_MEETING_CREATE_TOOL = "crdd.create_meeting" as const;
-export const MCP_MEETING_UPDATE_TOOL = "crdd.update_meeting" as const;
-const MCP_MEETING_DELETE_TOOL = "crdd.delete_meeting" as const;
-export const MCP_MEETING_TREAT_OUTCOME_TOOL =
-  "crdd.treat_meeting_outcome" as const;
-
-export const MCP_TOPIC_MEETING_TOOLS = Object.freeze([
-  MCP_TOPIC_LIST_TOOL,
-  MCP_TOPIC_GET_TOOL,
-  MCP_TOPIC_CREATE_TOOL,
-  MCP_TOPIC_UPDATE_TOOL,
-  MCP_TOPIC_DELETE_TOOL,
-  MCP_TOPIC_PROMOTE_TOOL,
-  MCP_MEETING_LIST_TOOL,
-  MCP_MEETING_GET_TOOL,
-  MCP_MEETING_CREATE_TOOL,
-  MCP_MEETING_UPDATE_TOOL,
-  MCP_MEETING_DELETE_TOOL,
-  MCP_MEETING_TREAT_OUTCOME_TOOL,
-]);
-
-const recordWriteOperations = new Map<string, RecordActionName>([
-  [MCP_TOPIC_CREATE_TOOL, "create"],
-  [MCP_TOPIC_UPDATE_TOOL, "update"],
-  [MCP_TOPIC_DELETE_TOOL, "delete"],
-  [MCP_TOPIC_PROMOTE_TOOL, "promote"],
-  [MCP_MEETING_CREATE_TOOL, "create"],
-  [MCP_MEETING_UPDATE_TOOL, "update"],
-  [MCP_MEETING_DELETE_TOOL, "delete"],
-  [MCP_MEETING_TREAT_OUTCOME_TOOL, "treat-outcome"],
-]);
-
-const TEXT_SCHEMA = Object.freeze({ type: "string" });
-const TOPIC_ID_SCHEMA = Object.freeze({
-  type: "string",
-  pattern: "^TOPIC-\\d{6}$",
-});
-const MEETING_ID_SCHEMA = Object.freeze({
-  type: "string",
-  pattern: "^MTG-\\d{6}$",
-});
-const POSITIVE_INTEGER_SCHEMA = Object.freeze({
-  type: "integer",
-  minimum: 1,
-  maximum: Number.MAX_SAFE_INTEGER,
-});
-
-/**
- * Topic／Meeting MCP Protocol境界におけるtoolの処理境界を固定する。
- *
- * @responsibility Topic／Meeting MCP Protocol境界に必要な入力処理、失敗分類および結果生成を所有する。
- * @trace ARCH-000005
- * @input 宣言された引数だけを受け取る。
- * @returns 宣言された結果型を返す。
- * @precondition 呼出し元が型、IdentityおよびAuthorityの契約を満たす。
- * @postcondition 成功時だけ検証済みの結果を返す。
- * @effect 宣言または注入された依存以外へEffectを発行しない。
- * @failure 不正入力、依存失敗または観測不能を成功へ畳まない。
- * @invariant 入力のIdentity、AuthorityおよびScopeを暗黙に拡張しない。
- * @boundary 呼出し元と本Moduleの局所責務境界。
- * @security 秘密値と未許可情報を出力またはlogへ追加しない。
- * @concurrency 共有状態は宣言された所有者とlifecycleに従う。
- */
-
-function defineTopicMeetingTool(
-  name: (typeof MCP_TOPIC_MEETING_TOOLS)[number],
-  title: string,
-  description: string,
-  requiredKeys: readonly string[],
-  properties: Readonly<Record<string, unknown>>,
-  constraints: Readonly<Record<string, unknown>> = {},
-) {
-  return Object.freeze({
-    name,
-    title,
-    description,
-    inputSchema: Object.freeze({
-      ...constraints,
-      type: "object",
-      additionalProperties: false,
-      required: Object.freeze([...requiredKeys]),
-      properties: Object.freeze(properties),
-    }),
-  });
-}
-
-/**
- * Topic／Meeting CRUD Tool Definitionsを固定順で返す。
- *
- * @responsibility 単体の起動対象と共有の明示対象を、同じToolの入力スキーマの差として表す。
- * @trace ARCH-000005
- * @trace ARCH-000013
- * @input repositoryTarget: Repository対象を入口で暗黙化するか、各Callで必須にするかを指定する。
- * @returns 固定順のTopic／Meeting Tool Definition集合。
- * @precondition requiredは、明示対象を現在の認可で解決する処理に接続した場合だけ使用する。
- * @postcondition required時は全ToolのrequiredとpropertiesへrepositoryIdを一回だけ追加する。
- * @effect N/A: 不変Schema Objectを生成するだけである。
- * @failure N/A: 閉じた列挙値だけを受け取る。
- * @invariant Tool名とTopic／Meeting操作意味をTarget方式で変更しない。
- * @boundary MCP Tool DiscoveryとRepository Routing Adapterの境界。
- * @security 明示Repository IDだけでContent Accessを許可しない。
- * @concurrency N/A: 共有状態を持たない同期処理である。
- */
-export function getTopicMeetingToolDefinitions(
-  repositoryTarget: "implicit" | "required" = "implicit",
-) {
-  const target =
-    repositoryTarget === "required"
-      ? Object.freeze({
-          repositoryId: { type: "string", pattern: RESOURCE_ID.source },
-        })
-      : Object.freeze({});
-  /**
-   * Target方式に応じたrequired Key集合を生成する。
-   *
-   * @responsibility 共有の明示対象でだけrepositoryIdを各Toolの必須入力にする。
-   * @trace ARCH-000005
-   * @trace ARCH-000013
-   * @input keys: Repository単体Toolが本来要求するKey集合。
-   * @returns Target方式を反映した重複のないKey集合。
-   * @precondition keysは各Tool固有の固定Keyである。
-   * @postcondition 入力順を維持し、Remote時はrepositoryIdを先頭に置く。
-   * @effect N/A: 配列を生成するだけである。
-   * @failure N/A: 閉じた文字列配列だけを扱う。
-   * @invariant Repository単体時のrequired集合を変更しない。
-   * @boundary N/A: Tool Schema生成内部で完結する。
-   * @security repositoryIdをAuthorityとして扱わない。
-   * @concurrency N/A: 共有状態を持たない同期処理である。
-   */
-  const required = (keys: readonly string[]) =>
-    repositoryTarget === "required"
-      ? Object.freeze(["repositoryId", ...keys])
-      : Object.freeze([...keys]);
-  const page = (kind: ProjectOperationRecordKind) => ({
-    ...target,
-    cursor: TEXT_SCHEMA,
-    limit: Object.freeze({ type: "integer", minimum: 1, maximum: 100 }),
-    query: TEXT_SCHEMA,
-    states: Object.freeze({
-      type: "array",
-      maxItems: 4,
-      items: { type: "string", enum: recordListQueryConstraints[kind].states },
-    }),
-    owner: TEXT_SCHEMA,
-    relation: {
-      type: "string",
-      pattern: recordListQueryConstraints.relatedId.source,
-    },
-    ...(kind === "meeting" && {
-      occurredFrom: {
-        type: "string",
-        pattern: recordListQueryConstraints.date.source,
-      },
-      occurredTo: {
-        type: "string",
-        pattern: recordListQueryConstraints.date.source,
-      },
-      pendingOnly: { type: "boolean" },
-    }),
-    sort: { type: "string", enum: recordListQueryConstraints[kind].sorts },
-  });
-  const record = Object.freeze({ ...target, id: TEXT_SCHEMA });
-  const create = Object.freeze({ ...target, markdown: TEXT_SCHEMA });
-  const update = Object.freeze({
-    ...target,
-    id: TEXT_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
-    markdown: TEXT_SCHEMA,
-  });
-  const remove = Object.freeze({
-    ...target,
-    id: TEXT_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
-    confirmed: Object.freeze({ type: "boolean" }),
-    reason: Object.freeze({ type: "string", const: "mistaken_registration" }),
-  });
-  const treatOutcome = Object.freeze({
-    ...target,
-    meetingId: MEETING_ID_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
-    outcomeId: Object.freeze({ type: "string", pattern: "^OUT-\\d{3,}$" }),
-    disposition: Object.freeze({
-      type: "string",
-      enum: Object.freeze(["completed", "transferred", "promoted", "rejected"]),
-    }),
-    owner: TEXT_SCHEMA,
-    reviewTrigger: TEXT_SCHEMA,
-    targetKind: Object.freeze({
-      type: "string",
-      enum: Object.freeze(["topic", "change", "owner", "none"]),
-    }),
-    targetReference: TEXT_SCHEMA,
-    treatment: TEXT_SCHEMA,
-    completionCondition: TEXT_SCHEMA,
-    result: TEXT_SCHEMA,
-    closeMeeting: Object.freeze({ type: "boolean" }),
-  });
-  const promoteTopic = Object.freeze({
-    ...target,
-    topicId: TOPIC_ID_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
-    changeId: Object.freeze({ type: "string", pattern: "^CHG-\\d{6}$" }),
-    reason: TEXT_SCHEMA,
-    remainingResponsibility: TEXT_SCHEMA,
-  });
-  return Object.freeze([
-    defineTopicMeetingTool(
-      MCP_TOPIC_LIST_TOOL,
-      "Topic一覧",
-      "TopicをID順に取得します。",
-      required([]),
-      page("topic"),
-    ),
-    defineTopicMeetingTool(
-      MCP_TOPIC_GET_TOOL,
-      "Topic取得",
-      "Topicを一件取得します。",
-      required(["id"]),
-      { ...record, id: TOPIC_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_TOPIC_CREATE_TOOL,
-      "Topic登録",
-      "固定Markdownを検証してTopicを登録します。",
-      required(["markdown"]),
-      create,
-    ),
-    defineTopicMeetingTool(
-      MCP_TOPIC_UPDATE_TOOL,
-      "Topic編集",
-      "期待改訂と次改訂を検証してTopicを更新します。",
-      required(["id", "expectedRevision", "markdown"]),
-      { ...update, id: TOPIC_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_TOPIC_DELETE_TOOL,
-      "Topic削除",
-      "Relation影響と明示確認を検証して誤登録Topicを削除します。",
-      required(["id", "expectedRevision", "confirmed", "reason"]),
-      { ...remove, id: TOPIC_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_TOPIC_PROMOTE_TOOL,
-      "Topic昇格",
-      "実在する採用済みCHGへTopicを接続し、状態・Relation・改訂を同時更新します。",
-      required([
-        "topicId",
-        "expectedRevision",
-        "changeId",
-        "reason",
-        "remainingResponsibility",
-      ]),
-      promoteTopic,
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_LIST_TOOL,
-      "Meeting一覧",
-      "MeetingをID順に取得します。",
-      required([]),
-      page("meeting"),
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_GET_TOOL,
-      "Meeting取得",
-      "Meetingを一件取得します。",
-      required(["id"]),
-      { ...record, id: MEETING_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_CREATE_TOOL,
-      "Meeting登録",
-      "固定Markdownを検証してMeetingを登録します。",
-      required(["markdown"]),
-      create,
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_UPDATE_TOOL,
-      "Meeting編集",
-      "期待改訂と次改訂を検証してMeetingを更新します。",
-      required(["id", "expectedRevision", "markdown"]),
-      { ...update, id: MEETING_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_DELETE_TOOL,
-      "Meeting削除",
-      "Relation影響と明示確認を検証して誤登録Meetingを削除します。",
-      required(["id", "expectedRevision", "confirmed", "reason"]),
-      { ...remove, id: MEETING_ID_SCHEMA },
-    ),
-    defineTopicMeetingTool(
-      MCP_MEETING_TREAT_OUTCOME_TOOL,
-      "Meeting Outcome処置",
-      "一つのOutcomeを完了・移管・昇格・不採用として処置し、全件処置済みの場合だけMeetingを閉じます。",
-      required([
-        "meetingId",
-        "expectedRevision",
-        "outcomeId",
-        "disposition",
-        "owner",
-        "reviewTrigger",
-        "targetKind",
-        "targetReference",
-        "treatment",
-        "completionCondition",
-        "result",
-        "closeMeeting",
-      ]),
-      treatOutcome,
-      {
-        anyOf: [
-          {
-            properties: {
-              targetKind: { const: "topic" },
-              targetReference: TOPIC_ID_SCHEMA,
-            },
-          },
-          {
-            properties: {
-              targetKind: { const: "change" },
-              targetReference: { type: "string", pattern: "^CHG-\\d{6}$" },
-            },
-          },
-          { properties: { targetKind: { enum: ["owner", "none"] } } },
-        ].map(({ properties }) => ({
-          type: "object",
-          additionalProperties: false,
-          properties: { ...treatOutcome, ...properties },
-        })),
-      },
-    ),
-  ]);
 }
 
 /**
@@ -2210,7 +1530,10 @@ const mcpToolCatalog = {
     shared: getProjectToolDefinitions(true),
     single: getProjectToolDefinitions(),
   },
-  activity: getExecutionActivityToolDefinitions(),
+  activity: {
+    shared: getExecutionActivityToolDefinitions(true),
+    single: getExecutionActivityToolDefinitions(),
+  },
   records: {
     required: getTopicMeetingToolDefinitions("required"),
     implicit: getTopicMeetingToolDefinitions("implicit"),

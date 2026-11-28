@@ -14,7 +14,6 @@ import {
   inspectProtocolRequest,
   acceptMcpRequest,
   isMcpPublicRequest,
-  MCP_COORDINATOR_PROTOCOL_VERSION,
 } from "../../src/transport/mcp-protocol.ts";
 import {
   createMcpServerFactory,
@@ -30,10 +29,13 @@ import {
   asMcpFixtureFactory,
   type McpFixtureSource,
 } from "../support/mcp-factory.ts";
+
+/** 固定したSDKの版を使う試験要求の入力値。 */
+export const MCP_COORDINATOR_PROTOCOL_VERSION = "2026-07-28" as const;
 import {
   readFixtureMcpAuth,
   startMcpAuthenticatedStreamableHttp,
-} from "../support/mcp-http-listener.ts";
+} from "./mcp-http.ts";
 
 /**
  * 構成済み接続を公式SDKで一回処理する。

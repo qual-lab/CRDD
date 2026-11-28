@@ -6,7 +6,7 @@
  * @trace PRL-IT-012
  * @level IT
  * @scope Reader取消・完了、配布入口のSource接続、実Git／保存／Objectiveの結果投影。
- * @boundary MCP Routing→活動Reader。旧CROS資格・Gatewayは使わない。
+ * @boundary MCPの受付から活動Readerまで。共有の本人確認は別の検証境界とする。
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -27,11 +27,9 @@ import {
 import { initializeExecutionStore } from "@qual-lab/crdd-execution-model";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
-import {
-  getExecutionActivityToolDefinitions,
-  EXECUTION_ACTIVITY_TOOL,
-} from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { getExecutionActivityToolDefinitions } from "../../src/transport/mcp-server.ts";
+import { EXECUTION_ACTIVITY_TOOL } from "../../src/transport/operation-catalog.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import { invokeMcpRequest, mcpToolErrorText } from "../fixtures/sdk-request.ts";
 
 /** @trace EST-IT-014 Workbenchは認可済みの別実行を一つの投影に畳まない。 */
@@ -111,7 +109,7 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
   );
   assert.match(
     command,
-    /executionActivity:\s*\{[\s\S]*?readRepositoryExecutionActivity\(/u,
+    /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "local", repositoryRoot/u,
   );
   const server = fs.readFileSync(
     new URL("../../src/transport/mcp-server.ts", import.meta.url),
@@ -119,10 +117,14 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
   );
   assert.match(
     server,
-    /executionActivity:\s*\{[\s\S]*?return readRepositoryExecutionActivity\(/u,
+    /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "shared", credentials: \{ root, hosted \}/u,
+  );
+  assert.match(
+    server,
+    /if \("repository" in dependencies\) \{\s*ownedObservation = await readRepositoryExecutionActivity\(/u,
   );
   const activity = fs.readFileSync(
-    new URL("../../src/service/execution.ts", import.meta.url),
+    new URL("../../src/service/execution-activity.ts", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -146,13 +148,14 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
  * @cleanup N/A: 永続状態・外部資源を生成しない。
  * @boundary MCP公開名とCoordinator Readerの境界。
  */
-test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
+test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合する", async () => {
   assert.equal(EXECUTION_ACTIVITY_TOOL, "crdd.get_execution_activity");
   assert.deepEqual(
     getExecutionActivityToolDefinitions().map((tool) => tool.name),
     ["crdd.get_execution_activity"],
   );
   let reads = 0;
+  const limits: number[] = [];
   const dependencies = {
     projectContext: {
       readPortfolio: async () => ({
@@ -161,8 +164,9 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
       }),
     },
     executionActivity: {
-      read: async () => {
+      read: async ({ limit }: { limit: number }) => {
         reads += 1;
+        limits.push(limit);
         return null;
       },
     },
@@ -172,7 +176,7 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
    * @responsibility 改名以外の入力条件を固定する。
    * @trace EST-IT-014
    * @precondition Tool名を指定する。
-   * @stimulus 固定metadataとprojectIdを付与する。
+   * @stimulus 固定metadataとrepositoryIdを付与する。
    * @observation 返された要求をRoutingへ渡す。
    * @oracle Tool名以外の要求内容は同一である。
    * @cleanup N/A: 値だけを構築する。
@@ -184,7 +188,7 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
     method: "tools/call",
     params: {
       name,
-      arguments: { projectId: "PRJ-MCP" },
+      arguments: { repositoryId: "fixture-repository" },
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
           MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -209,19 +213,23 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
   );
   assert.ok("result" in current);
   assert.equal(reads, 1);
+  assert.deepEqual(limits, [20]);
 
-  for (const returnedProjectId of ["PRJ-MCP", "other-project"]) {
+  for (const returnedRepositoryId of [
+    "fixture-repository",
+    "other-repository",
+  ]) {
     const input = request(EXECUTION_ACTIVITY_TOOL);
     let requested: string | undefined;
     const result = await invokeMcpRequest(
       input,
       {
         executionActivity: {
-          read: async ({ projectId }) => {
-            requested = projectId;
-            input.params.arguments.projectId = "other-project";
+          read: async ({ repositoryId }) => {
+            requested = repositoryId;
+            input.params.arguments.repositoryId = "other-repository";
             return {
-              projectId: returnedProjectId,
+              projectId: "PRJ-MCP",
               state: "absent",
               reason: "runtime_activity_state_absent",
               projection: null,
@@ -229,7 +237,7 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
               eventReason: "runtime_activity_events_observed",
               events: [],
               eventContinuation: null,
-              sources: [{ repositoryId: "fixture-repository", revision: null }],
+              sources: [{ repositoryId: returnedRepositoryId, revision: null }],
               currentSourceRepositoryId: null,
             };
           },
@@ -237,8 +245,8 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
       },
       signal,
     );
-    assert.equal(requested, "PRJ-MCP");
-    if (returnedProjectId === "PRJ-MCP") {
+    assert.equal(requested, "fixture-repository");
+    if (returnedRepositoryId === "fixture-repository") {
       assert.ok("result" in result);
       assert.deepEqual(
         (result.result as { structuredContent: { projectId: string } })
@@ -249,6 +257,17 @@ test("実行状況MCPは新Tool名だけを公開・受付する", async () => {
       assert.equal(mcpToolErrorText(result), "Tool execution failed");
     }
   }
+  const malformed = await invokeMcpRequest(
+    request(EXECUTION_ACTIVITY_TOOL),
+    {
+      executionActivity: {
+        read: async () => ({ privateDiagnostic: "fixture-internal-detail" }),
+      },
+    },
+    signal,
+  );
+  assert.equal(mcpToolErrorText(malformed), "Tool execution failed");
+  assert.doesNotMatch(JSON.stringify(malformed), /fixture-internal-detail/u);
 });
 
 /**
@@ -282,7 +301,7 @@ test("Runtime活動MCPは開始済みReaderをjoinしてから取消を返す", 
     method: "tools/call",
     params: {
       name: EXECUTION_ACTIVITY_TOOL,
-      arguments: { projectId: "PRJ-MCP" },
+      arguments: {},
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
           MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -499,4 +518,69 @@ test("実Objective受付はWorkspace観測をMCPまで欠落なく渡す", async
   assert.deepEqual(projected.workspaceResults, result.workspaceResults);
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
   assert.equal(f.snapshot().queueEntries[0]?.state, "integration_pending");
+
+  // 配布時と同じReader構成で、Repository IDをページ条件に混ぜずに実保存を読む。
+  const config = path.join(root, ".crdd", "config");
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(
+    path.join(config, "repository-manifest.json"),
+    JSON.stringify({
+      schema: "crdd/repository-manifest/v2",
+      projectId: "project-a",
+      repositoryId: "repository-a",
+      displayName: "合成",
+      repositoryRole: "development",
+      capabilities: ["domain-model", "mcp-server"],
+      contextSurfaces: ["crdd-context"],
+      externalSendPolicy: "config/external-send-policy.json",
+    }),
+  );
+  for (const repositoryId of [undefined, "repository-a", "repository-other"]) {
+    const response = await invokeMcpRequest(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: EXECUTION_ACTIVITY_TOOL,
+          arguments: {
+            limit: 5,
+            ...(repositoryId === undefined ? {} : { repositoryId }),
+          },
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion":
+              MCP_COORDINATOR_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      },
+      {
+        executionActivity: {
+          repository: { scope: "local", repositoryRoot: root },
+        },
+      },
+      new AbortController().signal,
+    );
+    assert.ok("result" in response, JSON.stringify(response));
+    const payload = response.result;
+    assert.ok(payload && typeof payload === "object");
+    assert.ok("isError" in payload && "structuredContent" in payload);
+    if (repositoryId !== "repository-other") {
+      assert.notEqual(payload.isError, true);
+      const activity = parseExecutionActivityObservation(
+        payload.structuredContent,
+      );
+      assert.deepEqual(
+        activity?.sources.map((source) => source.repositoryId),
+        ["repository-a"],
+      );
+      assert.equal(activity?.projectId, "project-a");
+    } else {
+      assert.equal(payload.isError, true);
+      assert.deepEqual(payload.structuredContent, {
+        status: "unavailable",
+        reason: "execution_activity_unavailable",
+      });
+    }
+  }
 });

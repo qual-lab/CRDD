@@ -6,6 +6,7 @@
  */
 import { omitMarkdownFencedCode, parseMarkdownAnchors } from "./anchors.ts";
 import { inspectRelatedOrder } from "./document-header.ts";
+import { recordIdSources } from "./id.ts";
 import { captureArtifactIdentity } from "./identity.ts";
 import {
   captureBodyInlineLinks,
@@ -177,7 +178,9 @@ export function parseMarkdownArtifact(source: ArtifactSource): ArtifactModel {
   const parsedLinks = parseMarkdownLinks(source.content);
   const historicalDocument =
     /(?:^|\/)Evidence\//u.test(source.path) ||
-    /(?:^|\/)Changes\/CHG-\d{6}\//u.test(source.path) ||
+    new RegExp(`(?:^|/)Changes/${recordIdSources.change}/`, "u").test(
+      source.path,
+    ) ||
     /(?:^|\/)CHANGELOG\.md$/u.test(source.path);
   const historicalPositions = new Set<string>();
   const linkContent = omitMarkdownFencedCode(source.content);

@@ -1,6 +1,6 @@
 # UI／SPEC対応
 
-状態: v0.22.0更新中。登録解除・鍵の受け渡し未確認の旧限定レビューは当時の固定版の履歴として保持する。鍵の期限なし方針の断面はDetail／Architecture／Qualityへ候補伝播済み・契約・品質限定独立再レビュー済み（残指摘0）。Source／Store／本番接続は未追従。実画面評価・工程Exitは未完了。
+状態: v0.22の外部ログイン・現在認可への差分を定義と照合した。旧限定レビューは当時の固定版の履歴として保持する。全組の再レビュー、実画面評価、工程Exitの成立は主張しない。
 
 UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記の旧対象Hash・同組の作成者確認・引用結果は更新前の基準版に限定する。最新契約・Detailの対応成立を示さない。旧引用は歴史記録として維持し、[現行1組の対応](#current-role-pair)を別区画で確認する。他の組も対象改訂版を越えて完成根拠にしない。
 
@@ -26,7 +26,8 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 項目 | 対象 |
 |---|---|
-| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |
+| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0` |
+| v0.22差分確認前の集合（履歴） | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |
 | 管理入口の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f25586612b21f4e3a733c4e2319f58ba27cf464d6406d3e9aab77c47648d285d` |
 | 対象改訂版（旧32組レビュー） | UI／SPEC Definition集合 SHA-256: `e11a86a6b7f439e08f088c468e54fdf59eafc43d4cd21459dcf0f0efb068f0cb` |
 | 先行候補入力集合（現行レビュー前の履歴） | UI／SPEC Definition集合 SHA-256: `5a55fd31b33d6e982be17c3deb5cd853dd7b38b08624c4fcbae07e32298dd9dc`。旧32組の引用・結果をこの集合のレビュー根拠へ結合しない |
@@ -55,7 +56,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md) | UX-000010／UX-000011／UX-000034／IA-000006／IA-000007 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000006spec-000010) |
 | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md) | UX-000034／IA-000007 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000006spec-000031) |
 | [UI-000007](../04_UI/Definitions/UI-000007/ui_definition.md) | [SPEC-000011](Definitions/SPEC-000011/spec_definition.md) | UX-000012／IA-000008／IA-000023 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000007spec-000011) |
-| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UX-000013／UX-000035／IA-000009 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000008spec-000012) |
+| [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md) | UX-000013／UX-000035／IA-000009 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | 定義の対応を確認。実環境は[共有アクセスの差分照合](#current-role-pair)を参照する | [組別Evidence](#ui-000008spec-000012) |
 | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md) | UX-000014／UX-000033／IA-000010 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000009spec-000013) |
 | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000014](Definitions/SPEC-000014/spec_definition.md) | UX-000016／IA-000011 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000010spec-000014) |
 | [UI-000010](../04_UI/Definitions/UI-000010/ui_definition.md) | [SPEC-000015](Definitions/SPEC-000015/spec_definition.md) | UX-000018／IA-000013 | Shared | 8観点の組別Evidenceを確認 | 作成者確認済み | Gapなし。差異検出時はUI／SPECのOwner工程へ戻す | [組別Evidence](#ui-000010spec-000015) |
@@ -264,10 +265,10 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | State | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#状態と表示差) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000006）「確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable）／手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能」／SPEC事実（SPEC-000010）「検証済みRepository Root、Repository ID、Project ID、Binding、現在改訂版を区別して対象を解決する。／横断機能やCommit済み状態がなくてもRepository-local作業を開始できる。」／対応: verified・unverified・ambiguous・unavailableはBinding解決の状態である。local available／cross-source unavailableでも継続可能はRepository-local作業可否の別軸であり、Binding状態へ畳まない。 |
 | Trigger | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000006）「現在リポジトリだけで日常作業を完結する／プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する」／SPEC事実（SPEC-000010）「手元のRepositoryで作業を開始し対象を選ぶ時／事前条件: 開始PathからRepository境界を一意に検証できる」／対応: 対象選択はRepository IdentityとRoot候補を検証できる時だけ確定する。 |
 | Result | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000006）「手元を既定にし横断を任意に保つ／各識別情報と物理基点フォルダの結合を明示する」／SPEC事実（SPEC-000010）「横断機能やCommit済み状態がなくてもRepository-local作業を開始できる。」／対応: 一意なBinding、曖昧候補、拒否理由をUIへ返す。 |
-| Failure | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「CROS未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する」／SPEC事実（SPEC-000010）「名前やPath類似から別Repositoryを選ばず、曖昧時はEffect 0で停止する。」／対応: 最寄りDirectoryや同名FolderだけでRepository Rootを推定しない。 |
-| Recovery | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#状態と表示差) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけCROS」／SPEC事実（SPEC-000010）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 曖昧時は候補の確認またはBinding設定へ戻し、別RepositoryへEffectを出さない。 |
+| Failure | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「共有Server未設定で手元作業まで止まる／同名や近いパスを同じ対象と誤認する」／SPEC事実（SPEC-000010）「名前やPath類似から別Repositoryを選ばず、曖昧時はEffect 0で停止する。」／対応: 最寄りDirectoryや同名FolderだけでRepository Rootを推定しない。 |
+| Recovery | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#状態と表示差) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけ横断表示」／SPEC事実（SPEC-000010）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 曖昧時は候補の確認またはBinding設定へ戻し、別RepositoryへEffectを出さない。 |
 | Authority | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000006）「現在リポジトリだけで日常作業を完結する／プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000010）「現在Repositoryで作業する主体。別RepositoryへのAuthorityは発行しない」／対応: 検証済みBindingの範囲だけを利用し、UIからFilesystem権限を拡張しない。 |
-| Visibility | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#表示面と情報の優先順位) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000006）「プロジェクト（Project）: 論理的な案件・活動／リポジトリ（Repository）: Projectの一部を所有する正本境界／結合情報（Binding）: Repositoryと検証済みRootの結合／プロジェクト項目: リポジトリが正本として所有する文書その他の項目／読取り投影（Projection）: 正本から導出した読取りView／対象範囲（Coverage）: 投影が扱えた範囲／手元の情報（Local Context）: 現在Repositoryが所有する正本／手元の作業（Local Work）: 手元で開始・完了できる仕事／リポジトリ横断情報源（Cross-repository Source）: CROSから得る追加情報／履歴管理能力（Version Control Capability）: 履歴を扱う差替可能な能力」／SPEC事実（SPEC-000010）「正常: 横断機能やCommit済み状態がなくてもRepository-local作業を開始できる／境界: 検証済みRoot／隣接Root、Binding一意／曖昧を分け、別Repositoryを選ばない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「対象解決は読取り専用で、Repository・worktree・Git状態を変更しない」と矛盾する結果を返さない」／対応: Repository ID、Root、Binding状態、境界違反を表示する。 |
+| Visibility | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#表示面と情報の優先順位) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000006）「プロジェクト（Project）: 論理的な案件・活動／リポジトリ（Repository）: Projectの一部を所有する正本境界／結合情報（Binding）: Repositoryと検証済みRootの結合／プロジェクト項目: リポジトリが正本として所有する文書その他の項目／読取り投影（Projection）: 正本から導出した読取りView／対象範囲（Coverage）: 投影が扱えた範囲／手元の情報（Local Context）: 現在Repositoryが所有する正本／手元の作業（Local Work）: 手元で開始・完了できる仕事／リポジトリ横断情報源（Cross-repository Source）: 横断表示から得る追加情報／履歴管理能力（Version Control Capability）: 履歴を扱う差替可能な能力」／SPEC事実（SPEC-000010）「正常: 横断機能やCommit済み状態がなくてもRepository-local作業を開始できる／境界: 検証済みRoot／隣接Root、Binding一意／曖昧を分け、別Repositoryを選ばない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「対象解決は読取り専用で、Repository・worktree・Git状態を変更しない」と矛盾する結果を返さない」／対応: Repository ID、Root、Binding状態、境界違反を表示する。 |
 | Constraint | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000010](Definitions/SPEC-000010/spec_definition.md#制約) | 一致 | UI事実（UI-000006）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000010）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Path表示をIdentityの代替にせず、解決方式を特定UIへ固定しない。 |
 
 ### UI-000006／SPEC-000031
@@ -306,14 +307,14 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
-| State | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#状態と表示差) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000008）「有効／失効／不明。永続resettingやrotation状態を追加しない」／SPEC事実（SPEC-000012）「資格は有効／失効／不明を区別する。」／対応: UIとSPECは資格状態を同じ三値で区別し、旧rotation状態を現行状態へ持ち込まない。 |
-| Trigger | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000008）「新規資格発行」／SPEC事実（SPEC-000012）「新規資格発行・独立失効」／対応: Workbenchの固定administratorが既存対象と操作内容を確認した場合だけ、新規発行または独立失効を開始する。 |
-| Result | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000008）「対象資格、失効結果、以後の要求拒否、結果不明時の既知状態と確認先」／SPEC事実（SPEC-000012）「失効した資格を以後の要求で拒否する。」／対応: 独立失効の既知結果と次要求での拒否を示し、結果不明を完了へ畳まない。 |
-| Failure | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000008）「発行不明の成功化、rollback推定」／SPEC事実（SPEC-000012）「結果不明時は成功・失敗を推定せず、既知の対象・現在状態を確認してから再処置する。」／対応: 発行・保存・提示の不明を成功やrollbackへ読み替えず、既知事実から再観測する。 |
-| Recovery | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#状態と表示差) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000008）「元発行の確認範囲と別明示交換のIdentityを区別」／SPEC事実（SPEC-000012）「元発行または結果記録が未確定の交換途中失敗では別Recoveryを重ねず、同じexact ID・種別・対象へ再入場する。」／対応: 元処理のexact Recoveryと、確定発行後に人間が開始する別交換を別Identityとして扱う。 |
-| Authority | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#制約) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000008）「管理能力は内容閲覧権限ではない。」／SPEC事実（SPEC-000012）「通常管理権限から内容閲覧やHost回復Authorityを推定しない。」／対応: 管理、内容閲覧、Host回復のAuthorityを互いに推定せず、入口ごとの現在条件を使う。 |
-| Visibility | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#表示面と情報の優先順位) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000008）「許可外Identityを隠した理由」／SPEC事実（SPEC-000012）「名前Authority化・古権限固定・秘密再表示／保存・非開示漏えい・Product Data削除をしない」／対応: 許可された対象と不足だけを示し、非開示Identityや秘密値を結果・理由へ漏らさない。 |
-| Constraint | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#制約) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#制約) | 一致 | UI事実（UI-000008）「Repository単体利用にCredentialを要求しない。」／SPEC事実（SPEC-000012）「一般IAM、メール・Password・本人確認・自己登録・自己編集・SSO・複数Role・個別追加権限・個人行動監査を追加しない。」／対応: 資格管理を単体Repository利用へ波及させず、一般IAM機能を追加しない。 |
+| State | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#状態と表示差) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000008）「不明や非開示を不存在・空一覧・処置成功へ読み替えない。」／SPEC事実（SPEC-000012）「確認不能を空・不存在・許可に変えない。」／対応: 確認できなかった状態を取得済みの結果として扱わない。 |
+| Trigger | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000008）「現在の管理権限または対象を確認できないときは、処置を開始しない。」／SPEC事実（SPEC-000012）「本人の通常セッションと短命の管理セッション」／対応: 通常接続だけで管理処置を開始しない。 |
+| Result | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000008）「対象の登録がなくなったことと維持されるもの」／SPEC事実（SPEC-000012）「別の登録、リポジトリ本体およびプロダクトデータを保持する」／対応: 登録解除の結果をデータ削除として表示しない。 |
+| Failure | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#操作とfeedback) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000008）「競合や結果未確認、判明済みの処置、現在状態の確認先」／SPEC事実（SPEC-000012）「処置後の障害では既知の処置と元の回復参照を保持し」／対応: 確認済みの事実を失敗で捨てず、結果不明を成功や無処置へ変えない。 |
+| Recovery | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#状態と表示差) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000008）「次に確認すべき対象が分かるようにする。」／SPEC事実（SPEC-000012）「現在値の再確認を要する。」／対応: 状態を確認してから次へ進み、不明結果で別操作を自動開始しない。 |
+| Authority | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#制約) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000008）「管理能力は内容閲覧権限ではない。」／SPEC事実（SPEC-000012）「Gitホスト上の本人の現在の読み取り／書き込み権限」／対応: 操作の権限を用途ごとに確認し、管理の許可から内容を開示しない。 |
+| Visibility | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#表示面と情報の優先順位) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000008）「その存在・名前・件数を表示しない。」／SPEC事実（SPEC-000012）「状態や識別子を非許可の主体へ開示しない。」／対応: 非許可の対象を理由や件数からも知らせない。 |
+| Constraint | [UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md#制約) | [SPEC-000012](Definitions/SPEC-000012/spec_definition.md#制約) | 一致 | UI事実（UI-000008）「単体の利用に共有ログインを要求しない。」／SPEC事実（SPEC-000012）「単体のリポジトリ利用には共有ログインを要求しない。」／対応: 共有の本人確認・通常管理を単体へ波及させない。 |
 
 ### UI-000009／SPEC-000013
 
@@ -659,7 +660,22 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 正本は[UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md)と[SPEC-000012](Definitions/SPEC-000012/spec_definition.md)。[UI引渡し](../04_UI/05_UI_SPEC_Handoff.md)から同じ対応へ接続する。managerの管理者降格・設定迂回、developer管理、対象／現在認可不明、過剰な失効、誤完了を両定義の検証意図へ接続した。採用済み入口の具体表示・案内・期限・Schemaと実利用評価は未確定。次にSCR／BHV・Area・Workbench候補へ伝播する。
 <a id="current-role-pair"></a>
 
-### UI-000008／SPEC-000012の現行対応 — 登録解除・受け渡し未確認（2026-10-11）
+### UI-000008／SPEC-000012の現行対応 — v0.22の共有アクセス（2026-11-28）
+
+[現行UI](../04_UI/Definitions/UI-000008/ui_definition.md#v022の現行範囲)と[現行SPEC](Definitions/SPEC-000012/spec_definition.md#振る舞いの目的)の差分を照合した。
+
+| 観点 | 現行の対応 |
+|---|---|
+| 状態・可視性 | 共有ログイン、内容へのアクセス、管理の可否は別に扱い、管理の許可から内容を開示しない。 |
+| 契機・権限 | 管理書込みはWorkbenchに限り、現在のロールを使う。managerはadministratorの表示名・ロールを変更できない。 |
+| 結果・失敗 | 登録解除はリポジトリの削除や実行の終了ではない。認可拒否・保存確定・応答不明は別結果として扱う。 |
+| 回復・制約 | 初回設定と明示的な再紐付けは信頼端末へ案内し、既存状態の初期化は行わない。 |
+
+表示とプロトコルの実境界は未確認であり、下記の旧方式の限定Passを流用しない。
+
+用語整理では、UI-000006／SPEC-000010で共有が利用できなくても単体作業が継続する意味を保持した。UI-000010／SPEC-000015では対象のAI設定と選択結果を、提供元の基盤管理から区別する。標準Tool選択のSPEC-000014は今回変更しない。共有の具体認可と保存契約はREQ-000041とUI-000008を参照する。これらは実環境の合格を意味しない。
+
+### UI-000008／SPEC-000012の旧方式の対応 — 登録解除・受け渡し未確認（2026-10-11）
 
 基準Commit: `562f5aaf`。共通正式入力はUX-000013／UX-000035／IA-000009。最新のUX35・IA9を各観点の分析から独立に導出した。状態は契約／品質独立再レビュー済み（残指摘0）。旧32組・旧Hash・過去の限定Passは履歴であり、この候補の成立根拠へ流用しない。Detail・Visual・Architecture／Quality／Source・実環境は今回未変更で、工程全体の完成を主張しない。
 

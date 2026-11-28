@@ -7,13 +7,11 @@
  * @security 外部Bind、共有から単体への切替、認証省略を行わない。
  */
 
-import { UUID_V4 } from "../service/identity.ts";
 import {
   readExistingHostRoot,
   readHostInitializationState,
   resolveHostRootInput,
 } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import type {
   TaskSession,
   TaskSessionContext,
@@ -25,30 +23,30 @@ import {
   resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import {
-  type AiRequests,
-  readProjectViewData,
-  readWorkbenchServerConfiguration,
-  startCrddServer,
-  startWorkbench,
-  type WorkbenchHandle,
-} from "../app.ts";
+import { startCrddServer, startWorkbench } from "../app.ts";
+import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
 import {
   createObjectiveRuns,
   type ObjectiveRuns,
-  readRepositoryExecutionActivity,
-  resolveLocalDefinitionAccess,
 } from "../service/execution.ts";
-import { readLocalProjectPortfolio } from "../service/project-context.ts";
-import { createLocalRecords } from "../service/topic.ts";
+import type { AiRequests } from "../service/ai-request.ts";
+import { resolveLocalDefinitionAccess } from "../service/execution-definition.ts";
+import { UUID_V4 } from "../service/identity.ts";
+import { readGitHostConfigurationFailure } from "../service/git-host-configuration.ts";
+import { loginFailure, readLoginFailure } from "../service/login-error.ts";
 import {
   configuredLoginProviders,
   isLoginProviderId,
-  loginFailure,
   type LoginProviderId,
-  loginProviderProfiles,
-  readLoginFailure,
+  loginProviderRegistry,
 } from "../service/login-providers.ts";
+import {
+  readLocalProjectPortfolio,
+  readProjectViewData,
+} from "../service/project-context.ts";
+import { createLocalRecords } from "../service/topic.ts";
+import { readLocalManifestBinding } from "../service/repository-scope.ts";
+import type { WorkbenchHandle } from "../transport/api-types.ts";
 import {
   createMcpServerFactory,
   type McpServerDependencies,
@@ -64,7 +62,7 @@ const usage = [
   "使い方: crdd-server [--shared | --mcp-stdio] [--port <0-65535>] [--docs]",
   "        crdd-server --initialize --provider <提供元> --port <固定ポート>",
   "        crdd-server --link-admin <管理者UUID> --provider <提供元> --port <固定ポート>",
-  `--provider: ${Object.keys(loginProviderProfiles).join(", ")}`,
+  `--provider: ${Object.keys(loginProviderRegistry).join(", ")}`,
   "        crdd-server --help",
   "HTTP API・Workbench UIは127.0.0.1のみ。ポート省略または0で自動割当て。",
   "--shared: 既存Hostの管理状態と共有OAuth設定を使用します。--docs・--mcp-stdioと併用できません。",
@@ -342,10 +340,9 @@ function createLocalMcpDependencies(
   const workspace = (repositoryId: string) => {
     const verified = getRepository(repositoryRoot);
     if (verified.status !== "completed") return null;
-    const initial = readRepositoryManifest(repositoryRoot);
+    const initial = readLocalManifestBinding(repositoryRoot, repositoryId);
     if (initial.status !== "ready") return null;
     const manifest = initial.manifest;
-    if (manifest.repositoryId !== repositoryId) return null;
     return {
       ownerRoot: repositoryRoot,
       projectId: manifest.projectId,
@@ -354,36 +351,13 @@ function createLocalMcpDependencies(
           resolveVerifiedRepositoryRoot(verified.capability) !== repositoryRoot
         )
           return false;
-        const fresh = readRepositoryManifest(repositoryRoot);
-        return fresh.status === "ready" && fresh.identity === initial.identity;
+        return initial.isCurrent();
       },
     };
   };
   return {
     coordinator: { scope: "local", repositoryRoot, objectiveRuns },
-    executionActivity: {
-      read: ({ repositoryId, ...query }, signal) => {
-        if (repositoryId !== undefined)
-          return readRepositoryExecutionActivity(
-            repositoryId,
-            query,
-            { scope: "local", repositoryRoot },
-            signal,
-            query.projectId,
-          );
-        if (signal.aborted) return Promise.resolve(null);
-        const manifest = readRepositoryManifest(repositoryRoot);
-        return manifest.status === "ready"
-          ? readRepositoryExecutionActivity(
-              manifest.manifest.repositoryId,
-              query,
-              { scope: "local", repositoryRoot },
-              signal,
-              query.projectId,
-            )
-          : Promise.resolve(null);
-      },
-    },
+    executionActivity: { repository: { scope: "local", repositoryRoot } },
     workspace,
     runtimeDefinition: (repositoryId, signal) => {
       if (signal.aborted) return null;
@@ -440,7 +414,7 @@ async function startShared(
   return startCrddServer({
     workingDirectory: repositoryRoot,
     port,
-    localAccessRoot: root,
+    sharedAccessRoot: root,
     ...configuration,
     ...oauth,
     ...(mcpPublicOrigin === undefined ? {} : { mcpPublicOrigin }),
@@ -504,6 +478,10 @@ export async function runCrddServerCommand(): Promise<void> {
       process.stderr.write(
         `管理者設定を確認できませんでした。${reason ? ` 理由: ${reason}` : ""}\n`,
       );
+      if (reason === "host_initialization_unavailable")
+        process.stderr.write(
+          "旧形式の管理状態は上書きしません。旧データがある場合は、Serverを停止して保存領域を退避し、新しい領域で初回設定を行ってください。\n",
+        );
       process.exitCode = 2;
     } finally {
       process.removeListener("SIGINT", cancel);
@@ -595,6 +573,7 @@ export async function runCrddServerCommand(): Promise<void> {
   } catch (error) {
     const reason =
       readLoginFailure(error) ??
+      readGitHostConfigurationFailure(error) ??
       (error instanceof Error &&
       [
         "workbench_host_configuration_unavailable",
@@ -605,11 +584,6 @@ export async function runCrddServerCommand(): Promise<void> {
         "mcp_server_configuration_invalid",
         "mcp_oauth_configuration_invalid",
         "mcp_oauth_configuration_required",
-        "git_hosts_configuration_required",
-        "git_hosts_configuration_invalid",
-        "git_host_connection_configuration_invalid",
-        "git_host_connection_requires_client_login",
-        "git_host_monitor_configuration_invalid",
         "crdd_server_public_origin_mismatch",
         "crdd_api_documentation_requires_local_mode",
         "workbench_shared_access_required",
@@ -628,6 +602,10 @@ export async function runCrddServerCommand(): Promise<void> {
     process.stderr.write(
       `CRDD Serverの起動または終了を確認できません。${options.shared ? "単体へ切り替えず停止しました。" : ""}理由: ${reason}${reason === "shared_repository_roots_invalid" ? " (CRDD_SHARED_REPOSITORY_ROOTS)" : ""}\n`,
     );
+    if (reason === "workbench_host_initialization_unavailable")
+      process.stderr.write(
+        "現行の管理状態が必要です。未設定なら初回設定を行ってください。旧形式の場合は、Serverを停止して保存領域を退避してから初回設定を行ってください。\n",
+      );
     process.exitCode = 2;
   }
 }

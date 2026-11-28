@@ -22,21 +22,22 @@ import {
   getRepository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
-import { prepareAccessStore } from "../support/access-store.ts";
 import { deriveRepositoryBindingId } from "../../../access-management/src/repository/binding.ts";
 import type { AccessManagementState } from "../../../access-management/src/storage/types.ts";
 import { executionSelection } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import type { AiRequestSnapshot } from "../../src/app.ts";
-import { startWorkbench, type WorkbenchStartRequest } from "../../src/app.ts";
+import { startWorkbench } from "../../src/app.ts";
 import type {
-  GitHostLinkedAccessSession,
-  openGitHostLinkedExecutionAccess,
+  SharedAccessSession,
+  openSharedExecutionAccess,
 } from "../../src/service/access.ts";
+import type { AiRequestSnapshot } from "../../src/service/ai-request.ts";
 import {
   prepareAiRequestStart,
   retireIdleAiOwner,
-} from "../../src/service/execution.ts";
+} from "../../src/service/ai-request.ts";
 import { readProjectViewData } from "../../src/service/project-context.ts";
+import type { WorkbenchStartRequest } from "../../src/transport/api-types.ts";
+import { prepareAccessStore } from "../support/access-store.ts";
 
 import {
   prepareSharedSignIn,
@@ -107,7 +108,7 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
   const repository = getRepository(directory);
   assert.equal(repository.status, "completed");
   const executionModule = new URL(
-    "../../src/service/execution.ts",
+    "../../src/service/ai-request.ts",
     import.meta.url,
   );
   executionModule.searchParams.set("fixture", "ai-owner-capacity");
@@ -116,14 +117,11 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
   const vcModule = import.meta.resolve("@qual-lab/crdd-version-control");
   const key = `ai-owner-capacity-${randomUUID()}`;
   let monitorsClosed = 0;
-  const admit: typeof openGitHostLinkedExecutionAccess = async (
-    _root,
-    session,
-  ) => ({
+  const admit: typeof openSharedExecutionAccess = async (_root, session) => ({
     ownerRoot: directory,
     projectId: "project.fixture",
-    bindingId: "repository-binding",
-    gitHostLinkedBinding: "git-host-binding",
+    repositoryBindingId: "repository-binding",
+    gitHostRepositoryIdentity: "git-host-binding",
     principalId: session.principal.userId,
     host: "github.example.test",
     observeBinding: () => "current",
@@ -139,10 +137,7 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
   });
   const globalKey = JSON.stringify(key);
   const fixtures = new Map([
-    [
-      "./access.ts",
-      [accessModule, "openGitHostLinkedExecutionAccess", "admit"],
-    ],
+    ["./access.ts", [accessModule, "openSharedExecutionAccess", "admit"]],
     [
       "@qual-lab/crdd-version-control",
       [vcModule, "getRepository", "repository"],
@@ -163,11 +158,11 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
       };
     },
   });
-  const { createGitHostLinkedAiSessions } = await (async () => {
+  const { createSharedAiSessions } = await (async () => {
     try {
       return (await import(
         executionModule.href
-      )) as typeof import("../../src/service/execution.ts");
+      )) as typeof import("../../src/service/ai-request.ts");
     } finally {
       hooks.deregister();
       Reflect.deleteProperty(globalThis, key);
@@ -180,7 +175,7 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
   let owners = 0;
   let starts = 0;
   let closed = 0;
-  const broker = createGitHostLinkedAiSessions((capability) => {
+  const broker = createSharedAiSessions((capability) => {
     assert.equal(capability, repository.capability);
     owners++;
     return {
@@ -206,11 +201,11 @@ test("共有AI受付は稼働中100件を維持し、101件目のOwnerを作ら�
   });
   const signal = new AbortController().signal;
   const open = (userId: string) => {
-    const session: GitHostLinkedAccessSession = {
+    const session: SharedAccessSession = {
       principal: {
         kind: "account",
         userId,
-        bindingId: randomUUID(),
+        accountBindingId: randomUUID(),
         expiresAt: Date.now() + 60_000,
       },
       browserSessionKey: {},
@@ -323,7 +318,7 @@ test("AI開始入力は単体と共有の既存条件を区別する", () => {
  */
 test("Workbenchの活動Readerは業務Ownerへ直接接続する", () => {
   const source = fs.readFileSync(
-    new URL("../../src/service/execution.ts", import.meta.url),
+    new URL("../../src/service/execution-activity.ts", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -414,7 +409,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     return {
       repositoryId,
       repositoryRoot: target,
-      bindingId: deriveRepositoryBindingId(repositoryId, target),
+      repositoryBindingId: deriveRepositoryBindingId(repositoryId, target),
       hostedRepository: {
         provider: "github",
         host: "github.com",
@@ -425,7 +420,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
   });
   const state: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 2,
     operationId,
     users: users.map((userId, i) => ({
@@ -436,7 +431,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
         {
           issuer: testIssuer,
           subject: subjects[i] ?? "",
-          bindingId: randomUUID(),
+          accountBindingId: randomUUID(),
         },
       ],
     })),
@@ -469,7 +464,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
   const saved = new Map<string, AiRequestSnapshot>();
   const configuration: WorkbenchStartRequest = {
     workingDirectory: repository,
-    localAccessRoot: root,
+    sharedAccessRoot: root,
     ...signIn.options,
     sharedRepositoryRoots: [owned],
     sharedAiRequestsFactory: (_root, _project, _principal, authorize) => {
@@ -975,7 +970,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
           {
             repositoryId: "repository.a",
             repositoryRoot: replacement.repositoryRoot,
-            bindingId: deriveRepositoryBindingId(
+            repositoryBindingId: deriveRepositoryBindingId(
               "repository.a",
               replacement.repositoryRoot,
             ),
@@ -990,7 +985,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       };
       const rebound = await observeAi(0, "repository.a", id);
       assert.equal(rebound.status, 403);
-      assert.equal(await rebound.text(), "ai_request_rejected\n");
+      assert.deepEqual(await rebound.json(), { error: "ai_request_rejected" });
     } finally {
       beforeObserve = undefined;
       execFileSync(
@@ -1112,7 +1107,9 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     );
     const duplicate = await action(0, "repository.a", command);
     assert.equal(duplicate.status, 409);
-    assert.equal((await duplicate.json()).status, "blocked");
+    const duplicateBody = await duplicate.json();
+    assert.equal(duplicateBody.error, "ai_request_rejected");
+    assert.equal(duplicateBody.details.status, "blocked");
     assert.equal(starts, 2);
     assert.equal(
       (await model(0, "repository.a")).aiRequest.snapshot.requestId,
@@ -1209,7 +1206,9 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       returnOldSnapshotAfterRevocation = true;
       const staleProgress = await currentAi(0, "repository.a");
       assert.equal(staleProgress.status, 403);
-      assert.equal(await staleProgress.text(), "ai_request_rejected\n");
+      assert.deepEqual(await staleProgress.json(), {
+        error: "ai_request_rejected",
+      });
       assert.equal(revokeDuringObserve, false, "進行照会のawait中に失効する");
       returnOldSnapshotAfterRevocation = false;
       user.accountLinks = accountLinks;

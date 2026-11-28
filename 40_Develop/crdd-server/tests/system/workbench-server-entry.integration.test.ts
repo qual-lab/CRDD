@@ -46,7 +46,7 @@ import {
 } from "../support/access-store.ts";
 import { startCrddServer, startWorkbench } from "../../src/app.ts";
 import { inspectServerPublicOrigin } from "../../src/service/configuration.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
 
@@ -96,7 +96,7 @@ const entry = path.resolve(import.meta.dirname, "../../bin/crdd-server.ts");
  */
 async function verifyUnifiedMcpJoin(
   workingDirectory: string,
-  localAccessRoot: FilesystemStoreRoot,
+  sharedAccessRoot: FilesystemStoreRoot,
   recordListenerClosed: (closed: boolean) => void,
 ): Promise<void> {
   const port = await availableEntryPort();
@@ -179,7 +179,7 @@ async function verifyUnifiedMcpJoin(
   };
   const request: Parameters<typeof startCrddServer>[0] = {
     workingDirectory,
-    localAccessRoot,
+    sharedAccessRoot,
     port,
     loginProviders: {
       google: {
@@ -750,7 +750,12 @@ test("CLI試験の終了観測はspawn失敗と初期throwを区別する", asyn
  */
 function runRejectedEntry(
   args: readonly string[],
-  environment: NodeJS.ProcessEnv = { ...process.env, CROS_TRUST_DOMAIN_ID: "" },
+  environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    LOCALAPPDATA: "",
+    HOME: "",
+    XDG_STATE_HOME: "",
+  },
   cwd = repositoryRoot,
 ) {
   const result = spawnSync(process.execPath, [entry, ...args], {
@@ -769,7 +774,7 @@ function runRejectedEntry(
 
 /**
  * Helpと閉引数拒否がListener開始前に終了することを確認する。
- * @responsibility 単体／CROSの曖昧なmodeと不正portを受理しない。
+ * @responsibility 単体／共有モードの曖昧な指定と不正portを受理しない。
  * @trace ERB-ST-022
  * @precondition Host入力は試験環境で無効化済み。
  * @stimulus Help、未知・重複・不完全引数、範囲外port。
@@ -951,7 +956,6 @@ for (const mode of ["localhost", "public", "tls"] as const) {
       const host = path.join(fixture, "host");
       const environment: NodeJS.ProcessEnv = {
         ...process.env,
-        CROS_TRUST_DOMAIN_ID: "workbench-entry-live",
         LOCALAPPDATA: host,
         HOME: host,
         XDG_STATE_HOME: host,
@@ -959,13 +963,13 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         XDG_RUNTIME_DIR: host,
       };
       await mkdir(host);
-      const prepared = prepareAccessStore(host, "workbench-entry-live");
+      const prepared = prepareAccessStore(host);
       const userId = "00000000-0000-4000-8000-000000000003";
       const attemptId = "00000000-0000-4000-8000-000000000002";
       const state = path.join(prepared.directory, "access-management.json");
       const bytes = JSON.stringify({
         contract: "crdd-access-management/state",
-        schemaRevision: 4,
+        schemaRevision: 5,
         revision: 2,
         operationId: "00000000-0000-4000-8000-000000000001",
         users: [
@@ -977,7 +981,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
               {
                 issuer: "https://accounts.google.com",
                 subject: "cli-fixture",
-                bindingId: "00000000-0000-4000-8000-000000000004",
+                accountBindingId: "00000000-0000-4000-8000-000000000004",
               },
             ],
           },
@@ -999,7 +1003,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         await assert.rejects(
           startCrddServer({
             workingDirectory: startup,
-            localAccessRoot: prepared.root,
+            sharedAccessRoot: prepared.root,
             port,
             publicOrigin: "https://http.example",
             mcpPublicOrigin: "https://mcp.example",
@@ -1157,7 +1161,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         const registration = {
           repositoryId,
           repositoryRoot: fixture,
-          bindingId: `binding-${createHash("sha256").update(`${repositoryId}\n${boundPath}`).digest("hex").slice(0, 32)}`,
+          repositoryBindingId: `binding-${createHash("sha256").update(`${repositoryId}\n${boundPath}`).digest("hex").slice(0, 32)}`,
         };
         const withHost = {
           ...registration,
@@ -1338,20 +1342,22 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         assert.match(second.stderr, /shared_server_lock_occupied/u);
         assert.deepEqual(await readFile(serverLock), lockBytes);
       }
-      const response = await requestEntry(`${url}/api/workbench/overview`, {
+      const response = await requestEntry(`${url}/api/workbench/context`, {
         ca: tls?.ca,
         headers: requestHeaders,
         signal: AbortSignal.timeout(5000),
       });
       assert.equal(response.status, 200);
-      const model = await response.json();
+      const context = await response.json();
+      assert.equal(context.mode, "shared");
+      const model = context.access;
       assert.equal(model.view, "access");
       assert.equal(model.authenticated, false);
       assert.equal(Object.hasOwn(model, "portfolio"), false);
       assert.equal("project" in model, false);
       if (tls) {
         await assert.rejects(
-          requestEntry(`${url}/api/workbench/overview`, {
+          requestEntry(`${url}/api/workbench/context`, {
             ca: Buffer.alloc(0),
             signal: AbortSignal.timeout(5000),
           }),
@@ -1361,20 +1367,17 @@ for (const mode of ["localhost", "public", "tls"] as const) {
               "SELF_SIGNED_CERT_IN_CHAIN",
             ].includes((error as NodeJS.ErrnoException).code ?? ""),
         );
-        const overwritten = await requestEntry(
-          `${url}/api/workbench/overview`,
-          {
-            ca: tls.ca,
-            headers: {
-              "x-forwarded-proto": "http",
-              "x-forwarded-host": "foreign.invalid",
-              forwarded: "proto=http;host=foreign.invalid",
-            },
-            signal: AbortSignal.timeout(5000),
+        const overwritten = await requestEntry(`${url}/api/workbench/context`, {
+          ca: tls.ca,
+          headers: {
+            "x-forwarded-proto": "http",
+            "x-forwarded-host": "foreign.invalid",
+            forwarded: "proto=http;host=foreign.invalid",
           },
-        );
+          signal: AbortSignal.timeout(5000),
+        });
         assert.equal(overwritten.status, 200);
-        assert.equal((await overwritten.json()).authenticated, false);
+        assert.equal((await overwritten.json()).access.authenticated, false);
       }
       const selected = await requestEntry(
         `${url}/api/workbench/overview?repositoryId=repository.unavailable`,
@@ -1385,10 +1388,9 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         },
       );
       assert.equal(selected.status, 403);
-      assert.equal(
-        await selected.text(),
-        "local_repository_access_unavailable\n",
-      );
+      assert.deepEqual(await selected.json(), {
+        error: "workbench_context_unavailable",
+      });
       const metadata = await requestEntry(
         `${url}/.well-known/oauth-protected-resource/mcp`,
         {
@@ -1432,14 +1434,14 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         await assert.rejects(
           startWorkbench({
             workingDirectory: startup,
-            localAccessRoot: prepared.root,
+            sharedAccessRoot: prepared.root,
           }),
           { message: "mcp_oauth_configuration_required" },
         );
         await assert.rejects(
           startSharedFixture({
             workingDirectory: startup,
-            localAccessRoot: { ...prepared.root },
+            sharedAccessRoot: { ...prepared.root },
             port: 0,
           }),
           { message: "shared_server_lock_unavailable" },
@@ -1456,7 +1458,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
           await assert.rejects(
             startSharedFixture({
               workingDirectory: startup,
-              localAccessRoot: prepared.root,
+              sharedAccessRoot: prepared.root,
               port: address.port,
             }),
             { code: "EADDRINUSE" },
@@ -1474,7 +1476,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         await assert.rejects(
           startSharedFixture({
             workingDirectory: startup,
-            localAccessRoot: prepared.root,
+            sharedAccessRoot: prepared.root,
             port: 0,
           }),
           { message: "shared_server_lock_occupied" },
@@ -1527,17 +1529,17 @@ for (const mode of ["localhost", "public", "tls"] as const) {
 }
 
 /**
- * CROS明示時の不足Host構成が単体modeへ切り替わらないことを確認する。
+ * 共有起動時の不足Host構成が単体modeへ切り替わらないことを確認する。
  * @responsibility Host設定の有無から利用modeを推測・補完しない。
  * @trace ERB-ST-022
- * @precondition Trust Domain環境を空にし、実Host設定へ到達させない。
+ * @precondition OS標準の保存先を示す環境を空にし、実Host設定へ到達させない。
  * @stimulus --shared --port 0を実CLIへ渡す。
  * @observation Exit2、固定診断、Listenerの起動通知なし。
  * @oracle 単体Repositoryの内容を返すServerを暗黙起動しない。
  * @cleanup Processの同期終了を確認する。Host Rootは作成しない。
  * @boundary Host Root不存在／破損と正常構成は別Caseで検証する。
  */
-test("Workbench CLIはCROS環境不足を単体fallbackせず拒否する", () => {
+test("Workbench CLIは共有保存先の環境不足を単体fallbackせず拒否する", () => {
   const result = runRejectedEntry(["--shared", "--port", "0"]);
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
@@ -1549,7 +1551,7 @@ test("Workbench CLIはCROS環境不足を単体fallbackせず拒否する", () =
  * @responsibility 正常Repositoryがあっても共有構成の失敗を単体起動へ変換しない。
  * @trace ERB-ST-022
  * @precondition 検証済みRepository内の専用試験Directoryだけを使用する。
- * @stimulus 固定用途Resolverへ自己生成Host環境を渡し、三つの不成立状態を起動する。
+ * @stimulus 固定用途Resolverへ自己生成Host環境を渡し、不在・未初期化・破損の各状態で起動する。
  * @observation 各Processの正常終了、Exit2、公開診断、Host内容の不変。
  * @oracle 初期化・状態修復・Listener起動通知・単体fallbackは発生しない。
  * @cleanup 同期Child終了後に自己生成Directory全体を削除し、不存在を確認する。
@@ -1565,7 +1567,6 @@ test("Workbench CLIは不存在・未初期化・破損Hostを変更せず停止
     const environment = {
       ...process.env,
       ...syntheticSharedEnvironment(fixture),
-      CROS_TRUST_DOMAIN_ID: "workbench-entry-fixture",
       LOCALAPPDATA: host,
       HOME: host,
       XDG_STATE_HOME: host,
@@ -1580,7 +1581,7 @@ test("Workbench CLIは不存在・未初期化・破損Hostを変更せず停止
     assert.deepEqual(await readdir(fixture), []);
 
     await mkdir(host);
-    const prepared = prepareAccessStore(host, environment.CROS_TRUST_DOMAIN_ID);
+    const prepared = prepareAccessStore(host);
     const fresh = runRejectedEntry(["--shared", "--port", "0"], environment);
     assert.equal(fresh.status, 2);
     assert.equal(fresh.stdout, "");

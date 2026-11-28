@@ -3,6 +3,7 @@
  * @trace ARCH-000012
  * @boundary CRDD内の認可や、HTTPセッションへの資格保管は行わない。
  */
+import { gitHostConfigurationFailure } from "./git-host-configuration.ts";
 import {
   createHash,
   createPrivateKey,
@@ -10,15 +11,14 @@ import {
   randomBytes,
   sign,
 } from "node:crypto";
-import { matchesSecret } from "./secret.ts";
-import type { GitHostLinkedRepository } from "@qual-lab/crdd-access-management";
-
+import type { GitHostRepositoryReference } from "@qual-lab/crdd-access-management";
 import type {
   GitHostLinkFlow,
   GitHostPermissionObservation,
   GitHostProvider,
   GitHostRepositoryAccess,
 } from "./git-host.ts";
+import { matchesSecret } from "./secret.ts";
 
 const maximumCachedInstallations = 128;
 const maximumCachedAccountNames = 512;
@@ -31,7 +31,7 @@ function gitHubId(value: unknown): number {
     : NaN;
 }
 
-function repositoryIds(reference: GitHostLinkedRepository) {
+function repositoryIds(reference: GitHostRepositoryReference) {
   const data = record(reference.providerData);
   if (
     reference.provider !== "github" ||
@@ -190,7 +190,7 @@ function createGitHubPermissionObserver(configuration: {
     return user.login;
   };
   const observe = async (input: {
-    reference: GitHostLinkedRepository;
+    reference: GitHostRepositoryReference;
     accountId: string;
     signal: AbortSignal;
   }): Promise<GitHostPermissionObservation> => {
@@ -330,7 +330,9 @@ function createGitHubLinkFlow(input: {
     callback.search ||
     callback.hash
   ) {
-    throw new Error("git_host_connection_configuration_invalid");
+    throw gitHostConfigurationFailure(
+      "git_host_connection_configuration_invalid",
+    );
   }
 
   const pending = new Map<
@@ -477,12 +479,13 @@ async function findAccessibleEntry(
   let total: number | undefined;
   const seen = new Set<number>();
   for (let page = 1; page <= maxPages; page += 1) {
-    if (signal.aborted || (isCurrent && !isCurrent())) return undefined;
+    if (signal.aborted) return undefined;
     const url = new URL(path, apiBase);
     url.searchParams.set("per_page", String(pageSize));
     url.searchParams.set("page", String(page));
     let observed = pages?.get(url.href);
     if (!observed) {
+      if (isCurrent && !isCurrent()) return undefined;
       const response = await fetch(url, {
         headers: {
           Accept: "application/vnd.github+json",
@@ -546,7 +549,7 @@ async function observeGitHubRepositoryBinding(input: {
   userAccessToken: string;
   signal?: AbortSignal;
   isCurrent?: () => boolean;
-}): Promise<GitHostLinkedRepository | null> {
+}): Promise<GitHostRepositoryReference | null> {
   const fullName =
     input.host === "github.com" ? gitHubRepositoryName(input.remote) : null;
   if (!fullName) return null;
@@ -577,7 +580,7 @@ async function observeGitHubRepositoryBinding(input: {
 /** Gitホスト側の権限だけを観測する。現在のCRDD主体との結合は呼出し側が確認する。 */
 async function observeGitHubRepositoryAccess(
   input: {
-    reference: GitHostLinkedRepository;
+    reference: GitHostRepositoryReference;
     userAccessToken: string;
     signal?: AbortSignal;
     isCurrent?: () => boolean;
@@ -703,14 +706,16 @@ export const gitHubProvider = Object.freeze({
       ? ["clientIdEnv", "clientSecretEnv", "privateKeyEnv"]
       : ["clientId", "clientSecret", "privateKey"];
     if (!fields || Object.keys(fields).some((key) => !keys.includes(key)))
-      throw new Error("git_hosts_configuration_invalid");
+      throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     const rawPrivateKey = readValue ? fields.privateKeyEnv : fields.privateKey;
     const privateKey =
       readValue && rawPrivateKey !== undefined
         ? readValue(rawPrivateKey)
         : rawPrivateKey;
     if (rawPrivateKey !== undefined && privateKey === undefined)
-      throw new Error("git_host_monitor_configuration_invalid");
+      throw gitHostConfigurationFailure(
+        "git_host_monitor_configuration_invalid",
+      );
     const clientId = readValue
       ? readValue(fields.clientIdEnv)
       : fields.clientId;
@@ -718,19 +723,25 @@ export const gitHubProvider = Object.freeze({
       ? readValue(fields.clientSecretEnv)
       : fields.clientSecret;
     if (typeof clientId !== "string" || typeof clientSecret !== "string")
-      throw new Error("git_host_connection_configuration_invalid");
+      throw gitHostConfigurationFailure(
+        "git_host_connection_configuration_invalid",
+      );
     if (
       !/^[A-Za-z0-9_.-]{1,128}$/u.test(clientId) ||
       !/^[!-~]{1,1024}$/u.test(clientSecret)
     )
-      throw new Error("git_host_connection_configuration_invalid");
+      throw gitHostConfigurationFailure(
+        "git_host_connection_configuration_invalid",
+      );
     if (
       privateKey !== undefined &&
       (typeof privateKey !== "string" ||
         !privateKey ||
         privateKey.length > 16_384)
     )
-      throw new Error("git_host_monitor_configuration_invalid");
+      throw gitHostConfigurationFailure(
+        "git_host_monitor_configuration_invalid",
+      );
     let key: KeyObject | undefined;
     if (privateKey !== undefined) {
       try {
@@ -743,7 +754,10 @@ export const gitHubProvider = Object.freeze({
       } catch {
         // 秘密値や暗号ライブラリの詳細を起動診断に出さない。
       }
-      if (!key) throw new Error("git_host_monitor_configuration_invalid");
+      if (!key)
+        throw gitHostConfigurationFailure(
+          "git_host_monitor_configuration_invalid",
+        );
     }
     return {
       clientId,

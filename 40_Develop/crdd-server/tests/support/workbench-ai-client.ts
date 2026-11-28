@@ -9,14 +9,14 @@
 import assert from "node:assert/strict";
 import type {
   AiRequestCommand,
-  AiRequests,
   AiRequestSnapshot,
-} from "../../src/app.ts";
+  AiRequests,
+} from "../../src/service/ai-request.ts";
+import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts";
 import {
   requestInChild,
   type VerificationHttpTiming,
 } from "./ai-verification-http.ts";
-import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);

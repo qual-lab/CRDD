@@ -96,7 +96,7 @@ export function removeKnownStoppedTestLock(
 export function baseline(): AccessManagementState {
   return {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 1,
     operationId: "00000000-0000-4000-8000-000000000001",
     users: [
@@ -108,7 +108,7 @@ export function baseline(): AccessManagementState {
           {
             issuer: "https://fixture-identity.example.test",
             subject: "initial-administrator",
-            bindingId: "00000000-0000-4000-8000-000000000011",
+            accountBindingId: "00000000-0000-4000-8000-000000000011",
           },
         ],
       },
@@ -219,18 +219,18 @@ export function managementFixture(t: TestContext) {
     if (index > 0) f.state.users.push({ userId, username: role, role });
     const user = f.state.users.find((entry) => entry.userId === userId);
     assert.ok(user);
-    const bindingId = crypto.randomUUID();
+    const accountBindingId = crypto.randomUUID();
     user.accountLinks = [
       {
         issuer: "https://fixture-identity.example.test",
         subject: userId,
-        bindingId,
+        accountBindingId,
       },
     ];
     principals[role] = {
       kind: "account",
       userId,
-      bindingId,
+      accountBindingId,
       expiresAt: Date.now() + 300_000,
     };
   }
@@ -387,12 +387,12 @@ export function attachGitHostLinkedContentFixture(
   const user = state.users.find(({ role }) => role === "developer");
   const registration = state.registeredRepositories[0];
   assert.ok(user && registration);
-  const bindingId = crypto.randomUUID();
+  const accountBindingId = crypto.randomUUID();
   user.accountLinks = [
     {
       issuer: "https://accounts.google.com",
       subject: "hosted-fixture",
-      bindingId,
+      accountBindingId,
     },
   ];
   const hostedRepository = {
@@ -407,12 +407,12 @@ export function attachGitHostLinkedContentFixture(
   const principal = {
     kind: "account" as const,
     userId: user.userId,
-    bindingId,
+    accountBindingId,
     expiresAt: Date.now() + 120_000,
   };
   const candidate = {
     repositoryId: registration.repositoryId,
-    bindingId: registration.bindingId,
+    repositoryBindingId: registration.repositoryBindingId,
     hostedRepository,
   };
   return { state, principal, candidate, currentPath };

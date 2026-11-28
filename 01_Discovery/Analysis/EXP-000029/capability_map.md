@@ -4,6 +4,8 @@
 探索ID: `EXP-000029`
 対象: Project Context、Orchestrator State、Topic、Meeting、MCP、Workbench
 
+> 用語注記：当時の名称「CROS」は、現在の共有Serverを指す。
+
 ## 1. 結論
 
 Project ContextだけをMCPやWorkbenchへ表示しても、Projectの仕事全体は扱えない。Project Contextは「今どうなっているか」を五場面で理解する概要入口とし、Topic、Meeting、Roadmap、Quality、文書および実行中Runtimeは、それぞれの所有正本から詳細を取得する独立した読取り能力として接続する。

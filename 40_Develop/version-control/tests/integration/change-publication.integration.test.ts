@@ -10,22 +10,23 @@
  */
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 
 import {
-  stagePaths,
-  unstagePaths,
   commitChanges,
-  readOriginHttpsPublicationTarget,
+  pushRepositoryRevision,
   readOriginHttpsRemote,
   readRemoteTarget,
-  pushRepositoryRevision,
+  stagePaths,
+  unstagePaths,
 } from "../../src/index.ts";
-import { getRepository } from "../../src/repository/location.ts";
-import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "../../src/repository/location.ts";
+import {
+  getRepository,
+  resolveVerifiedRepositoryRootFromWorkingDirectory,
+} from "../../src/repository/location.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -155,76 +156,6 @@ test("共有登録用のorigin観測は資格なしの単一HTTPS設定だけを
       "https://fixture-only@example.invalid/team/project.git",
     );
     assert.equal(readOriginHttpsRemote(verified.capability), null);
-  } finally {
-    await rm(fixture, { recursive: true, force: true });
-  }
-});
-
-test("共有の公開確認はローカルの明示HTTPS originと同じBranch・HEADだけを受け付ける", async () => {
-  const root = path.join(repositoryRoot, ".crdd", "tests");
-  await mkdir(root, { recursive: true });
-  const fixture = await mkdtemp(path.join(root, "https-publication-target-"));
-  try {
-    git(fixture, "init", "--initial-branch=main");
-    git(
-      fixture,
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "base",
-    );
-    const origin = "https://example.invalid/team/project.git";
-    git(fixture, "remote", "add", "origin", origin);
-    git(fixture, "config", "branch.main.remote", "origin");
-    git(fixture, "config", "branch.main.merge", "refs/heads/release");
-    const verified = getRepository(fixture);
-    if (verified.status !== "completed")
-      assert.fail("fixture repository not available");
-    const request = {
-      destination: "origin",
-      branch: "release",
-      revisionIdentity: git(fixture, "rev-parse", "HEAD"),
-      humanConfirmed: true,
-    } as const;
-    const inspect = (value = request) =>
-      readOriginHttpsPublicationTarget(verified.capability, value);
-    assert.deepEqual(inspect(), {
-      address: origin,
-      reference: "refs/heads/release",
-      revisionIdentity: request.revisionIdentity,
-    });
-    git(
-      fixture,
-      "config",
-      "remote.origin.pushurl",
-      "https://other.invalid/team/project.git",
-    );
-    assert.equal(inspect(), null);
-    git(fixture, "config", "--replace-all", "remote.origin.pushurl", origin);
-    assert.equal(inspect()?.address, origin);
-    git(fixture, "config", "--add", "remote.origin.pushurl", origin);
-    assert.equal(inspect(), null);
-    git(fixture, "config", "--unset-all", "remote.origin.pushurl");
-    git(fixture, "config", "branch.main.merge", "refs/heads/elsewhere");
-    assert.equal(inspect(), null);
-    git(fixture, "config", "branch.main.merge", "refs/heads/release");
-    git(
-      fixture,
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "second",
-    );
-    assert.equal(inspect(), null);
-    assert.equal(git(fixture, "status", "--porcelain"), "");
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }

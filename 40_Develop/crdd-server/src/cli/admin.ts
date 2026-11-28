@@ -20,11 +20,11 @@ import {
   linkAccountFromHost,
 } from "@qual-lab/crdd-access-management";
 import { createLogin, type LoginFlow } from "../transport/login.ts";
+import { loginFailure } from "../service/login-error.ts";
 import {
   isLoginProviderName,
-  loginFailure,
   type LoginProviderId,
-  loginProviderProfiles,
+  loginProviderRegistry,
   type PublicLoginProvider,
 } from "../service/login-providers.ts";
 
@@ -255,14 +255,16 @@ export async function runHostAdministratorCommand(
     return 2;
   }
   if (hostSignal.aborted) return 2;
-  if (!Object.hasOwn(loginProviderProfiles, provider)) return 2;
-  const profile = loginProviderProfiles[provider];
+  if (!Object.hasOwn(loginProviderRegistry, provider)) return 2;
+  const registration = loginProviderRegistry[provider];
   const configured = (() => {
     try {
-      return profile.configure(profile.readConfiguration(environment));
+      return registration.configure(
+        registration.readConfiguration(environment),
+      );
     } finally {
       for (const name of Object.keys(environment))
-        if (profile.environmentNames.includes(name.toUpperCase()))
+        if (registration.environmentNames.includes(name.toUpperCase()))
           delete environment[name];
     }
   })();
@@ -291,8 +293,8 @@ export async function runHostAdministratorCommand(
   ]);
   output.write(
     target
-      ? `対象: ${target.username} (${target.userId})\n${profile.displayName}で本人確認し、その発行者の紐付けだけを更新します。ほかの発行者の紐付けは変わりません。\n`
-      : `${profile.displayName}で本人確認したアカウントを最初の管理者に設定します。\n`,
+      ? `対象: ${target.username} (${target.userId})\n${registration.displayName}で本人確認し、その発行者の紐付けだけを更新します。ほかの発行者の紐付けは変わりません。\n`
+      : `${registration.displayName}で本人確認したアカウントを最初の管理者に設定します。\n`,
   );
   const origin = new URL(`http://127.0.0.1:${port}`);
   const login = await createLogin(configured, {
@@ -312,7 +314,7 @@ export async function runHostAdministratorCommand(
   if (!proof || signal.aborted) return 2;
   const plain = (value: string) => value.replace(/[^\p{L}\p{N}@._:/+-]/gu, "�");
   output.write(
-    `確認したアカウント: ${profile.displayName} / ${
+    `確認したアカウント: ${registration.displayName} / ${
       proof.verifiedAccountLabel
         ? plain(proof.verifiedAccountLabel)
         : `${plain(proof.issuer)} / ${plain(proof.subject)}`
@@ -360,8 +362,8 @@ export async function runHostAdministratorCommand(
   }
   output.write(
     operation.kind === "initialize"
-      ? `最初の管理者を設定しました。共有サーバーで${profile.displayName}ログインを有効にしてください。\n`
-      : `${profile.displayName}アカウントの紐付けを確定しました。\n`,
+      ? `最初の管理者を設定しました。共有サーバーで${registration.displayName}ログインを有効にしてください。\n`
+      : `${registration.displayName}アカウントの紐付けを確定しました。\n`,
   );
   return 0;
 }

@@ -183,7 +183,7 @@ Human Inputの判断者は「実行環境の導入・運用者を代表する利
 
 | Architecture定義候補 | 処置 | 判断理由 |
 |---|---|---|
-| [Runtime Dataの配置・保持・清掃](../../Definitions/ARCH-000011/architecture_definition.md) | Same | temporary／durable／recovery_required／cleanup／unknownを用途別に分ける。Repository-local情報を自Repoに集約し、横断CROS状態はOS管理Rootへ分離する。 |
+| [Runtime Dataの配置・保持・清掃](../../Definitions/ARCH-000011/architecture_definition.md) | Same | temporary／durable／recovery_required／cleanup／unknownを用途別に分ける。Repository-local情報を自Repoに集約し、共有Serverが所有する管理状態はOS管理Rootへ分離する。 |
 
 ## 5. UI観点との統合時に確認すること
 

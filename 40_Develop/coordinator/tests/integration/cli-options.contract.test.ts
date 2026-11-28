@@ -206,130 +206,18 @@ const publicCoordinatorLauncher = path.resolve(
 );
 
 /**
- * 旧修復CLIは形式の正しさにかかわらず現在処置の前で拒否する。
- * @responsibility 旧署名Root・旧修復IDをRuntimeのAuthorityへ復元しないことを確認する。
- * @trace PRL-IT-012
- * @precondition 実parserと実入口、子のProcess要求と同期Filesystem変更を拒否する。
- * @stimulus 旧四flagの単独・値付き・現在回復との混在を両順序で渡す。
- * @observation parser結果、終了コード、Process／保存要求件数。
- * @oracle Usage64・doctor_arguments_invalid・処置DTOなし、Process／保存0。
- * @cleanup 子は終了待機する。実Docker・認証・一時File生成なし。
- * @boundary PRL-IT-012=Related 2 Blocks: 実入口→parser→処置前拒否。
- */
-test("旧修復CLIは実入口で署名Root解決やProcess要求より先に拒否する", () => {
-  const task = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
-  const old = `docker-desktop-repair.${"d".repeat(32)}`;
-  const cases: string[][] = [];
-  const releaseRoot = path.resolve("historical-release-not-used");
-  cases.push(
-    [
-      "--adopt-docker-desktop-repair",
-      old,
-      "--repair-release-root",
-      releaseRoot,
-    ],
-    [
-      "--repair-release-root",
-      releaseRoot,
-      "--adopt-docker-desktop-repair",
-      old,
-    ],
-    [
-      "--recover-isolation",
-      task,
-      "--after-docker-desktop-repair",
-      old,
-      "--repair-release-root",
-      releaseRoot,
-    ],
-    [
-      "--repair-release-root",
-      releaseRoot,
-      "--after-docker-desktop-repair",
-      old,
-      "--recover-isolation",
-      task,
-    ],
-  );
-  for (const flag of [
-    "--close-docker-desktop-runtime-repair",
-    "--adopt-docker-desktop-repair",
-    "--after-docker-desktop-repair",
-    "--repair-release-root",
-  ]) {
-    for (const args of [
-      [flag],
-      [flag, old],
-      [flag, old, "--recover-isolation", task],
-      ["--recover-isolation", task, flag, old],
-    ]) {
-      cases.push(args);
-      const result = parseDoctorArguments(args, undefined);
-      assert.equal(result.status, "blocked");
-      assert.equal(result.reason, "doctor_arguments_invalid");
-      assert.equal(result.value, null);
-    }
-  }
-  const entry = coordinatorExecutable;
-  for (const args of cases) {
-    const denied = parseDoctorArguments(args, undefined);
-    assert.equal(denied.status, "blocked");
-    assert.equal(denied.reason, "doctor_arguments_invalid");
-    assert.equal(denied.value, null);
-    const result = spawnSync(process.execPath, ["-"], {
-      input: `const assert=(await import('node:assert/strict')).default;
-const cp=(await import('node:child_process')).default;
-const fs=(await import('node:fs')).default;
-const {syncBuiltinESMExports}=await import('node:module');
-const {pathToFileURL}=await import('node:url');
-let effects=0, output='';
-/**
- * 旧CLI操作がEffectへ到達したら試験を失敗させる。
- * @responsibility 旧CLI操作がEffectへ到達したら試験を失敗させる。
- * @trace PRL-IT-012
- * @precondition 子Process内の旧処置先を拒否代役へ置換。
- * @stimulus 到達回数を増やし固定例外を投げる。
- * @observation effectsとCLIの不正操作結果。
- * @oracle 旧candidate入力はこの代役へ到達せず拒否される。
- * @cleanup 子を待機しModule mockは子終了で破棄する。
- * @boundary 実CLI子の配送検査だけ。旧Storeを生成しない。
- */
-const refuse=()=>{effects++;throw Error('retired_effect_forbidden')};
-for(const key of ['spawn','spawnSync','execFile','execFileSync','exec','execSync','fork'])cp[key]=refuse;
-for(const key of ['writeFileSync','appendFileSync','mkdirSync','renameSync','rmSync','unlinkSync','rmdirSync'])fs[key]=refuse;
-syncBuiltinESMExports();
-process.stdout.write=(chunk)=>{output+=String(chunk);return true};
-let index=0;
-for(const args of ${JSON.stringify([args])}) {
- output='';process.exitCode=0;
- process.argv=[process.execPath,${JSON.stringify(coordinatorExecutable)},'doctor',...args,'--json'];
- await import(pathToFileURL(${JSON.stringify(entry)}).href+'?retired='+index++);
- assert.equal(process.exitCode,64);
- const report=JSON.parse(output);assert.equal(report.status,'blocked');assert.equal(report.reason,'doctor_arguments_invalid');
- assert.equal(effects,0);
-}
-process.exitCode=0;`,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 15_000,
-    });
-    assert.equal(result.status, 0, result.stderr);
-  }
-});
-
-/**
  * 検証付き再起動と通常回復はexact Taskを指定する別操作を検証する。
  *
- * @responsibility 現在の二入口を受理し、廃止した記録後専用flagは引数処理で拒否する。
+ * @responsibility 現在の二入口を受理し、未知のオプションは拒否する。
  * @trace PRL-IT-012
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus exact Taskの再起動・通常回復と、旧flag付きの入力を比較する。
+ * @stimulus exact Taskの再起動・通常回復と、未知のオプションを比較する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("検証付き再起動と通常回復はexact Taskを指定し旧flagを拒否する", () => {
+test("検証付き再起動と通常回復はexact Taskを指定する", () => {
   const id = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
   const restart = parseDoctorArguments(
     ["recovery", "resume", id, "--restart-docker", "--json"],
@@ -340,109 +228,13 @@ test("検証付き再起動と通常回復はexact Taskを指定し旧flagを拒
   const recover = parseDoctorArguments(["recovery", "resume", id], undefined);
   assert.equal(recover.status, "ok");
   assert.equal(recover.value?.recoveryId, id);
-  assert.equal(
-    Object.hasOwn(recover.value, "afterRecordedDockerRestart"),
-    false,
-  );
-  const retired = parseDoctorArguments(
-    ["--recover-isolation", id, "--after-recorded-docker-restart", "--json"],
+  const invalid = parseDoctorArguments(
+    ["recovery", "resume", id, "--unknown-option"],
     undefined,
   );
-  assert.equal(retired.status, "blocked");
-  assert.equal(retired.reason, "doctor_arguments_invalid");
-  assert.equal(retired.value, null);
-  const rejected = spawnSync(process.execPath, ["-"], {
-    input: `const assert = (await import('node:assert/strict')).default;
-const cp = (await import('node:child_process')).default;
-const {syncBuiltinESMExports} = await import('node:module');
-let calls = 0;
-cp.spawnSync = () => { calls++; throw new Error('retired_flag_effect_forbidden'); };
-syncBuiltinESMExports();
-process.argv = [process.execPath, ${JSON.stringify(coordinatorExecutable)}, 'doctor', '--recover-isolation', ${JSON.stringify(id)}, '--after-recorded-docker-restart', '--json'];
-await import(${JSON.stringify(new URL("../../bin/coordinator.ts", import.meta.url).href)});
-assert.equal(calls, 0); assert.equal(process.exitCode, 64);`,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 10_000,
-  });
-  assert.equal(rejected.error, undefined);
-  assert.equal(rejected.signal, null);
-  assert.equal(rejected.status, 64, rejected.stderr);
-  assert.equal(JSON.parse(rejected.stdout).reason, "doctor_arguments_invalid");
-  for (const argumentValues of [
-    ["--restart-docker-for-recovery"],
-    ["--restart-docker-for-recovery", "invalid"],
-    ["--restart-docker-for-recovery", id, "--isolation"],
-    ["--restart-docker-for-recovery", id, "--recover-isolation", id],
-    ["--restart-docker-for-recovery", id, "--repair-docker-desktop-runtime"],
-    ["--restart-docker-for-recovery", id, "--after-recorded-docker-restart"],
-    ["--after-recorded-docker-restart"],
-    ["--recover-isolation", id, "--after-recorded-docker-restart"],
-    ["--recover-isolation", "host.invalid", "--after-recorded-docker-restart"],
-    [
-      "--recover-isolation",
-      id,
-      "--after-recorded-docker-restart",
-      "--after-docker-desktop-repair",
-      `docker-desktop-repair.${"a".repeat(32)}`,
-      "--repair-release-root",
-      "C:\\old",
-    ],
-  ])
-    assert.equal(
-      parseDoctorArguments(argumentValues, undefined).status,
-      "blocked",
-      JSON.stringify(argumentValues),
-    );
-});
-
-/**
- * 旧配布候補引数を通常再起動へ持ち込まないことを検証する。
- *
- * @responsibility 通常再起動と旧署名配布経路の分離を確認する。
- * @trace PRL-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 旧配布候補引数を各順序・他操作との組合せで渡す。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("旧配布候補引数は通常再起動へ持ち込めない", () => {
-  const id = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
-  const option = "--restart-origin-release-root";
-  const root = "C:\\origin";
-  for (const args of [
-    ["--restart-docker-for-recovery", id, option, root],
-    [option, root, "--restart-docker-for-recovery", id, "--json"],
-  ]) {
-    const result = parseDoctorArguments(args, undefined);
-    assert.equal(result.status, "blocked");
-    assert.equal(result.value, null);
-  }
-  for (const args of [
-    [option],
-    [option, root],
-    ["--restart-docker-for-recovery", id, option],
-    ["--restart-docker-for-recovery", id, option, "--json"],
-    ["--restart-docker-for-recovery", id, option, root, option, root],
-    [
-      "--restart-docker-for-recovery",
-      id,
-      option,
-      root,
-      "--repair-release-root",
-      root,
-    ],
-    ["--recover-isolation", id, option, root],
-    ["--isolation", option, root],
-    ["--repair-docker-desktop-runtime", option, root],
-  ])
-    assert.equal(
-      parseDoctorArguments(args, undefined).status,
-      "blocked",
-      JSON.stringify(args),
-    );
+  assert.equal(invalid.status, "blocked");
+  assert.equal(invalid.reason, "doctor_arguments_invalid");
+  assert.equal(invalid.value, null);
 });
 
 /**
@@ -742,46 +534,29 @@ test("template toolsの安定入口はCoordinator共通Launcherへ同一Process�
 });
 
 /**
- * 削除したcommandは互換処理へ入らず未知commandとして拒否されるを検証する。
+ * 未知のcommandと不正な復旧引数の拒否を検証する。
  *
- * @responsibility 削除したcommandは互換処理へ入らず未知commandとして拒否されるの合否判定を所有する。
+ * @responsibility 未知のcommandと、現行commandの不正入力を区別して拒否する。
  * @trace PRL-IT-012
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 削除したcommandは互換処理へ入らず未知commandとして拒否されるの対象操作を実行する。
+ * @stimulus 未知のcommandと、不正な引数を持つ現行の復旧commandを起動する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("削除したcommandは互換処理へ入らず未知commandとして拒否される", () => {
-  for (const command of ["activate", "disable", "provision", "mcp"]) {
-    const result = spawnSync(
-      process.execPath,
-      [coordinatorExecutable, command, "--json"],
-      {
-        encoding: "utf8",
-        windowsHide: true,
-      },
-    );
-    assert.equal(result.status, 64);
-    assert.equal(
-      result.stderr.includes("coordinator_launch_mode_invalid"),
-      true,
-    );
-    assert.equal(result.stdout.includes(`"command":"${command}"`), false);
-  }
-  const project = spawnSync(
+test("未知のcommandと不正な復旧引数を拒否する", () => {
+  const unknown = spawnSync(
     process.execPath,
-    [coordinatorExecutable, "project", "--json"],
+    [coordinatorExecutable, "unknown-command", "--json"],
     { encoding: "utf8", windowsHide: true },
   );
-  assert.equal(project.status, 64);
-  assert.equal(project.stdout, "");
-  assert.match(project.stderr, /coordinator_launch_mode_invalid/u);
+  assert.equal(unknown.status, 64);
+  assert.equal(unknown.stdout, "");
+  assert.match(unknown.stderr, /coordinator_launch_mode_invalid/u);
   for (const args of [
-    ["recovery", "restart-docker", "invalid"],
-    ["maintenance", "repair-docker"],
-    ["maintenance", "retain-repair", "invalid"],
+    ["recovery", "resume", "invalid", "--restart-docker"],
+    ["maintenance", "repair", "--retain", "invalid"],
   ]) {
     const rejected = spawnSync(
       process.execPath,
@@ -816,10 +591,6 @@ test("helpは通常Taskと現在利用可能なcommandだけを案内する", ()
     encoding: "utf8",
     windowsHide: true,
   });
-  assert.equal(
-    result.stdout.includes("--after-recorded-docker-restart"),
-    false,
-  );
   assert.equal(
     result.stdout.includes("maintenance repair [--retain <id>]"),
     true,

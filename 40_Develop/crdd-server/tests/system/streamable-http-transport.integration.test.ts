@@ -11,7 +11,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
@@ -27,7 +26,7 @@ import {
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   createMcpServerFactory,
   type McpCoordinatorDependencies,
@@ -43,10 +42,9 @@ import {
 } from "../support/access-store.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
 import {
-  closeMcpHttpOnProcessSignal,
   fixtureMcpHttpAccess,
   startMcpAuthenticatedStreamableHttp,
-} from "../support/mcp-http-listener.ts";
+} from "../fixtures/mcp-http.ts";
 
 const TOKEN = "local-development-token-0123456789abcdef";
 const revision = "a".repeat(40);
@@ -470,10 +468,7 @@ function dependencies(
   overrides: Partial<McpCoordinatorDependencies> = {},
 ): McpCoordinatorDependencies {
   return {
-    authenticateClient: () => ({
-      status: "verified",
-      principalId: "principal-a",
-    }),
+    resolvePrincipalId: () => "principal-a",
     runObjective: async () => assert.fail("objective not expected"),
     getProjectState: async (request) => ({
       contract: "crdd-coordinator/state-query/v2",
@@ -689,10 +684,10 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
       headers: headers(body.method),
       body: JSON.stringify(body),
     });
-    assert.equal(response.status, 405);
-    assert.equal(response.headers.get("allow"), "GET, HEAD");
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("allow"), null);
     assert.equal(response.headers.has("www-authenticate"), false);
-    assert.equal(await response.text(), "method_not_allowed\n");
+    assert.equal(await response.text(), "not_found\n");
     for (const route of ["/mcp", "/.well-known/oauth-protected-resource/mcp"]) {
       const inactive = await fetch(`http://127.0.0.1:${port}${route}`);
       assert.equal(inactive.status, 404, route);
@@ -709,8 +704,8 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
 });
 
 /**
- * 公開CROS Launcherが不正modeと未設定Rootを開始前拒否する。
- * @responsibility 通常HTTP保護を維持し、CROSの暗黙初期化や資格fallbackを作らない。
+ * 共有Serverの配布入口が不正modeと未設定Rootを開始前拒否する。
+ * @responsibility 通常HTTP保護を維持し、共有Serverの暗黙初期化や単体fallbackを作らない。
  * @trace EST-ST-003
  * @precondition Repository内の未作成Rootを模擬Host領域として指定する。
  * @stimulus stdio・docs混在・引数不正・Root不在の実Processを起動する。
@@ -719,7 +714,7 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
  * @cleanup ProcessはspawnSyncでjoinし、Filesystem生成物なし。
  * @boundary 配布MCP起動入口とmode／Host設定の実Process境界。
  */
-test("公開CROS入口は未設定Rootと不正TransportをEffect前拒否する", () => {
+test("共有Serverの配布入口は未設定Rootと不正TransportをEffect前拒否する", () => {
   const entry = fileURLToPath(
     new URL("../../../../template/tools/crdd-server.ts", import.meta.url),
   );
@@ -731,7 +726,6 @@ test("公開CROS入口は未設定Rootと不正TransportをEffect前拒否する
   assert.equal(fs.existsSync(missing), false);
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
-    CROS_TRUST_DOMAIN_ID: "launch-test",
     LOCALAPPDATA: missing,
     HOME: missing,
     XDG_STATE_HOME: missing,
@@ -763,13 +757,13 @@ test("公開CROS入口は未設定Rootと不正TransportをEffect前拒否する
  * @responsibility Root存在と管理状態成立を分離し、自動初期化・材料回収を行わない。
  * @trace EST-ST-003
  * @precondition 自己生成Host Rootに空状態または不正材料を用意する。
- * @stimulus 公開CROS HTTP Processを起動する。
+ * @stimulus 共有ServerのHTTP Processを配布入口から起動する。
  * @observation Exit2、Listener案内0、対象Directory一覧と各File byte。
  * @oracle 既存Rootのfresh／unknownで停止し、鍵発行・初期化0、材料不変。
  * @cleanup spawnSyncでProcessをjoinしてexact fixtureを回収する。
  * @boundary 配布Launcher→既存AM状態Readerの実Process境界。
  */
-test("公開CROS入口は既存Rootの未設定と不正材料を変更せず拒否する", (t) => {
+test("共有Serverの配布入口は既存Rootの未設定と不正材料を変更せず拒否する", (t) => {
   const repository = resolveVerifiedRepositoryRootFromWorkingDirectory(
     path.resolve(import.meta.dirname, "../../../.."),
   );
@@ -790,7 +784,7 @@ test("公開CROS入口は既存Rootの未設定と不正材料を変更せず拒
       fs.rmSync(directory, { recursive: true });
       assert.equal(fs.existsSync(directory), false);
     });
-    const { directory: root } = prepareAccessStore(directory, "launch-test");
+    const { directory: root } = prepareAccessStore(directory);
     if (mode !== "fresh") {
       const name =
         mode === "corrupt"
@@ -803,7 +797,6 @@ test("公開CROS入口は既存Rootの未設定と不正材料を変更せず拒
     const environment: NodeJS.ProcessEnv = {
       ...process.env,
       ...oauth,
-      CROS_TRUST_DOMAIN_ID: "launch-test",
       LOCALAPPDATA: directory,
       HOME: directory,
       XDG_STATE_HOME: directory,
@@ -1161,6 +1154,28 @@ test("HTTPは認証・Origin・mirror header不一致をApplication前で拒否�
     const get = await fetch(url, { method: "GET" });
     assert.equal(get.status, 405);
     assert.equal(effects, 0);
+    const toolRequest = (params: object) =>
+      fetch(url, {
+        method: "POST",
+        headers: correct,
+        body: JSON.stringify({ ...body, params }),
+      });
+    const withUnknownParameter = await toolRequest({
+      ...body.params,
+      unusedParamsField: true,
+    });
+    assert.equal((await withUnknownParameter.json()).error.code, -32602);
+    assert.equal(effects, 0);
+    const extendedMetadata = await toolRequest({
+      ...body.params,
+      _meta: {
+        ...META,
+        unusedMetadata: true,
+      },
+    });
+    assert.equal(extendedMetadata.status, 200);
+    await extendedMetadata.json();
+    assert.equal(effects, 1);
   } finally {
     await server.close();
   }
@@ -1308,160 +1323,4 @@ test("HTTP response切断は進行中Objectiveへ取消を伝播して終了時�
   await assert.rejects(pending);
   await server.close();
   assert.equal(isCancellationObserved, true);
-});
-
-/**
- * 試験用ListenerのSignal処理は実行中Applicationの取消とjoin完了まで残るを検証する。
- *
- * @responsibility 試験用ListenerのSignal処理は実行中Applicationの取消とjoin完了まで残るの合否判定を所有する。
- * @trace EST-ST-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 試験用ListenerのSignal処理は実行中Applicationの取消とjoin完了まで残るの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
- */
-test("試験用ListenerのSignal処理は実行中Applicationの取消とjoin完了まで残る", async () => {
-  let markStarted: (() => void) | null = null;
-  let markAborted: (() => void) | null = null;
-  let releaseHandler: (() => void) | null = null;
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  const aborted = new Promise<void>((resolve) => {
-    markAborted = resolve;
-  });
-  const server = await startCoordinatorHttpFixture(
-    dependencies({
-      runObjective: async (_request, signal) =>
-        new Promise((resolve) => {
-          markStarted?.();
-          /**
-           * cancelのTest準備責務を実行する。
-           *
-           * @responsibility cancelがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
-           * @trace EST-ST-003
-           * @precondition 呼出し元Test Caseが必要な入力を渡す。
-           * @stimulus cancelを呼び出す。
-           * @observation 返却値、生成fixtureまたは観測値を取得する。
-           * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
-           * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
-           * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
-           */
-          const cancel = () => {
-            markAborted?.();
-            releaseHandler = () =>
-              resolve({
-                contract: "crdd-coordinator/objective-intake/v4",
-                status: "cancelled",
-                reason: "coordinator_transport_shutdown",
-                requestId: "objective-signal",
-                projectId: "project-a",
-                milestoneId: "milestone-a",
-                queueId: null,
-                projection: null,
-                cleanupConfirmed: true,
-                manualRecoveryRequired: false,
-                processRestartRequired: false,
-                recoveryIds: [],
-                recoveryObligations: [],
-                effectState: "settled",
-              });
-          };
-          if (signal.aborted) cancel();
-          else signal.addEventListener("abort", cancel, { once: true });
-        }),
-    }),
-    { port: 0, bearerToken: TOKEN },
-  );
-  const body = {
-    jsonrpc: "2.0",
-    id: "objective-signal",
-    method: "tools/call",
-    params: {
-      _meta: META,
-      name: "crdd.start_objective",
-      arguments: withCallerPlan({
-        requestId: "objective-signal",
-        projectId: "project-a",
-        milestoneId: "milestone-a",
-        repositoryRevision: revision,
-        objective: "Wait for process shutdown.",
-        acceptanceCriteria: ["Cancellation is joined."],
-        allowedPaths: ["result.txt"],
-        readPaths: ["README.md"],
-        maximumConcurrency: 1,
-        maximumReplans: 0,
-        originLane: "interactive",
-        adoptResult: false,
-      }),
-    },
-  };
-  const response = fetch(
-    `http://${server.host}:${server.port}${server.endpoint}`,
-    {
-      method: "POST",
-      headers: headers(body.method, body.params.name),
-      body: JSON.stringify(body),
-    },
-  ).then(
-    () => "completed" as const,
-    () => "disconnected" as const,
-  );
-  await started;
-  const signals = new EventEmitter();
-  const closing = closeMcpHttpOnProcessSignal(server, signals);
-  assert.equal(signals.listenerCount("SIGINT"), 1);
-  assert.equal(signals.listenerCount("SIGTERM"), 1);
-  signals.emit("SIGTERM");
-  await aborted;
-  let isCloseSettled = false;
-  closing.finally(() => {
-    isCloseSettled = true;
-  });
-  signals.emit("SIGINT");
-  signals.emit("SIGTERM");
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(isCloseSettled, false);
-  assert.equal(signals.listenerCount("SIGINT"), 1);
-  assert.equal(signals.listenerCount("SIGTERM"), 1);
-  const release = releaseHandler as (() => void) | null;
-  assert.ok(release);
-  release();
-  assert.deepEqual(await closing, {
-    status: "completed",
-    cleanupConfirmed: true,
-  });
-  assert.equal(await response, "disconnected");
-  assert.equal(signals.listenerCount("SIGINT"), 0);
-  assert.equal(signals.listenerCount("SIGTERM"), 0);
-});
-
-/**
- * 試験用ListenerのSignal処理は終了失敗を成功へ変えずlistenerを解放するを検証する。
- *
- * @responsibility 試験用ListenerのSignal処理は終了失敗を成功へ変えずlistenerを解放するの合否判定を所有する。
- * @trace EST-ST-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 試験用ListenerのSignal処理は終了失敗を成功へ変えずlistenerを解放するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
- */
-test("試験用ListenerのSignal処理は終了失敗を成功へ変えずlistenerを解放する", async () => {
-  const signals = new EventEmitter();
-  const closing = closeMcpHttpOnProcessSignal(
-    {
-      close: async () => {
-        throw new Error("cleanup_unconfirmed");
-      },
-    },
-    signals,
-  );
-  signals.emit("SIGINT");
-  await assert.rejects(closing, /cleanup_unconfirmed/u);
-  assert.equal(signals.listenerCount("SIGINT"), 0);
-  assert.equal(signals.listenerCount("SIGTERM"), 0);
 });

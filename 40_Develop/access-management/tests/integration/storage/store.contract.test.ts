@@ -21,7 +21,7 @@ import test from "node:test";
 import {
   onAccessStatePublication,
   readCurrentAccess,
-  readGitHostLinkedAccessCandidates,
+  readSharedAccessCandidates,
   readHostInitializationState,
 } from "../../../src/index.ts";
 import { saveRepositoryRemoval } from "../../../src/repository/register.ts";
@@ -57,7 +57,7 @@ function renameAdministrator(
     {
       kind: "account",
       userId: actor.userId,
-      bindingId: binding.bindingId,
+      accountBindingId: binding.accountBindingId,
       expiresAt: Date.now() + 60_000,
     },
     expectedRevision,
@@ -205,7 +205,7 @@ test("管理状態を置換した後の通知は排他外で再観測でき、�
     await Promise.resolve();
     assert.deepEqual(observations, ["registration_removed"]);
     assert.equal(
-      readGitHostLinkedAccessCandidates(f.root, f.principal).status,
+      readSharedAccessCandidates(f.root, f.principal).status,
       "unavailable",
     );
   } finally {
@@ -298,7 +298,7 @@ test("通常のユーザー管理は現在認可で対象項目だけを保存�
     );
     assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
     assert.equal(
-      JSON.stringify(result).includes(f.principals.manager.bindingId),
+      JSON.stringify(result).includes(f.principals.manager.accountBindingId),
       false,
     );
   }
@@ -1147,7 +1147,7 @@ test("実子Process喪失後にbase/nextとLockを再観測する", (t) => {
       updateUserName(root, {
         kind: "account",
         userId: ${JSON.stringify(actor.userId)},
-        bindingId: ${JSON.stringify(binding.bindingId)},
+        accountBindingId: ${JSON.stringify(binding.accountBindingId)},
         expiresAt: Date.now() + 60_000,
       }, 1, "00000000-0000-4000-8000-000000000010", ${JSON.stringify(actor.userId)}, "更新後");
     `;

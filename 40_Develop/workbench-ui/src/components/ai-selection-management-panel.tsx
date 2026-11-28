@@ -22,6 +22,7 @@ import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import { WorkbenchPanel } from "./elements.ts";
 import { requestAiSelectionSave } from "../api/mutations.ts";
 import { readWorkbenchQuery } from "../api/queries.ts";
+import { readOperationResponse } from "../api/response.ts";
 import {
   inspectWorkbenchSelectionResult,
   requestAiSelection,
@@ -197,6 +198,7 @@ export function AiSelectionManagementPanel({
       !controller.signal.aborted &&
       expected === generation.current;
     let known: AiSelectionSaveResult | null = null;
+    let httpStatus: number | undefined;
     try {
       if (write) {
         const response = await requestAiSelectionSave(
@@ -209,11 +211,10 @@ export function AiSelectionManagementPanel({
           controller.signal,
           browserSession,
         );
-        if (!response.ok && response.status !== 409)
-          throw new Error("ai_selection_outcome_unconfirmed");
+        httpStatus = response.status;
         known = inspectWorkbenchSelectionResult(
           config,
-          await response.json(),
+          await readOperationResponse(response),
           response.status,
         );
         if (!active()) return;
@@ -221,7 +222,7 @@ export function AiSelectionManagementPanel({
         setNotice(
           known.status === "saved"
             ? "保存を確認しました。"
-            : known.status === "unknown"
+            : response.status === 503
               ? "保存結果は未確認です。自動再送は行いません。"
               : "保存できませんでした。現在設定を確認してください。",
         );
@@ -245,7 +246,11 @@ export function AiSelectionManagementPanel({
             ? JSON.stringify(observed.snapshot.config, null, 2)
             : "",
         );
-        setNotice("現在の設定を確認しました。");
+        setNotice(
+          observed.status === "blocked"
+            ? "設定ファイルが不正です。リポジトリの設定ファイルを確認してください。"
+            : "現在の設定を確認しました。",
+        );
       }
       if (refreshReadModel) await refreshReadModel(controller.signal);
     } catch {
@@ -254,9 +259,11 @@ export function AiSelectionManagementPanel({
         setNotice(
           known?.status === "saved"
             ? "保存は確認済みですが現在表示を更新できません。再送は行いません。"
-            : write
-              ? "変更結果を確認できません。未保存と判断せず、現在設定を再取得してください。"
-              : "現在設定を確認できません。",
+            : httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500
+              ? "保存要求は拒否されました。現在設定を再取得し、入力と操作権限を確認してください。"
+              : write
+                ? "変更結果を確認できません。未保存と判断せず、現在設定を再取得してください。"
+                : "現在設定を確認できません。",
         );
       }
     } finally {

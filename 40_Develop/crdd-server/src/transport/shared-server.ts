@@ -16,7 +16,7 @@ import {
 import type { ObjectiveRuns } from "../service/execution.ts";
 import {
   type BoundGitHost,
-  createGitHostLinks,
+  createGitHostConnections,
   openGitHostExecutionAccess,
   type ReadGitHost,
 } from "../service/git-host.ts";
@@ -41,7 +41,6 @@ import {
   createMcpOAuthEndpoint,
   createMcpOAuthInteraction,
   createMcpOAuthProvider,
-  createMcpOAuthStore,
   createMcpIntrospection,
   type InspectMcpToken,
   createMcpTokenObserver,
@@ -49,6 +48,7 @@ import {
   verifyMcpBearer,
   isMcpBrowserReturnPath,
 } from "./mcp-oauth.ts";
+import { createMcpOAuthStore } from "./mcp-oauth-store.ts";
 import type { EmbeddedMcpOAuthOptions } from "./mcp-types.ts";
 
 interface SharedTransport {
@@ -118,7 +118,7 @@ export async function createSharedTransport({
       linkFlow: createLinkFlow(
         new URL(gitHostConnectionPaths(id).callback, origin),
       ),
-      links: createGitHostLinks(
+      links: createGitHostConnections(
         () => oauthState.collectGrantHostReferences(host),
         revokeUserToken,
       ),
@@ -156,7 +156,7 @@ export async function createSharedTransport({
         browser.readManagement,
         gitHostingEnabled,
         (incoming) =>
-          browser.readGitHostLinkedAccessSession(incoming)?.principal ?? null,
+          browser.readSharedAccessSession(incoming)?.principal ?? null,
         (incoming) => browser.readCurrent(incoming, false),
         repositoryScope,
       ),

@@ -324,7 +324,7 @@ export function inspectDiscoveryUxRepository(
     )
       add(
         "error",
-        "ux-direct-downstream-handoff-reintroduced",
+        "ux-downstream-handoff-invalid",
         relative(uxTemplatePath),
         "UX handoff templates must contain exactly IA, Quality Analysis / UX, UI, and SPEC with their formal boundary labels; no direct Architecture or Verification target is allowed.",
       );
@@ -400,7 +400,7 @@ export function inspectDiscoveryUxRepository(
     if (model.forbiddenDownstream)
       add(
         "error",
-        "ux-direct-downstream-handoff-reintroduced",
+        "ux-downstream-handoff-invalid",
         relative(artifactPath),
         "UX must hand off formally to IA, accompany Quality Analysis / UX, and leave UI/SPEC as post-IA contract relations; it must not hand off directly to Architecture or Verification.",
       );
@@ -426,7 +426,7 @@ export function inspectDiscoveryUxRepository(
     )
       add(
         "error",
-        "ux-direct-downstream-handoff-reintroduced",
+        "ux-downstream-handoff-invalid",
         relative(artifactPath),
         "The UX entry must expose IA as its only immediate phase handoff, Quality Analysis / UX as its accompanying analysis, and UI/SPEC as post-IA contract relations without a direct Architecture or Verification target.",
       );
@@ -597,20 +597,6 @@ export function inspectDiscoveryUxRepository(
     const finding = mapUxDomainIssueToFinding(issue);
     add(finding.severity, finding.code, finding.path, finding.message);
   }
-  const legacyRoots = [
-    path.join(root, "01_Discovery", "Explorations"),
-    path.join(root, "02_UX", "Requirements"),
-    path.join(root, "template", "01_Discovery", "Evidence"),
-    path.join(root, "template", "02_UX", "Evidence"),
-  ];
-  for (const legacyRoot of legacyRoots)
-    if (lstatIfPresent(legacyRoot))
-      add(
-        "error",
-        "phase-repository-legacy-root-present",
-        relative(legacyRoot),
-        "The current phase repository pattern must not retain a legacy or empty common root.",
-      );
   for (const issue of inspectUxConsistency({
     kind: "ux_relations",
     ...{

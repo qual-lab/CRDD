@@ -723,6 +723,8 @@ test("公開状態照会は同版のProjectを使い採用確認後だけ再取�
     "absent",
     "unknown",
     "unknown_without_recovery",
+    "unknown_after_revision_change",
+    "unobserved_revision",
     "missing_snapshot",
     "wrong_schema",
   ] as const) {
@@ -733,7 +735,9 @@ test("公開状態照会は同版のProjectを使い採用確認後だけ再取�
     let queries = 0;
     let lastSnapshot: unknown;
     const storageUnknown =
-      mode === "unknown" || mode === "unknown_without_recovery";
+      mode === "unknown" ||
+      mode === "unknown_without_recovery" ||
+      mode === "unknown_after_revision_change";
     const dependencies = {
       snapshotPlainArray,
       inspectTaskStartCandidates,
@@ -741,9 +745,15 @@ test("公開状態照会は同版のProjectを使い採用確認後だけ再取�
       isPrincipalId: () => true,
       resolveVerifiedRepositoryRootFromWorkingDirectory: () => "fixture-root",
       getRepository: () => ({ capability }),
-      readRepositorySnapshot: () => ({
-        revisionIdentity: mode === "adopted" ? "b".repeat(40) : revision,
-      }),
+      readRepositorySnapshot: () =>
+        mode === "unobserved_revision"
+          ? null
+          : {
+              revisionIdentity:
+                mode === "adopted" || mode === "unknown_after_revision_change"
+                  ? "b".repeat(40)
+                  : revision,
+            },
       resolveExecutionStorageDirectory: () => capability,
       deriveCoordinatorRepositoryBindingId: () => "binding-a",
       readExecutionState: (root: unknown, binding: string) => {
@@ -805,15 +815,25 @@ test("公開状態照会は同版のProjectを使い採用確認後だけ再取�
     const result = evaluate(request, "fixture-root", {
       principalId: "local:fixture",
     });
-    assert.equal(reads, mode === "adopted" ? 2 : 1, mode);
+    assert.equal(
+      reads,
+      mode === "unobserved_revision" ? 0 : mode === "adopted" ? 2 : 1,
+      mode,
+    );
     assert.equal(adoptionChecks, mode === "adopted" ? 1 : 0, mode);
     if (
       storageUnknown ||
+      mode === "unobserved_revision" ||
       mode === "missing_snapshot" ||
       mode === "wrong_schema"
     ) {
       assert.equal(result.status, "blocked");
-      assert.equal(result.reason, "coordinator_snapshot_not_initialized");
+      assert.equal(
+        result.reason,
+        mode === "missing_snapshot"
+          ? "coordinator_snapshot_not_initialized"
+          : "coordinator_state_observation_unknown",
+      );
       assert.equal(result.observationState, "unknown");
       assert.equal(result.manualRecoveryRequired, mode === "unknown");
       assert.equal(result.cleanupConfirmed, true);

@@ -3,6 +3,7 @@
  * @trace ARCH-000012
  * @security 秘密は起動プロセスへ渡し、Repository設定・診断へ複製しない。
  */
+import { gitHostConfigurationFailure } from "../service/git-host-configuration.ts";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import {
   configuredGitHosts,
@@ -13,13 +14,13 @@ import type { EmbeddedMcpOAuthOptions } from "../transport/mcp-types.ts";
 import {
   isLoginProviderId,
   type LoginProviderConfiguration,
-  loginProviderProfiles,
+  loginProviderRegistry,
 } from "../service/login-providers.ts";
 import { parseUnambiguousJsonDocument } from "../transport/parse-json.ts";
 
 const oauthEnvironment = [
   "CRDD_LOGIN_PROVIDERS",
-  ...Object.values(loginProviderProfiles).flatMap(
+  ...Object.values(loginProviderRegistry).flatMap(
     ({ environmentNames }) => environmentNames,
   ),
   "CRDD_GIT_HOSTS",
@@ -48,7 +49,8 @@ function validRedirect(value: unknown): value is string {
       !url.password &&
       !url.hash &&
       (url.protocol === "https:" ||
-        (url.protocol === "http:" && url.hostname === "127.0.0.1"))
+        (url.protocol === "http:" &&
+          (url.hostname === "127.0.0.1" || url.hostname === "localhost")))
     );
   } catch {
     return false;
@@ -90,15 +92,16 @@ function readClients(raw: string): EmbeddedMcpOAuthOptions["clients"] {
 function readGitHosts(environment: NodeJS.ProcessEnv) {
   const raw = environment.CRDD_GIT_HOSTS;
   if (raw === undefined) return undefined;
-  if (raw.length > 2_048) throw new Error("git_hosts_configuration_invalid");
+  if (raw.length > 2_048)
+    throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
   let hosts: unknown;
   try {
     hosts = parseUnambiguousJsonDocument(raw);
   } catch {
-    throw new Error("git_hosts_configuration_invalid");
+    throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
   }
   if (!Array.isArray(hosts) || hosts.length > 16)
-    throw new Error("git_hosts_configuration_invalid");
+    throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
   if (hosts.length === 0) return undefined;
   const readVariable = (name: unknown) => {
     if (
@@ -106,7 +109,7 @@ function readGitHosts(environment: NodeJS.ProcessEnv) {
       name !== name.toUpperCase() ||
       !isGitHostCredentialEnvironment(name)
     )
-      throw new Error("git_hosts_configuration_invalid");
+      throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     return Object.hasOwn(environment, name) ? environment[name] : undefined;
   };
   return configuredGitHosts(hosts, readVariable).map(
@@ -144,7 +147,7 @@ export function readSharedOAuthConfiguration(
   environment: NodeJS.ProcessEnv,
 ): SharedOAuthConfiguration | undefined {
   const rawProviders = environment.CRDD_LOGIN_PROVIDERS;
-  const hasLoginConfiguration = Object.values(loginProviderProfiles).some(
+  const hasLoginConfiguration = Object.values(loginProviderRegistry).some(
     ({ environmentNames }) =>
       environmentNames.some((name) => environment[name] !== undefined),
   );
@@ -175,7 +178,7 @@ export function readSharedOAuthConfiguration(
     if (
       !Array.isArray(selected) ||
       !selected.length ||
-      selected.length > Object.keys(loginProviderProfiles).length ||
+      selected.length > Object.keys(loginProviderRegistry).length ||
       !selected.every(isLoginProviderId) ||
       new Set(selected).size !== selected.length
     )
@@ -183,7 +186,7 @@ export function readSharedOAuthConfiguration(
     loginProviders = Object.fromEntries(
       selected.map((id) => [
         id,
-        loginProviderProfiles[id].readConfiguration(environment),
+        loginProviderRegistry[id].readConfiguration(environment),
       ]),
     );
     const clients = readClients(clientsJson);
@@ -209,7 +212,8 @@ export function readSharedOAuthConfiguration(
   } catch {
     throw new Error("mcp_oauth_configuration_invalid");
   }
-  if (!gitHosts) throw new Error("git_hosts_configuration_required");
+  if (!gitHosts)
+    throw gitHostConfigurationFailure("git_hosts_configuration_required");
   return {
     loginProviders,
     mcpOAuth,

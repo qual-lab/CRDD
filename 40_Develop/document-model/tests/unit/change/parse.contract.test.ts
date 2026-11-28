@@ -64,16 +64,6 @@ test("Change配置はHeader別観測と集約Identityを区別する", () => {
       }).length,
       invalid ? 1 : 0,
     );
-  for (const [path, invalid] of [
-    ["CHG-000001.md", true],
-    ["CHG-custom.md", true],
-    ["CHG-000001.part.md", false],
-    ["change.md", false],
-  ] as const)
-    assert.equal(
-      inspectChangePlacement({ kind: "filename", path }).length,
-      invalid ? 1 : 0,
-    );
 });
 
 /**
@@ -83,7 +73,7 @@ test("Change配置はHeader別観測と集約Identityを区別する", () => {
  * @precondition 不正見出し、空Block、平坦な正常Blockを用意する。
  * @stimulus Canonical文書検査を呼ぶ。
  * @observation Issueの分類と順序を取得する。
- * @oracle 見出し不正は一件、Block不正は旧見出しとPhaseまで続行する。
+ * @oracle 見出し不正は一件、Block不正はPhaseまで続行する。
  * @cleanup N/A: 局所文字列だけを使う。
  * @boundary RCM-UT-002=N/A: 同期モデル検査。
  */
@@ -105,7 +95,6 @@ test("変更文書は見出しだけで打ち切りBlock不正では続行する
     ).issues.map((issue) => issue.kind),
     [
       "artifact.change.impact-files-contract-invalid",
-      "artifact.change.legacy-impact-heading",
       "artifact.change.phase-gate-contract-incomplete",
     ],
   );
@@ -114,7 +103,7 @@ test("変更文書は見出しだけで打ち切りBlock不正では続行する
       { path: "change.md", content: invalid },
       { mode: "canonical", expectedIdentity: "CHG-000079" },
     ).issues.length,
-    2,
+    1,
   );
   const valid =
     "### 影響ファイル\n\n<details>\n<summary>全ファイルを表示</summary>\n\n- [source](./source.md)\n\n</details>";
@@ -270,16 +259,6 @@ test("変更ひな型は独立した固定構造を照合する", () => {
       { mode: "template" },
     ).issues.length > 0,
     false,
-  );
-  assert.equal(
-    parseChangeDocument(
-      {
-        path: "template/change.md",
-        content: `${template}\n### 主な反映ファイル`,
-      },
-      { mode: "template" },
-    ).issues.length > 0,
-    true,
   );
   assert.equal(
     parseChangeDocument(

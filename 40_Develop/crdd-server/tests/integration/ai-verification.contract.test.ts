@@ -9,13 +9,10 @@
  */
 
 import assert from "node:assert/strict";
-import { prepareFixtureRecovery } from "../../../coordinator/tests/support/recovery-repository.ts";
-import { createTaskRequestsFixture } from "../../../coordinator/tests/support/task-requests.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import fs from "node:fs";
-import { readStoredExecutionFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
 import { type ClientRequest, request } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import path, { join } from "node:path";
@@ -27,6 +24,9 @@ import {
   createLocalPrincipalId,
   retireStateRecords,
 } from "@qual-lab/crdd-execution-model";
+import { prepareFixtureRecovery } from "../../../coordinator/tests/support/recovery-repository.ts";
+import { createTaskRequestsFixture } from "../../../coordinator/tests/support/task-requests.ts";
+import { readStoredExecutionFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
 
 /**
  * 診断の現在状態・全履歴取得を一つのEM Reader結果へ結合する。
@@ -260,12 +260,6 @@ test("WorkspaceのPackage直結事前確認はHTTPなしで実GitとDomainまで
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import { saveRepositoryAiSelection } from "@qual-lab/crdd-configuration-model";
 import { readRepositoryNetworkHosts } from "@qual-lab/crdd-coordinator";
-import { deriveCoordinatorRepositoryBindingId } from "../../../coordinator/src/lifecycle/validation.ts";
-import type { createCoordinatorTaskRequests } from "../../../coordinator/src/lifecycle/execution.ts";
-import {
-  executionSelection,
-  selectionConfig,
-} from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import {
   initializeExecutionStore,
   readState,
@@ -275,22 +269,32 @@ import {
   getRepositoryFromWorkingDirectory,
   readRepositoryRevision,
 } from "@qual-lab/crdd-version-control";
+import type { createCoordinatorTaskRequests } from "../../../coordinator/src/lifecycle/execution.ts";
+import { deriveCoordinatorRepositoryBindingId } from "../../../coordinator/src/lifecycle/validation.ts";
+import {
+  executionSelection,
+  selectionConfig,
+} from "../../../coordinator/tests/fixtures/ai-selection.ts";
+import { startWorkbench } from "../../src/app.ts";
+import type {
+  AiRequestSnapshot,
+  AiRequestStartResult,
+} from "../../src/service/ai-request.ts";
+import { readProjectViewData } from "../../src/service/project-context.ts";
 import {
   assessVerificationDockerInventory,
-  projectVerificationTransportFailure,
-  isVerificationWorkspaceRead,
   isVerificationAiWrite,
+  isVerificationWorkspaceRead,
+  projectVerificationTransportFailure,
   type VerificationDockerInventory,
   type VerificationHttpTiming,
 } from "../support/ai-verification-http.ts";
+import { createReadonlyVerificationTiming } from "../support/readonly-request-timing.ts";
 import {
   createWorkbenchAiVerificationHttpClient,
   readMain,
 } from "../support/workbench-ai-client.ts";
-import { createReadonlyVerificationTiming } from "../support/readonly-request-timing.ts";
 import { verifyWorkspaceOutputBytes } from "../support/workspace-output-verification.ts";
-import { readProjectViewData, startWorkbench } from "../../src/app.ts";
-import type { AiRequestSnapshot, AiRequestStartResult } from "../../src/app.ts";
 
 /**
  * 正式summaryの計測fieldを閉じた形で検査する。

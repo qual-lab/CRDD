@@ -16,7 +16,7 @@ Architecture ID: `ARCH-000012`
 | 所有しない責務 | Orchestratorの意味契約、Authority追加、Provider実行 |
 | 主な外部境界 | CLI、MCP stdio、localhost HTTP、Workbench表示API |
 
-SPEC-000011のstdio／localhost HTTPという正式入力を維持する。共有Remote MCPの認可・Exposure・TLS／OriginはARCH-000013との共同成立条件として扱い、localhostの意味を無断でRemote全域へ拡張しない。CRDD ServerのHTTPとMCPは対等な公開入口で、各専門Packageの既存APIを利用する。Workbench UIは配置先ServerのHTTP入口だけへ接続し、NodeのHTTP実装からMCPへの実行時依存は持たない。独立CROS REST／Gatewayの代替を追加せず、HTTPおよびMCPの既存用途と認可境界を保つ。
+単体MCPはstdio、共有MCPはOAuth付きHTTPを提供する。共有の認可・非開示・TLS／OriginはARCH-000013との共同成立条件とし、単体の境界からRemote公開を派生させない。CRDD ServerのHTTPとMCPは別の公開入口で、各専門パッケージのAPIを利用する。Workbench UIはServerのHTTP入口だけへ接続する。独立した共有専用REST／Gatewayは追加しない。
 
 ## 2. UI観点の入力
 
@@ -73,7 +73,7 @@ HTTPとMCPは同じCRDD機能への別の公開入口とする。共通接続だ
 |---|---|---|---|
 | 実行定義 | `/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}` 配下の定義・計画・Objective・Task | 計画・Objective・Taskの読取り3件と、初期化・保存・作成・更新・削除8件の個別ツール | `service/execution.ts` |
 | 実行 | 実行状態の取得、Objective起動、判断提出（`/api/execution/` 配下） | 同じ三操作 | `service/execution.ts` |
-| 実行アクティビティ | `GET /api/workbench/view` の `executionActivity` | `crdd.get_execution_activity` | `service/execution.ts` とCoordinator |
+| 実行アクティビティ | `GET /api/repositories/{repositoryId}/activity` | `crdd.get_execution_activity` | `service/execution.ts` とCoordinator |
 | Project | 認可済み一覧・個別文脈を含むビュー | Project一覧・文脈取得 | `service/project-context.ts` とDocument Model |
 | 作業領域（Workspace） | `/api/repositories/{repositoryId}/workspaces` と下位リソース。Workbenchも同じ入口を使う。作成完了を確定できた場合は `201`。完了を確定できなかった操作結果は `200` で返し、未作成を意味しない | `crdd.list_workspaces`、`crdd.get_workspace` など、操作別のツール | `service/workspace.ts` とCoordinator |
 | Topic／Meeting | `/api/repositories/{repositoryId}/topics`・`/meetings` のリソース別HTTP | Topic・Meetingの個別Tool | `service/topic.ts` とDocument Model |

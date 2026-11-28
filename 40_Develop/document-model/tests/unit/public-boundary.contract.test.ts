@@ -410,7 +410,10 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
   const metadata = JSON.parse(
     fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(metadata.exports, { ".": "./src/index.ts" });
+  assert.deepEqual(metadata.exports, {
+    ".": "./src/index.ts",
+    "./record-identity": "./src/artifact/id.ts",
+  });
 });
 
 /**

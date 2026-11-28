@@ -220,11 +220,20 @@ export function registerAccess(
 export async function isGitHostRevocationUnconfirmed(
   response: Response,
 ): Promise<boolean> {
-  return (
-    response.status === 502 &&
-    response.headers.get("content-type") === "text/plain; charset=utf-8" &&
-    (await response.text()) === "git_host_revocation_unconfirmed\n"
-  );
+  if (
+    response.status !== 502 ||
+    response.headers.get("content-type") !== "application/json; charset=utf-8"
+  )
+    return false;
+  try {
+    const value = object(await response.json());
+    return (
+      closed(value, ["error"]) &&
+      value.error === "git_host_revocation_unconfirmed"
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** 既にローカル連携がない場合は、提供元での失効確認とは区別する。 */

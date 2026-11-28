@@ -56,7 +56,7 @@ test("公開読取りは本人を保存から照合し、文字列の主体で�
   const principal = {
     kind: "account" as const,
     userId: login.account.userId,
-    bindingId: login.account.bindingId,
+    accountBindingId: login.account.accountBindingId,
     expiresAt: Date.now() + 60_000,
   };
   const open = fs.openSync;
@@ -185,7 +185,7 @@ test("既存利用者の招待再発行は管理者に限り、保存直後に�
   const managerPrincipal = {
     kind: "account" as const,
     userId: manager.userId,
-    bindingId: login.account.bindingId,
+    accountBindingId: login.account.accountBindingId,
     expiresAt: Date.now() + 60_000,
   };
   const material = (value: string) => ({
@@ -230,7 +230,7 @@ test("既存利用者の招待再発行は管理者に限り、保存直後に�
   const principal = {
     ...managerPrincipal,
     userId: admin.userId,
-    bindingId: adminLogin.account.bindingId,
+    accountBindingId: adminLogin.account.accountBindingId,
   };
   const remove = fs.rmSync;
   const blocked = t.mock.method(fs, "rmSync", ((file, options) => {
@@ -390,7 +390,7 @@ test("事前登録した招待だけが検証済みGoogle主体を一度だけ�
   const managerPrincipal = {
     kind: "account" as const,
     userId: managerLogin.account.userId,
-    bindingId: managerLogin.account.bindingId,
+    accountBindingId: managerLogin.account.accountBindingId,
     expiresAt: Date.now() + 60_000,
   };
   const revision = readCurrent(root).state.revision;
@@ -519,7 +519,7 @@ test("既存利用者だけにGoogle主体を結び、再紐付けは旧セッ�
     {
       kind: "account",
       userId: first.account.userId,
-      bindingId: first.account.bindingId,
+      accountBindingId: first.account.accountBindingId,
       expiresAt: Date.now() + 60_000,
     },
     "users",
@@ -527,7 +527,7 @@ test("既存利用者だけにGoogle主体を結び、再紐付けは旧セッ�
   assert.equal(listing.status, "completed");
   assert.equal(JSON.stringify(listing).includes(identity.subject), false);
   assert.equal(
-    JSON.stringify(listing).includes(first.account.bindingId),
+    JSON.stringify(listing).includes(first.account.accountBindingId),
     false,
   );
   assert.equal(
@@ -550,10 +550,13 @@ test("既存利用者だけにGoogle主体を結び、再紐付けは旧セッ�
   assert.equal(staleLink.reason, "account_link_change_rejected");
   assert.deepEqual(readCurrent(root).bytes, previouslyBound);
 
-  const principal = (account: { userId: string; bindingId: string }) => ({
+  const principal = (account: {
+    userId: string;
+    accountBindingId: string;
+  }) => ({
     kind: "account" as const,
     userId: account.userId,
-    bindingId: account.bindingId,
+    accountBindingId: account.accountBindingId,
     expiresAt: Date.now() + 60_000,
   });
   const nameChange = updateUserName(
@@ -590,7 +593,7 @@ test("既存利用者だけにGoogle主体を結び、再紐付けは旧セッ�
   const b = invalid.users[1];
   const link = a?.accountLinks?.[0];
   assert.ok(link && b);
-  b.accountLinks = [{ ...link, bindingId: randomUUID() }];
+  b.accountLinks = [{ ...link, accountBindingId: randomUUID() }];
   assert.equal(
     parseAccessManagementState(serialize(invalid)).status,
     "invalid",
@@ -696,13 +699,4 @@ test("既存利用者だけにGoogle主体を結び、再紐付けは旧セッ�
     connection: "account_confirmed",
     administratorLinked: false,
   });
-
-  const legacy = JSON.parse(readCurrent(root).bytes.toString("utf8"));
-  const [oldLink] = legacy.users[0].accountLinks;
-  legacy.users[0].googleAccount = {
-    subject: oldLink.subject,
-    bindingId: oldLink.bindingId,
-  };
-  delete legacy.users[0].accountLinks;
-  assert.equal(parseAccessManagementState(serialize(legacy)).status, "invalid");
 });

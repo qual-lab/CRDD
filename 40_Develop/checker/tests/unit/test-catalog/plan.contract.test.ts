@@ -10,7 +10,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  aggregateRegressionStageResults,
   buildRegressionStagePlan,
   normalizeExplicitChangedPaths,
 } from "../../../src/test-catalog/plan.ts";
@@ -60,44 +59,4 @@ test("計画は段階順と人間確認を保ち起動機構を必要としな�
   for (const invalid of ["../x", "C:/x", "/x", "./x", "x\\y", "x//y", "x/../y"])
     assert.throws(() => normalizeExplicitChangedPaths([invalid]));
   assert.deepEqual(normalizeExplicitChangedPaths(["a/b", "a/b"]), ["a/b"]);
-});
-
-/**
- * 観測済み失敗と人間待ちを完了へ変換しない。
- * @responsibility 純粋集約と自動実行を混同しない。
- * @trace CQS-UT-010
- * @precondition 同一計画に対応する観測済み結果。
- * @stimulus 結果を集約する。
- * @observation status・理由・終了値。
- * @oracle 失敗を優先、人間待ちはblocked、全完了だけcompleted。
- * @cleanup N/A: 計算のみ。
- * @boundary N/A: Process内計算。
- */
-test("結果モデルは失敗と人間待ちを全体完了へ丸めない", () => {
-  const common = {
-    stage: "unit" as const,
-    owners: ["checker"],
-    selected: ["sample"],
-    selectionReason: "synthetic",
-    execution: "automatic" as const,
-  };
-  assert.equal(
-    aggregateRegressionStageResults([
-      { ...common, status: "completed", exitCode: 0 },
-    ]).status,
-    "completed",
-  );
-  assert.equal(
-    aggregateRegressionStageResults([
-      { ...common, status: "failed", exitCode: 7 },
-      { ...common, status: "not_run_due_to_prior_stage", exitCode: null },
-    ]).exitCode,
-    7,
-  );
-  assert.equal(
-    aggregateRegressionStageResults([
-      { ...common, status: "not_run_due_to_human_input", exitCode: null },
-    ]).reason,
-    "regression_human_input_required",
-  );
 });

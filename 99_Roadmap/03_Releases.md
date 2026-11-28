@@ -27,7 +27,7 @@ Related:
 | 段階 | 範囲 | 現在状態 | 正本 |
 |---|---|---|---|
 | Group B | Project Context、Topic／Meeting、Workbench | Production Closure進行中 | [Roadmap](./01_Roadmap.md#group-b-project-operationとworkbench利用契約)、[CHG-000082](./Changes/CHG-000082/change.md) |
-| Group C | CROS Federation、Remote MCP、Role Credential | 基本接続成立・Production Closure進行中 | [Roadmap](./01_Roadmap.md#group-c-crosのfederation公開接続)、[CHG-000082](./Changes/CHG-000082/change.md) |
+| Group C | 共有Serverの横断表示、共有MCPのOAuth、本人のGitホスト実効権限 | 基本接続成立・Production Closure進行中 | [Roadmap](./01_Roadmap.md#group-c-共有serverの横断表示公開接続)、[CHG-000082](./Changes/CHG-000082/change.md) |
 | Group D | AI Runtime Profile、薄いSurface、限定実証 | Catalog／管理Core成立・実Provider接続未完了 | [Roadmap](./01_Roadmap.md#group-d-薄いsurfaceruntime設定限定実証)、[CHG-000082](./Changes/CHG-000082/change.md) |
 | Release Gate | v0.22統合E2E、独立レビュー、Release Readiness | 未開始 | [Roadmap](./01_Roadmap.md)、[リリース規則](../13_Release.md) |
 

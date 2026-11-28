@@ -11,8 +11,54 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { Socket } from "node:net";
+import { RESOURCE_ID_SOURCE } from "../service/identity.ts";
 import { matchesSecret } from "../service/secret.ts";
+import type { ApiErrorResponse } from "./api-types.ts";
 import { parseUnambiguousJsonDocument } from "./parse-json.ts";
+
+export function createApiError(
+  error: ApiErrorResponse["error"],
+  details?: object,
+): ApiErrorResponse {
+  return details === undefined ? { error } : { error, details };
+}
+
+export const resourcePathPattern = (path: string) =>
+  new RegExp(
+    `^${path.replace(/:(\w+)/gu, `(?<$1>${RESOURCE_ID_SOURCE})`)}$`,
+    "u",
+  );
+
+/** 共有の書込みを本文受信前に拒否した接続は再利用しない。 @trace ARCH-000012 */
+export function closeRejectedSharedBody(
+  incoming: IncomingMessage,
+  response: ServerResponse,
+) {
+  const method = readRouteMethod(incoming.method);
+  if (
+    !incoming.complete &&
+    (method === "POST" ||
+      method === "PUT" ||
+      method === "PATCH" ||
+      method === "DELETE")
+  )
+    response.setHeader("Connection", "close");
+}
+
+/** 共有Server一つの定義・Workspace・実行受付で、本人単位に本文の処理枠を共有する。 */
+export function createSharedBodyAdmission() {
+  const receivingByUser = new Map<string, number>();
+  return (userId: string): (() => void) | undefined => {
+    const count = receivingByUser.get(userId) ?? 0;
+    if (count >= 2) return undefined;
+    receivingByUser.set(userId, count + 1);
+    return () => {
+      const remaining = (receivingByUser.get(userId) ?? 1) - 1;
+      if (remaining === 0) receivingByUser.delete(userId);
+      else receivingByUser.set(userId, remaining);
+    };
+  };
+}
 
 export type AsyncHttpHandler = (
   request: IncomingMessage,
@@ -111,8 +157,27 @@ export function createApiServer(): ApiServer {
       const pending = (async () => {
         await handler(incoming, response, controller.signal);
       })().catch(() => {
-        if (!response.destroyed && !controller.signal.aborted) {
-          if (!response.headersSent) setResponseHeaders(response);
+        if (
+          !response.destroyed &&
+          !response.writableEnded &&
+          !controller.signal.aborted
+        ) {
+          if (response.headersSent) {
+            response.destroy();
+            return;
+          }
+          const pathname = URL.parse(
+            incoming.url ?? "/",
+            "http://127.0.0.1",
+          )?.pathname;
+          if (pathname && isApiPath(pathname)) {
+            createJsonReply(response, { head: incoming.method === "HEAD" })(
+              500,
+              { error: "request_failed" },
+            );
+            return;
+          }
+          setResponseHeaders(response);
           response.statusCode = 500;
           response.end("workbench_request_failed\n");
         }
@@ -191,24 +256,29 @@ export function validatePublicOriginRequest(
   publicOrigin: URL | null,
 ): boolean {
   if (publicOrigin === null) return true;
-  const expected = [
-    ["x-forwarded-proto", "https"],
-    ["x-forwarded-host", publicOrigin.host],
-  ];
-  return !(
-    !matchesRequestHost(incoming, publicOrigin.host) ||
-    expected.some(
-      ([name, value]) =>
-        incoming.headers[name as string] !== value ||
-        incoming.rawHeaders.filter(
-          (field, index) => index % 2 === 0 && field.toLowerCase() === name,
-        ).length !== 1,
-    ) ||
-    !matchesRequestOrigin(
+  return (
+    matchesPublicDeploymentHeaders(incoming, publicOrigin) &&
+    matchesRequestOrigin(
       incoming,
       publicOrigin.origin,
       incoming.method === "POST" ? "required" : "optional",
     )
+  );
+}
+
+/** 公開配置のHostと転送情報だけを照合し、Originの方針・拒否応答は各入口へ残す。 */
+export function matchesPublicDeploymentHeaders(
+  incoming: IncomingMessage,
+  publicOrigin: URL,
+): boolean {
+  const proto = incoming.headersDistinct["x-forwarded-proto"];
+  const host = incoming.headersDistinct["x-forwarded-host"];
+  return (
+    matchesRequestHost(incoming, publicOrigin.host) &&
+    proto?.length === 1 &&
+    proto[0] === "https" &&
+    host?.length === 1 &&
+    host[0] === publicOrigin.host
   );
 }
 
@@ -368,6 +438,11 @@ export function requestFailureStatus(
 /** HEADは照会ルート選定だけGETと同じにし、生のRequestは変更しない。 */
 export function readRouteMethod(method: string | undefined) {
   return method === "HEAD" ? "GET" : method;
+}
+
+/** RESTのパスを画面、静的資産、MCPと区別する。 @trace ARCH-000012 */
+export function isApiPath(pathname: string) {
+  return pathname === "/api" || pathname.startsWith("/api/");
 }
 
 async function readRequestBody(

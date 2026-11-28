@@ -11,7 +11,6 @@ import type {
   ProjectOperationRecordKind,
   RepositoryProjectContext,
   TopicMeetingDocument,
-  TopicMeetingListQuery,
   TopicMeetingListReadResult,
   TopicMeetingPage,
   TopicMeetingRelation,
@@ -23,8 +22,6 @@ import type {
   AuthorizedRepository,
   FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
-import { statSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import {
   createMeetingOperations,
@@ -36,19 +33,14 @@ import {
   readRepositoryProjectContext,
   type TopicMeetingAccess,
 } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import {
   observeAuthorizedManifest,
-  resolveGitHostLinkedRepositories,
-  type GitHostLinkedAccessSession,
-  type GitHostLinkedRepositoryAccess,
+  resolveSharedRepositories,
+  type SharedAccessSession,
+  type SharedRepositoryAccess,
 } from "./access.ts";
-
-function directoryIdentity(root: string) {
-  const stat = statSync(root, { bigint: true });
-  if (!stat.isDirectory() || stat.ino === 0n)
-    throw new Error("topic_meeting_access_unavailable");
-  return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
-}
+import { readLocalManifestBinding } from "./repository-scope.ts";
 
 type RecordReadAccess = Readonly<{
   access: TopicMeetingAccess;
@@ -58,8 +50,8 @@ type RecordReadAccess = Readonly<{
   repositoryOnly?: true;
 }>;
 
-function verifyGitHostLinkedRecordAccess(
-  hosted: GitHostLinkedRepositoryAccess,
+function verifySharedRecordAccess(
+  hosted: SharedRepositoryAccess,
   selected: AuthorizedRepository,
 ) {
   if (observeAuthorizedManifest(selected) !== "current")
@@ -166,16 +158,15 @@ export function createLocalRecords(
 ): RecordOperations {
   const resolve = (readOnlyFallback = false) => {
     if (signal.aborted) return null;
-    const manifest = readRepositoryManifest(root);
+    const manifest = readLocalManifestBinding(root, repositoryId);
     if (
       manifest.status === "missing" &&
       readOnlyFallback &&
       localContext &&
       repositoryId === localContext.repositoryId
     ) {
-      const identity = directoryIdentity(root);
       const observed = readRepositoryProjectContext(root, localContext);
-      if (observed.status !== "completed") return null;
+      if (observed.status !== "completed" || !manifest.isCurrent()) return null;
       return {
         projectId: localContext.projectId,
         repositoryId: localContext.repositoryId,
@@ -186,28 +177,15 @@ export function createLocalRecords(
             signal.aborted ||
             current.status !== "completed" ||
             current.revision !== observed.revision ||
-            readRepositoryManifest(root).status !== "missing" ||
-            directoryIdentity(root) !== identity
+            !manifest.isCurrent()
           )
             throw new Error("topic_meeting_access_unavailable");
         },
       };
     }
-    if (
-      manifest.status !== "ready" ||
-      (repositoryId !== undefined &&
-        manifest.manifest.repositoryId !== repositoryId)
-    )
-      return null;
-    const identity = directoryIdentity(root);
+    if (manifest.status !== "ready") return null;
     const verify = () => {
-      const current = readRepositoryManifest(root);
-      if (
-        signal.aborted ||
-        current.status !== "ready" ||
-        current.identity !== manifest.identity ||
-        directoryIdentity(root) !== identity
-      )
+      if (signal.aborted || !manifest.isCurrent())
         throw new Error("topic_meeting_access_unavailable");
     };
     return {
@@ -243,14 +221,14 @@ export function createLocalRecords(
 }
 
 /** 指定した共有Repositoryの記録操作を、読み書き別の認可に結び付ける。 */
-export function createGitHostLinkedRecords(
+export function createSharedRecords(
   root: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
+  session: SharedAccessSession,
   repositoryId: string,
   signal: AbortSignal,
 ): RecordOperations {
   const prepare = async () => {
-    const hosted = await resolveGitHostLinkedRepositories(
+    const hosted = await resolveSharedRepositories(
       root,
       session,
       signal,
@@ -272,18 +250,12 @@ export function createGitHostLinkedRecords(
           repositoryId,
           writable: hosted.canWrite(repositoryId),
           repositoryOnly: true as const,
-          verify: () => verifyGitHostLinkedRecordAccess(hosted, selected),
+          verify: () => verifySharedRecordAccess(hosted, selected),
         }
       : null;
   };
   return createRecordOperations(signal, prepare, (action) =>
-    executeGitHostLinkedRecordWrite(
-      root,
-      session,
-      repositoryId,
-      signal,
-      action,
-    ),
+    executeSharedRecordWrite(root, session, repositoryId, signal, action),
   );
 }
 
@@ -387,8 +359,7 @@ export function readRecordWrite(
       ? input.expectedRevision
       : null;
   const validId = (id: unknown) =>
-    typeof id === "string" &&
-    (kind === "topic" ? /^TOPIC-\d{6}$/u : /^MTG-\d{6}$/u).test(id);
+    typeof id === "string" && recordIdPatterns[kind].test(id);
   if (operation === "create" || operation === "update") {
     const { id, markdown } = input;
     if (
@@ -454,7 +425,7 @@ export function readRecordWrite(
       ) ||
       !validId(input.topicId) ||
       typeof input.changeId !== "string" ||
-      !/^CHG-\d{6}$/u.test(input.changeId) ||
+      !recordIdPatterns.change.test(input.changeId) ||
       typeof input.reason !== "string" ||
       typeof input.remainingResponsibility !== "string"
     )
@@ -499,9 +470,9 @@ export function readRecordWrite(
       input.targetKind as string,
     ) ||
     (input.targetKind === "topic" &&
-      !/^TOPIC-\d{6}$/u.test(input.targetReference as string)) ||
+      !recordIdPatterns.topic.test(input.targetReference as string)) ||
     (input.targetKind === "change" &&
-      !/^CHG-\d{6}$/u.test(input.targetReference as string))
+      !recordIdPatterns.change.test(input.targetReference as string))
   )
     return null;
   return {
@@ -544,14 +515,14 @@ export function executeRecordWrite(
 }
 
 /** 外部照会はLock外。Lock内で行うのはローカルの現在確認だけ。 */
-async function executeGitHostLinkedRecordWrite(
+async function executeSharedRecordWrite(
   root: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
+  session: SharedAccessSession,
   repositoryId: string,
   signal: AbortSignal,
   action: RecordAction,
 ) {
-  const hosted = await resolveGitHostLinkedRepositories(
+  const hosted = await resolveSharedRepositories(
     root,
     session,
     signal,
@@ -561,7 +532,7 @@ async function executeGitHostLinkedRecordWrite(
   if (signal.aborted) return null;
   const selected = hosted?.repositories[0];
   if (!hosted || !selected) return null;
-  const verify = () => verifyGitHostLinkedRecordAccess(hosted, selected);
+  const verify = () => verifySharedRecordAccess(hosted, selected);
   hosted.assertDirectory(selected);
   return writeVerifiedRecord(
     selected.root,
@@ -663,7 +634,7 @@ function executeMeetingAction(
  * @security Callerの現在認可済み操作だけを構成し、Rootや資格を公開しない。
  * @compatibility 現行Domain結果のみ。旧MCP搬送を含めない。
  */
-export type RecordDocumentReader = Readonly<{
+type RecordDocumentReader = Readonly<{
   getDocumentWithRelations(
     kind: ProjectOperationRecordKind,
     id: string,
@@ -713,87 +684,6 @@ export function createRecordDocumentViews(
   return Object.freeze(values);
 }
 
-/**
- * Topic／Meetingの表示検索を同じ固定入力へ変換する。
- * @responsibility 単体と共有で検索・並び順・ページ条件の意味を揃える。
- * @trace ARCH-000006
- * @trace ARCH-000012
- * @input URL検索値と対象Record種別。
- * @returns 既存Domain一覧へ渡す非Authorityの検索条件。
- * @precondition Repository認可は別途要求ごとに行う。
- * @postcondition 空値を省略し未知sortを既存既定値へ戻す。
- * @effect N/A: 同期入力変換だけ。
- * @failure 不正検索の最終判定はDomain一覧が所有する。
- * @invariant 検索値からRoot・権限・保存操作を生成しない。
- * @boundary HTTP表示入力とDomain一覧。
- * @security 任意Pathや資格を条件へ追加しない。
- * @concurrency N/A: 共有状態を変更しない。
- */
-function readRecordQuery(
-  parameters: URLSearchParams,
-  kind: "topic" | "meeting",
-): TopicMeetingListQuery {
-  const result: Record<string, unknown> = {};
-  for (const [field, suffix] of [
-    ["query", "Query"],
-    ["relation", "Relation"],
-    ...(kind === "topic"
-      ? [["owner", "Owner"]]
-      : [
-          ["occurredFrom", "From"],
-          ["occurredTo", "To"],
-        ]),
-  ]) {
-    const value = parameters.get(`${kind}${suffix}`)?.trim();
-    if (value && field !== undefined) result[field] = value;
-  }
-  const state = parameters.get(`${kind}State`)?.trim();
-  if (state) result.states = [state];
-  const sort = parameters.get(`${kind}Sort`)?.trim();
-  result.sort =
-    kind === "topic"
-      ? sort === "title_asc" || sort === "state_asc"
-        ? sort
-        : "id_asc"
-      : sort === "id_asc" || sort === "title_asc"
-        ? sort
-        : "occurred_desc";
-  if (kind === "meeting" && parameters.get("meetingPending") === "true")
-    result.pendingOnly = true;
-  return Object.freeze(result) as TopicMeetingListQuery;
-}
-
-/**
- * 選択済みRepositoryのTopic・Meeting一覧を順に取得する。
- * @responsibility 単体と共有で検索・Cursor・ページ幅・本文Readerの構成を揃える。
- * @trace ARCH-000006
- * @trace ARCH-000012
- * @boundary 同じ要求内の認可済み操作へ接続し、再認可・応答は受付が所有する。
- */
-export function readRecordPages(
-  access: TopicMeetingAccess,
-  parameters: URLSearchParams,
-) {
-  const topicCursor = parameters.get("topicCursor");
-  const meetingCursor = parameters.get("meetingCursor");
-  const topicQuery = readRecordQuery(parameters, "topic");
-  const meetingQuery = readRecordQuery(parameters, "meeting");
-  const topicPage = access.topic.list({
-    ...(topicCursor === null ? {} : { cursor: topicCursor }),
-    limit: 20,
-    query: topicQuery,
-  });
-  const meetingPage = access.meeting.list({
-    ...(meetingCursor === null ? {} : { cursor: meetingCursor }),
-    limit: 20,
-    query: meetingQuery,
-  });
-  const reader: RecordDocumentReader = {
-    getDocumentWithRelations: (kind, id) =>
-      access[kind].getDocumentWithRelations(id),
-  };
-  return { topicQuery, meetingQuery, topicPage, meetingPage, reader };
-}
 /**
  * Browserへ公開できる一件のTopic／Meeting本文とRelation。
  * @responsibility 本文とRelationを同一Record Identityで表示する。

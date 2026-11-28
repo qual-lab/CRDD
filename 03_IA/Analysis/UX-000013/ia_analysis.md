@@ -26,7 +26,7 @@ userIdのUUID制約は正式UXから継承する。IAは安定した同一性を
 |---|---|---|
 | ユーザー | 認証された接続主体。表示名は自身の表示に使い本人性や権限の根拠にしない | 安定userId。表示名の同名・改名でIdentityを変えず、一つの現行Roleへ結ぶ |
 | 接続資格 | 接続を認証しユーザーへ結ぶ資格 | Credential IDとuserId。Secretを永続情報へ含めない |
-| Role | 利用者がRemote CROSで利用できる情報・操作範囲の分類 | `administrator`／`manager`／`developer`のRole ID |
+| Role | 共有Server上の管理操作の分担。内容アクセスは別に判定する | `administrator`／`manager`／`developer`のRole ID |
 | Role詳細権限 | 現行Roleが許す情報・操作範囲 | Role IDに結ぶ。ユーザーやCredentialへ個別追加権限を持たせない |
 | Repository Exposure | 許可範囲へ公開されているRepository | Repository IDと公開対象範囲。Role権限や実アクセスと別に扱う |
 | 実アクセス可能性 | 公開対象の情報を実際に取得できるか | Repository IDと現在の確認結果。公開済みから利用可能を推定しない |
@@ -117,7 +117,7 @@ userIdのUUID制約は正式UXから継承する。IAは安定した同一性を
 | 照合対象 | 結果 |
 |---|---|
 | UXから導いた意味 | 対象・状態・導線は前節までを正とする。 |
-| 現行構造 | CROS Architectureに設計候補がある。システム管理能力（system administration）を内容閲覧へ流用しない。 |
+| 現行構造 | 共有アクセスの設計では本人と対象の現在権限を確認する。システム管理能力（system administration）を内容閲覧へ流用しない。 |
 | 採用境界 | 現行の名称や状態値は、UX由来の意味と一致する範囲だけを照合根拠にする。実装にだけ存在する区分はIA定義へ逆流させない。 |
 
 ## 5. IA処置

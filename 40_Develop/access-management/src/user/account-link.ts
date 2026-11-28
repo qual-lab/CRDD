@@ -5,6 +5,7 @@
  * @boundary OIDCやセッションの検証は受付側。通常の管理Writerには公開しない。
  */
 import { randomUUID } from "node:crypto";
+import type { AccountBinding } from "../authorization/types.ts";
 import type { FilesystemStoreRoot } from "../initialization/root.ts";
 import { evaluateManagementPermission } from "../permission/validation.ts";
 import { locked } from "../storage/lock.ts";
@@ -27,7 +28,6 @@ import {
 import type { AccessManagementState } from "../storage/types.ts";
 
 type AccountIdentity = Readonly<{ issuer: string; subject: string }>;
-type AccountBinding = Readonly<{ userId: string; bindingId: string }>;
 
 function sameIdentity(a: AccountIdentity, b: AccountIdentity) {
   return a.issuer === b.issuer && a.subject === b.subject;
@@ -89,7 +89,7 @@ export function acceptInvitation(
       {
         issuer: proof.issuer,
         subject: proof.subject,
-        bindingId: randomUUID(),
+        accountBindingId: randomUUID(),
       },
     ];
     next.revision += 1;
@@ -126,7 +126,9 @@ export function resolveAccountBinding(
 ) {
   const current = state.users
     .find((user) => user.userId === binding.userId)
-    ?.accountLinks?.find((link) => link.bindingId === binding.bindingId);
+    ?.accountLinks?.find(
+      (link) => link.accountBindingId === binding.accountBindingId,
+    );
   return current ? resolveAccount(state, current, binding) : null;
 }
 
@@ -156,13 +158,14 @@ function resolveAccount(
     !user ||
     !link ||
     (session &&
-      (session.userId !== user.userId || session.bindingId !== link.bindingId))
+      (session.userId !== user.userId ||
+        session.accountBindingId !== link.accountBindingId))
   )
     return null;
   return Object.freeze({
     revision: state.revision,
     userId: user.userId,
-    bindingId: link.bindingId,
+    accountBindingId: link.accountBindingId,
     username: user.username,
     role: user.role,
   });
@@ -307,7 +310,7 @@ export function linkAccountFromHost(
         {
           issuer: identity.issuer,
           subject: identity.subject,
-          bindingId: randomUUID(),
+          accountBindingId: randomUUID(),
         },
       ];
     } else if (retained.length) user.accountLinks = retained;

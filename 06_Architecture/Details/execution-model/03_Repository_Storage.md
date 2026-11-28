@@ -101,7 +101,7 @@ Docker修復の技術実行から戻った後に、最後の観測と初回の�
 |---|---|---|
 | [ARCH-000009](../../Definitions/ARCH-000009/architecture_definition.md) | Repository Manifest、Repository IDと検証済みRootに結合するRepository-local data配置を定義する。 | Partial |
 | [ARCH-000011](../../Definitions/ARCH-000011/architecture_definition.md) | durable、candidate、temporary、recoveryの配置・保持・清掃・再入場を定義する。 | Covered |
-| [ARCH-000013](../../Definitions/ARCH-000013/architecture_definition.md) | CROSのTrust Domain／instance dataをRepository-local `.crdd`から物理分離する。 | Partial |
+| [ARCH-000013](../../Definitions/ARCH-000013/architecture_definition.md) | 共有ServerのOSユーザー管理領域をRepository-local `.crdd`から物理分離する。 | Partial |
 | [ARCH-000016](../../Definitions/ARCH-000016/architecture_definition.md) | Runtime dataへSource revision、観測時点、保持期限と現在性を残す。 | Partial |
 
 Relation状態は、この領域が担当する責務断面に対する状態である。複数領域で同じARCH-IDを実現する場合、各領域の断面を合成して基本設計全体を閉じる。
@@ -116,7 +116,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | State Model | Required | durable、candidate、temporary、参照中、清掃可能を分ける。 | [§4.4](#44-lifecycle) |
 | Sequence | Required | 作成時にOwnerと清掃条件を記録し、観測後だけ削除する。 | [§4.4](#44-lifecycle) |
 | Failure／Recovery | Required | 観測不能、参照中、由来不明を削除せず回復義務へ結ぶ。 | [§4.5](#45-recoveryの所有) |
-| Deployment | Required | Repository-local `.crdd`とOS管理CROS Rootを物理分離する。 | [§6](#6-crosとの物理分離) |
+| Deployment | Required | Repository-local `.crdd`と共有ServerのOSユーザー領域を物理分離する。 | [§6](#6-共有serverの保存領域との物理分離) |
 | Observability | Required | Owner、参照、保持期限、清掃結果と終了後不存在を確認する。 | [§9](#9-完成条件) |
 | Security Boundary | Required | Repository identity、Secret非格納、Root越境禁止を固定する。 | [§5](#5-configとrepository-identity) |
 | Implementation Structure | Required | 設計責務を具象差、選択、状態依存、構成、資源Ownerおよび外部境界へ分解する。 | [§Implementation Structure](#implementation-structure) |
@@ -130,7 +130,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | Concurrency | PASS | Writer領域とpublish単位を分け、同Path更新は排他またはimmutable publishにする。 | [正本節](#42-operation所有契約) |
 | Timing | PASS | 経過時間だけで削除せずOwner、参照、Recovery義務を再確認する。 | [正本節](#44-lifecycle) |
 | Resource Lifecycle | PASS | durable、candidate、temporaryを分け、Owner、cleanup条件、再入場Identityを記録する。 | [正本節](#3-各領域の意味) |
-| External Boundary | PASS | Repository Root、OS Runtime Root、Version Control Portを境界化する。 | [正本節](#6-crosとの物理分離) |
+| External Boundary | PASS | Repository Root、OS Runtime Root、Version Control Portを境界化する。 | [正本節](#6-共有serverの保存領域との物理分離) |
 | Failure／Recovery | PASS | 観測不能または参照中の残存は削除せず義務として保持する。 | [正本節](#45-recoveryの所有) |
 | State／Consistency | PASS | durable、candidate、temporary、参照中、清掃可能を分ける。 | [§4.4](#44-lifecycle) |
 | Observability | PASS | Owner、参照、保持期限、清掃結果と終了後不存在を確認する。 | [§9](#9-完成条件) |
@@ -148,7 +148,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | 導出キー | 設計項目種別 | 対象 | 正常条件 | 反証する失敗 | 主な試験段階 | 外部境界の段階 | 観測 | 終了後条件 | 未確認 |
 |---|---|---|---|---|---|---|---|---|---|
 | `runtime-data.repository-local-storage` | Interface／Lifecycle Ownership | 検証済みRootと用途分類 | 正しい子領域へ保存 | subdirectory `.crdd`、直下乱立 | IT／ST | Direct Boundary | path capabilityとowner | tmp消去または義務 | 現行Path移行はReality Audit |
-| `runtime-data.cros-runtime-root` | Deployment／Security Boundary | trust domainとinstance | Repository dataと物理分離 | domain混在、secret混入 | IT／ST | Direct Boundary | binding、owner、retention | 参照閉包後に清掃 | Linux配置はv0.22 |
+| `runtime-data.shared-server-runtime-root` | Deployment／Security Boundary | OSユーザー領域の `qual-lab/crdd-server` | 共有Serverの保存領域をRepository-localデータと物理分離 | 別ユーザー領域との混在、秘密のRepositoryへの混入 | IT／ST | Direct Boundary | 保存領域と起動ロックの所有 | 同一保存領域への二重起動を拒否し、停止確認後にロックを解放 | Linuxでの本番配置は別途確認 |
 
 導出キーは本領域内でQualityが同じ設計項目を反復参照するための局所参照であり、CRDD全体の安定コンテキストIDではない。
 
@@ -165,7 +165,7 @@ Related:
 
 ## 1. 目的と設計判断
 
-`.crdd`は、検証済みRepository Rootに属する非正本の設定、Runtime状態、Evidenceおよび一時物を、用途とLifecycleが分かる形で収容する。Repositoryの正本文書、実装Source、再利用可能なScriptまたは複数Repositoryを束ねるCROS状態は所有しない。
+`.crdd`は、検証済みRepository Rootに属する非正本の設定、Runtime状態、Evidenceおよび一時物を、用途とLifecycleが分かる形で収容する。Repositoryの正本文書、実装Source、再利用可能なScriptまたは共有Serverの管理状態は所有しない。
 
 | 判断 | 目標 |
 |---|---|
@@ -387,7 +387,6 @@ Recovery記録は、状態遷移、再入場および解消を所有するCompon
 | Candidate適用・rollback | `candidates/<candidate-id>/recovery/` |
 | Release staging、署名、Promotion | `release/<candidate-id>/recovery/` |
 | Docker、子Process、Host Resource | 対象を所有するPlatform／Runtimeの保護領域 |
-| 複数RepositoryをまたぐCROS Operation | CROS Trust Domainの`recovery/` |
 
 全Recoveryの一覧は保存場所を中央へ複製せず、各Ownerの共通Recovery Queryから読み取り専用Projectionとして構成する。Recovery IDからOwnerと保存先を決定論的に解決し、Filesystem全体の推測探索を行わない。
 
@@ -406,63 +405,15 @@ Manifest v2では`projectId`と`repositoryId`を必須とし、同じ値を拒�
 
 ManifestはRepository Identityの正本であり、非秘密の共有設定としてGit管理する。Repositoryルートの`PROJECT_CONTEXT.md`は`projectId`、`repositoryId`および`repositoryRole`を表示用に投影し、Manifestと異なるIdentityを所有しない。Consumerは両者の不一致を一方の値で暗黙補完せず、現在投影の競合として拒否する。
 
-次のTrust Policyを含む式は旧CROS配置案の比較説明であり、今回撤去する未接続の`CrosTrustPolicy`型・検査が製品で強制されていたことを示さない。現在の認証・認可は[AMの正本](../access-management/01_Architecture.md)が所有し、Manifestの宣言だけで実行許可が成立しない条件は維持する。式の各項を現行実装済みの独立した検査APIと読み替えない。
+認証・認可は[アクセス管理とServerの設計](../access-management/01_Architecture.md)に従う。Manifestの宣言だけでは実行許可にならず、対象Repositoryの結び付き、本人の実効権限、操作に必要な権限を別に確認する。
 
-```text
-Repository Manifestの宣言
-  ∩ CROS／配置先のTrust Policy
-  ∩ Actor Authorization
-  ∩ Operation Authority
-  = 実行可能な範囲
-```
+<a id="6-共有serverの保存領域との物理分離"></a>
 
-## 6. CROSとの物理分離
+## 6. 共有Serverの保存領域との物理分離
 
-本節のTrust Policy付き配置図は旧CROSの比較配置を保持したものであり、現行のTrust設定File・Schema・保存・強制処理の存在を示さない。今回の構成モデル整理は未接続の宣言検査を撤去するだけで、既存AMの認証・認可、Host Root所在、CredentialやLockの保証を変更しない。CROS全体の設計再編や新たなTrust機構の採用は本変更の範囲外である。
+複数リポジトリを扱う共有Serverの管理状態と起動ロックは、起動リポジトリの `.crdd` に置かない。初回設定・管理者復旧・通常起動は、[Serverの設計](../workbench-server/01_Architecture.md)が定めるOSユーザーの固定保存先 `qual-lab/crdd-server` を使う。別ポートでも同じ保存領域を同時に使わず、旧保存領域は探索・移行しない。
 
-複数Repositoryを束ねるCROS状態は、MCPを起動したRepositoryの`.crdd`へ保存しない。CRDDの子Directoryにもせず、配布主体とApplicationを識別できるOS管理の専用Runtime Rootを使用する。OS間で同じ論理Pathを識別できるよう、WindowsとLinuxのDirectory名はともにASCII小文字`kebab-case`へ統一する。
-
-```text
-Windows
-%LOCALAPPDATA%\qual-lab\cros\<trust-domain-id>\
-├─ config/                 Trust PolicyとProject登録
-├─ repository-bindings/    Projectと検証済みRepository Rootの結合
-├─ sessions/               複数Repositoryを扱う実行Session
-├─ projections/            各Repositoryから取得した読取り投影
-├─ recovery/               CROS横断Operationの回復義務
-└─ tmp/                    CROS Operation所有の一時物
-
-Linux configuration
-${XDG_CONFIG_HOME:-$HOME/.config}/qual-lab/cros/<trust-domain-id>/
-
-Linux durable state
-${XDG_STATE_HOME:-$HOME/.local/state}/qual-lab/cros/<trust-domain-id>/
-
-Linux temporary runtime
-${XDG_RUNTIME_DIR}/qual-lab/cros/<trust-domain-id>/
-```
-
-| Root候補 | 判断 |
-|---|---|
-| `%LOCALAPPDATA%\qual-lab\cros\` | Qual-Lab公式配布のWindows既定。Linuxと同じDirectory名を使用し、PublisherとApplicationを識別する |
-| `%LOCALAPPDATA%\cros\` | 短いが、別Publisherの同名Applicationと衝突し得るため公式既定にはしない |
-| `%LOCALAPPDATA%\crdd\cros\` | CROSをCRDD配下の機能に見せ、責務分離と一致しないため使用しない |
-| `%USERPROFILE%\.cros\`または`%USERPROFILE%\.crdd\` | OS標準のApplication Data領域を使えず、Repository-local `.crdd`とも混同しやすいため使用しない |
-
-`qual-lab`はCRDD Contract上の固定名ではなく、公式配布物の既定Publisher namespaceである。Forkまたは組織内配布では、配布主体が所有する衝突しない小文字`kebab-case`のApplication Rootへ差し替えられる。Rootの値をSource各所へ埋め込まず、Platform AdapterがPublisher Identity、Application IdentityおよびOS標準Rootから解決する。
-
-| Identity | 意味 |
-|---|---|
-| Project ID | Repositoryが表す論理Projectの安定Identity |
-| Repository Binding ID | 特定のclone、worktree、検証済みRootとの実行時結合 |
-| Trust Domain ID | 信頼するPublisher、Repository、接続主体、Credential参照および許可上限を共有する安定した境界 |
-| Operation ID | 一回の実行、判断または検証単位 |
-
-Directory探索だけでProjectを登録せず、Repository Manifest、検証済みRootおよびCROS側Bindingを一致させる。
-
-同じTrust Domain内の複数Repository、MCP接続および並行実行はSession IDとOperation IDで分離する。信頼するPublisher、Credentialまたは組織境界が異なる対象は別の`<trust-domain-id>/`へ分離し、v0.22では一つのCROS Processを一つのTrust Domainへだけ接続する。Process起動ごとのランダムなInstance Directoryは作らない。
-
-`trust-domains/`の中間Directoryは設けない。CROS Root直下の各DirectoryをTrust Domainとし、全Trust Domainで共有するRuntime状態、Repository Binding、CredentialまたはRecoveryを作らない。将来、複数Domainの入口だけを束ねるBrokerが必要になった場合は、CROS Rootへ共有領域を足さず、Authorityを持たない別Applicationの`qual-lab/cros-broker/`として設計する。
+個別の実行・回復記録は引き続き対象リポジトリと機能の所有領域に置く。リポジトリ横断の表示のために実行・回復状態の第二の正本を作らない。切替前の配置は[変更履歴](../../../99_Roadmap/Changes/CHG-000082/change.md#access-management-retired-design)を参照する。
 
 ## 7. 現行配置からの移行境界
 
@@ -492,7 +443,7 @@ Consumer集合は手書き一覧だけを正本としない。実Sourceからraw
 - 全本番Producerが共通Path Resolverから目標領域を取得する。
 - `.crdd`直下fileと未登録Top-level Directoryの新規作成を機械的に拒否する。
 - `tmp/`の全ProducerがOperation所有、全終端経路、昇格、清掃、不存在確認を試験する。
-- Repository-local状態とCROS／User／Host Runtime状態を混在させない。
+- Repository-local状態と共有Server／User／Host Runtime状態を混在させない。
 - 現行のRecovery義務と正式Evidenceを失わず、旧Path Readerを0件にする。
 - 移行後に旧Pathを再生成する回帰試験を持つ。
 
@@ -534,9 +485,9 @@ CRDDのCoordinatorが`readExecutionIntelligenceConfig`又は`readCoordinatorConf
 |---|---|---|---|
 | Repository Identity・外部送信Policy | `template/.crdd/config/*.example.json` | 利用Repositoryの`.crdd/config/` | 非秘密の共有宣言として明示allowlistでGit管理する。Policy採用権限は既存契約を維持する。 |
 | Orchestrator・Execution Intelligence設定 | Tool別の`template/.crdd/config/*.example.json` | 利用Repositoryの`.crdd/config/<tool>.json` | 非秘密のRepository設定として明示allowlistでGit管理する。期間の指定だけで削除権限を発行しない。 |
-| AI Profile Catalog | AI Runtimeが所有する固定既定Catalogと管理入口 | Repository単体は`.crdd/config/ai-profile-catalog/`、CROSはOS管理の設定Root | 既存Catalog保存契約を維持する。今回Snapshot方式や管理権限を変更しない。 |
-| MCP／Workbench配置設定 | `template/.crdd/config/mcp-server.example.json`、`workbench-server.example.json` | 起動Repositoryの`.crdd/config/<server>.json` | 非秘密の公開Originだけ。明示CROS modeで既存Readerが検査し、例は実設定へ自動採用しない。 |
-| Access Management管理状態 | [Host初期化と管理API](../access-management/02_Management_State_and_API.md) | 既存OS管理Rootの管理状態 | Host初期化・Workbench管理操作が保存する。手編集するCROS設定や秘密状態の配布例を作らない。 |
+| AI Profile Catalog | AI Runtimeが所有する固定既定Catalogと管理入口 | Repositoryの`.crdd/config/ai-profile-catalog/` | 既存Catalog保存契約を維持する。今回Snapshot方式や管理権限を変更しない。 |
+| MCP／Workbench配置設定 | `template/.crdd/config/mcp-server.example.json`、`workbench-server.example.json` | 起動Repositoryの`.crdd/config/<server>.json` | 非秘密の公開Originだけ。共有モードで既存Readerが検査し、例は実設定へ自動採用しない。 |
+| Access Management管理状態 | [Host初期化と管理API](../access-management/02_Management_State_and_API.md) | OSユーザー領域の `qual-lab/crdd-server` | Host初期化・Workbench管理操作が保存する。手編集する管理設定や秘密状態の配布例を作らない。 |
 | Schema | `template/tools/schemas/` | 配布物の固定Schema | CRDD配布版が所有する検査契約であり、利用Repositoryの実設定ではない。 |
 | 固定Runtime設定・既定Catalog・Release Manifest | 各SubsystemのRuntime／Source、署名Manifestの既存配置 | 固定配布物内 | 実装・署名契約が所有する。利用者の設定置場として編集しない。 |
 
@@ -548,13 +499,13 @@ CRDDのCoordinatorが`readExecutionIntelligenceConfig`又は`readCoordinatorConf
 
 | 観点 | 適用 | 判定理由 | 成立させる構造 | 局所責務・不変条件 | 失敗・変更時の影響 | Qualityへの導出キー |
 |---|---|---|---|---|---|---|
-| Variation | Required | この観点を成立させる構造と責務が存在するため。 | Qualityへの引渡しで責務差を別の設計項目として固定する。 | 具象差を一つの分岐へ畳まず、各導出キーの正常条件と反証条件を保つ。 | 新しい具象を追加した場合、対応する導出キーと利用側の再確認が必要になる。 | `runtime-data.repository-local-storage`<br>`runtime-data.cros-runtime-root` |
-| Common Contract | Required | この観点を成立させる構造と責務が存在するため。 | Repository-localとOS-managed Runtime Rootを、Owner、Durability、Retention、CleanupおよびRecoveryの共通契約へ揃える。 | 配置先が異なっても由来、Identity、読書きAuthorityと終了後不存在を同じ語彙で扱う。 | 新しい保存領域が独自Top-level、無期限保持または名前だけの清掃判断を持つ。 | `runtime-data.repository-local-storage`<br>`runtime-data.cros-runtime-root` |
+| Variation | Required | この観点を成立させる構造と責務が存在するため。 | Qualityへの引渡しで責務差を別の設計項目として固定する。 | 具象差を一つの分岐へ畳まず、各導出キーの正常条件と反証条件を保つ。 | 新しい具象を追加した場合、対応する導出キーと利用側の再確認が必要になる。 | `runtime-data.repository-local-storage`<br>`runtime-data.shared-server-runtime-root` |
+| Common Contract | Required | この観点を成立させる構造と責務が存在するため。 | Repository-localとOS-managed Runtime Rootを、Owner、Durability、Retention、CleanupおよびRecoveryの共通契約へ揃える。 | 配置先が異なっても由来、Identity、読書きAuthorityと終了後不存在を同じ語彙で扱う。 | 新しい保存領域が独自Top-level、無期限保持または名前だけの清掃判断を持つ。 | `runtime-data.repository-local-storage`<br>`runtime-data.shared-server-runtime-root` |
 | Creation／Selection | N/A | 本領域は独立した具象生成・選択責務を持たず、上位から固定入力を受ける。 | 本領域は独立した具象生成・選択責務を持たず、上位から固定入力を受ける。 | 生成・選択判断を本領域へ追加しない。 | 将来生成・選択責務を追加する場合に再評価する。 | N/A |
 | State-dependent Behavior | Required | この観点を成立させる構造と責務が存在するため。 | 入力・処理中・完了・失敗・観測不能を区別して振る舞いを決める。 | 状態を空値や成功へ畳まず、同じIdentityで終了条件まで追跡する。 | 状態追加・統合はRecoveryと観測契約へ波及する。 | `runtime-data.repository-local-storage` |
-| Composition／Recursion | Required | この観点を成立させる構造と責務が存在するため。 | 複数の局所責務を公開結果へ合成し、部分成立と全体成立を分ける。 | 各局所結果を保持し、必要な全要素が揃うまで上位完成を表示しない。 | 構成要素の追加時は完成条件と全Consumerを再確認する。 | `runtime-data.repository-local-storage`<br>`runtime-data.cros-runtime-root` |
-| Lifecycle Ownership | Required | この観点を成立させる構造と責務が存在するため。 | Process、Handle、一時物、秘密または公開SnapshotのOwnerと終了条件を固定する。 | 成功・失敗・取消の全経路で資源回収または同一Identityの回復義務を残す。 | Owner変更は取消、Recovery、終了後条件へ波及する。 | `runtime-data.cros-runtime-root` |
-| External Boundary | Required | この観点を成立させる構造と責務が存在するため。 | 外部境界ごとに要求、受理、Effect、結果搬送および終了後状態を分ける。 | 境界の成功を要求発行だけから推定せず、段階に応じた観測を必須にする。 | 境界変更は直接境界からSystem／E2Eまでの検証範囲へ波及する。 | `runtime-data.cros-runtime-root` |
+| Composition／Recursion | Required | この観点を成立させる構造と責務が存在するため。 | 複数の局所責務を公開結果へ合成し、部分成立と全体成立を分ける。 | 各局所結果を保持し、必要な全要素が揃うまで上位完成を表示しない。 | 構成要素の追加時は完成条件と全Consumerを再確認する。 | `runtime-data.repository-local-storage`<br>`runtime-data.shared-server-runtime-root` |
+| Lifecycle Ownership | Required | この観点を成立させる構造と責務が存在するため。 | Process、Handle、一時物、秘密または公開SnapshotのOwnerと終了条件を固定する。 | 成功・失敗・取消の全経路で資源回収または同一Identityの回復義務を残す。 | Owner変更は取消、Recovery、終了後条件へ波及する。 | `runtime-data.shared-server-runtime-root` |
+| External Boundary | Required | この観点を成立させる構造と責務が存在するため。 | 外部境界ごとに要求、受理、Effect、結果搬送および終了後状態を分ける。 | 境界の成功を要求発行だけから推定せず、段階に応じた観測を必須にする。 | 境界変更は直接境界からSystem／E2Eまでの検証範囲へ波及する。 | `runtime-data.shared-server-runtime-root` |
 
 同じ責務へ二つ目の具象実装を追加する場合は、共通契約へ昇格するかを評価する。昇格しない場合は、同じ責務ではない、または局所分岐の方が単純で影響が小さい理由を記録する。特定のDesign Pattern名は必須にしない。
 

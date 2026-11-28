@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { readViewResponse } from "../../src/api/view.ts";
 import {
   inspectWorkbenchManagementUsers,
   readManagementPermissions,
@@ -251,7 +252,6 @@ function mainResponse() {
     topicQuery: {},
     meetingPage: page,
     meetingQuery: {},
-    recordDocuments: [],
     selectedRepositoryId: null,
     recordActionsConfigured: false,
     repositoryActions: [],
@@ -278,8 +278,88 @@ function mainResponse() {
   return response;
 }
 
+/** @trace ERB-IT-021 */
+test("概要と専用資源から表示を組み立て、別リポジトリには問い合わせない", async () => {
+  const fetchBefore = globalThis.fetch;
+  const locationBefore = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "location",
+  );
+  const origin = "http://127.0.0.1:12345";
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin },
+  });
+  try {
+    const model = mainResponse();
+    const omitted = new Set([
+      "topicPage",
+      "topicQuery",
+      "meetingPage",
+      "meetingQuery",
+      "aiSelection",
+    ]);
+    const overview = {
+      ...Object.fromEntries(
+        Object.entries(model).filter(([key]) => !omitted.has(key)),
+      ),
+      projectData: Object.fromEntries(
+        Object.entries(model.projectData).filter(
+          ([key]) => key !== "topics" && key !== "meetings",
+        ),
+      ),
+      aiSelectionCatalog: model.aiSelection?.catalog,
+      aiSelectionManagement: { allowed: false },
+    };
+    const repositoryId = model.projectData.context.repositoryId;
+    const reads: string[] = [];
+    const requests = `/api/repositories/${repositoryId}`;
+    globalThis.fetch = async (input) => {
+      const { pathname, search } = new URL(String(input));
+      reads.push(pathname + search);
+      if (pathname === "/api/workbench/overview")
+        return Response.json(overview);
+      if (pathname === `${requests}/topics`)
+        return Response.json(model.topicPage);
+      if (pathname === `${requests}/meetings`)
+        return new Response(null, { status: 503 });
+      if (pathname === `${requests}/ai-selection`)
+        return Response.json(model.aiSelection?.selection);
+      throw new Error("unexpected_resource");
+    };
+    const signal = new AbortController().signal;
+    const page = await readViewResponse(
+      new URL(
+        `/?repositoryId=${repositoryId}&topicQuery=abc&topicState=open&meetingPending=true`,
+        origin,
+      ),
+      signal,
+    );
+    assert.equal(page.view, "main");
+    assert.equal(page.topicQuery.query, "abc");
+    assert.equal(page.projectData.meetings.state, "unknown");
+    assert.equal(page.aiSelection?.selection.status, "missing");
+    assert.deepEqual(reads, [
+      `/api/workbench/overview?repositoryId=${repositoryId}`,
+      `${requests}/topics?limit=20&sort=id_asc&query=abc&states=open`,
+      `${requests}/meetings?limit=20&sort=occurred_desc&pendingOnly=true`,
+      `${requests}/ai-selection`,
+    ]);
+    reads.length = 0;
+    await assert.rejects(
+      readViewResponse(new URL("/?repositoryId=other", origin), signal),
+    );
+    assert.deepEqual(reads, ["/api/workbench/overview?repositoryId=other"]);
+  } finally {
+    globalThis.fetch = fetchBefore;
+    if (locationBefore)
+      Object.defineProperty(globalThis, "location", locationBefore);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});
+
 /**
- * Local CROSの接続専用Modelが未認証内容と秘密fieldを拒否する。
+ * 共有Workbenchの接続専用Modelが未認証内容と秘密fieldを拒否する。
  * @responsibility 仮のMain Modelを使わず、接続と内容選択の境界を検査する。
  * @trace ERB-IT-021
  * @precondition ProductionのClient Model Inspectorを直接使用する。
@@ -418,7 +498,7 @@ test("Google共有画面の作業領域権限を、単体や通常Gitの書込�
   const main = mainResponse();
   const hosted = {
     ...main,
-    connection: { state: "cros_available" },
+    connection: { state: "portfolio_available" },
     selectedRepositoryId: "repository.fixture",
   };
   for (const workspaceAccess of ["read", "write", "unavailable"])
@@ -436,6 +516,7 @@ test("Google共有画面の作業領域権限を、単体や通常Gitの書込�
   );
   for (const value of [
     { ...main, workspaceAccess: "read" },
+    { ...hosted, connection: { state: "unknown" } },
     { ...hosted, workspaceAccess: "unknown" },
     { ...hosted, workspaceAccess: "read", repositoryActions: ["prepare"] },
     {
@@ -571,7 +652,7 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   for (const connection of [
     { ...model.connection, endpoint: "http://127.0.0.1:1/mcp" },
     { ...model.connection, notice: null },
-    { state: "cros_unavailable" },
+    { state: "unknown_connection_state" },
   ])
     assert.throws(() => validateViewResponse({ ...model, connection }));
   for (const aiSelection of [{}, undefined])
@@ -702,11 +783,13 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
     /workbench_client_model_invalid/u,
   );
 
-  const invalidRecordIdentity = structuredClone(model) as unknown as {
-    recordDocuments: unknown[];
-  };
-  invalidRecordIdentity.recordDocuments = [
-    {
+  const invalidRecordIdentity = {
+    contract: "crdd/workbench/view/v1",
+    view: "record-detail",
+    repositoryId: "repo-fixture",
+    operationRepositoryId: "repo-fixture",
+    recordActionsConfigured: true,
+    record: {
       kind: "topic",
       id: "TOPIC-000001",
       document: {
@@ -723,7 +806,7 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
       },
       relations: [],
     },
-  ];
+  };
   assert.throws(
     () => validateViewResponse(invalidRecordIdentity),
     /workbench_client_model_invalid/u,

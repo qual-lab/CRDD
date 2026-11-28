@@ -29,6 +29,7 @@ import { invalidateWorkbenchRequests } from "../api/connection.ts";
 import { UUID_V4 } from "../api/path.ts";
 import {
   type AccessViewResponse,
+  readOperationResponse,
   validateManagementResponse,
 } from "../api/response.ts";
 import { ProjectLoginRequired, readProjectPage } from "../api/view.ts";
@@ -279,7 +280,7 @@ function AccountAccess({
       );
       if (response.status === 409) {
         const result = validateManagementResponse(
-          await response.json(),
+          await readOperationResponse(response),
           "mutation",
         );
         if (pending.signal.aborted) return;

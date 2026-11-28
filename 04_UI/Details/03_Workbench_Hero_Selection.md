@@ -1,7 +1,7 @@
 # Workbench Hero Screen Selection
 
 成果物種別: UI Detail — Hero Screen選定
-対象Product: CROS Workbench
+対象Product: CRDD Workbench
 状態: G2時点記録 — Human Selected／現在はG3〜G5 Passed
 維持責任者: Qual-Lab
 

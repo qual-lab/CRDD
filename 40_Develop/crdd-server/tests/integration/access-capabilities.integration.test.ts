@@ -84,16 +84,16 @@ import {
 } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { startCrddServer, startWorkbench } from "../../src/app.ts";
 import {
-  openGitHostLinkedExecutionAccess,
-  registerGitHostLinkedRepository,
-  resolveGitHostLinkedDevelopmentAccess,
-  resolveGitHostLinkedRepositories,
+  openSharedExecutionAccess,
+  registerSharedRepository,
+  resolveSharedDevelopmentAccess,
+  resolveSharedRepositories,
 } from "../../src/service/access.ts";
-import type { AiRequestSnapshot } from "../../src/service/execution.ts";
 import {
-  createGitHostLinkedAiSessions,
-  executionDefinitionResources,
-} from "../../src/service/execution.ts";
+  type AiRequestSnapshot,
+  createSharedAiSessions,
+} from "../../src/service/ai-request.ts";
+import { executionDefinitionResources } from "../../src/service/execution-definition.ts";
 import {
   bindGitHost,
   configuredGitHosts,
@@ -103,19 +103,22 @@ import {
 import { createRepositoryScope } from "../../src/service/repository-scope.ts";
 import { workspaceResources } from "../../src/transport/api-server.ts";
 import { mcpScope } from "../../src/transport/mcp-oauth.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../../src/transport/mcp-protocol.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   createMcpServerFactory,
-  EXECUTION_ACTIVITY_TOOL,
   MCP_ACCESS_MANAGEMENT_READ_TOOLS,
   MCP_CURRENT_ACCESS_TOOL,
+} from "../../src/transport/mcp-server.ts";
+import {
+  EXECUTION_ACTIVITY_TOOL,
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
   MCP_TOPIC_MEETING_TOOLS,
   MCP_WORKSPACE_TOOLS,
-} from "../../src/transport/mcp-server.ts";
+} from "../../src/transport/operation-catalog.ts";
 import type { McpResponse } from "../../src/transport/mcp-types.ts";
 import {
+  invokeMcpRequest,
   invokeMcpSource,
   isMcpInvalidArguments,
   mcpToolErrorText,
@@ -124,10 +127,47 @@ import { startManagementHttpFixture } from "../support/management-http.ts";
 import {
   createFixtureOAuthResolver,
   startMcpAuthenticatedStreamableHttp,
-} from "../support/mcp-http-listener.ts";
+} from "../fixtures/mcp-http.ts";
 import { observeRegistrationDirectory } from "../support/repository-registration.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
 import { requestTransport } from "../support/workbench-http.ts";
+
+/** 合成の共有Serverが本文を待たず返す状態をHTTPで観測する。 @trace EST-IT-014 */
+function readResponseBeforeRequestBody(
+  url: URL,
+  headers: Record<string, string>,
+  advertisedBytes: number,
+) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    const outgoing = httpRequest(
+      url,
+      {
+        agent: false,
+        method: "POST",
+        headers: {
+          ...headers,
+          connection: "keep-alive",
+          "content-length": String(advertisedBytes),
+        },
+      },
+      (incoming) => {
+        incoming.on("error", reject);
+        incoming.resume();
+        incoming.once("end", () => {
+          outgoing.destroy();
+          if (incoming.headers.connection !== "close")
+            return reject(new Error("unread_body_connection_reused"));
+          resolve(incoming.statusCode);
+        });
+      },
+    );
+    outgoing.once("error", reject);
+    outgoing.setTimeout(10_000, () =>
+      outgoing.destroy(new Error("body_not_rejected_from_headers")),
+    );
+    outgoing.flushHeaders();
+  });
+}
 
 const [fixtureGitHost] = configuredGitHosts([
   {
@@ -207,7 +247,7 @@ test("共有登録と登録済み内容は運用者の許可ルートから出�
   const principal = {
     kind: "account" as const,
     userId: f.userId,
-    bindingId: f.bindingId,
+    accountBindingId: f.accountBindingId,
     expiresAt: Date.now() + 60_000,
   };
   const signal = new AbortController().signal;
@@ -219,7 +259,7 @@ test("共有登録と登録済み内容は運用者の許可ルートから出�
     readGitHost: f.hostAccess.readGitHost,
     readHostToken,
   };
-  const allowed = await resolveGitHostLinkedRepositories(
+  const allowed = await resolveSharedRepositories(
     f.root,
     readSession,
     signal,
@@ -230,7 +270,7 @@ test("共有登録と登録済み内容は運用者の許可ルートから出�
     [target.id],
   );
   assert.equal(
-    await resolveGitHostLinkedRepositories(
+    await resolveSharedRepositories(
       f.root,
       { ...readSession, repositoryScope },
       signal,
@@ -238,7 +278,7 @@ test("共有登録と登録済み内容は運用者の許可ルートから出�
     ),
     null,
   );
-  const denied = await registerGitHostLinkedRepository(
+  const denied = await registerSharedRepository(
     f.root,
     principal,
     {
@@ -269,7 +309,7 @@ test("Projectは旧Bearerを拒否し、単体HTTPと共有MCPで対象を限定
   assert.ok(first && second);
   const shared = await startSharedFixture({
     workingDirectory: first.target,
-    localAccessRoot: f.root,
+    sharedAccessRoot: f.root,
   });
   const local = await startWorkbench({ workingDirectory: first.target }).catch(
     async (error: unknown) => {
@@ -332,6 +372,21 @@ test("Projectは旧Bearerを拒否し、単体HTTPと共有MCPで対象を限定
       outgoing.flushHeaders();
     });
     assert.equal(unread, 403);
+    assert.equal(
+      await readResponseBeforeRequestBody(
+        new URL(
+          `/api/repositories/${first.id}/projects/project.fixture/milestones/milestone-fixture/definition`,
+          shared.baseUrl,
+        ),
+        {
+          origin: shared.baseUrl,
+          authorization: "Bearer synthetic-rejected-authorization",
+          "content-type": "application/json",
+        },
+        65_536,
+      ),
+      403,
+    );
     const before = fs.readFileSync(f.current);
     for (const route of [
       "/api/projects",
@@ -354,11 +409,20 @@ test("Projectは旧Bearerを拒否し、単体HTTPと共有MCPで対象を限定
     const activityTool = await (
       await call(mcpBase, hosted.mcpToken, EXECUTION_ACTIVITY_TOOL, {
         repositoryId: first.id,
-        projectId,
         limit: 1,
       })
     ).json();
     assert.deepEqual(activity, activityTool.result.structuredContent);
+    const defaultActivity = await payload(local.baseUrl, activityPath);
+    const defaultMcpActivity = await (
+      await call(mcpBase, hosted.mcpToken, EXECUTION_ACTIVITY_TOOL, {
+        repositoryId: first.id,
+      })
+    ).json();
+    assert.deepEqual(
+      defaultActivity,
+      defaultMcpActivity.result.structuredContent,
+    );
     assert.equal((await fetch(`${shared.baseUrl}${activityPath}`)).status, 403);
     assert.equal(
       (await fetch(`${shared.baseUrl}${activityPath}`, { headers })).status,
@@ -486,11 +550,11 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
   let browserSessionCurrent = true;
   let openedMonitors = 0;
   let credentialsRead = 0;
-  const session: Parameters<typeof openGitHostLinkedExecutionAccess>[1] = {
+  const session: Parameters<typeof openSharedExecutionAccess>[1] = {
     principal: {
       kind: "account",
       userId: f.userId,
-      bindingId: f.bindingId,
+      accountBindingId: f.accountBindingId,
       expiresAt: Date.now() + 60_000,
     },
     readGitHost: f.hostAccess.readGitHost,
@@ -500,7 +564,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
       credentialsRead++;
       return f.hostAccess.read(host, "fixture-reference", {
         userId: f.userId,
-        bindingId: f.bindingId,
+        accountBindingId: f.accountBindingId,
       });
     },
     openExecution: () => {
@@ -521,7 +585,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
     },
   };
   assert.equal(
-    await Reflect.apply(openGitHostLinkedExecutionAccess, undefined, [
+    await Reflect.apply(openSharedExecutionAccess, undefined, [
       f.root,
       session,
       target.id,
@@ -532,7 +596,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
   );
   assert.equal(credentialsRead, 0);
   assert.equal(openedMonitors, 0);
-  const access = await openGitHostLinkedExecutionAccess(
+  const access = await openSharedExecutionAccess(
     f.root,
     session,
     target.id,
@@ -545,7 +609,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
   f.permissions.set(target.id, "read");
   assert.equal(await access.refresh(signal), "revoked");
   assert.equal(
-    await openGitHostLinkedExecutionAccess(
+    await openSharedExecutionAccess(
       f.root,
       session,
       target.id,
@@ -555,7 +619,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
     null,
   );
   assert.equal(openedMonitors, 1);
-  const readable = await openGitHostLinkedExecutionAccess(
+  const readable = await openSharedExecutionAccess(
     f.root,
     session,
     target.id,
@@ -585,7 +649,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
         release = resolve;
       });
       let closed = 0;
-      const broker = createGitHostLinkedAiSessions(
+      const broker = createSharedAiSessions(
         (_repo, _project, _principal, authorize) => ({
           async start(command, runSignal, admit) {
             assert.equal(admit?.(), true);
@@ -789,7 +853,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       {
         kind: "account",
         userId: f.userId,
-        bindingId: f.bindingId,
+        accountBindingId: f.accountBindingId,
         expiresAt: Date.now() + 60_000,
       },
       store.revision,
@@ -993,7 +1057,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
   const options = {
     port: address.port,
     workingDirectory: path.resolve(import.meta.dirname, "../../../.."),
-    localAccessRoot: f.root,
+    sharedAccessRoot: f.root,
     mcpOAuth: {
       clients: [
         {
@@ -1087,7 +1151,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     startCrddServer({
       ...options,
       ...sharedIdentity,
-      localAccessRoot: null,
+      sharedAccessRoot: null,
     } as unknown as Parameters<typeof startCrddServer>[0]),
     /workbench_shared_access_required/u,
   );
@@ -1113,6 +1177,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
   const objectiveRuns = createObjectiveRuns();
   let aiStarts = 0;
   let aiCancels = 0;
+  let aiObservationUnavailable = false;
   const server = await startCrddServer(
     {
       ...options,
@@ -1157,6 +1222,8 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           },
           async observe(id) {
             assert.ok(authorize());
+            if (aiObservationUnavailable)
+              throw new Error("synthetic_observer_failure");
             return read(id);
           },
           async cancel(id) {
@@ -1264,13 +1331,14 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     const oldForm = (await (
       await web("/api/users", { headers: { cookie: oldCookie } })
     ).json()) as { formToken: string };
-    const adminSession = await management();
+    let adminSession = await management();
     const list = await web("/api/users", { headers: { cookie: adminSession } });
     assert.equal(list.status, 200);
-    const { revision, formToken } = (await list.json()) as {
+    const { revision, formToken: initialFormToken } = (await list.json()) as {
       revision: number;
       formToken: string;
     };
+    let formToken = initialFormToken;
     const body = {
       username: "招待利用者",
       role: "developer",
@@ -1385,7 +1453,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       body: JSON.stringify({ ...body, operationId: randomUUID(), formToken }),
     });
     assert.equal(staleInvite.status, 409);
-    assert.deepEqual(await staleInvite.json(), conflict);
+    assert.deepEqual(await staleInvite.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
     const renew = (expectedRevision: number) =>
       web(`/api/users/${record.result.userId}/invitations`, {
         method: "POST",
@@ -1403,7 +1474,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       });
     const staleRenewal = await renew(revision);
     assert.equal(staleRenewal.status, 409);
-    assert.deepEqual(await staleRenewal.json(), conflict);
+    assert.deepEqual(await staleRenewal.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
     assert.deepEqual(fs.readFileSync(f.current), beforeStaleInvitation);
     const renewed = await renew(record.result.revision);
     assert.equal(renewed.status, 201);
@@ -1466,65 +1540,25 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     });
     assert.equal(oldView.status, 403);
     assert.deepEqual(await oldView.json(), { error: "request_rejected" });
-    const publicView = await web("/api/workbench/overview");
+    const omitted = await web("/api/workbench/overview");
+    assert.equal(omitted.status, 400);
+    assert.deepEqual(await omitted.json(), { error: "invalid_request" });
+    const publicView = await web("/api/workbench/context");
     assert.equal(publicView.status, 200);
-    const { actionToken, authenticated, loginProviders } =
-      (await publicView.json()) as {
-        actionToken: string;
-        authenticated: boolean;
-        loginProviders?: unknown;
-      };
+    const { actionToken, authenticated, loginProviders } = (
+      await publicView.json()
+    ).access as {
+      actionToken: string;
+      authenticated: boolean;
+      loginProviders?: unknown;
+    };
     assert.match(actionToken, /^[A-Za-z0-9_-]{43}$/u);
     assert.equal(authenticated, false);
     assert.deepEqual(loginProviders, [{ id: "google", displayName: "Google" }]);
-    const beforeLegacyRegistration = fs.readFileSync(f.current);
-    assert.equal(
-      (
-        await web("/api/access/connection", {
-          method: "POST",
-          headers: { origin: server.baseUrl },
-          body: new URLSearchParams({
-            actionToken,
-            operation: "connect",
-            token: f.token,
-          }),
-        })
-      ).status,
-      404,
-    );
     assert.equal(
       (await web("/api/projects", { headers: oldHeaders })).status,
       403,
     );
-    const legacyRegistration = await web("/api/access", {
-      method: "POST",
-      headers: { ...oldHeaders, origin: server.baseUrl },
-      body: new URLSearchParams({
-        operation: "registerRepository",
-        actionToken,
-        expectedRevision: String(afterLogin),
-        operationId: randomUUID(),
-        repositoryId: candidate.id,
-        repositoryRoot: candidate.target,
-      }),
-    });
-    assert.equal(legacyRegistration.status, 403);
-    assert.deepEqual(await legacyRegistration.json(), {
-      error: "request_rejected",
-    });
-    for (const [method, path] of [
-      ["GET", "/api/access?view=users"],
-      ["POST", "/api/access"],
-      ["POST", "/api/access/credentials"],
-    ] as const) {
-      const retired = await web(path, {
-        method,
-        headers: { cookie: adminSession, origin: server.baseUrl },
-      });
-      assert.equal(retired.status, 404, path);
-      assert.equal(await retired.text(), "", path);
-    }
-    assert.deepEqual(fs.readFileSync(f.current), beforeLegacyRegistration);
     assert.equal((await registration()).status, 403);
     assert.equal(hostReads, 0);
     const connect = await web("/api/session/git/github", {
@@ -1548,7 +1582,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     const readsBeforeUnconfigured = hostReads;
     const staleRegistration = await registration(afterLogin - 1);
     assert.equal(staleRegistration.status, 409);
-    assert.deepEqual(await staleRegistration.json(), conflict);
+    assert.deepEqual(await staleRegistration.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
     const sameOperation = (
       JSON.parse(beforeRegistration.toString("utf8")) as AccessManagementState
     ).operationId;
@@ -1558,8 +1595,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     ]) {
       assert.equal(rejectedRegistration.status, 403);
       assert.deepEqual(await rejectedRegistration.json(), {
-        status: "rejected",
-        reason: "management_request_rejected",
+        error: "management_write_rejected",
+        details: {
+          status: "rejected",
+          reason: "management_request_rejected",
+        },
       });
     }
     assert.equal(hostReads, readsBeforeUnconfigured);
@@ -1713,7 +1753,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       init: RequestInit = {},
     ) =>
       web(
-        `/api/workbench/overview${id === null ? "" : `?repositoryId=${encodeURIComponent(id)}`}`,
+        id === null
+          ? "/api/workbench/context"
+          : `/api/workbench/overview?repositoryId=${encodeURIComponent(id)}`,
         {
           ...init,
           headers: { ...init.headers, cookie },
@@ -1776,6 +1818,27 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         });
         assert.equal(current.status, 200);
         assert.equal((await current.json()).requestId, id);
+        aiObservationUnavailable = true;
+        try {
+          const unavailable = await web(`${resource}/${id}`, {
+            headers: { cookie: adminSession },
+          });
+          assert.equal(unavailable.status, 503);
+          const error = await unavailable.json();
+          assert.equal(typeof error.error, "string");
+          assert.equal(Object.hasOwn(error, "details"), false);
+          const partial = await workbenchView(candidate.id);
+          assert.equal(partial.status, 200);
+          const overview = await partial.json();
+          assert.equal(overview.aiRequest.snapshot?.requestId, id);
+          assert.equal(overview.aiRequest.snapshot?.status, "unknown");
+          assert.equal(
+            overview.aiRequest.snapshot?.reason,
+            "observation_failed",
+          );
+        } finally {
+          aiObservationUnavailable = false;
+        }
         assert.notEqual(
           (
             await web(`${resource}/${id}`, {
@@ -1808,7 +1871,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         const beforeOverview = hostReads;
         const portfolioView = await workbenchView(null);
         assert.equal(portfolioView.status, 200);
-        const portfolio = await portfolioView.json();
+        const portfolio = (await portfolioView.json()).access;
         assert.equal(portfolio.authenticated, true);
         assert.deepEqual(portfolio.loginProviders, [
           { id: "google", displayName: "Google" },
@@ -1930,7 +1993,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         assert.equal((await workbenchView("repository.unknown")).status, 403);
         const noLink = await workbenchView(null, invitedCookie);
         assert.equal(noLink.status, 200);
-        const noLinkView = await noLink.json();
+        const { access: noLinkView } = await noLink.json();
         assert.equal(noLinkView.view, "access");
         assert.equal(noLinkView.authenticated, true);
         assert.equal(Object.hasOwn(noLinkView, "portfolio"), false);
@@ -1954,7 +2017,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         // 初期管理者の記録を壊さず、現在のCookieに紐付いた旧Bindingだけを失効させる。
         linked.accountLinks = linked.accountLinks.map((link) => ({
           ...link,
-          bindingId: randomUUID(),
+          accountBindingId: randomUUID(),
         }));
         fs.writeFileSync(f.current, JSON.stringify(withoutLink));
         try {
@@ -1993,7 +2056,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           canReadGitHostLinked = false;
           const denied = await workbenchView(null);
           assert.equal(denied.status, 200);
-          const closed = await denied.json();
+          const closed = (await denied.json()).access;
           assert.equal(closed.view, "access");
           assert.equal(closed.authenticated, true);
           assert.equal(Object.hasOwn(closed, "portfolio"), false);
@@ -2058,10 +2121,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           const outdated = await workbenchView(candidate.id, adminCookie);
           assert.equal(manifestReads, 2);
           assert.equal(outdated.status, 403);
-          assert.equal(
-            await outdated.text(),
-            "local_repository_access_unavailable\n",
-          );
+          assert.deepEqual(await outdated.json(), {
+            error: "workbench_context_unavailable",
+          });
         } finally {
           boundary.mock.restore();
           clock.mock.restore();
@@ -2122,10 +2184,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       contextReads = 0;
       const rejectedView = await workbenchView(candidate.id);
       assert.equal(rejectedView.status, 403);
-      assert.equal(
-        await rejectedView.text(),
-        "local_repository_access_unavailable\n",
-      );
+      assert.deepEqual(await rejectedView.json(), {
+        error: "workbench_context_unavailable",
+      });
       assert.equal(changedWhileReading, true);
       assert.equal(contextReads, 1);
     } finally {
@@ -2198,7 +2259,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         {
           kind: "account",
           userId: login.account.userId,
-          bindingId: login.account.bindingId,
+          accountBindingId: login.account.accountBindingId,
           expiresAt: Date.now() + 60_000,
         },
         readFixtureAccess().revision,
@@ -2235,7 +2296,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             resolve(specifier, context, next) {
               if (
                 specifier === "@qual-lab/crdd-coordinator" &&
-                context.parentURL?.endsWith("/src/service/execution.ts")
+                context.parentURL?.endsWith(
+                  "/src/service/execution-activity.ts",
+                )
               ) {
                 if (!changed) {
                   if (mutation === "registration")
@@ -2363,10 +2426,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     try {
       const denied = await workbenchView(candidate.id);
       assert.equal(denied.status, 403);
-      assert.equal(
-        await denied.text(),
-        "local_repository_access_unavailable\n",
-      );
+      assert.deepEqual(await denied.json(), {
+        error: "workbench_context_unavailable",
+      });
       assert.equal(revokedAfterAsyncRead, true);
       assert.equal(ownerObservations, 0);
     } finally {
@@ -2377,7 +2439,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     }
 
     await t.test(
-      "概要はメタデータ待機中の失効後に次の本文を開かない",
+      "概要は記録を列挙せず、成果物の観測中の失効後に次の本文を開かない",
       async () => {
         const topics = path.join(candidate.target, "22_Topics");
         const topic = path.join(topics, "TOPIC-000042", "topic.md");
@@ -2455,14 +2517,19 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             syncBuiltinESMExports();
             try {
               const denied = await workbenchView(candidate.id);
-              assert.equal(changed, true, stage);
-              assert.equal(denied.status, 403, stage);
-              assert.equal(
-                await denied.text(),
-                "local_repository_access_unavailable\n",
-              );
-              if (stage === "records") assert.equal(topicReads, 0);
-              else assert.equal(ownerReads, 0);
+              if (stage === "records") {
+                assert.equal(changed, false);
+                assert.equal(denied.status, 200);
+                assert.equal(topicReads, 0);
+                await denied.json();
+              } else {
+                assert.equal(changed, true, stage);
+                assert.equal(denied.status, 403, stage);
+                assert.deepEqual(await denied.json(), {
+                  error: "workbench_context_unavailable",
+                });
+                assert.equal(ownerReads, 0);
+              }
             } finally {
               for (const mock of restore) mock.mock.restore();
               syncBuiltinESMExports();
@@ -2559,7 +2626,6 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       EXECUTION_ACTIVITY_TOOL,
       {
         repositoryId: candidate.id,
-        projectId: "project.fixture",
         limit: 1,
       },
     );
@@ -2602,19 +2668,6 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         tool,
       );
     }
-    const beforeRetiredReads = fs.readFileSync(f.current);
-    for (const [route, tool] of [
-      ["/api/roles/content-access", "crdd.list_role_content_access"],
-      ["/api/repositories/exposure", "crdd.list_repository_exposure"],
-    ] as const) {
-      const retired = await web(route, { headers: { cookie: adminSession } });
-      assert.ok([403, 404, 405].includes(retired.status), route);
-      const response = await (
-        await call(server.baseUrl, mcpToken, tool, {})
-      ).json();
-      assert.equal(response.error.code, -32602);
-    }
-    assert.deepEqual(fs.readFileSync(f.current), beforeRetiredReads);
     const mcpProjects = async () =>
       (
         await (
@@ -2773,15 +2826,13 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       );
       try {
         const activityWithoutTarget = await (
-          await call(server.baseUrl, mcpToken, "crdd.get_execution_activity", {
-            projectId: "project.fixture",
-          })
+          await call(server.baseUrl, mcpToken, EXECUTION_ACTIVITY_TOOL, {})
         ).json();
         assert.equal(activityWithoutTarget.result.isError, true);
-        assert.deepEqual(activityWithoutTarget.result.structuredContent, {
-          status: "unavailable",
-          reason: "execution_activity_unavailable",
-        });
+        assert.equal(
+          mcpToolErrorText(activityWithoutTarget),
+          "Invalid arguments",
+        );
         assert.equal(nonGitHostLinkedReads, 0);
       } finally {
         observe.mock.restore();
@@ -2792,7 +2843,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     const accountBinding = (
       JSON.parse(fs.readFileSync(f.current, "utf8")) as AccessManagementState
     ).users.find(({ userId }) => userId === administrator.userId)
-      ?.accountLinks?.[0]?.bindingId;
+      ?.accountLinks?.[0]?.accountBindingId;
     assert.ok(accountBinding);
     const outer = new AbortController();
     const sdkTool = new AbortController();
@@ -3132,9 +3183,12 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           stage !== "after"
             ? { error: "record_unavailable" }
             : {
-                status: "unavailable",
-                reason: "record_publication_unconfirmed",
-                effectState: "unknown",
+                error: "record_write_unconfirmed",
+                details: {
+                  status: "unavailable",
+                  reason: "record_publication_unconfirmed",
+                  effectState: "unknown",
+                },
               },
         );
         if (changed === "binding") {
@@ -3223,14 +3277,14 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         try {
           canWriteGitHostLinked = true;
           appCanWriteGitHostLinked = true;
-          assert.equal((await change("POST")).status, 400);
+          assert.equal((await change("POST")).status, 403);
           assert.equal(readIndex(), original);
           canWriteGitHostLinked = false;
-          assert.equal((await change("POST", adminSession)).status, 400);
+          assert.equal((await change("POST", adminSession)).status, 403);
           assert.equal(readIndex(), original);
           canWriteGitHostLinked = true;
           appCanWriteGitHostLinked = false;
-          assert.equal((await change("POST", adminSession)).status, 400);
+          assert.equal((await change("POST", adminSession)).status, 403);
           assert.equal(readIndex(), original);
           appCanWriteGitHostLinked = true;
           assert.equal((await change("POST", adminSession)).status, 200);
@@ -3292,10 +3346,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             try {
               const response = await change("POST", adminSession);
               assert.equal(response.status, 503, loss);
-              assert.equal(
-                await response.text(),
-                "repository_action_outcome_unconfirmed\n",
-              );
+              assert.deepEqual(await response.json(), {
+                error: "repository_action_outcome_unconfirmed",
+              });
               assert.equal(invocations, 1, loss);
             } finally {
               witness.mock.restore();
@@ -3342,11 +3395,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         const decisionPath = `/api/repositories/${candidate.id}/projects/${projectId}/milestones/${milestoneId}/decisions`;
         const token = (
           await (
-            await web("/api/workbench/overview", {
+            await web("/api/workbench/context", {
               headers: { cookie: adminSession },
             })
           ).json()
-        ).actionToken;
+        ).access.actionToken;
         assert.match(token, /^[A-Za-z0-9_-]{43}$/u);
         const decisionVersion = {
           generation,
@@ -3523,8 +3576,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             const unpublished = await browser(queryPath);
             assert.equal(unpublished.status, 503);
             assert.deepEqual(await unpublished.json(), {
-              status: "blocked",
-              reason: "execution_result_unconfirmed",
+              error: "execution_result_unconfirmed",
             });
           } finally {
             active[0]?.close();
@@ -3579,13 +3631,12 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           const unpublished = await expireAtManifest(true);
           assert.equal(unpublished.status, 503);
           assert.deepEqual(await unpublished.json(), {
-            status: "blocked",
-            reason: "execution_result_unconfirmed",
+            error: "execution_result_unconfirmed",
           });
           const saved = readSnapshot();
           assert.notDeepEqual(saved, before);
           const requested = await requestDecision();
-          assert.equal(requested.status, 200);
+          assert.equal(requested.status, 201);
           const pending = await requested.json();
           assert.equal(pending.status, "completed", JSON.stringify(pending));
           assert.equal(pending.decision.status, "pending");
@@ -3684,10 +3735,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           assert.equal(before.status, 200);
           assert.equal((await before.json()).status, "missing");
           canWriteGitHostLinked = appCanWriteGitHostLinked = true;
-          assert.equal(
-            (await view(adminCookie)).aiSelection.selection.status,
-            "missing",
-          );
+          assert.ok((await view(adminCookie)).aiSelectionCatalog);
           assert.equal(
             (await view(adminCookie)).aiSelectionManagement.allowed,
             false,
@@ -3716,15 +3764,15 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
             (await (await read(adminCookie)).json()).snapshot,
             result.snapshot,
           );
-          assert.deepEqual(
-            (await view(adminSession)).aiSelectionManagement.snapshot,
-            result.snapshot,
-          );
+          assert.deepEqual((await view(adminSession)).aiSelectionManagement, {
+            allowed: true,
+          });
           const content = fs.readFileSync(configPath);
-          assert.equal(
-            (await (await update(adminSession)).json()).status,
-            "conflict",
-          );
+          const conflict = await update(adminSession);
+          assert.equal(conflict.status, 409);
+          const conflictBody = await conflict.json();
+          assert.equal(conflictBody.error, "ai_selection_revision_conflict");
+          assert.equal(conflictBody.details.status, "conflict");
           assert.deepEqual(fs.readFileSync(configPath), content);
           const mixedCredentials = await web(route, {
             headers: { cookie: adminCookie, authorization: "Bearer fixture" },
@@ -3818,10 +3866,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
                 label,
               );
               assert.equal(response.status, 503, cause);
-              assert.equal(
-                await response.text(),
-                "ai_selection_outcome_unconfirmed\n",
-              );
+              assert.deepEqual(await response.json(), {
+                error: "ai_selection_outcome_unconfirmed",
+              });
               assert.equal(publications, 1, cause);
             } finally {
               renamed.mock.restore();
@@ -3867,8 +3914,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           syncBuiltinESMExports();
           try {
             const result = await read(adminCookie);
-            assert.equal(result.status, 200);
-            assert.equal((await result.json()).status, "blocked");
+            assert.equal(result.status, 503);
+            assert.deepEqual(await result.json(), {
+              error: "ai_selection_outcome_unconfirmed",
+            });
           } finally {
             unreadable.mock.restore();
             syncBuiltinESMExports();
@@ -3894,8 +3943,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
               stable.snapshot.identity,
               "出版後に例外",
             );
-            assert.equal(unknown.status, 200);
-            assert.equal((await unknown.json()).status, "unknown");
+            assert.equal(unknown.status, 503);
+            const body = await unknown.json();
+            assert.equal(body.error, "ai_selection_outcome_unconfirmed");
+            assert.equal(body.details.status, "unknown");
             assert.equal(faultPublications, 1);
           } finally {
             fault.mock.restore();
@@ -3941,7 +3992,9 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           try {
             const control = await update(adminSession);
             assert.equal(control.status, 409);
-            assert.equal((await control.json()).status, "conflict");
+            const body = await control.json();
+            assert.equal(body.error, "ai_selection_revision_conflict");
+            assert.equal(body.details.status, "conflict");
             assert.equal(successfulResponses, 1);
             assert.equal(cutPublications, 0);
             successfulResponses = 0;
@@ -4010,14 +4063,14 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         const { projectId, milestoneId, ...body } = objective;
         const token = (
           await (
-            await web("/api/workbench/overview", {
+            await web("/api/workbench/context", {
               headers: { cookie: adminSession },
             })
           ).json()
-        ).actionToken;
+        ).access.actionToken;
         assert.match(token, /^[A-Za-z0-9_-]{43}$/u);
         await runTest.test(
-          "不正計画は権限照会せず、認可を確定できない計画は子を起動しない",
+          "共有HTTPは本文より先に書込み権限を確認し、不正計画や本文超過で子を起動しない",
           async (boundary) => {
             const previous = [
               canWriteGitHostLinked,
@@ -4043,20 +4096,23 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
                 milestoneAcceptanceCriteria: ["外側と一致しない受入条件"],
               };
               const beforeInvalid = hostReads;
-              const invalidStart = await web(
-                `/api/repositories/${candidate.id}/projects/${projectId}/milestones/${milestoneId}/runs`,
-                {
-                  method: "POST",
-                  headers: {
-                    cookie: adminSession,
-                    origin: origin.origin,
-                    "content-type": "application/json",
-                    "x-crdd-action-token": token,
-                  },
-                  body: JSON.stringify({ ...body, plan: invalidPlan }),
-                },
-              );
+              canWriteGitHostLinked = true;
+              hostedResponseStatus = undefined;
+              const runsPath = `/api/repositories/${candidate.id}/projects/${projectId}/milestones/${milestoneId}/runs`;
+              const runHeaders = {
+                cookie: adminSession,
+                origin: origin.origin,
+                "content-type": "application/json",
+                "x-crdd-action-token": token,
+              };
+              const invalidStart = await web(runsPath, {
+                method: "POST",
+                headers: runHeaders,
+                body: JSON.stringify({ ...body, plan: invalidPlan }),
+              });
               assert.equal(invalidStart.status, 400);
+              assert.ok(hostReads > beforeInvalid);
+              const beforeMcpInvalid = hostReads;
               const invalidResume = await call(
                 server.baseUrl,
                 mcpToken,
@@ -4069,7 +4125,30 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
                   "crdd.resume_objective",
                 ),
               );
-              assert.equal(hostReads, beforeInvalid);
+              assert.equal(hostReads, beforeMcpInvalid);
+              const oversized = () =>
+                readResponseBeforeRequestBody(
+                  new URL(runsPath, server.baseUrl),
+                  runHeaders,
+                  4 * 1_024 * 1_024 + 1,
+                );
+              assert.equal(await oversized(), 413);
+              assert.equal(
+                await readResponseBeforeRequestBody(
+                  new URL(
+                    runsPath.replace(
+                      `/projects/${projectId}/`,
+                      "/projects/another-project/",
+                    ),
+                    server.baseUrl,
+                  ),
+                  runHeaders,
+                  4 * 1_024 * 1_024 + 1,
+                ),
+                403,
+              );
+              canWriteGitHostLinked = false;
+              assert.equal(await oversized(), 403);
               for (const status of [undefined, 503]) {
                 canWriteGitHostLinked = status !== undefined;
                 hostedResponseStatus = status;
@@ -4131,13 +4210,13 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           permission: "write",
           repositoryName: "team/project",
         };
-        const bindingProbe = await openGitHostLinkedExecutionAccess(
+        const bindingProbe = await openSharedExecutionAccess(
           f.root,
           {
             principal: {
               kind: "account",
               userId: administrator.userId,
-              bindingId: accountBinding,
+              accountBindingId: accountBinding,
               expiresAt: Date.now() + 30_000,
             },
             readGitHost: readFixtureGitHost,
@@ -4219,11 +4298,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
               runMcpToken = await consentMcp(runCookie);
             runToken = (
               await (
-                await web("/api/workbench/overview", {
+                await web("/api/workbench/context", {
                   headers: { cookie: runCookie },
                 })
               ).json()
-            ).actionToken;
+            ).access.actionToken;
             assert.match(runToken, /^[A-Za-z0-9_-]{43}$/u);
           }
           const ordinaryExpiry =
@@ -4768,12 +4847,15 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       (await wsCall("crdd.list_workspaces", listWorkspace)).result
         .structuredContent,
     );
+    canWriteGitHostLinked = true;
     const beforeWorkspaceInvalid = hostReads;
     assert.equal(
       (await wsWrite("POST", "", { ...createWorkspace, operation: "rename" }))
         .status,
       400,
     );
+    assert.ok(hostReads > beforeWorkspaceInvalid);
+    const beforeMcpWorkspaceInvalid = hostReads;
     assert.ok(
       isMcpInvalidArguments(
         await wsCall("crdd.create_workspace", {
@@ -4783,7 +4865,20 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         "crdd.create_workspace",
       ),
     );
-    assert.equal(hostReads, beforeWorkspaceInvalid);
+    assert.equal(hostReads, beforeMcpWorkspaceInvalid);
+    const oversizedWorkspace = () =>
+      readResponseBeforeRequestBody(
+        new URL(workspaces, server.baseUrl),
+        {
+          cookie: adminSession,
+          origin: origin.origin,
+          "content-type": "application/json",
+        },
+        16 * 1_024 + 1,
+      );
+    assert.equal(await oversizedWorkspace(), 413);
+    canWriteGitHostLinked = false;
+    assert.equal(await oversizedWorkspace(), 404);
     assert.equal((await wsWrite("POST", "", createWorkspace)).status, 404);
     assert.equal(
       mcpToolErrorText(await wsCall("crdd.create_workspace", createWorkspace)),
@@ -4804,10 +4899,14 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     assert.equal(createdWorkspaceBody.data.status, "completed");
     assert.equal(createdWorkspaceBody.data.workspace.workspaceId, workspaceId);
     const duplicateWorkspace = await wsWrite("POST", "", createWorkspace);
-    assert.equal(duplicateWorkspace.status, 200);
+    assert.equal(duplicateWorkspace.status, 409);
     const duplicateWorkspaceBody = await duplicateWorkspace.json();
-    assert.equal(duplicateWorkspaceBody.data.status, "blocked");
-    assert.equal(duplicateWorkspaceBody.data.gitEffectIssued, false);
+    assert.equal(
+      duplicateWorkspaceBody.error,
+      "coordinator_workspace_generation_conflict",
+    );
+    assert.equal(duplicateWorkspaceBody.details.data.status, "blocked");
+    assert.equal(duplicateWorkspaceBody.details.data.gitEffectIssued, false);
     const renamedWorkspace = (
       await wsCall("crdd.rename_workspace", {
         ...commonWorkspace,
@@ -4827,6 +4926,14 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       (await wsCall("crdd.get_workspace", { ...commonWorkspace, workspaceId }))
         .result.structuredContent,
     );
+    const missingWorkspace = await web(
+      `${workspaces}/${randomUUID()}?projectId=project.fixture&queueId=queue-a`,
+      { headers: { cookie: adminSession } },
+    );
+    assert.equal(missingWorkspace.status, 404);
+    assert.deepEqual(await missingWorkspace.json(), {
+      error: "workspace_unavailable",
+    });
     assert.equal(renamedWorkspace.data.workspace.name, "別名");
     const definitionTarget = {
       projectId: "project.fixture",
@@ -5379,11 +5486,30 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       204,
     );
     assert.deepEqual(await mcpProjects(), []);
+    // Git・Workspaceの検証とは別に、短命の管理セッションをこの操作群の直前に開始する。
+    adminSession = await management();
+    const managementAccess = await web("/api/access/me", {
+      headers: { cookie: adminSession },
+    });
+    assert.equal(managementAccess.status, 200);
+    const renewedManagement = (await managementAccess.json()) as {
+      formToken?: unknown;
+    };
+    assert.ok(
+      typeof renewedManagement.formToken === "string" &&
+        /^[A-Za-z0-9_-]{43}$/u.test(renewedManagement.formToken) &&
+        renewedManagement.formToken !== formToken,
+      "short_lived_management_token_not_renewed",
+    );
+    formToken = renewedManagement.formToken;
     const readManagementView = async (url: string) => {
       const reply = await web(url, { headers: { cookie: adminSession } });
       assert.equal(reply.status, 200, url);
       const value = await reply.json();
-      assert.equal(value.formToken, formToken);
+      assert.ok(
+        value.formToken === formToken,
+        "management_view_token_mismatch",
+      );
       return value;
     };
     const modifyManagement = (
@@ -5419,24 +5545,6 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       403,
     );
     const userUrl = `/api/users/${record.result.userId}`;
-    const beforeCredential = fs.readFileSync(f.current);
-    for (const [method, path] of [
-      ["GET", "/api/credentials"],
-      ["POST", `${userUrl}/credentials`],
-      ["DELETE", "/api/credentials/000000000000000000000001"],
-      ["POST", `${userUrl}/credential-exchange`],
-      ["POST", "/api/credential-exchange"],
-    ] as const) {
-      const headers = { cookie: adminSession, origin: origin.origin };
-      const response = await web(path, { method, headers });
-      const unknown = await web("/api/unknown-retired-resource", {
-        method,
-        headers,
-      });
-      assert.equal(response.status, unknown.status);
-      assert.equal(await response.text(), await unknown.text());
-    }
-    assert.deepEqual(fs.readFileSync(f.current), beforeCredential);
     const beforeUpdate = fs.readFileSync(f.current);
     const { revision: beforeName } = await readManagementView("/api/users");
     const normalSessionAccess = await web("/api/access/me", {
@@ -5503,10 +5611,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       ),
     );
     assert.deepEqual(names.map(({ status }) => status).sort(), [200, 409]);
-    assert.deepEqual(
-      await names.find(({ status }) => status === 409)?.json(),
-      conflict,
-    );
+    assert.deepEqual(await names.find(({ status }) => status === 409)?.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
     const updatedUsers = await readManagementView("/api/users");
     assert.equal(updatedUsers.revision, beforeName + 1);
     assert.ok(
@@ -5525,7 +5633,10 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       requestedRole,
     );
     assert.equal(staleRole.status, 409);
-    assert.deepEqual(await staleRole.json(), conflict);
+    assert.deepEqual(await staleRole.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
     assert.deepEqual(fs.readFileSync(f.current), beforeStaleRole);
     assert.equal(
       (
@@ -5540,20 +5651,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     );
     const repositoryUrl = `/api/repositories/${candidate.id}`;
     const beforeManagementHostReads = hostReads;
-    const beforeRetiredWrites = fs.readFileSync(f.current);
-    for (const route of [
-      "/api/roles/developer/content-access",
-      `${repositoryUrl}/exposure`,
-    ]) {
-      const retired = await modifyManagement(
-        "PUT",
-        route,
-        updatedUsers.revision + 1,
-        { workspaceIds: [] },
-      );
-      assert.ok([403, 404, 405].includes(retired.status), route);
-    }
-    assert.deepEqual(fs.readFileSync(f.current), beforeRetiredWrites);
+    const beforeRemoval = fs.readFileSync(f.current);
     const registrations = await readManagementView("/api/repositories");
     const staleRemoval = await modifyManagement(
       "DELETE",
@@ -5562,8 +5660,11 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
       {},
     );
     assert.equal(staleRemoval.status, 409);
-    assert.deepEqual(await staleRemoval.json(), conflict);
-    assert.deepEqual(fs.readFileSync(f.current), beforeRetiredWrites);
+    assert.deepEqual(await staleRemoval.json(), {
+      error: "management_revision_conflict",
+      details: conflict,
+    });
+    assert.deepEqual(fs.readFileSync(f.current), beforeRemoval);
     assert.equal(
       (
         await modifyManagement(
@@ -5608,7 +5709,7 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
         const link = actor?.accountLinks?.[0];
         assert.ok(actor && link);
         removedBinding = actor.accountLinks;
-        actor.accountLinks = [{ ...link, bindingId: randomUUID() }];
+        actor.accountLinks = [{ ...link, accountBindingId: randomUUID() }];
         state.revision++;
         state.operationId = randomUUID();
         fs.writeFileSync(f.current, JSON.stringify(state));
@@ -5706,13 +5807,13 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
   const user = state.users[0];
   const retainedRepository = f.targets[0];
   assert.ok(user && retainedRepository);
-  const bindingId = randomUUID();
+  const accountBindingId = randomUUID();
   user.role = "manager";
   user.accountLinks = [
     {
       issuer: "https://accounts.google.com",
       subject: "synthetic-google",
-      bindingId,
+      accountBindingId,
     },
   ];
   const writeState = () => fs.writeFileSync(f.current, JSON.stringify(state));
@@ -5725,7 +5826,7 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
       if (candidate !== token) return { status: "rejected" };
       return {
         status: "completed",
-        subject: `${user.userId}:${bindingId}`,
+        subject: `${user.userId}:${accountBindingId}`,
         expiresAt,
       };
     }),
@@ -5747,9 +5848,7 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
       "crdd.register_user",
       "crdd.update_user_name",
       "crdd.update_user_role",
-      "crdd.update_role_content_access",
       "crdd.unregister_repository",
-      "crdd.update_repository_exposure",
     ]) {
       const removed = await (await call(base, token, name, {})).json();
       assert.equal(removed.error.code, -32602, name);
@@ -5764,7 +5863,7 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
           principal: {
             kind: "account" as const,
             userId: user.userId,
-            bindingId,
+            accountBindingId,
             expiresAt,
           },
           readGitHost: readFixtureGitHost,
@@ -5777,7 +5876,7 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
           "completed",
         );
         assert.equal(
-          await resolveGitHostLinkedDevelopmentAccess(
+          await resolveSharedDevelopmentAccess(
             f.root,
             session,
             retainedRepository.id,
@@ -5873,13 +5972,13 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
           synthetic.revision++;
           synthetic.operationId = randomUUID();
           fs.writeFileSync(f.current, JSON.stringify(synthetic));
-          const access = await resolveGitHostLinkedDevelopmentAccess(
+          const access = await resolveSharedDevelopmentAccess(
             f.root,
             {
               principal: {
                 kind: "account",
                 userId: user.userId,
-                bindingId,
+                accountBindingId,
                 expiresAt,
               },
               readGitHost: readFixtureGitHost,
@@ -5930,7 +6029,7 @@ test("OAuth MCPは旧公開範囲で内容を許可せず、現在の主体で�
       {
         issuer: "https://accounts.google.com",
         subject: "synthetic-google",
-        bindingId: randomUUID(),
+        accountBindingId: randomUUID(),
       },
     ];
     state.revision++;
@@ -6017,10 +6116,27 @@ test("OAuth MCPの実行系Toolは指定Repositoryの開発権限へ結び付く
     try {
       const url = `${local.baseUrl}${statePath(a.id)}`;
       const state = await fetch(`${url}?${new URLSearchParams(stateQuery)}`);
-      assert.equal(state.status, 200);
+      assert.equal(state.status, 404);
+      const missing = await state.json();
+      assert.equal(missing.error, "resource_not_found");
       assert.equal(
-        (await state.json()).reason,
+        missing.details.reason,
         "coordinator_snapshot_not_initialized",
+      );
+      const head = await fetch(`${url}?${new URLSearchParams(stateQuery)}`, {
+        method: "HEAD",
+      });
+      assert.equal(head.status, 404);
+      assert.equal(await head.text(), "");
+      const mismatched = new URLSearchParams({
+        ...stateQuery,
+        repositoryRevision: "0".repeat(40),
+      });
+      const conflict = await fetch(`${url}?${mismatched}`);
+      assert.equal(conflict.status, 409);
+      assert.equal(
+        (await conflict.json()).details.reason,
+        "coordinator_state_revision_mismatch",
       );
       const requested = new URLSearchParams({
         ...stateQuery,
@@ -6037,8 +6153,8 @@ test("OAuth MCPの実行系Toolは指定Repositoryの開発権限へ結び付く
       );
       const scoped = new URLSearchParams({ ...stateQuery, queueId: "queue-a" });
       const scopedResponse = await fetch(`${url}?${scoped}`);
-      assert.equal(scopedResponse.status, 200);
-      assert.equal((await scopedResponse.json()).queueId, "queue-a");
+      assert.equal(scopedResponse.status, 404);
+      assert.equal((await scopedResponse.json()).details.queueId, "queue-a");
       scoped.append("queueId", "queue-b");
       assert.equal((await fetch(`${url}?${scoped}`)).status, 400);
     } finally {
@@ -6063,15 +6179,18 @@ test("OAuth MCPの実行系Toolは指定Repositoryの開発権限へ結び付く
       const denied = await fetch(`${base}${path}`, {
         method: "POST",
       });
-      assert.equal(denied.status, 405);
+      assert.equal(denied.status, 404);
+      assert.equal(denied.headers.get("allow"), null);
     }
     const selectedState = { ...query, repositoryId: a.id };
     const stateUrl = `${base}${statePath(a.id)}?${new URLSearchParams(stateQuery)}`;
     const read = await fetch(stateUrl);
-    assert.equal(read.status, 200);
+    assert.equal(read.status, 404);
+    const mcpState = await invoke(queryTool, selectedState);
+    assert.equal(mcpState.result.isError, true);
     assert.deepEqual(
-      await read.json(),
-      (await invoke(queryTool, selectedState)).result.structuredContent,
+      (await read.json()).details,
+      mcpState.result.structuredContent,
     );
     assert.ok(isMcpInvalidArguments(await invoke(queryTool, query), queryTool));
     assert.equal(
@@ -6235,11 +6354,16 @@ test("OAuth MCPの実行系Toolは指定Repositoryの開発権限へ結び付く
         { ...decisionTarget, ...closeFields },
       ],
     ] as const) {
-      assert.equal(http.status, 200);
-      assert.deepEqual(
-        await http.json(),
-        (await invoke(tool, input)).result.structuredContent,
+      const rejection = await http.json();
+      const mcp = await invoke(tool, input);
+      assert.equal(
+        http.status,
+        409,
+        `${tool}: ${rejection.error}, ${mcp.result?.structuredContent?.reason}`,
       );
+      assert.equal(rejection.error, "execution_conflict");
+      assert.equal(mcp.result.isError, true);
+      assert.deepEqual(rejection.details, mcp.result.structuredContent);
     }
     assert.equal(
       (
@@ -6290,6 +6414,31 @@ test("OAuth MCPの実行系Toolは指定Repositoryの開発権限へ結び付く
       ),
       false,
     );
+    // 不正の観測による同プロセス内の安全停止を、他の反証へ持ち込まない。
+    const snapshot = path.join(
+      a.target,
+      ".crdd",
+      "execution-model",
+      "state.json",
+    );
+    const createdDirectory = fs.mkdirSync(path.dirname(snapshot), {
+      recursive: true,
+    });
+    fs.writeFileSync(snapshot, "{", { flag: "wx" });
+    try {
+      const unobservable = await fetch(stateUrl);
+      assert.equal(unobservable.status, 503);
+      const body = await unobservable.json();
+      assert.equal(body.error, "execution_state_unavailable");
+      assert.equal(
+        body.details.reason,
+        "coordinator_state_observation_unknown",
+      );
+    } finally {
+      fs.unlinkSync(snapshot);
+      if (createdDirectory === path.dirname(snapshot))
+        fs.rmdirSync(createdDirectory);
+    }
   } finally {
     await server.close();
   }
@@ -6387,7 +6536,7 @@ test("MCP本人readは三Roleの現在本人だけを実HTTPへ返す", async (t
         readCurrentAccess(f.root, {
           kind: "account",
           userId: f.userId,
-          bindingId: f.bindingId,
+          accountBindingId: f.accountBindingId,
           expiresAt: Date.now() + 60_000,
         }),
       );
@@ -6410,7 +6559,7 @@ test("MCP本人readは三Roleの現在本人だけを実HTTPへ返す", async (t
         f.mcpToken,
         f.root.root,
         "managementOperations",
-        "bindingId",
+        "accountBindingId",
         "credentialId",
         "verifier",
         "salt",
@@ -6585,7 +6734,7 @@ test("MCPのTool一覧は現行の公開契約と一致し、管理読取りは�
       const serialized = JSON.stringify(tool.inputSchema);
       for (const field of [
         "repositoryRoot",
-        "bindingId",
+        "accountBindingId",
         "token",
         "credentialId",
       ])
@@ -6605,7 +6754,7 @@ test("MCPのTool一覧は現行の公開契約と一致し、管理読取りは�
       );
       for (const value of [
         f.mcpToken,
-        "bindingId",
+        "accountBindingId",
         "repositoryRoot",
         f.current,
       ])
@@ -6680,7 +6829,7 @@ async function managementFixture(
   f: ReturnType<typeof fixture>,
   userId: string,
 ) {
-  const binding = { userId, bindingId: f.bindingId };
+  const binding = { userId, accountBindingId: f.accountBindingId };
   const server = await startManagementHttpFixture(
     f.root,
     { kind: "account", ...binding, expiresAt: Date.now() + 60_000 },
@@ -6766,11 +6915,17 @@ test("改訂が古くても権限のない管理操作や不明な対象に競�
       });
       assert.equal(response.status, status);
       assert.deepEqual(await response.json(), {
-        status: "rejected",
-        reason:
+        error:
           status === 409
             ? "management_revision_conflict"
-            : "management_request_rejected",
+            : "management_write_rejected",
+        details: {
+          status: "rejected",
+          reason:
+            status === 409
+              ? "management_revision_conflict"
+              : "management_request_rejected",
+        },
       });
       assert.deepEqual(fs.readFileSync(f.current), before);
     }
@@ -7196,7 +7351,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
       sourceA = repositoryHeads[0];
     assert.ok(a && b && sourceA);
     const response = await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
-      projectId: "project.fixture",
       repositoryId: a.id,
     });
     assert.equal(response.status, 200);
@@ -7216,7 +7370,7 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
       projectId: "project.other",
       repositoryId: a.id,
     });
-    assert.equal((await foreign.json()).result.isError, true);
+    assert.equal(mcpToolErrorText(await foreign.json()), "Invalid arguments");
     const binding = `binding-${createHash("sha256").update(a.target).digest("hex").slice(0, 40)}`;
     const repository = getRepository(a.target);
     assert.equal(repository.status, "completed");
@@ -7322,7 +7476,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
       f.mcpToken,
       EXECUTION_ACTIVITY_TOOL,
       {
-        projectId: "project.fixture",
         repositoryId: a.id,
       },
     );
@@ -7340,7 +7493,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
       f.mcpToken,
       EXECUTION_ACTIVITY_TOOL,
       {
-        projectId: "project.fixture",
         repositoryId: b.id,
       },
     );
@@ -7360,6 +7512,136 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
         manualRecoveryRequired: false,
       },
     ]);
+    const historyFile = path.join(
+      b.target,
+      ".crdd",
+      "execution-intelligence",
+      "history.jsonl",
+    );
+    const initialHistory = fs.readFileSync(historyFile);
+    const nextHistory = {
+      ...history,
+      executionId: "execution-operation.history.second",
+      metadata: {
+        ...history.metadata,
+        operationId: "operation.history.second",
+      },
+    };
+    assert.equal(
+      storeFixtureExecution(ei.capability, nextHistory).status,
+      "completed",
+    );
+    try {
+      const logo = "04_UI/assets/brand/crdd-brand-icon-512x512.jpg";
+      fs.mkdirSync(path.dirname(path.join(b.target, logo)), {
+        recursive: true,
+      });
+      fs.copyFileSync(
+        path.resolve(import.meta.dirname, "../../../..", logo),
+        path.join(b.target, logo),
+      );
+      const local = await startWorkbench({ workingDirectory: b.target });
+      try {
+        const activityPath = `/api/repositories/${b.id}/activity`;
+        const readHttp = async (cursor?: string) => {
+          const reply = await fetch(
+            `${local.baseUrl}${activityPath}?${new URLSearchParams({ limit: "1", ...(cursor ? { cursor } : {}) })}`,
+          );
+          assert.equal(reply.status, 200);
+          return reply.json();
+        };
+        const readMcp = async (cursor?: string) =>
+          (
+            await (
+              await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
+                repositoryId: b.id,
+                limit: 1,
+                ...(cursor ? { cursor } : {}),
+              })
+            ).json()
+          ).result.structuredContent;
+        const [httpFirst, mcpFirst] = await Promise.all([
+          readHttp(),
+          readMcp(),
+        ]);
+        assert.deepEqual(httpFirst, mcpFirst);
+        assert.equal(httpFirst.events.length, 1);
+        assert.ok(httpFirst.eventContinuation);
+        assert.ok(mcpFirst.eventContinuation);
+        const [httpNext, mcpNext] = await Promise.all([
+          readHttp(mcpFirst.eventContinuation),
+          readMcp(httpFirst.eventContinuation),
+        ]);
+        assert.deepEqual(httpNext, mcpNext);
+        assert.equal(httpNext.events.length, 1);
+        assert.notEqual(
+          httpNext.events[0].eventId,
+          httpFirst.events[0].eventId,
+        );
+        assert.equal(httpNext.eventContinuation, null);
+        const readLocalMcp = (args: Record<string, unknown>) =>
+          invokeMcpRequest(
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: {
+                name: EXECUTION_ACTIVITY_TOOL,
+                arguments: args,
+                _meta: {
+                  "io.modelcontextprotocol/protocolVersion":
+                    MCP_COORDINATOR_PROTOCOL_VERSION,
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                },
+              },
+            },
+            {
+              executionActivity: {
+                repository: { scope: "local", repositoryRoot: b.target },
+              },
+            },
+            new AbortController().signal,
+          );
+        for (const limit of [undefined, 50]) {
+          const http = await fetch(
+            `${local.baseUrl}${activityPath}${limit === undefined ? "" : `?limit=${limit}`}`,
+          );
+          assert.equal(http.status, 200);
+          const mcp = await readLocalMcp(limit === undefined ? {} : { limit });
+          assert.ok("result" in mcp);
+          assert.deepEqual(
+            (mcp.result as { structuredContent: unknown }).structuredContent,
+            await http.json(),
+          );
+        }
+        for (const limit of [0, 1.5, 51]) {
+          const http = await fetch(
+            `${local.baseUrl}${activityPath}?limit=${limit}`,
+          );
+          assert.equal(http.status, 400);
+          await http.json();
+          assert.equal(
+            mcpToolErrorText(await readLocalMcp({ limit })),
+            "Invalid arguments",
+          );
+        }
+        const invalid = await fetch(
+          `${local.baseUrl}${activityPath}?cursor=invalid`,
+        );
+        assert.equal(invalid.status, 503);
+        assert.deepEqual(await invalid.json(), {
+          error: "execution_activity_unavailable",
+        });
+        assert.equal(
+          mcpToolErrorText(await readLocalMcp({ cursor: "invalid" })),
+          "Tool execution failed",
+        );
+      } finally {
+        await local.close();
+      }
+    } finally {
+      fs.writeFileSync(historyFile, initialHistory);
+    }
     assert.equal(presentText.includes(f.mcpToken), false);
     for (const target of f.targets)
       assert.equal(presentText.includes(target.target), false);
@@ -7402,7 +7684,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
     let withheldText: string;
     try {
       const withheld = await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
-        projectId: "project.fixture",
         repositoryId: a.id,
       });
       assert.equal(withheld.status, 200);
@@ -7423,7 +7704,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
     ])
       assert.equal(withheldText.includes(nonPublic), false);
     const partial = await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
-      projectId: "project.fixture",
       repositoryId: b.id,
     });
     const partialText = await partial.text();
@@ -7437,7 +7717,6 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
     assert.equal(partialText.includes("milestone.fixture"), false);
     f.permissions.clear();
     const denied = await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
-      projectId: "project.fixture",
       repositoryId: b.id,
     });
     const deniedBody = await denied.text();
@@ -7449,7 +7728,7 @@ test("共有MCPの実行活動は明示Repositoryと現在のGitホスト権限�
     assert.equal(
       (
         await call(base, f.mcpToken, EXECUTION_ACTIVITY_TOOL, {
-          projectId: "project.fixture",
+          repositoryId: b.id,
         })
       ).status,
       401,
@@ -7754,7 +8033,12 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
     );
     assert.equal(warning.data.workspace, null);
     assert.equal(warning.data.gitEffectIssued, false);
-    assert.deepEqual(await (await sendWb(creation)).json(), warning);
+    const warningHttp = await sendWb(creation);
+    assert.equal(warningHttp.status, 409);
+    assert.deepEqual(await warningHttp.json(), {
+      error: "workspace_conflict",
+      details: warning,
+    });
     const accepted = { ...creation, acceptUncommittedChangesExcluded: true };
     run(["update-ref", "refs/heads/selected", moved]);
     const stale = (await sendMcp(accepted)).result?.structuredContent;
@@ -8116,11 +8400,11 @@ function fixture(
   const attempt = randomUUID();
   const userId = randomUUID();
   const token = "synthetic-invalid-bearer";
-  const bindingId = randomUUID();
+  const accountBindingId = randomUUID();
   const current = path.join(store, "access-management.json");
   const initial: AccessManagementState = {
     contract: "crdd-access-management/state",
-    schemaRevision: 4,
+    schemaRevision: 5,
     revision: 3,
     operationId: randomUUID(),
     users: [
@@ -8129,7 +8413,11 @@ function fixture(
         username: "試験管理者",
         role: "administrator",
         accountLinks: [
-          { issuer: "https://accounts.google.com", subject: userId, bindingId },
+          {
+            issuer: "https://accounts.google.com",
+            subject: userId,
+            accountBindingId,
+          },
         ],
       },
     ],
@@ -8200,7 +8488,7 @@ function fixture(
           {
             kind: "account",
             userId: user.userId,
-            bindingId,
+            accountBindingId,
             expiresAt: Date.now() + 60_000,
           },
           revision++,
@@ -8243,7 +8531,7 @@ function fixture(
       ...new Set(targets.map(({ target }) => path.dirname(target))),
     ]),
     userId,
-    bindingId,
+    accountBindingId,
     current,
     targets,
     listeners,
@@ -8333,7 +8621,7 @@ function hostedFixture(
       hostname === host &&
       reference === "fixture-reference" &&
       binding.userId === input.userId &&
-      binding.bindingId === input.bindingId
+      binding.accountBindingId === input.accountBindingId
         ? hostToken
         : null,
   };
@@ -8352,7 +8640,7 @@ function fixtureOAuthResolver(
       candidate === input.mcpToken
         ? {
             status: "completed",
-            subject: `${input.userId}:${input.bindingId}`,
+            subject: `${input.userId}:${input.accountBindingId}`,
             expiresAt: Date.now() + 60_000,
           }
         : { status: "rejected" },
@@ -8515,7 +8803,7 @@ test("Topic・Meetingは旧Bearerを拒否し、単体HTTPと共有MCPで対象�
   assert.ok(a && b);
   const shared = await startSharedFixture({
     workingDirectory: a.target,
-    localAccessRoot: f.root,
+    sharedAccessRoot: f.root,
   });
   f.listeners.push(() => shared.close());
   const primary = await startWorkbench({ workingDirectory: a.target });
@@ -8662,9 +8950,12 @@ test("Topic・Meetingは旧Bearerを拒否し、単体HTTPと共有MCPで対象�
   const beforeFirstLocalWrite = await fetch(localViewUrl);
   assert.equal(beforeFirstLocalWrite.status, 200);
   assert.equal(
-    (await beforeFirstLocalWrite.json()).projectData.topics.state,
-    "not_configured",
+    Object.hasOwn((await beforeFirstLocalWrite.json()).projectData, "topics"),
+    false,
   );
+  const beforeTopics = await fetch(`${local.baseUrl}${localTopics}`);
+  assert.equal(beforeTopics.status, 200);
+  assert.equal((await beforeTopics.json()).status, "not_configured");
   assert.equal(
     (
       await write(
@@ -8684,9 +8975,10 @@ test("Topic・Meetingは旧Bearerを拒否し、単体HTTPと共有MCPで対象�
   const afterFirstLocalWrite = await fetch(localViewUrl);
   assert.equal(afterFirstLocalWrite.status, 200);
   const localView = await afterFirstLocalWrite.json();
-  assert.equal(localView.projectData.topics.state, "available");
-  assert.equal(localView.projectData.topics.items[0]?.topicId, "TOPIC-000042");
-  assert.equal(localView.topicPage.records[0]?.topicId, "TOPIC-000042");
+  assert.equal(localView.projectData.context.repositoryId, b.id);
+  const listed = await fetch(`${local.baseUrl}${localTopics}`);
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).records[0]?.topicId, "TOPIC-000042");
 
   const legacyView = await fetch(
     `${shared.baseUrl}/api/workbench/overview?repositoryId=${a.id}`,
@@ -8847,6 +9139,7 @@ test("AM内容MCPの全12操作は指定Repositoryの実保存へ到達する", 
     for (const tool of tools) {
       const requiresRepositoryId =
         tool.name === MCP_PROJECT_CONTEXT_GET_TOOL ||
+        tool.name === EXECUTION_ACTIVITY_TOOL ||
         MCP_TOPIC_MEETING_TOOLS.includes(tool.name as never) ||
         [
           ...Object.values(MCP_WORKSPACE_TOOLS),
@@ -8855,7 +9148,7 @@ test("AM内容MCPの全12操作は指定Repositoryの実保存へ到達する", 
         ].includes(tool.name);
       assert.equal(
         Object.hasOwn(tool.inputSchema.properties, "repositoryId"),
-        requiresRepositoryId || tool.name === EXECUTION_ACTIVITY_TOOL,
+        requiresRepositoryId,
         tool.name,
       );
       assert.equal(
@@ -9331,7 +9624,7 @@ test("実HTTPは文書未確認・競合を部分表示し実体不明を全体�
         assert.equal(text.includes(target.target), false);
       assert.equal(text.includes(f.mcpToken), false);
       assert.equal(text.includes("managementRevision"), false);
-      assert.equal(text.includes("bindingId"), false);
+      assert.equal(text.includes("accountBindingId"), false);
     }
     const beforeTimeOnly = fs.readFileSync(f.current);
     readTargets.length = 0;

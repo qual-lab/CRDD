@@ -55,7 +55,7 @@ export function readMcpAccountSubject(subject: string) {
   return fields?.[1] && fields[2]
     ? {
         userId: fields[1],
-        bindingId: fields[2],
+        accountBindingId: fields[2],
       }
     : null;
 }
@@ -133,6 +133,13 @@ export type McpOAuthHttpAccess = Readonly<{
  * @compatibility JsonRpcIdの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
 export type JsonRpcId = string | number;
+
+/** SDK登録で一度受理したTool呼出し。 @trace ARCH-000012 */
+export type McpToolCall = Readonly<{
+  id: JsonRpcId;
+  name: string;
+  arguments: unknown;
+}>;
 /**
  * protocolで使用するMcp Responseの値契約を定義する。
  *

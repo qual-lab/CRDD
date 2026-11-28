@@ -1,9 +1,124 @@
-# CROS WorkbenchのProduction実装
+# CRDD Workbenchと共有アクセスの実装
 
 変更ID: `CHG-000082`
 状態（Status）: `In Progress`
 担当責任者: Qual-Lab
-最終更新日: 2026-11-28
+最終更新日: 2026-11-29
+
+## v0.22残件の判断 — 2026-11-28
+
+- D-40: 単体カバレッジは記録にのみ用い、基準値を完了条件にしない。Coordinatorの分割全段階は次版へ。結合以降は計測せず、その網羅性の証明は保留。
+- D-41: 通常のMCP Tool呼出しはSDKとToolスキーマに入力検査を委ね、CRDD独自の検査は `params` の非対応キーの拒否に限定する。メタデータの形を再検査せず、引数不正の固定文言は維持する。
+- D-42: D-31に旧配置専用診断とその試験を含める。現在の配置・リンク・識別子・品質追跡の検証と、明示登録された非現行資料の分類は維持する。
+- D-43: HTTP・MCPの全モードで、定義操作の結果公開前に対象・現在認可・Manifestを共通の判定で照合する。
+- D-44: RESTの作成・開始受付・現在改訂との競合の状態コードを区別し、Git書込み入口の失敗を固定JSONで返す。
+- D-45改（D-45を置換）: RESTの状態コードは要求の成否を表す。取得した対象の状態や概要内の部分的な観測不能は2xxの本文で示し、対象自体を観測できない場合や書込み結果未確定は503とする。取得・書込みとも拒否は理由に応じて4xxとする。APIエラーは固定コード `error` を必須とし、処置に必要な認可済み結果だけを型付き `details` に残す。MCPは操作結果と `reason` を共有し、REST固有の `error` を転送しない。
+- D-48改: 現行の契約・説明では共有Server／横断表示を使う。「旧称を保持する範囲」に挙げた当時の記録は残す。指定のDiscovery探索資料17ファイルには、当時の名称と現在の呼称の関係を冒頭で注記し、当時の本文は変更しない。
+- D-49: 共有アクセス管理の保存形式を改訂4から5へ変更する。アカウント紐付けを `accountBindingId`、Repository登録を `repositoryBindingId` とし、改訂4の互換読取り、自動移行、上書きは行わない。改訂4を作成済みの環境では旧領域を退避し、初回設定からやり直す。
+- D-50は2026-11-29の判断で見送り。`CRDD_MCP_OAUTH_SIGNING_KEY` を必須とする現行契約を維持する。複数台構成の鍵・認可状態の共有は別途設計する。
+- 登録済みMCPクライアントのHTTP戻り先には `localhost` も認める。試験用の本人確認でCodexとClaude Codeの共有OAuth接続と一覧取得を確認した。[実クライアント確認](Evidence/261127_mcp-client-connection.md)を参照する。
+
+### 最終候補の回帰と独立レビュー — 2026-11-29
+
+15パッケージの通常回帰は3,912件中3,899件成功、4件失敗、9件対象外。初回実行の失敗は成功に読み替えず、該当ケースを再検証した。Coordinatorのpack試験はGit準備時間切れから再試験1件成功。Serverの共有OAuthの一時不成立は個別再試験で再現せず、同じ試験の後半が旧管理セッションの期限に依存する問題を是正して12件成功。Version Controlの採用後回収は直列再試験で成功。Serverの並列Workspaceでは、初回は候補固定前にGit観測不明で停止したが、直列再試験では両Workspaceを同時に実行し、片側の異常終了後の所有維持と後続Task引渡しまで確認した。並行回帰時の高負荷に対する性能・安定性の証明ではない。
+
+実ChromeはTopic更新とGit操作が初回並行実行で失敗し、それぞれの再試験で成功した。Git試験では同じ操作のHTTP応答と画面反映を別々に観測し、送信先の改訂とUI表示の一致、故障時の自動再送なしも確認した。独立レビューで指摘されたWorkbenchのGitステージ失敗表示、ログイン保留の試験台帳の記述、および文書検査で見つかった見出しリンクを是正した。再レビューに必須残指摘なし。今回の最終回帰では実Google、実AI、実Dockerの再実行および公開判断を行っていない。
+- 共有Serverのホスト保存先はOSユーザーの標準領域の `qual-lab/crdd-server` に固定する。旧インスタンス識別子 `CROS_TRUST_DOMAIN_ID` は廃止し、旧保存領域の互換・自動移行は設けない。同一の保存領域に対する共有Serverの二重起動拒否は維持する。
+- Workbenchの横断表示を表す `connection.state` は `portfolio_available` に改名する。ServerとUIを同じ版で切り替え、旧値を受け付けない。ログイン・認可の判定や保存形式は変更しない。
+
+次版で再検討する範囲はD-20、D-40によるCoordinatorの分割、RESTの粒度の残り（F-9〜F-20）。現版では、Serverの内部コールバックの簡素化、共有アクセスと通信の構造・命名・型（I-1、I-2、先行したI-3、I-5〜I-9）、RESTの粒度（F-2、F-6、F-8）、公開配置・Manifest・活動観測・記録ID検査の共通化（F4〜F7）を検証対象に含める。公開基準・保存形式・移行方針は変更しない。
+
+- 内部の `authenticateClient()` は、製品の単体・共有配置では使わない差し込み経路であることを確認した。差し込み側は主体IDまたはnullを返す `resolvePrincipalId()` とし、IDの検査、例外時の拒否、対象と現在認可の照合は維持した。
+- I-4の実行定義の公開直前の再確認はD-43で対応済み。I-8のディレクトリ同一性は、リンク・作成時刻・観測不能の意味を比較してから統一を判断する。F4の公開配置は認可前の安全境界のため、意味の差を解消せずに機械的に集約しない。
+
+### 残件のうち契約を維持して先行した整理
+
+共有保存先の起動構成名を `sharedAccessRoot` に揃え、アカウント紐付け型の項目はアクセス管理の公開主体型に従う。公開配置のHost・転送ヘッダー照合、観測済みディレクトリの識別、RESTとMCPで共有する操作名・記録入力スキーマをそれぞれ一か所にした。Originの要否と拒否応答、リンクの追跡と観測不能の処置、対象の認可・保存形式は変えない。製品の活動照会はCoordinatorで解析した結果を使い、差し込みReaderの結果検査を維持する。Gitホスト設定の診断は型付きコードで搬送し、公開する固定文言を変えない。
+
+単体の実行定義、実行先、活動、記録、Workspaceでは、Manifestの対象識別・版・実ディレクトリの再照合に共通の処理を使う。記録の読取り専用代替と認可の照合順序は維持する。活動照会は `repositoryId` で対象を確定し、Project IDはその対象のManifestから読む。単体MCPでIDを省略すると起動先を使う。ページサイズは両方とも既定20・最大50で、同じ継続位置と観測結果を使う。
+
+概要APIの変更はF-2／F-6、活動入力はF-8、記録操作と責務の変更は後続の決定として下記に記録する。
+
+### F-8：活動照会の対象を統一
+
+後続の判断でF-8を現版に取り込み、RESTとMCPの活動照会をリポジトリ一件に揃えた。MCPの活動入力から `projectId` を外し、旧入力を受理しない。共有は `repositoryId` を指定し、単体は起動リポジトリを使う。Project IDは対象のManifestから解決し、結果の出所と現在認可の照合は維持する。RESTの入出力、Project一覧、Project Context、他のTool、保存形式は変更しない。
+
+同じリポジトリに二つの活動記録を保存し、HTTPとMCPの両方で同じ一件目を取得した。互いが返したカーソルで同じ二件目を取得でき、結果が重複せず、最終ページでは継続位置がないことを実通信で確認した。
+
+単体MCPは対象を省略すると起動リポジトリ、HTTPはリソースURLで同じ対象を指定する。どちらもページサイズは既定20、1〜50の整数で、カーソルは同じ対象に結合する。製品Readerの確定済み観測は再解析せず、注入Readerだけは戻り値を未検証として公開直前に検査する。
+
+### Serverの責務分離と明示した失敗分類
+
+J-2・D-46: 共有モードの処理名は `Shared`、Gitホストへの本人接続は `GitHostConnection`、登録のホスト側参照は `GitHostRepositoryReference` として区別する。実行監督、実行定義、活動照会、AI依頼、Git用HTTP、Workspace／記録のMCP、OAuth一時保存を別の所有者にする。認可の間隔と有効期間は `execution-access-policy.ts` の同じ値を使う。内部コールバックは宣言型を境界とし、外部入力の検証は外さない。
+
+実行定義・活動・AI依頼を実行の監督から分け、実行HTTP、Workspace／記録のMCP、認可サーバーの保存部品をそれぞれの担当に分離する。起動入口、要求単位の認可、遅延読込み、開始済み処理の終了待ち、保存・回復の意味は維持する。アカウント紐付け型はアクセス管理に一本化し、Server内部ではRepository登録の識別子とGitホストの対象参照を使い分ける。共有アクセス管理の保存形式は改訂5とし、`accountBindingId` と `repositoryBindingId` を保存側と利用側で統一する。`hostedRepository`、識別子の生成規則、排他・保存の順序は変更しない。改訂4を使用中の環境では、運用者が旧領域を退避し、改訂5で初回設定と再登録を行う。互換読取り・自動移行・旧領域の上書きは行わない。
+
+D-45改の書込み適用は2026-11-28に確定した。実行・Workspaceの既知の理由は明示表で状態コードへ変換する。未分類は固定503とし、既知の競合への読み替えや例外文言の公開は行わない。MCPの記録一覧は文書モデルの型付き結果を使う。記録IDの正規表現は文書モデルが公開するブラウザー対応の文法を参照する。実行モデルが保存入力として検査するCHGの書式は、別パッケージへの実行時依存を増やさないため、当該スキーマ側に残す。単体RepositoryのManifest再照合では、同じ内容のManifestが置かれていても、ディレクトリ実体の差し替えを確認済みとして扱わない。
+
+状態コード表は、実行とWorkspaceが公開する既知の理由の型に対して全件を検査する。Coordinatorが判断操作で直接返す固定理由もCoordinatorの型から取り込む。下位の保存・Gitから受け取る未登録の理由には既知の状態コードを割り当てず、引き続き固定503とする。単体の作業ツリー一覧・差分は、Manifestがない場合のProject Context確認も含め、受付時と同じ実ディレクトリの結果だけを公開する。
+
+### 旧称を保持する範囲
+
+| 保持区分 | 対象 |
+|---|---|
+| 履歴・結果 | 過去の変更記録・Evidence・CHANGELOGの過去版、UI／SPEC対応の旧改訂の観測、品質文書の基準版の結果と旧実装の比較。現行の契約・合格根拠ではない |
+| 検討時の記録 | DiscoveryのEXP本文、切替前の鍵方式のIA／UI／SPEC分析、画面設計の旧候補・受入、Roadmapの採用履歴。現行の入口から参照する場合は、当時の契約・表示・評価として区別する |
+| 試作・過去の品質結果 | `04_UI/Details/Visual/workbench-hero/` の `direction-a.html`、`direction-b.html`、`project-portfolio.html`、`repository-worktree.html`、`topic-detail.html` と対応画像。品質センターの当時の是正範囲・局所候補・局所結果と2026-10-14固定結果。Discoveryの探索記録は過去の観測を改名せず保存する |
+| 過去の変更記録へのリンク | 当時の判断と証跡に辿るリンクは、当時の見出し・アンカーを維持する。廃止した案内へのリンクは、旧方式の経緯を説明するこの変更記録の節へ変更する |
+| 退役したアクセス管理の導出キー | `access-management.management-and-revoke`、`access-management.key-exchange-scope`、`access-management.partial-recovery`、`access-management.secret-delivery` は旧方式の意味で履歴に保持する。現行の保存結果・改訂競合の検証は別の `access-management.persistence-outcome` に接続する |
+| 未完了の検証 | QA-000006の `ERB-IT-010`／`ERB-ST-013` とその追跡表の旧共有ランタイム間の引継ぎ。OPENのまま維持し、共有Serverの成立済み機能へ読み替えない |
+
+現行の共有アクセス、横断表示、通常管理の呼称と条件をUX／IA／UI／SPEC、設計、品質の対応表で照合した。現行の導出キーとリンク元は同時に改名し、試験ID、検証義務、旧データの移行方針は維持した。UI／SPEC定義集合の指紋も、現行の定義に合わせて更新した。
+
+過去の見出しへのリンクは、Roadmapの「Workbench工程Gate」からCHG-000067の工程判断へ、QA-000001・QA-000006・QA-000007・QA-000009からCHG-000082の段階計画にある試作撤去記録へ向かうものを維持する。過去の探索・変更記録・証跡と撮影時の画像は書き換えない。旧呼称を現在の設定名・実装済み機能・合格条件として利用しない。
+
+<a id="workbench-pre-oauth-history"></a>
+
+### Workbenchの共有OAuth切替前の観測（履歴）
+
+以下は、旧Remote・接続鍵・公開範囲と、当時の実装範囲を照合した移管前の記録である。旧配置での評価は、現行の共有OAuth・管理セッション・リソース別RESTの検証へ引き継がない。
+
+同Host CROSの選択Mainでは、要求内の単一AM集合から選択RepositoryのProjectと同Project対象全件を導出し、Coordinatorの`readAuthorizedExecutionActivity`へID・技術Root・20件上限・任意Cursorだけを渡す。資格・Role・Bindingを活動Ownerへ渡さず、Query自己申告Projectや起動Rootを使わない。既存の表示変換は現在状態と履歴の不明を分離し、Cursor不正・Reader故障を先頭ページや空成功へ補完しない。同期読取りの強制途中取消は追加せず、開始済みReaderの終了を待ってCallerが取消と公開直前のAM全集合一致を確認する。Activity故障のunknown表示と、AM集合不成立のMain全体拒否を分ける。保存・初期化・Task実行・新Cacheは追加しない。旧Remote ActivityのMCP分岐の撤去と公開CLI／共有配置の完成は別途必要である。
+
+| 対象 | 移管前の状態 | 当時の分類 | 当時の処置 |
+|---|---|---|---|
+| Production Workbench package | `workbench-ui` にClient-side React Application ShellとVite Browser Build、`crdd-server` にlocalhost Node Server、固定Document Shell、用途限定Token以外の秘密・Authorityを含まないJSON Read Model、Project Surface、Repository Work、Topic／Meeting CRUDとMeeting Outcome処置、Credential管理Surface、Remote接続入力、Portfolioの検索・状態絞込み・Query拘束継続読込・Project別Source表示、Owner分離したRepository／CROS AI Profile管理、選択Profile IDと依頼種別付きの現在Session AI依頼Port、変更候補の確認・採用・破棄SurfaceおよびRuntime Activity Portが存在する。全画面DOMはBrowser側React Componentだけが所有し、Node Serverは認証・Authority・Repository Effect・JSON生成・固定Asset配信だけを所有する。SSR、Hydration、Raw HTML FragmentおよびDOM再読取りは存在しない。Repository単体CompositionはCoordinatorの単発Task受付から、助言を固定Context専用Runtimeへ、編集を借用WorkspaceのSingle Taskへ接続する。通常実行に署名は要求しない。旧Bundle採用入口は撤去し、Candidate固定・Merge・採用は既存Workspace管理で別操作とする。Task完了でCommit／Pushは行わない | Partial | CSRの型・Lint・Build、HTTP／JSON契約試験、15画面の実Browser Visual再確認および独立レビューは成立した。残るCodex／Claudeの実Provider E2Eを閉じるまで全体完了へ昇格しない |
+| Runtime Activity | Repository単体では現在RevisionとProject IDを既存Coordinator State QueryおよびExecution Intelligence Storeへ接続する。Remote CROSではRequestごとにCredentialとExposureを再検証し、許可済みRepositoryだけをRuntime Activity Readerへ渡す。現在状態とEvent観測不能を独立表示し、Project限定Eventを新しい順・Cursor付きで継続読込する | Covered | Repository EventのProject分離・順序・Continuation、Remote CROSのGrant分離、Credential失効後の直前値非表示を結合試験で確認した。Runtime正本、Event正本またはRecovery AuthorityはWorkbenchへ移さない |
+| Project Plan | 固定Current Release Projectionを共通ReaderでVersion、期限、Risk、Scope、依存および判断へ変換し、Roadmap詳細と同じOwner Artifact Routeへ接続する | Covered | Projection構造を第二正本化せず、Roadmap／CHG更新時の同時更新契約を維持する |
+| Quality | 固定Current Quality Projectionを共通Readerで状態、Coverage、Gap、次Gateおよび人間判断へ変換し、Quality Center原文へ接続する | Covered | Quality Center更新時のProjection整合を維持し、Evidence自体をWorkbenchへ複製しない |
+| Documentation | Roadmap詳細とProject ContextのMarkdown Owner Relationを検証済みCatalogへし、title／PathのCatalog内検索、Project Context起点Section表示および原文Routeへ接続する | Covered | Current Projectionは一段Relationだけを扱い、再帰展開はしない。欠落・越境・観測失敗はCatalog全体をunknownとして部分成功へ畳まない |
+| Direction A HTML／CSS／PNG | UI DetailのVisual Fixture | Design Evidence | Production Sourceへ丸ごと移植せず、Visual BaselineとCompositionを実装入力にする |
+| CROS Application Contract | Portfolio Federation、Credential管理、Bearer Remote Portfolio、`systemAdmin`限定AI Profile管理およびWorkbench接続／更新／切断を接続済み。許可済みPortfolio内だけを検索・状態絞込み・Query拘束Cursorで継続読込し、選択ProjectはRepository Sourceごとの五場面を欠測のまま表示する。Shared ServerはREST／MCP同一HTTPS Origin、固定OS設定、外部TLS終端契約および終了後Listener 0まで接続済み | Covered | N/A: 公開証明書の運用は配置先のTLS終端が所有する |
+| Project Operation | Project ContextとTopic／Meeting共通ApplicationをWorkbenchへ接続し、検索、状態・Owner・期間・Relation・未処置Outcomeによる絞込み、安定並び順、Query拘束Cursor、独立Detail、取得本文、登録、編集、Relation影響付き削除、Outcome全件処置後のMeeting Close、実在CHGへのTopic昇格接続、同一Repository内のTopic／Meeting／CHG Relation遷移、および同じSessionとExposure Snapshotに限定したRepository間Owner Relation解決を提供する。Relationを別Repository書込みAuthorityにはしない | Covered | Repository間Owner解決、曖昧・未許可・欠落時の安全な停止、およびRemote Workbenchからの明示Source選択を結合試験で確認済み |
+| Version Control | Directory単位の遅延Tree、Query拘束Continuation、選択FileのPrepared／Working Diffと切詰め表示、Stage／Unstage／Commit／確認済み通常Pushを公開PortとGit Adapterへ接続済み | Covered | 未追跡File内容を暗黙読取りせず、Force／暗黙再送を追加しない |
+| Official Logo | `04_UI/assets/brand`の承認済み画像をProduction Shellが配信する | Covered | 同じAsset Identityを維持する |
+| Desktop wrapper | 存在しない | N/A | 現在の成果に不要。OS統合要求が発生した時だけ再評価する |
+
+### D-45の限定確認
+
+D-45改では、その時点のエラー本文統一に加え、実行状態・Workspace・AI選定の単独取得と、実行・実行定義・Workspace・AI選定・Gitの書込みの状態コードを見直した。保存先不明や処置の後始末未確定を、不存在や再送可能な競合へ変換しない。共有の概要はAI依頼だけ観測不能でも残りを返す。同期保存・認可の再確認・取消の順序と固定回復参照を維持する。OpenAPIでは既知の結果を応答別の型で示し、WorkbenchとMCPは変更後の結果を同じ理由で解釈する。
+
+Git公開の古い改訂、Workspaceの世代、管理・AI選定・実行定義の改訂、Topic／Meetingの書込み、AI依頼の開始拒否を同じHTTPエラー形式に接続した。照会成功の観測不能状態は200のまま扱う。固定コード以外の既知の処置情報がある場合も、新たな認可の開示を増やさない。
+
+Gitの実HTTPでは古い改訂への公開が409となり、効果未発行の結果とリモート改訂の不変を確認した。公開後に発生する別の競合やpushプロセスの呼出し回数までを観測した結果ではない。共有HTTPの管理・AIとOpenAPIの限定14件、Workbenchの限定29件、アクセス管理の単体14件、Server・Workbenchの書式／型／Lintを確認した。実アカウントや外部クライアント、固定版の全体回帰はこの確認に含めない。
+
+<a id="access-management-retired-design"></a>
+
+## アクセス管理の切替前設計の履歴
+
+旧設計は、Workbenchの管理者による手配布資格の発行・独立失効と、通常入口／信頼端末の指定利用者交換・全員交換を分離した。元の発行・回復参照と結果不明を保持し、一度表示した秘密を再配布しない。初回は最初の管理者に資格を発行し、同じ資格によるMCPの限定接続と、その結果の耐久保存で初回の接続確認を確定した。この段階の試験は、外部ログインや現行MCPの合格根拠ではない。
+
+旧登録設計は、ロール別内容範囲とリポジトリ公開範囲を内容認可に使い、登録解除では登録と対応公開範囲の双方を確定した。保存候補は改訂ファイルの積算・単一の現在ファイル・分割した本文とマニフェストを比較した。2026-10-11〜13の局所計測と、途中材料・読戻し・清掃の候補検証は当時の範囲に限る。詳細な表と旧証跡は基準版 `43460d2b0:06_Architecture/Details/access-management/02_Management_State_and_API.md` に保存されている。
+
+現行は外部主体との紐付け、現在の管理ロール、Gitホストでの本人の実効権限へ切り替えた。[現行の管理APIと保存設計](../../../06_Architecture/Details/access-management/02_Management_State_and_API.md)が正本であり、旧手配布資格・限定接続・範囲・公開設定を復元しない。
+
+共有HTTPの実行定義・Workspace・実行書込みでは、本文の読取り前に現在の書込み権限を照合する。三経路の同一利用者の枠は同時2件、本文の上限は実行定義・実行が4 MiB、Workspaceが16 KiB。本文未完了の拒否では接続を再利用しない。合成の共有HTTPでサイズ超過と権限拒否、実行子の未起動を確認した。ヘルス応答の共有モードは `shared` に変更した。単体の `repository` は維持する。
+
+チェッカーは作業ツリー上で不在を確認した追跡ファイルを未登録警告から除く。UXからIAを飛び越える下流引渡しは現行の規則として維持し、診断名を `ux-downstream-handoff-invalid` にする。旧配置の検出と旧方式の不存在だけを確認する試験は撤去する。
+
+RESTでは未登録経路・メソッド不一致、実行の受付・結果非公開とAIの固定エラーを `{error}` に揃える。HTTP状態コード・Allow・HEADの本文なしを維持する。操作結果として返る競合、取消受付、回復参照を含む本文は変更しない。OpenAPI、HTTPの契約試験、日英CHANGELOGを追従する。
+
+現行の利用体験・画面導線・配置・Roadmapと品質の説明を、共有Server／横断表示の呼称と本人のGitホスト実効権限に揃える。過去のCHG・Evidence、追跡ID、および未完了のCROS Handoffは履歴・追跡のため維持する。固定候補の全体回帰と実クライアント確認は未実施。
 
 ## 並列Workspaceの実行開始時の保存競合 — 2026-11-28
 
@@ -204,7 +319,7 @@ QA-000004／000005／000006の旧語を確認した。秘密を証跡へ記録�
 
 ## 試験の所有者とカバレッジの分離 — 2026-11-24
 
-### v0.22の単体カバレッジとCoordinator分割（D-37〜D-39）
+### v0.22の単体カバレッジとCoordinator分割（D-37〜D-40）
 
 v0.22では単体試験のカバレッジを計測・記録するが、基準値達成は完了条件にしない。結合試験以降は計測せず、その網羅性を証明する方式は未決。基準版15パッケージの測定と、関数・型・定数、共有状態、依存方向の移管案は[着手前整合](coordinator-unit-coverage-plan.md)に保存した。段階1〜4のCoordinator再配置は今回の対象外とし、実装と公開APIは変えない。Coordinatorの旧閾値付き専用計測を撤去し、既存の非計測結合試験と各パッケージの単体測定入口を残す。
 

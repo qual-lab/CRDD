@@ -30,21 +30,21 @@ Launcher命名だけでは契約を表せず、Directory自動発見は任意Cod
 
 - ツールごとに識別情報、入力、結果、外部作用（Effect）、取消、清掃条件を登録一覧から確認できる
 - 登録済み、公開済み、Host利用可能、処理許可済みを別状態で返す
-- Human CLI、MCP、CROS、Workbenchが同じ能力定義とAdapterを利用する
-- Repository単体利用ではCROS Credentialなしに、既存のRepository Accessの範囲で能力を発見・実行できる
-- CROS利用時は現在のRoleからアクセス可能なRepositoryの能力だけを投影する
+- Human CLI、MCP、Workbenchが同じ能力定義とAdapterを利用する
+- Repository単体利用では共有Serverへのログインなしに、既存のRepository Accessの範囲で能力を発見・実行できる
+- 共有利用時は本人が現在アクセスできるRepositoryの能力だけを投影する
 - 組織固有Adapterは中核を変更せず差し替えられ、標準Adapterと同じ入力、結果、外部作用、取消および清掃契約を満たす
 
 ## 制約
 
 - 任意Shellや未登録Executableを機能として実行しない
-- 登録一覧正本を`.crdd`またはCROS側の一覧へ移さない
+- 登録一覧正本を`.crdd`または共有Server側だけの能力一覧へ移さない
 - Directory走査や任意Code読込みをAdapter登録として扱わない
 - 能力の意味が異なる実装を、既存Capabilityの組織固有Adapterとして隠さない
 
 ## 検証意図
 
-代表ツールをRepository単体とCROS経由の複数入口から実行し、不登録、非公開、Host不可、不許可、取消、清掃を観測する。標準Adapterと組織固有Adapterが同じ能力契約を満たし、能力の意味が異なる実装を拒否できることも確認する。
+代表ツールをRepository単体と共有Server経由の複数入口から実行し、不登録、非公開、Host不可、不許可、取消、清掃を観測する。標準Adapterと組織固有Adapterが同じ能力契約を満たし、能力の意味が異なる実装を拒否できることも確認する。
 
 ## 工程引渡し
 

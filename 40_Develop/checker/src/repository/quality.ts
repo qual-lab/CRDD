@@ -149,26 +149,6 @@ export function inspectQualityRepository(
       relative(catalogPath),
       "The official repository requires its declared test catalog.",
     );
-  for (const legacyRelativePath of [
-    "07_Quality/04_Test_Catalog.json",
-    "07_Quality/05_Coordinator_Runtime_Traceability.json",
-    "07_Quality/06_Project_Runtime_Design_Traceability.json",
-    "07_Quality/Analysis/canonical-definition-mapping",
-    "07_Quality/Analysis/current-implementation-reality",
-    "template/07_Quality/04_Verification_Result_Format.md",
-    "template/07_Quality/Analysis/_Template",
-    "template/07_Quality/Definitions/_Template",
-    "template/07_Quality/Evidence",
-  ]) {
-    const legacyPath = path.join(root, legacyRelativePath);
-    if (lstatIfPresent(legacyPath))
-      add(
-        "error",
-        "quality-legacy-layout-reintroduced",
-        relative(legacyPath),
-        "The CRDD official current profile must not reintroduce a superseded Quality path or shared Evidence container.",
-      );
-  }
 
   const qualityRootChecklistSpecs = [
     ["01_Quality_Center.md", "center", parseQualityCenter],

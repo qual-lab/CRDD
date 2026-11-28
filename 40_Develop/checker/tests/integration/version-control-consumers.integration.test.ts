@@ -522,7 +522,7 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
       "40_Develop/coordinator/src/lifecycle/query.ts",
       "40_Develop/coordinator/src/lifecycle/host.ts",
       "40_Develop/coordinator/src/lifecycle/execution.ts",
-      "40_Develop/crdd-server/src/service/execution.ts",
+      "40_Develop/crdd-server/src/service/execution-definition.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
     ].sort(),
   );
@@ -614,6 +614,10 @@ test("Repository LocationとRepository-local Ignoreの既知Consumer集合が宣
       "40_Develop/crdd-server/src/service/configuration.ts",
       "40_Develop/crdd-server/src/cli/command.ts",
       "40_Develop/crdd-server/src/service/access.ts",
+      "40_Develop/crdd-server/src/service/ai-request.ts",
+      "40_Develop/crdd-server/src/service/execution-activity.ts",
+      "40_Develop/crdd-server/src/service/execution-definition.ts",
+      "40_Develop/crdd-server/src/transport/api-repository.ts",
       "40_Develop/crdd-server/src/transport/api-server.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
       "40_Develop/crdd-server/src/service/execution.ts",
@@ -625,7 +629,7 @@ test("Repository LocationとRepository-local Ignoreの既知Consumer集合が宣
   assert.deepEqual(consumers(/\bregisterRepositoryLocalIgnore\b/u), [
     "40_Develop/coordinator/src/lifecycle/host.ts",
     "40_Develop/crdd-server/src/service/configuration.ts",
-    "40_Develop/crdd-server/src/service/execution.ts",
+    "40_Develop/crdd-server/src/service/execution-definition.ts",
   ]);
 });
 
@@ -741,7 +745,7 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
     "40_Develop/coordinator/src/lifecycle/environment.ts",
     "40_Develop/coordinator/src/lifecycle/execution.ts",
     "40_Develop/coordinator/src/lifecycle/host.ts",
-    "40_Develop/crdd-server/src/service/execution.ts",
+    "40_Develop/crdd-server/src/service/execution-definition.ts",
     "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
 
@@ -789,9 +793,14 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/crdd-server/src/cli/command.ts",
       "40_Develop/crdd-server/src/service/access.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
+      "40_Develop/crdd-server/src/service/ai-request.ts",
+      "40_Develop/crdd-server/src/service/execution-activity.ts",
+      "40_Develop/crdd-server/src/service/execution-definition.ts",
       "40_Develop/crdd-server/src/service/execution.ts",
       "40_Develop/crdd-server/src/service/project-context.ts",
       "40_Develop/crdd-server/src/service/repository.ts",
+      "40_Develop/crdd-server/src/transport/api-execution.ts",
+      "40_Develop/crdd-server/src/transport/api-repository.ts",
       "40_Develop/crdd-server/src/transport/api-server.ts",
       "40_Develop/crdd-server/src/transport/api-types.ts",
       "40_Develop/crdd-server/src/app.ts",

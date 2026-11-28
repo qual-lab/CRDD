@@ -18,7 +18,10 @@ export {
   describeManagementPermissions,
   evaluateManagementPermission,
 } from "./permission/validation.ts";
-export type { AccountAccessPrincipal } from "./authorization/types.ts";
+export type {
+  AccountAccessPrincipal,
+  AccountBinding,
+} from "./authorization/types.ts";
 export { initializeAdministratorFromHost } from "./initialization/execution.ts";
 export type { FilesystemStoreRoot } from "./initialization/root.ts";
 export {
@@ -37,20 +40,20 @@ export type {
   ManagementRequest,
 } from "./permission/types.ts";
 export {
-  checkGitHostLinkedRepositoryRegistration,
+  checkSharedRepositoryRegistration,
   registerRepository,
   unregisterRepository,
 } from "./repository/register.ts";
 export {
-  observeGitHostLinkedExecutionBinding,
-  readGitHostLinkedAccessCandidates,
-  resolveGitHostLinkedAccessCollection,
-  resolveGitHostLinkedAccessDirectories,
+  observeSharedExecutionBinding,
+  readSharedAccessCandidates,
+  resolveSharedAccessCollection,
+  resolveSharedAccessDirectories,
 } from "./repository/resolve.ts";
 export type {
   AuthorizedRepository,
-  GitHostLinkedRepository,
-  GitHostLinkedAccessCandidate,
+  GitHostRepositoryReference,
+  SharedRepositoryCandidate,
   RepositoryAccessCollectionResult,
 } from "./repository/types.ts";
 export { updateUserRole } from "./role/assign.ts";

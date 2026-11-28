@@ -13,6 +13,7 @@ import {
 import type {
   AccessActor,
   AccountAccessPrincipal,
+  AccountBinding,
 } from "../authorization/types.ts";
 import type { FilesystemStoreRoot } from "../initialization/root.ts";
 import { locked } from "../storage/lock.ts";
@@ -28,14 +29,14 @@ import { resolveAccountBinding } from "../user/account-link.ts";
 import { deriveRepositoryBindingId } from "./binding.ts";
 import type {
   AuthorizedRepository,
-  GitHostLinkedRepository,
-  GitHostLinkedAccessCandidate,
+  GitHostRepositoryReference,
+  SharedRepositoryCandidate,
   RepositoryAccessCollectionResult,
 } from "./types.ts";
 
 function copyHostReference(
-  reference: GitHostLinkedRepository,
-): GitHostLinkedRepository {
+  reference: GitHostRepositoryReference,
+): GitHostRepositoryReference {
   return Object.freeze({
     ...reference,
     providerData: Object.freeze({ ...reference.providerData }),
@@ -43,8 +44,8 @@ function copyHostReference(
 }
 
 function sameHostReference(
-  a: GitHostLinkedRepository,
-  b: GitHostLinkedRepository,
+  a: GitHostRepositoryReference,
+  b: GitHostRepositoryReference,
 ) {
   return (
     a.provider === b.provider &&
@@ -59,28 +60,28 @@ function sameHostReference(
 }
 
 /** 確認済みの本人に対し、外部権限を照会する登録の識別子だけを取得する。 */
-export function readGitHostLinkedAccessCandidates(
+export function readSharedAccessCandidates(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
 ) {
   if (!isUnexpiredAccountPrincipal(principal))
     return { status: "revoked" } as const;
-  return readGitHostLinkedCandidates(root, (state) =>
+  return readRepositoryCandidatesFromState(root, (state) =>
     resolveAccessPrincipal(principal, state),
   );
 }
 
 /** 開始済み実行の元の紐付けと登録を観測する。新規要求の認証・本文公開には使わない。 */
-export function observeGitHostLinkedExecutionBinding(
+export function observeSharedExecutionBinding(
   root: FilesystemStoreRoot,
-  binding: Readonly<{ userId: string; bindingId: string }>,
+  binding: AccountBinding,
 ) {
-  return readGitHostLinkedCandidates(root, (state) =>
+  return readRepositoryCandidatesFromState(root, (state) =>
     resolveAccountBinding(state, binding),
   );
 }
 
-function readGitHostLinkedCandidates(
+function readRepositoryCandidatesFromState(
   root: FilesystemStoreRoot,
   identify: (state: AccessManagementState) => AccessActor | null,
 ) {
@@ -90,7 +91,7 @@ function readGitHostLinkedCandidates(
     | {
         status: "current";
         managementRevision: number;
-        candidates: readonly GitHostLinkedAccessCandidate[];
+        candidates: readonly SharedRepositoryCandidate[];
       }
   >(root, () => {
     const { state } = readCurrent(root);
@@ -105,10 +106,10 @@ function readGitHostLinkedCandidates(
     const actor = identify(state);
     if (!actor || state.initialization.stage !== "completed")
       return { ...metadata, value: revoked };
-    const candidates: GitHostLinkedAccessCandidate[] =
+    const candidates: SharedRepositoryCandidate[] =
       state.registeredRepositories.map((entry) => ({
         repositoryId: entry.repositoryId,
-        bindingId: entry.bindingId,
+        repositoryBindingId: entry.repositoryBindingId,
         hostedRepository: copyHostReference(entry.hostedRepository),
       }));
     return {
@@ -125,25 +126,25 @@ function readGitHostLinkedCandidates(
     : { status: "unavailable" as const };
 }
 
-type CheckedGitHostLinkedAccess = Readonly<{
+type CheckedSharedAccess = Readonly<{
   managementRevision: number;
-  candidates: readonly GitHostLinkedAccessCandidate[];
+  candidates: readonly SharedRepositoryCandidate[];
   allowUnrelatedRevision?: true;
 }>;
 
 /** Gitの接続先を先に検査するため、現在許可された登録のパスだけを返す。 */
-export function resolveGitHostLinkedAccessDirectories(
+export function resolveSharedAccessDirectories(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  checked: CheckedGitHostLinkedAccess,
+  checked: CheckedSharedAccess,
 ) {
   if (!isUnexpiredAccountPrincipal(principal)) return null;
   const result = locked(root, () => {
     const { state } = readCurrent(root);
     const actor = resolveAccessPrincipal(principal, state);
-    if (!actor || !isCurrentGitHostLinkedCheck(root, state, checked))
+    if (!actor || !isCurrentSharedAccessCheck(root, state, checked))
       throw new Error("hosted_repository_access_unavailable");
-    const selected = selectGitHostLinkedRegistrations(state, checked);
+    const selected = selectSharedRegistrations(state, checked);
     if (selected.length !== checked.candidates.length)
       throw new Error("hosted_repository_access_unavailable");
     return {
@@ -161,10 +162,10 @@ export function resolveGitHostLinkedAccessDirectories(
 }
 
 /** 外部照会済みの対象だけを、保存ロック内で再照合して本文の利用側へ渡す。 */
-export function resolveGitHostLinkedAccessCollection(
+export function resolveSharedAccessCollection(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  checked: CheckedGitHostLinkedAccess,
+  checked: CheckedSharedAccess,
 ): RepositoryAccessCollectionResult {
   return readRepositoryAccessCollection(root, principal, checked);
 }
@@ -175,7 +176,7 @@ function observeRegisteredRepository(
   const root = registration.repositoryRoot;
   if (
     deriveRepositoryBindingId(registration.repositoryId, root) !==
-    registration.bindingId
+    registration.repositoryBindingId
   )
     return null;
   const manifestRead = readRepositoryManifest(root);
@@ -184,17 +185,17 @@ function observeRegisteredRepository(
   if (manifest.repositoryId !== registration.repositoryId) return null;
   return Object.freeze({
     repositoryId: registration.repositoryId,
-    bindingId: registration.bindingId,
+    repositoryBindingId: registration.repositoryBindingId,
     manifest,
     root,
     hostedRepository: copyHostReference(registration.hostedRepository),
   });
 }
 
-function isCurrentGitHostLinkedCheck(
+function isCurrentSharedAccessCheck(
   root: FilesystemStoreRoot,
   state: AccessManagementState,
-  checked: CheckedGitHostLinkedAccess,
+  checked: CheckedSharedAccess,
 ) {
   return (
     state.initialization.stage === "completed" &&
@@ -206,9 +207,9 @@ function isCurrentGitHostLinkedCheck(
   );
 }
 
-function selectGitHostLinkedRegistrations(
+function selectSharedRegistrations(
   state: AccessManagementState,
-  checked: CheckedGitHostLinkedAccess,
+  checked: CheckedSharedAccess,
 ) {
   const confirmed = new Map(
     checked.candidates.map((entry) => [entry.repositoryId, entry]),
@@ -218,7 +219,7 @@ function selectGitHostLinkedRegistrations(
       const target = confirmed.get(registration.repositoryId);
       return Boolean(
         target &&
-          registration.bindingId === target.bindingId &&
+          registration.repositoryBindingId === target.repositoryBindingId &&
           sameHostReference(
             registration.hostedRepository,
             target.hostedRepository,
@@ -237,7 +238,7 @@ function selectGitHostLinkedRegistrations(
 function readRepositoryAccessCollection(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  checked: CheckedGitHostLinkedAccess,
+  checked: CheckedSharedAccess,
 ): RepositoryAccessCollectionResult {
   if (!isUnexpiredAccountPrincipal(principal))
     return { status: "unavailable", reason: "repository_access_rejected" };
@@ -251,7 +252,7 @@ function readRepositoryAccessCollection(
       if (
         !actor ||
         current.state.initialization.stage !== "completed" ||
-        !isCurrentGitHostLinkedCheck(root, current.state, checked)
+        !isCurrentSharedAccessCheck(root, current.state, checked)
       )
         return {
           status: "unavailable",
@@ -260,7 +261,7 @@ function readRepositoryAccessCollection(
           revision: null,
           cleanupConfirmed: true,
         };
-      const selected = selectGitHostLinkedRegistrations(current.state, checked);
+      const selected = selectSharedRegistrations(current.state, checked);
       if (selected.length !== checked.candidates.length)
         return {
           status: "unavailable",

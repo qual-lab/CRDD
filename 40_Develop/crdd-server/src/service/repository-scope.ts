@@ -1,12 +1,59 @@
 /**
- * 共有リポジトリを運用者が許可した実ディレクトリの配下に限定する。
+ * 共有の許可ルートと単体リポジトリの識別を扱う。
  * @packageDocumentation
  * @trace ARCH-000012
  */
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
+import { identifyDirectory } from "./identity.ts";
 
 export type RepositoryScope = (directory: string) => boolean;
+
+/** 起動先の対象を確定し、後段が同じManifestかを再確認できるようにする。 */
+export function readLocalManifestBinding(
+  root: string,
+  repositoryId?: string,
+  projectId?: string,
+) {
+  const directory = observeDirectory(root);
+  const observed = readRepositoryManifest(root);
+  if (directory === null || observeDirectory(root) !== directory)
+    return {
+      status: "blocked" as const,
+      reason: "repository_manifest_unavailable" as const,
+    };
+  if (observed.status === "missing")
+    return {
+      ...observed,
+      isCurrent() {
+        return (
+          observeDirectory(root) === directory &&
+          readRepositoryManifest(root).status === "missing" &&
+          observeDirectory(root) === directory
+        );
+      },
+    };
+  if (observed.status !== "ready") return observed;
+  if (
+    (repositoryId !== undefined &&
+      observed.manifest.repositoryId !== repositoryId) ||
+    (projectId !== undefined && observed.manifest.projectId !== projectId)
+  )
+    return { status: "target_mismatch" as const };
+  return {
+    ...observed,
+    isCurrent() {
+      if (observeDirectory(root) !== directory) return false;
+      const current = readRepositoryManifest(root);
+      return (
+        current.status === "ready" &&
+        current.identity === observed.identity &&
+        observeDirectory(root) === directory
+      );
+    },
+  };
+}
 
 function isFullyQualified(directory: string): boolean {
   // WindowsのisAbsoluteは現在のドライブに依存する「\folder」も受け入れる。
@@ -18,9 +65,15 @@ function isFullyQualified(directory: string): boolean {
 
 function directoryIdentity(directory: string) {
   const stat = lstatSync(directory, { bigint: true });
-  return stat.isDirectory() && !stat.isSymbolicLink() && stat.ino !== 0n
-    ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
-    : null;
+  return stat.isSymbolicLink() ? null : identifyDirectory(stat);
+}
+
+function observeDirectory(directory: string) {
+  try {
+    return directoryIdentity(directory);
+  } catch {
+    return null;
+  }
 }
 
 /** 起動時に運用者の許可ルートを固定し、利用時に同じ実体の配下だけを許可する。 */

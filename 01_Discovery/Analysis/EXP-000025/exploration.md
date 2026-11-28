@@ -8,6 +8,8 @@
 記録の性質: CRDD標準ツール、MCP／Coordinator／CI共用の対話から再構成
 時系列根拠: 2026-09-13に固定したv0.21構想群で、プロジェクト利用契約の後にツール能力を扱う依存順とした。
 
+> 用語注記：当時の名称「CROS」は、現在の共有Serverを指す。
+
 ## きっかけ
 
 Build、Test、Preview、Migrationなどを、人、MCP、Coordinator、Scheduler、CIから共通して使いたいという要求が出た。一方で、ツールごとにLauncherを増やすだけでは、どこからどう起動してよいかが揃わない。

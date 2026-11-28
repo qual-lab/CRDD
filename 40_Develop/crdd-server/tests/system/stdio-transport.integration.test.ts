@@ -89,7 +89,7 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
     const operations = Object.values(paths).flatMap((item) =>
       Object.entries(item)
         .filter(([method]) =>
-          /^(get|head|post|put|patch|delete|options|trace)$/u.test(method),
+          /^(get|post|put|patch|delete|options|trace)$/u.test(method),
         )
         .map(([, { operationId }]) => operationId),
     );
@@ -100,14 +100,9 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
       "get_project",
       "get_change_document",
       "get_owner_artifact",
-      "headExecutionActivity",
-      "headProjectList",
       "readRepositoryTree",
-      "headRepositoryTree",
       "readRepositoryFileDiff",
-      "headRepositoryFileDiff",
       "readAiSelection",
-      "probeAiSelection",
       "saveAiSelection",
       "readCurrentAiRequest",
       "getAiRequest",
@@ -119,6 +114,7 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
       "createRepositoryRevision",
       "publishRepositoryRevision",
     ];
+    // HEADの操作IDはGETのHTTP用補助であり、独立したMCP Toolにはしない。
     for (const operation of httpOnly)
       assert.ok(
         operations.includes(operation),
@@ -399,10 +395,7 @@ test("stdio process transports one bounded MCP request and closes on parent EOF"
   };
   const pending = runCoordinatorStdioFixture(
     {
-      authenticateClient: () => ({
-        status: "verified",
-        principalId: "principal-a",
-      }),
+      resolvePrincipalId: () => "principal-a",
       runObjective: async () => assert.fail("objective not expected"),
       getProjectState: async () => assert.fail("state query not expected"),
     },
@@ -499,10 +492,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
 test("stdio process rejects trailing and oversized frames without semantic effects", async () => {
   let effects = 0;
   const dependencies = {
-    authenticateClient: () => ({
-      status: "verified",
-      principalId: "principal-a",
-    }),
+    resolvePrincipalId: () => "principal-a",
     runObjective: async () => {
       effects += 1;
     },
@@ -667,7 +657,7 @@ test("template toolsの公開入口はRepository Project Contextを取得する"
     headers: { "content-type": "application/json" },
     body: request,
   });
-  assert.equal(inactiveMcp.status, 405);
+  assert.equal(inactiveMcp.status, 404);
   await inactiveMcp.body?.cancel();
   child.stdin.end();
   const status = await exited;
@@ -731,10 +721,7 @@ test("parent EOF aborts and joins an active semantic request before stdio closes
   let isCancellationObserved = false;
   const running = runCoordinatorStdioFixture(
     {
-      authenticateClient: () => ({
-        status: "verified",
-        principalId: "principal-a",
-      }),
+      resolvePrincipalId: () => "principal-a",
       runObjective: async (_request, signal) =>
         new Promise((resolve) => {
           /**
@@ -855,10 +842,7 @@ test("stdio preserves semantic cleanup uncertainty after transport cleanup", asy
   };
   const pending = runCoordinatorStdioFixture(
     {
-      authenticateClient: () => ({
-        status: "verified",
-        principalId: "principal-a",
-      }),
+      resolvePrincipalId: () => "principal-a",
       runObjective: async () => ({
         contract: "crdd-coordinator/public-runtime/v2",
         status: "blocked",

@@ -14,7 +14,7 @@ Discoveryでの判断: 要求採用
 
 ## 対象と利用状況
 
-別HostのChatGPT等からCROS Serverへ接続し、許可されたプロジェクト情報を読む利用者の場面。
+別HostのChatGPT等から共有CRDD ServerのMCPへ接続し、許可されたプロジェクト情報を読む利用者の場面。
 
 ## 解く問題と望ましい変化
 

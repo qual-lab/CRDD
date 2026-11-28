@@ -17,12 +17,12 @@ export function prepareSharedAccessBrowserFixture(
       await access.initialize();
     },
     async start(
-      request: Omit<Parameters<typeof startCrddServer>[0], "localAccessRoot">,
+      request: Omit<Parameters<typeof startCrddServer>[0], "sharedAccessRoot">,
       account: Readonly<{ issuer: string; subject: string }>,
     ) {
       return startCrddServer({
         ...request,
-        localAccessRoot: await access.initialize(account),
+        sharedAccessRoot: await access.initialize(account),
       });
     },
   };

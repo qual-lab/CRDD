@@ -181,13 +181,7 @@ const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
   },
   {
     relativePath: "40_Develop/crdd-server/src/app.ts",
-    exportedModules: [
-      "./service/configuration.ts",
-      "./service/access.ts",
-      "./service/execution.ts",
-      "./service/project-context.ts",
-      "./transport/api-types.ts",
-    ],
+    exportedModules: [],
   },
   {
     relativePath: "40_Develop/checker/src/index.ts",
@@ -352,7 +346,7 @@ const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
       "@qual-lab/crdd-coordinator",
       "./service/access.ts",
       "./service/configuration.ts",
-      "./service/execution.ts",
+      "./service/ai-request.ts",
       "./service/project-context.ts",
       "./service/repository.ts",
       "./transport/api-types.ts",
@@ -451,7 +445,7 @@ test("Checker公開入口はArchitecture宣言済みSymbolだけを公開する"
 
 /**
  * 文書受付と工程別Repository観測の分離を検証する。
- * @responsibility 旧Profileの不存在、公開受付、観測Ownerと工程接続を全数確認する。
+ * @responsibility 公開受付、観測Ownerと工程接続を全数確認する。
  * @trace RCM-IT-005
  * @precondition 実Sourceを読取りできる。
  * @stimulus 公開入口・CLI・Repository編成・工程観測の実体を読む。
@@ -460,7 +454,7 @@ test("Checker公開入口はArchitecture宣言済みSymbolだけを公開する"
  * @cleanup N/A: 読取り専用。
  * @boundary RCM-IT-005=Direct Boundary: 試験→Checker公開・内部接続
  */
-test("Checker文書受付は工程別Repository観測へ接続し旧Profileを持たない", () => {
+test("Checker文書受付は工程別Repository観測へ接続する", () => {
   const index = fs.readFileSync(path.join(checkerRoot, "src/index.ts"), "utf8");
   const command = fs.readFileSync(
     path.join(checkerRoot, "src/cli/document.ts"),
@@ -475,10 +469,6 @@ test("Checker文書受付は工程別Repository観測へ接続し旧Profileを�
   assert.doesNotMatch(
     command,
     /function check[A-Z]|parseQualityDefinition|parseUiDefinition/u,
-  );
-  assert.equal(
-    fs.existsSync(path.join(checkerRoot, "src/profiles/current.ts")),
-    false,
   );
   for (const [module, name] of [
     ["project-context", "inspectProjectContextRepository"],
@@ -1098,33 +1088,6 @@ test("Checker試験の実行集合はnested配置を含む所有集合と完全�
   } finally {
     ownedDirectory.cleanup();
   }
-});
-
-/**
- * 旧checker実体は現行Treeに残らないを検証する。
- *
- * @responsibility 旧checker実体は現行Treeに残らないの合否判定を所有する。
- * @trace RCM-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 旧checker実体は現行Treeに残らないの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary RCM-IT-005=Direct Boundary: checker Test Source→対象契約
- */
-test("旧checker実体は現行Treeに残らない", () => {
-  assert.equal(
-    fs.existsSync(
-      path.join(repositoryRoot, "40_Develop", "checker", RETIRED_CHECKER_TS),
-    ),
-    false,
-  );
-  assert.equal(
-    fs.existsSync(
-      path.join(repositoryRoot, "template", "tools", RETIRED_CHECKER_TS),
-    ),
-    false,
-  );
 });
 
 /**

@@ -419,49 +419,6 @@ export function writeSnapshotState(
 }
 
 /**
- * 一体保存の変更と中断再入場を実行する。
- * @responsibility 固定pendingを先に処置し期待改訂番号で保存を確定する。
- * @trace ARCH-000004
- * @input workingDirectory、binding、payloadJson、expectedRevision。
- * @returns 保存したSnapshotまたは保全停止。
- * @precondition 明示接続した呼出し側が旧Writer停止と全入力照合を担当する。
- * @postcondition read-backとpending不存在を確認した時だけ成功を返す。
- * @effect Repository-localのstate.pending.json、state.jsonを更新する。
- * @failure 排他、Root、世代、Hash、保存または回収不明で停止する。
- * @invariant 実データの旧Writerを自動切替せず、旧記録を削除しない。
- * @boundary 現在状態のFilesystem保存。
- * @security 保護Decisionと任意Pathを受け取らない。
- * @concurrency 同Rootの短期OS排他だけを保持し外部待機しない。
- */
-export function writeSnapshot(
-  workingDirectory: StorageRootInput | HistoryRepositoryInput,
-  binding: string,
-  payloadJson: string,
-  expectedRevision: number,
-): StoreResult<Snapshot> {
-  const acquired = acquireSnapshotPilotLock(workingDirectory);
-  if (acquired.status !== "completed") return blocked(acquired.reason);
-  const lock = acquired.value;
-  let boundaryError: ExecutionStorageBlockedError | null = null;
-  let outcome: StoreResult<Snapshot>;
-  try {
-    outcome = writeSnapshotOwned(lock, binding, payloadJson, expectedRevision);
-  } catch (error) {
-    if (error instanceof ExecutionStorageBlockedError) boundaryError = error;
-    outcome = blocked("coordinator_snapshot_invalid_or_unconfirmed", true);
-  }
-  const released = lock.release();
-  if (boundaryError) {
-    if (!released)
-      boundaryError.cause = "coordinator_snapshot_lock_release_unconfirmed";
-    throw boundaryError;
-  }
-  if (!released)
-    return blocked("coordinator_snapshot_lock_release_unconfirmed", true);
-  return outcome;
-}
-
-/**
  * 同じ排他Owner内で保存と中断再入場を処置する。
  * @responsibility 操作固有の更新から同じOwnerの保存確定へ接続する。
  * @trace ARCH-000004

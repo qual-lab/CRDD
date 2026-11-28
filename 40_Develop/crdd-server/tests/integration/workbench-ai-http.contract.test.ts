@@ -9,19 +9,19 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { executionSelection } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import {
-  type AiRequestCommand,
-  type AiRequestSnapshot,
-  type AiRequests,
-  startWorkbench,
-} from "../../src/app.ts";
-import { requestRaw, requestTransport } from "../support/workbench-http.ts";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import { executionSelection } from "../../../coordinator/tests/fixtures/ai-selection.ts";
+import { startWorkbench } from "../../src/app.ts";
+import type {
+  AiRequestCommand,
+  AiRequestSnapshot,
+  AiRequests,
+} from "../../src/service/ai-request.ts";
 import {
   createWorkbenchAiVerificationHttpClient,
   readMain,
 } from "../support/workbench-ai-client.ts";
+import { requestRaw, requestTransport } from "../support/workbench-http.ts";
 import { assertViewResponse } from "../support/workbench-wire.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(

@@ -28,7 +28,7 @@ UI ID: `UI-000006`
 
 | UX分析 | 利用者が得たい結果 | 対応するIA分析 | UIで成立させる対応 |
 |---|---|---|---|
-| [UX-000010](../../Analysis/UX-000010/ui_analysis.md) | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [IA-000007](../../Analysis/IA-000007/ui_analysis.md) | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力を見分ける。状態は「手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能」。導線は「Repository→手元の正本→作業、必要時だけCROS」 |
+| [UX-000010](../../Analysis/UX-000010/ui_analysis.md) | 横断機能、Commit済み状態または特定の履歴実装を前提にせず、現在リポジトリで日常作業を開始・継続できる | [IA-000007](../../Analysis/IA-000007/ui_analysis.md) | Repository-local 情報源（Source）、日常作業、横断情報源、履歴管理能力を見分ける。状態は「手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能」。導線は「Repository→手元の正本→作業、必要時だけ横断表示」 |
 | [UX-000011](../../Analysis/UX-000011/ui_analysis.md) | 論理プロジェクトを一つに見ながら、参照・実行・回復の対象リポジトリと基点フォルダを取り違えずに選べる | [IA-000006](../../Analysis/IA-000006/ui_analysis.md) | プロジェクト（Project）、リポジトリ（Repository）、リポジトリの基点フォルダ（Repository Root）、結合情報（Binding）を見分ける。状態は「確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable）」。導線は「Project→Repository→Binding→検証済みRoot」 |
 | [UX-000034](../../Analysis/UX-000034/ui_analysis.md) | 作業差分と外部共有対象を取り違えず進める | [IA-000007](../../Analysis/IA-000007/ui_analysis.md) | Repository、Branch、HEAD、Tree、Diff、Staged集合、Commit候補、Remote、Push対象、操作結果を見分ける。導線は「Repository→Tree→Diff→Stage→Commit→Push確認→終了後状態」 |
 
@@ -43,7 +43,7 @@ Repository内作業と対象選択
         ↓
 現在状態・不足・制限
         ↓
-Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけCROS
+Project→Repository→Binding→検証済みRoot／Repository→手元の正本→作業、必要時だけ横断表示
 ```
 
 | IA分析 | 独立して見分ける対象 | 利用者にとっての意味 | 識別・関係 |
@@ -56,7 +56,7 @@ Project→Repository→Binding→検証済みRoot／Repository→手元の正本
 | IA-000006 | 対象範囲（Coverage） | 投影が扱えた範囲 | 情報源（Source）集合と状態 |
 | IA-000007 | 手元の情報（Local Context） | 現在Repositoryが所有する正本 | 検証済みリポジトリの基点フォルダ（Repository Root） |
 | IA-000007 | 手元の作業（Local Work） | 手元で開始・完了できる仕事 | 対象Repositoryへ結合 |
-| IA-000007 | リポジトリ横断情報源（Cross-repository Source） | CROSから得る追加情報 | 情報源（Source）とAccess State |
+| IA-000007 | リポジトリ横断情報源（Cross-repository Source） | 横断表示から得る追加情報 | 情報源（Source）とAccess State |
 | IA-000007 | 履歴管理能力（Version Control Capability） | 履歴を扱う差替可能な能力 | 接続口（Port）／利用能力（Capability）で識別 |
 | IA-000007 | 作業ツリー状態 | 共有前の変更と競合を見分ける現在状態 | Repository＋Path＋観測改訂版 |
 | IA-000007 | 変更差分 | Stage／Commitへ進める変更内容 | Repository＋Path＋比較基準 |
@@ -72,7 +72,7 @@ Project→Repository→Binding→検証済みRoot／Repository→手元の正本
 
 | UX分析 | 利用者が行う判断・行動 | 重要な場面 | 必要なFeedback | 避ける失敗 |
 |---|---|---|---|---|
-| UX-000010 | 現在リポジトリだけで日常作業を完結する | 横断利用へ切り替える判断 | 手元を既定にし横断を任意に保つ | CROS未設定で手元作業まで止まる |
+| UX-000010 | 現在リポジトリだけで日常作業を完結する | 横断利用へ切り替える判断 | 手元を既定にし横断を任意に保つ | 共有Server未設定で手元作業まで止まる |
 | UX-000011 | プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する | 外部作用（Effect）対象を確定する直前 | 各識別情報と物理基点フォルダの結合を明示する | 同名や近いパスを同じ対象と誤認する |
 | UX-000034 | 利用者が共有する差分を選び、Stage、Commit、Pushを順に実行する | 外部へPushする直前 | Remote、Branch、送信Commit、各Effectの結果を別々に示す | Conflict、Push拒否、認証失敗、通信断、結果不明を成功へ畳む |
 
@@ -83,7 +83,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 | UX／IAの対応 | 区別する状態 | 状態から進む導線 |
 |---|---|---|
 | UX-000011／IA-000006 | 確認済み（verified）／未確認（unverified）／曖昧（ambiguous）／利用不能（unavailable） | Project→Repository→Binding→検証済みRoot |
-| UX-000010／IA-000007 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけCROS |
+| UX-000010／IA-000007 | 手元で利用可能（local available）／横断情報源を利用不能（cross-source unavailable）でも継続可能 | Repository→手元の正本→作業、必要時だけ横断表示 |
 | UX-000034／IA-000007 | Staged／Unstaged／Untracked／Conflict、Commit作成済み／Push受理／Push拒否／結果不明 | 既知のTreeとCommitを保ち、再観測先と次の選択を示す |
 
 上表にない処理中、取消、回復その他の状態を一律に追加しない。値なし、未観測、古い値、競合、開示制限または結果不明は、該当するIA定義が要求する場合にだけ別状態として示す。
@@ -108,7 +108,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 | UX | IA | UIで観測可能にすべき操作・Feedback | SPEC側で未確定の振る舞い |
 |---|---|---|---|
-| UX-000010 | IA-000007 | 現在リポジトリだけで日常作業を完結する。手元を既定にし横断を任意に保つ | IA-000007 が示す状態・関係を入力条件、成功・停止条件へ接続し、「CROS未設定で手元作業まで止まる」を防ぐ観測可能な結果を確定する |
+| UX-000010 | IA-000007 | 現在リポジトリだけで日常作業を完結する。手元を既定にし横断を任意に保つ | IA-000007 が示す状態・関係を入力条件、成功・停止条件へ接続し、「共有Server未設定で手元作業まで止まる」を防ぐ観測可能な結果を確定する |
 | UX-000011 | IA-000006 | プロジェクト・リポジトリ・基点フォルダを区別して対象を確認する。各識別情報と物理基点フォルダの結合を明示する | IA-000006 が示す状態・関係を入力条件、成功・停止条件へ接続し、「同名や近いパスを同じ対象と誤認する」を防ぐ観測可能な結果を確定する |
 
 SPECはこの表の結論を転記せず、UX観点とIA観点を別々に分析する。UIの操作に対応する発火条件・結果がない、またはSPECの結果を利用者が認識できない場合は対応レビューを通過しない。

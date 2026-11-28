@@ -8,7 +8,7 @@
 import type { RepositoryManifest } from "@qual-lab/crdd-configuration-model";
 
 /** 共有内容への認可で照会する外部ホストの安定した対象ID。Git履歴・Path・資格は含めない。 */
-export type GitHostLinkedRepository = Readonly<{
+export type GitHostRepositoryReference = Readonly<{
   provider: string;
   host: string;
   repositoryId: string;
@@ -16,17 +16,17 @@ export type GitHostLinkedRepository = Readonly<{
 }>;
 
 /** 外部ホストで権限を確認するための候補。アクセス可能なPathや本文は含まない。 */
-export type GitHostLinkedAccessCandidate = Readonly<{
+export type SharedRepositoryCandidate = Readonly<{
   repositoryId: string;
-  bindingId: string;
-  hostedRepository: GitHostLinkedRepository;
+  repositoryBindingId: string;
+  hostedRepository: GitHostRepositoryReference;
 }>;
 
 /**
  * 同じ要求で許可されたリポジトリの対象を保持する。
  * @responsibility リポジトリ・登録と実ディレクトリを結び付ける。
  * @trace ARCH-000013
- * @shape repositoryId、bindingId、manifest、rootと外部ホストの識別子。
+ * @shape repositoryId、repositoryBindingId、manifest、rootと外部ホストの識別子。
  * @invariant 管理改訂は集合側で保持し、本文の版と混同しない。
  * @boundary 信頼した同Processの今回要求だけ。
  * @security 保存・cache・TransportへのRoot公開を禁止する。
@@ -34,10 +34,10 @@ export type GitHostLinkedAccessCandidate = Readonly<{
  */
 export type AuthorizedRepository = Readonly<{
   repositoryId: string;
-  bindingId: string;
+  repositoryBindingId: string;
   manifest: RepositoryManifest;
   root: string;
-  hostedRepository: GitHostLinkedRepository;
+  hostedRepository: GitHostRepositoryReference;
 }>;
 
 /**

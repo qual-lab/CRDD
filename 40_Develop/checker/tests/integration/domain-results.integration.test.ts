@@ -408,6 +408,7 @@ test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
       "src/not-python.PY",
       "tests/test_example.py",
       "tests/nested/test_a.py",
+      "tests/nested/test_d.py",
       "tests/nested/test_ab.py",
       "tests/support/data.py",
     ];
@@ -434,6 +435,7 @@ test("Realityの実Source欠測は公開診断と終了1へ届く", () => {
       ],
       { windowsHide: true },
     );
+    fs.unlinkSync(path.join(root, prefix, "tests/nested/test_d.py"));
     const stated = observeRealitySymbolRepository(root);
     assert.deepEqual(stated.domainIssues, []);
     assert.deepEqual(stated.manifests[0]?.directoryPaths, ["src/group"]);

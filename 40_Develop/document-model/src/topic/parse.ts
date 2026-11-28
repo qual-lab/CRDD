@@ -4,6 +4,7 @@
  * @trace ARCH-000008
  */
 import { readMetadata, readSummary } from "../artifact/activity-table.ts";
+import { recordIdPatterns } from "../artifact/id.ts";
 import type { TopicRecord, TopicState } from "./types.ts";
 
 /**
@@ -31,7 +32,7 @@ export function parseTopicMarkdown(markdown: string): TopicRecord {
   const revision = Number(readMetadata(lines, "改訂"));
   const owner = readMetadata(lines, "維持責任者");
   if (
-    !/^TOPIC-\d{6}$/u.test(topicId) ||
+    !recordIdPatterns.topic.test(topicId) ||
     !title ||
     !Number.isSafeInteger(revision) ||
     revision < 1

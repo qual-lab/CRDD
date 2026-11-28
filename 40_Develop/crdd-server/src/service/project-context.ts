@@ -7,46 +7,36 @@
  */
 
 import type { Stats } from "node:fs";
-import {
-  lstat,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  stat,
-} from "node:fs/promises";
+import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   AuthorizedRepository,
   FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import {
   createPortfolioProjection,
-  type MeetingRecord,
   type PortfolioProjection,
   type ProjectContextSource,
-  parseMeetingMarkdown,
   parseQualityCenter,
   parseRepositoryProjectContextMarkdown,
   parseRepositoryReleaseProjectionMarkdown,
-  parseTopicMarkdown,
   type RepositoryProjectContext,
   type RepositoryQualityProjection,
   type RepositoryReleaseProjection,
   readRepositoryProjectContext,
-  type TopicRecord,
 } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type {
   RemoteTarget,
   WorkingChanges,
 } from "@qual-lab/crdd-version-control";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
-  type GitHostLinkedAccessSession,
-  resolveGitHostLinkedRepositories,
+  type SharedAccessSession,
+  resolveSharedRepositories,
 } from "./access.ts";
 import { readRepositoryChangeSet } from "./repository.ts";
+import { readLocalManifestBinding } from "./repository-scope.ts";
 
 export type ProjectContextTarget = Readonly<{
   repositoryId: string;
@@ -70,27 +60,21 @@ export async function readLocalProjectPortfolio(
       repositoryRoot
   )
     throw new Error("project_context_unavailable");
-  const manifest = readRepositoryManifest(repositoryRoot);
-  if (manifest.status !== "ready" || signal.aborted)
+  const manifest = readLocalManifestBinding(
+    repositoryRoot,
+    target?.repositoryId,
+    target?.projectId,
+  );
+  if (signal.aborted) throw new Error("project_context_unavailable");
+  if (manifest.status === "target_mismatch")
+    return createPortfolioProjection([]);
+  if (manifest.status !== "ready")
     throw new Error("project_context_unavailable");
   const identity = manifest.manifest;
-  if (
-    target &&
-    ((target.repositoryId !== undefined &&
-      target.repositoryId !== identity.repositoryId) ||
-      (target.projectId !== undefined &&
-        target.projectId !== identity.projectId))
-  )
-    return createPortfolioProjection([]);
   const read = readRepositoryProjectContext(repositoryRoot, identity);
   if (read.status !== "completed" || signal.aborted)
     throw new Error("project_context_unavailable");
-  const current = readRepositoryManifest(repositoryRoot);
-  if (
-    current.status !== "ready" ||
-    current.identity !== manifest.identity ||
-    signal.aborted
-  )
+  if (!manifest.isCurrent() || signal.aborted)
     throw new Error("project_context_unavailable");
   return createPortfolioProjection([
     {
@@ -143,14 +127,14 @@ export function summarizeProjectPortfolio(
 }
 
 /** CRDDとGitホスト双方が許可したProject Contextだけを読む。 */
-export async function readGitHostLinkedProjectPortfolio(
+export async function readSharedProjectPortfolio(
   root: FilesystemStoreRoot,
-  session: GitHostLinkedAccessSession,
+  session: SharedAccessSession,
   signal: AbortSignal,
   target?: ProjectPortfolioTarget,
   options?: Readonly<{ rejectRevokedPrincipal?: true }>,
 ): Promise<PortfolioProjection> {
-  const access = await resolveGitHostLinkedRepositories(
+  const access = await resolveSharedRepositories(
     root,
     session,
     signal,
@@ -446,7 +430,7 @@ async function readChangeArtifact(
   changeId: string,
   assertReadable?: () => void,
 ): Promise<string | null> {
-  if (!/^CHG-\d{6}$/u.test(changeId)) return null;
+  if (!recordIdPatterns.change.test(changeId)) return null;
   return await readVerifiedOwnerArtifact(
     repositoryRoot,
     `99_Roadmap/Changes/${changeId}/change.md`,
@@ -721,99 +705,15 @@ async function readQuality(
 }
 
 /**
- * 固定Record Directoryから検証済み一覧を読取る。
- *
- * @responsibility 既知PathのDirectory状態を分類し、固定Identity Directory内の正本だけを検証済み一覧へ変換する。
- * @trace ARCH-000012
- * @input directoryPath、Identity形式、固定File名、ParserおよびIdentity取得処理を受け取る。
- * @returns 構成状態、全件検証済みRecordおよび観測不能理由を返す。
- * @precondition 呼出し側が固定allowlistからPathを構築している。
- * @postcondition availableでは対象Identity Directoryの全Recordが本文Identityと一致する。
- * @effect Filesystem Metadata、固定Directory一覧および固定Record Fileを読取る。
- * @failure 欠落はnot_configured、観測失敗またはRecord不正は理由付きunknownとする。
- * @invariant 未構成を空一覧へ、部分読取りを完全一覧へ畳まない。
- * @boundary Repository FilesystemとWorkbench Capability表示の境界。
- * @security 任意入力Pathを受け付けず、内容を公開しない。
- * @concurrency 独立したMetadata観測だけを行う。
- */
-async function readRecordCollection<T>(
-  directoryPath: string,
-  identityPattern: RegExp,
-  fileName: string,
-  parse: (markdown: string) => T,
-  identityOf: (record: T) => string,
-  assertReadable?: () => void,
-): Promise<RecordCollectionView<T>> {
-  try {
-    const result = await stat(directoryPath);
-    if (!result.isDirectory())
-      return Object.freeze({
-        state: "not_configured",
-        items: Object.freeze([]),
-        reason: null,
-      });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    )
-      return Object.freeze({
-        state: "not_configured",
-        items: Object.freeze([]),
-        reason: null,
-      });
-    return Object.freeze({
-      state: "unknown",
-      items: Object.freeze([]),
-      reason: "observation_failed",
-    });
-  }
-  try {
-    const entries = await readdir(directoryPath, { withFileTypes: true });
-    const recordDirectories = entries
-      .filter(
-        (entry) => entry.isDirectory() && identityPattern.test(entry.name),
-      )
-      .sort((left, right) => left.name.localeCompare(right.name));
-    if (recordDirectories.length > 0) assertReadable?.();
-    const items = await Promise.all(
-      recordDirectories.map(async (entry) => {
-        const record = parse(
-          await readFile(
-            path.join(directoryPath, entry.name, fileName),
-            "utf8",
-          ),
-        );
-        if (identityOf(record) !== entry.name)
-          throw new Error("project_operation_record_directory_mismatch");
-        return record;
-      }),
-    );
-    return Object.freeze({
-      state: "available",
-      items: Object.freeze(items),
-      reason: null,
-    });
-  } catch {
-    return Object.freeze({
-      state: "unknown",
-      items: Object.freeze([]),
-      reason: "record_invalid",
-    });
-  }
-}
-
-/**
  * 検証済みRepositoryからWorkbench Project Surfaceを読取る。
  *
- * @responsibility 固定Project Contextを共通Readerへ渡し、Topic／Meetingの構成状態を同じSnapshotへ付加する。
+ * @responsibility 固定Project Contextと計画・品質・作業ツリーの概要を観測する。
  * @trace ARCH-000012
  * @input repositoryRootに検証済みRepository Rootを受け取る。
  * @returns Project ContextとCapability状態を持つProjectViewDataを返す。
  * @precondition repositoryRootはVersion Control境界で検証済みである。
  * @postcondition 正本、Project ContextおよびCapability Directoryを変更しない。
- * @effect Context、記録、計画・品質と、固定またはContextで参照された文書を読取る。
+ * @effect Context、計画・品質と、固定またはContextで参照された文書を読取る。
  * @failure Context欠落・不正またはFilesystem観測不能をErrorで拒否する。
  * @invariant Consumer固有Store、独自IdentityまたはRole外推測を作らない。
  * @boundary Repository→Project Operation Reader→Workbench Adapterの直接境界。
@@ -826,24 +726,8 @@ export async function readProjectViewData(
   assertCurrentDocumentBatch: (() => void) | undefined = assertReadable,
 ): Promise<ProjectViewData> {
   const repository = readRepositoryChangeSet(repositoryRoot);
-  const [markdown, topics, meetings, plan, quality] = await Promise.all([
+  const [markdown, plan, quality] = await Promise.all([
     readFile(path.join(repositoryRoot, "PROJECT_CONTEXT.md"), "utf8"),
-    readRecordCollection(
-      path.join(repositoryRoot, "22_Topics"),
-      /^TOPIC-\d{6}$/u,
-      "topic.md",
-      parseTopicMarkdown,
-      (record) => record.topicId,
-      assertCurrentDocumentBatch,
-    ),
-    readRecordCollection(
-      path.join(repositoryRoot, "23_Meetings"),
-      /^MTG-\d{6}$/u,
-      "meeting.md",
-      parseMeetingMarkdown,
-      (record) => record.meetingId,
-      assertCurrentDocumentBatch,
-    ),
     readProjectPlan(repositoryRoot),
     readQuality(repositoryRoot),
   ]);
@@ -866,8 +750,6 @@ export async function readProjectViewData(
   );
   return Object.freeze({
     context,
-    topics,
-    meetings,
     plan,
     quality,
     ownerArtifacts,
@@ -902,7 +784,7 @@ export function readArtifactSelection(
 ): ArtifactSelection {
   if (
     kind === "change"
-      ? !/^CHG-\d{6}$/u.test(identity)
+      ? !recordIdPatterns.change.test(identity)
       : identity.length === 0 ||
         !identity.endsWith(".md") ||
         identity.startsWith("/") ||
@@ -1099,37 +981,18 @@ export type WorkbenchCapabilityState =
   | "unknown";
 
 /**
- * WorkbenchのRecord集合を定義する。
- *
- * @responsibility Collection状態、検証済みItemおよび観測不能理由を同じ結果へ閉じる。
- * @trace ARCH-000012
- * @shape state、itemsおよびreasonを表す。
- * @invariant unknownでは部分Itemを完全一覧として公開しない。
- * @boundary Repository Record ReaderとWorkbench一覧表示の型境界。
- * @security reasonは内部Pathまたは非開示Identityを含まない固定値に限る。
- * @compatibility availableの空itemsだけが構成済み0件を意味する。
- */
-export type RecordCollectionView<T> = Readonly<{
-  state: WorkbenchCapabilityState;
-  items: readonly T[];
-  reason: "record_invalid" | "observation_failed" | null;
-}>;
-
-/**
  * WorkbenchのProject Surfaceを定義する。
  *
- * @responsibility 共通Project Context、Topic／MeetingおよびVersion Control観測を一つのSnapshotへ閉じる。
+ * @responsibility 共通Project Context、計画・品質およびVersion Control観測を概要に閉じる。
  * @trace ARCH-000012
- * @shape context、topics、meetingsおよびRepository観測を表す。
- * @invariant Topic／Meeting未配置を0件へ変換しない。
+ * @shape context、計画・品質、成果物の導線およびRepository観測を表す。
+ * @invariant Topic／Meetingは専用リソースで取得する。
  * @boundary Workbench AdapterとBrowser RendererのRead Model境界。
  * @security Repository Role外のContextを追加しない。
  * @compatibility contextはProject Operation公開型をそのまま利用する。
  */
 export type ProjectViewData = Readonly<{
   context: RepositoryProjectContext;
-  topics: RecordCollectionView<TopicRecord>;
-  meetings: RecordCollectionView<MeetingRecord>;
   plan: ProjectPlanObservation;
   quality: ProjectQualityObservation;
   ownerArtifacts: OwnerArtifactCatalog;

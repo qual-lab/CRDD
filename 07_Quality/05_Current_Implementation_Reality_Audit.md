@@ -36,8 +36,8 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 成果物種別: Quality現実照合
 状態: Blocked — Quality Design Review Pending
-進捗: 現行202項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
-現在範囲: 現行202 Local Item（先行198項目と既存の単体試験4件の検証項目）。日付付き205／199／197項目・18 Architecture詳細設計領域の照合は履歴として区別する
+進捗: 現行203項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
+現在範囲: 現行203 Local Item（先行202項目とRESTの書き込み結果を分類する単体試験1件の検証項目）。日付付き205／199／197項目・18 Architecture詳細設計領域の照合は履歴として区別する
 維持責任者: Qual-Lab
 
 
@@ -47,7 +47,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 項目 | 件数 |
 |---|---:|
-| Local Item数 | 202 |
+| Local Item数 | 203 |
 | 内訳 | 現行13 Quality Definitionの正式項目を再計数。167工程入力・172項目は先行版の集合であり、現在の母集合へ流用しない。Source／Test／Evidenceの現在適用は段階6／7で再照合する |
 
 ## 1. 目的
@@ -96,7 +96,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 
 | 対象 | 状態 | 理由 | 次の処置 |
 |---|---|---|---|
-| 13検証目標のLocal Item | 現行202項目・再照合中 | 先行199件のMappingと172 Local Itemの固定は歴史的基準。現在は13定義の202項目を母集合にする | AM対象17義務の現在評価と残りの全体照合を分けて接続する |
+| 13検証目標のLocal Item | 現行203項目・再照合中 | 先行199件のMappingと172 Local Itemの固定は歴史的基準。現在は13定義の203項目を母集合にする | AM対象17義務の現在評価と残りの全体照合を分けて接続する |
 | 現行Source／Test | 全Subsystem初回照合済み | 18領域を実装所有、Symbol Relation、Test Catalog、局所試験、工程／統制所有へ分けた。実装を持つ12領域の静的確認は全てPassした。v0.22のWorkbench、Project Context MCPおよび結合経路を追加した後も、Verification Runnerは40 Pass・失敗0・条件付きSkip 1で閉じた | `Partial`のRelation不足と実装欠落を所有変更へ返す |
 | 実行結果／Evidence | 全Subsystem局所実行済み | 12 TypeScript packageとPlatform Accessの局所試験を実行した。CoordinatorとCheckerではSandboxまたは命名規則に起因する不一致を分離した | 是正後の局所再実行と独立レビューを対象Commitへ結合する |
 
@@ -187,7 +187,7 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 
 ## 9. 現在の全Subsystem分類
 
-初回照合はCommit `54f248ff93ebbefdb82a76363d5bb33bd84d228e`で開始し、初回値は§12.1とGit履歴へ固定した。次表の件数は責務再編前の先行候補の記録であり、現行Package集合・新版のPassではない。現在のアクセス管理・Surface接続と残件は本書冒頭およびCHG-000082の現在計画を参照する。2026-10-14の旧CROS Package撤去では、Source・bin・試験・Symbol・Catalogの旧登録を除去し、現在Ownerへ能力を対応させた。純値試作品の検証義務はOPEN・正式Not Runを維持する。異なる改訂版の結果を同じEvidenceへ統合しない。
+初回照合はCommit `54f248ff93ebbefdb82a76363d5bb33bd84d228e`で開始し、初回値は§12.1とGit履歴へ固定した。次表の件数は責務再編前の先行候補の記録であり、現行Package集合・新版のPassではない。現在のアクセス管理・Surface接続と残件は本書冒頭およびCHG-000082の現在計画を参照する。2026-10-14の旧共有バックエンドのパッケージ撤去では、Source・bin・試験・Symbol・Catalogの旧登録を除去し、現在Ownerへ能力を対応させた。純値試作品の検証義務はOPEN・正式Not Runを維持する。異なる改訂版の結果を同じEvidenceへ統合しない。
 
 | 詳細設計領域 | 実装Owner | 現在確認 | 現在判定 | 主な不足／次の処置 |
 |---|---|---|---|---|
@@ -196,14 +196,14 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 | contract-migration | checker／version-control等へ分散 | 専用Runnerなし | Gap | 独立packageを要求せず、Consumer Closureと縦断移行の実Owner／Test／Evidenceを明示する |
 | coordinator | `40_Develop/coordinator` | 静的確認Pass、通常ユーザー境界のPilot取消2／2 Pass、AI依頼Mode Router 4／4 Pass | Partial／Missing | 現行の期待Local Itemは採用範囲へ再接続した。`ERB-ST-011`の別Session handoff chainは未確認のまま維持する。AIT-ST-004は現在の実行経路・Reviewer結果の検証であり、独立Trust評価器の追加待ちではない |
 | crdd-domain-library | `40_Develop/crdd-domain-library` | 39／39 Pass | Partial | 8期待Local Itemのうち3件を接続。Filesystem Store LockはOS Kernel排他、二回復者と後続Ownerの別Process競合、同一targetのPath alias競合、不完全RecordのRecovery Identity非発行、回復時・通常Operation後・既存Record観測後のKernel Endpoint解放不明、exact Recovery Obligationの耐久保持・再入場、およびcleanup AuthorityのRoot／Path Scopeまで確認した。署名配布、文書理解、移行閉包は利用側を含む追加確認が必要 |
-| cros（旧Package） | Git Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312`の旧Source | 当時12／12 Pass、新版へ流用不可 | Historical | 現行Packageは撤去。認証・認可はAM、ContextはDomain、活動はOrchestrator、ProfileはAI Adapterへ接続。三状態の実操作比較・全Surface同値・実Task帰還はOPENを維持する |
+| 旧共有バックエンド | Git Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312`の旧Source | 当時12／12 Pass、新版へ流用不可 | Historical | 現行Packageは撤去。認証・認可はAM、ContextはDomain、活動はOrchestrator、ProfileはAI Adapterへ接続。三状態の実操作比較・全Surface同値・実Task帰還はOPENを維持する |
 | execution-intelligence | `40_Develop/execution-intelligence` | 56／56 Pass | Partial | 10期待Local Itemのうち7件を接続。利用者判断2件とClock／現行性の結合確認が残る |
 | mcp | `40_Develop/mcp` | 32／32 Pass | Partial | 6期待Local Itemのうち4件を接続。Candidate Storeと四入口のEffect同等性が残る |
 | platform-access | `40_Develop/platform-access` | Rust 29 Pass、8 Explicit Ignore | Partial | Process／Docker境界試験は存在するが、`PRL-ST-003`、`ERB-IT-002`のRelationを確認して接続する。Ignore 8件は明示実環境試験として別扱い |
 | project-operation | `40_Develop/project-operation` | 7／7 Pass | Partial | Project ContextとTopic／Meetingの固定Readerは成立した。永続CRUD、Outcome移管、Authorityおよび安全な削除は後続Phaseで継続する |
 | orchestrator | `40_Develop/coordinator` | 66／66 Pass | Partial | 14期待Local Itemのうち9件を接続。Transport同等性、取消、判断待ち再開、受入Scenario／UATが残る |
 | quality-change-control | 保守／監査工程 | 専用Runnerなし | Process-owned Partial | 独立Runtimeは要求しない。監査集合統合、是正再入場と3 Local Itemを実レビュー／監査Evidenceへ接続する |
-| runtime-data | `40_Develop/runtime-data` | 35／35 Pass | Partial | 6期待Local Itemのうち4件を接続。Project View分類とCredential→Session Grantを伴うCROS Root利用は別Ownerの成立が必要 |
+| runtime-data | `40_Develop/runtime-data` | 35／35 Pass | Partial | 6期待Local Itemのうち4件を接続。Project View分類とCredential→当時のセッション許可を伴う共有保存領域利用は別Ownerの成立が必要 |
 | Semantic Coverage（Domain／Checkerへ移管） | `domain-model/src/semantic`、`checker/src/repository/semantic.ts`、`checker/src/report/semantic.ts`、`checker/src/cli/semantic.ts` | 移管前17件を保持し追加4件を含む21／21成功、Domain全128件成功 | 移管範囲の回帰・独立再レビュー完了 | 独立Packageを撤去。公開CLI・保存失敗・Snapshot保全を新Ownerで確認。Pilot全意味の充足や正式全体QAのPassを意味しない |
 | 検証計画（Domain／Checkerへ移管） | `domain-model/src/test-catalog`、`checker/src/cli/test-catalog.ts` | 台帳／計画27件・公開接続7件成功。手動UAT1件未実施 | 局所移管・独立再レビュー完了、全体回帰は未成立 | catalog維持、一括自動実行廃止。Domain全体は許可Hostで155件中154成功・既存Lock競合待ち失敗、Repository-local TEMPでは別の既存試験前提が不成立。単独成功を合算して全体Passにしない |
 | version-control | `40_Develop/version-control` | 41／41 Pass | Covered Candidate | 固定Snapshot、Consumer ClosureおよびSystem移行Closureを接続。独立レビューで意味一致を確認する |
@@ -215,7 +215,7 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 | 対象 | 結果 | 扱い |
 |---|---:|---|
 | 実装を持つ12領域のformat／type／lintまたはRust build | 全てPass | 静的成立を確認 |
-| 12 TypeScript library／runtime package | 358 Pass、1 Explicit Skip | artifact-signing、domain library、CROS、execution intelligence、MCP、official asset governance、project operation、project runtime、runtime data、semantic coverage、verification runner、version control。Skip 1件は人間入力を要するUAT計画 |
+| 12 TypeScript library／runtime package | 358 Pass、1 Explicit Skip | artifact-signing、domain library、当時の共有バックエンド、execution intelligence、MCP、official asset governance、project operation、project runtime、runtime data、semantic coverage、verification runner、version control。Skip 1件は人間入力を要するUAT計画 |
 | Platform Access | 29 Pass、8 Explicit Ignore | 8件はinstalled Docker等の明示実環境観測であり、未実行をPassへ畳まない |
 | Checker Repository検査 | 今回差分由来のFinding 0、1 expected error、0 warning | 現在のv0.22 Feature候補の固定Treeに対する同一検査結果。Error 1件は公開済みv0.21.0 tagと作業HEADの不一致であり、現行Repository構造、版移管およびRelation更新の破損ではない。実行ごとに変わるInventory件数は固定Treeから再現し、この総括へ複製しない。v0.22 Release候補固定後にtag identityを再評価する |
 | Checker全試験 | 375／375 Pass | Current Profile、工程契約、Source／Test Header、Symbol GraphおよびReality Relationを同じ候補で確認した |
@@ -288,11 +288,11 @@ v0.21の固定Baseline108件観測済み・22件未観測を履歴として維�
 |---|---|---|
 | `RCM-ST-012` | 実Consumer移行確認の義務は維持する。2026-10-20のVersion Control整理で専用合成比較のSource／試験Relationは撤去した | 固定観測配列は実Consumerの実行を証明しない。専用処理の撤去を義務の成立や不要化へ読み替えない |
 | `ERB-ST-011` | Docker Session HandoffのSystem検証対象を明示する | 別Process RecordだけではDocker Engine／Host資源を独立観測していない |
-| `RFD-ST-003` | CROS Session AccessのPrototype検証対象を明示する | v0.22のCredential→Workspace Grant実境界を成立させていない |
+| `RFD-ST-003` | 旧共有セッションアクセスの試作品に由来する検証 | 共有Serverの現在の本人・許可対象と非開示を実境界で確認する。旧Credential／Grantの観測を合格根拠にしない |
 | `RFD-IT-009` | Repository Federationの局所対象を明示する | 局所Relationだけでは複数Repository Capabilityの完成を証明しない |
-| `RFD-ST-010` | CROS Context HandoffのPrototype検証対象を明示する | v0.22の複数Repository Handoff実境界を成立させていない |
+| `RFD-ST-010` | ランタイム間のコンテキスト引継ぎのPrototype検証対象を明示する | v0.22の複数Repository Handoff実境界を成立させていない |
 | `RFD-IT-011` | Context Handoffの局所対象を明示する | 局所Relationだけでは実Runtime間Handoffの完成を証明しない |
-| `RCM-IT-010` | CROS Tool Registryの対象を明示する | Workbenchを含む公開Tool Registry実境界を成立させていない |
+| `RCM-IT-010` | 旧共有ツール登録の試作品に由来する検証 | Workbenchを含む現行入口で能力の意味と公開境界の同値は未確認 |
 | `ERB-ST-013` | 複数Runtime HandoffのSystem対象を明示する | 実Runtime間の搬送と終了後状態を独立観測していない |
 | `EST-IT-010` | 四Surface同等性の局所対象を明示する | CLI／MCP／Workbenchを共有Ownerで実接続していない |
 | `EST-ST-011` | 結果帰還のSystem対象を明示する | Workbenchを含む実Surfaceへの結果帰還を観測していない |
@@ -334,7 +334,7 @@ artifact-signingとofficial-asset-governanceは2026-10-19に廃止した。以�
 | contract-migration | 0／4 | `RCM-IT-003`、`RCM-IT-004`、`RCM-IT-005`、`RCM-ST-012` |
 | coordinator | 16／17 | `ERB-ST-009` |
 | crdd-domain-library | 3／12 | `AIT-ST-010`、`AUH-IT-002`、`RCM-IT-003`、`RCM-IT-004`、`RCM-IT-008`、`RCM-IT-009`、`RCM-IT-011`、`RCM-IT-013`、`RCM-IT-015` |
-| cros | 10／14 | `EST-UAT-009`、`PPR-IT-001`、`PPR-ST-005`、`RFD-IT-013` |
+| 旧共有バックエンド | 10／14 | `EST-UAT-009`、`PPR-IT-001`、`PPR-ST-005`、`RFD-IT-013` |
 | execution-intelligence | 3／14 | `ERP-ST-004`、`PPR-IT-003`、`PPR-IT-004`、`PPR-IT-010`、`PPR-IT-012`、`PPR-UAT-008`、`PPR-UAT-009`、`PPR-UT-006`、`PPR-UT-011`、`PPR-UT-013`、`PPR-UT-014` |
 | mcp | 4／7 | `CPR-IT-001`、`EST-IT-010`、`RFD-ST-004` |
 | platform-access | 1／6 | `ERB-IT-002`、`ERB-IT-014`、`ERB-ST-009`、`PRL-ST-003`、`RDL-ST-002` |
@@ -356,10 +356,10 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 
 | 実境界 | 当該観測時点の判定 | 根拠 |
 |---|---|---|
-| 固定運用設定→検証済みRepository／Exposure | Passed | `cros:integration:shared-server-config` |
-| REST／MCP同一公開OriginとTLS終端契約 | Passed | `mcp:integration:cros-shared-server` |
-| 公開CLI→固定設定→起動→親Process終了cleanup | Passed | `mcp:system:cros-shared-server-entry` |
-| 公開証明書の発行・更新 | N/A | 配置先の外部TLS終端が所有し、CROS／MCPは証明書Authorityを持たない |
+| 固定運用設定→検証済みRepository／Exposure | Passed | [当時の試験記録](../99_Roadmap/Changes/CHG-000082/Evidence/260928-1114_phase5-shared-server-production-boundary.md) |
+| REST／MCP同一公開OriginとTLS終端契約 | Passed | [当時の試験記録](../99_Roadmap/Changes/CHG-000082/Evidence/260928-1114_phase5-shared-server-production-boundary.md) |
+| 公開CLI→固定設定→起動→親Process終了cleanup | Passed | [当時の試験記録](../99_Roadmap/Changes/CHG-000082/Evidence/260928-1114_phase5-shared-server-production-boundary.md) |
+| 公開証明書の発行・更新 | N/A | 配置先の外部TLS終端が所有し、共有CRDD Serverは証明書の発行・更新を所有しない |
 | 実Internet／LANへの公開Effect | OPEN | 本Repositoryの自動試験では外部Network Effectを発行しない。Release判断時に配置先固有の運用確認として扱う |
 
 この追加観測はShared Server能力の実装Closureを示す。ここでの169 Local Itemは当該観測時点の履歴母集合であり、現在の172件の算定には使わない。観測済み件数は最終Production Closureの固定改訂版で再集計する。外部公開を実施していないことを、公開配置そのものの実Evidenceへ読み替えない。
@@ -372,8 +372,8 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 |---|---|---|---|
 | 助言専用の起動Policy／実Host／公開CLI | `ERB-IT-024`、`ERB-IT-025`、`ERB-IT-026`、`ERB-IT-027`、`ERB-IT-028`、`ERB-IT-029`、`ERB-ST-030` | v0.22のモデル／Host移行で追加した7義務。全て未観測として保持し、正常計算の個別実測を全体Passへ算入しない | v0.22 |
 | 利用者所有Trust | `AIT-UAT-006` | 未観測を保持しRelease対象外 | v0.22 |
-| CROS Workspace／Repository境界 | `RFD-ST-003`、`RFD-ST-004`、`RFD-IT-009`、`RFD-ST-010`、`RFD-IT-011`、`RFD-ST-016` | `RFD-ST-004`だけを[固定された公開Gateway非開示根拠](../99_Roadmap/Changes/CHG-000082/Evidence/261002_shared-gateway-non-disclosure.md)により観測済みへ接続した。`RFD-IT-009`、`RFD-IT-011`は局所Relationを保持し、`RFD-ST-003`、`RFD-ST-010`、`RFD-ST-016`は未観測。Credential Lifecycle、実Filesystem、Host Recovery、全CROSの完成へ拡張しない | v0.22 |
-| CROS Tool／Handoff境界 | `RCM-IT-010`、`ERB-IT-010`、`ERB-ST-013` | `RCM-IT-010`、`ERB-ST-013`は既存Capabilityの非後退Relationとして保持。`ERB-IT-010`は未観測 | v0.22 |
+| 共有ServerのWorkspace／Repository境界 | `RFD-ST-003`、`RFD-ST-004`、`RFD-IT-009`、`RFD-ST-010`、`RFD-IT-011`、`RFD-ST-016` | `RFD-ST-004`の[旧Gatewayの非開示観測](../99_Roadmap/Changes/CHG-000082/Evidence/261002_shared-gateway-non-disclosure.md)は当時の記録として維持し、現行OAuth・Gitホスト認可のPassに加えない。`RFD-IT-009`、`RFD-IT-011`は局所Relationを保持し、`RFD-ST-003`、`RFD-ST-010`、`RFD-ST-016`は未観測 | v0.22 |
+| 共有Toolと未完了のランタイム間引継ぎ | `RCM-IT-010`、`ERB-IT-010`、`ERB-ST-013` | `RCM-IT-010`、`ERB-ST-013`は既存Capabilityの非後退Relationとして保持。`ERB-IT-010`は未観測 | v0.22 |
 | Visual Preview境界 | `ERB-IT-018` | [直接境界の固定根拠](../99_Roadmap/Changes/CHG-000082/Evidence/261002_visual-preview-direct-boundary.md)でLibrary→localhost HTTP、拒否条件、読取り内容不変、保持Connection終了、Listener・Fixture不存在を確認。独立確認後に観測済みへ接続した。実Browser／署名CLI／Providerへ拡張しない | v0.22 |
 | Browser Lifecycle観測 | `ERB-IT-020` | Listener三値観測、正常終了／Fallback分離、親終了後に残る子Processへのexactな世代Identity限定Fallback、Identity不一致／未検証時のEffect 0、Graph深度順、最終Tree 0およびcleanup前段失敗後の後続段実行・Error集約を直接境界契約試験で観測済みとして保持する | v0.22 |
 | 実Browser Zoom | `ERB-ST-019` | 5画面×3 Zoomの実Browser Evidenceを観測済みとして保持する | v0.22 |

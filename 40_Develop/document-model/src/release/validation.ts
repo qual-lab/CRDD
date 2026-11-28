@@ -4,6 +4,7 @@
  * @trace ARCH-000008
  */
 
+import { recordIdSources } from "../artifact/id.ts";
 import type { DocumentIssue, ParseResult } from "../artifact/types.ts";
 import type {
   CanonicalDocument,
@@ -463,8 +464,10 @@ export function inspectReleaseConsistency(
           details: { value0: String(stableVersion) },
         });
       }
-      const isChangeTraceForStableRelease =
-        /^99_Roadmap\/Changes\/CHG-[0-9]{6}\/change\.md$/u.test(file);
+      const isChangeTraceForStableRelease = new RegExp(
+        `^99_Roadmap/Changes/${recordIdSources.change}/change\\.md$`,
+        "u",
+      ).test(file);
       if (!isChangeTraceForStableRelease) return issues;
       if (!header.includes(`対象版: \`${stableVersion}\``)) return issues;
       const isReadyForRelease = request.document.releaseStates.some(

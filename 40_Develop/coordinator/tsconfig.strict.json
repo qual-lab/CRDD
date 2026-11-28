@@ -27,8 +27,6 @@
     "scripts/benchmark.ts",
     "src/lifecycle/environment.ts",
     "bin/coordinator.ts",
-    "tests/support/check-dynamic-fake-provider-coverage.ts",
-    "tests/support/check-provider-home-coverage.ts",
     "tests/support/check-execution-traceability.ts",
     "tests/support/check-task-design-traceability.ts",
     "tests/system/manual/verify-dynamic-fake-provider-cancellation.ts",
@@ -38,7 +36,6 @@
     "src/lifecycle/authentication.ts",
     "../ai-adapter/src/claude/plan.ts",
     "src/lifecycle/validation.ts",
-    "tests/support/coverage.ts",
     "tests/system/manual/verify-provider-real.ts",
     "tests/support/provider-attempt-host.ts"
   ],
