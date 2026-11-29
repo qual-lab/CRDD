@@ -54,7 +54,7 @@ const TARGET_PATH =
 const BASE_CONTENT = "CRDD_COORDINATOR_GENERAL_TASK_BASE\n";
 const EXPECTED_CONTENT = "CRDD_COORDINATOR_GENERAL_TASK_OK\n";
 const coordinatorRoot = path.resolve(import.meta.dirname, "../..");
-const candidateId = "11111111-1111-4111-8111-111111111111";
+const workspaceId = "11111111-1111-4111-8111-111111111111";
 const baseCommit = "a".repeat(40);
 const baseTree = "b".repeat(40);
 const runnerSourceCommit = "1".repeat(40);
@@ -67,9 +67,6 @@ const hostRecoveryB = "host-operation.OP-123457";
 const dockerRecoveryA = `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`;
 const dockerRecoveryB = `docker-task.${"4".repeat(64)}.${"5".repeat(64)}.${"6".repeat(64)}`;
 const dockerRecoveryC = `docker-task.${"7".repeat(64)}.${"8".repeat(64)}.${"9".repeat(64)}`;
-const candidateRecoveryA = `candidate-recovery.${"a".repeat(64)}.${"b".repeat(64)}`;
-const candidateRecoveryB = `candidate-recovery.${"c".repeat(64)}.${"d".repeat(64)}`;
-const candidateStoreRecoveryA = `candidate-store-recovery.${"e".repeat(64)}`;
 const patchHash = createHash("sha256")
   .update("crdd-candidate-revision-v1\0")
   .update(baseCommit)
@@ -235,7 +232,7 @@ function taskResult(overrides: Record<string, unknown> = {}) {
     status: "completed",
     reason: "coordinator_task_workspace_review_completed",
     workspaceResult: Object.freeze({
-      workspaceId: candidateId,
+      workspaceId: workspaceId,
       changedPaths: Object.freeze([TARGET_PATH]),
       canonicalRepositoryChanged: false,
       workspaceDeletionIssued: false,
@@ -266,9 +263,6 @@ function taskResult(overrides: Record<string, unknown> = {}) {
     hostRecoveryId: null,
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateStoreRecoveryId: null,
-    candidateId,
     ...overrides,
   });
 }
@@ -289,7 +283,7 @@ function candidate(content = EXPECTED_CONTENT) {
   const bytes = Buffer.from(content, "utf8");
   return Object.freeze({
     status: "observed",
-    workspaceId: candidateId,
+    workspaceId: workspaceId,
     baseCommit,
     head: baseCommit,
     changedPaths: Object.freeze([TARGET_PATH]),
@@ -368,13 +362,13 @@ function dependencies(
         prepared: true,
         cleanupConfirmed: false,
         target: {
-          workspaceId: candidateId,
+          workspaceId: workspaceId,
           ownerRepositoryRoot: root,
           executionTree: path.join(
             root,
             ".crdd",
             "workspaces",
-            candidateId,
+            workspaceId,
             "worktree",
           ),
           baseCommit: commit,
@@ -495,10 +489,10 @@ test("作成済みWorktreeの結果欠測と複合失敗は元対象と一次理
       fixture.value,
     );
     assert.equal(observed.status, "blocked");
-    assert.equal(observed.workspaceId, candidateId);
+    assert.equal(observed.workspaceId, workspaceId);
     assert.equal(observed.cleanupConfirmed, false);
     assert.equal(observed.workspaceCleanupConfirmed, false);
-    assert.equal(observed.candidateIdForManualDiscard, candidateId);
+    assert.equal(observed.workspaceIdForManualDiscard, workspaceId);
     assert.equal(
       observed.workspaceCleanupReason,
       "verification_workspace_retained",
@@ -641,7 +635,7 @@ test("固定公開Taskをprocess内で構成しShell搬送を契約から除外�
   });
 
   const contract = describeSignedGeneralTaskVerificationContract();
-  assert.equal(contract.contractRevision, 29);
+  assert.equal(contract.contractRevision, 31);
   assert.equal(
     contract.verificationFixture,
     "tracked_base_marker_exact_token_replacement_with_independent_final_byte_verification",
@@ -652,15 +646,15 @@ test("固定公開Taskをprocess内で構成しShell搬送を契約から除外�
   );
   assert.equal(
     contract.taskFailureReasonProjection,
-    "known_task_failure_reason_preserved_candidate_integrity_failure_distinct_from_reviewer_semantic_rejection",
+    "known_task_failure_reason_preserved_workspace_integrity_failure_distinct_from_reviewer_semantic_rejection",
   );
   assert.equal(
     contract.resultMismatchDiagnostic,
     "fixed_contract_field_identifier_only_no_provider_text_path_or_credential",
   );
   assert.equal(
-    contract.candidateMismatchDiagnostic,
-    "fixed_candidate_contract_or_public_fixture_byte_identifier_only_no_candidate_bytes_provider_text_path_or_credential",
+    contract.workspaceMismatchDiagnostic,
+    "fixed_workspace_contract_or_public_fixture_byte_identifier_only_no_workspace_bytes_provider_text_path_or_credential",
   );
   assert.equal(contract.requestShellTransportAllowed, false);
   assert.equal(contract.powershellTextPipelineAllowed, false);
@@ -876,7 +870,6 @@ test("Repository送信Policyの拒否をTaskの一次結果として保持する
     result: taskResult({
       status: "blocked",
       reason: "coordinator_task_external_send_policy_unresolved",
-      candidateId: null,
     }),
   });
   const result = await runSignedGeneralTaskVerification(
@@ -1098,7 +1091,7 @@ test("Source終了観測は破棄・解除後に五値を照合し内部値を�
         : "signed_general_task_source_observation_unknown",
     );
     assert.equal(result.sourceObservationStatus, state);
-    assert.equal(result.candidateDiscarded, true);
+    assert.equal(result.workspaceDiscarded, true);
     assert.equal(result.cleanupConfirmed, true);
     assert.equal(result.effectStateUnknown, false);
     assert.equal(result.canonicalRepositoryChanged, false);
@@ -1136,8 +1129,6 @@ test("Source差分は一次失敗や取消を上書きせず回収を省略し�
             result: taskResult({
               status: "blocked",
               reason: "coordinator_task_independent_review_not_approved",
-              candidateId: null,
-              candidateDisposition: "not_issued",
             }),
           }
         : {}),
@@ -1164,7 +1155,7 @@ test("Source差分は一次失敗や取消を上書きせず回収を省略し�
       mode === "refused"
         ? "coordinator_task_independent_review_not_approved"
         : mode === "discard"
-          ? "signed_general_task_candidate_discard_failed"
+          ? "signed_general_task_workspace_discard_failed"
           : "signed_general_task_cancelled",
     );
     assert.equal(result.sourceObservationStatus, "changed");
@@ -1284,8 +1275,8 @@ test("Claude実装、Codex独立Review、exact Candidate、discardを一つのPa
   assert.equal(result.status, "completed");
   assert.equal(result.reason, "signed_general_task_verification_completed");
   assert.equal(result.exactCandidateContentVerified, true);
-  assert.equal(result.candidateDiscarded, true);
-  assert.equal(result.candidateDisposition, "discarded");
+  assert.equal(result.workspaceDiscarded, true);
+  assert.equal(result.workspaceDisposition, "discarded");
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.remediationPerformed, false);
   assert.deepEqual(fixture.calls.events, ["node", "source", "task", "source"]);
@@ -1362,8 +1353,8 @@ test("候補が作業対象Revisionでなく実行Sourceをbaseにした場合�
     fixture.value,
   );
   assert.equal(result.status, "blocked");
-  assert.equal(result.candidateContractMismatch, "workspace_base_commit");
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceContractMismatch, "workspace_base_commit");
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(result.cleanupConfirmed, true);
 });
 
@@ -1403,7 +1394,7 @@ test("実行中にCanonical RepositoryのCommitが変化した場合は候補破
     result.resultContractMismatch,
     "execution_repository_commit_changed",
   );
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.canonicalRepositoryChanged, true);
   assert.equal(result.effectStateUnknown, false);
@@ -1452,7 +1443,7 @@ test("Task後の作業対象Revision観測不能は候補回収後も状態不�
     result.resultContractMismatch,
     "execution_repository_revision_observation_unknown",
   );
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.canonicalRepositoryChanged, null);
   assert.equal(result.effectStateUnknown, true);
@@ -1475,8 +1466,6 @@ test("安全なTask拒否より作業対象Revision変化を優先して再試�
     result: taskResult({
       status: "blocked",
       reason: "coordinator_task_independent_review_not_approved",
-      candidateId: null,
-      candidateDisposition: "not_issued",
     }),
     repositoryRevisions: Object.freeze([
       Object.freeze({
@@ -1503,7 +1492,7 @@ test("安全なTask拒否より作業対象Revision変化を優先して再試�
     result.resultContractMismatch,
     "execution_repository_commit_changed",
   );
-  assert.equal(result.candidateDisposition, "discarded");
+  assert.equal(result.workspaceDisposition, "discarded");
   assert.equal(result.canonicalRepositoryChanged, true);
   assert.equal(result.effectStateUnknown, false);
 });
@@ -1536,10 +1525,10 @@ test("候補破棄失敗と作業対象Revision観測不能を別軸で保持す
     path.resolve("."),
     fixture.value,
   );
-  assert.equal(result.reason, "signed_general_task_candidate_discard_failed");
+  assert.equal(result.reason, "signed_general_task_workspace_discard_failed");
   assert.equal(result.cleanupConfirmed, false);
   assert.equal(result.manualRecoveryRequired, true);
-  assert.equal(result.candidateDiscarded, false);
+  assert.equal(result.workspaceDiscarded, false);
   assert.equal(result.canonicalRepositoryChanged, null);
   assert.equal(result.effectStateUnknown, true);
   assert.equal(result.executionCommit, baseCommit);
@@ -1599,7 +1588,7 @@ test("一回是正後の同じ独立Reviewer承認もexact Candidate成功とし
   assert.equal(result.status, "completed");
   assert.equal(result.remediationPerformed, true);
   assert.equal(result.exactCandidateContentVerified, true);
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.canonicalRepositoryChanged, false);
 });
@@ -1621,8 +1610,6 @@ test("安全な業務拒否は空Recoveryを曖昧化せず再実行可否を判
     result: taskResult({
       status: "blocked",
       reason: "coordinator_task_independent_review_not_approved",
-      candidateId: null,
-      candidateDisposition: "not_issued",
       remediationPerformed: true,
       reviewerResult: Object.freeze({
         decision: "changes_requested",
@@ -1655,16 +1642,12 @@ test("安全な業務拒否は空Recoveryを曖昧化せず再実行可否を判
     "coordinator_task_independent_review_not_approved",
   );
   assert.equal(result.cleanupConfirmed, true);
-  assert.equal(result.candidateDiscarded, true);
-  assert.equal(result.candidateDisposition, "discarded");
+  assert.equal(result.workspaceDiscarded, true);
+  assert.equal(result.workspaceDisposition, "discarded");
   assert.equal("externalSendAuthorizationMode" in result, false);
   assert.equal(result.manualRecoveryRequired, false);
   assert.equal(result.processRestartRequired, false);
   assert.equal(result.recoveryIdentityAmbiguous, false);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.deepEqual(result.candidateRecoveryIds, []);
-  assert.equal(result.candidateStoreRecoveryId, null);
-  assert.deepEqual(result.candidateStoreRecoveryIds, []);
   assert.equal(result.effectStateUnknown, false);
   assert.equal(result.reviewerDecision, "changes_requested");
   assert.equal(result.reviewerFindingCount, 1);
@@ -1693,8 +1676,6 @@ test("Reviewer投影の既知byte差をProvider本文なしで固定分類する
     result: taskResult({
       status: "blocked",
       reason: "coordinator_task_independent_review_not_approved",
-      candidateId: null,
-      candidateDisposition: "not_issued",
       remediationPerformed: true,
       reviewerResult: Object.freeze({
         decision: "changes_requested",
@@ -1739,9 +1720,7 @@ test("Candidate整合性不成立はReviewer拒否へ畳まず検証結果へ伝
   const fixture = dependencies({
     result: taskResult({
       status: "blocked",
-      reason: "coordinator_task_candidate_verification_failed",
-      candidateId: null,
-      candidateDisposition: "not_issued",
+      reason: "coordinator_task_workspace_unexpected_changes",
     }),
   });
   const result = await runSignedGeneralTaskVerification(
@@ -1749,8 +1728,8 @@ test("Candidate整合性不成立はReviewer拒否へ畳まず検証結果へ伝
     fixture.value,
   );
   assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "coordinator_task_candidate_verification_failed");
-  assert.equal(result.candidateDisposition, "discarded");
+  assert.equal(result.reason, "coordinator_task_workspace_unexpected_changes");
+  assert.equal(result.workspaceDisposition, "discarded");
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.manualRecoveryRequired, false);
   assert.equal(result.effectStateUnknown, false);
@@ -1775,19 +1754,15 @@ test("exact Candidate破棄後の内容不一致は候補Recoveryを残存扱い
     fixture.value,
   );
   assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "signed_general_task_candidate_content_mismatch");
-  assert.equal(result.candidateContractMismatch, "candidate_content_bytes");
+  assert.equal(result.reason, "signed_general_task_workspace_content_mismatch");
+  assert.equal(result.workspaceContractMismatch, "workspace_content_bytes");
   assert.equal("externalSendAuthorizationMode" in result, false);
-  assert.equal(result.candidateDiscarded, true);
-  assert.equal(result.candidateDisposition, "discarded");
+  assert.equal(result.workspaceDiscarded, true);
+  assert.equal(result.workspaceDisposition, "discarded");
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.manualRecoveryRequired, false);
   assert.equal(result.processRestartRequired, false);
   assert.equal(result.recoveryIdentityAmbiguous, false);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.deepEqual(result.candidateRecoveryIds, []);
-  assert.equal(result.candidateStoreRecoveryId, null);
-  assert.deepEqual(result.candidateStoreRecoveryIds, []);
   assert.equal(result.effectStateUnknown, false);
   assert.equal(fixture.calls.discards, 1);
 });
@@ -1806,11 +1781,11 @@ test("exact Candidate破棄後の内容不一致は候補Recoveryを残存扱い
  */
 test("公開fixtureの改行・終端・未置換差はbyteを出さず固定分類する", async () => {
   for (const [content, expectedMismatch] of [
-    ["CRDD_COORDINATOR_GENERAL_TASK_OK\r\n", "candidate_content_crlf"],
-    ["CRDD_COORDINATOR_GENERAL_TASK_OK", "candidate_content_missing_lf"],
-    [BASE_CONTENT, "candidate_content_base_unchanged"],
-    [`${EXPECTED_CONTENT}\n`, "candidate_content_bytes"],
-    [`\ufeff${EXPECTED_CONTENT}`, "candidate_content_bytes"],
+    ["CRDD_COORDINATOR_GENERAL_TASK_OK\r\n", "workspace_content_crlf"],
+    ["CRDD_COORDINATOR_GENERAL_TASK_OK", "workspace_content_missing_lf"],
+    [BASE_CONTENT, "workspace_content_base_unchanged"],
+    [`${EXPECTED_CONTENT}\n`, "workspace_content_bytes"],
+    [`\ufeff${EXPECTED_CONTENT}`, "workspace_content_bytes"],
   ] as const) {
     const fixture = dependencies({ candidate: candidate(content) });
     const result = await runSignedGeneralTaskVerification(
@@ -1820,10 +1795,10 @@ test("公開fixtureの改行・終端・未置換差はbyteを出さず固定分
     assert.equal(result.status, "blocked");
     assert.equal(
       result.reason,
-      "signed_general_task_candidate_content_mismatch",
+      "signed_general_task_workspace_content_mismatch",
     );
-    assert.equal(result.candidateContractMismatch, expectedMismatch);
-    assert.equal(result.candidateDiscarded, true);
+    assert.equal(result.workspaceContractMismatch, expectedMismatch);
+    assert.equal(result.workspaceDiscarded, true);
     assert.equal(result.rawProviderOutputReported, false);
     assert.equal(result.cleanupConfirmed, true);
     assert.equal(result.manualRecoveryRequired, false);
@@ -1844,8 +1819,8 @@ test("公開fixtureの改行・終端・未置換差はbyteを出さず固定分
  */
 test("Reviewer承認済みでもRunnerがbyte長・digestの不一致を独立拒否する", async () => {
   for (const [field, value, expectedMismatch] of [
-    ["byteLength", 32, "candidate_byte_length"],
-    ["sha256", "0".repeat(64), "candidate_sha256"],
+    ["byteLength", 32, "workspace_byte_length"],
+    ["sha256", "0".repeat(64), "workspace_sha256"],
   ] as const) {
     const valid = candidate();
     const fixture = dependencies({
@@ -1859,8 +1834,8 @@ test("Reviewer承認済みでもRunnerがbyte長・digestの不一致を独立�
       fixture.value,
     );
     assert.equal(result.status, "blocked");
-    assert.equal(result.candidateContractMismatch, expectedMismatch);
-    assert.equal(result.candidateDiscarded, true);
+    assert.equal(result.workspaceContractMismatch, expectedMismatch);
+    assert.equal(result.workspaceDiscarded, true);
     assert.equal(result.cleanupConfirmed, true);
     assert.equal(result.manualRecoveryRequired, false);
     assert.equal(fixture.calls.discards, 1);
@@ -1900,7 +1875,7 @@ test("変更Pathの最終Authorityは複製Resultでなくexact Candidate Bundle
   assert.equal(result.status, "completed");
   assert.equal(result.exactCandidateContentVerified, true);
   assert.deepEqual(result.changedPaths, [TARGET_PATH]);
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(fixture.calls.reads, 1);
   assert.equal(fixture.calls.discards, 1);
 });
@@ -1921,7 +1896,7 @@ test("正常候補の契約差はProvider本文を出さず固定field名だけ�
   const fixture = dependencies({
     result: taskResult({
       workspaceResult: {
-        workspaceId: candidateId,
+        workspaceId: workspaceId,
         canonicalRepositoryChanged: false,
         workspaceDeletionIssued: true,
       },
@@ -1934,7 +1909,7 @@ test("正常候補の契約差はProvider本文を出さず固定field名だけ�
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "signed_general_task_result_contract_mismatch");
   assert.equal(result.resultContractMismatch, "workspace_observation");
-  assert.equal(result.candidateDiscarded, true);
+  assert.equal(result.workspaceDiscarded, true);
   assert.equal(result.rawProviderOutputReported, false);
   assert.equal(result.hostPathReported, false);
   assert.equal(result.credentialReported, false);
@@ -1963,7 +1938,7 @@ test("是正履歴の欠落または型差を成功へ昇格しない", async ()
     );
     assert.equal(result.status, "blocked");
     assert.equal(result.resultContractMismatch, "remediation_performed");
-    assert.equal(result.candidateDiscarded, true);
+    assert.equal(result.workspaceDiscarded, true);
   }
 });
 
@@ -2321,7 +2296,7 @@ test("Task開始後のrestart矛盾・結果不明は独立Processでpoisonし�
         "signed_general_task_cancellation_unbind_unknown",
         scenario,
       );
-      assert.equal(result.candidateDiscarded, true, scenario);
+      assert.equal(result.workspaceDiscarded, true, scenario);
       assert.equal(
         result.canonicalRepositoryChanged,
         scenario.endsWith("changed") ? true : null,
@@ -2332,8 +2307,6 @@ test("Task開始後のrestart矛盾・結果不明は独立Processでpoisonし�
       assert.equal(result.effectStateUnknown, true, scenario);
       assert.deepEqual(result.hostRecoveryIds, [], scenario);
       assert.deepEqual(result.dockerRecoveryIds, [], scenario);
-      assert.deepEqual(result.candidateRecoveryIds, [], scenario);
-      assert.deepEqual(result.candidateStoreRecoveryIds, [], scenario);
     }
     if (scenario === "control_missing_completion_recovery") {
       assert.equal(result.hostRecoveryId, hostRecoveryA, scenario);
@@ -2507,11 +2480,9 @@ test("Candidate discard不成立は残存0とせず手動処置対象を返す",
   const fixture = dependencies({
     discard: Object.freeze({
       status: "blocked",
-      reason: "candidate_bundle_discard_recovery_required",
+      reason: "coordinator_workspace_operation_unconfirmed",
       manualRecoveryRequired: true,
       processRestartRequired: false,
-      candidateRecoveryId: `candidate-recovery.${"1".repeat(64)}.${"2".repeat(64)}`,
-      candidateStoreRecoveryId: null,
     }),
   });
   const result = await runSignedGeneralTaskVerification(
@@ -2519,13 +2490,13 @@ test("Candidate discard不成立は残存0とせず手動処置対象を返す",
     fixture.value,
   );
   assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "signed_general_task_candidate_discard_failed");
+  assert.equal(result.reason, "signed_general_task_workspace_discard_failed");
   assert.equal(result.manualRecoveryRequired, true);
   assert.equal(result.processRestartRequired, false);
   assert.equal(result.cleanupConfirmed, false);
   assert.equal(
-    (result as Readonly<Record<string, unknown>>).candidateIdForManualDiscard,
-    candidateId,
+    (result as Readonly<Record<string, unknown>>).workspaceIdForManualDiscard,
+    workspaceId,
   );
 });
 
@@ -2551,17 +2522,14 @@ test("Taskとdiscardの複合Recoveryは全IDを保持し競合を明示する",
       hostRecoveryId: hostRecoveryA,
       dockerRecoveryId: dockerRecoveryA,
       dockerRecoveryIds: Object.freeze([dockerRecoveryA, dockerRecoveryB]),
-      candidateRecoveryId: candidateRecoveryA,
     }),
     discard: Object.freeze({
       status: "blocked",
-      reason: "candidate_bundle_discard_recovery_required",
+      reason: "coordinator_workspace_operation_unconfirmed",
       cleanupConfirmed: false,
       manualRecoveryRequired: true,
       hostRecoveryId: hostRecoveryB,
       dockerRecoveryId: dockerRecoveryC,
-      candidateRecoveryId: candidateRecoveryB,
-      candidateStoreRecoveryId: candidateStoreRecoveryA,
     }),
   });
   const result = await runSignedGeneralTaskVerification(
@@ -2578,12 +2546,6 @@ test("Taskとdiscardの複合Recoveryは全IDを保持し競合を明示する",
     dockerRecoveryB,
     dockerRecoveryC,
   ]);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.deepEqual(result.candidateRecoveryIds, [
-    candidateRecoveryA,
-    candidateRecoveryB,
-  ]);
-  assert.deepEqual(result.candidateStoreRecoveryIds, [candidateStoreRecoveryA]);
   assert.equal(result.recoveryIdentityAmbiguous, true);
   assert.equal(fixture.calls.discards, 1);
 });

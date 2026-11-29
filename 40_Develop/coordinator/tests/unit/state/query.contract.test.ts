@@ -278,7 +278,7 @@ test("終端保存失敗は既知義務と今回分をQueue・Lease失敗後も�
   ]) {
     for (const explicit of [false, true]) {
       const old = { kind: "execution_process", recoveryId: "old-exact" };
-      const current = { kind: "candidate", recoveryId: "new-exact" };
+      const current = { kind: "docker", recoveryId: "new-exact" };
       const output = run(mode, {
         state: {
           generation: 4,
@@ -287,7 +287,7 @@ test("終端保存失敗は既知義務と今回分をQueue・Lease失敗後も�
               recoveryObligations: [
                 { ...old, phase: "required" },
                 {
-                  kind: "candidate",
+                  kind: "docker",
                   recoveryId: "settled-id",
                   phase: "settled",
                 },

@@ -25,7 +25,6 @@ import {
 import { parseUnambiguousJsonDocument } from "../../src/lifecycle/validation.ts";
 import {
   compileExternalSendPolicyCandidate,
-  EXTERNAL_SEND_POLICY_FILE,
   resolveExternalSendPolicy,
 } from "../../src/lifecycle/decision.ts";
 import {
@@ -53,13 +52,27 @@ const fileHash = "2".repeat(64);
  * @boundary EST-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
 function policy() {
-  const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-  return parseUnambiguousJsonDocument(
+  const example = parseUnambiguousJsonDocument(
     fs.readFileSync(
-      path.join(repositoryRoot, EXTERNAL_SEND_POLICY_FILE),
+      new URL(
+        "../../../../template/.crdd/config/external-send-policy.example.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   );
+  assert.ok(example && typeof example === "object" && "enabled" in example);
+  assert.equal(example.enabled, false);
+  assert.equal(
+    compileExternalSendPolicyCandidate(example, revision, fileHash)?.enabled,
+    false,
+  );
+  return {
+    ...example,
+    policyId: "fixture-policy",
+    informationClassification: "public",
+    enabled: true,
+  };
 }
 
 /**
@@ -262,18 +275,18 @@ function resolve(t: TestContext, root: string) {
 }
 
 /**
- * Repository所有Policyへ分類・Provider別処理境界・Candidate保持を固定するを検証する。
+ * Repository所有Policy v3の分類・Provider別処理境界を検証する。
  *
- * @responsibility Repository所有Policyへ分類・Provider別処理境界・Candidate保持を固定するの合否判定を所有する。
+ * @responsibility Repository所有Policyの閉形式とHashの合否判定を所有する。
  * @trace EST-IT-004
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Repository所有Policyへ分類・Provider別処理境界・Candidate保持を固定するの対象操作を実行する。
+ * @stimulus 合成Policyと固定Revision／File Hashを渡す。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary EST-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Repository所有Policyへ分類・Provider別処理境界・Candidate保持を固定する", () => {
+test("Repository所有Policy v3の分類・Provider別処理境界を固定する", () => {
   const compiled = compileExternalSendPolicyCandidate(
     policy(),
     revision,
@@ -282,20 +295,92 @@ test("Repository所有Policyへ分類・Provider別処理境界・Candidate保�
   assert.ok(compiled);
   assert.equal(compiled.sourceRevision, revision);
   assert.equal(compiled.sourceFileHash, fileHash);
+  assert.equal(compiled.schema, "crdd-coordinator/external-send-policy/v3");
   assert.equal(compiled.informationClassification, "public");
   assert.equal(compiled.decisionAuthority, "authenticated_local_user");
-  assert.equal(compiled.candidatePersistenceAllowed, true);
   assert.equal(compiled.enabled, true);
-  assert.equal(
-    compiled.candidatePhysicalDeletion,
-    "next_safe_runtime_entry_after_expiry_or_explicit_discard",
-  );
   assert.equal(compiled.destinations.length, 2);
   assert.deepEqual(
     compiled.destinations.map((destination) => destination.boundaryResolution),
     ["authorized_repository_request", "authorized_repository_request"],
   );
+  assert.deepEqual(
+    compiled.destinations.map((destination) => destination.retentionDeletion),
+    [
+      "provider_terms_and_settings_apply_runtime_not_verified",
+      "provider_terms_and_settings_apply_runtime_not_verified",
+    ],
+  );
   assert.match(compiled.policyHash, /^[0-9a-f]{64}$/u);
+});
+
+/**
+ * Policy版と入力起点をHashへ結合し、旧形式を認可に読み替えない。
+ * @responsibility 旧版の閉拒否、新版のHash、旧Hashの非互換を確認する。
+ * @trace EST-IT-004
+ * @precondition 同梱設定から合成したPolicyだけを利用する。
+ * @stimulus v2の本文とHash、v3、Revision差・File Hash差を与える。
+ * @observation Policyの受理可否とHash値。
+ * @oracle v2は拒否、v3は版・Revision・入力Fileへ結合する別Hashを返す。
+ * @cleanup N/A: メモリ内の合成値だけを利用する。
+ * @boundary Policyコンパイル。外部通信と送信権限の付与を行わない。
+ */
+test("v2と旧Hashをv3へ読み替えず、現行Hashを固定Revisionと入力へ結合する", () => {
+  const raw = policy();
+  const compiled = compileExternalSendPolicyCandidate(raw, revision, fileHash);
+  assert.ok(compiled);
+  const { policyHash, ...canonicalV3 } = compiled;
+  assert.equal(
+    policyHash,
+    createHash("sha256")
+      .update("crdd-external-send-policy-v3\0")
+      .update(JSON.stringify(canonicalV3))
+      .digest("hex"),
+  );
+  const { destinations, sourceRevision, sourceFileHash, ...v3Base } =
+    canonicalV3;
+  const legacy = {
+    ...v3Base,
+    schema: "crdd-coordinator/external-send-policy/v2",
+    candidatePersistenceAllowed: true,
+    candidateRetentionHours: 24,
+    candidatePhysicalDeletion:
+      "next_safe_runtime_entry_after_expiry_or_explicit_discard",
+    destinations,
+  };
+  const legacyHash = createHash("sha256")
+    .update("crdd-external-send-policy-v2\0")
+    .update(JSON.stringify({ ...legacy, sourceRevision, sourceFileHash }))
+    .digest("hex");
+  assert.notEqual(policyHash, legacyHash);
+  assert.equal(
+    compileExternalSendPolicyCandidate(legacy, revision, fileHash),
+    null,
+  );
+  assert.equal(
+    compileExternalSendPolicyCandidate(
+      { ...raw, schema: legacy.schema },
+      revision,
+      fileHash,
+    ),
+    null,
+  );
+  assert.equal(
+    compileExternalSendPolicyCandidate(
+      { ...raw, policyHash: legacyHash },
+      revision,
+      fileHash,
+    ),
+    null,
+  );
+  for (const [start, hash] of [
+    ["3".repeat(40), fileHash],
+    [revision, "4".repeat(64)],
+  ] as const) {
+    const changed = compileExternalSendPolicyCandidate(raw, start, hash);
+    assert.ok(changed);
+    assert.notEqual(changed.policyHash, policyHash);
+  }
 });
 
 /**
@@ -357,7 +442,13 @@ test("未知field・Provider欠落・不正保持期間・順序差をPolicyへ�
   const valid = policy() as Record<string, unknown>;
   for (const invalid of [
     { ...valid, unknown: true },
-    { ...valid, candidateRetentionHours: 0 },
+    { ...valid, candidatePersistenceAllowed: false },
+    { ...valid, candidateRetentionHours: 24 },
+    {
+      ...valid,
+      candidatePhysicalDeletion:
+        "next_safe_runtime_entry_after_expiry_or_explicit_discard",
+    },
     {
       ...valid,
       destinations: (valid.destinations as Record<string, unknown>[]).map(
@@ -398,6 +489,23 @@ test("未知field・Provider欠落・不正保持期間・順序差をPolicyへ�
 test("別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Commitから区別する", (t) => {
   assert.equal(resolve(t, repository(t, null)), null);
   assert.equal(resolve(t, repository(t, "{}\n")), null);
+  assert.equal(
+    resolve(
+      t,
+      repository(
+        t,
+        JSON.stringify({
+          ...policy(),
+          schema: "crdd-coordinator/external-send-policy/v2",
+          candidatePersistenceAllowed: true,
+          candidateRetentionHours: 24,
+          candidatePhysicalDeletion:
+            "next_safe_runtime_entry_after_expiry_or_explicit_discard",
+        }),
+      ),
+    ),
+    null,
+  );
   const disabled = { ...(policy() as Record<string, unknown>), enabled: false };
   assert.equal(
     resolve(t, repository(t, `${JSON.stringify(disabled)}\n`))?.status,

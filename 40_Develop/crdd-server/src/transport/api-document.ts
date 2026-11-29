@@ -21,7 +21,10 @@ import {
   executionDefinitionResources,
 } from "../service/execution-definition.ts";
 import { GIT_OBJECT_ID, RESOURCE_ID } from "../service/identity.ts";
-import { workspaceInputSchema } from "../service/workspace-request.ts";
+import {
+  WORKSPACE_SURFACE_CONTRACT,
+  workspaceInputSchema,
+} from "../service/workspace-request.ts";
 import { executionStateRoute, executionWriteRoutes } from "./api-execution.ts";
 import { matchesRequestHost, setResponseHeaders } from "./api-http.ts";
 import {
@@ -95,7 +98,6 @@ const workspaceView = fields({
   phase: values("creating", "ready", "discarding"),
   holdUntil: nullable(string),
   primaryFailure: nullable(reason),
-  legacyCandidateRetained: boolean,
   merge: nullable(
     fields({
       operationId: string,
@@ -103,7 +105,7 @@ const workspaceView = fields({
       sourceCommit: gitObjectId,
       targetBranch: string,
       expectedTargetHead: gitObjectId,
-      mergeCommit: nullable(gitObjectId),
+      mergeCommit: gitObjectId,
     }),
   ),
 });
@@ -364,13 +366,7 @@ const objectiveOperationFailure = {
         recoveryIds: arrayOf(string),
         recoveryObligations: arrayOf(
           fields({
-            kind: values(
-              "host",
-              "docker",
-              "candidate",
-              "candidate_store",
-              "execution_process",
-            ),
+            kind: values("host", "docker", "execution_process"),
             recoveryId: string,
           }),
         ),
@@ -1130,7 +1126,7 @@ const openApiDocument = {
       ObjectiveOperationFailure: objectiveOperationFailure,
       DecisionOperationFailure: decisionOperationFailure,
       WorkspaceWriteFailure: fields({
-        contract: { const: "crdd-server/workspace-surface/v1" },
+        contract: { const: WORKSPACE_SURFACE_CONTRACT },
         projectId: string,
         operation: values(
           "create",

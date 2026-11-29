@@ -2,7 +2,7 @@
 
 ## 保存規則とCoordinator接続の試験Owner（2026-11-11）
 
-既存`CPR-UT-009`のうちVC技術理由・成功相関・一次失敗／回収失敗の保存受理は、Domainの`workspace-technical-contract.contract.test.ts`で検証する。CRDD Serverの`acceptance-record.contract.test.ts`は選択内外Pathと実採用記録の相関を維持する。ケース本文の期待値・異常入力を削減せず、正式項目の追加・結果の再定義はしない。移管先はDomain私有検査を直接使い、外部Packageからの私有importを許可しない。実Git・保存I/Oを伴わない局所値検査を、実採用・永続化・Lease解放の成立と扱わない。
+現行のWorkspaceマージでは、`acceptance-record.contract.test.ts` が確定マージのコミットIDと計画・Queue・Workspaceの相関を確認する。旧候補専用の保存検査は現行の契約に含めない。
 
 ## 複数Task計画の旧Bundle撤去に必要な確認（2026-10-18、外部AIなしの接続確認済み・全面撤去未完了）
 
@@ -41,9 +41,9 @@ Workspace Taskの完了を旧Bundle候補の生成・採用へ流さず、既存
 
 単発受付の追加反証は既存`CPR-IT-004`／010／012で、反復助言・編集、既存実Leaseの未取得拒否と取得不明、元ID再入場、本文喪失、一次失敗と保存／解放失敗、回復後の元status／reason保持、履歴一件、二重開始拒否、取消join中の失効、共有の二主体・二Repository分離を確認する。`ERB-UT-023`では助言の実Operation通知保存拒否をProvider前で止め、作成済みHostの清掃不明時にも同exact参照を維持する。有限依存・実Writer・実HTTPの成立を実Provider／実Docker全体の成功へ拡張しない。
 
-公開接続では`CPR-IT-001`／004／006へ、両入口からの変更確認→選択固定→別採用→明示終了、現在世代／HEAD／Blob不一致時の新Effect 0、外部の参照解放Booleanを用いない非使用確認、応答喪失・保存後失敗後の同対象再入場を追加する。MCPのFront AI代行を許容するが、Task完了から自動固定／採用0を維持する。公開結合は実Git・実Writerを観測し、内部APIの成功や型検査で代替しない。
+当時の公開接続では`CPR-IT-001`／004／006へ、両入口からの変更確認→選択固定→別採用→明示終了、現在世代／HEAD／Blob不一致時の新Effect 0、外部の参照解放Booleanを用いない非使用確認、応答喪失・保存後失敗後の同対象再入場を追加する。MCPのFront AI代行を許容するが、Task完了から自動固定／採用0を維持する。公開結合は実Git・実Writerを観測し、内部APIの成功や型検査で代替しない。
 
-[Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md#採用git統合の採用方針2026-10-18実装未完了)の採用済み方針に対し、既存Local Itemへ次を追加する。設計条件であり実行結果ではない。
+[Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md#採用git統合の採用方針2026-10-18実装未完了)の旧方式に対して設定した当時の検証条件を以下に示す。現行の受入条件や実行結果ではない。
 
 | Local Item | 追加するOracle・観測 |
 |---|---|

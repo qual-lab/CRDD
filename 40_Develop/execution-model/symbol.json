@@ -26,15 +26,12 @@
       "kind": "test-suite",
       "path": "tests/unit/workspace-technical-contract.contract.test.ts",
       "qaIds": [
-        "QA-000007",
-        "QA-000005"
+        "QA-000003"
       ],
       "localTestIds": [
-        "RFD-UT-030",
-        "CPR-UT-009"
+        "PRL-UT-007"
       ],
       "verifies": [
-        "domain-model.workspace.command",
         "domain-model.workspace.types",
         "domain-model.workspace.validation"
       ]

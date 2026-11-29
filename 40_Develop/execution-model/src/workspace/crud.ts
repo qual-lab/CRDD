@@ -34,7 +34,7 @@ import type {
 } from "./types.ts";
 
 import {
-  prepareIntegrationRecordCreation,
+  prepareWorkspaceMergeReceipt,
   prepareWorkspaceCreationUpdate,
   prepareWorkspaceDiscardUpdate,
   prepareWorkspaceObservationUpdate,
@@ -58,17 +58,6 @@ export function beginWorkspaceOperation(
     linkedToProject: boolean;
     record: WorkspaceRecord | null;
     hasCompletedMergeEvidence: boolean;
-    legacyCandidateRetirementAllowed: boolean;
-    retireLegacyCandidate(
-      expectedGeneration: number,
-      observation: Readonly<{
-        status: string;
-        reason: string;
-        name: string;
-        commitId: string | null;
-        present: boolean | null;
-      }>,
-    ): StoreResult<WorkspaceRecord | null>;
     isHeld(): boolean;
     beginGitRegistration(): StoreResult<null>;
     endGitRegistration(): void;
@@ -127,10 +116,6 @@ export function beginWorkspaceOperation(
           queue.workspaceId !== workspaceId)
       )
         return blocked("coordinator_workspace_target_mismatch");
-      for (const item of current.workspaces) {
-        if (operation === "merge" && item.candidate?.phase === "merging")
-          return blocked("coordinator_workspace_merge_pending");
-      }
       if (leaseScopeOccupied(current, workspaceId))
         return blocked("coordinator_lease_unavailable");
       const { absent, area } = observeSnapshotLeaseResources(
@@ -193,13 +178,6 @@ export function beginWorkspaceOperation(
         (entry) =>
           entry.projectId === projectId && entry.workspaceId === workspaceId,
       );
-      const canRetire = (snapshot: Snapshot) =>
-        !snapshot.queueEntries.some(
-          (entry) =>
-            entry.workspaceId === workspaceId &&
-            entry.queueId !== queueId &&
-            !entry.historySettled,
-        );
       const save = (
         update: (fresh: Snapshot) => StoreResult<{
           next: Snapshot | null;
@@ -223,7 +201,6 @@ export function beginWorkspaceOperation(
             operation === "merge" &&
             current.results.some(
               (entry) =>
-                entry.kind === "adoption" &&
                 entry.repositoryBindingId === binding &&
                 entry.projectId === projectId &&
                 entry.queueId === queueId &&
@@ -237,8 +214,6 @@ export function beginWorkspaceOperation(
                     entry.value.sourceCommit === mergeSourceCommit)),
             ),
           linkedToProject,
-          legacyCandidateRetirementAllowed:
-            operation === "merge" && canRetire(current),
           isHeld,
           beginGitRegistration() {
             if (
@@ -284,60 +259,10 @@ export function beginWorkspaceOperation(
             return completed("coordinator_workspace_registration_locked", null);
           },
           endGitRegistration,
-          retireLegacyCandidate(expectedGeneration, observation) {
-            const legacy = record?.candidate;
-            if (
-              operation !== "merge" ||
-              !legacy ||
-              !linkedToProject ||
-              (legacy.phase !== "fixed" && legacy.phase !== "merged") ||
-              !legacy.candidateCommit ||
-              observation.status !== "completed" ||
-              (observation.reason !== "reference_removed" &&
-                observation.reason !== "reference_already_absent") ||
-              observation.name !==
-                `refs/heads/crdd/candidate/${workspaceId}/${legacy.request.operationId}` ||
-              observation.commitId !== legacy.candidateCommit ||
-              observation.present !== false
-            )
-              return blocked("coordinator_workspace_legacy_candidate_retained");
-            return save((fresh) => {
-              const stored = fresh.workspaces.find(
-                (item) => item.workspaceId === workspaceId,
-              );
-              if (
-                !stored ||
-                stored.generation !== expectedGeneration ||
-                !stored.candidate ||
-                encodeStateValue(stored.candidate) !==
-                  encodeStateValue(legacy) ||
-                !canRetire(fresh)
-              )
-                return blocked("coordinator_workspace_generation_conflict");
-              const updated = {
-                ...stored,
-                generation: stored.generation + 1,
-                candidate: null,
-              };
-              return completed(
-                "coordinator_workspace_legacy_candidate_retired",
-                {
-                  next: {
-                    ...fresh,
-                    workspaces: fresh.workspaces.map((item) =>
-                      item === stored ? updated : item,
-                    ),
-                  },
-                  value: updated,
-                },
-              );
-            });
-          },
           completeMerge(expectedGeneration, next, currentHead) {
             if (
               operation !== "merge" ||
               !validWorkspaceMerge(next) ||
-              next.mergeCommit === null ||
               next.operationId !== requestedMergeOperationId ||
               next.queueId !== queueId
             )
@@ -348,11 +273,7 @@ export function beginWorkspaceOperation(
               );
               if (!current || current.generation !== expectedGeneration)
                 return blocked("coordinator_workspace_generation_conflict");
-              if (
-                current.phase !== "ready" ||
-                current.holdUntil !== null ||
-                current.candidate !== null
-              )
+              if (current.phase !== "ready" || current.holdUntil !== null)
                 return blocked("coordinator_workspace_not_ready");
               const updated = {
                 ...current,
@@ -365,7 +286,7 @@ export function beginWorkspaceOperation(
               );
               const identity = `workspace-merge-${next.operationId}`;
               const value = {
-                recordKind: "workspace-merge",
+                recordKind: "workspace-merge" as const,
                 workspaceId,
                 baseCommit: current.baseCommit,
                 operationId: next.operationId,
@@ -376,7 +297,6 @@ export function beginWorkspaceOperation(
               };
               const prior = fresh.results.find(
                 (entry) =>
-                  entry.kind === "adoption" &&
                   entry.identity === identity &&
                   entry.repositoryBindingId === binding &&
                   entry.projectId === projectId &&
@@ -401,7 +321,7 @@ export function beginWorkspaceOperation(
                 });
               }
               // 品質受入の確定結果だけを一度のCASで書く。仮の照合値は保存しない。
-              const recorded = prepareIntegrationRecordCreation(
+              const recorded = prepareWorkspaceMergeReceipt(
                 { ...fresh, workspaces },
                 {
                   repositoryBindingId: binding,
@@ -410,7 +330,6 @@ export function beginWorkspaceOperation(
                   milestoneId: queue.milestoneId,
                 },
                 {
-                  kind: "adoption",
                   identity,
                   value,
                 },
@@ -565,40 +484,5 @@ export function updateWorkspaceMetadata(
           ).absent,
       ),
     "workspace-metadata",
-  );
-}
-
-/**
- * 同じ成果Identityの統合記録を作成する。
- * @responsibility 同内容の再送は無書込みとし、異内容の同IDとQueue結合差を拒否する。
- * @trace ARCH-000004、ARCH-000008
- * @input workingDirectory、binding: 検証対象と既存結合。対象結合と統合記録。
- * @returns 既存の保存結果又は解放確認付き停止。
- * @precondition 呼出し側が現在の操作認可を確認している。
- * @postcondition 対象外区画と元のCAS・Hash・unknownを保つ。
- * @effect 読取りと必要な場合だけ既存Writerで保存する。
- * @failure 候補不正・競合・保存又は解放不明は停止する。
- * @invariant 任意Snapshot callback・生Ownerを受付又は返却しない。
- * @boundary 固定用途と唯一の保存Owner。
- * @security 保存成功を実行Authorityや資源回収と扱わない。
- * @concurrency fresh読取りから確定まで一つの短期Ownerを使用する。
- */
-export function saveIntegrationRecord(
-  workingDirectory: StorageRootInput,
-  binding: string,
-  ...input: Parameters<typeof prepareIntegrationRecordCreation> extends [
-    unknown,
-    ...infer Rest,
-  ]
-    ? Rest
-    : never
-) {
-  return withSnapshotOperation<
-    Extract<
-      ReturnType<typeof prepareIntegrationRecordCreation>,
-      { status: "completed" }
-    >["value"]["value"]
-  >(workingDirectory, binding, (current) =>
-    prepareIntegrationRecordCreation(current, ...input),
   );
 }

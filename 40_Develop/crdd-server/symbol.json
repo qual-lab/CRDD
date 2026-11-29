@@ -435,12 +435,10 @@
       "kind": "test-suite",
       "path": "tests/unit/workspace/acceptance-record.contract.test.ts",
       "qaIds": [
-        "QA-000005",
-        "QA-000007"
+        "QA-000005"
       ],
       "localTestIds": [
-        "CPR-UT-009",
-        "RFD-UT-030"
+        "CPR-UT-009"
       ],
       "verifies": [
         "orchestrator.workspace.operations",

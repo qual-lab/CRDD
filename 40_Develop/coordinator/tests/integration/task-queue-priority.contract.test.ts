@@ -98,7 +98,6 @@ test("Workspace別の別Process Leaseは同時に保持し片方だけを回復�
       workspaces: [wsA, wsB, wsFree, wsInterleaved].map((workspaceId) => ({
         workspaceId,
         name: null,
-        candidate: null,
         generation: 1,
         baseCommit: revision,
         head: revision,

@@ -79,12 +79,11 @@ import {
   observeTaskStartCandidates,
   prepareTaskExecutionUpdate,
 } from "../task/transition.ts";
-import type { ResultRecord } from "../workspace/types.ts";
+import { retainsWorkspaceMergeReceipts } from "../workspace/validation.ts";
 import {
   encodeStateValue,
   hashStateText,
   isSha256Hex,
-  isStateObject,
   leaseIdentity,
   leaseScopeAvailable,
   snapshotStateRecord,
@@ -100,7 +99,6 @@ import type {
   Snapshot,
   SnapshotObservations,
 } from "./types.ts";
-import type { LeaseEvidenceEnvelope } from "../lease/types.ts";
 import { PROJECT_SNAPSHOT_SCHEMA } from "./types.ts";
 import {
   decodeStateSnapshot,
@@ -2299,14 +2297,6 @@ export function assertSnapshotTransition(
         )
         .map((item) => item.queueId),
     );
-    const currentEvidenceIds = new Set(
-      [...current.projects, ...payload.projects].flatMap((project) => [
-        ...project.milestone.criterionEvidenceIds,
-        ...project.objectives.flatMap(
-          (objective) => objective.criterionEvidenceIds,
-        ),
-      ]),
-    );
     for (const queueId of retired) {
       const row = current.historyPending.find((item) => item.id === queueId);
       if (
@@ -2316,37 +2306,21 @@ export function assertSnapshotTransition(
       )
         throw new Error("snapshot_retirement_unconfirmed");
     }
-    for (const collection of ["results", "leaseEvidence"] as const) {
-      for (const old of current[collection])
-        if (
-          !payload[collection].some(
-            (item) => encodeStateValue(item) === encodeStateValue(old),
-          )
+    if (!retainsWorkspaceMergeReceipts(current.results, payload.results))
+      throw new Error("snapshot_retained_obligation_removed");
+    for (const old of current.leaseEvidence)
+      if (
+        !payload.leaseEvidence.some(
+          (item) => encodeStateValue(item) === encodeStateValue(old),
+        ) &&
+        !current.queueEntries.some(
+          (queue) =>
+            retired.has(queue.queueId) &&
+            queue.queueId === old.content.queueId &&
+            queue.projectId === old.projectId,
         )
-          if (
-            collection === "results"
-              ? !current.queueEntries.some(
-                  (queue) =>
-                    retired.has(queue.queueId) &&
-                    queue.queueId === (old as ResultRecord).queueId &&
-                    queue.projectId === old.projectId &&
-                    queue.milestoneId === (old as ResultRecord).milestoneId,
-                ) ||
-                currentEvidenceIds.has((old as ResultRecord).identity) ||
-                payload.queueEntries.some(
-                  (item) =>
-                    item.resultReference === (old as ResultRecord).identity,
-                )
-              : !current.queueEntries.some(
-                  (queue) =>
-                    retired.has(queue.queueId) &&
-                    queue.queueId ===
-                      (old as LeaseEvidenceEnvelope).content.queueId &&
-                    queue.projectId === old.projectId,
-                )
-          )
-            throw new Error("snapshot_retained_obligation_removed");
-    }
+      )
+        throw new Error("snapshot_retained_obligation_removed");
     for (const old of current.historyPending) {
       if (
         !payload.historyPending.some(
@@ -2621,31 +2595,6 @@ export function queueIsClosed(
       hasQueueClosureBlocker(current, queue)
     )
       return false;
-    if (project.tasks.some((task) => task.candidateId !== null)) {
-      const receipt = current.results.find(
-        (item) =>
-          item.queueId === queueId &&
-          item.kind === "adoption" &&
-          item.identity === queue.resultReference,
-      );
-      const candidate = current.results.find(
-        (item) => item.queueId === queueId && item.kind === "integration",
-      );
-      if (
-        !receipt ||
-        !candidate ||
-        !isStateObject(receipt.value) ||
-        !isStateObject(candidate.value) ||
-        receipt.value.status !== "completed" ||
-        receipt.value.cleanupConfirmed !== true ||
-        receipt.value.beforeRevision !== candidate.value.baseRevision ||
-        !Array.isArray(receipt.value.changedPaths) ||
-        !Array.isArray(candidate.value.changedPaths) ||
-        encodeStateValue([...receipt.value.changedPaths].sort()) !==
-          encodeStateValue([...candidate.value.changedPaths].sort())
-      )
-        return false;
-    }
     const anotherLeaseOnSamePath = current.queueEntries.some(
       (entry) =>
         entry.queueId !== queueId &&

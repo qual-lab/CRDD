@@ -890,6 +890,7 @@ function completedAfterStart(
 ): CoordinatorSingleTaskResult {
   return {
     contract: "crdd-coordinator/single-task-adapter",
+    schemaVersion: 2,
     attemptId: input.attemptId,
     operationId: input.operationId,
     authorityBindingId: input.authorityBindingId,
@@ -900,7 +901,6 @@ function completedAfterStart(
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: null,
     recoveryIds: [],
   };
 }
@@ -1155,11 +1155,8 @@ test("PR-N-01 uses the existing Single Task adapter without widening its authori
                     cleanupConfirmed: true,
                     manualRecoveryRequired: false,
                     processRestartRequired: false,
-                    candidateId: null,
                     hostRecoveryId: null,
                     dockerRecoveryIds: [],
-                    candidateRecoveryId: null,
-                    candidateStoreRecoveryId: null,
                   };
                 }),
               };
@@ -1287,8 +1284,7 @@ test("PR-N-03 and PR-Q-01 enforce dependency and conflict reservations across wa
  */
 test("PR-A-03 rejects a result from another attempt without projecting success", async (t) => {
   const { root, input } = fixture(t, [task("task-a")], 1);
-  const settlements: Array<{ outcome: string; candidateId?: string | null }> =
-    [];
+  const settlements: Array<{ outcome: string }> = [];
   const outcome = await withExecutionStateSave(
     (...args) => {
       const request = args[2];
@@ -1301,7 +1297,6 @@ test("PR-A-03 rejects a result from another attempt without projecting success",
           runSingleTaskAttempt: async (attempt) => ({
             ...(await completed(attempt)),
             attemptId: "another-attempt",
-            candidateId: "candidate.foreign-attempt",
           }),
         },
         input,
@@ -1312,7 +1307,6 @@ test("PR-A-03 rejects a result from another attempt without projecting success",
   assert.equal(outcome.manualRecoveryRequired, true);
   assert.equal(settlements.length, 1);
   assert.equal(settlements[0]?.outcome, "recovery_required");
-  assert.equal(settlements[0]?.candidateId, null);
   const state = readCoordinatorState(root, "binding-a", "project-a");
   assert.equal(state.status, "completed");
   assert.ok(state.value);
@@ -1320,7 +1314,6 @@ test("PR-A-03 rejects a result from another attempt without projecting success",
     state.status === "completed" && state.value.tasks[0]?.state,
     "recovery_required",
   );
-  assert.equal(state.value.tasks[0]?.candidateId, null);
   assert.equal(
     state.value.tasks[0]?.recoveryObligations[0]?.kind,
     "execution_process",
@@ -1466,7 +1459,6 @@ test("下位Adapterがexecution_process義務を自己発行しても通常再�
           cleanupConfirmed: false,
           manualRecoveryRequired: true,
           processRestartRequired: true,
-          candidateId: null,
           recoveryIds: [forged],
           recoveryObligations: [
             { kind: "execution_process" as const, recoveryId: forged },
@@ -1489,33 +1481,32 @@ test("下位Adapterがexecution_process義務を自己発行しても通常再�
 });
 
 /**
- * 開始後の候補回収IDだけでは外部Effectの不明状態を解消しないを検証する。
+ * 開始後の外部Effectの観測不明を正確なHost回復義務として保持するを検証する。
  *
- * @responsibility 開始後の候補回収IDだけでは外部Effectの不明状態を解消しないの合否判定を所有する。
+ * @responsibility 開始後の外部Effectの観測不明を正確なHost回復義務として保持するの合否判定を所有する。
  * @trace PRL-IT-012
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 開始後の候補回収IDだけでは外部Effectの不明状態を解消しないの対象操作を実行する。
+ * @stimulus 開始後の外部Effectの観測不明を正確なHost回復義務として保持するの対象操作を実行する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("開始後の候補回収IDだけでは外部Effectの不明状態を解消しない", async (t) => {
+test("開始後の外部Effectの観測不明を正確なHost回復義務として保持する", async (t) => {
   const { root, input } = fixture(t, [task("task-a")], 1);
-  const candidateRecoveryId = "candidate.recovery-a";
+  const hostRecoveryId = "host.recovery-a";
   const outcome = await runCoordinatorOperation(
     {
       runSingleTaskAttempt: async (attempt) => ({
         ...(await completed(attempt)),
         status: "blocked",
-        reason: "candidate_cleanup_unknown",
+        reason: "host_cleanup_unknown",
         effectState: "unknown",
         cleanupConfirmed: false,
         manualRecoveryRequired: true,
-        candidateId: null,
-        recoveryIds: [candidateRecoveryId],
+        recoveryIds: [hostRecoveryId],
         recoveryObligations: [
-          { kind: "candidate" as const, recoveryId: candidateRecoveryId },
+          { kind: "host" as const, recoveryId: hostRecoveryId },
         ],
       }),
     },
@@ -1524,10 +1515,10 @@ test("開始後の候補回収IDだけでは外部Effectの不明状態を解消
   assert.equal(outcome.status, "blocked");
   assert.equal(outcome.processRestartRequired, true);
   const state = readCoordinatorState(root, "binding-a", "project-a");
-  assert.equal(state.value?.tasks[0]?.recoveryUnresolved, true);
+  assert.equal(state.value?.tasks[0]?.recoveryUnresolved, false);
   assert.deepEqual(
     state.value?.tasks[0]?.recoveryObligations.map((entry) => entry.kind),
-    ["candidate", "execution_process"],
+    ["host", "execution_process"],
   );
 });
 
@@ -1646,7 +1637,6 @@ test("開始未確認の成功は回復待ちにし候補や完了一覧を公�
         );
         return {
           ...completedAfterStart(attempt),
-          candidateId: "candidate.unconfirmed-start",
           workspaceResult: {
             workspaceId: null,
             changedPaths: ["src/unconfirmed.ts"],
@@ -1675,7 +1665,6 @@ test("開始未確認の成功は回復待ちにし候補や完了一覧を公�
     ({ definition }) => definition.id === "task-a",
   );
   assert.equal(saved?.state, "recovery_required");
-  assert.equal(saved?.candidateId, null);
   assert.equal(saved?.recoveryUnresolved, true);
   assert.deepEqual(saved?.recoveryObligations, [
     { kind: "execution_process", recoveryId, phase: "required" },

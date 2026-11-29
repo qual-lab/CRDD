@@ -199,6 +199,7 @@ async function failTask(root: string, queueId = "queue-a") {
         assert.equal(await input.observeStarted?.(), undefined);
         return {
           contract: "crdd-coordinator/single-task-adapter",
+          schemaVersion: 2,
           attemptId: input.attemptId,
           operationId: input.operationId,
           authorityBindingId: input.authorityBindingId,
@@ -209,7 +210,6 @@ async function failTask(root: string, queueId = "queue-a") {
           cleanupConfirmed: true,
           manualRecoveryRequired: false,
           processRestartRequired: false,
-          candidateId: null,
           recoveryIds: [],
         };
       },
@@ -524,7 +524,6 @@ test("bounded partial replan supersedes the failed task and returns the queue to
     "startPhase",
     "settlement",
     "recoveryObligations",
-    "candidateId",
   ] as const)
     assert.deepEqual(superseded[key], failed[key]);
   for (const invalid of [

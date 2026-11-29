@@ -139,7 +139,7 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 Gitホストを有効にしない構成では、Googleが設定済みでも共有サーバーは起動しない。[共有OAuthの起動設定](#shared-oauth-startup)に従って対応ホストを有効にし、リポジトリを登録する担当者本人がアカウントを連携する。
 
-`GET /api/workbench/overview` はWorkbenchの概要画面専用。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。旧候補の採用入口は設けず、作業領域の固定・採用を用途別の操作から行う。
+`GET /api/workbench/overview` はWorkbenchの概要画面専用。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、コミットIDを指定して正本へマージする。旧候補の保存形式や専用操作は提供しない。
 
 実行状態は、対応するリポジトリで `GET /api/repositories/{repositoryId}/runs/{requestId}` または `crdd.get_execution_state` から照会する。HTTPでは `projectId` と `repositoryRevision` をクエリに指定し、特定のキューを照会する場合だけ `queueId` を追加する。この照会で新しい実行は始まらない。
 

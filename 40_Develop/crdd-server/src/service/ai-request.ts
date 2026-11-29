@@ -570,7 +570,6 @@ export function createSharedAiSessions(
           sharedAnalysis: [],
           additionalInferences: [],
           nextOptions: [],
-          candidate: null,
         };
       } finally {
         release();
@@ -708,7 +707,6 @@ export type AiRequestSnapshot = Readonly<{
   sharedAnalysis: readonly AiResultItem[];
   additionalInferences: readonly AiResultItem[];
   nextOptions: readonly AiResultItem[];
-  candidate: null;
   workspaceResult?: WorkspaceResult | null;
   taskId?: string | null;
   attemptId?: string | null;

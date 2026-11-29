@@ -557,7 +557,7 @@ test("HostのGit資源は別操作・Index逸脱・既知値差と未回収終�
   } as const;
   const before = { ...host, git: [item] };
   const storedIndex = {
-    relativePath: `.crdd/coordinator/${host.operationId}/management/candidate-index-abcdef`,
+    relativePath: `.crdd/coordinator/${host.operationId}/management/commit-index-abcdef`,
     identity: "a".repeat(64),
   };
   assert.ok(
@@ -565,6 +565,30 @@ test("HostのGit資源は別操作・Index逸脱・既知値差と未回収終�
       ...host,
       git: [{ ...item, temporary: storedIndex }],
     }),
+  );
+  const previousIndex = {
+    ...storedIndex,
+    relativePath: storedIndex.relativePath.replace(
+      "commit-index-",
+      "candidate-index-",
+    ),
+  };
+  const latest = { ...host, git: [{ ...item, temporary: storedIndex }] };
+  const previous = { ...host, git: [{ ...item, temporary: previousIndex }] };
+  assert.deepEqual(
+    decodeHostOperation(previous)?.git?.[0]?.temporary,
+    previousIndex,
+  );
+  assert.equal(validHostOperationTransition(before, latest), true);
+  // 旧名のexact Pathを持つ既存pendingも、保存済み元版から再入場できる。
+  assert.equal(validHostOperationTransition(before, previous), true);
+  assert.equal(validHostOperationTransition(previous, latest), false);
+  assert.equal(
+    validHostOperationTransition(previous, {
+      ...host,
+      git: [{ ...item, temporary: previousIndex, cleanup: "confirmed" }],
+    }),
+    true,
   );
   for (const first of [
     item,
@@ -605,7 +629,14 @@ test("HostのGit資源は別操作・Index逸脱・既知値差と未回収終�
       ...item,
       temporary: {
         ...storedIndex,
-        relativePath: `.crdd/operations/${host.operationId}/management/candidate-index-abcdef`,
+        relativePath: `.crdd/operations/${host.operationId}/management/commit-index-abcdef`,
+      },
+    },
+    {
+      ...item,
+      temporary: {
+        ...storedIndex,
+        relativePath: `${storedIndex.relativePath}0`,
       },
     },
     {

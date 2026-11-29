@@ -43,7 +43,7 @@ function completed(route: "forward" | "reverse") {
     signatureRequired: false,
     requestedRouteProfile: route,
     exactCandidateContentVerified: true,
-    candidateDiscarded: true,
+    workspaceDiscarded: true,
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
@@ -56,10 +56,6 @@ function completed(route: "forward" | "reverse") {
     hostRecoveryIds: Object.freeze([]),
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateRecoveryIds: Object.freeze([]),
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: Object.freeze([]),
   });
 }
 
@@ -165,7 +161,7 @@ test("Reviewer拒否は次経路へ進まず安全な診断を子結果に保持
     status: "blocked",
     reason: "coordinator_task_independent_review_not_approved",
     exactCandidateContentVerified: false,
-    candidateDiscarded: false,
+    workspaceDiscarded: false,
     reviewerDecision: "changes_requested",
     reviewerFindingCount: 1,
     reviewerProjectedTargetExact: true,

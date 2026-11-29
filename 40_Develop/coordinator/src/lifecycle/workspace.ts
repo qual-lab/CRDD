@@ -115,7 +115,7 @@ export function workspacePlanReadyForAcceptance(
   if (queue.workspaceId == null) return currentHead === planRevision;
   const adopted = current.results.filter((entry) => {
     if (
-      entry.kind !== "adoption" ||
+      entry.contract !== "crdd-execution-model/workspace-merge-receipt/v1" ||
       entry.repositoryBindingId !== binding ||
       entry.projectId !== projectId ||
       entry.milestoneId !== milestoneId ||
@@ -144,48 +144,7 @@ export function workspacePlanReadyForAcceptance(
         entry.identity === `workspace-merge-${value.operationId}`
       );
     }
-    if (
-      !value ||
-      typeof value !== "object" ||
-      Object.keys(value).sort().join(",") !==
-        "candidateCommit,disposition,mergeCommit,primaryFailure,recordKind,request,target" ||
-      value.recordKind !== "workspace-candidate" ||
-      value.disposition !== "adopted" ||
-      value.mergeCommit !== currentHead ||
-      typeof value.candidateCommit !== "string" ||
-      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value.candidateCommit) ||
-      !value.request ||
-      typeof value.request !== "object" ||
-      Array.isArray(value.request)
-    )
-      return false;
-    const request = value.request as Record<string, unknown>;
-    if (
-      typeof request.workspaceId !== "string" ||
-      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
-        request.workspaceId,
-      ) ||
-      typeof request.operationId !== "string" ||
-      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
-        request.operationId,
-      ) ||
-      typeof request.baseCommit !== "string" ||
-      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(request.baseCommit)
-    )
-      return false;
-    const target = value.target as Record<string, unknown> | null;
-    return (
-      request.workspaceId === queue.workspaceId &&
-      request.baseCommit === planRevision &&
-      entry.identity === `workspace-candidate-${request.operationId}` &&
-      target !== null &&
-      typeof target === "object" &&
-      Object.keys(target).sort().join(",") ===
-        "expectedTargetHead,targetBranch" &&
-      typeof target.targetBranch === "string" &&
-      typeof target.expectedTargetHead === "string" &&
-      /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(target.expectedTargetHead)
-    );
+    return false;
   });
   return adopted.length === 1;
 }
@@ -291,7 +250,6 @@ export function confirmPreparedWorkspaceTarget(
           workspaceId: fallback.workspaceId,
           phase: fallback.phase,
           holdUntil: fallback.holdUntil,
-          candidatePhase: fallback.candidate?.phase ?? null,
           baseCommit: fallback.baseCommit,
           relativePath: fallback.lastResult?.relativePath,
           branch: fallback.lastResult?.branch,
@@ -299,12 +257,7 @@ export function confirmPreparedWorkspaceTarget(
       : null;
   if (!record || record.workspaceId !== queue.workspaceId)
     return failed("coordinator_workspace_target_changed");
-  if (
-    record.phase !== "ready" ||
-    record.holdUntil !== null ||
-    (record.candidatePhase !== null &&
-      !["fixed", "merged"].includes(record.candidatePhase))
-  )
+  if (record.phase !== "ready" || record.holdUntil !== null)
     return failed("coordinator_workspace_not_ready");
   if (
     !prepared ||

@@ -26,7 +26,6 @@ import {
   getWorktree,
   mergeWorkspaceCommit,
   readPrimaryMergeTarget,
-  retireIntegratedCandidateReference,
   readCommitDiff,
   readFile,
   readRepositoryLocation,
@@ -45,7 +44,11 @@ import {
   containsRecognizedSecretText,
   snapshotPlainRecord,
 } from "@qual-lab/crdd-coordinator";
-import { isWorkspaceRead, WorkspaceReadFailure } from "./workspace-request.ts";
+import {
+  isWorkspaceRead,
+  WORKSPACE_SURFACE_CONTRACT,
+  WorkspaceReadFailure,
+} from "./workspace-request.ts";
 import { readLocalManifestBinding } from "./repository-scope.ts";
 
 /** 認可済みProjectのWorkspace記録から実行候補を渡す。実Worktreeは実行側が排他内で確認する。 @trace ARCH-000005 */
@@ -204,8 +207,7 @@ function workspaceView(record: WorkspaceRecord): WorkspaceView {
     phase: record.phase,
     holdUntil: record.holdUntil,
     primaryFailure: record.primaryFailure,
-    merge: record.merge?.mergeCommit ? record.merge : null,
-    legacyCandidateRetained: record.candidate !== null,
+    merge: record.merge ?? null,
   };
 }
 
@@ -231,7 +233,6 @@ export interface WorkspaceView
     | "holdUntil"
     | "primaryFailure"
   > {
-  readonly legacyCandidateRetained: boolean;
   readonly merge: WorkspaceMergeRecord | null;
 }
 
@@ -572,7 +573,6 @@ export function executeWorkspace(
       workspace:
         result.workspace === null ? null : workspaceView(result.workspace),
       gitEffectIssued:
-        result.legacyRetirementEffectIssued ||
         result.mergeResult?.effectIssued === true ||
         result.gitResult?.effectIssued === true,
       ...(operation === "merge" ? { merge: result.mergeResult } : {}),
@@ -586,7 +586,7 @@ export function executeWorkspace(
   if (containsWorkspaceOutputSecret(data))
     throw new Error("workspace_content_unavailable");
   return {
-    contract: "crdd-server/workspace-surface/v1" as const,
+    contract: WORKSPACE_SURFACE_CONTRACT,
     projectId,
     operation: command.operation,
     data,
@@ -882,8 +882,6 @@ export type WorkspaceWriteReason =
   | "commit_merge_unconfirmed"
   | "coordinator_workspace_not_authorized"
   | "coordinator_workspace_merge_record_unconfirmed"
-  | "coordinator_workspace_legacy_candidate_retained"
-  | "coordinator_workspace_legacy_candidate_retirement_unconfirmed"
   | "coordinator_workspace_merge_identity_mismatch"
   | "coordinator_lease_binding_invalid"
   | "coordinator_lease_identity_invalid"
@@ -901,7 +899,6 @@ export type WorkspaceWriteReason =
   | "coordinator_workspace_generation_conflict"
   | "coordinator_workspace_git_unavailable"
   | "coordinator_workspace_held"
-  | "coordinator_workspace_merge_pending"
   | "coordinator_workspace_input_invalid"
   | "coordinator_workspace_lease_release_unconfirmed"
   | "coordinator_workspace_materials_retained"
@@ -973,7 +970,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
     workspace: null as WorkspaceRecord | null,
     gitResult: null as RepositoryWorktreeResult | null,
     mergeResult: null as CommitMergeResult | null,
-    legacyRetirementEffectIssued: false,
     leaseReleased: null as boolean | null,
     manualRecoveryRequired: false,
     recoveryId: null as string | null,
@@ -1104,61 +1100,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         throw knownWorkspaceFailure("coordinator_workspace_not_ready");
       if (!request.authorize())
         throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
-      if (record.candidate) {
-        const legacy = record.candidate;
-        if (
-          !worktreeChange.legacyCandidateRetirementAllowed ||
-          (legacy.phase !== "fixed" && legacy.phase !== "merged") ||
-          !isGitObjectId(legacy.candidateCommit) ||
-          legacy.lastResult?.temporary !== null ||
-          !legacy.lastResult.cleanupConfirmed
-        )
-          throw knownWorkspaceFailure(
-            "coordinator_workspace_legacy_candidate_retained",
-          );
-        assertOperationHeld();
-        const target = readPrimaryMergeTarget(verified.capability);
-        const retirement = retireIntegratedCandidateReference(
-          verified.capability,
-          {
-            workspaceId: request.workspaceId,
-            operationId: legacy.request.operationId,
-            candidateCommit: legacy.candidateCommit,
-            ...target,
-          },
-        );
-        result.legacyRetirementEffectIssued = retirement.effectIssued;
-        if (retirement.status !== "completed") {
-          if (retirement.effectIssued || retirement.status === "unknown") {
-            result.manualRecoveryRequired = true;
-            throw knownWorkspaceFailure(
-              "coordinator_workspace_legacy_candidate_retirement_unconfirmed",
-            );
-          }
-          throw knownWorkspaceFailure(
-            "coordinator_workspace_legacy_candidate_retained",
-          );
-        }
-        const saved = worktreeChange.retireLegacyCandidate(
-          record.generation,
-          retirement,
-        );
-        if (saved.status !== "completed") {
-          result.manualRecoveryRequired = true;
-          result.recoveryId = saved.recoveryId;
-          throw knownWorkspaceFailure(
-            "coordinator_workspace_legacy_candidate_retirement_unconfirmed",
-          );
-        }
-        consumeSave(saved);
-        record = result.workspace;
-        if (!record)
-          throw knownWorkspaceFailure(
-            "coordinator_workspace_legacy_candidate_retained",
-          );
-      }
-      if (!request.authorize())
-        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
       let target: Pick<
         WorkspaceMergeRecord,
         "targetBranch" | "expectedTargetHead"
@@ -1258,7 +1199,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
       save({
         workspaceId: request.workspaceId,
         name: request.name ?? null,
-        candidate: null,
         generation: 1,
         baseCommit: request.baseCommit,
         head: request.baseCommit,
@@ -1300,10 +1240,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
       if (!record)
         throw knownWorkspaceFailure("coordinator_workspace_not_found");
       if (request.operation === "discard") {
-        if (record.candidate)
-          throw knownWorkspaceFailure(
-            "coordinator_workspace_legacy_candidate_retained",
-          );
         if (record.holdUntil !== null)
           throw knownWorkspaceFailure("coordinator_workspace_held");
         if (
@@ -1315,7 +1251,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         beginGitRegistration();
         save({
           ...record,
-          ...(record.merge?.mergeCommit === null ? { merge: null } : {}),
           generation: record.generation + 1,
           phase: "discarding",
           pending:

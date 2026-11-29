@@ -19,21 +19,23 @@ import {
   beginWorkspaceOperation,
   createQueue,
   initializeExecutionStore,
+  readQueueEntry,
   readWorkspaceState,
   selectNextQueueEntry,
+  updateQueue,
   type WorkspaceRecord,
 } from "@qual-lab/crdd-execution-model";
 import {
   projectExecutionFixture,
   initialExecutionInput,
 } from "../../../execution-model/tests/fixtures/execution-plan.ts";
+import { workspaceMergeReceiptFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
 import {
   ensureRepositoryExecutionDataAreaFromWorkingDirectory,
   requireReadyRepositoryExecutionDataArea,
   resolveExecutionStorageDirectory,
 } from "../../src/lifecycle/host.ts";
 import { createTestPersistence } from "../fixtures/task-persistence-fixture.ts";
-import { saveIntegrationRecord } from "@qual-lab/crdd-execution-model";
 import { taskExecutionSelections } from "../fixtures/ai-selection.ts";
 import { canonicalJson } from "../support/contract-assertions.ts";
 
@@ -123,14 +125,7 @@ test("Queueは外部選択を呼ばず実Storeの優先順と解放を維持す�
     "completed",
   );
   assert.deepEqual(fs.readFileSync(stateFile), before);
-  assert.equal(
-    saveIntegrationRecord(...integrationRecordInput(root), {
-      kind: "integration",
-      identity: "after-queue-selection",
-      value: { synthetic: true },
-    }).status,
-    "completed",
-  );
+  finishFixtureQueue(root);
   const after = readWorkspaceState(
     resolveExecutionStorageDirectory(root),
     "binding-a",
@@ -170,7 +165,6 @@ test("Workspace時計例外は実Storeの固定拒否と解放へ閉じる", (t)
   const workspace: WorkspaceRecord = {
     workspaceId: id,
     name: null,
-    candidate: null,
     generation: 1,
     baseCommit: "a".repeat(40),
     head: "a".repeat(40),
@@ -264,14 +258,7 @@ test("Workspace時計例外は実Storeの固定拒否と解放へ閉じる", (t)
       "completed",
     );
     assert.deepEqual(fs.readFileSync(stateFile), before);
-    assert.equal(
-      saveIntegrationRecord(...integrationRecordInput(root), {
-        kind: "integration",
-        identity: "after-workspace-clock-failure",
-        value: { synthetic: true },
-      }).status,
-      "completed",
-    );
+    finishFixtureQueue(root);
     const after = readWorkspaceState(repository, "binding-a");
     assert.equal(after.status, "completed");
     assert.equal(
@@ -364,176 +351,37 @@ function fixture(t: test.TestContext) {
   return { root };
 }
 
-/**
- * adapterのTest準備責務を実行する。
- *
- * @responsibility adapterがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace PRL-IT-005
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus adapterを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
- */
-function integrationRecordInput(root: string, projectId = "project-a") {
-  return [
-    resolveExecutionStorageDirectory(root),
-    "binding-a",
-    {
-      repositoryBindingId: "binding-a",
-      projectId,
-      milestoneId: "milestone-a",
-      queueId: "queue-a",
-    },
-  ] as const;
+/** 現行Queueの終了書込みで短期Ownerを再取得する。 @trace PRL-IT-005 */
+function finishFixtureQueue(root: string) {
+  const repository = resolveExecutionStorageDirectory(root);
+  const current = readQueueEntry(repository, "binding-a", "queue-a");
+  assert.ok(current.value, current.reason);
+  const saved = updateQueue(repository, "binding-a", {
+    kind: "operation",
+    input: [
+      "queue-a",
+      current.value.generation,
+      {
+        state: "cancelled",
+        resumeCondition: null,
+        resultReference: null,
+        leasePresent: false,
+        leaseIsNull: true,
+      },
+      {
+        borrowActiveLease: () => undefined,
+        isActiveLeaseObserved: () => false,
+      },
+    ],
+  });
+  assert.equal(saved.status, "completed", saved.reason);
 }
-
-/**
- * integration records are immutable and an identical retry is idempotentを検証する。
- *
- * @responsibility integration records are immutable and an identical retry is idempotentの合否判定を所有する。
- * @trace PRL-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus integration records are immutable and an identical retry is idempotentの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
- */
-test("integration records are immutable and an identical retry is idempotent", (t) => {
-  const { root } = fixture(t);
-  const records = integrationRecordInput(root);
-  const record = {
-    kind: "integration" as const,
-    identity: "candidate-a",
-    value: { status: "candidate", changedPaths: ["result.txt"] },
-  };
-  assert.equal(saveIntegrationRecord(...records, record).status, "completed");
-  const file = path.join(root, ".crdd", "execution-model", "state.json");
-  const before = fs.readFileSync(file);
-  assert.equal(saveIntegrationRecord(...records, record).status, "completed");
-  assert.deepEqual(fs.readFileSync(file), before);
-  const observed = readWorkspaceState(
-    resolveExecutionStorageDirectory(root),
-    "binding-a",
-  );
-  assert.equal(observed.status, "completed");
-  assert.equal(observed.value?.results.length, 1);
-  assert.equal(observed.value?.results[0]?.identity, "candidate-a");
-  assert.equal(
-    fs.existsSync(path.join(root, ".crdd", "execution-model", "results")),
-    false,
-  );
-});
-
-/**
- * 正規Candidate IdentityをIntegration Recordとして保存できることを検証する。
- *
- * @responsibility Candidate Storeが発行する完全なCandidate IDとIntegration Record境界の互換性を判定する。
- * @trace PRL-IT-005
- * @precondition Candidate IDは`candidate.<64hex>.<64hex>`の正規形式である。
- * @stimulus 正規Candidate IDをIdentityとするIntegration Recordを書き込む。
- * @observation 書込み結果と生成Recordを取得する。
- * @oracle 128文字を超える正規Identityを長さだけで拒否せず、完全なIdentityを保持する。
- * @cleanup 登録済みhookが一時Repositoryを清掃する。
- * @boundary PRL-IT-005=Related 2 Blocks: Candidate Store→Integration Record Adapter
- */
-test("canonical candidate identity is preserved by the integration record", (t) => {
-  const { root } = fixture(t);
-  const records = integrationRecordInput(root);
-  const candidateId = `candidate.${"a".repeat(64)}.${"b".repeat(64)}`;
-  const result = saveIntegrationRecord(...records, {
-    kind: "integration",
-    identity: candidateId,
-    value: { status: "candidate", changedPaths: ["result.txt"] },
-  });
-  assert.equal(result.status, "completed");
-  const observed = readWorkspaceState(
-    resolveExecutionStorageDirectory(root),
-    "binding-a",
-  );
-  assert.equal(observed.status, "completed");
-  assert.equal(observed.value?.results.length, 1);
-  assert.equal(observed.value?.results[0]?.identity, candidateId);
-});
-
-/**
- * an identity collision is blocked without replacing the first recordを検証する。
- *
- * @responsibility an identity collision is blocked without replacing the first recordの合否判定を所有する。
- * @trace PRL-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus an identity collision is blocked without replacing the first recordの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
- */
-test("an identity collision is blocked without replacing the first record", (t) => {
-  const { root } = fixture(t);
-  const records = integrationRecordInput(root);
-  const first = {
-    kind: "adoption" as const,
-    identity: "receipt-a",
-    value: { afterRevision: "a".repeat(40) },
-  };
-  assert.equal(saveIntegrationRecord(...records, first).status, "completed");
-  const target = path.join(root, ".crdd", "execution-model", "state.json");
-  const original = fs.readFileSync(target);
-  const collision = saveIntegrationRecord(...records, {
-    ...first,
-    value: { afterRevision: "b".repeat(40) },
-  });
-  assert.equal(collision.status, "blocked");
-  assert.equal(collision.reason, "coordinator_result_identity_conflict");
-  assert.deepEqual(fs.readFileSync(target), original);
-  const observed = readWorkspaceState(
-    resolveExecutionStorageDirectory(root),
-    "binding-a",
-  );
-  assert.equal(observed.status, "completed");
-  assert.equal(observed.value?.results.length, 1);
-  assert.equal(observed.value?.results[0]?.identity, "receipt-a");
-});
-
-/**
- * invalid path identities fail before creating a record directoryを検証する。
- *
- * @responsibility invalid path identities fail before creating a record directoryの合否判定を所有する。
- * @trace PRL-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus invalid path identities fail before creating a record directoryの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
- */
-test("invalid path identities fail before creating a record directory", (t) => {
-  const { root } = fixture(t);
-  const escaped = `escape-${path.basename(root)}`;
-  const outside = path.join(root, "..", escaped);
-  const file = path.join(root, ".crdd", "execution-model", "state.json");
-  const before = fs.readFileSync(file);
-  const result = saveIntegrationRecord(
-    ...integrationRecordInput(root, `../${escaped}`),
-    {
-      kind: "integration",
-      identity: "candidate-a",
-      value: {},
-    },
-  );
-  assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "coordinator_result_invalid");
-  assert.deepEqual(fs.readFileSync(file), before);
-  assert.equal(fs.existsSync(outside), false);
-});
 
 /**
  * 未知欄・結果Hash・Queue結合の破損を現在保存から拒否する。
  * @responsibility 外側Hashだけの一致を結果契約の証明にしないことを確認する。
  * @trace PRL-IT-005
- * @precondition 対象Queueに結合した候補結果が単一状態に保存済みである。
+ * @precondition 対象Queueに結合した確定マージ結果が単一状態に保存済みである。
  * @stimulus 結果の未知欄、内容Hash、Queue結合を個別に破損する。
  * @observation 読取りの状態と保存bytesを確認する。
  * @oracle 観測不能として停止し不正保存を置換しない。
@@ -542,16 +390,18 @@ test("invalid path identities fail before creating a record directory", (t) => {
  */
 test("現行結果保存は未知欄・Hash・Queue結合破損を拒否して保全する", (t) => {
   const { root } = fixture(t);
-  assert.equal(
-    saveIntegrationRecord(...integrationRecordInput(root), {
-      kind: "integration",
-      identity: "candidate-a",
-      value: { status: "candidate" },
-    }).status,
-    "completed",
-  );
   const file = path.join(root, ".crdd", "execution-model", "state.json");
-  const original = fs.readFileSync(file, "utf8");
+  const original = `${canonicalJson({
+    ...JSON.parse(fs.readFileSync(file, "utf8")),
+    results: [workspaceMergeReceiptFixture()],
+  })}\n`;
+  fs.writeFileSync(file, original);
+  const baseline = readWorkspaceState(
+    resolveExecutionStorageDirectory(root),
+    "binding-a",
+  );
+  assert.equal(baseline.status, "completed", baseline.reason);
+  assert.deepEqual(baseline.value?.results, [workspaceMergeReceiptFixture()]);
   for (const change of [
     { unexpected: true },
     { contentHash: "f".repeat(64) },

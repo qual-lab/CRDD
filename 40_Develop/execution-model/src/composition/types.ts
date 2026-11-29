@@ -21,7 +21,10 @@ import type {
   ProjectTaskRecoveryObligation,
   TaskExecutionSelections,
 } from "../task/types.ts";
-import type { ResultRecord, WorkspaceRecord } from "../workspace/types.ts";
+import type {
+  WorkspaceMergeReceiptRecord,
+  WorkspaceRecord,
+} from "../workspace/types.ts";
 
 export const PROJECT_SNAPSHOT_SCHEMA =
   "crdd-execution-model/project-snapshot/v9";
@@ -116,7 +119,7 @@ export type SnapshotObservations = Readonly<{
  * @compatibility 最新形式だけを定義し、旧形式の変換は行わない。
  */
 export type ExecutionStateSnapshot = Readonly<{
-  schema: "crdd-execution-model/state/v10";
+  schema: "crdd-execution-model/state/v12";
   revision: number;
   previous: Readonly<{ revision: number; payloadSha256: string }> | null;
   repositoryBinding: string;
@@ -154,7 +157,7 @@ export type ExecutionStateSnapshot = Readonly<{
       | "recovery_pending";
     physicalIdentity?: string | null;
   }>[];
-  results: readonly ResultRecord[];
+  results: readonly WorkspaceMergeReceiptRecord[];
   historyPending: readonly HistoryRow[];
   decisions: readonly Decision[];
   blockers: readonly Blocker[];
@@ -235,7 +238,7 @@ export type StoredTask = Omit<
  * @invariant 投影を別Fileや旧Schemaの互換Readerとして扱わず、OS handleを含めない。
  * @boundary 単一保存正本とモデル別のメモリ内操作。
  * @security Hashや状態名をAuthorityへ昇格しない。
- * @compatibility project-snapshot/v9は投影の識別であり、物理保存はstate/v10。旧形式を自動変換しない。
+ * @compatibility project-snapshot/v9は投影の識別であり、物理保存はstate/v12。旧形式を自動変換しない。
  */
 export type Snapshot = Pick<
   ExecutionStateSnapshot,

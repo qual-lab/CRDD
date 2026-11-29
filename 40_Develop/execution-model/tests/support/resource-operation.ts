@@ -168,7 +168,7 @@ export function createResourceOperationFixture() {
       repositoryBindingId: null,
       results: [],
       revision: 1,
-      schema: "crdd-execution-model/state/v10",
+      schema: "crdd-execution-model/state/v12",
       unresolvedRecoveries: [],
       workspaces: [],
     };

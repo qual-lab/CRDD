@@ -208,8 +208,6 @@ test("検証ToolのWorktreeは実Byteを読み取消終了不明では保持し�
     hostRecoveryId: null,
     dockerRecoveryId: null,
     dockerRecoveryIds: [],
-    candidateRecoveryId: null,
-    candidateStoreRecoveryId: null,
     workspaceResult: {
       workspaceId: target.workspaceId,
       changedPaths: ["source.txt"],
@@ -242,8 +240,6 @@ test("検証ToolのWorktreeは実Byteを読み取消終了不明では保持し�
     { ...result, hostRecoveryId: "host.pending" },
     { ...result, dockerRecoveryId: "docker.pending" },
     { ...result, dockerRecoveryIds: ["docker.pending"] },
-    { ...result, candidateRecoveryId: "candidate.pending" },
-    { ...result, candidateStoreRecoveryId: "store.pending" },
     { ...result, workspaceResult: null },
     {
       ...result,
@@ -434,10 +430,7 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
               cleanupConfirmed: true,
               manualRecoveryRequired: false,
               processRestartRequired: false,
-              candidateId: null,
               hostRecoveryId: null,
-              candidateRecoveryId: null,
-              candidateStoreRecoveryId: null,
               dockerRecoveryIds: [],
               canonicalRepositoryChanged: workspaceId === null ? null : false,
               workspaceResult: {
@@ -504,10 +497,7 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
                   cleanupConfirmed: !failed,
                   manualRecoveryRequired: failed,
                   processRestartRequired: failed,
-                  candidateId: null,
                   hostRecoveryId: null,
-                  candidateRecoveryId: null,
-                  candidateStoreRecoveryId: null,
                   dockerRecoveryIds: failed
                     ? [
                         "docker-task." +

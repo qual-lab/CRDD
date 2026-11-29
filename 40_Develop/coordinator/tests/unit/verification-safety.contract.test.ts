@@ -15,7 +15,6 @@ import test from "node:test";
 import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { createCandidateValidationFailureDiagnostic } from "../../src/lifecycle/validation.ts";
 import { createTaskStageDiagnostic } from "../../src/lifecycle/validation.ts";
 import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
 
@@ -24,9 +23,9 @@ import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
  * @responsibility 同じPath・所見の件数と相関を末尾まで保持する。
  * @trace AIT-UT-005
  * @precondition 実Source宣言を局所評価し実行基盤は使わない。
- * @stimulus 1001Pathの一致・末尾差・不正と65所見・不正数値を渡す。
- * @observation 診断件数・一致判定と固定Fixture条件。
- * @oracle 正常量は保持、不正は欠測、単一File以外はmetadata_invalid。
+ * @stimulus 正常・欠測・不正な申告Path件数と、65件までのレビュー所見を渡す。
+ * @observation 段階診断の件数と閉じた結果形、レビューの固定Fixture条件。
+ * @oracle 正常件数と欠測を区別し、不正な段階診断を拒否する。レビュー投影の欠測・固定分類は維持する。
  * @cleanup N/A: メモリ内だけ。
  * @boundary 診断への投影。実AI・Docker・保存なし。
  */
@@ -34,9 +33,6 @@ test("実測を推定せず、診断の申告件数を保持する", () => {
   const stage = createTaskStageDiagnostic({
     taskRole: "executor",
     result: {
-      captureStatus: "unavailable",
-      pathsMatch: null,
-      candidatePathCount: null,
       reportedPathCount: 1001,
       providerExecutionObservation: null,
     },
@@ -46,9 +42,19 @@ test("実測を推定せず、診断の申告件数を保持する", () => {
     stage?.taskRole === "executor" ? stage.result.reportedPathCount : null,
     1001,
   );
-  assert.equal(
-    stage?.taskRole === "executor" ? stage.result.pathsMatch : undefined,
-    null,
+  assert.deepEqual(stage?.taskRole === "executor" ? stage.result : null, {
+    reportedPathCount: 1001,
+    providerExecutionObservation: null,
+  });
+  assert.deepEqual(
+    createTaskStageDiagnostic({
+      taskRole: "executor",
+      result: { reportedPathCount: null, providerExecutionObservation: null },
+    }),
+    {
+      taskRole: "executor",
+      result: { reportedPathCount: null, providerExecutionObservation: null },
+    },
   );
   const general = fs.readFileSync(
     new URL("../system/manual/verify-general-task.ts", import.meta.url),
@@ -77,12 +83,12 @@ test("実測を推定せず、診断の申告件数を保持する", () => {
   }
   for (const count of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(
-      createCandidateValidationFailureDiagnostic({
-        captureStatus: "captured",
-        pathsMatch: true,
-        candidatePathCount: count,
-        reportedPathCount: count,
-        providerExecutionObservation: null,
+      createTaskStageDiagnostic({
+        taskRole: "executor",
+        result: {
+          reportedPathCount: count,
+          providerExecutionObservation: null,
+        },
       }),
       null,
     );
@@ -199,10 +205,6 @@ test("検証Readerと集約は257件の回復IDを容量だけで拒否・切詰
   const rows = [ids.slice(0, 129), ids.slice(129)].map((values) => ({
     ...input,
     dockerRecoveryIds: values,
-    candidateRecoveryId: null,
-    candidateRecoveryIds: [],
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: [],
   }));
   const collected = collect(
     rows,

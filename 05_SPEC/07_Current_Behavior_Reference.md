@@ -6,13 +6,13 @@ Last Updated: 2026-11-29
 
 ## v0.22の候補処理と旧Baselineの読み分け
 
-本書の`Orchestrator契約`より前にあるv0.18.1 Stable BaselineのCandidate Store、署名および固定検証経路は、その版で成立した仕様と保証を保持する履歴であり、v0.22の通常候補処理が同じStoreまたは署名方式を使用するという現在契約ではない。旧Baseline本文を現行方式へ逐語置換せず、v0.22の候補処理は次の正本から読む。未評価のRepository Object Format、実Provider E2E、移行または旧検証経路の保証をこの表から追加しない。
+本書の`Orchestrator契約`より前にあるv0.18.1 Stable BaselineのCandidate Store、署名および固定検証経路は、その版で成立した仕様と保証を保持する履歴であり、v0.22の通常実行が同じStoreまたは署名方式を使用するという現在契約ではない。現行のTaskは固定候補IDを返さず、変更は隔離Workspaceに残し、正本へは通常コミットの明示的なマージで取り込む。旧Baseline本文を現行方式へ逐語置換せず、v0.22の通常実行とマージは次の正本から読む。未評価のRepository Object Format、実Provider E2E、移行または旧検証経路の保証をこの表から追加しない。 外部送信Policyの現行形式は改訂3で、旧基準版の保持・削除条件や専用同意の記述は現行の許可条件ではない。
 
 | 観点 | v0.22の現在投影 | 正本 |
 |---|---|---|
-| Workspaceと作業結果 | CRDD Serverは認可済みのWorkspace管理と通常コミットの明示マージを受け付ける。旧候補の操作は受け付けず、正本に取り込み済みと確認できる旧候補だけを現行マージ時に整理する | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[Server設計](../06_Architecture/Details/workbench-server/01_Architecture.md) |
+| Workspaceと作業結果 | CRDD Serverは認可済みのWorkspace管理と通常コミットの明示マージを受け付ける。旧候補の操作・保存互換・自動整理は提供しない | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[Server設計](../06_Architecture/Details/workbench-server/01_Architecture.md) |
 | 単発AI実行 | Coordinatorは上位が解決したDirect TreeまたはIsolated Worktreeを借用する。候補固定、採用、Merge、Workspace削除を所有せず、Task完了からそれらを推定しない | [Coordinator詳細](../06_Architecture/Details/coordinator/01_Architecture.md#借用実行の具体接続) |
-| 正本への取り込み | 通常のGitコミットから、指定した取込先の期待HEADを照合して二親マージする。Task完了からコミット・マージせず、取り込み時にもPushしない | [Version Control詳細](../06_Architecture/Details/version-control/01_Architecture.md) |
+| 正本への取り込み | 指定された通常コミットを、主作業ツリーの現在ブランチに通常のGitマージで取り込む。Task完了からコミット・マージせず、取り込み時にもPushしない | [Version Control詳細](../06_Architecture/Details/version-control/01_Architecture.md) |
 | 検証と通常利用 | 検証Toolは専用Worktreeで原本不変などを確認する。通常のWorkspaceマージは旧署名済みCandidate Storeを前提にせず、任意配布物の署名検証は別の適用範囲として保持する | [Coordinatorの現在境界](../06_Architecture/Details/coordinator/01_Architecture.md#24-候補診断配布検証と旧署名gateの公開境界) |
 
 ## 基本図の処置

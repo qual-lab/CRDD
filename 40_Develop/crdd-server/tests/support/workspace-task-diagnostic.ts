@@ -11,7 +11,6 @@
 import type { Writable } from "node:stream";
 import {
   hasValidSettlementFailure,
-  inspectCandidateValidationFailureDiagnostic,
   inspectRecoveryStartFailureDiagnostic,
   inspectTaskStageDiagnostic,
 } from "../../../coordinator/tests/support/task-diagnostic.ts";
@@ -21,10 +20,6 @@ import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts"
 type Event = Extract<
   ProviderBoundaryDiagnosticNotice,
   { event: "coordinator_provider_recovery_start_failed" }
->;
-type CandidateEvent = Extract<
-  ProviderBoundaryDiagnosticNotice,
-  { event: "coordinator_task_candidate_validation_failed" }
 >;
 type StageEvent = Extract<
   ProviderBoundaryDiagnosticNotice,
@@ -66,11 +61,9 @@ const marker =
 export function captureWorkspaceTaskDiagnostic(stream: Writable) {
   const original = stream.write;
   const events: Event[] = [];
-  const candidateEvents: CandidateEvent[] = [];
   const stageEvents: StageEvent[] = [];
   const boundaryEvents: BoundaryEvent[] = [];
   let status: Status = installed ? "collector_unavailable" : "captured";
-  let candidateStatus: Status | "task_history_only" = status;
   let stageStatus: Status | "task_history_only" = status;
   let boundaryStatus: Status | "task_history_only" = status;
   let active = !installed;
@@ -103,14 +96,9 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
       chunk.startsWith(
         '[Coordinator lifecycle] {"event":"coordinator_task_stage_observed"',
       );
-    const isCandidate =
-      typeof chunk === "string" &&
-      chunk.startsWith(
-        '[Coordinator lifecycle] {"event":"coordinator_task_candidate_validation_failed"',
-      );
     if (
       typeof chunk === "string" &&
-      (chunk.startsWith(marker) || isCandidate || isStage || isBoundary)
+      (chunk.startsWith(marker) || isStage || isBoundary)
     ) {
       try {
         if (!chunk.endsWith("\n") || chunk.slice(0, -1).includes("\n"))
@@ -188,16 +176,12 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
             value.event !==
             (isStage
               ? "coordinator_task_stage_observed"
-              : isCandidate
-                ? "coordinator_task_candidate_validation_failed"
-                : "coordinator_provider_recovery_start_failed")
+              : "coordinator_provider_recovery_start_failed")
           )
             throw new Error("event");
           const diagnostic = isStage
             ? inspectTaskStageDiagnostic(value.diagnostic)
-            : isCandidate
-              ? inspectCandidateValidationFailureDiagnostic(value.diagnostic)
-              : inspectRecoveryStartFailureDiagnostic(value.diagnostic);
+            : inspectRecoveryStartFailureDiagnostic(value.diagnostic);
           if (
             !exact(value, [
               "event",
@@ -212,7 +196,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
             ![null, "executor", "reviewer"].includes(
               value.taskRole as string | null,
             ) ||
-            (isCandidate && value.taskRole !== "executor") ||
             (isStage &&
               (!diagnostic ||
                 !("taskRole" in diagnostic) ||
@@ -227,15 +210,9 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
             throw new Error("shape");
           const event = Object.freeze({ ...value, diagnostic }) as
             | Event
-            | CandidateEvent
             | StageEvent;
           if (
-            (isStage
-              ? stageEvents
-              : isCandidate
-                ? candidateEvents
-                : events
-            ).some(
+            (isStage ? stageEvents : events).some(
               (old) =>
                 old.operationId === event.operationId &&
                 old.provider === event.provider &&
@@ -246,13 +223,11 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
           )
             throw new Error("duplicate");
           if (isStage) stageEvents.push(event as StageEvent);
-          else if (isCandidate) candidateEvents.push(event as CandidateEvent);
           else events.push(event as Event);
         }
       } catch {
         if (isBoundary) boundaryStatus = "invalid";
         else if (isStage) stageStatus = "invalid";
-        else if (isCandidate) candidateStatus = "invalid";
         else status = "invalid";
       }
     }
@@ -265,7 +240,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
     } catch {
       active = false;
       status = "collector_unavailable";
-      candidateStatus = "collector_unavailable";
       stageStatus = "collector_unavailable";
       boundaryStatus = "collector_unavailable";
     }
@@ -277,7 +251,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
       recoveryIds: readonly string[],
       expectedFailure: boolean,
       identities: readonly RecoveryDiagnosticIdentity[] = [],
-      expectedCandidateFailure = false,
       historyIdentities: readonly Readonly<{
         operationId: string;
         recoveryCorrelationId: string | null;
@@ -291,11 +264,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
           captureStatus: "collector_unavailable" as Status,
           events: [],
           closed: false,
-          candidateValidation: {
-            captureStatus: "collector_unavailable",
-            events: [],
-            closed: false,
-          },
           stages: {
             captureStatus: "collector_unavailable",
             events: [],
@@ -324,7 +292,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
         if (closed && stream.write === original) installed = false;
         active = false;
       }
-      if (!closed) candidateStatus = "invalid";
       if (!closed) stageStatus = "invalid";
       if (!closed) boundaryStatus = "invalid";
       let boundaryHistoryOnly = false;
@@ -413,59 +380,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
         status = "missing";
       if (matched.length && taskOnly && status === "captured")
         status = "task_only";
-      let historyOnly = false;
-      const matchedCandidates = candidateEvents.filter((event) => {
-        if (
-          event.provider !== "codex" ||
-          event.taskRole !== "executor" ||
-          event.recoveryCorrelationId !== correlationId
-        )
-          return false;
-        const related = identities.filter(
-          (i) =>
-            i.operationId === event.operationId &&
-            i.provider === event.provider &&
-            i.taskRole === event.taskRole &&
-            i.taskAttempt === event.taskAttempt,
-        );
-        if (related.length)
-          return (
-            related.length === 1 &&
-            related[0]?.recoveryCorrelationId === correlationId
-          );
-        const history = historyIdentities.filter(
-          (i) =>
-            i.operationId === event.operationId &&
-            i.recoveryCorrelationId === correlationId,
-        );
-        if (
-          !history.length ||
-          history.some(
-            (i) => typeof i.recoveryId !== "string" || !i.recoveryId.length,
-          ) ||
-          new Set(history.map((i) => i.recoveryId)).size !== history.length
-        )
-          return false;
-        historyOnly = true;
-        return true;
-      });
-      if (
-        matchedCandidates.length !== candidateEvents.length &&
-        candidateStatus === "captured"
-      )
-        candidateStatus = "invalid";
-      if (
-        !candidateEvents.length &&
-        expectedCandidateFailure &&
-        candidateStatus === "captured"
-      )
-        candidateStatus = "missing";
-      if (
-        matchedCandidates.length &&
-        historyOnly &&
-        candidateStatus === "captured"
-      )
-        candidateStatus = "task_history_only";
       let stageHistoryOnly = false;
       const matchedStages = stageEvents.filter((event) => {
         if (
@@ -543,15 +457,6 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
           events:
             stageStatus === "captured" || stageStatus === "task_history_only"
               ? matchedStages
-              : [],
-          closed,
-        },
-        candidateValidation: {
-          captureStatus: candidateStatus,
-          events:
-            candidateStatus === "captured" ||
-            candidateStatus === "task_history_only"
-              ? matchedCandidates
               : [],
           closed,
         },

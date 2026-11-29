@@ -35,7 +35,7 @@ Serverの公開CLIは `--initialize` で初回管理者を設定し、`--link-ad
 
 Workbenchが使うメソッドと経路の組は、Expressの登録表を正本とし、Serverの型専用入口から公開する。UIは送信先を組み立てる際にその型を参照する。Workspaceは操作名との対応も照合する。型は認可や起動モードごとの経路の有効性を保証せず、Serverが要求ごとに判断する。Browserの配布物にServerの実行コードは含めない。
 
-通常コミットの取り込みは `POST /api/repositories/{repositoryId}/workspaces/{workspaceId}/merge` で受け付ける。対象Workspaceに対するマージ入力は取込元コミットIDだけとする。HTTPとMCPで待機列を持たず、競合時は停止する。操作開始時に正本の作業ツリーの現在ブランチとHEADを確認する。保存の世代照合は内部に残す。通常のGitマージを一度発行し、独立したStage・Commit・Pushは発行しない。競合はGitの途中状態として残し、HTTP 409で返す。結果はGit履歴と途中状態から再確認し、回復用の書込みは行わない。旧候補のHTTP入口（固定、候補差分、採用、候補終了）は公開しない。通常マージ時に、正本に包含されると確認した完了済みの旧候補のRefと現役Workspace記録だけを、期待値付きで整理する。未確認の候補を持つマージと破棄は停止する。
+通常コミットの取り込みは `POST /api/repositories/{repositoryId}/workspaces/{workspaceId}/merge` で受け付ける。対象Workspaceに対するマージ入力は取込元コミットIDだけとする。HTTPとMCPで待機列を持たず、競合時は停止する。操作開始時に正本の作業ツリーの現在ブランチとHEADを確認する。保存の世代照合は内部に残す。通常のGitマージを一度発行し、独立したStage・Commit・Pushは発行しない。競合はGitの途中状態として残し、HTTP 409で返す。結果はGit履歴と途中状態から再確認し、回復用の書込みは行わない。旧候補のHTTP入口（固定、候補差分、採用、候補終了）は公開しない。旧候補の専用記録を読み込まず、旧候補のRefを自動整理しない。
 
 アクセス管理は、発行済みの保存領域から正規ディレクトリを返すだけとする。共有Serverの排他は、Serverが共通ロックを直接使って取得・保持・解放する。アクセス管理の短期保存ロックは引き続きアクセス管理が所有する。
 
@@ -173,7 +173,7 @@ Serverを所有する検証Processは、100msの短命Timerで最も大きい一
 
 検証ToolだけのHTTP子Processは、既存の拒否理由に任意の`clientProcess`診断を添える。値は最初の故障段階、終了値、固定Signal分類、stderrバイト数、終了要求の有無だけとし、生出力・自由な例外文・Tokenは含めない。起動・pipe・出力上限・警告・監視期限の最初の故障は後続通知で上書きしない。Process終了後のframe／失敗frame／応答frameの拒否は別段階にする。
 
-警告だけでも拒否する現行条件、同IDの取消と回復参照は維持する。検証ツールが認める作業領域リソース（`/api/repositories/{repositoryId}/workspaces` と対象・検査・候補差分）のGETはHTTP上限60秒・親の子Process監視65秒とする。リポジトリ別のAI依頼開始・取消 と、AI状態観測を含むWorkbench概要の `/api/workbench/overview` はHTTP15秒・親20秒を維持する。子の終了確認2秒は共通で、任意の期限を受け取る公開入力は追加しない。60秒は有限の待機上限であり、あらゆるRepositoryの成功や性能を保証しない。終了要求を終了確認やTask取消成功と同一視せず、Taskの一次結果とHTTP故障を分離する。正常な通信失敗frameの子側診断はそのまま保ち、親Process故障の診断を通信原因へ置換しない。
+警告だけでも拒否する現行条件、同IDの取消と回復参照は維持する。検証ツールが認める作業領域リソース（`/api/repositories/{repositoryId}/workspaces` と対象・検査・ファイル差分）のGETはHTTP上限60秒・親の子Process監視65秒とする。リポジトリ別のAI依頼開始・取消 と、AI状態観測を含むWorkbench概要の `/api/workbench/overview` はHTTP15秒・親20秒を維持する。子の終了確認2秒は共通で、任意の期限を受け取る公開入力は追加しない。60秒は有限の待機上限であり、あらゆるRepositoryの成功や性能を保証しない。終了要求を終了確認やTask取消成功と同一視せず、Taskの一次結果とHTTP故障を分離する。正常な通信失敗frameの子側診断はそのまま保ち、親Process故障の診断を通信原因へ置換しない。
 
 ### Repository別AI選択設定への接続候補 — 2026-10-24
 
@@ -559,7 +559,7 @@ Browser
       ├ AI Adapter公開API（技術Catalog）
       ├ Coordinator公開API（Repository AI設定と選定）
       ├ Version Control公開API
-      ├ Coordinator公開API（Task／Objective、候補採用、状態照会、単体AI依頼）
+      ├ Coordinator公開API（Task／Objective、品質受入、状態照会、単体AI依頼）
       └ Official Asset公開API
             │
             ▼
@@ -644,7 +644,7 @@ AI選定の対象確定・現在認可との再照合、技術カタログと設
 
 Topic／MeetingのHTTP入力は `transport/api-server.ts` が受け付ける。`service/topic.ts` がMCPと共通の記録操作を確定し、種別ごとの処置をDocument Modelへ渡す。一覧画面はTopic、Meetingの順で読み、カーソルの未指定と空文字を区別する。書込みの成否と、次の画面取得の成否は別にする。
 
-本体構成Rootが下位の公開APIへ直接依存する。ここでいうAdapterは要求・結果の局所変換であり、下位へWorkbench専用Portを注入するFrameworkではない。技術CatalogはAI Adapter、Repository設定と選定はCoordinator、共有設定管理の認可はAccess Management、共通実行と上位Objective／候補採用は単一Coordinator内のそれぞれの責務、成果物CRUDはDomain Modelが所有する。
+本体構成Rootが下位の公開APIへ直接依存する。ここでいうAdapterは要求・結果の局所変換であり、下位へWorkbench専用Portを注入するFrameworkではない。技術CatalogはAI Adapter、Repository設定と選定はCoordinator、共有設定管理の認可はAccess Management、共通実行と上位Objectiveの品質受入は単一Coordinator内のそれぞれの責務、成果物CRUDはDomain Modelが所有する。
 
 ## 4. 実行・配置モデル
 
@@ -713,7 +713,7 @@ Workbenchは単体・共有とも同Hostの専門Package APIを直接利用す�
 | Project／Portfolio Projection | Owner Artifact→Domain Model | 表示用Snapshotだけ | 再取得またはSession終了 |
 | Topic／Meeting編集入力 | 利用者＋Interaction Adapter | 送信完了まで保持 | 成功、取消、明示破棄 |
 | Git Tree／Diff／Stage状態 | Version Control Adapter | 観測結果とIdentityだけ | 再観測またはSession終了 |
-| AI依頼入力、依頼種別、現在結果と候補確認 | 現在Session | Provider正本や候補内容を複製せず、Candidate IDと安全な確認Metadataだけを一時保持 | 明示採用・確認付き破棄・保留、取消、Session終了 |
+| AI依頼入力、依頼種別、現在の結果 | 現在Session | 助言と編集結果を区別し、結果本文はProcess内だけに保持 | 明示取消・Session終了 |
 | Runtime Activity投影 | Coordinator内State | 一回の表示用Snapshotだけ | 再観測またはSession終了 |
 | Project Plan | Current Release Projection→Domain Model共通Reader | Version、期限、Risk、Scope、依存および判断の表示用Snapshot | 再観測またはSession終了。計画値はRoadmap／CHGが正本 |
 | Quality | `parseQualityCenter` → `currentProjection` | 状態、Coverage、Gap、次Gateおよび人間判断の表示用Snapshot。表の欠測は観測不明 | 再観測またはSession終了。品質の各意味はQuality成果物が正本 |
@@ -732,7 +732,7 @@ WorkbenchはCurrent Projectionを独自Databaseへ複製しない。将来Cache�
 | Topic／Meeting操作 | Identity、期待Revision、入力、操作種別 | success／conflict／partial／unknown | 既存Command／Candidate入口へ委譲する |
 | Repository観測 | 検証済みRoot、対象Path／Revision | Tree、Diff、Staged、Unstaged、Untracked、Conflict | 読取りのみ |
 | Stage／Commit／Push | 選択差分、Commit内容、確認済みRemote／Branch／Commit | 段階別結果、残る差分、unknown | 明示Authorityを既存Version Control Portへ渡す。Force Push 0 |
-| AI依頼 | 選択Context、作業分類・任意明示選択、依頼種別（読取り助言／Workspace編集）、利用者入力、変更候補時の明示許可Path、Repository追加通信先の参考表示 | 依頼種別、事実、保存済み分析、追加推論、次の選択肢、各項目の根拠参照、未採用Candidate ID、Provider状態 | 作業分類・明示選択と依頼種別を読み替えずApplicationへ渡す。Workbenchは送信対象を明示し、認可済みの依頼を搬送する。専用の送信確認や表示時Hashを要求しない。読取り助言は利用者入力と許可済み投影を内容Hash付き専用Task Packetへ固定し、Task Hash・固定した完全選定・Provider・追加Hostへ結合し、Packetを一回だけ消費する。編集は対象Workspaceと固定Executor選定を単発Taskへ結合し、借用実行の変更観測を返す。作業指示Pathは指示・事後確認でありPath別ACLではない。読取り助言の許可を候補生成や採用Authorityへ再利用せず、候補の採用、CommitおよびPublishは別操作にする。根拠参照のない項目を部分表示せず、参照から任意Path読取りAuthorityを作らない |
+| AI依頼 | 選択Context、作業分類・任意明示選択、依頼種別（読取り助言／Workspace編集）、利用者入力、変更候補時の明示許可Path、Repository追加通信先の参考表示 | 依頼種別、事実、保存済み分析、追加推論、次の選択肢、各項目の根拠参照、Workspaceの変更観測、Provider状態 | 作業分類・明示選択と依頼種別を読み替えずApplicationへ渡す。Workbenchは送信対象を明示し、認可済みの依頼を搬送する。専用の送信確認や表示時Hashを要求しない。読取り助言は利用者入力と許可済み投影を内容Hash付き専用Task Packetへ固定し、Task Hash・固定した完全選定・Provider・追加Hostへ結合し、Packetを一回だけ消費する。編集は対象Workspaceと固定Executor選定を単発Taskへ結合し、借用実行の変更観測を返す。作業指示Pathは指示・事後確認でありPath別ACLではない。読取り助言の許可を書込みへ再利用せず、Commit・マージ・Publishは別操作にする。根拠参照のない項目を部分表示せず、参照から任意Path読取りAuthorityを作らない |
 | Workspaceの正本マージ | Workspace ID、取込元コミット | available／blocked、マージ結果・保存・回復状態 | 取込先は操作開始時に確認し、二親マージ・結果保存を照合する。Stage・Commit・Pushは発行しない |
 | Runtime Activity | Project ID、任意Event Cursor | observed／absent／unknown、Objective／Task件数、判断・Recovery・次処置、Project限定Event Page | 読取りのみ。Runtime正本、状態遷移またはRecovery Authorityを生成しない。EventはExecution Intelligence Storeから新しい順・上限付きで投影する |
 | Owner Artifact | 単体は検査済み起動Catalog、共有は今回の認可対象リポジトリの現在Catalogに含まれる相対Markdown Path | Roadmap／Quality／Relation原文 | 読取りのみ。Catalog外Path、外部URL、親参照およびRepository越境を拒否する |
@@ -801,7 +801,7 @@ Topic／Meetingの書込みは、HTTPメソッドとURLの対象を固定し、�
 | Git観測不能 | Project Context、最後に確認したRevision | 空TreeやClean扱い | Repository再観測、外部Git Client |
 | Push結果不明 | Remote、Branch、Commit、相関情報 | 自動再Push、Force Push | Remote状態の再確認 |
 | AI Provider失敗 | 確認済み事実、保存済み分析、依頼種別、入力 | 推論を事実化、読取り助言を変更候補へ読み替える、候補を採用 | 同じIdentityと依頼種別で再観測、別の明示選択／Repository設定、元Screen |
-| AI候補のRevision／Scope競合 | Candidate ID、安全な確認Metadata、現在Revision、dirty Path、操作結果 | 古い候補の自動採用、確認済み範囲外の変更、暗黙再試行 | 候補を再生成するか、現在Repositoryとの差を確認して明示操作へ戻る |
+| Workspaceのマージ先・競合 | 取込元コミットID、対象Workspace、正本の現在ブランチ、操作結果 | 別の変更の取り込み、競合の自動解消、暗黙再試行 | Gitの途中状態と結果を確認し、利用者が明示的に処置する |
 | Runtime状態未接続／観測不能 | Project Contextと観測理由 | Objective 0件、完了または直前値への畳込み | State Query Adapter接続、再観測 |
 | Owner Artifact欠落／越境／観測不明 | Project ContextとCatalog観測理由 | 部分Catalog公開、任意Path探索 | Catalog全体をunknownとしOwner側を確認する |
 | Logo／CSS取得失敗 | Application request状態 | 代替Brandの創作 | Asset経路診断、再取得 |

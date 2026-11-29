@@ -8,7 +8,6 @@
 import { inspectCodexExecutionObservation } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
 import { isPrimaryFailureDiagnostic } from "../../../executor/tests/support/provider-diagnostic.ts";
 import {
-  createCandidateValidationFailureDiagnostic,
   createTaskStageDiagnostic,
   snapshotPlainRecord,
 } from "../../src/lifecycle/validation.ts";
@@ -31,7 +30,7 @@ export function hasValidSettlementFailure(event: Record<string, unknown>) {
 }
 
 /**
- * 候補診断の未検査fieldを捕捉する。
+ * Executor段階診断の未検査fieldを捕捉する。
  * @responsibility Provider観測の検査を型付き本番結果から分離する。
  * @trace ERB-IT-021
  * @input JSON由来の未知値。
@@ -45,16 +44,10 @@ export function hasValidSettlementFailure(event: Record<string, unknown>) {
  * @security 本文・Pathを診断に追加しない。
  * @concurrency N/A: 同期処理。
  */
-function captureCandidateDiagnostic(raw: unknown) {
+function captureExecutorStageDiagnostic(raw: unknown) {
   const value = snapshotPlainRecord(
     raw,
-    new Set([
-      "captureStatus",
-      "pathsMatch",
-      "candidatePathCount",
-      "reportedPathCount",
-      "providerExecutionObservation",
-    ]),
+    new Set(["reportedPathCount", "providerExecutionObservation"]),
   );
   if (!value) return null;
   const observation =
@@ -63,21 +56,9 @@ function captureCandidateDiagnostic(raw: unknown) {
       : inspectCodexExecutionObservation(value.providerExecutionObservation);
   if (value.providerExecutionObservation !== null && !observation) return null;
   return {
-    captureStatus: value.captureStatus,
-    pathsMatch: value.pathsMatch,
-    candidatePathCount: value.candidatePathCount,
     reportedPathCount: value.reportedPathCount,
     providerExecutionObservation: observation,
   };
-}
-
-/** 候補診断JSONのshape・観測・意味条件を順に確認する。
- * @responsibility 同Processの本番結果を再検査する入口にはしない。
- * @trace ERB-IT-021
- */
-export function inspectCandidateValidationFailureDiagnostic(raw: unknown) {
-  const value = captureCandidateDiagnostic(raw);
-  return value ? createCandidateValidationFailureDiagnostic(value) : null;
 }
 
 /** Task段階の診断JSONを捕捉し、件数と判断の相関を既存Ownerへ委ねる。
@@ -87,7 +68,7 @@ export function inspectCandidateValidationFailureDiagnostic(raw: unknown) {
 export function inspectTaskStageDiagnostic(raw: unknown) {
   const executor = snapshotPlainRecord(raw, new Set(["taskRole", "result"]));
   if (executor?.taskRole === "executor") {
-    const value = captureCandidateDiagnostic(executor.result);
+    const value = captureExecutorStageDiagnostic(executor.result);
     return value
       ? createTaskStageDiagnostic({ taskRole: "executor", result: value })
       : null;

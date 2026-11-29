@@ -32,11 +32,11 @@ import {
 
 export const SIGNED_ROUTE_MATRIX_VERIFICATION_CONTRACT =
   "crdd-coordinator/signed-route-matrix-verification";
-export const SIGNED_ROUTE_MATRIX_VERIFICATION_CONTRACT_REVISION = 15;
+export const SIGNED_ROUTE_MATRIX_VERIFICATION_CONTRACT_REVISION = 17;
 
 const MAX_SAFE_ROUTE_ATTEMPTS = 3;
 const SAFE_RETRYABLE_ROUTE_REASONS = new Set([
-  "signed_general_task_candidate_content_mismatch",
+  "signed_general_task_workspace_content_mismatch",
 ]);
 
 const ROUTES: readonly SignedGeneralTaskRouteProfile[] = Object.freeze([
@@ -70,16 +70,6 @@ const ROUTE_SAFETY_SCHEMA = Object.freeze({
       singularField: "dockerRecoveryId",
       pluralField: "dockerRecoveryIds",
       kind: "docker" as const,
-    }),
-    Object.freeze({
-      singularField: "candidateRecoveryId",
-      pluralField: "candidateRecoveryIds",
-      kind: "candidate" as const,
-    }),
-    Object.freeze({
-      singularField: "candidateStoreRecoveryId",
-      pluralField: "candidateStoreRecoveryIds",
-      kind: "candidate_store" as const,
     }),
   ]),
   effectUnknownField: "effectStateUnknown",
@@ -335,16 +325,6 @@ const RECOVERY_PAIRS = Object.freeze([
     plural: "dockerRecoveryIds",
     kind: "docker" as const,
   }),
-  Object.freeze({
-    singular: "candidateRecoveryId",
-    plural: "candidateRecoveryIds",
-    kind: "candidate" as const,
-  }),
-  Object.freeze({
-    singular: "candidateStoreRecoveryId",
-    plural: "candidateStoreRecoveryIds",
-    kind: "candidate_store" as const,
-  }),
 ]);
 
 /**
@@ -406,10 +386,6 @@ function emptyRouteRecovery(isAmbiguous = false) {
     hostRecoveryIds: Object.freeze([]),
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateRecoveryIds: Object.freeze([]),
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: Object.freeze([]),
     recoveryIdentityAmbiguous: isAmbiguous,
   });
 }
@@ -576,8 +552,8 @@ export function isExactSignedRouteResult(
     exactChangedPath(result.changedPaths) &&
     typeof result.remediationPerformed === "boolean" &&
     result.exactCandidateContentVerified === true &&
-    result.candidateDiscarded === true &&
-    result.candidateDisposition === "discarded" &&
+    result.workspaceDiscarded === true &&
+    result.workspaceDisposition === "discarded" &&
     result.cleanupConfirmed === true &&
     result.manualRecoveryRequired === false &&
     result.processRestartRequired === false &&
@@ -585,10 +561,6 @@ export function isExactSignedRouteResult(
     emptyArray(result.hostRecoveryIds) &&
     result.dockerRecoveryId === null &&
     emptyArray(result.dockerRecoveryIds) &&
-    result.candidateRecoveryId === null &&
-    emptyArray(result.candidateRecoveryIds) &&
-    result.candidateStoreRecoveryId === null &&
-    emptyArray(result.candidateStoreRecoveryIds) &&
     result.recoveryIdentityAmbiguous === false &&
     result.canonicalRepositoryChanged === false &&
     result.rawProviderOutputReported === false &&
@@ -618,8 +590,8 @@ function isSafeRetryableRouteResult(result: Readonly<Record<string, unknown>>) {
     result.status === "blocked" &&
     typeof result.reason === "string" &&
     SAFE_RETRYABLE_ROUTE_REASONS.has(result.reason) &&
-    result.candidateDisposition === "discarded" &&
-    result.candidateDiscarded === true &&
+    result.workspaceDisposition === "discarded" &&
+    result.workspaceDiscarded === true &&
     result.cleanupConfirmed === true &&
     result.manualRecoveryRequired === false &&
     result.processRestartRequired === false &&
@@ -628,10 +600,6 @@ function isSafeRetryableRouteResult(result: Readonly<Record<string, unknown>>) {
     emptyArray(result.hostRecoveryIds) &&
     result.dockerRecoveryId === null &&
     emptyArray(result.dockerRecoveryIds) &&
-    result.candidateRecoveryId === null &&
-    emptyArray(result.candidateRecoveryIds) &&
-    result.candidateStoreRecoveryId === null &&
-    emptyArray(result.candidateStoreRecoveryIds) &&
     result.recoveryIdentityAmbiguous === false &&
     result.canonicalRepositoryChanged === false &&
     result.rawProviderOutputReported === false &&
@@ -805,11 +773,11 @@ export function describeSignedRouteMatrixVerificationContract() {
     order: "cross_provider_first_then_same_provider_exceptions",
     stop: "first_nonretryable_nonconforming_route_or_third_safe_nonconforming_attempt",
     safeRetry:
-      "maximum_three_attempts_per_route_only_for_exact_candidate_content_mismatch_after_exact_candidate_discard_and_exact_zero_residual_effect_reviewer_rejection_and_candidate_verification_failure_are_not_retried",
+      "maximum_three_attempts_per_route_only_for_exact_workspace_content_mismatch_after_exact_workspace_discard_and_exact_zero_residual_effect_reviewer_rejection_and_workspace_verification_failure_are_not_retried",
     dedicatedSendConfirmationRequired: false,
     frontIdentityClaim:
       "requested_profile_only_observed_front_identity_not_attested",
-    candidateDisposition: "each_route_exact_verify_then_discard",
+    workspaceDisposition: "each_route_exact_verify_then_discard",
     verificationFixture:
       "same_tracked_base_marker_exact_token_replacement_for_every_route",
     boundedRemediation:

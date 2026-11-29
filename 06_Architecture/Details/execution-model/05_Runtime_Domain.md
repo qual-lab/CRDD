@@ -97,7 +97,7 @@ Core入口をCoordinatorのModule読込みから独立させるため、実行�
 | `lifecycle/query.ts` | 状態照会要求の閉形式 | 状態Readerの起動構成 |
 | `objective/request.ts` | 分解済み計画の公開入力・Task入力の相関検査 | 受付・Queue・実行・再試行 |
 | `lifecycle/decision.ts` | Coordinatorの判断受付と公開結果の値検査 | 判断の状態・保存規則は実行モデルに残す |
-| `workspace/command.ts` | Workspace明示操作の閉じた入力。技術的な固定候補入力検査はVersion Controlの正本を利用する | Git処置・Workspace寿命管理 |
+| `workspace/command.ts` | Workspace明示操作の閉じた入力。GitのコミットIDとWorktreeの技術観測はVersion Controlの正本を利用する | Git処置・Workspace寿命管理 |
 | `workspace/result.ts` | 内容を含まない変更観測の閉形式・相関 | 実Filesystem観測・採用 |
 
 この節の表は2026-10-28時点の移管を示す。現行Coordinatorの状態投影と開始候補受付の所在は[Coordinator設計](../coordinator/03_Task_Architecture.md)を参照する。型や純粋Validatorの移管を、Executor又はCoordinator任意化の完成とは扱わない。
@@ -326,7 +326,7 @@ Projectの分解は次の全数対応とする。
 | maximumConcurrency | managedExecutions[].maximumConcurrency | 管理実行時に必須。Core Entity数制限と混同しない |
 | 対象参照 | managedExecutions[].projectId／milestoneId／definitionHash | 同じprojects[]の対象と定義Hashへ結合。別正本・新IDではない |
 
-現行保存Taskの実行fieldは、同じ管理実行区画の `tasks[]` へ移す。各行は既存Task IDを参照する `taskId` と、`state / attemptId / operationId / authorityBindingId / startPhase / settlement / resultAcceptanceIds / recoveryObligations / candidateId / retryCount / supersededBy` の既存値から成る。`definition`は複製しない。`cleanupConfirmed / recoveryUnresolved / resultAcceptances` は現在も保存投影であり、新Schemaでも元のsettlement・操作・受領から導出して重複保存しない。
+現行保存Taskの実行fieldは、同じ管理実行区画の `tasks[]` へ移す。各行は既存Task IDを参照する `taskId` と、`state / attemptId / operationId / authorityBindingId / startPhase / settlement / resultAcceptanceIds / recoveryObligations / retryCount / supersededBy` の既存値から成る。`definition`は複製しない。`cleanupConfirmed / recoveryUnresolved / resultAcceptances` は現在も保存投影であり、新Schemaでも元のsettlement・操作・受領から導出して重複保存しない。
 
 管理実行行がないCore Taskには、上記の試行fieldを要求しない。管理実行行が存在すれば既存必須値・相関検査をすべて要求し、欠測を未実行へ直さない。対象定義を参照する受付・試行・判断・Candidateが残る間は、その定義の変更・削除を拒否する。無関係なCore対象の更新は技術区画をexactに保全する。同じ改訂に対するCore更新と技術更新の片方だけがCAS成立し、自動再試行しない。
 

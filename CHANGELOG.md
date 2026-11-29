@@ -11,8 +11,11 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
-- Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. For a selected Workspace, merge an ordinary commit by specifying its ID only. Requests merge into the primary worktree's current branch and reject conflicts without queuing or retrying. Legacy candidates are removed during merge only when their commits are verified to be retained by that branch; unresolved data is preserved.
+- Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. For a selected Workspace, merge an ordinary commit by specifying its ID only. Requests merge into the primary worktree's current branch and reject conflicts without queuing or retrying. Workspace storage is now `state/v12`. Old candidate data and pending merge records are unsupported. Versions through `state/v11` are not read, migrated, or overwritten; existing Git refs are not automatically removed.
 - Workspace merges now use one standard Git merge. Content conflicts remain in the primary worktree for manual resolution or abort. CRDD uses Git history to check an interrupted request and no longer writes a pre-merge recovery record.
+- Workspace responses use `crdd-server/workspace-surface/v2`. Update the Server and Workbench together. Single Task snapshots use schema version 2; candidate IDs and candidate-specific recovery kinds are no longer part of the Task contract. Only confirmed Workspace merges are stored in the execution result area.
+- The unused candidate storage area, empty `candidate` field in AI request responses, and unused executor diagnostic fields are removed. Confirmed merges use a dedicated receipt format.
+- External-send policy now requires revision 3 and removes the obsolete candidate persistence, retention, and deletion fields. Revision 2 is rejected; an authorized maintainer must review and commit a revision 3 policy. New Git temporary indexes use `commit-index-`; recovery can still clean up an exact previously recorded index under its old name.
 
 - Shared MCP accepts exact preregistered HTTP callback URLs on `localhost` as well as `127.0.0.1`. This does not change the server's listener or OAuth issuer URL.
 
@@ -996,8 +999,11 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 ### 未リリース
 
-- Workspace APIの互換性を壊す変更: 旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去した。対象Workspaceの通常コミットはIDだけで指定し、主作業ツリーの現在ブランチへ取り込む。競合した要求は待機や自動再送をせず停止する。マージ時に、正本に残ることを確認できた旧候補だけを削除し、未確定のデータは保持する。
+- Workspace APIの互換性を壊す変更: 旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去した。対象Workspaceの通常コミットはIDだけで指定し、主作業ツリーの現在ブランチへ取り込む。競合した要求は待機や自動再送をせず停止する。物理保存は `state/v12` に切り替え、旧候補と未確定マージの保存互換を撤去する。旧 `state/v11` 以前は読込み・移行・上書きせず、既存のGit Refも自動削除しない。
 - Workspaceの取り込みは通常のGitマージを一度実行する。内容競合は正本の作業ツリーに残し、利用者が解消または中止する。応答が途切れた場合はGit履歴で確認し、マージ前の回復用記録は保存しない。
+- Workspace応答は `crdd-server/workspace-surface/v2` に切り替える。ServerとWorkbenchを同時に更新する。Single Taskの状態応答も改訂2に切り替え、旧候補IDと候補専用の回復種別を撤去する。実行結果の保存は通常マージの確定結果に限定する。
+- 旧候補の保存先、AI依頼の応答で常に空だった `candidate`、Executor診断の未使用項目を撤去する。確定マージ記録は専用形式で保存する。
+- 外部送信Policyを改訂3に切り替え、旧候補の保存・保持・削除の3項目を廃止する。改訂2は拒否し、決定権限者が改訂3を確認して対象コミットへ固定する。新しいGit一時Indexは `commit-index-` とし、回復では記録済みの旧名も同一実体を確認した場合だけ処置できる。
 
 - 共有MCPのHTTPコールバックには `127.0.0.1` に加え `localhost` の事前登録済みURLを使える。Serverの待受およびOAuth発行者URLは変更しない。
 

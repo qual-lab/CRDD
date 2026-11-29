@@ -29,15 +29,15 @@ import {
 import { projectExecutionFixture } from "../../fixtures/execution-plan.ts";
 
 /**
- * 通常終端の清掃・候補・義務と依存更新を独立した値で反証する。
+ * 通常終端の清掃・回復義務と依存更新を独立した値で反証する。
  * @trace PRL-UT-006
  * @precondition 実モデルの開始済み基底を一度だけ作る。
- * @stimulus 終了区分、清掃未確認、候補、重複義務と相関の差分を与える。
- * @observation 旧拒否理由、cleanup_pending、依存readyとObjectiveの未受入。
- * @oracle 清掃未確認を完了へせず、候補を他結果へ持ち越さない。
+ * @stimulus 終了区分、清掃未確認、重複義務と相関の差分を与える。
+ * @observation 固定拒否理由、cleanup_pending、依存readyとObjectiveの未受入。
+ * @oracle 清掃未確認を完了へせず、回復義務の重複を許さない。
  * @cleanup メモリのみ。
  */
-test("通常終端は清掃・候補・義務と完了依存の旧規則を維持する", () => {
+test("通常終端は清掃・回復義務と完了依存を保つ", () => {
   const running = runningStateForSettlement(
     schedulingStateFor([
       schedulingTask("task-a"),
@@ -55,7 +55,6 @@ test("通常終端は清掃・候補・義務と完了依存の旧規則を維�
     cleanupConfirmed: true,
     recoveryObligations: [],
     recoveryUnresolved: false,
-    candidateId: null,
   };
   const completed = prepareTaskSettlement(running, running.generation, base);
   const command = {
@@ -65,14 +64,6 @@ test("通常終端は清掃・候補・義務と完了依存の旧規則を維�
     resultUnresolved: false,
   };
   assert.ok(captureTaskExecutionUpdate(command));
-  assert.ok(
-    captureTaskExecutionUpdate(
-      Object.fromEntries(
-        Object.entries(command).filter(([key]) => key !== "candidateId"),
-      ),
-    ),
-  );
-  assert.ok(captureTaskExecutionUpdate({ ...command, candidateId: undefined }));
   assert.equal(completed.status, "completed");
   assert.equal(completed.state.tasks[1]?.state, "ready");
   for (const outcome of ["completed", "cancelled"] as const)
@@ -92,33 +83,19 @@ test("通常終端は清掃・候補・義務と完了依存の旧規則を維�
     }).state.tasks[0]?.state,
     "cleanup_pending",
   );
+  const obligation = {
+    kind: "execution_process" as const,
+    recoveryId: "execution-process-recovery-a",
+    phase: "required" as const,
+  };
   assert.equal(
     prepareTaskSettlement(running, running.generation, {
       ...base,
-      candidateId: "a".repeat(512),
+      outcome: "recovery_required",
+      recoveryObligations: [obligation],
     }).status,
     "completed",
   );
-  assert.equal(
-    prepareTaskSettlement(running, running.generation, {
-      ...base,
-      candidateId: "a".repeat(513),
-    }).status,
-    "blocked",
-  );
-  assert.equal(
-    prepareTaskSettlement(running, running.generation, {
-      ...base,
-      outcome: "failed",
-      candidateId: "candidate-a",
-    }).status,
-    "blocked",
-  );
-  const obligation = {
-    kind: "candidate" as const,
-    recoveryId: "candidate-recovery-a",
-    phase: "required" as const,
-  };
   assert.equal(
     prepareTaskSettlement(running, running.generation, {
       ...base,
@@ -395,8 +372,8 @@ test("開始前終端は三結果の状態・相関と再送時の全文一致�
         outcome === "recovery_required"
           ? [
               {
-                kind: "candidate" as const,
-                recoveryId: "candidate-recovery-a",
+                kind: "host" as const,
+                recoveryId: "host-recovery-a",
                 phase: "required" as const,
               },
             ]
@@ -412,7 +389,6 @@ test("開始前終端は三結果の状態・相関と再送時の全文一致�
     assert.equal(settled.state.generation, prepared.generation + 1);
     assert.equal(settled.state.tasks[0]?.state, outcome);
     assert.equal(settled.state.tasks[0]?.startPhase, "settled");
-    assert.equal(settled.state.tasks[0]?.candidateId, null);
     assert.equal(
       settled.state.objectives[0]?.state,
       outcome === "cancelled" ? "cancelled" : "blocked",
@@ -432,7 +408,7 @@ test("開始前終端は三結果の状態・相関と再送時の全文一致�
     };
     assert.ok(captureTaskExecutionUpdate(request));
     assert.equal(
-      captureTaskExecutionUpdate({ ...request, candidateId: "extra" }),
+      captureTaskExecutionUpdate({ ...request, unexpectedField: "extra" }),
       null,
     );
     assert.equal(
@@ -885,7 +861,7 @@ import type {
 } from "../../../src/lease/types.ts";
 import type { ProjectQueueEntry } from "../../../src/task/types.ts";
 import type {
-  ResultRecord,
+  WorkspaceMergeReceiptRecord,
   WorkspaceRecord,
 } from "../../../src/workspace/types.ts";
 
@@ -967,7 +943,7 @@ test("親Directoryと子Pathを競合として扱う", () => {
 
 /** @trace PRL-UT-006 基準の展開形を保存移行や互換Readerに使わない型Oracleとして保持する。 */
 type ExpectedOverview = Readonly<{
-  schema: "crdd-execution-model/state/v10";
+  schema: "crdd-execution-model/state/v12";
   revision: number;
   previous: Readonly<{ revision: number; payloadSha256: string }> | null;
   repositoryBinding: string;
@@ -1006,7 +982,7 @@ type ExpectedProjection = Readonly<{
       | "recovery_pending";
     physicalIdentity?: string | null;
   }>[];
-  results: readonly ResultRecord[];
+  results: readonly WorkspaceMergeReceiptRecord[];
   historyPending: readonly HistoryRow[];
 }> &
   Readonly<{
@@ -1026,7 +1002,7 @@ type ExpectedStoredState = Omit<ExpectedOverview, "schema"> &
     | "projects"
   > &
   Readonly<{
-    schema: "crdd-execution-model/state/v10";
+    schema: "crdd-execution-model/state/v12";
     repositoryBindingId: string | null;
     projects: readonly ProjectDefinition[];
     planVersions: readonly {
@@ -1394,7 +1370,6 @@ test("複数種のRecoveryを項目ごとの受領状態で保持する", () => 
               cleanupConfirmed: terminalFixture.cleanupConfirmed,
               recoveryObligations: terminalFixture.recoveryObligations,
               recoveryUnresolved: terminalFixture.recoveryUnresolved,
-              candidateId: null,
             },
       ),
     },
@@ -1530,7 +1505,6 @@ test("Process再起動済みでも外部Effect未解決のTaskをreadyへ戻さ�
               cleanupConfirmed: terminalFixture.cleanupConfirmed,
               recoveryObligations: terminalFixture.recoveryObligations,
               recoveryUnresolved: terminalFixture.recoveryUnresolved,
-              candidateId: null,
             },
       ),
     },

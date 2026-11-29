@@ -2666,7 +2666,7 @@ for (const consumer of ["workbench", "coordinator_cli"] as const) {
     assert.ok(requestId);
     const snapshot = {
       ...emptyTaskSections,
-      schema: "crdd-execution-model/state/v10",
+      schema: "crdd-execution-model/state/v12",
       revision: 1,
       previous: null,
       repositoryBinding: repository.repositoryBinding,

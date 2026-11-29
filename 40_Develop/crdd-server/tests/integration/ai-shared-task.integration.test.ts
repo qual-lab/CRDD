@@ -498,7 +498,6 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
         sharedAnalysis: [],
         additionalInferences: [],
         nextOptions: [],
-        candidate: null,
       });
       return {
         start: async (command, signal, admissionCurrent) => {
@@ -1273,7 +1272,6 @@ test("単体Task入口は再構成後の元IDを観測・取消へ接続する",
     sharedAnalysis: [],
     additionalInferences: [],
     nextOptions: [],
-    candidate: null,
   };
   const configuration: Parameters<typeof startWorkbench>[0] = {
     workingDirectory: path.resolve(import.meta.dirname, "../../../.."),

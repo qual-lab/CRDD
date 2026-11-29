@@ -29,7 +29,8 @@ import type {
 } from "./types.ts";
 
 // 既存一時領域のexact再入場Identity。業務候補の分類ではない。
-const COMMIT_TEMPORARY_PREFIX = "candidate-index-";
+const COMMIT_TEMPORARY_PREFIX = "commit-index-";
+const LEGACY_COMMIT_TEMPORARY_PREFIX = "candidate-index-";
 
 /** Commit処理の途中で確定した事実と未確認条件の内部集約。 */
 type MutableCommitResult = {
@@ -565,7 +566,7 @@ export function temporaryIdentity(info: fs.Stats): string {
 }
 
 /**
- * 同じ候補の既知一時indexだけを再照合して回収する。
+ * 同じ操作の記録済み一時Indexだけを再照合して回収する。
  * @responsibility 不存在と観測不能を区別し兄弟領域を触らない。
  * @trace ARCH-000009
  * @input 検証済みGit context、上位確定の管理相対Directory、既存一時参照。
@@ -584,10 +585,19 @@ export function cleanCommitTemporary(
   relativeDirectory: string,
   temporary: CommitTemporary,
 ): void {
-  const prefix = `${relativeDirectory}/${COMMIT_TEMPORARY_PREFIX}`;
+  // 旧名でも記録済みのexact Pathと実体でだけ再入場し、別名へ移さない。
+  const matches = [
+    COMMIT_TEMPORARY_PREFIX,
+    LEGACY_COMMIT_TEMPORARY_PREFIX,
+  ].some((name) => {
+    const prefix = `${relativeDirectory}/${name}`;
+    return (
+      temporary.relativePath.startsWith(prefix) &&
+      /^[A-Za-z0-9]{6}$/u.test(temporary.relativePath.slice(prefix.length))
+    );
+  });
   if (
-    !temporary.relativePath.startsWith(prefix) ||
-    !/^[A-Za-z0-9]{6}$/u.test(temporary.relativePath.slice(prefix.length)) ||
+    !matches ||
     temporary.identity === null ||
     !/^[a-f0-9]{64}$/u.test(temporary.identity)
   )

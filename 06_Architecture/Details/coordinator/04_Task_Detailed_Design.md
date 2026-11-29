@@ -14,7 +14,7 @@ matched観測で得た元の回復IDは、保存拒否・保存不明・保存�
 
 ## 型付き観測と検証JSONの境界 — 2026-10-30
 
-AI Adapterが内部検査を終えた観測は、Executorの`CompletionResult`からTaskの段階結果、診断組立て、最終投影まで型を維持して受け渡す。同Process内でProvider観測を再検査する公開APIには依存しない。`lifecycle/validation.ts`の`createCandidateValidationFailureDiagnostic`／`createTaskStageDiagnostic`は、型付き観測とTask固有のPath・件数・レビュー判断の相関だけを組み立てる。これらの相関検査をProvider観測検査の撤去と一緒に削除しない。
+AI Adapterが内部検査を終えた観測は、Executorの`CompletionResult`からTaskの段階結果、診断組立て、最終投影まで型を維持して受け渡す。同Process内でProvider観測を再検査する公開APIには依存しない。`lifecycle/validation.ts`の`createTaskStageDiagnostic`は、型付き観測とExecutorの申告Path件数、またはReviewerの判断と件数を組み立てる。これらの相関検査をProvider観測検査の撤去と一緒に削除しない。
 
 検証ツールがJSONから診断を読み戻す経路は`coordinator/tests/support/task-diagnostic.ts`が所有する。未知field・動的Property・不正数値・旧観測の部分欠測を検査してから同じ診断組立てへ渡す。Codex観測の内部検査には既存AI Adapterの検証専用入口を使い、製品Sourceからscriptsや検証専用入口へ依存しない。通常AI Adapter Rootへ観測Inspectorは公開せず、保存済み旧診断の受理と本番の型付き結果搬送を混同しない。
 
@@ -147,7 +147,7 @@ VCのWorktree技術APIは`9c462a2e`で実装・実Git試験済み。これはOrc
 
 | 現在の具体契約 | 値・処置 |
 |---|---|
-| 保存形式 | 物理状態は `crdd-execution-model/state/v10`、内部投影は `project-snapshot/v9`。[保存設計](../execution-model/03_Repository_Storage.md)を正本とする。旧版・欠落集合を補完しない |
+| 保存形式 | 物理状態は `crdd-execution-model/state/v12`、内部投影は `project-snapshot/v9`。[保存設計](../execution-model/03_Repository_Storage.md)を正本とする。旧版・欠落集合を補完しない |
 | Workspace現在値 | 実行モデルの`WorkspaceRecord`。UUID、generation、baseCommit、head、phase（creating／ready／discarding）、holdUntil、pending、lastResult、primaryFailure。専用Branch／PathはUUIDからVCが導出。Task一覧は持たない |
 | Queue対象 | 新形式の保存QueueはworkspaceIdを必ず持つ。nullは所属Repositoryの現在Tree、UUIDはIsolatedの参照。新規受付時の指定省略はnullを記録するが、旧保存値の欠落をDirectへ補完しない。Taskは取得した同Queueの対象を継承する |
 | 内部操作入口 | CRDD Serverの`manageWorkspace`。実在するProject／Queueで対象Workspaceを確定し、Gitを伴う操作はRepository共通の管理Lock、保留・表示名は短期保存排他で処置する。架空Queue・採用専用Leaseは作らない。採用の証拠は元Queueに結合する |
@@ -188,7 +188,7 @@ VCのWorktree技術APIは`9c462a2e`で実装・実Git試験済み。これはOrc
 | Interface | 新しい実装担当 | 保存・呼出し境界 |
 |---|---|---|
 | `IF-PROJECT-CORE`、`IF-QUEUE`、`IF-SCHEDULER` | Coordinator内Task／Objective | 純粋な選択・遷移と、共通Storageへの業務更新を分ける。 |
-| `IF-SINGLE-TASK` | Coordinator内Execution | Taskが解決済み対象を渡す。Provider差はAI Adapter、実資源終了はExecutionと専門Packageが観測する。 |
+| `IF-SINGLE-TASK` | Coordinator内Execution | Taskが解決済み対象を渡す。Provider差はAI Adapter、実資源終了はExecutionと専門Packageが観測する。単発の結果は `schemaVersion: 2` の閉形式で、下位の回復義務はHost／Dockerだけを受理する。 |
 | `IF-STATE-STORE` | Coordinator共通Storage | Task・技術実行を単一Snapshot・Writer・短期Ownerへ保存する。保存原語はDomain Model、OS排他はPlatform Accessを使う。 |
 | `IF-INTEGRATION` | CRDD Server／Workspace／Version Control | Serverは取込元の通常コミット、取込先・期待HEADと現在認可を照合してVersion Controlの二親マージへ接続する。結果は共通Storageへ保存し、Coordinatorは品質受入で照合する。 |
 | `IF-TRANSPORT` | MCP Server、Workbench Server、薄いCLI | 同じCoordinator公開要求・結果検査へ接続し、業務操作や保存をTransportへ複製しない。 |
@@ -208,7 +208,7 @@ Executionの開始・終了通知だけではTask／Queueの保存確定は成�
 | `REC-PROJECT-STATE` | `IF-STATE-STORE` | `RES-PROJECT-STATE` | `generation_state` | — |
 | `REC-QUEUE-ENTRY` | `IF-QUEUE` | `RES-PROJECT-QUEUE` | `before_effect_intent` | — |
 | `REC-PROJECT-LEASE` | `IF-QUEUE` | `RES-PROJECT-OPERATION-LEASE` | `before_effect_intent` | — |
-| `REC-TASK-ATTEMPT` | `IF-PROJECT-CORE` | `RES-SINGLE-TASK-BINDING` | `before_effect_intent` | `attempt_operation_authority_binding`<br>`start_phase_reserved_handoff_prepared_running_or_settled`<br>`typed_recovery_obligations_host_docker_candidate_or_candidate_store`<br>`exact_technical_references_with_fresh_operation_phase_and_cleanup_projection`<br>`task_result_and_related_operation_removal_in_one_cas`<br>`unresolved_recovery_without_synthetic_identity` |
+| `REC-TASK-ATTEMPT` | `IF-PROJECT-CORE` | `RES-SINGLE-TASK-BINDING` | `before_effect_intent` | `attempt_operation_authority_binding`<br>`start_phase_reserved_handoff_prepared_running_or_settled`<br>`typed_recovery_obligations_host_docker_or_execution_process`<br>`exact_technical_references_with_fresh_operation_phase_and_cleanup_projection`<br>`task_result_and_related_operation_removal_in_one_cas`<br>`unresolved_recovery_without_synthetic_identity` |
 | `REC-INTEGRATION` | `IF-INTEGRATION` | `RES-INTEGRATION-WORKSPACE` | `after_effect_result` | — |
 | `REC-ADOPTION` | `IF-INTEGRATION` | `RES-INTEGRATION-WORKSPACE` | `after_effect_receipt` | — |
 | `REC-HUMAN-DECISION` | `IF-DECISION` | `RES-PENDING-DECISION` | `generation_state` | `exact_target_generation_revision`<br>`respondent_principal`<br>`question_and_labelled_options`<br>`answer_and_application_separate`<br>`explicit_closure_without_expiry`<br>`blocker_one_to_many_proposals`<br>`single_answer_per_proposal`<br>`current_proposal_and_group_retirement`<br>`stable_history_events_derived_from_state` |
@@ -236,19 +236,19 @@ Report revision 11の`completed`は、予定した検証結果を確認した意
 
 | ファイル | 所有する内容・終了条件 |
 |---|---|
-| `state.json` | 現在のProject状態、Queue、進行中Attempt、採否待ち候補への参照、未確定の結果保存・採用後処理、判断待ち、未解決回復、履歴への未確定搬送。既存操作・参照・回復の処置と終了要約の保存を確認した項目は除く。 |
+| `state.json` | 現在のProject状態、Queue、進行中Attempt、確定したWorkspaceマージの記録、判断待ち、未解決回復、履歴への未確定搬送。既存操作・参照・回復の処置と終了要約の保存を確認した項目は除く。 |
 | `.crdd/lock/execution-model.state.lock` | EM保存Ownerが所有する共通wx排他。取得者・世代・File Identityを確認する。保存途中はpendingを照合し、別のmarkerは作らない。 |
 | `state.pending.json` | 同じ排他Ownerが確定前に作る短命な保存候補。確定後に除き、中断残存は同じIdentityの再入場で処置する。 |
 | `history.jsonl` | 時刻、終了Identity、結論、最初の失敗と後続の回収結果の要約。現在状態、Authority、採否待ち・未解決処置の正本にはしない。 |
 
-大きな候補本体は`.crdd/candidates/`、再生成できる一時物は`.crdd/tmp/<operation-id>/work/`へ分離する。新しい`staging/`、`logs/`、`orchestrator/work/`は作らない。保護方法が異なる判断継続・秘密・署名鍵はこのJSONへ移さず、既存Platform境界を維持する。
+作業の変更はWorkspaceに残し、再生成できる一時物は`.crdd/tmp/<operation-id>/work/`へ分離する。新しい`staging/`、`logs/`、`orchestrator/work/`は作らない。保護方法が異なる判断継続・秘密・署名鍵はこのJSONへ移さず、既存Platform境界を維持する。
 
 | 境界 | 保存・再入場の設計条件 |
 |---|---|
 | 更新競合 | Snapshot全体の改訂番号とProject／Queueごとのgenerationを区別する。期待世代を再検査し、排他Ownerだけが保存候補を公開する。Queue選択から更新へ移る内部呼出しで自己再取得しない。 |
 | 保存確定 | 正規Root、閉じたSchema、内容Hash、期待世代を検証する。同じDirectory内の置換、書込み確定、read-back、異常終了時の残存をWindows実境界で確認するまで、原子的・耐久的確定を実装済みとしない。 |
 | 外部待機 | 短期保存排他をProvider待機中に保持しない。長期Operation Leaseとその終了確認は別責務として維持する。 |
-| 結果保存・採用後処理 | integration Recordは候補の耐久公開、adoption Receiptは実適用結果、Queue.resultReferenceは既存の結果参照として維持する。保存成功を利用者の受領・既読へ読み替えず、取得・受領確認の新しいPortを追加しない。参照中・採否待ち・回復待ちは残し、適用後に記録が失敗した場合も適用済み事実と未確定保存を保持する。記録不存在を再適用許可にしない。 |
+| 結果保存・採用後処理 | 通常マージの確定結果はWorkspaceと、マージ結果の保持区画に記録する。汎用の統合結果Writerや固定候補は持たない。Gitが変わった後に記録を確認できない場合も、記録の不存在を再適用許可にしない。 |
 | 終了と履歴 | 終了要約をstateへ保持し、同じ終了Identityで履歴へ搬送・確認してから現在項目を除く。中断時は重複を識別して再入場する。履歴障害だけで無関係な新規仕事を永久停止させない。 |
 | 履歴保持 | 通常履歴は直近30日を保持し、起動・更新時に30日より古い要約を除く。件数・合計Byteの削除上限は設けない。期限外の行も含めて全行を逐次検証し、途中行、未来時刻・時計逆行、循環失敗を処置する。履歴から仕事やAuthorityを再実行しない。 |
 | 別Port間の中断 | State、Queue、結果、保護Decisionへの呼出しの間で停止できる。物理一体化だけで全更新のall-old／all-newを主張せず、同じ仕事Identityで未完了処置へ戻る。 |
@@ -312,7 +312,7 @@ Project状態更新は入力・上限・期待世代を取得前に検証し、�
 
 #### Queue終了と成果根拠の参照保護
 
-通常Queueの終了記録はProject・Milestone・Queueの結合で照合する。終了確認では元Queueの取得意図が残っていないことを確かめ、対象の実行Leaseの物理的不存在を観測する。別Queueが同じWorkspaceのロックを引き継いだ場合は、元Queueの解放・回復証拠と新しい所有を分け、物理ロックの存在だけで元Queueの終了を否定しない。一般保存と固定pending再入場にも同じ除去条件を適用し、現在値と保存候補が参照する成果根拠を保護する。現行の[Workspace正本採用](05_Workspace.md)は採否をWorkspaceと統合結果へ記録し、専用Leaseや単独採用履歴を生成しない。
+通常Queueの終了記録はProject・Milestone・Queueの結合で照合する。終了確認では元Queueの取得意図が残っていないことを確かめ、対象の実行Leaseの物理的不存在を観測する。別Queueが同じWorkspaceのロックを引き継いだ場合は、元Queueの解放・回復証拠と新しい所有を分け、物理ロックの存在だけで元Queueの終了を否定しない。一般保存と固定pending再入場にも同じ除去条件を適用し、現在値と保存候補が参照する成果根拠を保護する。現行の[Workspace正本採用](05_Workspace.md)はマージの確定結果をWorkspaceと結果区画へ記録し、専用Leaseや単独採用履歴を生成しない。
 
 #### 操作と保存の接続範囲
 
@@ -326,7 +326,7 @@ State／LeaseのPort・構築Factoryは置かず、受付が検証済みReposito
 |---|---|---|
 | State／Queueの8操作 | 世代比較、同依頼再送、優先順位、使用中の割込み禁止、exact回復参照。 | 本番Objective・判断・受入・統合Compositionが新版Factoryを使用する。 |
 | Leaseの4操作 | 取得途中の耐久記録、実排他、解放確認、Owner喪失の再観測。 | 本番Factoryが短期保存排他と長期実行Leaseを分離して使用する。 |
-| integration／adoption結果の保存 | 同Identity・同内容再送、採用後保存失敗から再適用しない。 | ServerがWorkspaceの採否と候補回収を固定した統合結果として保存する。 |
+| 通常マージ結果の保存 | 同じ操作・同じ結果の再処理で二重記録しない。 | 確定マージの結果だけを保存対象とする。 |
 | 判断要求・回答・明示受入 | 回答先・対象・世代・選択肢を照合し、回答と適用を区別して一回CAS。 | 公開request／answerとacceptResultが同じ新判断Writerを使用する。 |
 | 後日適用・明示閉鎖 | 元回答を保持しfreshな条件で適用する。閉鎖だけでBlockerを解消しない。 | apply／closeも同じWriterと履歴再入場を使用し、別回復Storeを設けない。 |
 | 未搬送終了要約の履歴への搬送 | 全内容一致再送、履歴確定後だけ現在値から除去、30日保持。 | Objective・判断・受入・Workbench採用の終了処置が整理入口を使用する。 |
@@ -684,16 +684,9 @@ Effect履歴（Effect History）は過去の観測事実を保持する。実行
 
 これは検証Toolの限定診断であり、一般の耐久診断APIではない。診断の保存成功はTask成功・資源回収完了を意味せず、今回の過去失敗の内部原因を遡及して確定しない。
 
-## 候補検査拒否の限定診断
+## Task段階の限定診断
 
-初回又は限定是正後の共通候補Gateが`coordinator_task_candidate_revision_invalid`又は`coordinator_task_remediated_candidate_invalid`で拒否する場合だけ、既存の受動Lifecycle経路へ`coordinator_task_candidate_validation_failed`を一件通知する。認識済みSecret・対象外変更等の別拒否と正常完了には通知しない。拒否条件、公開理由、Authority、cleanup、Task DTOと耐久Schemaは変更しない。
-
-- 診断は候補取得の固定分類、候補／申告Path件数、一致結果と既存の非秘密実行観測だけ。Path・Command・Provider本文・例外本文を含めない。欠測はnullであり、件数零や成功へ補完しない。
-- 操作ID・Provider・Executor役割・試行0／1・Task相関は既存Ownerから結合する。通知の同期例外・非同期拒否・欠落は元結果を変更しない。実行観測の閉形式検査は`lifecycle/validation.ts`を共用する。
-- Workspace検証Toolは既存collector一つで回復開始と候補拒否を取得し、両診断の欠測・不正を区別して返す。診断取得の16件・一通知4096 bytes上限は撤去し、元stderrの透過と終了時復元、相関・重複・Schema検査を維持する。
-- 現在操作の全Identityが一致する場合だけ`captured`。操作履歴の操作ID・Task相関だけ一致する場合は`task_history_only`とし、履歴にないProvider・役割・試行を推定しない。別相関・重複・欠測・観測不能を完全帰属へ昇格しない。
-- 同一操作・Taskの複数Stage履歴は、既存Decoderで検査した回復IDが相互に異なる場合に限り履歴相関として受け入れる。同じ回復IDの重複は拒否する。両診断のJSONは既存の曖昧性拒否Parserで読み、eventの完全一致と閉形式を検査する。
-- 通知は診断であり、実AI成功・変更成立・資源終了・実行許可の根拠ではない。過去の保持物へ診断を補完せず、元失敗の一意原因を遡及確定しない。
+各Executor／Reviewer段階の結果は `coordinator_task_stage_observed` で通知する。Executor結果は `reportedPathCount`（申告がなければ `null`）と `providerExecutionObservation` だけを運ぶ。Reviewer結果は判断と所見件数を運ぶ。通知はPath・Command・Provider本文・例外本文を含めない。欠測は件数零や成功へ補完しない。操作ID・Provider・役割・試行・Task相関は既存Ownerから結合し、通知失敗は元結果を変更しない。回復開始の診断は既存の別Eventで検証し、診断をTask成功・資源終了・実行許可の根拠にしない。
 
 ## 同Ownerの終了確定結果の再利用
 

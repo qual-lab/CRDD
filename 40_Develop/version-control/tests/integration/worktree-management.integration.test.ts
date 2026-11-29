@@ -289,6 +289,104 @@ test("createCommitは64MiB超の実FileをHash照合して固定し通常Index�
   assert.deepEqual(fs.readdirSync(path.join(f.root, temporaryDirectory)), []);
 });
 
+/** 新規一時Indexの名称と旧記録のexact回収を実GitとFilesystemで確認する。 @trace RFD-IT-029 */
+test("一時Indexは新名だけを発行し旧記録は同じ実体だけを回収する", (t) => {
+  const f = fixture(t);
+  const temporaryDirectory = ".crdd/commit-area";
+  const directory = path.join(f.root, temporaryDirectory);
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(f.root, "source.txt"), "selected\n");
+  const blobId = git(f.root, ["hash-object", "--no-filters", "source.txt"]);
+  const remove = fs.rmSync;
+  const cleanup = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (typeof args[0] === "string" && path.dirname(args[0]) === directory)
+        throw Error("synthetic_cleanup_failure");
+      return Reflect.apply(remove, fs, args);
+    },
+  );
+  let pending: ReturnType<typeof createCommit>;
+  try {
+    pending = createCommit(f.capability, {
+      baseCommit: f.base,
+      expectedHead: f.base,
+      selection: [{ path: "source.txt", blobId, mode: "100644" }],
+      message: "selected commit",
+      temporaryDirectory,
+    });
+  } finally {
+    cleanup.mock.restore();
+  }
+  assert.equal(pending.status, "blocked");
+  assert.equal(pending.reason, "commit_temporary_cleanup_unconfirmed");
+  assert.ok(pending.temporary?.identity);
+  assert.ok(pending.commitId);
+  const temporary = pending.temporary;
+  assert.match(
+    temporary.relativePath,
+    /^\.crdd\/commit-area\/commit-index-[A-Za-z0-9]{6}$/u,
+  );
+  assert.deepEqual(fs.readdirSync(directory), [
+    path.posix.basename(temporary.relativePath),
+  ]);
+  const name = "refs/heads/commit-index-test";
+  const retry = (value: typeof temporary) =>
+    removeReference(f.capability, {
+      name,
+      expectedCommitId: f.base,
+      temporaryIndex: { directory: temporaryDirectory, value },
+    });
+  const currentResult = retry(temporary);
+  assert.equal(currentResult.status, "completed", currentResult.reason);
+  assert.equal(currentResult.cleanupConfirmed, true);
+  assert.deepEqual(fs.readdirSync(directory), []);
+
+  const recorded = (basename: string) => {
+    const child = path.join(directory, basename);
+    fs.mkdirSync(child);
+    fs.writeFileSync(path.join(child, "index"), "synthetic old index");
+    const info = fs.lstatSync(child);
+    return {
+      relativePath: `${temporaryDirectory}/${basename}`,
+      identity: createHash("sha256")
+        .update(JSON.stringify([info.dev, info.ino, info.birthtimeMs]))
+        .digest("hex"),
+    };
+  };
+  const old = recorded("candidate-index-Ab12cD");
+  const sibling = recorded("candidate-index-1234567");
+  const newLookalike = recorded("commit-index-Ab12");
+  assert.equal(
+    createReference(f.capability, { name, commitId: f.base }).status,
+    "completed",
+  );
+  for (const invalid of [
+    sibling,
+    newLookalike,
+    { ...old, identity: "0".repeat(64) },
+  ]) {
+    const stopped = retry(invalid);
+    assert.equal(stopped.status, "blocked");
+    assert.equal(stopped.reason, "reference_temporary_cleanup_unconfirmed");
+    assert.equal(stopped.cleanupConfirmed, false);
+    assert.equal(stopped.effectIssued, false);
+    assert.equal(git(f.root, ["rev-parse", name]), f.base);
+    assert.ok(fs.existsSync(path.join(f.root, invalid.relativePath)));
+  }
+  const resolved = retry(old);
+  assert.equal(resolved.status, "completed", resolved.reason);
+  assert.equal(resolved.cleanupConfirmed, true);
+  assert.equal(resolved.present, false);
+  assert.deepEqual(
+    fs.readdirSync(directory).sort(),
+    [sibling, newLookalike]
+      .map((value) => path.posix.basename(value.relativePath))
+      .sort(),
+  );
+});
+
 /**
  * 上位が選んだRefだけをCAS作成・削除し、別OID・Symbolic Ref・使用中Branchを拒否する。
  * @responsibility Ref操作がWorkspaceやCandidateの名前を生成しないことを実Gitで確認する。

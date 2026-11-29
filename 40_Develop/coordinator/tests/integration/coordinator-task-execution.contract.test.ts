@@ -1095,10 +1095,7 @@ function fixture(
         : Object.freeze({
             status: "resolved",
             capability: externalSendPolicyCapability,
-            candidateRetentionHours: 24,
             informationClassification: "public",
-            candidatePhysicalDeletion:
-              "next_safe_runtime_entry_after_expiry_or_explicit_discard",
           }),
     reportSelectionNotice:
       options.selectionNoticeOutcome === "missing"
@@ -2148,8 +2145,6 @@ test("Workspace実行は旧Bundleを準備せず既存の正常・是正・取�
     assert.equal(result.status, scenario.status, JSON.stringify(result));
     assert.equal(result.reason, scenario.reason);
     assert.equal(harness.processStartCount(), scenario.processes);
-    assert.equal(result.candidateId, null);
-    assert.equal(result.candidateRecoveryId, null);
     assert.equal(harness.cleanupCount(), 1);
     assert.deepEqual(result.workspaceResult, {
       workspaceId: null,
@@ -2744,7 +2739,6 @@ test("Executorが生成した認証秘密はReviewerへ渡さず安全な理由�
     .completion;
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "coordinator_task_reviewer_coverage_incomplete");
-  assert.equal(result.candidateDisposition, "not_issued");
   assert.deepEqual(harness.events, [
     "notice:executor",
     "start:executor",
@@ -2777,7 +2771,6 @@ test("是正Executorが生成した認証秘密も再Reviewerへ渡さず停止�
     .completion;
   assert.equal(result.status, "blocked");
   assert.equal(result.reason, "coordinator_task_reviewer_coverage_incomplete");
-  assert.equal(result.candidateDisposition, "not_issued");
   assert.deepEqual(harness.events, [
     "notice:executor",
     "start:executor",
@@ -2831,7 +2824,6 @@ test("固定したClaude Executorと独立Codex ReviewerをWorkspaceへ接続す
   assert.equal(result.hostRecoveryId, null);
   assert.equal(result.canonicalRepositoryChanged, false);
   assert.equal(harness.reviewerProjectionCount(), 1);
-  assert.equal(result.candidateId, null);
   assert.equal(result.expiresAtMs, undefined);
   assert.equal(harness.cleanupCount(), 1);
   assert.equal(harness.selectionRequests.length, 2);
@@ -2930,7 +2922,6 @@ test("Candidate結合済みReviewer投影を作れなければReviewer Effect前
     );
     assert.equal(result.cleanupConfirmed, true);
     assert.equal(result.manualRecoveryRequired, false);
-    assert.equal(result.candidateDisposition, "not_issued");
     assert.equal(harness.processStartCount(), started);
   }
 });
@@ -3940,12 +3931,7 @@ test("Reviewerがchanges_requestedならCandidateを承認済みResultへ昇格�
     result.reason,
     "coordinator_task_independent_review_not_approved",
   );
-  assert.equal(result.candidateDisposition, "not_issued");
   assert.equal("externalSendAuthorizationMode" in result, false);
-  assert.equal(result.candidateId, null);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.equal(result.candidateStoreRecoveryId, null);
-  assert.equal(result.candidateRevision, null);
   assert.equal(result.executorProvider, "claude");
   assert.equal(result.reviewerProvider, "codex");
   assert.equal(result.remediationPerformed, true);
@@ -4092,12 +4078,9 @@ test("是正Executorの変更申告が空でも再レビューし採用しない
   assert.equal(result.reason, "coordinator_task_workspace_review_completed");
   assert.equal(harness.processStartCount(), 4);
   assert.equal(harness.reviewerProjectionCount(), 2);
-  assert.equal(result.candidateDisposition, "not_issued");
   assert.equal("externalSendAuthorizationMode" in result, false);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.manualRecoveryRequired, false);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.equal(result.candidateStoreRecoveryId, null);
 });
 
 /**
@@ -4220,9 +4203,11 @@ test("Executorの申告件数だけを通知し、通知故障では結果を変
   const diagnostic = executor?.diagnostic as
     | { result?: Record<string, unknown> }
     | undefined;
+  assert.deepEqual(Object.keys(diagnostic?.result ?? {}).sort(), [
+    "providerExecutionObservation",
+    "reportedPathCount",
+  ]);
   assert.equal(diagnostic?.result?.reportedPathCount, 0);
-  assert.equal(diagnostic?.result?.pathsMatch, null);
-  assert.equal(diagnostic?.result?.candidatePathCount, null);
   assert.equal(JSON.stringify(notices).includes("fixture.txt"), false);
 });
 test("Operation cleanup不明を成功にしない", async () => {
@@ -4302,7 +4287,6 @@ test("Host Supervisor protocol失敗後の確認済みcleanupは成功公開も�
   assert.equal(result.manualRecoveryRequired, false);
   assert.equal(result.processRestartRequired, false);
   assert.equal(result.hostRecoveryId, null);
-  assert.equal(result.candidateRecoveryId, null);
   assert.equal(harness.cleanupCount(), 1);
 });
 
@@ -4438,9 +4422,6 @@ test("Reviewer本文の準備失敗を成功や採用へ昇格しない", async 
     result.reason,
     "coordinator_task_reviewer_read_projection_failed",
   );
-  assert.equal(result.candidateDisposition, "not_issued");
-  assert.equal(result.candidateId, null);
-  assert.equal(result.candidateRevision, null);
   assert.equal(harness.cleanupCount(), 1);
 });
 
@@ -4481,7 +4462,6 @@ test("実行中取消はProvider完了後もCandidateを公開せずexactly once
     result.reason,
     "coordinator_task_cancelled_after_provider_cleanup",
   );
-  assert.equal(result.candidateRevision, null);
   assert.equal(result.cleanupConfirmed, true);
   assert.equal(result.manualRecoveryRequired, false);
   assert.deepEqual(result.dockerRecoveryIds, []);
@@ -4738,8 +4718,6 @@ test("取消protocol failureと資源cleanup unknownは依存順を守り全acti
     fixtureDockerRecoveryId("executor.active"),
     fixtureDockerRecoveryId("reviewer.active"),
   ]);
-  assert.equal(result.candidateRecoveryId, null);
-  assert.equal(result.candidateStoreRecoveryId, null);
   assert.equal(harness.cancelProcessCount(), 1);
   assert.equal(harness.cleanupCount(), 0);
   assert.equal(harness.dockerReceiptCount(), 0);
@@ -5083,10 +5061,6 @@ test("Task試験の終端ラベルはcleanup・手動Recovery・再起動・acti
       hostRecoveryId: null,
       dockerRecoveryId: null,
       dockerRecoveryIds: Object.freeze([]),
-      candidateRecoveryId: null,
-      candidateStoreRecoveryId: null,
-      candidateRevision: null,
-      candidateId: null,
       executorProvider: null,
       reviewerProvider: null,
       canonicalRepositoryChanged: false,
@@ -5094,23 +5068,17 @@ test("Task試験の終端ラベルはcleanup・手動Recovery・再起動・acti
     });
   const exactHostRecoveryId = `host.root.${"a".repeat(64)}.${"b".repeat(64)}`;
   const exactDockerRecoveryId = fixtureDockerRecoveryId("terminal-matrix");
-  const exactCandidateRecoveryId = `candidate-recovery.${"c".repeat(64)}.${"d".repeat(64)}`;
-  const exactCandidateStoreRecoveryId = `candidate-store-recovery.${"e".repeat(64)}`;
   for (const status of ["blocked", "completed"] as const) {
     for (const manualRecoveryRequired of [false, true]) {
       for (const processRestartRequired of [false, true]) {
         for (const cleanupConfirmed of [false, true]) {
-          for (let recoveryMask = 0; recoveryMask < 16; recoveryMask += 1) {
+          for (let recoveryMask = 0; recoveryMask < 4; recoveryMask += 1) {
             const hostRecoveryId =
               (recoveryMask & 1) !== 0 ? exactHostRecoveryId : null;
             const dockerRecoveryIds =
               (recoveryMask & 2) !== 0
                 ? Object.freeze([exactDockerRecoveryId])
                 : Object.freeze([]);
-            const candidateRecoveryId =
-              (recoveryMask & 4) !== 0 ? exactCandidateRecoveryId : null;
-            const candidateStoreRecoveryId =
-              (recoveryMask & 8) !== 0 ? exactCandidateStoreRecoveryId : null;
             const exactRecoveryAvailable = recoveryMask !== 0;
             const expected =
               manualRecoveryRequired ||
@@ -5137,8 +5105,6 @@ test("Task試験の終端ラベルはcleanup・手動Recovery・再起動・acti
                       ? (dockerRecoveryIds[0] ?? null)
                       : null,
                   dockerRecoveryIds,
-                  candidateRecoveryId,
-                  candidateStoreRecoveryId,
                 }),
               ),
               expected,
@@ -5249,8 +5215,6 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
       assert.equal(result.hostRecoveryId, null);
       assert.equal(result.dockerRecoveryId, null);
       assert.deepEqual(result.dockerRecoveryIds, []);
-      assert.equal(result.candidateRecoveryId, null);
-      assert.equal(result.candidateStoreRecoveryId, null);
       assert.equal(harness.operationCreateCount(), 0);
       assert.equal(harness.processStartCount(), 0);
       assert.equal(harness.cleanupCount(), 0);
@@ -5464,8 +5428,6 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
     assert.equal(result.manualRecoveryRequired, true);
     assert.equal(result.hostRecoveryId, null);
     assert.deepEqual(result.dockerRecoveryIds, []);
-    assert.equal(result.candidateRecoveryId, null);
-    assert.equal(result.candidateStoreRecoveryId, null);
     assert.equal(harness.lifecycleStates.at(-2), "STATE-OPERATION-ACQUIRING");
     assert.equal(
       harness.lifecycleStates.at(-1),
@@ -5796,8 +5758,6 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
         assert.equal(result.manualRecoveryRequired, false);
         assert.equal(result.hostRecoveryId, null);
         assert.deepEqual(result.dockerRecoveryIds, []);
-        assert.equal(result.candidateRecoveryId, null);
-        assert.equal(result.candidateStoreRecoveryId, null);
       } else {
         assert.equal(
           result.manualRecoveryRequired || result.processRestartRequired,
@@ -5819,8 +5779,6 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
       assert.equal(result.processRestartRequired, true);
       assert.equal(result.hostRecoveryId, null);
       assert.deepEqual(result.dockerRecoveryIds, []);
-      assert.equal(result.candidateRecoveryId, null);
-      assert.equal(result.candidateStoreRecoveryId, null);
       assert.equal(harness.lifecycleStates.at(-2), scenario.source);
       assert.equal(
         harness.lifecycleStates.at(-1),
@@ -5887,8 +5845,6 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
       assert.equal(result.processRestartRequired, true);
       assert.equal(result.hostRecoveryId, null);
       assert.deepEqual(result.dockerRecoveryIds, []);
-      assert.equal(result.candidateRecoveryId, null);
-      assert.equal(result.candidateStoreRecoveryId, null);
       assert.equal(harness.lifecycleStates.at(-2), scenario.source);
       assert.equal(
         harness.lifecycleStates.at(-1),
@@ -5921,11 +5877,8 @@ test("Task terminal Traceは開始状態ごとの実scenarioと資源後条件�
     assert.equal(result.cleanupConfirmed, true);
     assert.equal(result.manualRecoveryRequired, false);
     assert.equal(result.processRestartRequired, true);
-    assert.equal(result.candidateId, null);
     assert.equal(result.hostRecoveryId, null);
     assert.deepEqual(result.dockerRecoveryIds, []);
-    assert.equal(result.candidateRecoveryId, null);
-    assert.equal(result.candidateStoreRecoveryId, null);
     assert.equal(harness.lifecycleStates.at(-2), "STATE-HOST-CLEAN");
     assert.equal(
       harness.lifecycleStates.at(-1),

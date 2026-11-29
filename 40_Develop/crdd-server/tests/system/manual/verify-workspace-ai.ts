@@ -549,7 +549,6 @@ async function verify(
       assert.equal(adopted.data.status, "completed", "workspace_merge_failed");
       view = adopted.data.workspace ?? null;
       assert.ok(view?.merge?.mergeCommit);
-      assert.equal(view.legacyCandidateRetained, false);
       const merge = view.merge.mergeCommit;
       assert.equal(
         git(root, ["rev-list", "--parents", "-n", "1", merge]),
@@ -582,7 +581,6 @@ async function verify(
           "for-each-ref",
           "--format=%(refname)",
           `refs/heads/crdd/workspace/${workspaceId}`,
-          `refs/heads/crdd/candidate/${workspaceId}`,
         ]),
         "",
         "workspace_ref_remaining",
@@ -702,18 +700,14 @@ async function verify(
         typeof task?.reason === "string" &&
           /^docker_process_controller_recovery_/u.test(task.reason),
         identities,
-        task?.reason === "coordinator_task_candidate_revision_invalid" ||
-          task?.reason === "coordinator_task_remediated_candidate_invalid",
         historyIdentities,
         task?.reason === "coordinator_task_independent_review_not_approved" ||
           task?.reason === "coordinator_task_workspace_review_completed",
         typeof task?.reason === "string" &&
           task.reason === "coordinator_task_provider_failed",
       );
-      const { candidateValidation, stages, boundary, ...recoveryStart } =
-        captured;
+      const { stages, boundary, ...recoveryStart } = captured;
       evidence.recoveryStartDiagnostic = recoveryStart;
-      evidence.candidateValidationDiagnostic = candidateValidation;
       evidence.stageDiagnostic = stages;
       evidence.boundaryDiagnostic = boundary;
       if (!captured.closed) evidence.closeConfirmed = false;
@@ -915,7 +909,6 @@ function assessFixtureRemoval(
         for (const key of [
           "attemptId",
           "authorityBindingId",
-          "candidateId",
           "operationId",
           "supersededBy",
         ] as const)
@@ -944,7 +937,10 @@ function assessFixtureRemoval(
             result.identity,
             `workspace-merge-${evidence.mergeOperationId}`,
           );
-          assert.equal(result.kind, "adoption");
+          assert.equal(
+            result.contract,
+            "crdd-execution-model/workspace-merge-receipt/v1",
+          );
           assert.equal(result.repositoryBindingId, s.repositoryBindingId);
           assert.equal(result.projectId, projectId);
           assert.equal(result.milestoneId, "milestone-a");

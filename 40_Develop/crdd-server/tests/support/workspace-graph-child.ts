@@ -178,6 +178,7 @@ export async function taskAttempt(
     if (input.cancellationSignal.aborted) {
       return {
         contract: "crdd-coordinator/single-task-adapter",
+        schemaVersion: 2,
         attemptId: input.attemptId,
         operationId: input.operationId,
         authorityBindingId: input.authorityBindingId,
@@ -190,7 +191,6 @@ export async function taskAttempt(
         cleanupConfirmed: true,
         manualRecoveryRequired: false,
         processRestartRequired: false,
-        candidateId: null,
         recoveryIds: [],
       };
     }
@@ -209,6 +209,7 @@ export async function taskAttempt(
       if (!laterTask) firstResult = { acquisitions, time: performance.now() };
       return {
         contract: "crdd-coordinator/single-task-adapter",
+        schemaVersion: 2,
         attemptId: input.attemptId,
         operationId: input.operationId,
         authorityBindingId: input.authorityBindingId,
@@ -219,7 +220,6 @@ export async function taskAttempt(
         cleanupConfirmed: true,
         manualRecoveryRequired: false,
         processRestartRequired: false,
-        candidateId: null,
         recoveryIds: [],
       };
     }

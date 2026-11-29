@@ -143,6 +143,7 @@ test("単発結果は既存の固定契約を意味変更せず所有する", ()
 test("単発結果検査は閉形式を維持し下位からのProcess再起動義務を拒否する", () => {
   const result = {
     contract: COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT,
+    schemaVersion: 2,
     attemptId: "attempt-a",
     operationId: "operation-a",
     authorityBindingId: "authority-a",
@@ -153,7 +154,6 @@ test("単発結果検査は閉形式を維持し下位からのProcess再起動�
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: null,
     recoveryIds: [],
   };
   assert.deepEqual(snapshotSingleTaskResult(result), result);

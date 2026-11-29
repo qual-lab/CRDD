@@ -1,6 +1,6 @@
 /**
  * 継続作業領域の確認と通常コミットの明示マージを表示する。
- * @responsibility 一覧・変更確認・通常マージと保存済み旧候補の保全表示を同じ対象へ結合する。
+ * @responsibility 一覧・変更確認・通常マージを同じ対象へ結合する。
  * @trace ARCH-000012
  * @trace ARCH-000015
  * @boundary CSRと同Origin Workspace API。
@@ -21,15 +21,15 @@ type WorkspaceView = Readonly<{
   head: string;
   phase: "creating" | "ready" | "discarding";
   holdUntil: string | null;
+  primaryFailure: string | null;
   merge: Readonly<{
     operationId: string;
     queueId: string;
     sourceCommit: string;
     targetBranch: string;
     expectedTargetHead: string;
-    mergeCommit: string | null;
+    mergeCommit: string;
   }> | null;
-  legacyCandidateRetained: boolean;
 }>;
 
 /** Workspace画面が利用する操作入力。 @trace ARCH-000012 */
@@ -107,6 +107,9 @@ function readWorkspace(value: unknown): WorkspaceView | null {
     throw new Error("workspace_response_invalid");
   const w = value as WorkspaceView;
   if (
+    Object.keys(w).sort().join(",") !==
+      "baseCommit,generation,head,holdUntil,merge,name,phase,primaryFailure,workspaceId" ||
+    !(w.primaryFailure === null || typeof w.primaryFailure === "string") ||
     typeof w.workspaceId !== "string" ||
     !/^[a-f0-9-]{36}$/u.test(w.workspaceId) ||
     !Number.isSafeInteger(w.generation) ||
@@ -120,6 +123,10 @@ function readWorkspace(value: unknown): WorkspaceView | null {
   if (
     w.merge !== null &&
     (!w.merge ||
+      typeof w.merge !== "object" ||
+      Array.isArray(w.merge) ||
+      Object.keys(w.merge).sort().join(",") !==
+        "expectedTargetHead,mergeCommit,operationId,queueId,sourceCommit,targetBranch" ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
         w.merge.operationId,
       ) ||
@@ -128,20 +135,18 @@ function readWorkspace(value: unknown): WorkspaceView | null {
       ![
         w.merge.sourceCommit,
         w.merge.expectedTargetHead,
-        ...(w.merge.mergeCommit === null ? [] : [w.merge.mergeCommit]),
+        w.merge.mergeCommit,
       ].every(
         (id) =>
           typeof id === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(id),
       ))
   )
     throw new Error("workspace_response_invalid");
-  if (typeof w.legacyCandidateRetained !== "boolean")
-    throw new Error("workspace_response_invalid");
   return w;
 }
 
 /**
- * 作業領域の選択・固定・採用を別の明示操作として描画する。
+ * 作業領域の選択と通常マージを別の明示操作として描画する。
  * @responsibility 自動再送・Task完了からの採用を行わない。
  * @trace ARCH-000012
  * @trace ARCH-000015
@@ -255,7 +260,7 @@ export function WorkspacePanel({
         result === null ||
         typeof result !== "object" ||
         !("contract" in result) ||
-        result.contract !== "crdd-server/workspace-surface/v1" ||
+        result.contract !== "crdd-server/workspace-surface/v2" ||
         !("projectId" in result) ||
         result.projectId !== projectId ||
         !("operation" in result) ||
@@ -280,10 +285,13 @@ export function WorkspacePanel({
               typeof row.state !== "string"
             )
               throw new Error("workspace_response_invalid");
+            const workspace = readWorkspace(row.workspace);
+            if (row.workspace !== null && workspace === null)
+              throw new Error("workspace_response_invalid");
             return {
               queueId: row.queueId,
               state: row.state,
-              workspace: readWorkspace(row.workspace),
+              workspace,
             };
           },
         );
@@ -342,7 +350,10 @@ export function WorkspacePanel({
         );
       } else {
         const next = readWorkspace(data.workspace);
-        if (next !== null && next.workspaceId !== command.workspaceId)
+        if (
+          (data.workspace !== null && next === null) ||
+          (next !== null && next.workspaceId !== command.workspaceId)
+        )
           throw new Error("workspace_response_invalid");
         if (command.operation === "get") {
           if (
@@ -855,11 +866,6 @@ export function WorkspacePanel({
                 </pre>
               </>
             ) : null}
-            {workspace.legacyCandidateRetained ? (
-              <p>
-                旧候補が残っています。マージ時に正本への取り込みを確認できれば旧候補を整理します。未取り込みや確認できない場合は保持し、破棄もできません。
-              </p>
-            ) : null}
             <label>
               <input
                 type="checkbox"
@@ -870,7 +876,7 @@ export function WorkspacePanel({
             </label>
             <button
               type="button"
-              disabled={!discardConfirmed || workspace.legacyCandidateRetained}
+              disabled={!discardConfirmed}
               onClick={() =>
                 void call({
                   ...common,

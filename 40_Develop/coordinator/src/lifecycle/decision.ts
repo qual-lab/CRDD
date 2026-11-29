@@ -867,15 +867,14 @@ export function acceptResult(
 
 export const EXTERNAL_SEND_POLICY_FILE = EXTERNAL_SEND_POLICY_RELATIVE_PATH;
 
+const EXTERNAL_SEND_POLICY_SCHEMA = "crdd-coordinator/external-send-policy/v3";
+
 const TOP_LEVEL_KEYS = new Set([
   "schema",
   "enabled",
   "policyId",
   "informationClassification",
   "decisionAuthority",
-  "candidatePersistenceAllowed",
-  "candidateRetentionHours",
-  "candidatePhysicalDeletion",
   "destinations",
 ]);
 const DESTINATION_KEYS = new Set([
@@ -942,14 +941,11 @@ type Destination = Readonly<{
  * @compatibility ExternalSendPolicyの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
 export type ExternalSendPolicy = Readonly<{
-  schema: "crdd-coordinator/external-send-policy/v2";
+  schema: typeof EXTERNAL_SEND_POLICY_SCHEMA;
   enabled: boolean;
   policyId: string;
   informationClassification: "public" | "internal" | "confidential";
   decisionAuthority: "authenticated_local_user";
-  candidatePersistenceAllowed: boolean;
-  candidateRetentionHours: number;
-  candidatePhysicalDeletion: "next_safe_runtime_entry_after_expiry_or_explicit_discard";
   destinations: readonly Destination[];
   policyHash: string;
   sourceRevision: string;
@@ -1152,9 +1148,6 @@ function canonicalPolicyPayload(
     policyId: policy.policyId,
     informationClassification: policy.informationClassification,
     decisionAuthority: policy.decisionAuthority,
-    candidatePersistenceAllowed: policy.candidatePersistenceAllowed,
-    candidateRetentionHours: policy.candidateRetentionHours,
-    candidatePhysicalDeletion: policy.candidatePhysicalDeletion,
     destinations: policy.destinations.map((destination) => ({
       provider: destination.provider,
       accountTenantBoundary: destination.accountTenantBoundary,
@@ -1201,19 +1194,13 @@ export function compileExternalSendPolicyCandidate(
       ? destinationValues.value.map(normalizeDestination)
       : null;
   if (
-    value?.schema !== "crdd-coordinator/external-send-policy/v2" ||
+    value?.schema !== EXTERNAL_SEND_POLICY_SCHEMA ||
     typeof value.enabled !== "boolean" ||
     !safeIdentifier(value.policyId) ||
     !["public", "internal", "confidential"].includes(
       value.informationClassification as string,
     ) ||
     value.decisionAuthority !== "authenticated_local_user" ||
-    typeof value.candidatePersistenceAllowed !== "boolean" ||
-    !Number.isSafeInteger(value.candidateRetentionHours) ||
-    (value.candidateRetentionHours as number) < 1 ||
-    (value.candidateRetentionHours as number) > 168 ||
-    value.candidatePhysicalDeletion !==
-      "next_safe_runtime_entry_after_expiry_or_explicit_discard" ||
     !destinations ||
     destinations.length !== 2 ||
     destinations.some((item) => item === null) ||
@@ -1223,7 +1210,7 @@ export function compileExternalSendPolicyCandidate(
     return null;
   }
   const withoutHash = Object.freeze({
-    schema: "crdd-coordinator/external-send-policy/v2" as const,
+    schema: EXTERNAL_SEND_POLICY_SCHEMA,
     enabled: value.enabled,
     policyId: value.policyId as string,
     informationClassification: value.informationClassification as
@@ -1231,10 +1218,6 @@ export function compileExternalSendPolicyCandidate(
       | "internal"
       | "confidential",
     decisionAuthority: "authenticated_local_user" as const,
-    candidatePersistenceAllowed: value.candidatePersistenceAllowed,
-    candidateRetentionHours: value.candidateRetentionHours as number,
-    candidatePhysicalDeletion:
-      "next_safe_runtime_entry_after_expiry_or_explicit_discard" as const,
     destinations: Object.freeze(destinations as Destination[]),
     sourceRevision,
     sourceFileHash,
@@ -1242,7 +1225,7 @@ export function compileExternalSendPolicyCandidate(
   return Object.freeze({
     ...withoutHash,
     policyHash: createHash("sha256")
-      .update("crdd-external-send-policy-v2\0")
+      .update("crdd-external-send-policy-v3\0")
       .update(canonicalPolicyPayload(withoutHash))
       .digest("hex"),
   });
@@ -1351,9 +1334,6 @@ export function resolveExternalSendPolicy(
       policyId: policy.policyId,
       policyHash: policy.policyHash,
       informationClassification: policy.informationClassification,
-      candidatePersistenceAllowed: policy.candidatePersistenceAllowed,
-      candidateRetentionHours: policy.candidateRetentionHours,
-      candidatePhysicalDeletion: policy.candidatePhysicalDeletion,
       sourceRevision: policy.sourceRevision,
       hostPathReported: false,
       rawPolicyReported: false,

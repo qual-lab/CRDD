@@ -192,7 +192,6 @@ const aiSnapshotIsValid = (candidate: unknown): boolean =>
     aiResultItemsAreValid(candidate.sharedAnalysis) &&
     aiResultItemsAreValid(candidate.additionalInferences) &&
     aiResultItemsAreValid(candidate.nextOptions) &&
-    candidate.candidate === null &&
     (candidate.workspaceResult === undefined ||
       candidate.workspaceResult === null ||
       (isRecord(candidate.workspaceResult) &&

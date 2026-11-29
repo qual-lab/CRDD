@@ -24,7 +24,7 @@ Task／Objective
 
 - Worktreeが不一致・ロック中ならProviderへの委譲前に拒否する。未コミット変更だけで拒否せず、Reviewer準備でGit一覧・候補Commit・Refを作らない。
 - 実行先を確定する観測と、Task開始後に同じ配置やHEADを再確認する処理は区別する。後者は、同じ時点の観測だけを再利用候補とする。
-- 借用先の配置は前後で照合する。Directは同一Rootの2観測、Isolatedは所属Rootと実行先の各2観測で、共有Git管理領域の一致も確認する。実行先は指定されたフォルダとして扱い、操作への結合を含めてHEADが指すCommit／Treeの実在は確認しない。期待HEADが指定された場合だけHEADを照合する。Commitが必要なIsolatedの作成・候補固定・取込は、Version Controlがその時点で確認する。保護領域の準備は確定したTreeと `.git` の実体・リンク、および保護先の実体を確認し、Git配置を再読取りしない。Provider委譲直前は別時点として確認する。
+- 借用先の配置は前後で照合する。Directは同一Rootの2観測、Isolatedは所属Rootと実行先の各2観測で、共有Git管理領域の一致も確認する。実行先は指定されたフォルダとして扱い、操作への結合を含めてHEADが指すCommit／Treeの実在は確認しない。期待HEADが指定された場合だけHEADを照合する。Commitが必要なIsolatedの作成と通常コミットのマージは、Version Controlがその時点で確認する。保護領域の準備は確定したTreeと `.git` の実体・リンク、および保護先の実体を確認し、Git配置を再読取りしない。Provider委譲直前は別時点として確認する。
 - 修復・回復の受付で確定した正規ディレクトリを既存回復処理へ渡す。回復中の読取りと保存は同じEMの物理保存先に結合し、Git配置・HEADを再観測しない。回復ID、元記録の版、Host世代、保持設定、排他の照合は残す。専用Host解放後の終端保存・履歴確定・回復完了では、直前にEMの保存先の実体を照合し、同じディレクトリの専用Hostが明示的に不存在であることを確認する。存在または観測不能では確定しない。外部送信の固定版や通常実行の改訂照合には適用しない。
 
 ## 共通実行調停の現在Owner
@@ -942,7 +942,7 @@ Task側の四unitは[Task詳細のQuality引渡し](03_Task_Architecture.md#qual
 | `coord.task-recovery` | State Transition／Failure-Recovery | exact Task／Attempt／Recovery Identity | 取消要求後の終了状態を観測し、同じIdentityへ再入場 | Effect不明の再発行、別Task混入、要求受理だけの完了化 | IT／ST | IT: Related 2 Blocks<br>ST: System/E2E | 状態、資源、Recovery Identity | 不存在確認または義務保持 | 実Processの取消・競合完了・再入場 |
 | `coord.docker-repair-handoff` | Sequence／Failure-Recovery | repair／restart／handoff IdentityとHost資源 | 旧Effectを再発行せず、現在状態をfresh観測して同じ義務を継続 | stale socket残存、旧Runtime Effect再発行、別Session混入 | IT／ST | IT: Related 2 Blocks<br>ST: System/E2E | Operation状態、Process／socket、Engine readiness、handoff chain | 不存在またはexact義務保持 | 実機停止・修復・再起動・別Runtime引継ぎの正式E2E |
 | `orchestrator.task-lifecycle` | Task詳細への投影 | Objective／Task | Task詳細参照 | Task詳細参照 | UT／IT | UT: Direct Boundary<br>IT: Adjacent 1 Block | Task詳細参照 | Task詳細参照 | Task詳細参照 |
-| `orchestrator.candidate-adoption` | Task詳細への投影 | Workspace／候補採用 | Task詳細参照 | Task詳細参照 | UT／IT | Related 2 Blocks | Task詳細参照 | Task詳細参照 | Task詳細参照 |
+| `orchestrator.candidate-adoption` | Task詳細への投影 | Workspaceのマージと品質受入 | Task詳細参照 | Task詳細参照 | UT／IT | Related 2 Blocks | Task詳細参照 | Task詳細参照 | Task詳細参照 |
 | `orchestrator.acceptance-decision` | Task詳細への投影 | 明示受入判断 | Task詳細参照 | Task詳細参照 | UT／IT | Direct Boundary | Task詳細参照 | Task詳細参照 | Task詳細参照 |
 | `orchestrator.public-application` | Task詳細への投影 | 公開DTO | Task詳細参照 | Task詳細参照 | UT／IT | Adjacent 1 Block | Task詳細参照 | Task詳細参照 | Task詳細参照 |
 
@@ -1050,7 +1050,7 @@ Provider別の準備オブジェクトは組み立てず、Providerを引数に�
 | Task開始 | `startCoordinatorTask` | 検査済み要求、検証済みRepository、現在の用途別実行許可、上位相関参照 → Operation・取消用control・完了結果。CRDD署名Capability引数・消費Gateは撤去済み。Process停止条件と要求・送信許可・隔離の確認は維持する。 |
 | Task取消 | `cancelCoordinatorTask` | 同じcontrol Capability → 取消要求の受理。実停止・cleanup・最終結果は対象Taskの終了経路で別に観測する。 |
 | 助言／変更候補 | 既存Workbench AI Mode Router、Dispatch、Runtime Packet | 認可済み依頼、完全選定・Task・Projection結合 → 助言または隔離候補。画面受付・Profile管理とProvider差は所有しない。 |
-| Workspace成果の確認 | 上位が解決した作業Treeと一時Review投影 | Coordinatorは変更範囲とReview結果を返す。候補固定・Git統合・領域終了は上位操作であり、旧Store APIは公開しない。 |
+| Workspace成果の確認 | 上位が解決した作業Treeと一時Review投影 | Coordinatorは変更範囲とReview結果を返す。通常コミットのマージと領域終了は上位操作であり、旧Store APIは公開しない。 |
 | 診断／exact回復 | 既存doctor・Task回復の意味操作 | 現在Repository・Runtime結合、exact参照、必要な介入承認 → 診断・資源終端または未解決。新しいProvider依頼を発行しない。 |
 | 配布物の読取り検査 | 既存Manifest・閉包・Native検証は分解対象 | 必要なArtifact同一性確認は専門Ownerへ、正式配布の真正性は必要時のRelease検査へ分ける。検査結果から通常Runtime用の一回Capabilityを発行しない。 |
 | 保存用Host排他 | `host-runtime/index.ts`から既存`acquireProjectStateKernelLock`を公開 | 上位が確認したRootのHash → 保持確認・解放handleまたはnull。既存OS名前空間と取消・終了確認を維持し、Project状態・履歴・業務Writerは読み込まない。HashをRoot確認やAuthorityへ昇格しない。 |

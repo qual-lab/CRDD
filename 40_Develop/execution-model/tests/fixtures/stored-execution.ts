@@ -27,6 +27,43 @@ type WorkspaceView = NonNullable<
 >;
 type QueueView = NonNullable<ReturnType<typeof readQueueState>["value"]>;
 type TechnicalView = NonNullable<ReturnType<typeof readState>["value"]>;
+type WorkspaceMergeReceiptFixture = WorkspaceView["results"][number];
+
+/** 現行の確定マージ結果を、試験用に独立したHash付き値として組み立てる。 @trace PRL-IT-013 */
+export function workspaceMergeReceiptFixture(
+  binding: Partial<
+    Pick<
+      WorkspaceMergeReceiptFixture,
+      "repositoryBindingId" | "projectId" | "milestoneId" | "queueId"
+    >
+  > = {},
+  fields: Partial<WorkspaceMergeReceiptFixture["value"]> = {},
+): WorkspaceMergeReceiptFixture {
+  const value = {
+    recordKind: "workspace-merge" as const,
+    workspaceId: "11111111-1111-4111-8111-111111111111",
+    baseCommit: "a".repeat(40),
+    operationId: "22222222-2222-4222-8222-222222222222",
+    sourceCommit: "b".repeat(40),
+    targetBranch: "main",
+    expectedTargetHead: "c".repeat(40),
+    mergeCommit: "d".repeat(40),
+    ...fields,
+  };
+  return {
+    contract: "crdd-execution-model/workspace-merge-receipt/v1",
+    repositoryBindingId: "binding-a",
+    projectId: "project-a",
+    milestoneId: "milestone-a",
+    queueId: "queue-a",
+    ...binding,
+    identity: `workspace-merge-${value.operationId}`,
+    contentHash: createHash("sha256")
+      .update(JSON.stringify(value, Object.keys(value).sort()))
+      .digest("hex"),
+    value,
+  };
+}
 type ProjectSection = Omit<
   ProjectExecutionState,
   | "contract"

@@ -2,7 +2,7 @@
 
 ## Workspace保存値のUT導出 — 2026-11-06
 
-ARCH-000009／`arch-000009.qa-000007`のRepository／Workspace識別と、候補の業務要求・保存DTOをDomainが所有する境界から、QA-000007／RFD-UT-030を導出する。同Workspaceへの保存相関、要求の閉形式、Commit形式・選択Path・表示名・関連CHGの受理条件は、Git実体を作らずに反証すべき条件。実GitのIT-029、公開export集合、Domain共通Outcomeや管理状態Schemaとは入力・Oracleが異なるため統合しない。承認済み追加UT一件として既存二Caseへ接続し、局所結果と正式評価を分離する。保存・Git・採否・回収の実境界は既存IT／STへ維持する。
+旧候補の専用保存形式の検査は、互換撤去に伴い現行の検証対象から除外した。
 
 ## Core独立契約からの追加導出 — 2026-10-27
 

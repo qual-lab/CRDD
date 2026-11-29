@@ -131,12 +131,9 @@ export { TASK_STATES } from "./task/types.ts";
 export {
   beginWorkspaceOperation,
   updateWorkspaceMetadata,
-  saveIntegrationRecord,
 } from "./workspace/crud.ts";
 export type {
   RepositoryWorktreeResult,
-  WorkspaceCandidateRequest,
-  WorkspaceCandidateResult,
   WorkspaceMergeRecord,
   WorkspaceRecord,
 } from "./workspace/types.ts";

@@ -250,7 +250,7 @@ export type CoordinatorSingleTaskAttemptInput = Readonly<{
  * @compatibility CoordinatorSingleTaskRecoveryObligationの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
 export type CoordinatorSingleTaskRecoveryObligation = Readonly<{
-  kind: "host" | "docker" | "candidate" | "candidate_store";
+  kind: "host" | "docker";
   recoveryId: string;
 }>;
 
@@ -267,6 +267,7 @@ export type CoordinatorSingleTaskRecoveryObligation = Readonly<{
  */
 export type CoordinatorSingleTaskResult = Readonly<{
   contract: typeof COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT;
+  schemaVersion: 2;
   attemptId: string | null;
   operationId: string | null;
   authorityBindingId: string | null;
@@ -277,7 +278,6 @@ export type CoordinatorSingleTaskResult = Readonly<{
   cleanupConfirmed: boolean;
   manualRecoveryRequired: boolean;
   processRestartRequired: boolean;
-  candidateId: string | null;
   recoveryIds: readonly string[];
   recoveryObligations?: readonly CoordinatorSingleTaskRecoveryObligation[];
   executorProvider?: "codex" | "claude";
@@ -1281,7 +1281,6 @@ export type CoordinatorAiRequestResult = Readonly<{
   sharedAnalysis: readonly AdviceResultItem[];
   additionalInferences: readonly AdviceResultItem[];
   nextOptions: readonly AdviceResultItem[];
-  candidate: null;
 }>;
 
 /** 同じAI実行の開始と終了捕捉を一回の最終保存へ結ぶ短命な値。SessionやAuthorityは保持しない。 */

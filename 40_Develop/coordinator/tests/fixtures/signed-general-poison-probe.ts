@@ -88,9 +88,6 @@ const result: Record<string, unknown> = {
   hostRecoveryId: null,
   dockerRecoveryId: null,
   dockerRecoveryIds: Object.freeze([]),
-  candidateRecoveryId: null,
-  candidateStoreRecoveryId: null,
-  candidateId,
 };
 if (scenario === "completed_true") result.processRestartRequired = true;
 if (scenario === "completed_missing") delete result.processRestartRequired;
@@ -306,12 +303,10 @@ const runnerResult = await runSignedGeneralTaskVerification(process.cwd(), {
     scenario === "discard_true"
       ? Object.freeze({
           status: "blocked",
-          reason: "candidate_bundle_discard_recovery_required",
+          reason: "coordinator_workspace_operation_unconfirmed",
           cleanupConfirmed: false,
           manualRecoveryRequired: true,
           processRestartRequired: true,
-          candidateRecoveryId: `candidate-recovery.${"3".repeat(64)}.${"4".repeat(64)}`,
-          candidateStoreRecoveryId: null,
         })
       : Object.freeze({ status: "discarded" }),
   inspectRepositoryRevision: () => {

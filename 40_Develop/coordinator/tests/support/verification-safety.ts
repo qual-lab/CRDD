@@ -44,11 +44,7 @@ export type VerificationSafetySchema = Readonly<{
  * @security VerificationRecoveryKindはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
  * @compatibility VerificationRecoveryKindの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type VerificationRecoveryKind =
-  | "host"
-  | "docker"
-  | "candidate"
-  | "candidate_store";
+export type VerificationRecoveryKind = "host" | "docker";
 
 /**
  * verification-safetyで使用する検証結果 Safety Observationの値契約を定義する。
@@ -72,8 +68,6 @@ const RECOVERY_ID_PATTERNS: Readonly<Record<VerificationRecoveryKind, RegExp>> =
   Object.freeze({
     host: /^host-operation\.OP-[0-9]{6,}$/u,
     docker: /^docker-task\.[0-9a-f]{64}\.[0-9a-f]{64}\.[0-9a-f]{64}$/u,
-    candidate: /^candidate-recovery\.[0-9a-f]{64}\.[0-9a-f]{64}$/u,
-    candidate_store: /^candidate-store-recovery\.[0-9a-f]{64}$/u,
   });
 
 /**

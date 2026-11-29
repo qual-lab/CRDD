@@ -403,7 +403,7 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 | 現在内容・Index | `readTree`、`readFile`、`readFileDiff`、`readWorkingChanges`、`readWorktreeCreationSource`、`stagePaths`、`unstagePaths`、`WorkingChanges`、`TreePage`、`FileDiff`、`PathsRequest`、`FileReadRequest`、`WorkingFile` |
 | 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
 | Commit・Merge | `commitChanges`、`createCommit`、`readPrimaryMergeTarget`、`mergeWorkspaceCommit`、`observeGitMergeState`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`CommitCreateRequest`、`CommitCreateResult`、`WorkspaceCommitMergeRequest`、`CommitMergeResult` |
-| Ref | `createReference`、`removeReference`、`retireIntegratedCandidateReference`、`ReferenceCreateRequest`、`ReferenceRemoveRequest`、`ReferenceResult` |
+| Ref | `createReference`、`removeReference`、`ReferenceCreateRequest`、`ReferenceRemoveRequest`、`ReferenceResult` |
 | Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`pushRepositoryRevision`、`RemoteTarget`、`RepositoryPushRequest` |
 | 宣言と除外 | `readRepositorySubmodules`、`readRepositoryEntries`、`registerRepositoryLocalIgnore` |
 
@@ -411,7 +411,7 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 
 RootのDirectory再確認2関数は、Domain等がGit以外のRepository-local保存を行う直前の原本確認に必要な実利用があるため維持する。静的なLocation説明辞書は撤去し、診断では取得結果と発行済みTokenの契約値だけを表示する。借用Treeの所属は既存の保存用実体Identityで確認し、HEAD不要の条件を維持する。Layout検査のRoot公開は撤去し、技術解析と既存反証は内部に保持する。未使用の契約定数のRoot再公開とLayoutの静的Adapter説明関数は撤去する。Host Pathを返す内部利用の値は利用者向け結果へ載せない。
 
-通常マージの取込先は `readPrimaryMergeTarget` で主作業ツリーの直接ブランチとコミットを観測する。旧候補の整理では `retireIntegratedCandidateReference` が指定コミットの包含を確認し、取込先Refと対象Refの期待値が同時に成立するときだけ対象を削除する。新規の選択固定は現行のWorkspace操作では提供しない。Ref読取りは `readRepositoryRevision(repository,{reference})` に明示不存在・存在・観測不能を保持する。
+通常マージの取込先は `readPrimaryMergeTarget` で主作業ツリーの直接ブランチとコミットを観測する。新規の選択固定は現行のWorkspace操作では提供しない。Ref読取りは `readRepositoryRevision(repository,{reference})` に明示不存在・存在・観測不能を保持する。
 
 通常のファイルBackendの直接Refは、検証済みのHEAD・管理領域と結合して有界に読み取る。loose Refが存在しない場合はGitに解決を委ね、読取り不能・間接Refを不存在として扱わない。通常マージでは処置直前と結果確定でブランチ・HEADを照合し、結果はGitの親と件名を照合する。読取り間の非協調な差替えと元への復帰まで原子的に防ぐものではない。マージの外部filterとmerge driverの設定は1回のGit設定観測で拒否する。
 
@@ -429,7 +429,7 @@ removeReference は、保存済みの自己生成短命Index参照が指定さ�
 
 VCの成功・失敗理由は技術操作Ownerへ揃える。Commit生成はcommit_create_*、Mergeはcommit_merge_*、固定内容コピーはcommit_copy_*、固定Commit差分はcommit_diff_*、共有一時Index回収はcommit_temporary_*とする。旧candidate_*理由はVCから返さない。同名の旧入力不正でも操作ごとに別理由とし、技術的失敗をoutcome_unknownへ潰さない。Root公開API・status・Effect・不明・回収確認の意味と、OID・Tree・Path・Index・親関係・途中状態の判定は維持する。
 
-内部Object／配置HelperはinspectGitCommitTree／copyGitCommitTree／readGitCommitFile／inspectRepositoryGitObjectFormat／inspectGitRepositoryLayoutとし、Merge対象はsourceCommitで表す。一般的な未検証入力のcandidate変数や内部観測statusは業務採否を表さないため、今回の改名で変更しない。一時Indexのcandidate-index-は既存exact Identityであり、COMMIT_TEMPORARY_PREFIXの値として維持する。CRDDの候補採否やTask状態の判断は引き続き上位Ownerの責務である。
+内部Object／配置HelperはinspectGitCommitTree／copyGitCommitTree／readGitCommitFile／inspectRepositoryGitObjectFormat／inspectGitRepositoryLayoutとし、Merge対象はsourceCommitで表す。一般的な未検証入力のcandidate変数や内部観測statusは業務採否を表さないため、今回の改名で変更しない。新しい一時Indexは `commit-index-` で発行する。旧 `candidate-index-` は既存の回復記録が指定した名前と実体を照合して回収する場合だけ受け付け、検索・改名・自動移行は行わない。CRDDの候補採否やTask状態の判断は引き続き上位Ownerの責務である。
 
 公開理由値の変更は保存側にも影響する。Domainは今回搬送するcommit_create／commit_merge／commit_temporary系列と自分が所有する業務理由を受理し、固定・Merge成功は新しい成功理由とCommit相関で検査する。旧成功理由を持つ既存の固定／Merge状態は新検査で拒否する。保存fieldが同形でも意味上の互換性があるとは扱わず、自動移行・旧理由へのfallback・過去保持物の操作を追加しない。
 

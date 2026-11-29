@@ -15,16 +15,16 @@ import type {
   WorkspaceRecord,
 } from "../../../src/index.ts";
 import type { Snapshot } from "../../../src/composition/types.ts";
-import type { WorkspaceCandidateRecord } from "../../../src/workspace/types.ts";
 import { PROJECT_SNAPSHOT_SCHEMA } from "../../../src/composition/types.ts";
 import { projectCurrentState } from "../../../src/composition/transition.ts";
 import { encodeStateValue } from "../../../src/composition/validation.ts";
 import {
-  prepareIntegrationRecordCreation,
+  prepareWorkspaceMergeReceipt,
   prepareWorkspaceDiscardUpdate,
   prepareWorkspaceMetadataUpdate,
   validWorkspace,
 } from "../../../src/workspace/validation.ts";
+import { workspaceMergeReceiptFixture } from "../../fixtures/stored-execution.ts";
 
 /**
  * 局所候補の共通値を組み立てる。
@@ -43,7 +43,6 @@ function fixture() {
   const workspace: WorkspaceRecord = {
     workspaceId: id,
     name: null,
-    candidate: null,
     generation: 1,
     baseCommit: "a".repeat(40),
     head: "a".repeat(40),
@@ -111,68 +110,11 @@ function fixture() {
   };
   return { id, workspace, current };
 }
-/** 固定候補の正本Codecは遷移ガードとは独立して矛盾を拒否する。 @trace PRL-UT-007 */
-test("Workspace固定候補のCodecは矛盾する段階・結果を拒否する", () => {
-  const { id, workspace } = fixture();
-  const base = workspace.baseCommit;
-  const candidateCommit = "b".repeat(40);
-  const target = { targetBranch: "main", expectedTargetHead: base };
-  const candidate: WorkspaceCandidateRecord = {
-    request: {
-      workspaceId: id,
-      operationId: id,
-      baseCommit: base,
-      expectedWorkspaceHead: base,
-      workspaceName: null,
-      candidateName: null,
-      relatedChangeIds: [],
-      selection: [{ path: "source.txt", mode: "100644", blobId: base }],
-    },
-    phase: "fixed",
-    candidateCommit,
-    target: null,
-    mergeCommit: null,
-    disposition: null,
-    lastResult: {
-      status: "completed",
-      reason: "commit_create_completed",
-      candidateCommit,
-      candidateRef: `refs/heads/crdd/candidate/${id}/${id}`,
-      mergeCommit: null,
-      cleanupConfirmed: true,
-      effectIssued: true,
-      changedPaths: ["source.txt"],
-      temporary: null,
-    },
-    primaryFailure: null,
-    cleanupFailure: null,
-  };
-  assert.equal(validWorkspace({ ...workspace, candidate }), true);
-  for (const invalid of [
-    { ...candidate, target },
-    { ...candidate, disposition: "adopted" },
-    { ...candidate, candidateCommit: null },
-    { ...candidate, lastResult: null },
-    {
-      ...candidate,
-      lastResult: { ...candidate.lastResult, reason: "candidate_fixed" },
-    },
-    {
-      ...candidate,
-      lastResult: {
-        ...candidate.lastResult,
-        reason: "candidate_fixed_existing",
-      },
-    },
-    { ...candidate, primaryFailure: "commit_copy_failed" },
-    { ...candidate, phase: "merged", disposition: "adopted", target },
-    {
-      ...candidate,
-      lastResult: { ...candidate.lastResult, candidateCommit: base },
-    },
-  ]) {
-    assert.equal(validWorkspace({ ...workspace, candidate: invalid }), false);
-  }
+/** Workspaceの保存値は定義されない項目を補わない。 @trace PRL-UT-007 */
+test("WorkspaceのCodecは未定義の保存項目を拒否する", () => {
+  const { workspace } = fixture();
+  assert.equal(validWorkspace(workspace), true);
+  assert.equal(validWorkspace({ ...workspace, unknownField: null }), false);
 });
 
 /** 名前更新は操作Leaseの全段階・残存排他・世代差を拒否する。 @trace PRL-UT-007 */
@@ -243,43 +185,71 @@ test("Workspace改名は長期Leaseなしで名前と世代だけを更新する
  * @boundary Domain固定候補。実Owner・Authority・保存は別の結合試験。
  */
 
-test("結果候補は元の本文HashとIdentityを保つ", () => {
-  const { current } = fixture();
-  const before = encodeStateValue(current);
+test("確定マージの結果候補は元の本文HashとIdentityを保つ", () => {
+  const { current: initial, workspace } = fixture();
   const binding = {
     repositoryBindingId: "binding-a",
     projectId: "project-a",
     milestoneId: "milestone-a",
     queueId: "queue-a",
   };
-  const record = {
-    kind: "integration" as const,
-    identity: "candidate-a",
-    value: { result: "synthetic" },
+  const record = workspaceMergeReceiptFixture(binding, {
+    workspaceId: workspace.workspaceId,
+    baseCommit: workspace.baseCommit,
+  });
+  const {
+    recordKind: _kind,
+    workspaceId: _id,
+    baseCommit: _base,
+    ...merge
+  } = record.value;
+  const current = {
+    ...initial,
+    workspaces: [
+      { ...workspace, merge: { ...merge, queueId: binding.queueId } },
+    ],
   };
-  const created = prepareIntegrationRecordCreation(current, binding, record);
+  const before = encodeStateValue(current);
+  const created = prepareWorkspaceMergeReceipt(current, binding, record);
   assert.equal(created.status, "completed");
   if (created.status !== "completed" || !created.value.next)
     throw Error("fixture");
   assert.equal(created.value.next.results.length, 1);
   assert.strictEqual(created.value.next.workspaces, current.workspaces);
   assert.deepEqual(
-    prepareIntegrationRecordCreation(created.value.next, binding, record),
+    prepareWorkspaceMergeReceipt(created.value.next, binding, record),
     {
       status: "completed",
       reason: "coordinator_result_durable",
       value: { next: null, value: { written: true } },
     },
   );
+  const conflicting = workspaceMergeReceiptFixture(binding, {
+    ...record.value,
+    mergeCommit: "f".repeat(40),
+  });
   assert.equal(
-    prepareIntegrationRecordCreation(created.value.next, binding, {
-      ...record,
-      value: { result: "other" },
-    }).reason,
+    prepareWorkspaceMergeReceipt(
+      {
+        ...created.value.next,
+        workspaces: [
+          {
+            ...workspace,
+            merge: {
+              ...merge,
+              queueId: binding.queueId,
+              mergeCommit: conflicting.value.mergeCommit,
+            },
+          },
+        ],
+      },
+      binding,
+      conflicting,
+    ).reason,
     "coordinator_result_identity_conflict",
   );
   assert.equal(
-    prepareIntegrationRecordCreation(
+    prepareWorkspaceMergeReceipt(
       current,
       { ...binding, projectId: "project-b" },
       record,
@@ -287,7 +257,7 @@ test("結果候補は元の本文HashとIdentityを保つ", () => {
     "coordinator_result_binding_invalid",
   );
   assert.equal(
-    prepareIntegrationRecordCreation(current, binding, {
+    prepareWorkspaceMergeReceipt(current, binding, {
       ...record,
       identity: "../escape",
     }).reason,

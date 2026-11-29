@@ -2271,7 +2271,6 @@ test("Snapshot: 固定Identity、資源とHost証明の相関", () => {
             cleanupConfirmed: false,
             recoveryObligations: [],
             recoveryUnresolved: false,
-            candidateId: null,
             retryCount: 0,
             supersededBy: null,
           },

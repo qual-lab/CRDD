@@ -133,7 +133,6 @@ function changeReference(
   name: string,
   commitId: string | null,
   create: boolean | null,
-  retainedBy?: Readonly<{ reference: string; commitId: string }>,
 ): ReferenceResult {
   const root = resolveVerifiedRepositoryRoot(repository);
   if (root === null) throw Error("verified_repository_root_required");
@@ -154,13 +153,12 @@ function changeReference(
   let status: ReferenceResult["status"] = "blocked",
     reason = "reference_not_started";
   const deadline = performance.now() + 30_000;
-  const run = (args: readonly string[], input?: string) => {
+  const run = (args: readonly string[]) => {
     const timeout = Math.ceil(deadline - performance.now());
     if (timeout <= 0) throw Error("reference_deadline_exceeded");
     const result = executeGit(root, args, {
       maxBuffer: 4 * 1024 * 1024,
       timeout,
-      ...(input === undefined ? {} : { input: Buffer.from(input, "utf8") }),
     });
     if (result.error || result.signal)
       throw Error("reference_observation_unknown");
@@ -188,18 +186,6 @@ function changeReference(
     if (run(["check-ref-format", name]).status !== 0)
       throw Error("reference_name_invalid");
     assertReferencePath(root, name);
-    if (retainedBy) {
-      assertReferencePath(root, retainedBy.reference);
-      if (
-        run([
-          "merge-base",
-          "--is-ancestor",
-          commitId ?? "",
-          retainedBy.commitId,
-        ]).status !== 0
-      )
-        throw Error("reference_not_integrated");
-    }
     // 不存在だけを一度で確定する。参照先のない間接Refも「存在」なので従来の直接性照合に渡す。
     let previous: string | null;
     if (create === false) {
@@ -223,14 +209,6 @@ function changeReference(
       if (previous !== null && previous !== commitId)
         throw Error("reference_commit_changed");
       if ((create && previous === commitId) || (!create && previous === null)) {
-        if (
-          retainedBy &&
-          run(
-            ["update-ref", "--no-deref", "--stdin"],
-            `verify ${retainedBy.reference} ${retainedBy.commitId}\nverify ${name} ${"0".repeat(retainedBy.commitId.length)}\n`,
-          ).status !== 0
-        )
-          throw Error("reference_update_rejected");
         status = "completed";
         reason = create
           ? "reference_already_created"
@@ -263,22 +241,17 @@ function changeReference(
           throw Error("reference_repository_changed");
         effectIssued = true;
         present = null;
-        const updated = retainedBy
-          ? run(
-              ["update-ref", "--no-deref", "--stdin"],
-              `verify ${retainedBy.reference} ${retainedBy.commitId}\ndelete ${name} ${commitId}\n`,
-            )
-          : run(
-              create
-                ? [
-                    "update-ref",
-                    "--no-deref",
-                    name,
-                    commitId,
-                    "0".repeat(commitId.length),
-                  ]
-                : ["update-ref", "--no-deref", "-d", name, commitId],
-            );
+        const updated = run(
+          create
+            ? [
+                "update-ref",
+                "--no-deref",
+                name,
+                commitId,
+                "0".repeat(commitId.length),
+              ]
+            : ["update-ref", "--no-deref", "-d", name, commitId],
+        );
         if (updated.status !== 0) throw Error("reference_update_rejected");
         let current: string | null;
         if (create) {
@@ -344,40 +317,6 @@ export function createReference(
   request: ReferenceCreateRequest,
 ): ReferenceResult {
   return changeReference(repository, request.name, request.commitId, true);
-}
-
-/** 取込先が変わらず旧候補を包含するときだけ、候補Refを正確なOIDで削除する。 */
-export function retireIntegratedCandidateReference(
-  repository: Repository,
-  input: Readonly<{
-    workspaceId: string;
-    operationId: string;
-    candidateCommit: string;
-    targetBranch: string;
-    expectedTargetHead: string;
-  }>,
-): ReferenceResult {
-  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-  const oid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
-  if (
-    !uuid.test(input.workspaceId) ||
-    !uuid.test(input.operationId) ||
-    !oid.test(input.candidateCommit) ||
-    !oid.test(input.expectedTargetHead) ||
-    !isBranchName(input.targetBranch) ||
-    /^crdd(?:\/|$)/iu.test(input.targetBranch)
-  )
-    throw Error("reference_name_invalid");
-  return changeReference(
-    repository,
-    `refs/heads/crdd/candidate/${input.workspaceId}/${input.operationId}`,
-    input.candidateCommit,
-    false,
-    {
-      reference: `refs/heads/${input.targetBranch}`,
-      commitId: input.expectedTargetHead,
-    },
-  );
 }
 
 /** 期待Commit付きでRefを削除する。指定された自己生成一時Indexは先に照合・回収する。Commit ObjectとWorktreeは削除しない。 */

@@ -282,11 +282,12 @@ function singleTaskAttemptResult(
   identity: TaskAttemptIdentity | null,
   input: Omit<
     CoordinatorSingleTaskResult,
-    "contract" | keyof TaskAttemptIdentity
+    "contract" | "schemaVersion" | keyof TaskAttemptIdentity
   >,
 ): CoordinatorSingleTaskResult {
   return Object.freeze({
     contract: COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT,
+    schemaVersion: 2,
     ...input,
     recoveryIds: Object.freeze([...input.recoveryIds]),
     recoveryObligations: Object.freeze([...(input.recoveryObligations ?? [])]),
@@ -326,7 +327,6 @@ function rejectedWithoutEffect(
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired,
-    candidateId: null,
     recoveryIds: [],
   });
 }
@@ -360,7 +360,6 @@ function failedClosedUnknown(
     cleanupConfirmed: false,
     manualRecoveryRequired: true,
     processRestartRequired: false,
-    candidateId: null,
     recoveryIds: [],
   });
 }
@@ -370,7 +369,6 @@ const SETTLED_RUNTIME_CANCELLATION_REASONS = new Set([
   "coordinator_task_cancelled_after_provider_cleanup",
   "coordinator_task_cancelled_during_operation_creation",
   "coordinator_task_cancelled_during_external_send_authorization",
-  "coordinator_task_cancelled_before_candidate_capture",
   "coordinator_task_cancelled_before_independent_review",
 ]);
 
@@ -450,7 +448,6 @@ export async function runCoordinatorSingleTaskAttempt(
       cleanupConfirmed: true,
       manualRecoveryRequired: false,
       processRestartRequired: false,
-      candidateId: null,
       recoveryIds: [],
     });
   let rawStarted: unknown;
@@ -615,7 +612,6 @@ export async function runCoordinatorSingleTaskAttempt(
       ? true
       : completion.manualRecoveryRequired,
     processRestartRequired: completion.processRestartRequired,
-    candidateId: isInvalidCompletedNotification ? null : completion.candidateId,
     recoveryIds: completion.recoveryIds,
     recoveryObligations: completion.recoveryObligations,
     ...(completion.executorProvider === undefined
@@ -930,7 +926,6 @@ export function snapshotSingleTaskResult(
     const required = [
       "attemptId",
       "authorityBindingId",
-      "candidateId",
       "cleanupConfirmed",
       "contract",
       "effectState",
@@ -940,6 +935,7 @@ export function snapshotSingleTaskResult(
       "reason",
       "recoveryIds",
       "repositoryRevision",
+      "schemaVersion",
       "status",
     ];
     const optional = [
@@ -967,7 +963,6 @@ export function snapshotSingleTaskResult(
     const {
       attemptId,
       authorityBindingId,
-      candidateId,
       cleanupConfirmed,
       contract,
       effectState,
@@ -979,6 +974,7 @@ export function snapshotSingleTaskResult(
       recoveryIds: rawIds,
       recoveryObligations: rawObligations,
       repositoryRevision,
+      schemaVersion,
       status,
     } = record;
     const workspaceResult = expected.has("workspaceResult")
@@ -986,7 +982,8 @@ export function snapshotSingleTaskResult(
       : undefined;
     if (
       workspaceResult === null ||
-      contract !== "crdd-coordinator/single-task-adapter" ||
+      contract !== COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT ||
+      schemaVersion !== 2 ||
       !validIdentity(attemptId) ||
       !validIdentity(operationId) ||
       !validIdentity(authorityBindingId) ||
@@ -1004,8 +1001,6 @@ export function snapshotSingleTaskResult(
       typeof cleanupConfirmed !== "boolean" ||
       typeof manualRecoveryRequired !== "boolean" ||
       typeof processRestartRequired !== "boolean" ||
-      (candidateId !== null &&
-        (typeof candidateId !== "string" || candidateId.length > 512)) ||
       (executorProvider !== undefined &&
         executorProvider !== "codex" &&
         executorProvider !== "claude") ||
@@ -1069,10 +1064,7 @@ export function snapshotSingleTaskResult(
         const kind = kindField.value;
         const recoveryId = idField.value;
         if (
-          (kind !== "host" &&
-            kind !== "docker" &&
-            kind !== "candidate" &&
-            kind !== "candidate_store") ||
+          (kind !== "host" && kind !== "docker") ||
           !isCoordinatorRecoveryIdentity(recoveryId) ||
           identities.has(`${kind}\0${recoveryId}`)
         )
@@ -1113,7 +1105,6 @@ export function snapshotSingleTaskResult(
     return Object.freeze({
       attemptId,
       authorityBindingId,
-      candidateId,
       cleanupConfirmed,
       contract,
       effectState,
@@ -1122,6 +1113,7 @@ export function snapshotSingleTaskResult(
       processRestartRequired,
       reason,
       repositoryRevision,
+      schemaVersion,
       status,
       recoveryIds: Object.freeze(recoveryIds),
       ...(recoveryObligations === undefined ? {} : { recoveryObligations }),
@@ -2173,10 +2165,6 @@ export async function runCoordinatorOperation(
             acceptedOutcome.cleanupConfirmed,
       recoveryObligations,
       recoveryUnresolved: isRecoveryUnresolved,
-      candidateId:
-        settlementOutcome === "completed"
-          ? (acceptedOutcome?.candidateId ?? null)
-          : null,
     } as const;
     const savedTask = state.tasks.find((task) => task.definition.id === taskId);
     const savedStartMatches =
@@ -2682,13 +2670,6 @@ async function executeSingleTask(
       },
     },
   );
-  if (result.candidateId !== null)
-    return {
-      ...empty("coordinator_legacy_candidate_result_rejected"),
-      status: "unknown",
-      cleanupConfirmed: false,
-      recoveryIds: result.recoveryIds,
-    };
   return {
     mode: command.mode,
     status: result.effectState === "unknown" ? "unknown" : result.status,
@@ -3062,7 +3043,6 @@ export function projectSingleTask(
       text: string;
       references: readonly string[];
     }>[],
-    candidate: null,
     workspaceResult: null as WorkspaceResult | null,
   };
 }
@@ -6968,7 +6948,6 @@ function projectAdviceOutcome(
     sharedAnalysis: advice.sharedAnalysis,
     additionalInferences: advice.additionalInferences,
     nextOptions: advice.nextOptions,
-    candidate: null,
   });
 }
 
@@ -7019,7 +6998,6 @@ function createAdviceResult(
     sharedAnalysis: Object.freeze([]),
     additionalInferences: Object.freeze([]),
     nextOptions: Object.freeze([]),
-    candidate: null,
   });
 }
 
@@ -7841,12 +7819,6 @@ export type TaskCompletionRecord = RuntimeRecord &
     hostRecoveryId: string | null;
     dockerRecoveryId: string | null;
     dockerRecoveryIds: readonly string[];
-    candidateRecoveryId: string | null;
-    candidateStoreRecoveryId: string | null;
-    candidateRevision:
-      | (RuntimeRecord & Readonly<{ changedPaths?: readonly string[] }>)
-      | null;
-    candidateId: string | null;
     expiresAtMs?: number | null;
     executorProvider: unknown;
     reviewerProvider: unknown;
@@ -7929,9 +7901,9 @@ function finalProjectionFailure(
  *
  * @responsibility Blockedの構築入力、生成結果、不正入力の拒否境界を所有する。
  * @trace ARCH-000004
- * @input reason: string、manualRecoveryRequired、hostRecoveryId: string | null、dockerRecoveryId: string | null、candidateRecoveryId: string | null、isCleanupConfirmedOverride: boolean | null、candidateStoreRecoveryId: string | null、dockerRecoveryIds: readonly string[]
+ * @input reason: string、manualRecoveryRequired、hostRecoveryId: string | null、dockerRecoveryId: string | null、isCleanupConfirmedOverride: boolean | null、dockerRecoveryIds: readonly string[]
  * @returns blockTaskCompletionの計算結果を返す。
- * @precondition 「reason: string、manualRecoveryRequired、hostRecoveryId: string | null、dockerRecoveryId: string | null、candidateRecoveryId: string | null、isCleanupConfirmedOverride: boolean | null、candidateStoreRecoveryId: string | null、dockerRecoveryIds: readonly string[]」がblockTaskCompletionの入力契約を満たす。
+ * @precondition 「reason: string、manualRecoveryRequired、hostRecoveryId: string | null、dockerRecoveryId: string | null、isCleanupConfirmedOverride: boolean | null、dockerRecoveryIds: readonly string[]」がblockTaskCompletionの入力契約を満たす。
  * @postcondition blockTaskCompletionの責務を完了した結果だけを返す。
  * @effect N/A: blockTaskCompletionは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: blockTaskCompletionは独自の失敗分岐を所有しない。
@@ -7945,9 +7917,7 @@ function blockTaskCompletion(
   manualRecoveryRequired = false,
   hostRecoveryId: string | null = null,
   dockerRecoveryId: string | null = null,
-  candidateRecoveryId: string | null = null,
   isCleanupConfirmedOverride: boolean | null = null,
-  candidateStoreRecoveryId: string | null = null,
   dockerRecoveryIds: readonly string[] = dockerRecoveryId
     ? [dockerRecoveryId]
     : [],
@@ -7965,16 +7935,10 @@ function blockTaskCompletion(
     dockerRecoveryIds: manualRecoveryRequired
       ? Object.freeze([...new Set(dockerRecoveryIds)])
       : Object.freeze([]),
-    candidateRecoveryId: manualRecoveryRequired ? candidateRecoveryId : null,
-    candidateStoreRecoveryId: manualRecoveryRequired
-      ? candidateStoreRecoveryId
-      : null,
     executorProvider: null,
     reviewerProvider: null,
     executorSelectionNotice: null,
     reviewerSelectionNotice: null,
-    candidateRevision: null,
-    candidateId: null,
     executorResult: null,
     reviewerResult: null,
     canonicalRepositoryChanged: false,
@@ -8355,9 +8319,7 @@ function projectCurrentDockerRecovery<T extends RuntimeRecord>(
       .map((handoff) => handoff.recoveryId),
   );
   const hasExplicitNonDockerRecovery = Boolean(
-    nonEmptyStringValue(result.hostRecoveryId) ||
-      nonEmptyStringValue(result.candidateRecoveryId) ||
-      nonEmptyStringValue(result.candidateStoreRecoveryId),
+    nonEmptyStringValue(result.hostRecoveryId),
   );
   const rawDockerRecoveryIds = Array.isArray(result.dockerRecoveryIds)
     ? result.dockerRecoveryIds.filter(
@@ -8512,9 +8474,6 @@ function reportTaskStage(
         : {
             taskRole: "executor",
             result: {
-              captureStatus: "unavailable",
-              pathsMatch: null,
-              candidatePathCount: null,
               reportedPathCount: Array.isArray(result.changedPaths)
                 ? result.changedPaths.length
                 : null,
@@ -8603,7 +8562,6 @@ async function executeStage(
       reason,
       !revocationConfirmed,
       revocationConfirmed ? null : operation.hostRecoveryId,
-      null,
       null,
       revocationConfirmed,
     );
@@ -8748,7 +8706,6 @@ async function executeStage(
         manualRecoveryRequired,
         manualRecoveryRequired ? operation.hostRecoveryId : null,
         dockerRecoveryId,
-        null,
         cleanupConfirmed,
       );
     }
@@ -8813,7 +8770,6 @@ async function executeStage(
           manualRecoveryRequired,
           manualRecoveryRequired ? operation.hostRecoveryId : null,
           dockerRecoveryId,
-          null,
           result.cleanupConfirmed === true,
         ),
         dockerRecoveryId:
@@ -8920,9 +8876,7 @@ async function runCoordinatorTaskCore(
       manualRecoveryRequired,
       nonEmptyStringValue(source.hostRecoveryId),
       dockerRecoveryIds.length === 1 ? (dockerRecoveryIds[0] ?? null) : null,
-      nonEmptyStringValue(source.candidateRecoveryId),
       dockerRecoveryIds.length > 0 ? false : source.cleanupConfirmed === true,
-      nonEmptyStringValue(source.candidateStoreRecoveryId),
       dockerRecoveryIds,
     );
   };
@@ -8966,9 +8920,7 @@ async function runCoordinatorTaskCore(
       true,
       null,
       null,
-      null,
       false,
-      null,
       Object.freeze([]),
     );
   }
@@ -9040,11 +8992,6 @@ async function runCoordinatorTaskCore(
     }
     if (control.cancellationRequested)
       return blocked("coordinator_task_cancelled_before_stage_start");
-    const candidateNotIssued = (result: RuntimeRecord) =>
-      Object.freeze({
-        ...result,
-        candidateDisposition: "not_issued" as const,
-      });
     const workspace: RuntimeRecord | null = bindExecutionWorkspace(
       repositoryBinding,
       operation.managementCapability,
@@ -9053,13 +9000,9 @@ async function runCoordinatorTaskCore(
       control.workspaceTarget,
     );
     if (workspace?.status !== "materialized")
-      return candidateNotIssued(
-        blocked("coordinator_task_workspace_materialization_failed"),
-      );
+      return blocked("coordinator_task_workspace_materialization_failed");
     if (workspace.borrowed !== true)
-      return candidateNotIssued(
-        blocked("coordinator_task_workspace_borrowing_unavailable"),
-      );
+      return blocked("coordinator_task_workspace_borrowing_unavailable");
     const executor = await executeStage(
       operation,
       request,
@@ -9073,12 +9016,10 @@ async function runCoordinatorTaskCore(
     );
     if (executor.status !== "completed") {
       shouldRetainOperationRoot = executor.manualRecoveryRequired === true;
-      return candidateNotIssued(executor);
+      return executor;
     }
     if (control.cancellationRequested) {
-      return candidateNotIssued(
-        blocked("coordinator_task_cancelled_before_independent_review"),
-      );
+      return blocked("coordinator_task_cancelled_before_independent_review");
     }
     let finalExecutor = executor;
     let executorResult = executor.normalizedResult as RuntimeRecord;
@@ -9106,18 +9047,14 @@ async function runCoordinatorTaskCore(
       executor.providerExecutionObservation,
     );
     if (control.cancellationRequested)
-      return candidateNotIssued(
-        blocked("coordinator_task_cancelled_before_independent_review"),
-      );
+      return blocked("coordinator_task_cancelled_before_independent_review");
     const reviewerReadProjection = prepareReviewerWorkspace(
       repositoryBinding,
       operation.managementCapability,
       operation.mountCapability,
     );
     if (reviewerReadProjection?.status !== "projected") {
-      return candidateNotIssued(
-        blocked("coordinator_task_reviewer_read_projection_failed"),
-      );
+      return blocked("coordinator_task_reviewer_read_projection_failed");
     }
     let reviewer = await executeStage(
       operation,
@@ -9133,7 +9070,7 @@ async function runCoordinatorTaskCore(
     );
     if (reviewer.status !== "completed") {
       shouldRetainOperationRoot = reviewer.manualRecoveryRequired === true;
-      return candidateNotIssued(reviewer);
+      return reviewer;
     }
     let reviewerResult = reviewer.normalizedResult as RuntimeRecord;
     reportTaskStage(
@@ -9154,9 +9091,7 @@ async function runCoordinatorTaskCore(
         reviewer.remediationCapability,
       );
       if (!remediationCapability || reviewerResult.findingCount === 0) {
-        return candidateNotIssued(
-          blocked("coordinator_task_review_remediation_invalid"),
-        );
+        return blocked("coordinator_task_review_remediation_invalid");
       }
       const remediation = await executeStage(
         operation,
@@ -9171,7 +9106,7 @@ async function runCoordinatorTaskCore(
       );
       if (remediation.status !== "completed") {
         shouldRetainOperationRoot = remediation.manualRecoveryRequired === true;
-        return candidateNotIssued(remediation);
+        return remediation;
       }
       remediationPerformed = true;
       finalExecutor = remediation;
@@ -9187,18 +9122,14 @@ async function runCoordinatorTaskCore(
         remediation.providerExecutionObservation,
       );
       if (control.cancellationRequested)
-        return candidateNotIssued(
-          blocked("coordinator_task_cancelled_before_independent_review"),
-        );
+        return blocked("coordinator_task_cancelled_before_independent_review");
       const remediationReviewerReadProjection = prepareReviewerWorkspace(
         repositoryBinding,
         operation.managementCapability,
         operation.mountCapability,
       );
       if (remediationReviewerReadProjection?.status !== "projected") {
-        return candidateNotIssued(
-          blocked("coordinator_task_reviewer_read_projection_failed"),
-        );
+        return blocked("coordinator_task_reviewer_read_projection_failed");
       }
       reviewer = await executeStage(
         operation,
@@ -9214,7 +9145,7 @@ async function runCoordinatorTaskCore(
       );
       if (reviewer.status !== "completed") {
         shouldRetainOperationRoot = reviewer.manualRecoveryRequired === true;
-        return candidateNotIssued(reviewer);
+        return reviewer;
       }
       reviewerResult = reviewer.normalizedResult as RuntimeRecord;
       reportTaskStage(
@@ -9248,7 +9179,6 @@ async function runCoordinatorTaskCore(
             ? "coordinator_task_reviewer_coverage_incomplete"
             : "coordinator_task_independent_review_not_approved",
         ),
-        candidateDisposition: "not_issued" as const,
         executorProvider: executor.provider,
         reviewerProvider: reviewer.provider,
         reviewerIndependence,
@@ -9261,7 +9191,6 @@ async function runCoordinatorTaskCore(
     return Object.freeze({
       ...blocked("coordinator_task_workspace_review_completed"),
       status: "completed" as const,
-      candidateDisposition: "not_issued" as const,
       executorProvider: executor.provider,
       reviewerProvider: reviewer.provider,
       reviewerIndependence,
@@ -9286,7 +9215,6 @@ async function runCoordinatorTaskCore(
         ),
         creationFailure.manualRecoveryRequired,
         creationFailure.hostRecoveryId,
-        null,
         null,
         creationFailure.cleanupConfirmed,
       );
@@ -9339,9 +9267,7 @@ async function runCoordinatorTask(
         true,
         control.hostRecoveryId,
         recoveryIds.length === 1 ? (recoveryIds[0] ?? null) : null,
-        null,
         false,
-        null,
         recoveryIds,
       ),
       dockerCleanupEligible: false,
@@ -9373,9 +9299,7 @@ async function runCoordinatorTask(
         true,
         control.hostRecoveryId,
         ids.length === 1 ? (ids[0] ?? null) : null,
-        nonEmptyStringValue(snapshot.candidateRecoveryId),
         false,
-        nonEmptyStringValue(snapshot.candidateStoreRecoveryId),
         ids,
       )
     : Object.freeze({
@@ -9531,9 +9455,7 @@ function startTask(
               true,
               control.hostRecoveryId,
               settled.recoveryId,
-              nonEmptyStringValue(result.candidateRecoveryId),
               false,
-              nonEmptyStringValue(result.candidateStoreRecoveryId),
               actionableDockerRecoveryIds(
                 control,
                 settled.recoveryId ? [settled.recoveryId] : [],
@@ -9544,40 +9466,23 @@ function startTask(
             settled.hostCleanup === "protocol_failure_cleanup_confirmed";
         }
         if (isHostProtocolFailure) {
-          const candidateRecoveryId = nonEmptyStringValue(
-            result.candidateRecoveryId,
-          );
-          const isCandidateStillRequiresRecovery = Boolean(
-            candidateRecoveryId && true,
-          );
           const dockerRecoveryIds = controlDockerRecoveryIds(control);
           const hostRecoveryId = control.retainOperationRoot
             ? control.hostRecoveryId
             : null;
-          const candidateStoreRecoveryId = nonEmptyStringValue(
-            result.candidateStoreRecoveryId,
-          );
           const manualRecoveryRequired = Boolean(
-            hostRecoveryId ||
-              dockerRecoveryIds.length > 0 ||
-              isCandidateStillRequiresRecovery ||
-              candidateStoreRecoveryId,
+            hostRecoveryId || dockerRecoveryIds.length > 0,
           );
           return blockTaskCompletion(
             "coordinator_task_host_generation_protocol_failed_cleanup_confirmed",
             manualRecoveryRequired,
             hostRecoveryId,
             dockerRecoveryIds.length === 1 ? dockerRecoveryIds[0] : null,
-            isCandidateStillRequiresRecovery ? candidateRecoveryId : null,
             !manualRecoveryRequired,
-            candidateStoreRecoveryId,
             dockerRecoveryIds,
           );
         }
         if (!dockerCleanupEligible) {
-          const candidateRecoveryId = nonEmptyStringValue(
-            result.candidateRecoveryId,
-          );
           return blockTaskCompletion(
             projectCoordinatorTaskPublicReason(
               result.reason,
@@ -9586,24 +9491,17 @@ function startTask(
             true,
             control.hostRecoveryId,
             publicResult.dockerRecoveryId,
-            candidateRecoveryId,
             false,
-            nonEmptyStringValue(result.candidateStoreRecoveryId),
             publicResult.dockerRecoveryIds,
           );
         }
         return projectCurrentDockerRecovery(result, control);
       } catch {
         await retainRuntimeRecoveryState(control);
-        const candidateRecoveryId = nonEmptyStringValue(
-          result.candidateRecoveryId,
-        );
         return blockTaskCompletion(
           "coordinator_task_operation_cleanup_unconfirmed",
           true,
           control.hostRecoveryId,
-          null,
-          candidateRecoveryId,
           null,
           null,
           actionableDockerRecoveryIds(control),
@@ -9620,8 +9518,6 @@ function startTask(
         "coordinator_task_operation_cleanup_unconfirmed",
         true,
         control.hostRecoveryId,
-        null,
-        null,
         null,
         null,
         controlDockerRecoveryIds(control),

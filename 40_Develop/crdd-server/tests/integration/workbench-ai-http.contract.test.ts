@@ -84,7 +84,6 @@ test("実Provider検証HTTPの受付後故障は再送せず不明結果と同�
         sharedAnalysis: [],
         additionalInferences: [],
         nextOptions: [],
-        candidate: null,
       });
       const server = createServer((request, response) => {
         if (request.method === "GET") {
@@ -311,7 +310,6 @@ test("実Provider検証のHTTP接続部は認可済み依頼Identityを公開境
       sharedAnalysis: [],
       additionalInferences: [],
       nextOptions: [],
-      candidate: null,
     }),
     cancel: async (requestId) => {
       cancels += 1;

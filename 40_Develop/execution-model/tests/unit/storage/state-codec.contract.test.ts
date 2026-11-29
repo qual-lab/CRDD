@@ -436,7 +436,7 @@ const taskExecutionSelections = () => ({
  */
 function emptyExecutionStateSnapshot(): ExecutionStateSnapshot {
   return {
-    schema: "crdd-execution-model/state/v10",
+    schema: "crdd-execution-model/state/v12",
     revision: 1,
     previous: null,
     repositoryBinding: binding,
@@ -479,7 +479,7 @@ const empty = {
 test("新Domain Schema: Coreのみと管理投影を定義Hashで分離する", () => {
   const empty = {
     ...emptyExecutionStateSnapshot(),
-    schema: "crdd-execution-model/state/v10",
+    schema: "crdd-execution-model/state/v12",
     repositoryBindingId: "binding-a",
     planVersions: [],
     managedExecutions: [],
@@ -507,6 +507,13 @@ test("新Domain Schema: Coreのみと管理投影を定義Hashで分離する", 
   assert.ok(read);
   assert.deepEqual(read.snapshot, coreOnly);
   assert.deepEqual(read.projects, []);
+  assert.equal(
+    decodeStateSnapshot(
+      encode({ ...coreOnly, schema: "crdd-execution-model/state/v11" }),
+      binding,
+    ),
+    null,
+  );
   assert.equal(
     decodeStateSnapshot(
       encode({
@@ -580,7 +587,6 @@ test("新Domain Schema: Coreのみと管理投影を定義Hashで分離する", 
         startPhase: "none",
         settlement: { kind: "pending" },
         recoveryObligations: [],
-        candidateId: null,
         retryCount: 0,
         supersededBy: null,
       },
@@ -1226,7 +1232,6 @@ test("Task保存codec: 非空回復の値キーとexact参照を保持する", (
           cleanupConfirmed: false,
           recoveryObligations: [],
           recoveryUnresolved: false,
-          candidateId: null,
           retryCount: 0,
           supersededBy: null,
         },
@@ -1509,7 +1514,6 @@ test("Task保存codec: 非空回復の値キーとexact参照を保持する", (
             operationId: null,
             authorityBindingId: null,
             startPhase: "none",
-            candidateId: null,
             retryCount: recoveredTask.retryCount + 1,
           },
         ],

@@ -105,7 +105,6 @@ const ALLOWED_TOP_LEVEL_AREAS = new Set([
   "config",
   "execution-model",
   "execution-intelligence",
-  "candidates",
   "workspaces",
   "release",
   "communication",
@@ -322,7 +321,7 @@ function violations(rawSources: SourceSet): string[] {
       ),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
     const properties =
-      "config|orchestrator|coordinator|domainModel|executionModel|executionIntelligence|verification|candidates|workspaces|operations|release|communication|tests|temporary|locks";
+      "config|orchestrator|coordinator|domainModel|executionModel|executionIntelligence|verification|workspaces|operations|release|communication|tests|temporary|locks";
     if (
       pathSets.some((name) =>
         new RegExp(

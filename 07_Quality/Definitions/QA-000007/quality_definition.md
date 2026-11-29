@@ -52,10 +52,9 @@ Runtime・OSのメモリ／Buffer／Stack限界は残り、致命的OOMやOSに�
 
 ## Workspace保存値の純粋検査 — 2026-11-06
 
-人間が承認した追加UT義務を`RFD-UT-030`とする。導出元は`ARCH-000009`／`arch-000009.qa-000007`と[Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md)の「候補の業務要求・表示名・関連CHGと既存保存DTOはDomainが所有する」という境界。Model Itemは候補要求の閉形式・保存対象のWorkspace相関・Commit形式・選択内容である。Git実体へ要求を発行する前に保存値そのものの受理条件を検査するため、実Gitの`RFD-IT-029`と分ける。公開export集合の`RCM-UT-014`、共通Outcomeの`RCM-UT-016`、管理状態専用Schemaの`RFD-UT-028`を代用しない。
+旧候補の専用保存検査 `RFD-UT-030` は保存互換の撤去に伴い現行の義務から除外した。IDは別の義務に流用せず、当時の結果は変更記録に残す。
 
 
-接続先はDomainの既存`workspace-technical-contract.contract.test.ts`の二Case。新しい製品機構・試験は追加せず、誤って付いていた公開集合／実GitのQA接続を置き換える。承認済み追加義務はこの一件だけ。過去の項目数・Evidenceは変更せず、正式Local Item評価と全体QA成立を局所試験成功と区別する。
 
 B4の借用Tree読取りはVCの`workspace/observation.ts`へ移管する。`RFD-IT-029`でdirty・未追跡・削除・容量境界とHEAD／Index不変、既存`RFD-IT-013`／`PRL-IT-013`の上位結合でPath・case・link／hardlink・深さ・File数・容量・途中差とレビュー投影を維持する。採否・許可Path・Secret・Task Capabilityは上位に残し、Git Snapshotへの置換や既存dirty破棄を行わない。正式結果と歴史Evidenceは配置変更だけでは更新しない。
 
@@ -185,7 +184,7 @@ Quality ID: `QA-000007`
 | 条件区分 | 適用 | 対応Local Item | 判断理由 |
 | --- | --- | --- | --- |
 | 正常 | Required | RFD-IT-001、RFD-ST-003、RFD-IT-005、RFD-IT-017、RFD-ST-022、RFD-IT-024、RFD-ST-026 | 通常の成立経路を独立して確認する。|
-| 境界 | Required | RFD-ST-004、RFD-UT-006、RFD-UAT-007、RFD-IT-008、RFD-IT-009、RFD-ST-010、RFD-IT-011、RFD-IT-013、RFD-IT-014、RFD-IT-018、RFD-IT-019、RFD-UT-020、RFD-IT-021、RFD-UT-023、RFD-UAT-027、RFD-IT-029、RFD-UT-030、RFD-UT-031、RFD-UT-032、RFD-UT-033、RFD-IT-031、RFD-IT-032、RFD-IT-033、RFD-IT-034、RFD-UT-035、RFD-UT-036 | 値、Authority、情報、責務または利用者判断の境界を確認する。RFD-UT-023は旧方式の履歴分類に限り、現行の試験選定や受入根拠には使わない。 |
+| 境界 | Required | RFD-ST-004、RFD-UT-006、RFD-UAT-007、RFD-IT-008、RFD-IT-009、RFD-ST-010、RFD-IT-011、RFD-IT-013、RFD-IT-014、RFD-IT-018、RFD-IT-019、RFD-UT-020、RFD-IT-021、RFD-UT-023、RFD-UAT-027、RFD-IT-029、RFD-UT-031、RFD-UT-032、RFD-UT-033、RFD-IT-031、RFD-IT-032、RFD-IT-033、RFD-IT-034、RFD-UT-035、RFD-UT-036 | 値、Authority、情報、責務または利用者判断の境界を確認する。RFD-UT-023は旧方式の履歴分類に限り、現行の試験選定や受入根拠には使わない。 |
 | 準正常 | Required | RFD-ST-016 | 発行／記録不明と確定後提示結果未確認を分け、同じ元Identityの再観測と別の明示Operationを区別する。通常発行・通常管理の部分成立反証は各項目本文に保持し、交換Recoveryを付与しない。 |
 | 異常 | Required | RFD-IT-002、RFD-IT-012、RFD-UT-028 | 不正入力、故障または拒否経路を通常成功へ畳まない。|
 | 回復 | Required | RFD-ST-015、RFD-IT-025 | Push結果不明時の再観測と初回途中状態の再入場を確認する。ST016に含まれる各鍵交換内のexact Recoveryと、確定後の別Operation／別Recovery交換の区別も同項目の本文に保持する。|
@@ -224,9 +223,8 @@ RFD-ST-016、RFD-IT-017／018の旧鍵交換・発行・独立失効は、安定
 | `RFD-IT-025` | 回復 | IT | 初回不成立・既存管理者の回復 | Hostの再入場 → AMの既存状態確認・再紐付け | Adjacent 1 Block | 未確定材料、観測不能、競合、外部主体の変更 | 再入場・明示的な再紐付けを行う | 現在の利用者ID、紐付け、改訂、出版、旧紐付けの拒否 | 途中・観測不能を未初期化へ丸めない。再紐付けは管理者を追加せず旧認可を無効にする | 非秘密の元対象、失敗分類と確定結果 | 旧保存物・同じ利用者IDを保持する。取消と保存確定は別に記録する | Hybrid |
 | `RFD-ST-026` | 正常 | ST | 初回Host設定の公開縦断 | 実Host CLI → 外部ログイン → 保存 → 共有Workbenchの管理セッション | System/E2E | 新規、初回失敗、既存管理者の再紐付け | 実Hostから開始して本人確認し、保存・次回ログイン・管理操作を観測する | 本人との相関、初回・再紐付けの結果、旧紐付けでの拒否、Listenerと保存ロック終了 | 許可したHost入口でのみ初期化し、本人確認前に管理者を作らない。失敗で別の利用者を作らない。実縦断を合成認証だけで合格にしない | 非秘密の実行結果、終了後観測と対象版 | 鍵・トークンを記録しない。所有Listener・一時物・ロックの終了を観測する | Hybrid |
 | `RFD-UAT-027` | 境界 | UAT | 初回設定と再紐付けの利用者理解 | 運用者 → Host手順とWorkbench | User Acceptance | 初回設定、ログイン失敗、管理者の外部アカウント変更 | 案内を使い、現在必要な操作を選び、結果と次の行動を説明する | 操作選択、初回と復旧の区別、対象管理者と未確定の理解 | 初回と既存管理者の再紐付けを混同しない。配布鍵の取得や交換を必要と誤認しない | 同意範囲の利用者観測と未確認事項 | 参加者の許可範囲を守り、不明を成功にしない | Manual |
-| `RFD-IT-029` | 境界 | IT | Git Lifecycle／Concurrency／Fault | Orchestrator明示要求→Version Control→実GitのWorktree／Branch／Ref | Direct Boundary | 同RepositoryのDirectと二Isolated、clean／dirty、固定対象Commit、参照中Commit、競合、別Processの共有Ref更新、作成／登録／取込／除去の各途中失敗 | 許可された作成・読取り・固定・Merge前計算・取込・除去を段階別に実行し、各故障点で同対象へ再入場する | 要求／受理／実Git結果、HEAD／Ref／Worktree登録／実体、元dirty・他Task成果、Lock解放、Task相関・記録と未解決参照を前後比較 | Direct選択だけではWorktree生成0。Merge前計算はTree／Branch更新0、Object生成を記録。明示取込前にRevision・認可・dirty方針を再確認。途中失敗を未発行へ巻戻さず二重取込0。継続利用で参照中のCommit・明示破棄範囲外の未保全成果の破棄0。不明は停止し別対象を処置しない | 固定Source／Git版・環境・合成Repository、段階と対象の相関、前後観測・失敗と再入場・Oracle判定。秘密値・製品本文・許可外Pathは保存しない | 短期Git処理・試験Process／Lockを終了。明示破棄した試験物の不存在と、保持対象・共有Git・他Workspaceの非破壊を確認。不明は同対象残件として保持 | Automated |
+| `RFD-IT-029` | 境界 | IT | Git Lifecycle／Concurrency／Fault | Orchestrator明示要求→Version Control→実GitのWorktree／Branch／Ref | Direct Boundary | 同RepositoryのDirectと二Isolated、clean／dirty、固定対象Commit、参照中Commit、競合、別Processの共有Ref更新、作成／登録／取込／除去の各途中失敗 | 許可された作成・読取り・通常コミットの明示マージ・除去を実行する。競合または応答喪失後は同じ対象・コミットのGit途中状態と履歴を確認する | 要求／受理／実Git結果、HEAD／Ref／Worktree登録／実体、元dirty・他Task成果、Lock解放、Task相関・記録と未解決参照を前後比較 | Direct選択だけではWorktree生成0。明示取込前に対象コミット・正本・認可を再確認。競合はGitに残し、応答喪失後も件名と二親で確定結果を照合して二重取込0。継続利用で参照中のCommit・明示破棄範囲外の未保全成果の破棄0。不明は停止し別対象を処置しない | 固定Source／Git版・環境・合成Repository、段階と対象の相関、前後観測・失敗と再入場・Oracle判定。秘密値・製品本文・許可外Pathは保存しない | 短期Git処理・試験Process／Lockを終了。明示破棄した試験物の不存在と、保持対象・共有Git・他Workspaceの非破壊を確認。不明は同対象残件として保持 | Automated |
 
-| `RFD-UT-030` | 境界 | UT | Workspace保存値／純粋入力検査 | Domainの候補要求・保存値の検証（同一Process内の値検査のみ） | N/A | 同Workspaceの要求と保存値、別Workspace、40／64桁Commit、欠測・余剰field、不正名、管理Path・Traversal・重複選択、関連CHG重複 | 候補保存値・要求・表示名・Commit形式の各検査へ合成値を渡す | 各値の受理／拒否とWorkspace相関 | 正常な閉形式と同Workspaceだけ受理。要求と期待HEADのCommit形式不一致、禁止Path、空・重複選択、欠測・余剰field、不正表示名・重複CHGを拒否し補完しない。Pathだけの選択は既存契約どおり受理 | 固定改訂版、非秘密の入力分類、受理／拒否、Oracle判定。候補本文・秘密・Host絶対Pathを記録しない | Filesystem／Git／保存Effect 0。値検査成功をGit作成・保存・採用・回収の成立へ換算しない | Automated |
 | `RFD-UT-031` | 境界 | UT | 外部本人確認 | ログインモジュール→合成発行者 | N/A | 発行者、署名、ブラウザー相関、再送、期限 | 開始した取引の応答を検証する | 本人確認結果、相関、一回消費 | 正しい署名と同じブラウザーだけを一度許可し、不一致・再送・期限切れを拒否 | 固定改訂版と非秘密の入力分類・結果 | 不正応答による本人紐付け・セッション発行0 | Automated |
 | `RFD-UT-032` | 境界 | UT | 外部Gitホスト認可 | Gitホスト連携→合成本人／App権限 | N/A | 現在セッション、登録参照、不完全な応答、失効 | 連携とリポジトリ別の許可判定を要求する | 本人権限、App権限、対象、連携継続 | 両権限と対象一致を要求し、別対象・未対応ホスト・観測不能を許可しない | 固定改訂版と権限分類・結果。資格値は記録しない | 不許可時のGit送信0。実サービスとの通信なし | Automated |
 | `RFD-UT-033` | 境界 | UT | 起動設定 | 共有OAuthとGitホストの環境入力→構成 | N/A | 合成クライアント、署名材料、ホスト一覧、部分設定、重複 | 起動環境を構成に変換する | 構成有無、拒否分類、秘密環境の残存 | 部分設定・重複・不正値は拒否し、子に秘密設定を残さない | 固定改訂版、設定の有無と拒否結果。秘密値は記録しない | 不正設定で待受開始0 | Automated |

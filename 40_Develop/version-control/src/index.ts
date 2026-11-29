@@ -13,7 +13,6 @@ export {
   createReference,
   readWorktreeCreationSource,
   removeReference,
-  retireIntegratedCandidateReference,
 } from "./repository/reference.ts";
 export {
   readOriginHttpsRemote,

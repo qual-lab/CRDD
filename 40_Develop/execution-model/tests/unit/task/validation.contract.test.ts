@@ -364,7 +364,7 @@ test("回復参照の有限確定は同じ終端Taskだけを候補にする", (
 });
 
 /**
- * 三つのTask参照が同じ元文法で検査されることを確認する。
+ * Taskの回復と結果の参照が同じ固定文法で検査されることを確認する。
  * @responsibility 局所化と統合によるnull・長さ・文字集合の受理域変更を拒否する。
  * @trace PRL-UT-006
  * @precondition 製品の私有nullable検査と実参照検査を使う。
@@ -374,7 +374,7 @@ test("回復参照の有限確定は同じ終端Taskだけを候補にする", (
  * @cleanup 同期のメモリ値のみ。
  * @boundary 保存・状態遷移・参照先観測は行わない。
  */
-test("Taskの候補・回復・結果参照は統合前の同じ文法を維持する", () => {
+test("Taskの回復・結果参照は同じ固定文法を使う", () => {
   const source = fs.readFileSync(
     new URL("../../../src/task/validation.ts", import.meta.url),
     "utf8",
@@ -473,7 +473,6 @@ it("実行状態と回復記録は旧蓄積上限を超えても相関を検査�
       cleanupConfirmed: false,
       recoveryObligations: [],
       recoveryUnresolved: false,
-      candidateId: null,
       retryCount: 0,
       supersededBy: null,
     })),

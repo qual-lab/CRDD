@@ -358,7 +358,6 @@ test("単発編集は開始と取消の実体を包まず同じHost情報を渡�
         return {
           status: "completed",
           effectState: "settled",
-          candidateId: null,
           cleanupConfirmed: true,
           recoveryIds: [],
         };

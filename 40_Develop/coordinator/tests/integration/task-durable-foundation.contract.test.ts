@@ -17,7 +17,10 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import fs from "node:fs";
-import { parseStoredExecutionFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
+import {
+  parseStoredExecutionFixture,
+  workspaceMergeReceiptFixture,
+} from "../../../execution-model/tests/fixtures/stored-execution.ts";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -37,7 +40,6 @@ import {
   readExecutionState,
   readWorkspaceState,
   recoverLease,
-  saveIntegrationRecord,
   savePlan,
   saveProjectExecutionState,
 } from "@qual-lab/crdd-execution-model";
@@ -1247,13 +1249,13 @@ test("Host Windows: 統合Leaseは取得・解放途中の記録を保全する"
 });
 
 /**
- * 統合・採用の結果記録とLease終了の一体保存を確認する。
- * @responsibility 結果の同一再送、異内容拒否とLease解放後のQueue整合を検証する。
+ * 確定マージの結果を保持しながら同じStateでLease終了を確定する。
+ * @responsibility 保存済み結果の不変性とLease解放後のQueue整合を検証する。
  * @trace PRL-IT-005
  * @precondition 自己所有Repositoryの現行State保存を使う。
- * @stimulus 結果作成・再送・異内容・Lease取得／解放・Queue終了を与える。
+ * @stimulus 結果を含む試験開始値へLease取得／解放・Queue終了を与える。
  * @observation 保存内容と再構築したPortの返却値を照合する。
- * @oracle 結果競合時はbytesを変えず、Lease解放前のQueue終了解決を拒否する。
+ * @oracle Lease解放前のQueue終了解決を拒否し、確定済み結果を上書きしない。
  * @cleanup 自己所有fixtureを回収する。
  * @boundary PRL-IT-005=Direct Boundary: 結果記録・Lease→統合保存。
  */
@@ -1262,6 +1264,7 @@ test("Host Windows: 統合結果記録とLease終了を同じStateへ保存す�
 }, (t) => {
   const { root, state } = fixture(t);
   const rootHash = fixtureRepositoryHash(root);
+  const receipt = workspaceMergeReceiptFixture();
   const queue = {
     historySettled: false,
     workspaceId: null,
@@ -1289,73 +1292,13 @@ test("Host Windows: 統合結果記録とLease終了を同じStateへ保存す�
     queueEntries: [queue],
     leaseEvidence: [],
     leaseIntents: [],
-    results: [],
+    results: [receipt],
     historyPending: [],
     decisions: [],
     blockers: [],
   };
   assert.equal(seedSnapshot(root, payload).status, "completed");
   const file = path.join(root, ".crdd", "execution-model", "state.json");
-  const resultsBinding = {
-    repositoryBindingId: "binding-a",
-    projectId: "project-a",
-    milestoneId: "milestone-a",
-    queueId: "queue-a",
-  };
-  for (const kind of ["integration", "adoption"] as const) {
-    const result = {
-      kind,
-      identity: `result-${kind}`,
-      value: { status: "confirmed" },
-    };
-    assert.equal(
-      saveIntegrationRecord(
-        resolveExecutionStorageDirectory(root),
-        "binding-a",
-        resultsBinding,
-        result,
-      ).status,
-      "completed",
-    );
-    const exact = fs.readFileSync(file, "utf8");
-    assert.equal(
-      saveIntegrationRecord(
-        resolveExecutionStorageDirectory(root),
-        "binding-a",
-        resultsBinding,
-        result,
-      ).status,
-      "completed",
-    );
-    assert.equal(
-      saveIntegrationRecord(
-        resolveExecutionStorageDirectory(root),
-        "binding-a",
-        resultsBinding,
-        { ...result, value: { status: "different" } },
-      ).status,
-      "blocked",
-    );
-    assert.equal(fs.readFileSync(file, "utf8"), exact);
-  }
-  assert.equal(
-    saveIntegrationRecord(
-      resolveExecutionStorageDirectory(root),
-      "binding-a",
-      {
-        repositoryBindingId: "binding-a",
-        projectId: "project-a",
-        milestoneId: "other",
-        queueId: "queue-a",
-      },
-      { kind: "integration", identity: "result-other", value: {} },
-    ).status,
-    "blocked",
-  );
-  assert.equal(
-    fs.existsSync(path.join(root, ".crdd", "execution-model", "results")),
-    false,
-  );
   const ports = Object.freeze({
     workingDirectory: root,
     repository: resolveExecutionStorageDirectory(root),
@@ -1474,6 +1417,7 @@ test("Host Windows: 統合結果記録とLease終了を同じStateへ保存す�
   assert.equal(releasedSnapshot.status, "completed");
   assert.equal(releasedSnapshot.value?.leaseIntents.length, 0);
   assert.equal(releasedSnapshot.value?.leaseEvidence.length, 2);
+  assert.deepEqual(releasedSnapshot.value?.results, [receipt]);
   const settledBytes = fs.readFileSync(file);
   const recoveredQueue = reconcileCoordinatorSnapshotLeaseOwnerLoss(
     ports.workingDirectory,
@@ -1976,45 +1920,27 @@ test("Host Windows: 統合Snapshotは受付結合と未解決記録を保持す�
     if (observed.value.schema !== "crdd-execution-model/project-snapshot/v9")
       throw new Error("fixture_schema_invalid");
     const rootHash = observed.value.repositoryRootHash;
-    const resultValue = {
-      status: "completed",
-      candidateReference: "candidate-a",
-    };
     const payload = {
       ...observed.value,
       snapshotRevision: observed.value.snapshotRevision + 1,
-      results: [
-        {
-          contract: "crdd-coordinator/integration/v1",
-          kind: "integration",
-          repositoryBindingId: "binding-a",
-          projectId: "project-a",
-          milestoneId: "milestone-a",
-          queueId: "queue-a",
-          identity: "result-a",
-          contentHash: createHash("sha256")
-            .update(canonicalJson(resultValue))
-            .digest("hex"),
-          value: resultValue,
-        },
-      ],
+      results: [workspaceMergeReceiptFixture()],
       historyPending: [],
     };
-    assert.equal(
-      saveIntegrationRecord(
-        resolveExecutionStorageDirectory(root),
-        "binding-a",
-        {
-          repositoryBindingId: "binding-a",
-          projectId: "project-a",
-          milestoneId: "milestone-a",
-          queueId: "queue-a",
-        },
-        { kind: "integration", identity: "result-a", value: resultValue },
-      ).status,
-      "completed",
-    );
     const current = path.join(root, ".crdd", "execution-model", "state.json");
+    const previous = fs.readFileSync(current, "utf8");
+    // 試験所有の開始値だけを配置し、以降は公開Portから読取り・保存を検証する。
+    fs.writeFileSync(
+      current,
+      `${canonicalJson({
+        ...parseStoredExecutionFixture(previous),
+        revision: payload.snapshotRevision,
+        previous: {
+          revision: observed.value.snapshotRevision,
+          payloadSha256: createHash("sha256").update(previous).digest("hex"),
+        },
+        results: payload.results,
+      })}\n`,
+    );
     const before = fs.readFileSync(current, "utf8");
     assert.deepEqual(readFixtureSnapshot(root, "binding-a").value, payload);
     const next = { ...payload, snapshotRevision: payload.snapshotRevision + 1 };

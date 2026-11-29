@@ -1267,6 +1267,7 @@ async function completed(input: {
   assert.equal(await input.observeStarted?.(), undefined);
   return {
     contract: "crdd-coordinator/single-task-adapter",
+    schemaVersion: 2,
     attemptId: input.attemptId,
     operationId: input.operationId,
     authorityBindingId: input.authorityBindingId,
@@ -1277,7 +1278,6 @@ async function completed(input: {
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: "candidate-a",
     recoveryIds: [],
   };
 }
@@ -2376,7 +2376,6 @@ test("async recovery interruption preserves technical and Task settlement bounda
               manualRecoveryRequired: true,
               recoveryIds: [recoveryId],
               recoveryObligations: [{ kind: "docker" as const, recoveryId }],
-              candidateId: null,
             };
           },
         },
@@ -2658,7 +2657,6 @@ test("exact Runtime-owned recovery settles and retries without client recovery a
               manualRecoveryRequired: true,
               recoveryIds: [recoveryId],
               recoveryObligations: [{ kind: "docker" as const, recoveryId }],
-              candidateId: null,
             }
           : result;
       },
@@ -2889,7 +2887,6 @@ test("混在RecoveryはDockerをsettleして外部義務を型付きで返す", 
               { kind: "docker" as const, recoveryId: dockerRecoveryId },
               { kind: "docker" as const, recoveryId: secondDockerRecoveryId },
             ],
-            candidateId: null,
           };
         },
       },
@@ -3193,7 +3190,6 @@ for (const interruption of [
                 manualRecoveryRequired: true,
                 recoveryIds: [recoveryId],
                 recoveryObligations: [{ kind: "docker" as const, recoveryId }],
-                candidateId: null,
               }
             : result;
         },

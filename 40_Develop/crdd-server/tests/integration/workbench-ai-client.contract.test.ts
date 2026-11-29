@@ -27,7 +27,6 @@ test("検証クライアントは不正な操作TokenとAI応答を拒否する"
     status: "unknown",
     reason: null,
     resultAvailable: false,
-    candidate: null,
     facts: [],
     sharedAnalysis: [],
     additionalInferences: [],
@@ -61,7 +60,7 @@ test("検証クライアントは不正な操作TokenとAI応答を拒否する"
       { requestId: "" },
       { cleanupConfirmed: "false" },
       { recoveryIds: [1] },
-      { candidate: {} },
+      { facts: [{ text: "fact", references: [1] }] },
       { executionSelection: { ...snapshot.executionSelection, workType: [] } },
     ].map((fault) => ({
       ...view,

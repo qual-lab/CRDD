@@ -18,10 +18,7 @@ import {
   extractProviderResult,
   inspectCodexExecutionObservation,
 } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
-import {
-  inspectCandidateValidationFailureDiagnostic,
-  inspectTaskStageDiagnostic,
-} from "../../../coordinator/tests/support/task-diagnostic.ts";
+import { inspectTaskStageDiagnostic } from "../../../coordinator/tests/support/task-diagnostic.ts";
 import { captureWorkspaceTaskDiagnostic } from "../support/workspace-task-diagnostic.ts";
 
 const correlation = "operation-11111111-2222-3333-4444-555555555555";
@@ -254,7 +251,6 @@ test("境界終端診断は要求・応答・Receiptの停止点を完全相関�
         [recoveryId],
         false,
         [identity],
-        false,
         [],
         false,
         true,
@@ -339,7 +335,6 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
       [],
       false,
       [],
-      false,
       mode === "missing"
         ? []
         : mode === "duplicate"
@@ -355,30 +350,6 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
     assert.equal(result.boundary.events.length, mode === "valid" ? 1 : 0);
     assert.equal(result.boundary.closed, true);
   }
-});
-
-/**
- * 候補検証の固定相関eventを構築する。
- * @responsibility 候補検証の固定相関eventを構築する
- * @trace ERB-IT-021
- * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 候補検証の固定相関eventを構築する。
- * @observation 構築した候補、有限応答または検出した例外。
- * @oracle 呼出し元の対照試験へ固定入力・観測を渡し、実処理の成功を捏造しない。
- * @cleanup 実資源の所有は呼出し元Caseに残し、構築した合成値自体に解放処理はない。
- * @boundary 受動通知→検証Toolの結果記録。
- */
-const candidateEvent = (overrides: Record<string, unknown> = {}) => ({
-  ...event(),
-  event: "coordinator_task_candidate_validation_failed",
-  diagnostic: {
-    captureStatus: "captured",
-    pathsMatch: false,
-    candidatePathCount: 0,
-    reportedPathCount: 1,
-    providerExecutionObservation: null,
-  },
-  ...overrides,
 });
 
 /**
@@ -416,10 +387,8 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
             ? {
                 taskRole: role,
                 result: {
-                  ...candidateEvent().diagnostic,
-                  pathsMatch: true,
-                  candidatePathCount: 0,
                   reportedPathCount: 0,
+                  providerExecutionObservation: null,
                 },
               }
             : {
@@ -466,7 +435,6 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
       [],
       false,
       [],
-      false,
       [
         {
           operationId: identity.operationId,
@@ -484,6 +452,20 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
     );
     assert.equal(result.stages.events.length, mode === "valid" ? 4 : 0);
     assert.equal(JSON.stringify(result).includes("DO_NOT_RETAIN"), false);
+  }
+  for (const result of [
+    { reportedPathCount: 0 },
+    {
+      reportedPathCount: 0,
+      providerExecutionObservation: null,
+      rawPath: "DO_NOT_RETAIN",
+    },
+    { reportedPathCount: -1, providerExecutionObservation: null },
+  ]) {
+    assert.equal(
+      inspectTaskStageDiagnostic({ taskRole: "executor", result }),
+      null,
+    );
   }
   assert.equal(
     inspectTaskStageDiagnostic({
@@ -644,9 +626,6 @@ test("内部エラー観測は版・欠測・部分集合相関を検査する",
   const projection = inspectTaskStageDiagnostic({
     taskRole: "executor",
     result: {
-      ...candidateEvent().diagnostic,
-      pathsMatch: true,
-      candidatePathCount: 0,
       reportedPathCount: 0,
       providerExecutionObservation: parsed.codexExecutionObservation,
     },
@@ -671,9 +650,6 @@ test("内部エラー観測は版・欠測・部分集合相関を検査する",
   const warningProjection = inspectTaskStageDiagnostic({
     taskRole: "executor",
     result: {
-      ...candidateEvent().diagnostic,
-      pathsMatch: true,
-      candidatePathCount: 0,
       reportedPathCount: 0,
       providerExecutionObservation: warningParsed.codexExecutionObservation,
     },
@@ -750,10 +726,8 @@ test("段階取得は完了時の二段階・四段階と欠測・逆順を区�
               ? {
                   taskRole: role,
                   result: {
-                    ...candidateEvent().diagnostic,
-                    pathsMatch: true,
-                    candidatePathCount: 0,
                     reportedPathCount: 0,
+                    providerExecutionObservation: null,
                   },
                 }
               : {
@@ -770,7 +744,6 @@ test("段階取得は完了時の二段階・四段階と欠測・逆順を区�
       [],
       false,
       [],
-      false,
       [
         {
           operationId: identity.operationId,
@@ -792,162 +765,6 @@ test("段階取得は完了時の二段階・四段階と欠測・逆順を区�
 });
 
 /**
- * 候補診断は現在操作の完全相関と履歴だけの帰属を区別する。
- * @responsibility 候補collectorは既存一取得器で完全相関・履歴相関と独立欠測を区別する
- * @trace ERB-IT-021
- * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 候補collectorは既存一取得器で完全相関・履歴相関と独立欠測を区別するの対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 候補collectorは既存一取得器で完全相関・履歴相関と独立欠測を区別するという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 受動通知→検証Toolの結果記録。
- */
-test("候補collectorは既存一取得器で完全相関・履歴相関と独立欠測を区別する", () => {
-  for (const mode of [
-    "current",
-    "history",
-    "history-multiple",
-    "recovery-missing",
-    "candidate-missing",
-  ] as const) {
-    const stream = new Writable({
-      write(_c, _e, done) {
-        done();
-      },
-    });
-    const original = stream.write;
-    const collector = captureWorkspaceTaskDiagnostic(stream);
-    if (mode !== "candidate-missing") stream.write(frame(candidateEvent()));
-    if (mode === "candidate-missing") stream.write(frame(event()));
-    const result = collector.finish(
-      correlation,
-      [recoveryId],
-      mode === "recovery-missing",
-      mode.startsWith("history") ? [] : [identity],
-      true,
-      mode.startsWith("history")
-        ? [
-            {
-              operationId: identity.operationId,
-              recoveryCorrelationId: correlation,
-              recoveryId,
-            },
-            ...(mode === "history-multiple"
-              ? [
-                  {
-                    operationId: identity.operationId,
-                    recoveryCorrelationId: correlation,
-                    recoveryId: recoveryId.replace(
-                      "a".repeat(64),
-                      "d".repeat(64),
-                    ),
-                  },
-                ]
-              : []),
-          ]
-        : [],
-    );
-    assert.equal(result.closed, true);
-    assert.equal(stream.write, original);
-    assert.equal(
-      result.candidateValidation.captureStatus,
-      mode.startsWith("history")
-        ? "task_history_only"
-        : mode === "candidate-missing"
-          ? "missing"
-          : "captured",
-    );
-    assert.equal(
-      result.captureStatus,
-      mode === "recovery-missing" ? "missing" : "captured",
-    );
-    assert.equal(
-      result.candidateValidation.events.length,
-      mode === "candidate-missing" ? 0 : 1,
-    );
-  }
-});
-
-/**
- * 無関係・不正・重複を受領済みへ畳まず、本文を結果へ複製しない。
- * @responsibility 候補collectorは不正・別相関・重複を拒否する
- * @trace ERB-IT-021
- * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 候補collectorは不正・別相関・重複を拒否する対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 候補collectorは不正・別相関・重複を拒否するという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 受動通知→検証Toolの結果記録。
- */
-test("候補collectorは不正・別相関・重複を拒否する", () => {
-  for (const scenario of [
-    "foreign-task",
-    "foreign-owner",
-    "foreign-provider",
-    "extra",
-    "payload-extra",
-    "duplicate",
-    "history-duplicate",
-    "missing-history",
-    "foreign-many",
-  ] as const) {
-    const stream = new Writable({
-      write(_c, _e, done) {
-        done();
-      },
-    });
-    const collector = captureWorkspaceTaskDiagnostic(stream);
-    const value = candidateEvent(
-      scenario === "foreign-task"
-        ? {
-            recoveryCorrelationId:
-              "operation-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-          }
-        : scenario === "foreign-owner"
-          ? { operationId: "OP-999999" }
-          : scenario === "foreign-provider"
-            ? { provider: "claude" }
-            : scenario === "extra"
-              ? { privateText: "DO_NOT_RETAIN" }
-              : scenario === "payload-extra"
-                ? {
-                    diagnostic: {
-                      ...candidateEvent().diagnostic,
-                      privateText: "DO_NOT_RETAIN",
-                    },
-                  }
-                : {},
-    );
-    stream.write(frame(value));
-    if (scenario === "duplicate") stream.write(frame(value));
-    if (scenario === "foreign-many")
-      for (let i = 0; i < 16; i++)
-        stream.write(
-          frame(candidateEvent({ operationId: `OP-${123457 + i}` })),
-        );
-    const history = {
-      operationId: identity.operationId,
-      recoveryCorrelationId: correlation,
-      recoveryId,
-    };
-    const result = collector.finish(
-      correlation,
-      [],
-      false,
-      ["history-duplicate", "missing-history"].includes(scenario)
-        ? []
-        : [identity],
-      true,
-      scenario === "history-duplicate" ? [history, history] : [],
-    );
-    assert.equal(result.candidateValidation.captureStatus, "invalid");
-    assert.deepEqual(result.candidateValidation.events, []);
-    assert.equal(result.closed, true);
-    assert.equal(JSON.stringify(result).includes("DO_NOT_RETAIN"), false);
-  }
-});
-
-/**
  * 診断の件数・一致関係と既存コマンド観測を共通検査へ接続する。
  * @responsibility 診断frameは重複key・異なるevent・非objectを保持しない
  * @trace ERB-IT-021
@@ -959,109 +776,32 @@ test("候補collectorは不正・別相関・重複を拒否する", () => {
  * @boundary 受動通知→検証Toolの結果記録。
  */
 test("診断frameは重複key・異なるevent・非objectを保持しない", () => {
-  for (const value of [event(), candidateEvent()]) {
-    for (const suffix of [
-      ',"event":"wrong"}',
-      ',"event":null}',
-      "}",
-      "[]",
-      "null",
-    ]) {
-      const stream = new Writable({
-        write(_c, _e, done) {
-          done();
-        },
-      });
-      const collector = captureWorkspaceTaskDiagnostic(stream);
-      const json = JSON.stringify(value);
-      const text = suffix.startsWith(",")
-        ? json.slice(0, -1) + suffix
-        : json.slice(0, json.indexOf(",")) + suffix;
-      stream.write(`[Coordinator lifecycle] ${text}\n`);
-      const result = collector.finish(
-        correlation,
-        [recoveryId],
-        true,
-        [identity],
-        true,
-      );
-      assert.equal(
-        value.event === event().event
-          ? result.captureStatus
-          : result.candidateValidation.captureStatus,
-        "invalid",
-      );
-      assert.deepEqual(result.events, []);
-      assert.deepEqual(result.candidateValidation.events, []);
-      assert.equal(result.closed, true);
-    }
+  const value = event();
+  for (const suffix of [
+    ',"event":"wrong"}',
+    ',"event":null}',
+    "}",
+    "[]",
+    "null",
+  ]) {
+    const stream = new Writable({
+      write(_c, _e, done) {
+        done();
+      },
+    });
+    const collector = captureWorkspaceTaskDiagnostic(stream);
+    const json = JSON.stringify(value);
+    const text = suffix.startsWith(",")
+      ? json.slice(0, -1) + suffix
+      : json.slice(0, json.indexOf(",")) + suffix;
+    stream.write(`[Coordinator lifecycle] ${text}\n`);
+    const result = collector.finish(correlation, [recoveryId], true, [
+      identity,
+    ]);
+    assert.equal(result.captureStatus, "invalid");
+    assert.deepEqual(result.events, []);
+    assert.equal(result.closed, true);
   }
-});
-
-/**
- * 診断の件数・一致関係と既存コマンド観測を共通検査へ接続する。
- * @responsibility 候補診断の閉形式は相関する件数と非秘密観測だけを受理する
- * @trace ERB-IT-021
- * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 候補診断の閉形式は相関する件数と非秘密観測だけを受理するの対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 候補診断の閉形式は相関する件数と非秘密観測だけを受理するという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 受動通知→検証Toolの結果記録。
- */
-test("候補診断の閉形式は相関する件数と非秘密観測だけを受理する", () => {
-  const observation = executionObservationFixture();
-  observation.transport = "fixed_cli_jsonl_v0_164_0";
-  observation.turnCompleted = true;
-  const valid = {
-    ...candidateEvent().diagnostic,
-    providerExecutionObservation: observation,
-  };
-  assert.ok(inspectCandidateValidationFailureDiagnostic(valid));
-  assert.ok(
-    inspectCandidateValidationFailureDiagnostic({
-      ...valid,
-      reportedPathCount: 1001,
-    }),
-  );
-  for (const change of [
-    { pathsMatch: true },
-    { candidatePathCount: -1 },
-    { reportedPathCount: 1.5 },
-    { captureStatus: "unavailable" },
-    { pathsMatch: null },
-    { privateText: "DO_NOT_RETAIN" },
-    {
-      providerExecutionObservation: {
-        ...observation,
-        command: "DO_NOT_RETAIN",
-      },
-    },
-    {
-      providerExecutionObservation: {
-        ...observation,
-        commandExecutionFailedCount: -1,
-      },
-    },
-    {
-      providerExecutionObservation: {
-        ...observation,
-        providerTextReported: true,
-      },
-    },
-  ])
-    assert.equal(
-      inspectCandidateValidationFailureDiagnostic({ ...valid, ...change }),
-      null,
-    );
-  assert.ok(
-    inspectCandidateValidationFailureDiagnostic({
-      ...valid,
-      captureStatus: "unavailable",
-      candidatePathCount: null,
-      pathsMatch: null,
-    }),
-  );
 });
 
 /**

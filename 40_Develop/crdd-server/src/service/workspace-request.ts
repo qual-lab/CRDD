@@ -6,6 +6,9 @@
  */
 import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
 
+/** HTTP・MCPで共通の確定Workspace応答。 */
+export const WORKSPACE_SURFACE_CONTRACT = "crdd-server/workspace-surface/v2";
+
 /** 既知の読取り失敗を例外の文言に依存せず入口へ伝える。 */
 export class WorkspaceReadFailure extends Error {
   readonly status: 400 | 404 | 409 | 503;

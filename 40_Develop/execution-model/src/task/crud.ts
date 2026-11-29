@@ -182,7 +182,6 @@ type TaskHandoffPreparation = Readonly<{
       workspaceId: string;
       phase: WorkspaceRecord["phase"];
       holdUntil: string | null;
-      candidatePhase: NonNullable<WorkspaceRecord["candidate"]>["phase"] | null;
       baseCommit: string;
       relativePath: string | null | undefined;
       branch: string | null | undefined;
@@ -404,7 +403,6 @@ function prepareTaskHandoffState(
                   workspaceId: workspace.workspaceId,
                   phase: workspace.phase,
                   holdUntil: workspace.holdUntil,
-                  candidatePhase: workspace.candidate?.phase ?? null,
                   baseCommit: workspace.baseCommit,
                   relativePath: workspace.lastResult?.relativePath,
                   branch: workspace.lastResult?.branch,
@@ -2119,7 +2117,6 @@ export function createProjectExecutionState(
       cleanupConfirmed: false,
       recoveryObligations: Object.freeze([]),
       recoveryUnresolved: false,
-      candidateId: null,
       retryCount: 0,
       supersededBy: null,
     }),

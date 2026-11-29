@@ -192,6 +192,7 @@ function fixture(t: test.TestContext) {
         const isSuccessful = attempts > 1;
         return {
           contract: "crdd-coordinator/single-task-adapter" as const,
+          schemaVersion: 2 as const,
           attemptId: input.attemptId,
           operationId: input.operationId,
           authorityBindingId: input.authorityBindingId,
@@ -202,7 +203,6 @@ function fixture(t: test.TestContext) {
           cleanupConfirmed: true,
           manualRecoveryRequired: false,
           processRestartRequired: false,
-          candidateId: null,
           recoveryIds: Object.freeze([]),
         };
       },
@@ -391,6 +391,7 @@ test("同じWorkspaceの二Taskを順番に実行し明示品質受入へ接続�
         active -= 1;
         return {
           contract: "crdd-coordinator/single-task-adapter" as const,
+          schemaVersion: 2 as const,
           attemptId: input.attemptId,
           operationId: input.operationId,
           authorityBindingId: input.authorityBindingId,
@@ -401,7 +402,6 @@ test("同じWorkspaceの二Taskを順番に実行し明示品質受入へ接続�
           cleanupConfirmed: true,
           manualRecoveryRequired: false,
           processRestartRequired: false,
-          candidateId: null,
           recoveryIds: Object.freeze([]),
           executorProvider: input.attemptId.includes("task-a")
             ? ("codex" as const)

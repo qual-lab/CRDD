@@ -16,6 +16,8 @@ Coordinatorは現在Operation、完全選定・役割・試行、Packetと観測
 
 新規記録と再入場のOperation Identityはv5であり、旧v4 IdentityとgrantRefを含む保存記録は現行Readerで拒否し、旧mountLeaseReleasedを終了成立の証拠には使わない。過去保持物は今回操作せず、互換Readerや自動移行を追加しない。旧未完了記録があれば新Schemaへ補完して再実行せず、人間の判断に戻す。限定回帰の成功は全体回帰・実AI・実Dockerの完了を意味しない。
 
+外部Providerへの送信では、対象Repositoryの決定権限者がサンプルを基に外部送信Policy（`.crdd/config/external-send-policy.json`）の改訂3を確認し、対象コミットに固定する。改訂2と、そのハッシュは現在の送信許可に使わない。Workspace候補の保存・保持・削除を指定する3項目は廃止したが、送信先のProvider側の保持・削除条件、情報分類、送信目的、現在の依頼の認証・認可は維持する。既存の有効な改訂2を自動で書き換えず、決定権限者が改訂3を用意するまでは当該Repositoryの外部送信を開始しない。
+
 ## 通常実行と正式配布の分離
 
 現在の方針は[Coordinator詳細の三分離](../06_Architecture/Details/coordinator/01_Architecture.md#9-通常実行追跡正式配布の分離)に従う。CRDD独自署名、署名Manifest、署名Runtime Capabilityは通常Task・助言・候補生成・認証・回復の事前準備にしない。通常入口は選択Checkout／Package・現在の要求認可・必要Artifactの同一性を確認する。正式配布の真正性検査は必要時の別手順とし、通常実行許可を発行しない。
@@ -194,7 +196,7 @@ $principalId = "local.email.$($gitUser.email)"
 
 一般Task・四経路Matrix・二経路Reviewer検証はCRDD署名を要求しない。Script名と公開識別子の` signed `はTool群移行中の暫定名であり、署名成立を示さない。Runnerの固定Source範囲とGit改訂を開始前／全settlement後に確認し、異なるSourceの経路結果を成功として集約しない。
 
-入力元は選択したCheckoutと許可された検証対象Repositoryである。期待結果は対象契約の`completed`と終了コード0、Source照合、候補処置・回収の成立。非0または結果不明なら、その固定版の結果を保持して原因・必要な回復を確認し、同じ操作を無条件に繰り返さない。Sourceの観測状態と作業対象Repositoryの変更・ProviderのEffect観測は別の情報として読む。
+入力元は選択したCheckoutと許可された検証対象Repositoryである。期待結果は対象契約の`completed`と終了コード0、Source照合、検証用Workspaceの破棄と資源回収の成立。非0または結果不明なら、その固定版の結果を保持して原因・必要な回復を確認し、同じ操作を無条件に繰り返さない。Sourceの観測状態と作業対象Repositoryの変更・ProviderのEffect観測は別の情報として読む。
 
 この固定検証では、上記の汎用stdin入口へShellからJSONを組み立てて渡さない。対象Repositoryを現在Directoryにした対話端末から、選択したCheckout内の固定Runnerを直接起動する。実Providerへの依頼には、その対象・送信について別途許可が必要である。
 
@@ -282,7 +284,7 @@ Repository・Workspace・追加通信Allowlistは認証へ接続しない。実C
 
 ## 実行モデルの保存形式を切り替えるとき
 
-並列Workspace対応後の物理保存形式は `.crdd/execution-model/state.json` の `crdd-execution-model/state/v10`。Coordinatorが使う内部投影の `project-snapshot/v9` とは別の版番号である。仕様は[実行モデルの保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md)を正本とする。旧 `state/v6` は過去版の形式であり、以下の旧署名に関する記録を現行手順へ流用しない。
+確定マージ専用の記録に切り替えた物理保存形式は `.crdd/execution-model/state.json` の `crdd-execution-model/state/v12`。開発中に作成した旧 `state/v11` 以前は読み込まず、自動移行・上書きもしない。旧データが不要と確認したうえで、旧保存領域を現行の処理から分離し、新規に初期化する。Coordinatorが使う内部投影の `project-snapshot/v9` とは別の版番号である。仕様は[実行モデルの保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md)を正本とする。旧 `state/v6` は過去版の形式であり、以下の旧署名に関する記録を現行手順へ流用しない。
 
 同じ保存先の `state/v9` は新版では読めず、空の状態として再初期化もしない。切替の前に対象Repositoryと新旧版を固定し、受付を停止して、旧版で未解決の実行・回復・履歴確定を処置する。所有者の生存や資源の所在、元Queueとの相関が不明なら切り替えない。全Writerを停止した状態で、終了済みQueueのID・要求照合値、未解決参照、履歴と必要な結果を保持できる別途承認済みの移行だけを行う。形式名の書換え、空状態への置換、新旧Writerの併用は行わない。
 

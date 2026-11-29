@@ -55,7 +55,7 @@ import {
 
 export const SIGNED_GENERAL_TASK_VERIFICATION_CONTRACT =
   "crdd-coordinator/signed-general-task-verification";
-export const SIGNED_GENERAL_TASK_VERIFICATION_CONTRACT_REVISION = 29;
+export const SIGNED_GENERAL_TASK_VERIFICATION_CONTRACT_REVISION = 31;
 
 const TARGET_PATH =
   "40_Develop/coordinator/tests/fixtures/general-task-verification.txt";
@@ -83,14 +83,6 @@ const TASK_SAFETY_SCHEMA = Object.freeze({
   ]),
   nullableRecoveryFields: Object.freeze([
     Object.freeze({ field: "hostRecoveryId", kind: "host" as const }),
-    Object.freeze({
-      field: "candidateRecoveryId",
-      kind: "candidate" as const,
-    }),
-    Object.freeze({
-      field: "candidateStoreRecoveryId",
-      kind: "candidate_store" as const,
-    }),
   ]),
   recoveryPairs: Object.freeze([
     Object.freeze({
@@ -154,17 +146,13 @@ export type SignedGeneralTaskVerificationResult = RuntimeRecord &
     hostRecoveryIds: readonly string[];
     dockerRecoveryId: string | null;
     dockerRecoveryIds: readonly string[];
-    candidateRecoveryId: string | null;
-    candidateRecoveryIds: readonly string[];
-    candidateStoreRecoveryId: string | null;
-    candidateStoreRecoveryIds: readonly string[];
     canonicalRepositoryChanged: boolean | null;
     rawProviderOutputReported: boolean;
     hostPathReported: boolean;
     credentialReported: boolean;
     exactCandidateContentVerified?: boolean;
-    candidateDiscarded?: boolean;
-    candidateDisposition?: "not_issued" | "discarded" | "recovery_required";
+    workspaceDiscarded?: boolean;
+    workspaceDisposition?: "not_issued" | "discarded" | "recovery_required";
     changedPaths?: readonly string[];
     crddCommit?: string;
     crddTree?: string;
@@ -896,9 +884,9 @@ function reviewerDiagnosisProjection(result: RuntimeRecord | null) {
  *
  * @responsibility 回復 Idsの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000004
- * @input results: readonly (RuntimeRecord | null)[]、singularField: string、kind: "host" | "docker" | "candidate" | "candidate_store"、pluralField: string
+ * @input results: readonly (RuntimeRecord | null)[]、singularField: string、kind: "host" | "docker"、pluralField: string
  * @returns collectRecoveryIdsの計算結果を返す。
- * @precondition 「results: readonly (RuntimeRecord | null)[]、singularField: string、kind: "host" | "docker" | "candidate" | "candidate_store"、pluralField: string」がcollectRecoveryIdsの入力契約を満たす。
+ * @precondition 「results: readonly (RuntimeRecord | null)[]、singularField: string、kind: "host" | "docker"、pluralField: string」がcollectRecoveryIdsの入力契約を満たす。
  * @postcondition collectRecoveryIdsの責務を完了した結果だけを返す。
  * @effect N/A: collectRecoveryIdsは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: collectRecoveryIdsは独自の失敗分岐を所有しない。
@@ -910,7 +898,7 @@ function reviewerDiagnosisProjection(result: RuntimeRecord | null) {
 function collectRecoveryIds(
   results: readonly (RuntimeRecord | null)[],
   singularField: string,
-  kind: "host" | "docker" | "candidate" | "candidate_store",
+  kind: "host" | "docker",
   pluralField?: string,
 ) {
   const ids: string[] = [];
@@ -977,20 +965,8 @@ function recoveryProjection(...results: readonly (RuntimeRecord | null)[]) {
     "docker",
     "dockerRecoveryIds",
   );
-  const candidateRecovery = collectRecoveryIds(
-    sources,
-    "candidateRecoveryId",
-    "candidate",
-  );
-  const candidateStoreRecovery = collectRecoveryIds(
-    sources,
-    "candidateStoreRecoveryId",
-    "candidate_store",
-  );
   const hostRecoveryIds = hostRecovery.ids;
   const dockerRecoveryIds = dockerRecovery.ids;
-  const candidateRecoveryIds = candidateRecovery.ids;
-  const candidateStoreRecoveryIds = candidateStoreRecovery.ids;
   return Object.freeze({
     cleanupConfirmed:
       sources.length > 0 &&
@@ -1007,24 +983,10 @@ function recoveryProjection(...results: readonly (RuntimeRecord | null)[]) {
     dockerRecoveryId:
       dockerRecoveryIds.length === 1 ? (dockerRecoveryIds[0] ?? null) : null,
     dockerRecoveryIds,
-    candidateRecoveryId:
-      candidateRecoveryIds.length === 1
-        ? (candidateRecoveryIds[0] ?? null)
-        : null,
-    candidateRecoveryIds,
-    candidateStoreRecoveryId:
-      candidateStoreRecoveryIds.length === 1
-        ? (candidateStoreRecoveryIds[0] ?? null)
-        : null,
-    candidateStoreRecoveryIds,
     recoveryIdentityAmbiguous:
       hostRecovery.ambiguous ||
       dockerRecovery.ambiguous ||
-      candidateRecovery.ambiguous ||
-      candidateStoreRecovery.ambiguous ||
-      hostRecoveryIds.length > 1 ||
-      candidateRecoveryIds.length > 1 ||
-      candidateStoreRecoveryIds.length > 1,
+      hostRecoveryIds.length > 1,
   });
 }
 
@@ -1086,32 +1048,30 @@ function blocked(
  * @responsibility After Exact 候補 Discardの停止理由、未発行Effect、公開結果境界を所有する。
  * @trace ARCH-000004
  * @input reason: string、taskResult: RuntimeRecord、extra: RuntimeRecord
- * @returns blockedAfterExactCandidateDiscardの計算結果を返す。
- * @precondition 「reason: string、taskResult: RuntimeRecord、extra: RuntimeRecord」がblockedAfterExactCandidateDiscardの入力契約を満たす。
- * @postcondition blockedAfterExactCandidateDiscardの責務を完了した結果だけを返す。
- * @effect N/A: blockedAfterExactCandidateDiscardは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: blockedAfterExactCandidateDiscardは独自の失敗分岐を所有しない。
- * @invariant blockedAfterExactCandidateDiscardは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: blockedAfterExactCandidateDiscardはProcess内の同一Subsystemで完結する。
- * @security N/A: blockedAfterExactCandidateDiscardはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: blockedAfterExactCandidateDiscardは共有非同期状態を持たない同期処理である。
+ * @returns blockedAfterExactWorkspaceDiscardの計算結果を返す。
+ * @precondition 「reason: string、taskResult: RuntimeRecord、extra: RuntimeRecord」がblockedAfterExactWorkspaceDiscardの入力契約を満たす。
+ * @postcondition blockedAfterExactWorkspaceDiscardの責務を完了した結果だけを返す。
+ * @effect N/A: blockedAfterExactWorkspaceDiscardは入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @failure N/A: blockedAfterExactWorkspaceDiscardは独自の失敗分岐を所有しない。
+ * @invariant blockedAfterExactWorkspaceDiscardは入力から導いた結果以外の共有状態を変更しない。
+ * @boundary N/A: blockedAfterExactWorkspaceDiscardはProcess内の同一Subsystemで完結する。
+ * @security N/A: blockedAfterExactWorkspaceDiscardはAuthority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: blockedAfterExactWorkspaceDiscardは共有非同期状態を持たない同期処理である。
  */
-function blockedAfterExactCandidateDiscard(
+function blockedAfterExactWorkspaceDiscard(
   reason: SignedGeneralTaskResultReason,
   taskResult: RuntimeRecord,
   extra: RuntimeRecord = Object.freeze({}),
 ) {
   const sourceAfterDiscard = Object.freeze({
     ...taskResult,
-    candidateRecoveryId: null,
-    candidateStoreRecoveryId: null,
   });
   return blocked(
     reason,
     sourceAfterDiscard,
     Object.freeze({
-      candidateDiscarded: true,
-      candidateDisposition: "discarded",
+      workspaceDiscarded: true,
+      workspaceDisposition: "discarded",
       ...extra,
     }),
   );
@@ -1139,10 +1099,12 @@ function blockedAfterConfirmedCandidateNotIssued(
   extra: RuntimeRecord = Object.freeze({}),
 ) {
   if (
-    taskResult.candidateDisposition !== "not_issued" ||
-    taskResult.candidateId !== null ||
-    taskResult.candidateRecoveryId !== null ||
-    taskResult.candidateStoreRecoveryId !== null ||
+    taskResult.status !== "blocked" ||
+    taskResult.workspaceResult !== undefined ||
+    taskResult.hostRecoveryId !== null ||
+    taskResult.dockerRecoveryId !== null ||
+    !exactStringArray(taskResult.dockerRecoveryIds, []) ||
+    taskResult.processRestartRequired === true ||
     taskResult.cleanupConfirmed !== true ||
     taskResult.manualRecoveryRequired !== false
   )
@@ -1151,8 +1113,8 @@ function blockedAfterConfirmedCandidateNotIssued(
     reason,
     taskResult,
     Object.freeze({
-      candidateDiscarded: false,
-      candidateDisposition: "not_issued",
+      workspaceDiscarded: false,
+      workspaceDisposition: "not_issued",
       ...extra,
     }),
   );
@@ -1221,9 +1183,9 @@ async function boundedSettlement<T>(promise: Promise<T>, timeoutMs: number) {
  *
  * @responsibility post Start Unknown Blockedの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000004
- * @input reason: string、taskResult: RuntimeRecord | null、discarded: RuntimeRecord | null、isCandidateDiscarded: boolean、executionStateProjection: RuntimeRecord | null
+ * @input reason: string、taskResult: RuntimeRecord | null、discarded: RuntimeRecord | null、isWorkspaceDiscarded: boolean、executionStateProjection: RuntimeRecord | null
  * @returns postStartUnknownBlockedの計算結果を返す。
- * @precondition 「reason: string、taskResult: RuntimeRecord | null、discarded: RuntimeRecord | null、isCandidateDiscarded: boolean、executionStateProjection: RuntimeRecord | null」がpostStartUnknownBlockedの入力契約を満たす。
+ * @precondition 「reason: string、taskResult: RuntimeRecord | null、discarded: RuntimeRecord | null、isWorkspaceDiscarded: boolean、executionStateProjection: RuntimeRecord | null」がpostStartUnknownBlockedの入力契約を満たす。
  * @postcondition postStartUnknownBlockedの責務を完了した結果だけを返す。
  * @effect N/A: postStartUnknownBlockedは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure N/A: postStartUnknownBlockedは独自の失敗分岐を所有しない。
@@ -1236,7 +1198,7 @@ function postStartUnknownBlocked(
   reason: SignedGeneralTaskResultReason,
   taskResult: RuntimeRecord | null,
   discarded: RuntimeRecord | null,
-  isCandidateDiscarded: boolean,
+  isWorkspaceDiscarded: boolean,
   executionStateProjection: RuntimeRecord | null = null,
 ) {
   ensureExecutionProcessPoisoned();
@@ -1244,7 +1206,7 @@ function postStartUnknownBlocked(
     reason,
     taskResult,
     Object.freeze({
-      candidateDiscarded: isCandidateDiscarded,
+      workspaceDiscarded: isWorkspaceDiscarded,
       ...(executionStateProjection ?? {}),
     }),
     Object.freeze([discarded]),
@@ -1516,9 +1478,6 @@ function taskResultContractMismatch(
   if (result.dockerRecoveryId !== null) return "docker_recovery_id";
   if (!exactStringArray(result.dockerRecoveryIds, []))
     return "docker_recovery_ids";
-  if (result.candidateRecoveryId !== null) return "candidate_recovery_id";
-  if (result.candidateStoreRecoveryId !== null)
-    return "candidate_store_recovery_id";
   const workspace = plainRecord(result.workspaceResult);
   if (typeof workspace?.workspaceId !== "string") return "workspace_id";
   if (
@@ -1534,18 +1493,18 @@ function taskResultContractMismatch(
  *
  * @responsibility candidate 契約 Mismatchの導出に必要な入力、判定規則、返却結果の境界を所有する。
  * @trace ARCH-000004
- * @input candidate: RuntimeRecord | null、candidateId: string、taskResult: RuntimeRecord | null
- * @returns candidateContractMismatchの計算結果を返す。
- * @precondition 「candidate: RuntimeRecord | null、candidateId: string、taskResult: RuntimeRecord | null」がcandidateContractMismatchの入力契約を満たす。
- * @postcondition candidateContractMismatchの責務を完了した結果だけを返す。
- * @effect N/A: candidateContractMismatchは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: candidateContractMismatchは独自の失敗分岐を所有しない。
- * @invariant candidateContractMismatchは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: candidateContractMismatchはProcess内の同一Subsystemで完結する。
- * @security N/A: candidateContractMismatchはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: candidateContractMismatchは共有非同期状態を持たない同期処理である。
+ * @input candidate: RuntimeRecord | null、workspaceId: string、taskResult: RuntimeRecord | null
+ * @returns workspaceContractMismatchの計算結果を返す。
+ * @precondition 「candidate: RuntimeRecord | null、workspaceId: string、taskResult: RuntimeRecord | null」がworkspaceContractMismatchの入力契約を満たす。
+ * @postcondition workspaceContractMismatchの責務を完了した結果だけを返す。
+ * @effect N/A: workspaceContractMismatchは入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @failure N/A: workspaceContractMismatchは独自の失敗分岐を所有しない。
+ * @invariant workspaceContractMismatchは入力から導いた結果以外の共有状態を変更しない。
+ * @boundary N/A: workspaceContractMismatchはProcess内の同一Subsystemで完結する。
+ * @security N/A: workspaceContractMismatchはAuthority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: workspaceContractMismatchは共有非同期状態を持たない同期処理である。
  */
-function candidateContractMismatch(
+function workspaceContractMismatch(
   output: RuntimeRecord | null,
   workspaceId: string,
   executionRevision: ExecutionRevision,
@@ -1556,31 +1515,31 @@ function candidateContractMismatch(
     return "workspace_base_commit";
   if (output.head !== executionRevision.commit) return "workspace_head";
   if (!exactStringArray(output.changedPaths, [TARGET_PATH]))
-    return "candidate_changed_paths";
+    return "workspace_changed_paths";
   if (typeof output.contentBase64 !== "string")
-    return "candidate_content_base64_type";
+    return "workspace_content_base64_type";
   if (typeof output.byteLength !== "number")
-    return "candidate_byte_length_type";
-  if (typeof output.sha256 !== "string") return "candidate_sha256_type";
+    return "workspace_byte_length_type";
+  if (typeof output.sha256 !== "string") return "workspace_sha256_type";
   const content = Buffer.from(output.contentBase64, "base64");
   if (content.toString("base64") !== output.contentBase64)
-    return "candidate_content_base64";
+    return "workspace_content_base64";
   if (!content.equals(Buffer.from(EXPECTED_CONTENT, "utf8"))) {
     if (
       content.equals(
         Buffer.from(EXPECTED_CONTENT.replace("\n", "\r\n"), "utf8"),
       )
     )
-      return "candidate_content_crlf";
+      return "workspace_content_crlf";
     if (content.equals(Buffer.from(EXPECTED_CONTENT.trimEnd(), "utf8")))
-      return "candidate_content_missing_lf";
+      return "workspace_content_missing_lf";
     if (content.equals(Buffer.from(BASE_CONTENT, "utf8")))
-      return "candidate_content_base_unchanged";
-    return "candidate_content_bytes";
+      return "workspace_content_base_unchanged";
+    return "workspace_content_bytes";
   }
-  if (output.byteLength !== content.byteLength) return "candidate_byte_length";
+  if (output.byteLength !== content.byteLength) return "workspace_byte_length";
   if (output.sha256 !== createHash("sha256").update(content).digest("hex"))
-    return "candidate_sha256";
+    return "workspace_sha256";
   return null;
 }
 
@@ -1829,7 +1788,7 @@ export async function runSignedGeneralTaskVerification(
   let cancellationBinding: CancellationBinding | null = null;
   let taskResult: RuntimeRecord | null = null;
   let discarded: RuntimeRecord | null = null;
-  let isCandidateDiscarded = false;
+  let isWorkspaceDiscarded = false;
   let workspaceCloseAttempted = false;
   let cancellationRequested = false;
   let executionStateProjection: RuntimeRecord | null = null;
@@ -1851,13 +1810,13 @@ export async function runSignedGeneralTaskVerification(
       Object.freeze({
         ...outcome,
         workspaceId: executionTarget.workspaceId,
-        workspaceCleanupConfirmed: isCandidateDiscarded,
-        ...(!isCandidateDiscarded
+        workspaceCleanupConfirmed: isWorkspaceDiscarded,
+        ...(!isWorkspaceDiscarded
           ? {
               cleanupConfirmed: false,
               manualRecoveryRequired: true,
-              candidateDisposition: "recovery_required" as const,
-              candidateIdForManualDiscard: executionTarget.workspaceId,
+              workspaceDisposition: "recovery_required" as const,
+              workspaceIdForManualDiscard: executionTarget.workspaceId,
               workspaceCleanupReason: "verification_workspace_retained",
             }
           : {}),
@@ -1957,21 +1916,21 @@ export async function runSignedGeneralTaskVerification(
           "execution_repository_revision_observation_unknown",
       });
 
-      const candidateId = executionTarget.workspaceId;
-      let candidateMismatch: string | null = null;
-      if (typeof candidateId === "string") {
+      const workspaceId = executionTarget.workspaceId;
+      let workspaceMismatch: string | null = null;
+      if (typeof workspaceId === "string") {
         if (taskResult.status === "completed")
           try {
             const candidate = plainRecord(
               dependencies.readWorkspaceOutput(executionTarget, taskResult),
             );
-            candidateMismatch = candidateContractMismatch(
+            workspaceMismatch = workspaceContractMismatch(
               candidate,
-              candidateId,
+              workspaceId,
               executionRevision,
             );
           } catch {
-            candidateMismatch = "candidate_read_failed";
+            workspaceMismatch = "workspace_read_failed";
           }
         try {
           workspaceCloseAttempted = true;
@@ -1981,7 +1940,7 @@ export async function runSignedGeneralTaskVerification(
         } catch {
           discarded = null;
         }
-        isCandidateDiscarded = discarded?.status === "discarded";
+        isWorkspaceDiscarded = discarded?.status === "discarded";
         if (discarded?.status !== "discarded") {
           knownOutcome = blocked(
             taskResult.status === "blocked"
@@ -1989,14 +1948,14 @@ export async function runSignedGeneralTaskVerification(
                   taskResult.reason,
                   "signed_general_task_result_contract_mismatch",
                 )
-              : "signed_general_task_candidate_discard_failed",
+              : "signed_general_task_workspace_discard_failed",
             taskResult,
             Object.freeze({
               cleanupConfirmed: false,
               manualRecoveryRequired: true,
-              candidateDiscarded: false,
-              candidateDisposition: "recovery_required",
-              candidateIdForManualDiscard: candidateId,
+              workspaceDiscarded: false,
+              workspaceDisposition: "recovery_required",
+              workspaceIdForManualDiscard: workspaceId,
               workspaceCleanupReason: "verification_workspace_retained",
               ...executionStateProjection,
             }),
@@ -2033,8 +1992,8 @@ export async function runSignedGeneralTaskVerification(
                 "signed_general_task_result_contract_mismatch",
               )
             : "signed_general_task_result_contract_mismatch";
-        knownOutcome = isCandidateDiscarded
-          ? blockedAfterExactCandidateDiscard(
+        knownOutcome = isWorkspaceDiscarded
+          ? blockedAfterExactWorkspaceDiscard(
               mismatchReason,
               taskResult,
               Object.freeze({
@@ -2056,25 +2015,25 @@ export async function runSignedGeneralTaskVerification(
               mismatchReason,
               taskResult,
               Object.freeze({
-                candidateDiscarded: false,
-                candidateDisposition: "recovery_required",
+                workspaceDiscarded: false,
+                workspaceDisposition: "recovery_required",
                 resultContractMismatch,
                 ...reviewerDiagnosis,
                 ...executionStateProjection,
               }),
             ));
-      } else if (typeof candidateId !== "string") {
+      } else if (typeof workspaceId !== "string") {
         knownOutcome = blocked(
-          "signed_general_task_candidate_id_missing",
+          "signed_general_task_workspace_id_missing",
           taskResult,
           executionStateProjection,
         );
-      } else if (candidateMismatch !== null) {
-        knownOutcome = blockedAfterExactCandidateDiscard(
-          "signed_general_task_candidate_content_mismatch",
+      } else if (workspaceMismatch !== null) {
+        knownOutcome = blockedAfterExactWorkspaceDiscard(
+          "signed_general_task_workspace_content_mismatch",
           taskResult,
           Object.freeze({
-            candidateContractMismatch: candidateMismatch,
+            workspaceContractMismatch: workspaceMismatch,
             ...executionStateProjection,
           }),
         );
@@ -2097,8 +2056,8 @@ export async function runSignedGeneralTaskVerification(
           remediationPerformed: taskResult.remediationPerformed as boolean,
           changedPaths: Object.freeze([TARGET_PATH]),
           exactCandidateContentVerified: true,
-          candidateDiscarded: true,
-          candidateDisposition: "discarded" as const,
+          workspaceDiscarded: true,
+          workspaceDisposition: "discarded" as const,
           cleanupConfirmed: true,
           manualRecoveryRequired: false,
           processRestartRequired: false,
@@ -2107,10 +2066,6 @@ export async function runSignedGeneralTaskVerification(
           hostRecoveryIds: Object.freeze([]),
           dockerRecoveryId: null,
           dockerRecoveryIds: Object.freeze([]),
-          candidateRecoveryId: null,
-          candidateRecoveryIds: Object.freeze([]),
-          candidateStoreRecoveryId: null,
-          candidateStoreRecoveryIds: Object.freeze([]),
           recoveryIdentityAmbiguous: false,
           canonicalRepositoryChanged: false,
           rawProviderOutputReported: false,
@@ -2205,13 +2160,13 @@ export async function runSignedGeneralTaskVerification(
       }
     }
     if ((isPostStartUnknown || cancellationRequested) && taskResult) {
-      const candidateId = plainRecord(taskResult.workspaceResult)?.workspaceId;
-      if (typeof candidateId === "string" && !workspaceCloseAttempted) {
+      const workspaceId = plainRecord(taskResult.workspaceResult)?.workspaceId;
+      if (typeof workspaceId === "string" && !workspaceCloseAttempted) {
         try {
           discarded = plainRecord(
             dependencies.closeWorkspace(executionTarget, taskResult),
           );
-          isCandidateDiscarded = discarded?.status === "discarded";
+          isWorkspaceDiscarded = discarded?.status === "discarded";
         } catch {
           discarded = null;
         }
@@ -2225,7 +2180,7 @@ export async function runSignedGeneralTaskVerification(
         postStartUnknownReason,
         taskResult,
         discarded,
-        isCandidateDiscarded,
+        isWorkspaceDiscarded,
         executionStateProjection,
       ),
       dependencies,
@@ -2237,7 +2192,7 @@ export async function runSignedGeneralTaskVerification(
         "signed_general_task_cancelled",
         taskResult,
         Object.freeze({
-          candidateDiscarded: isCandidateDiscarded,
+          workspaceDiscarded: isWorkspaceDiscarded,
           ...(executionStateProjection ?? {}),
         }),
         Object.freeze([discarded]),
@@ -2251,7 +2206,7 @@ export async function runSignedGeneralTaskVerification(
         "signed_general_task_process_restart_required",
         taskResult,
         Object.freeze({
-          candidateDiscarded: isCandidateDiscarded,
+          workspaceDiscarded: isWorkspaceDiscarded,
           ...(executionStateProjection ?? {}),
         }),
         Object.freeze([discarded]),
@@ -2265,7 +2220,7 @@ export async function runSignedGeneralTaskVerification(
         "signed_general_task_final_outcome_unknown",
         taskResult,
         discarded,
-        isCandidateDiscarded,
+        isWorkspaceDiscarded,
         executionStateProjection,
       ),
       dependencies,
@@ -2320,7 +2275,7 @@ export function describeSignedGeneralTaskVerificationContract() {
       "no_arguments_or_exact_--route_reverse_or_--route_same-codex_or_--route_same-claude",
     frontIdentityBinding:
       "not_claimed_by_runner_result_requires_separate_fixed_run_evidence",
-    candidateDisposition:
+    workspaceDisposition:
       "self_generated_worktree_closed_by_upper_tool_only_after_task_technical_cleanup_unknown_is_retained",
     verificationFixture:
       "tracked_base_marker_exact_token_replacement_with_independent_final_byte_verification",
@@ -2331,11 +2286,11 @@ export function describeSignedGeneralTaskVerificationContract() {
     boundedRemediation:
       "zero_or_one_remediation_then_same_independent_reviewer_approval_required",
     taskFailureReasonProjection:
-      "known_task_failure_reason_preserved_candidate_integrity_failure_distinct_from_reviewer_semantic_rejection",
+      "known_task_failure_reason_preserved_workspace_integrity_failure_distinct_from_reviewer_semantic_rejection",
     resultMismatchDiagnostic:
       "fixed_contract_field_identifier_only_no_provider_text_path_or_credential",
-    candidateMismatchDiagnostic:
-      "fixed_candidate_contract_or_public_fixture_byte_identifier_only_no_candidate_bytes_provider_text_path_or_credential",
+    workspaceMismatchDiagnostic:
+      "fixed_workspace_contract_or_public_fixture_byte_identifier_only_no_workspace_bytes_provider_text_path_or_credential",
     processRestartProjection:
       "task_started_completion_or_restart_observation_unknown_irreversibly_poisons_shared_process_before_return_and_exact_false_plus_unpoisoned_state_required_for_success",
     cancellationSettlement: Object.freeze({

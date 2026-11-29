@@ -30,7 +30,7 @@ import {
 import { isCanonicalVerificationRecoveryId } from "./verification-safety.ts";
 
 const CONTRACT = "crdd-coordinator/local-verification-record";
-const CONTRACT_REVISION = 5;
+const CONTRACT_REVISION = 6;
 const reasons = new Set([
   ...Object.values(SIGNED_ROUTE_MATRIX_REASONS),
   ...SIGNED_GENERAL_TASK_PUBLIC_REASONS,
@@ -85,7 +85,7 @@ const booleanFields = [
   "effectStateUnknown",
   "recoveryIdentityAmbiguous",
   "canonicalRepositoryChanged",
-  "candidateDiscarded",
+  "workspaceDiscarded",
   "workspaceCleanupConfirmed",
   "exactCandidateContentVerified",
   "remediationPerformed",
@@ -97,8 +97,6 @@ const booleanFields = [
 const recoveryPairs = [
   ["hostRecoveryId", "hostRecoveryIds", "host"],
   ["dockerRecoveryId", "dockerRecoveryIds", "docker"],
-  ["candidateRecoveryId", "candidateRecoveryIds", "candidate"],
-  ["candidateStoreRecoveryId", "candidateStoreRecoveryIds", "candidate_store"],
 ] as const;
 
 /**

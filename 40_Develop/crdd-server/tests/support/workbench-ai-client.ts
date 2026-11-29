@@ -91,7 +91,6 @@ export function readVerificationView(value: unknown): Readonly<{
       ].includes(snapshot.status) ||
       !nullableString(snapshot.reason) ||
       typeof snapshot.resultAvailable !== "boolean" ||
-      snapshot.candidate !== null ||
       !items(snapshot.facts) ||
       !items(snapshot.sharedAnalysis) ||
       !items(snapshot.additionalInferences) ||

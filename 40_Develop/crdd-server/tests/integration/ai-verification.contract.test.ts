@@ -1320,7 +1320,6 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
             retryCount: 0,
             attemptId: null,
             authorityBindingId: null,
-            candidateId: null,
             operationId: null,
             supersededBy: null,
             recoveryObligations: [],
@@ -1352,7 +1351,7 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
         },
       ];
       const merge = {
-        kind: "adoption",
+        contract: "crdd-execution-model/workspace-merge-receipt/v1",
         repositoryBindingId: "binding",
         projectId: "project.workspace-verification",
         milestoneId: "milestone-a",
@@ -2417,7 +2416,6 @@ test("正式試験mainは公開HTTPで一回だけ依頼し失敗と終了観測
       sharedAnalysis: [],
       additionalInferences: [],
       nextOptions: [],
-      candidate: null,
     };
     const fakeOwner = {
       start: async (input: {
@@ -2750,7 +2748,7 @@ for (const transport of ["tool-child-process"] as const) {
           );
         }
         assert.deepEqual(state.unresolvedRecoveries, []);
-        assert.equal(state.schema, "crdd-execution-model/state/v10");
+        assert.equal(state.schema, "crdd-execution-model/state/v12");
         assert.deepEqual(state.historyPending, []);
         assert.deepEqual(state.leaseIntents, []);
         assert.ok(

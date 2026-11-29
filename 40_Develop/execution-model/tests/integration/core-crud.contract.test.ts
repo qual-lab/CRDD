@@ -1296,7 +1296,7 @@ test("Coreだけで初期化・一般CRUD・現在認可とCASを同じ実Store�
   const file = path.join(root, ".crdd", "execution-model", "state.json");
   const before = fs.readFileSync(file);
   const state = JSON.parse(before.toString("utf8"));
-  assert.equal(state.schema, "crdd-execution-model/state/v10");
+  assert.equal(state.schema, "crdd-execution-model/state/v12");
   for (const key of [
     "managedExecutions",
     "operations",
@@ -1327,7 +1327,7 @@ test("Coreだけで初期化・一般CRUD・現在認可とCASを同じ実Store�
   const legacy = Buffer.from(
     `${JSON.stringify({
       ...state,
-      schema: "crdd-execution-model/state/v7",
+      schema: "crdd-execution-model/state/v11",
     })}\n`,
   );
   fs.writeFileSync(file, legacy);
@@ -1350,11 +1350,10 @@ test("Coreだけで初期化・一般CRUD・現在認可とCASを同じ実Store�
     fs.existsSync(path.join(path.dirname(file), "state.pending.json")),
     false,
   );
-  const { planVersions: _planVersions, ...oldState } = state;
   const previousFormat = Buffer.from(
     `${JSON.stringify({
-      ...oldState,
-      schema: "crdd-execution-model/state/v9",
+      ...state,
+      schema: "crdd-execution-model/state/v10",
     })}\n`,
   );
   fs.writeFileSync(file, previousFormat);

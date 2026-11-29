@@ -460,6 +460,7 @@ test("実Objective受付はWorkspace観測をMCPまで欠落なく渡す", async
           );
           return {
             contract: "crdd-coordinator/single-task-adapter",
+            schemaVersion: 2,
             attemptId: input.attemptId,
             operationId: input.operationId,
             authorityBindingId: input.authorityBindingId,
@@ -470,7 +471,6 @@ test("実Objective受付はWorkspace観測をMCPまで欠落なく渡す", async
             cleanupConfirmed: true,
             manualRecoveryRequired: false,
             processRestartRequired: false,
-            candidateId: null,
             recoveryIds: [],
             workspaceResult: {
               workspaceId: null,

@@ -451,7 +451,6 @@ test("単発Taskは計画を捏造せず反復受付と終端を同じWriterへ�
     }
     assert.equal(observed.status, "completed", JSON.stringify(observed));
     assert.equal(observed.mode, mode);
-    assert.equal(observed.candidate, null);
   }
   assert.equal(calls, 5);
   cancelProbe = true;

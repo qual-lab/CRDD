@@ -2372,7 +2372,6 @@ export async function handleRepositoryView({
           sharedAnalysis: Object.freeze([]),
           additionalInferences: Object.freeze([]),
           nextOptions: Object.freeze([]),
-          candidate: null,
         });
       }
     }

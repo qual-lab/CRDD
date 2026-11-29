@@ -444,14 +444,14 @@ test("配布Identityと作業対象Execution Identityと経路不一致分類を
 test("Candidate整合性不成立をunknownへ劣化させず保存用Projectionへ保持する", () => {
   const projected = projectVerificationResult({
     status: "blocked",
-    reason: "coordinator_task_candidate_verification_failed",
+    reason: "coordinator_task_workspace_unexpected_changes",
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     effectStateUnknown: false,
   });
   assert.equal(
     projected.reason,
-    "coordinator_task_candidate_verification_failed",
+    "coordinator_task_workspace_unexpected_changes",
   );
   assert.equal(projected.cleanupConfirmed, true);
   assert.equal(projected.manualRecoveryRequired, false);

@@ -1,10 +1,10 @@
 /**
- * Workspaceと統合結果の保存値と操作契約を定義する。
- * @responsibility 保存Schemaを変更せず、完成操作と検査が共有する型の正本を持つ。
+ * Workspaceと確定マージ結果の保存値と操作契約を定義する。
+ * @responsibility 完成操作と検査が共有する型の正本を持つ。
  * @trace ARCH-000008
  */
 
-import type { EXECUTION_INTEGRATION_CONTRACT } from "./validation.ts";
+import type { WORKSPACE_MERGE_RECEIPT_CONTRACT } from "./validation.ts";
 
 /**
  * Isolated Workspaceの現在値を表す。
@@ -19,8 +19,7 @@ import type { EXECUTION_INTEGRATION_CONTRACT } from "./validation.ts";
 export type WorkspaceRecord = Readonly<{
   workspaceId: string;
   name: string | null;
-  candidate: WorkspaceCandidateRecord | null;
-  /** 通常Workspaceコミットの確定結果。旧保存物の未確定値は操作判定に使わない。 */
+  /** 通常Workspaceコミットの確定結果。 */
   merge?: WorkspaceMergeRecord | null;
   generation: number;
   baseCommit: string;
@@ -43,53 +42,37 @@ export type WorkspaceMergeRecord = Readonly<{
   sourceCommit: string;
   targetBranch: string;
   expectedTargetHead: string;
-  /** nullは旧版保存済みの未確定値に限る。新規書込みは確定結果のみ。 */
-  mergeCommit: string | null;
+  mergeCommit: string;
 }>;
 
+export type WorkspaceMergeReceipt = Readonly<
+  Omit<WorkspaceMergeRecord, "queueId"> & {
+    recordKind: "workspace-merge";
+    workspaceId: string;
+    baseCommit: string;
+  }
+>;
+
 /**
- * 候補公開・採用結果の完全な保存値を定義する。
+ * 通常マージの確定結果を保存する。
  *
- * @responsibility 候補公開と採用Receiptの結合・内容を現在状態の結果区画として保持する。
+ * @responsibility 確定マージと品質受入の結合を結果区画に保持する。
  * @trace ARCH-000005
- * @shape contract、kind、四つの結合ID、identity、contentHash、value。
+ * @shape contract、四つの結合ID、identity、contentHash、value。
  * @invariant 保存成功を受領・既読へ読み替えない。
- * @boundary 候補結果Portと現在状態保存。
+ * @boundary 通常マージと現在状態保存。
  * @security 保護DecisionやAuthorityを追加しない。
- * @compatibility valueは既存PortのJSON値をそのまま保持する。
+ * @compatibility 確定マージだけを受け入れる。
  */
-export type ResultRecord = Readonly<{
-  contract: typeof EXECUTION_INTEGRATION_CONTRACT;
-  kind: "integration" | "adoption";
+export type WorkspaceMergeReceiptRecord = Readonly<{
+  contract: typeof WORKSPACE_MERGE_RECEIPT_CONTRACT;
   repositoryBindingId: string;
   projectId: string;
   milestoneId: string | null;
   queueId: string;
   identity: string;
   contentHash: string;
-  value: unknown;
-}>;
-
-/**
- * 一つの固定候補の意図と結果を既存Workspace記録へ結合する。
- * @responsibility 固定・採用・Ref回収の同操作再入場。
- * @trace ARCH-000004
- * @shape 固定要求、段階、候補OID、取込先、結果と採否。
- * @invariant 候補固定と採用を別操作とし名前は固定時の値を保持。
- * @boundary 既存state.jsonのみ。
- * @security 現在認可への再結合なしでEffectを許可しない。
- * @compatibility 新形式のみ、旧記録を補完しない。
- */
-export type WorkspaceCandidateRecord = Readonly<{
-  request: WorkspaceCandidateRequest;
-  phase: "freezing" | "fixed" | "merging" | "merged" | "removing";
-  candidateCommit: string | null;
-  target: Readonly<{ targetBranch: string; expectedTargetHead: string }> | null;
-  mergeCommit: string | null;
-  disposition: "adopted" | "rejected" | null;
-  lastResult: WorkspaceCandidateResult | null;
-  primaryFailure: string | null;
-  cleanupFailure: string | null;
+  value: WorkspaceMergeReceipt;
 }>;
 
 /** Workspace記録へ保持するGit Worktreeの技術結果。 */
@@ -116,36 +99,4 @@ export type RepositoryWorktreeObservation = Readonly<{
   locked: boolean;
   prunable: boolean;
   dirty: boolean | null;
-}>;
-
-/** 候補のWorkspace・表示名・関連変更と選択内容のDomain要求。 */
-export type WorkspaceCandidateRequest = Readonly<{
-  workspaceId: string;
-  operationId: string;
-  baseCommit: string;
-  expectedWorkspaceHead: string;
-  selection: readonly Readonly<{
-    path: string;
-    blobId: string | null;
-    mode: "100644" | "100755" | null;
-  }>[];
-  workspaceName: string | null;
-  candidateName: string | null;
-  relatedChangeIds: readonly string[];
-}>;
-
-/** 候補固定・取込の結果と元操作相関を保存するDomain値。 */
-export type WorkspaceCandidateResult = Readonly<{
-  status: "completed" | "blocked";
-  reason: string;
-  candidateRef: string | null;
-  candidateCommit: string | null;
-  mergeCommit: string | null;
-  effectIssued: boolean;
-  cleanupConfirmed: boolean;
-  temporary: Readonly<{
-    relativePath: string;
-    identity: string | null;
-  }> | null;
-  changedPaths: readonly string[];
 }>;

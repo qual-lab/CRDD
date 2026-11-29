@@ -345,10 +345,7 @@ export function traceTaskTerminalState(
   result: TaskCompletionRecord,
 ): TaskTraceState {
   const exactRecoveryAvailable =
-    result.hostRecoveryId !== null ||
-    result.dockerRecoveryIds.length > 0 ||
-    result.candidateRecoveryId !== null ||
-    result.candidateStoreRecoveryId !== null;
+    result.hostRecoveryId !== null || result.dockerRecoveryIds.length > 0;
   if (
     result.manualRecoveryRequired === true ||
     result.cleanupConfirmed !== true ||
@@ -535,11 +532,7 @@ function taskRuntimeFixtureSource(origin: URL) {
       true,
     ],
     ["const executor = await executeStage(", "STATE-TASK-AUTHORIZED", false],
-    [
-      "return candidateNotIssued(executor);\n    }",
-      "STATE-EXECUTOR-CLEAN",
-      true,
-    ],
+    ["return executor;\n    }", "STATE-EXECUTOR-CLEAN", true],
     ["let reviewer = await executeStage(", "STATE-CANDIDATE-CAPTURED", false],
     ["let reviewerResult", "STATE-REVIEWER-CLEAN", false],
     [

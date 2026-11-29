@@ -17,9 +17,9 @@ import {
 } from "../composition/validation.ts";
 import type {
   RepositoryWorktreeResult,
-  ResultRecord,
-  WorkspaceCandidateRequest,
+  WorkspaceMergeReceiptRecord,
   WorkspaceMergeRecord,
+  WorkspaceMergeReceipt,
   WorkspaceRecord,
 } from "./types.ts";
 
@@ -142,7 +142,6 @@ export function prepareWorkspaceCreationUpdate(
         next.pending.expectedHead !== next.baseCommit ||
         next.pending.discardChanges ||
         next.head !== next.baseCommit ||
-        next.candidate !== null ||
         next.holdUntil !== null ||
         next.primaryFailure !== null ||
         next.lastResult !== null
@@ -151,7 +150,6 @@ export function prepareWorkspaceCreationUpdate(
         (next.phase !== "creating" && next.phase !== "ready") ||
         next.baseCommit !== previous.baseCommit ||
         next.name !== previous.name ||
-        next.candidate !== null ||
         next.holdUntil !== null ||
         !next.lastResult ||
         (next.phase === "creating" &&
@@ -187,8 +185,6 @@ export function prepareWorkspaceDiscardUpdate(
     return blocked("coordinator_workspace_lease_mismatch");
   if (!previous || previous.generation !== expectedGeneration)
     return blocked("coordinator_workspace_generation_conflict");
-  if (previous.candidate)
-    return blocked("coordinator_workspace_legacy_candidate_retained");
   if (previous.holdUntil !== null) return blocked("coordinator_workspace_held");
   if (next === null) {
     if (previous.phase !== "discarding" || previous.pending?.kind !== "discard")
@@ -202,7 +198,6 @@ export function prepareWorkspaceDiscardUpdate(
     encodeStateValue(next) !==
       encodeStateValue({
         ...previous,
-        ...(previous.merge?.mergeCommit === null ? { merge: null } : {}),
         generation: expectedGeneration + 1,
         phase: "discarding",
         pending: next.pending,
@@ -276,7 +271,6 @@ export function prepareWorkspaceMetadataUpdate(
     previous.generation,
     {
       ...previous,
-      ...(previous.merge?.mergeCommit === null ? { merge: null } : {}),
       generation: previous.generation + 1,
       ...(update.kind === "rename"
         ? { name: update.value }
@@ -458,10 +452,10 @@ function blocked(reason: string) {
 }
 
 /**
- * 候補公開・採用結果の保存候補を同じIdentityへ限定する。
+ * 確定マージのレシートの保存候補を同じIdentityへ限定する。
  * @responsibility 結果本文の不変・Queue所属と同内容再入場を判定する。
  * @trace ARCH-000004、ARCH-000008
- * @input current: 元Snapshot、binding: 保存結合の値、record: 統合又は採用結果。
+ * @input current: 元Snapshot、binding: 保存結合の値、record: 確定マージ結果。
  * @returns 既存結果封筒の変更候補又は投影、拒否時は元の固定理由。
  * @precondition 同じ短期保存Ownerがfresh SnapshotとRepository結合を検証している。
  * @postcondition 入力と対象外区画を変更しない。
@@ -473,17 +467,16 @@ function blocked(reason: string) {
  * @concurrency 保存CASと現在Owner再確認・解放は既存Writerが行う。
  */
 
-export function prepareIntegrationRecordCreation(
+export function prepareWorkspaceMergeReceipt(
   current: Snapshot,
   binding: Pick<
-    ResultRecord,
+    WorkspaceMergeReceiptRecord,
     "repositoryBindingId" | "projectId" | "milestoneId" | "queueId"
   >,
-  record: Pick<ResultRecord, "kind" | "identity" | "value">,
+  record: Pick<WorkspaceMergeReceiptRecord, "identity" | "value">,
 ) {
-  const value: ResultRecord = {
-    contract: EXECUTION_INTEGRATION_CONTRACT,
-    kind: record.kind,
+  const value: WorkspaceMergeReceiptRecord = {
+    contract: WORKSPACE_MERGE_RECEIPT_CONTRACT,
     repositoryBindingId: binding.repositoryBindingId,
     projectId: binding.projectId,
     milestoneId: binding.milestoneId,
@@ -492,66 +485,35 @@ export function prepareIntegrationRecordCreation(
     contentHash: hashStateText(encodeStateValue(record.value)),
     value: record.value,
   };
-  if (!validResultRecord(value)) return blocked("coordinator_result_invalid");
+  if (!validWorkspaceMergeReceiptRecord(value))
+    return blocked("coordinator_result_invalid");
   const queue = current.queueEntries.find(
     (item) => item.queueId === binding.queueId,
   );
+  const receipt = value.value;
+  const workspace = current.workspaces.find(
+    (item) => item.workspaceId === receipt.workspaceId,
+  );
+  const confirmed = workspace?.merge;
   if (
-    (value.kind === "integration" && (!queue || queue.singleTask)) ||
-    (value.milestoneId === null && !queue?.singleTask) ||
-    (queue &&
-      (queue.projectId !== binding.projectId ||
-        queue.milestoneId !== binding.milestoneId))
+    !queue ||
+    !workspace ||
+    !confirmed ||
+    queue.workspaceId !== workspace.workspaceId ||
+    queue.projectId !== binding.projectId ||
+    queue.milestoneId !== binding.milestoneId ||
+    confirmed.queueId !== queue.queueId ||
+    receipt.operationId !== confirmed.operationId ||
+    receipt.baseCommit !== workspace.baseCommit ||
+    receipt.sourceCommit !== confirmed.sourceCommit ||
+    receipt.targetBranch !== confirmed.targetBranch ||
+    receipt.expectedTargetHead !== confirmed.expectedTargetHead ||
+    receipt.mergeCommit !== confirmed.mergeCommit
   )
     return blocked("coordinator_result_binding_invalid");
-  const receipt = isStateObject(value.value) ? value.value : null;
-  if (
-    receipt?.recordKind === "workspace-candidate" ||
-    receipt?.recordKind === "workspace-candidate-close" ||
-    (value.kind === "adoption" &&
-      value.identity.startsWith("workspace-candidate-"))
-  )
-    return blocked("coordinator_result_binding_invalid");
-  if (receipt?.recordKind === "workspace-merge") {
-    const workspace = current.workspaces.find(
-      (item) => item.workspaceId === receipt.workspaceId,
-    );
-    const pending = workspace?.merge;
-    if (
-      value.kind !== "adoption" ||
-      !queue ||
-      !workspace ||
-      !pending ||
-      queue.workspaceId !== workspace.workspaceId ||
-      pending.queueId !== queue.queueId ||
-      !hasStateKeys(receipt, [
-        "recordKind",
-        "workspaceId",
-        "operationId",
-        "baseCommit",
-        "sourceCommit",
-        "targetBranch",
-        "expectedTargetHead",
-        "mergeCommit",
-      ]) ||
-      value.identity !== `workspace-merge-${pending.operationId}` ||
-      receipt.operationId !== pending.operationId ||
-      receipt.baseCommit !== workspace.baseCommit ||
-      receipt.sourceCommit !== pending.sourceCommit ||
-      receipt.targetBranch !== pending.targetBranch ||
-      receipt.expectedTargetHead !== pending.expectedTargetHead ||
-      typeof receipt.mergeCommit !== "string" ||
-      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(receipt.mergeCommit) ||
-      (pending.mergeCommit !== null &&
-        receipt.mergeCommit !== pending.mergeCommit)
-    )
-      return blocked("coordinator_result_binding_invalid");
-  }
   const old = current.results.find(
     (item) =>
-      item.kind === value.kind &&
-      item.projectId === value.projectId &&
-      item.identity === value.identity,
+      item.projectId === value.projectId && item.identity === value.identity,
   );
   if (old && encodeStateValue(old) !== encodeStateValue(value))
     return blocked("coordinator_result_identity_conflict");
@@ -584,7 +546,7 @@ export function validWorkspace(value: unknown): value is WorkspaceRecord {
       .filter((key) => key !== "merge")
       .sort()
       .join(",") !==
-    "baseCommit,candidate,generation,head,holdUntil,lastResult,name,pending,phase,primaryFailure,workspaceId"
+    "baseCommit,generation,head,holdUntil,lastResult,name,pending,phase,primaryFailure,workspaceId"
   )
     return false;
   if (!validWorkspaceDisplayName(record.name)) return false;
@@ -592,16 +554,7 @@ export function validWorkspace(value: unknown): value is WorkspaceRecord {
     Object.hasOwn(record, "merge") &&
     record.merge !== null &&
     (!validWorkspaceMerge(record.merge) ||
-      (record.phase !== "ready" &&
-        !(
-          record.phase === "discarding" && record.merge.mergeCommit !== null
-        )) ||
-      record.candidate !== null)
-  )
-    return false;
-  if (
-    record.candidate !== null &&
-    !validCandidateRecord(record.candidate, record.workspaceId)
+      (record.phase !== "ready" && record.phase !== "discarding"))
   )
     return false;
   if (
@@ -715,7 +668,7 @@ export function validWorkspace(value: unknown): value is WorkspaceRecord {
   return true;
 }
 
-/** 通常コミットのMerge意図と結果に、Git・認可の観測を混ぜない。 */
+/** 通常コミットの確定マージ結果を検査する。 */
 export function validWorkspaceMerge(
   value: unknown,
 ): value is WorkspaceMergeRecord {
@@ -737,12 +690,12 @@ export function validWorkspaceMerge(
     typeof value.operationId === "string" &&
     /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value.operationId) &&
     typeof value.queueId === "string" &&
-    INTEGRATION_BINDING_IDENTITY.test(value.queueId) &&
+    WORKSPACE_BINDING_IDENTITY.test(value.queueId) &&
     typeof value.targetBranch === "string" &&
     /^[A-Za-z0-9][A-Za-z0-9._/-]*$/u.test(value.targetBranch) &&
     oid(value.sourceCommit) &&
     oid(value.expectedTargetHead) &&
-    (value.mergeCommit === null || oid(value.mergeCommit))
+    oid(value.mergeCommit)
   );
 }
 
@@ -761,7 +714,9 @@ export function validWorkspaceMerge(
  * @security Authorityを生成しない。
  * @concurrency N/A: 同期の純粋検証。
  */
-export function validResultRecord(value: unknown): value is ResultRecord {
+export function validWorkspaceMergeReceiptRecord(
+  value: unknown,
+): value is WorkspaceMergeReceiptRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   return (
@@ -769,7 +724,6 @@ export function validResultRecord(value: unknown): value is ResultRecord {
       JSON.stringify(
         [
           "contract",
-          "kind",
           "repositoryBindingId",
           "projectId",
           "milestoneId",
@@ -779,223 +733,63 @@ export function validResultRecord(value: unknown): value is ResultRecord {
           "value",
         ].sort(),
       ) &&
-    record.contract === EXECUTION_INTEGRATION_CONTRACT &&
-    (record.kind === "integration" || record.kind === "adoption") &&
-    typeof record.identity === "string" &&
-    INTEGRATION_RECORD_IDENTITY.test(record.identity) &&
+    record.contract === WORKSPACE_MERGE_RECEIPT_CONTRACT &&
+    validWorkspaceMergeReceipt(record.value, record.queueId) &&
+    record.identity === `workspace-merge-${record.value.operationId}` &&
     [record.repositoryBindingId, record.projectId, record.queueId].every(
-      (id) => typeof id === "string" && INTEGRATION_BINDING_IDENTITY.test(id),
+      (id) => typeof id === "string" && WORKSPACE_BINDING_IDENTITY.test(id),
     ) &&
     ((typeof record.milestoneId === "string" &&
-      INTEGRATION_BINDING_IDENTITY.test(record.milestoneId)) ||
-      (record.milestoneId === null &&
-        record.kind === "adoption" &&
-        record.value !== null &&
-        typeof record.value === "object" &&
-        [
-          "workspace-candidate",
-          "workspace-candidate-close",
-          "workspace-merge",
-        ].includes(
-          String((record.value as Record<string, unknown>).recordKind),
-        ))) &&
+      WORKSPACE_BINDING_IDENTITY.test(record.milestoneId)) ||
+      record.milestoneId === null) &&
     record.contentHash ===
       createHash("sha256").update(encodeStateValue(record.value)).digest("hex")
   );
 }
 
-/**
- * 固定候補の閉じた保存形式と段階相関を検査する。
- * @responsibility 欠落・余剰・別Workspace・不正結果の拒否。
- * @trace ARCH-000004
- * @input value: JSON値、workspaceId: 所属ID。
- * @returns 有効な現在記録か。
- * @precondition JSON decode後。
- * @postcondition 形式検査を認可・実Git観測と同一視しない。
- * @effect N/A: 値検査。
- * @failure 不正はfalse。
- * @invariant 不明を固定済みに補完しない。
- * @boundary 保存codec。
- * @security 同じWorkspaceへ閉じる。
- * @concurrency N/A: 局所処理。
- */
-export function validCandidateRecord(
-  value: unknown,
-  workspaceId: unknown,
+/** 確定したレシートを、後続の状態更新でも同じ本文で保持する。 @trace ARCH-000008 */
+export function retainsWorkspaceMergeReceipts(
+  current: readonly WorkspaceMergeReceiptRecord[],
+  next: readonly WorkspaceMergeReceiptRecord[],
 ): boolean {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const c = value as Record<string, unknown>;
-  if (
-    Object.keys(c).sort().join(",") !==
-      "candidateCommit,cleanupFailure,disposition,lastResult,mergeCommit,phase,primaryFailure,request,target" ||
-    !["freezing", "fixed", "merging", "merged", "removing"].includes(
-      String(c.phase),
-    )
-  )
-    return false;
-  const hash = (v: unknown) =>
-    typeof v === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(v);
-  if (
-    !(c.candidateCommit === null || hash(c.candidateCommit)) ||
-    !(c.mergeCommit === null || hash(c.mergeCommit)) ||
-    ![null, "adopted", "rejected"].includes(c.disposition as null) ||
-    (!["freezing", "removing"].includes(String(c.phase)) &&
-      c.candidateCommit === null)
-  )
-    return false;
-  const r = c.request;
-  if (!validWorkspaceCandidateRequest(r) || r.workspaceId !== workspaceId)
-    return false;
-  if (
-    (typeof c.candidateCommit === "string" &&
-      c.candidateCommit.length !== r.baseCommit.length) ||
-    (typeof c.mergeCommit === "string" &&
-      c.mergeCommit.length !== r.baseCommit.length)
-  )
-    return false;
-  if (
-    !(
-      c.primaryFailure === null ||
-      (typeof c.primaryFailure === "string" &&
-        /^(?:candidate|worktree|commit_(?:create|merge|temporary))_[a-z_]+$/u.test(
-          c.primaryFailure,
-        ))
-    )
-  )
-    return false;
-  if (
-    !(
-      c.cleanupFailure === null ||
-      (typeof c.cleanupFailure === "string" &&
-        /^(?:candidate|worktree|commit_(?:create|temporary))_[a-z_]+$/u.test(
-          c.cleanupFailure,
-        ))
-    )
-  )
-    return false;
-  if (
-    ["freezing", "fixed"].includes(String(c.phase)) &&
-    (c.target !== null || c.disposition !== null || c.mergeCommit !== null)
-  )
-    return false;
-  if (c.phase === "merged" && c.disposition !== "adopted") return false;
-  if (c.phase === "merging" && c.disposition === "rejected") return false;
-  if (
-    c.phase === "removing" &&
-    c.candidateCommit === null &&
-    c.disposition !== "rejected"
-  )
-    return false;
-  if (c.target !== null) {
-    const target = c.target as Record<string, unknown>;
-    if (
-      !target ||
-      typeof target !== "object" ||
-      Object.keys(target).sort().join(",") !==
-        "expectedTargetHead,targetBranch" ||
-      typeof target.targetBranch !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/u.test(target.targetBranch) ||
-      !hash(target.expectedTargetHead)
-    )
-      return false;
-  }
-  if (["fixed", "merged"].includes(String(c.phase)) && c.lastResult === null)
-    return false;
-  if (["merging", "merged"].includes(String(c.phase)) && c.target === null)
-    return false;
-  if (c.phase === "removing" && c.disposition === null) return false;
-  if (c.lastResult !== null) {
-    const result = c.lastResult as Record<string, unknown>;
-    if (
-      !result ||
-      typeof result !== "object" ||
-      Object.keys(result).sort().join(",") !==
-        "candidateCommit,candidateRef,changedPaths,cleanupConfirmed,effectIssued,mergeCommit,reason,status,temporary" ||
-      !["completed", "blocked"].includes(String(result.status)) ||
-      typeof result.reason !== "string" ||
-      !/^(?:candidate|worktree|commit_(?:create|merge|temporary))_[a-z_]+$/u.test(
-        result.reason,
-      ) ||
-      !(result.candidateCommit === null || hash(result.candidateCommit)) ||
-      !(result.mergeCommit === null || hash(result.mergeCommit)) ||
-      !(
-        result.candidateRef === null ||
-        result.candidateRef ===
-          `refs/heads/crdd/candidate/${workspaceId}/${r.operationId}`
-      ) ||
-      typeof result.cleanupConfirmed !== "boolean" ||
-      typeof result.effectIssued !== "boolean" ||
-      !Array.isArray(result.changedPaths) ||
-      result.changedPaths.some((p) => typeof p !== "string")
-    )
-      return false;
-    if (result.temporary !== null) {
-      const temporary = result.temporary as Record<string, unknown>;
-      const prefix = `.crdd/workspaces/${workspaceId}/candidate-index-`;
-      if (
-        !temporary ||
-        typeof temporary !== "object" ||
-        Object.keys(temporary).sort().join(",") !== "identity,relativePath" ||
-        typeof temporary.relativePath !== "string" ||
-        !temporary.relativePath.startsWith(prefix) ||
-        !/^[A-Za-z0-9]{6}$/u.test(
-          temporary.relativePath.slice(prefix.length),
-        ) ||
-        !(
-          temporary.identity === null ||
-          (typeof temporary.identity === "string" &&
-            /^[a-f0-9]{64}$/u.test(temporary.identity))
-        ) ||
-        result.cleanupConfirmed !== false
-      )
-        return false;
-    } else if (result.cleanupConfirmed !== true) return false;
-    if (
-      result.candidateCommit !== null &&
-      result.candidateCommit !== c.candidateCommit
-    )
-      return false;
-    if (result.mergeCommit !== null && result.mergeCommit !== c.mergeCommit)
-      return false;
-    if (
-      c.phase === "fixed" &&
-      (result.status !== "completed" ||
-        result.cleanupConfirmed !== true ||
-        ![
-          "commit_create_completed",
-          "commit_create_existing_confirmed",
-        ].includes(String(result.reason)) ||
-        result.candidateCommit !== c.candidateCommit)
-    )
-      return false;
-    if (
-      c.phase === "merged" &&
-      (result.status !== "completed" ||
-        result.cleanupConfirmed !== true ||
-        ![
-          "commit_merge_completed",
-          "commit_merge_existing_confirmed",
-          "commit_merge_already_integrated",
-        ].includes(String(result.reason)) ||
-        result.candidateCommit !== c.candidateCommit ||
-        (result.mergeCommit === null &&
-          result.reason !== "commit_merge_already_integrated"))
-    )
-      return false;
-  }
-  return true;
+  if (current.length > next.length) return false;
+  if (current.length === 0 || current === next) return true;
+  const records = new Set(next.map((record) => encodeStateValue(record)));
+  return current.every((record) => records.has(encodeStateValue(record)));
 }
 
-export const EXECUTION_INTEGRATION_CONTRACT =
-  "crdd-coordinator/integration/v1" as const;
+function validWorkspaceMergeReceipt(
+  value: unknown,
+  queueId: unknown,
+): value is WorkspaceMergeReceipt {
+  if (
+    !isStateObject(value) ||
+    !hasStateKeys(value, [
+      "recordKind",
+      "workspaceId",
+      "baseCommit",
+      "operationId",
+      "sourceCommit",
+      "targetBranch",
+      "expectedTargetHead",
+      "mergeCommit",
+    ])
+  )
+    return false;
+  const { recordKind, workspaceId, baseCommit, ...merge } = value;
+  return (
+    recordKind === "workspace-merge" &&
+    typeof workspaceId === "string" &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(workspaceId) &&
+    isWorkspaceCommitId(baseCommit) &&
+    validWorkspaceMerge({ ...merge, queueId })
+  );
+}
 
-export const INTEGRATION_RECORD_IDENTITY =
-  /^[A-Za-z0-9][A-Za-z0-9._-]{0,511}$/u;
+export const WORKSPACE_MERGE_RECEIPT_CONTRACT =
+  "crdd-execution-model/workspace-merge-receipt/v1" as const;
 
-export const INTEGRATION_BINDING_IDENTITY =
-  /^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/u;
-
-const WORKSPACE_UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const WORKSPACE_BINDING_IDENTITY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/u;
 
 const COMMIT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 
@@ -1024,85 +818,6 @@ export function validWorkspaceDisplayName(
       value.length > 0 &&
       !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
   );
-}
-
-/**
- * 固定要求の閉じた値契約を保存前とGit発行前で共用する。
- * @responsibility 管理Path・重複・欠測と明示削除の混同を拒否する。
- * @trace ARCH-000009
- * @input value: 未検証JSON値。
- * @returns 固定要求として有効か。
- * @precondition N/A: 未検証値を受け付ける。
- * @postcondition 内容実測・認可・Git実体確認は別に残す。
- * @effect N/A: 値検査。
- * @failure 不正はfalse。
- * @invariant 形式成立をEffect許可にしない。
- * @boundary VC／既存Snapshot codec。
- * @security Directory・glob・管理Pathを拒否。
- * @concurrency N/A: 局所値だけ。
- */
-export function validWorkspaceCandidateRequest(
-  value: unknown,
-): value is WorkspaceCandidateRequest {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const r = value as Record<string, unknown>;
-  if (
-    Object.keys(r).sort().join(",") !==
-      "baseCommit,candidateName,expectedWorkspaceHead,operationId,relatedChangeIds,selection,workspaceId,workspaceName" ||
-    typeof r.operationId !== "string" ||
-    !WORKSPACE_UUID.test(r.operationId) ||
-    typeof r.workspaceId !== "string" ||
-    !WORKSPACE_UUID.test(r.workspaceId) ||
-    typeof r.baseCommit !== "string" ||
-    !COMMIT_ID.test(r.baseCommit) ||
-    typeof r.expectedWorkspaceHead !== "string" ||
-    !COMMIT_ID.test(r.expectedWorkspaceHead) ||
-    r.baseCommit.length !== r.expectedWorkspaceHead.length ||
-    !validWorkspaceDisplayName(r.workspaceName) ||
-    !validWorkspaceDisplayName(r.candidateName) ||
-    !Array.isArray(r.relatedChangeIds) ||
-    r.relatedChangeIds.some(
-      (id) => typeof id !== "string" || !/^CHG-\d{6}$/u.test(id),
-    ) ||
-    new Set(r.relatedChangeIds).size !== r.relatedChangeIds.length ||
-    !Array.isArray(r.selection) ||
-    r.selection.length < 1
-  )
-    return false;
-  const selected = new Set<string>();
-  for (const item of r.selection) {
-    if (
-      !item ||
-      typeof item !== "object" ||
-      Array.isArray(item) ||
-      Object.keys(item).sort().join(",") !== "blobId,mode,path" ||
-      typeof item.path !== "string" ||
-      item.path
-        .split("/")
-        .some(
-          (segment: string) =>
-            !segment ||
-            segment === "." ||
-            segment === ".." ||
-            segment.trim() !== segment ||
-            /[. ]$/u.test(segment) ||
-            /^\.(?:git|crdd)$/iu.test(segment) ||
-            /[\\:\x00-\x1f\x7f*?[\]]/u.test(segment),
-        ) ||
-      !(
-        (item.blobId === null && item.mode === null) ||
-        (typeof item.blobId === "string" &&
-          COMMIT_ID.test(item.blobId) &&
-          item.blobId.length === r.baseCommit.length &&
-          ["100644", "100755"].includes(item.mode))
-      )
-    )
-      return false;
-    const key = item.path.toLowerCase();
-    if (selected.has(key)) return false;
-    selected.add(key);
-  }
-  return true;
 }
 
 /**

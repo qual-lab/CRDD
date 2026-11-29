@@ -387,20 +387,11 @@ export const coordinatorTaskPublicReasons = Object.freeze([
   "coordinator_task_cancellation_protocol_failed_cleanup_unknown",
   "coordinator_task_cancellation_receipt_invalid",
   "coordinator_task_cancelled_after_provider_cleanup",
-  "coordinator_task_cancelled_before_candidate_capture",
   "coordinator_task_cancelled_before_independent_review",
   "coordinator_task_cancelled_before_stage_start",
   "coordinator_task_cancelled_during_external_send_authorization",
   "coordinator_task_cancelled_during_operation_creation",
-  "coordinator_task_candidate_approved",
-  "coordinator_task_candidate_persistence_failed",
-  "coordinator_task_candidate_persistence_not_authorized",
-  "coordinator_task_candidate_publish_unconfirmed",
-  "coordinator_task_candidate_recognized_secret_rejected",
   "coordinator_task_reviewer_coverage_incomplete",
-  "coordinator_task_candidate_revision_invalid",
-  "coordinator_task_candidate_store_unavailable",
-  "coordinator_task_candidate_verification_failed",
   "coordinator_task_control_invalid",
   "coordinator_task_completed",
   "coordinator_task_docker_finalization_capability_missing",
@@ -441,7 +432,6 @@ export const coordinatorTaskPublicReasons = Object.freeze([
   "coordinator_task_provider_home_observation_failed",
   "coordinator_task_read_projection_recognized_secret_rejected",
   "coordinator_task_recovery_correlation_invalid",
-  "coordinator_task_remediated_candidate_invalid",
   "coordinator_task_remediation_recognized_secret_rejected",
   "coordinator_task_repository_binding_failed",
   "coordinator_task_repository_preflight_failed",
@@ -660,41 +650,29 @@ export type ProviderBoundaryDiagnosticNotice =
       recoveryCorrelationId: string | null;
       diagnostic: TaskStageDiagnostic;
     }>
-  | Readonly<{
-      event: "coordinator_task_candidate_validation_failed";
-      taskRole: "executor";
-      provider: "codex" | "claude";
-      operationId: string;
-      taskAttempt: 0 | 1;
-      recoveryCorrelationId: string | null;
-      diagnostic: CandidateValidationFailureDiagnostic;
-    }>
   | ((AttemptDiagnosticNotice | RecoveryStartFailureNotice) &
       Readonly<{
         taskAttempt: 0 | 1 | null;
         recoveryCorrelationId: string | null;
       }>);
 
-/** 候補拒否の非秘密診断。判定条件・実行許可・保存状態を所有しない。
- * @responsibility 候補取得と申告Path照合の不成立を分離する。
+/** Executor段階の非秘密診断。判定条件・実行許可・保存状態を所有しない。
+ * @responsibility 申告Path件数と既存の型付き実行観測を保持する。
  * @trace ERB-IT-021
  */
-export type CandidateValidationFailureDiagnostic = Readonly<{
-  captureStatus: "unavailable" | "capability_unavailable" | "captured";
-  pathsMatch: boolean | null;
-  candidatePathCount: number | null;
+type ExecutorStageResultDiagnostic = Readonly<{
   reportedPathCount: number | null;
   providerExecutionObservation: CompletionResult<"attempt">["providerExecutionObservation"];
 }>;
 
-/** 各試行の編集照合又はレビュー分類だけを表す受動診断。
+/** 各試行の申告Path件数・実行観測又はレビュー分類だけを表す受動診断。
  * @responsibility 本文・Pathを複製せず、初回と限定是正の観測を分離する。
  * @trace ERB-IT-021
  */
 export type TaskStageDiagnostic =
   | Readonly<{
       taskRole: "executor";
-      result: CandidateValidationFailureDiagnostic;
+      result: ExecutorStageResultDiagnostic;
     }>
   | Readonly<{
       taskRole: "reviewer";
@@ -711,9 +689,7 @@ export function createTaskStageDiagnostic(
   raw:
     | Readonly<{
         taskRole: "executor";
-        result: Parameters<
-          typeof createCandidateValidationFailureDiagnostic
-        >[0];
+        result: Parameters<typeof createExecutorStageResultDiagnostic>[0];
       }>
     | Readonly<{
         taskRole: "reviewer";
@@ -724,7 +700,7 @@ export function createTaskStageDiagnostic(
 ): TaskStageDiagnostic | null {
   const executor = snapshotPlainRecord(raw, new Set(["taskRole", "result"]));
   if (executor?.taskRole === "executor" && raw.taskRole === "executor") {
-    const result = createCandidateValidationFailureDiagnostic(raw.result);
+    const result = createExecutorStageResultDiagnostic(raw.result);
     return result ? Object.freeze({ taskRole: "executor", result }) : null;
   }
   const reviewer = snapshotPlainRecord(
@@ -761,61 +737,30 @@ export function createTaskStageDiagnostic(
   });
 }
 
-/** 固定分類と件数だけを受理し、本文・Path・余分fieldを診断へ搬送しない。
- * @responsibility 候補拒否診断の相関した値境界を検査する。
+/** 申告件数を検査し、型付き実行観測を本文・Path・余分fieldなしで渡す。
+ * @responsibility Executor段階診断の値境界を所有する。
  * @trace ERB-IT-021
  */
-export function createCandidateValidationFailureDiagnostic(
+function createExecutorStageResultDiagnostic(
   raw: Readonly<{
-    captureStatus: unknown;
-    pathsMatch: unknown;
-    candidatePathCount: unknown;
     reportedPathCount: unknown;
     providerExecutionObservation: CompletionResult<"attempt">["providerExecutionObservation"];
   }>,
-): CandidateValidationFailureDiagnostic | null {
+): ExecutorStageResultDiagnostic | null {
   const value = snapshotPlainRecord(
     raw,
-    new Set([
-      "captureStatus",
-      "pathsMatch",
-      "candidatePathCount",
-      "reportedPathCount",
-      "providerExecutionObservation",
-    ]),
+    new Set(["reportedPathCount", "providerExecutionObservation"]),
   );
-  const count = (v: unknown) =>
-    v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
+  if (!value) return null;
+  const count = value.reportedPathCount;
   if (
-    !value ||
-    !["unavailable", "capability_unavailable", "captured"].includes(
-      value.captureStatus as string,
-    ) ||
-    (value.pathsMatch !== null && typeof value.pathsMatch !== "boolean") ||
-    !count(value.candidatePathCount) ||
-    !count(value.reportedPathCount)
+    count !== null &&
+    (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
   )
     return null;
-  const captured = value.captureStatus === "captured";
-  const comparable =
-    captured &&
-    value.candidatePathCount !== null &&
-    value.reportedPathCount !== null;
-  if (
-    (!captured && value.candidatePathCount !== null) ||
-    comparable !== (value.pathsMatch !== null) ||
-    (value.pathsMatch === true &&
-      value.candidatePathCount !== value.reportedPathCount)
-  )
-    return null;
-  const observation = raw.providerExecutionObservation;
   return Object.freeze({
-    captureStatus:
-      value.captureStatus as CandidateValidationFailureDiagnostic["captureStatus"],
-    pathsMatch: value.pathsMatch as boolean | null,
-    candidatePathCount: value.candidatePathCount as number | null,
-    reportedPathCount: value.reportedPathCount as number | null,
-    providerExecutionObservation: observation,
+    reportedPathCount: count,
+    providerExecutionObservation: raw.providerExecutionObservation,
   });
 }
 
@@ -3137,7 +3082,7 @@ export function inspectStartedTask(value: unknown): Readonly<{
  * @responsibility Completion 記録の観測対象、取得根拠、観測不能結果の境界を所有する。
  * @trace ARCH-000004
  * @input value: unknown
- * @returns Readonly<{ status: "completed" | "blocked"; reason: string; cleanupConfirmed: boolean; manualRecoveryRequired: boolean; processRestartRequired: boolean; candidateId: string | null; recoveryIds: readonly string[]; recoveryObligations: readonly CoordinatorSingleTaskRecoveryObligation[]; executorProvider?: "codex" | "claude"; }> | nullを返す。
+ * @returns Readonly<{ status: "completed" | "blocked"; reason: string; cleanupConfirmed: boolean; manualRecoveryRequired: boolean; processRestartRequired: boolean; recoveryIds: readonly string[]; recoveryObligations: readonly CoordinatorSingleTaskRecoveryObligation[]; executorProvider?: "codex" | "claude"; }> | nullを返す。
  * @precondition 「value: unknown」がinspectCompletionRecordの入力契約を満たす。
  * @postcondition inspectCompletionRecordの責務を完了した結果だけを返す。
  * @effect N/A: inspectCompletionRecordは入力と局所値だけを扱い、外部または共有Effectを発行しない。
@@ -3153,7 +3098,6 @@ export function inspectCompletionRecord(value: unknown): Readonly<{
   cleanupConfirmed: boolean;
   manualRecoveryRequired: boolean;
   processRestartRequired: boolean;
-  candidateId: string | null;
   recoveryIds: readonly string[];
   recoveryObligations: readonly CoordinatorSingleTaskRecoveryObligation[];
   executorProvider?: "codex" | "claude";
@@ -3172,13 +3116,7 @@ export function inspectCompletionRecord(value: unknown): Readonly<{
       value,
       "processRestartRequired",
     );
-    const candidateId = ownDataProperty(value, "candidateId");
     const hostRecoveryId = ownDataProperty(value, "hostRecoveryId");
-    const candidateRecoveryId = ownDataProperty(value, "candidateRecoveryId");
-    const candidateStoreRecoveryId = ownDataProperty(
-      value,
-      "candidateStoreRecoveryId",
-    );
     const rawDockerRecoveryIds = ownDataProperty(value, "dockerRecoveryIds");
     const executorProviderDescriptor = Object.getOwnPropertyDescriptor(
       value,
@@ -3211,10 +3149,7 @@ export function inspectCompletionRecord(value: unknown): Readonly<{
       typeof cleanupConfirmed !== "boolean" ||
       typeof manualRecoveryRequired !== "boolean" ||
       typeof processRestartRequired !== "boolean" ||
-      !optionalIdentity(candidateId) ||
       !optionalIdentity(hostRecoveryId) ||
-      !optionalIdentity(candidateRecoveryId) ||
-      !optionalIdentity(candidateStoreRecoveryId) ||
       !Array.isArray(rawDockerRecoveryIds) ||
       types.isProxy(rawDockerRecoveryIds) ||
       (executorProvider !== undefined &&
@@ -3238,17 +3173,6 @@ export function inspectCompletionRecord(value: unknown): Readonly<{
         kind: "docker" as const,
         recoveryId,
       })),
-      ...(typeof candidateRecoveryId === "string"
-        ? [{ kind: "candidate" as const, recoveryId: candidateRecoveryId }]
-        : []),
-      ...(typeof candidateStoreRecoveryId === "string"
-        ? [
-            {
-              kind: "candidate_store" as const,
-              recoveryId: candidateStoreRecoveryId,
-            },
-          ]
-        : []),
     ];
     const identities = recoveryObligations.map(
       (entry) => `${entry.kind}\0${entry.recoveryId}`,
@@ -3265,7 +3189,6 @@ export function inspectCompletionRecord(value: unknown): Readonly<{
       cleanupConfirmed,
       manualRecoveryRequired,
       processRestartRequired,
-      candidateId,
       recoveryIds: Object.freeze(recoveryIds),
       recoveryObligations: Object.freeze(
         recoveryObligations.map((entry) => Object.freeze(entry)),
@@ -4742,13 +4665,7 @@ function recoverySnapshot(
     if (
       !entry ||
       typeof entry.kind !== "string" ||
-      ![
-        "host",
-        "docker",
-        "candidate",
-        "candidate_store",
-        "execution_process",
-      ].includes(entry.kind) ||
+      !["host", "docker", "execution_process"].includes(entry.kind) ||
       !objectiveResultText(entry.recoveryId, 512) ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(entry.recoveryId)
     )

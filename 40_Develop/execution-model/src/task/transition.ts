@@ -226,7 +226,6 @@ export function prepareTaskReplan(
       cleanupConfirmed: false,
       recoveryObligations: Object.freeze([]),
       recoveryUnresolved: false,
-      candidateId: null,
       retryCount: 0,
       supersededBy: null,
     }),
@@ -308,7 +307,6 @@ export function prepareTaskRetry(
           cleanupConfirmed: false,
           recoveryObligations: Object.freeze([]),
           recoveryUnresolved: false,
-          candidateId: null,
           retryCount: task.retryCount + 1,
         }),
   );
@@ -346,7 +344,6 @@ export function prepareTaskSettlement(
     cleanupConfirmed: boolean;
     recoveryObligations: readonly ProjectTaskRecoveryObligation[];
     recoveryUnresolved: boolean;
-    candidateId?: string | null;
   }>,
 ) {
   const task = state.tasks.find(
@@ -370,13 +367,7 @@ export function prepareTaskSettlement(
     ).size !== input.recoveryObligations.length ||
     input.recoveryObligations.some(
       (entry) =>
-        ![
-          "host",
-          "docker",
-          "candidate",
-          "candidate_store",
-          "execution_process",
-        ].includes(entry.kind) ||
+        !["host", "docker", "execution_process"].includes(entry.kind) ||
         !validResultReference(entry.recoveryId) ||
         entry.phase !== "required",
     ) ||
@@ -385,13 +376,7 @@ export function prepareTaskSettlement(
       input.recoveryObligations.length === 0 &&
       !input.recoveryUnresolved) ||
     (input.outcome !== "recovery_required" &&
-      (input.recoveryObligations.length !== 0 || input.recoveryUnresolved)) ||
-    (input.candidateId !== undefined &&
-      input.candidateId !== null &&
-      !validResultReference(input.candidateId)) ||
-    (input.outcome !== "completed" &&
-      input.candidateId !== undefined &&
-      input.candidateId !== null)
+      (input.recoveryObligations.length !== 0 || input.recoveryUnresolved))
   ) {
     return Object.freeze({
       status: "blocked",
@@ -418,8 +403,6 @@ export function prepareTaskSettlement(
             ),
           ),
           recoveryUnresolved: input.recoveryUnresolved,
-          candidateId:
-            input.outcome === "completed" ? (input.candidateId ?? null) : null,
         }),
   );
   const completed = new Set(
@@ -503,8 +486,6 @@ export function prepareTaskPreEffectSettlement(
   const obligationKinds = new Set<ProjectTaskRecoveryKind>([
     "host",
     "docker",
-    "candidate",
-    "candidate_store",
     "execution_process",
   ]);
   if (
@@ -548,7 +529,6 @@ export function prepareTaskPreEffectSettlement(
             ),
           ),
           recoveryUnresolved: input.recoveryUnresolved,
-          candidateId: null,
         }),
   );
   const objectives = state.objectives.map((objective) =>
@@ -790,7 +770,6 @@ export function prepareTaskRecoveryRetry(
       authorityBindingId: null,
       startPhase: "none" as const,
       cleanupConfirmed: true,
-      candidateId: null,
       retryCount: task.retryCount + 1,
     });
   });
@@ -908,7 +887,6 @@ export function prepareTaskOwnerLoss(
         cleanupConfirmed: true,
         recoveryObligations: Object.freeze([]),
         recoveryUnresolved: false,
-        candidateId: null,
       });
     return binding?.status === "matched" && binding.recoveryId
       ? Object.freeze({
@@ -924,7 +902,6 @@ export function prepareTaskOwnerLoss(
             }),
           ]),
           recoveryUnresolved: false,
-          candidateId: null,
         })
       : task;
   });
@@ -1031,8 +1008,7 @@ export function prepareTaskExecutionUpdate(
           task.startPhase === "none" &&
           task.attemptId === null &&
           task.operationId === null &&
-          task.authorityBindingId === null &&
-          task.candidateId === null
+          task.authorityBindingId === null
         );
       })
     ) {
@@ -1277,8 +1253,7 @@ export function prepareTaskExecutionUpdate(
         task.startPhase === "none" &&
         !task.cleanupConfirmed &&
         task.recoveryObligations.length === 0 &&
-        !task.recoveryUnresolved &&
-        task.candidateId === null;
+        !task.recoveryUnresolved;
       taskIds = [request.taskId];
     } else {
       const definitions = request.replacements.map(captureReplanTaskDefinition);
@@ -1315,7 +1290,6 @@ export function prepareTaskExecutionUpdate(
             !item.cleanupConfirmed &&
             item.recoveryObligations.length === 0 &&
             !item.recoveryUnresolved &&
-            item.candidateId === null &&
             item.retryCount === 0 &&
             item.supersededBy === null,
         );
@@ -1448,7 +1422,7 @@ export function captureTaskExecutionUpdate(
       "recoveryUnresolved",
     ]),
   );
-  const runningSettlementWithCandidate = snapshotStateRecord(
+  const runningSettlement = snapshotStateRecord(
     input,
     new Set([
       "kind",
@@ -1461,28 +1435,9 @@ export function captureTaskExecutionUpdate(
       "cleanupConfirmed",
       "recoveryObligations",
       "recoveryUnresolved",
-      "candidateId",
       "resultUnresolved",
     ]),
   );
-  const runningSettlement =
-    runningSettlementWithCandidate ??
-    snapshotStateRecord(
-      input,
-      new Set([
-        "kind",
-        "projectId",
-        "taskId",
-        "attemptId",
-        "operationId",
-        "authorityBindingId",
-        "outcome",
-        "cleanupConfirmed",
-        "recoveryObligations",
-        "recoveryUnresolved",
-        "resultUnresolved",
-      ]),
-    );
   const recovery = snapshotStateRecord(
     input,
     new Set(["kind", "projectId", "taskId", "recoveryKind", "recoveryId"]),
@@ -1549,13 +1504,9 @@ export function captureTaskExecutionUpdate(
         recovery?.kind === "task_recovery_settle") &&
         validId(recovery.taskId) &&
         validResultReference(recovery.recoveryId) &&
-        [
-          "docker",
-          "host",
-          "candidate",
-          "candidate_store",
-          "execution_process",
-        ].includes(recovery.recoveryKind as string)) ||
+        ["docker", "host", "execution_process"].includes(
+          recovery.recoveryKind as string,
+        )) ||
       (recoveryRetry?.kind === "task_recovery_retry" &&
         Array.isArray(recoveryRetry.taskIds)) ||
       start?.kind === "task_start" ||
@@ -1593,17 +1544,8 @@ export function captureTaskExecutionUpdate(
   )
     return null;
   try {
-    const normalized =
-      runningSettlement?.kind === "task_settle"
-        ? {
-            ...command,
-            candidateId:
-              Object.getOwnPropertyDescriptor(runningSettlement, "candidateId")
-                ?.value ?? null,
-          }
-        : command;
     return Object.freeze(
-      JSON.parse(encodeStateValue(normalized)),
+      JSON.parse(encodeStateValue(command)),
     ) as TaskExecutionUpdate;
   } catch {
     return null;

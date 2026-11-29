@@ -410,7 +410,6 @@ test("Queue追加は既存Workspace結合を補完しない", () => {
   const workspace: WorkspaceRecord = {
     workspaceId: id,
     name: null,
-    candidate: null,
     generation: 1,
     baseCommit: "a".repeat(40),
     head: "a".repeat(40),

@@ -136,6 +136,7 @@ test("単発Adapterは配送捕捉なしで元TaskのCompletionを待つ", async
   resolve(completionRecord());
   const outcome = await pending;
   assert.equal(outcome.contract, CONTRACT);
+  assert.equal(outcome.schemaVersion, 2);
   assert.equal(outcome.status, "completed");
   assert.equal(outcome.effectState, "settled");
   assert.equal(startCalls.length, 1);
@@ -236,7 +237,6 @@ test("必須開始通知の欠落・保存拒否・例外を成功へ補正し�
   assert.equal(missing.reason, "single_task_start_notification_missing");
   assert.equal(missing.cleanupConfirmed, true);
   assert.equal(missing.manualRecoveryRequired, false);
-  assert.equal(missing.candidateId, null);
   for (const isThrows of [false, true]) {
     const dependencies: TestTaskAttemptDependencies = {
       startTask: (_request, _root, _correlation, notify) => ({
@@ -254,7 +254,6 @@ test("必須開始通知の欠落・保存拒否・例外を成功へ補正し�
           return completionRecord({
             status: "blocked",
             reason: "provider_start_observation_failed",
-            candidateId: null,
           });
         }),
       }),
@@ -337,7 +336,6 @@ test("開始通知の保存待機中も取消を一回搬送して元の完了�
     completionRecord({
       status: "blocked",
       reason: "coordinator_task_cancelled_after_provider_cleanup",
-      candidateId: null,
     }),
   );
   const outcome = await pending;
@@ -376,7 +374,6 @@ test("開始保存reject後のjoinでもexact回復参照と清掃事実を失�
           return completionRecord({
             status: "blocked",
             reason: "provider_start_observation_failed",
-            candidateId: null,
             cleanupConfirmed: clean,
             manualRecoveryRequired: true,
             dockerRecoveryIds: [dockerRecoveryId],
@@ -421,7 +418,7 @@ test("遅延completion前の開始保存rejectをOwnerが直ちに捕捉する",
     process.on("unhandledRejection", () => unhandled++);
     const results = [];
     for (const clean of [true, false]) {
-      const completion = ${JSON.stringify(completionRecord({ status: "blocked", reason: "provider_start_observation_failed", candidateId: null, manualRecoveryRequired: true, dockerRecoveryIds: [dockerRecoveryId] }))};
+      const completion = ${JSON.stringify(completionRecord({ status: "blocked", reason: "provider_start_observation_failed", manualRecoveryRequired: true, dockerRecoveryIds: [dockerRecoveryId] }))};
       completion.cleanupConfirmed = clean;
       const dependencies = {
         startTask(_request, _root, _correlation, notify) {
@@ -565,12 +562,9 @@ function completionRecord(
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: `candidate.${"6".repeat(64)}.${"7".repeat(64)}`,
     hostRecoveryId: null,
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateStoreRecoveryId: null,
     ...overrides,
   });
 }
@@ -788,6 +782,7 @@ test("正常完了はattemptと固定Revisionへ結合した閉結果で返る",
   const attempt = await runTestSingleTaskAttempt(dependencies, validInput());
   assert.deepEqual(attempt, {
     contract: CONTRACT,
+    schemaVersion: 2,
     attemptId: ATTEMPT_ID,
     operationId: OPERATION_ID,
     authorityBindingId: AUTHORITY_BINDING_ID,
@@ -798,7 +793,6 @@ test("正常完了はattemptと固定Revisionへ結合した閉結果で返る",
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: `candidate.${"6".repeat(64)}.${"7".repeat(64)}`,
     recoveryIds: [],
     recoveryObligations: [],
   });
@@ -858,6 +852,7 @@ test("入力不正はTask Effect 0の入力拒否として閉じる", async () =
     const attempt = await runTestSingleTaskAttempt(dependencies, input);
     assert.deepEqual(attempt, {
       contract: CONTRACT,
+      schemaVersion: 2,
       attemptId: null,
       operationId: null,
       authorityBindingId: null,
@@ -868,7 +863,6 @@ test("入力不正はTask Effect 0の入力拒否として閉じる", async () =
       cleanupConfirmed: true,
       manualRecoveryRequired: false,
       processRestartRequired: false,
-      candidateId: null,
       recoveryIds: [],
       recoveryObligations: [],
     });
@@ -972,6 +966,7 @@ test("既知のEffect前拒否はEffect 0のblockedへ写像する", async () =>
     const attempt = await runTestSingleTaskAttempt(dependencies, validInput());
     assert.deepEqual(attempt, {
       contract: CONTRACT,
+      schemaVersion: 2,
       attemptId: ATTEMPT_ID,
       operationId: OPERATION_ID,
       authorityBindingId: AUTHORITY_BINDING_ID,
@@ -982,7 +977,6 @@ test("既知のEffect前拒否はEffect 0のblockedへ写像する", async () =>
       cleanupConfirmed: true,
       manualRecoveryRequired: false,
       processRestartRequired,
-      candidateId: null,
       recoveryIds: [],
       recoveryObligations: [],
     });
@@ -1131,11 +1125,8 @@ test("Recovery Identityは種類横断で重複なく保持される", async () 
         reason: "coordinator_task_cleanup_unknown",
         cleanupConfirmed: false,
         manualRecoveryRequired: true,
-        candidateId: null,
         hostRecoveryId: "recovery-host",
         dockerRecoveryIds: Object.freeze(["recovery-docker", "recovery-host"]),
-        candidateRecoveryId: "recovery-candidate",
-        candidateStoreRecoveryId: "recovery-store",
       }),
     ),
   });
@@ -1144,12 +1135,7 @@ test("Recovery Identityは種類横断で重複なく保持される", async () 
   assert.equal(attempt.effectState, "unknown");
   assert.equal(attempt.cleanupConfirmed, false);
   assert.equal(attempt.manualRecoveryRequired, true);
-  assert.deepEqual(attempt.recoveryIds, [
-    "recovery-host",
-    "recovery-docker",
-    "recovery-candidate",
-    "recovery-store",
-  ]);
+  assert.deepEqual(attempt.recoveryIds, ["recovery-host", "recovery-docker"]);
   const recoveryIds = Array.from(
     { length: 129 },
     (_, index) => `recovery-${index}`,
@@ -1161,7 +1147,6 @@ test("Recovery Identityは種類横断で重複なく保持される", async () 
         reason: "coordinator_task_cleanup_unknown",
         cleanupConfirmed: false,
         manualRecoveryRequired: true,
-        candidateId: null,
         dockerRecoveryIds: recoveryIds,
       }),
     ),
@@ -1173,6 +1158,10 @@ test("Recovery Identityは種類横断で重複なく保持される", async () 
   assert.deepEqual(collected.recoveryIds, recoveryIds);
   assert.equal(collected.recoveryObligations?.length, 129);
   assert.deepEqual(snapshotSingleTaskResult(collected), collected);
+  assert.equal(
+    snapshotSingleTaskResult({ ...collected, schemaVersion: 1 }),
+    null,
+  );
   assert.equal(
     snapshotSingleTaskResult({ ...collected, cleanupConfirmed: true }),
     null,
@@ -1255,14 +1244,12 @@ test("cleanup未確認またはRecovery義務をsettledへ補正しない", asyn
       reason: "coordinator_task_cleanup_unknown",
       cleanupConfirmed: false,
       manualRecoveryRequired: false,
-      candidateId: null,
     }),
     completionRecord({
       status: "blocked",
       reason: "coordinator_task_manual_recovery_required",
       cleanupConfirmed: true,
       manualRecoveryRequired: true,
-      candidateId: null,
       hostRecoveryId: "recovery-host",
     }),
   ]) {
@@ -1672,7 +1659,6 @@ test("未選択Providerの拒否は理由とexact回復を保持する", async (
           status: "blocked",
           reason: "coordinator_task_external_send_policy_unresolved",
           executorProvider: null,
-          candidateId: null,
           cleanupConfirmed: !manualRecoveryRequired,
           manualRecoveryRequired,
           dockerRecoveryIds: manualRecoveryRequired ? [dockerRecoveryId] : [],

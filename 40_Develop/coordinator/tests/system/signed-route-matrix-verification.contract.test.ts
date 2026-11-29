@@ -100,8 +100,8 @@ function completed(
       "40_Develop/coordinator/tests/fixtures/general-task-verification.txt",
     ]),
     exactCandidateContentVerified: true,
-    candidateDiscarded: true,
-    candidateDisposition: "discarded",
+    workspaceDiscarded: true,
+    workspaceDisposition: "discarded",
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
@@ -110,10 +110,6 @@ function completed(
     hostRecoveryIds: Object.freeze([]),
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateRecoveryIds: Object.freeze([]),
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: Object.freeze([]),
     recoveryIdentityAmbiguous: false,
     canonicalRepositoryChanged: false,
     rawProviderOutputReported: false,
@@ -137,9 +133,9 @@ function completed(
 function safelyRetryable(
   reason:
     | "coordinator_task_independent_review_not_approved"
-    | "coordinator_task_candidate_verification_failed"
-    | "signed_general_task_candidate_content_mismatch",
-  candidateDisposition: "discarded" | "not_issued" = "discarded",
+    | "coordinator_task_workspace_unexpected_changes"
+    | "signed_general_task_workspace_content_mismatch",
+  workspaceDisposition: "discarded" | "not_issued" = "discarded",
 ) {
   return Object.freeze({
     status: "blocked" as const,
@@ -152,8 +148,8 @@ function safelyRetryable(
     crddTree: "d".repeat(40),
     executionCommit: "e".repeat(40),
     executionTree: "f".repeat(40),
-    candidateDiscarded: candidateDisposition === "discarded",
-    candidateDisposition,
+    workspaceDiscarded: workspaceDisposition === "discarded",
+    workspaceDisposition,
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
@@ -162,10 +158,6 @@ function safelyRetryable(
     hostRecoveryIds: Object.freeze([]),
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateRecoveryIds: Object.freeze([]),
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: Object.freeze([]),
     recoveryIdentityAmbiguous: false,
     canonicalRepositoryChanged: false,
     rawProviderOutputReported: false,
@@ -243,10 +235,6 @@ test("最初の未完了経路で停止し既知cleanup状態を失わない", a
           hostRecoveryIds: Object.freeze([]),
           dockerRecoveryId: null,
           dockerRecoveryIds: Object.freeze([]),
-          candidateRecoveryId: null,
-          candidateRecoveryIds: Object.freeze([]),
-          candidateStoreRecoveryId: null,
-          candidateStoreRecoveryIds: Object.freeze([]),
           canonicalRepositoryChanged: false,
           rawProviderOutputReported: false,
           hostPathReported: false,
@@ -289,9 +277,9 @@ test("全成功fieldの一つでも危険側・経路不一致なら完了判定
     ["requestedRouteProfile", "reverse"],
     ["executorProvider", "codex"],
     ["reviewerProvider", "claude"],
-    ["candidateDiscarded", false],
-    ["candidateDisposition", "not_issued"],
-    ["candidateDisposition", undefined],
+    ["workspaceDiscarded", false],
+    ["workspaceDisposition", "not_issued"],
+    ["workspaceDisposition", undefined],
     ["remediationPerformed", null],
     ["remediationPerformed", "true"],
     ["hostRecoveryIds", ["unexpected"]],
@@ -369,7 +357,7 @@ test("exact破棄と残存0を確認した閉集合理由だけ同じ経路を�
       forwardAttempts += 1;
       if (forwardAttempts === 1)
         return safelyRetryable(
-          "signed_general_task_candidate_content_mismatch",
+          "signed_general_task_workspace_content_mismatch",
         );
     }
     return completed(route);
@@ -409,7 +397,7 @@ test("安全再試行の全attemptを同じ作業対象Execution Revisionへ固�
   ) => {
     attempts += 1;
     if (attempts === 1)
-      return safelyRetryable("signed_general_task_candidate_content_mismatch");
+      return safelyRetryable("signed_general_task_workspace_content_mismatch");
     return Object.freeze({
       ...completed(route ?? "forward"),
       executionCommit: "1".repeat(40),
@@ -474,7 +462,7 @@ test("Candidate整合性不成立は同一入力を再実行せず停止する",
     _route,
   ) =>
     safelyRetryable(
-      "coordinator_task_candidate_verification_failed",
+      "coordinator_task_workspace_unexpected_changes",
       "not_issued",
     )) as typeof import("./manual/verify-general-task.ts").runSignedGeneralTaskVerification);
   assert.equal(result.status, "blocked");
@@ -504,7 +492,7 @@ test("内容不一致でもCandidate未発行という矛盾した結果は再�
     _route,
   ) =>
     safelyRetryable(
-      "signed_general_task_candidate_content_mismatch",
+      "signed_general_task_workspace_content_mismatch",
       "not_issued",
     )) as typeof import("./manual/verify-general-task.ts").runSignedGeneralTaskVerification);
   assert.equal(result.status, "blocked");
@@ -530,7 +518,7 @@ test("内容不一致でもCandidate未発行という矛盾した結果は再�
 test("Recovery曖昧・候補未破棄・汎用失敗は再試行せず初回で停止する", async () => {
   for (const mutation of [
     { recoveryIdentityAmbiguous: true },
-    { candidateDiscarded: false },
+    { workspaceDiscarded: false },
     { reason: "provider_process_exit_nonzero" },
   ]) {
     let attempts = 0;
@@ -539,7 +527,7 @@ test("Recovery曖昧・候補未破棄・汎用失敗は再試行せず初回で
       (async () => {
         attempts += 1;
         return Object.freeze({
-          ...safelyRetryable("signed_general_task_candidate_content_mismatch"),
+          ...safelyRetryable("signed_general_task_workspace_content_mismatch"),
           ...mutation,
         });
       }) as typeof import("./manual/verify-general-task.ts").runSignedGeneralTaskVerification,
@@ -840,8 +828,6 @@ test("CLI最外周は引数不正と実行中未知を別分類し観測事実�
   for (const pair of [
     ["hostRecoveryId", "hostRecoveryIds"],
     ["dockerRecoveryId", "dockerRecoveryIds"],
-    ["candidateRecoveryId", "candidateRecoveryIds"],
-    ["candidateStoreRecoveryId", "candidateStoreRecoveryIds"],
   ] as const) {
     assert.equal(unknown[pair[0]], null);
     assert.deepEqual(unknown[pair[1]], []);
@@ -886,10 +872,10 @@ test("CLI最外周は引数不正と実行中未知を別分類し観測事実�
  */
 test("公開契約は4経路、専用送信確認の不要、Candidate破棄と課金禁止を固定する", () => {
   const contract = describeSignedRouteMatrixVerificationContract();
-  assert.equal(contract.contractRevision, 15);
+  assert.equal(contract.contractRevision, 17);
   assert.equal(
     contract.safeRetry,
-    "maximum_three_attempts_per_route_only_for_exact_candidate_content_mismatch_after_exact_candidate_discard_and_exact_zero_residual_effect_reviewer_rejection_and_candidate_verification_failure_are_not_retried",
+    "maximum_three_attempts_per_route_only_for_exact_workspace_content_mismatch_after_exact_workspace_discard_and_exact_zero_residual_effect_reviewer_rejection_and_workspace_verification_failure_are_not_retried",
   );
   assert.equal(
     contract.verificationFixture,

@@ -7,7 +7,7 @@
 
 ## Operation Identityと終了保存の現在契約
 
-実行モデルが書き出す現在状態は `crdd-execution-model/state/v10`、保存包絡は `crdd-execution-model/storage-envelope/v2`、履歴行と操作要約はそれぞれ `crdd-execution-model/history-row/v3` と `crdd-execution-model/operation-summary/v7` とする。保存される呼出し元 `coordinator` はCLIの `coordinator_cli`・画面の `workbench` と区別する。Docker環境修復および実行プロセス回復の種別は `docker_repair`・`execution_process`、回復参照の接頭辞は `docker-repair.`・`execution-process.` とする。Docker照合で取得した受領情報の由来は `docker_observation` とする。
+実行モデルが書き出す現在状態は `crdd-execution-model/state/v12`、保存包絡は `crdd-execution-model/storage-envelope/v2`、履歴行と操作要約はそれぞれ `crdd-execution-model/history-row/v3` と `crdd-execution-model/operation-summary/v7` とする。 `state/v12` は確定マージ記録を `crdd-execution-model/workspace-merge-receipt/v1` で保存する。旧候補の永続フィールドと汎用の `kind` は持たず、Workspaceのマージ結果には確定コミットIDを要求する。`state/v11` 以前は拒否し、初期化で上書きしない。保存される呼出し元 `coordinator` はCLIの `coordinator_cli`・画面の `workbench` と区別する。Docker環境修復および実行プロセス回復の種別は `docker_repair`・`execution_process`、回復参照の接頭辞は `docker-repair.`・`execution-process.` とする。Docker照合で取得した受領情報の由来は `docker_observation` とする。
 
 管理実行の計画本文は同じ `state.json` 内の `planVersions` に置く。Project・Milestone・計画本文から算出した定義Hashを管理実行が参照する。Readerは欠測、重複、所属・Hashの不一致と参照されていない計画版を拒否する。技術記録専用の保存はこの区画を変更しない。
 
@@ -397,7 +397,7 @@ Recovery記録は、状態遷移、再入場および解消を所有するCompon
 | 設定 | 所有するもの | 所有しないもの |
 |---|---|---|
 | `repository-manifest.json` | 安定したProject ID、Project IDと異なるRepository ID、表示名、Repositoryの役割、提供Capability、Context Surface、Policy参照 | Secret、絶対Path、現在状態、実行Authority |
-| `external-send-policy.json` | 許可対象Provider、情報分類、目的、Session境界、候補保持条件 | Project Identity、Capability実装、送信実行の個別Authority |
+| `external-send-policy.json` | 許可対象Provider、情報分類、目的、Session境界、送信先のデータ保持・削除条件 | Project Identity、Capability実装、送信実行の個別Authority |
 
 実効的な許可はManifestの宣言だけでは成立しない。
 

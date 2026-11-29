@@ -1206,7 +1206,6 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
           sharedAnalysis: [],
           additionalInferences: [],
           nextOptions: [],
-          candidate: null,
         });
         return {
           async start(command, signal, admissionCurrent) {
@@ -8118,7 +8117,6 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
     const unchanged = (await sendMcp({ ...common, operation: "get" })).result
       .structuredContent.data.workspace;
     assert.equal(unchanged.generation, view.generation);
-    assert.equal(unchanged.legacyCandidateRetained, false);
     assert.equal(run(["rev-parse", "HEAD"]), base);
     assert.equal(run(["for-each-ref", "refs/heads/crdd/candidate"]), "");
     run(["-C", tree, "add", "--", "source.txt"]);
@@ -8141,7 +8139,7 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
           !dropped &&
           typeof body === "string" &&
           body.includes('"operation":"merge"') &&
-          body.includes('"contract":"crdd-server/workspace-surface/v1"')
+          body.includes('"contract":"crdd-server/workspace-surface/v2"')
         ) {
           dropped = true;
           mergeResult = JSON.parse(body).data?.reason;
@@ -8160,7 +8158,6 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
     const mergedHead = run(["rev-parse", "HEAD"]);
     response = await sendMcp({ ...common, operation: "get" });
     view = response.result.structuredContent.data.workspace;
-    assert.equal(view.legacyCandidateRetained, false);
     assert.equal(
       view.merge.mergeCommit,
       mergedHead,

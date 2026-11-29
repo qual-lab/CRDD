@@ -1222,12 +1222,13 @@ export function decodeHostOperation(
           item.temporary === null
             ? null
             : capture(item.temporary, ["relativePath", "identity"]);
+        // 旧記録は読み戻せる範囲を狭めない。物理回収では記録したexact Pathと実体を照合する。
         if (
           item.temporary !== null &&
           (!temporary ||
             typeof temporary.relativePath !== "string" ||
             !new RegExp(
-              `^\\.crdd/coordinator/${operation.operationId}/management/candidate-index-[A-Za-z0-9]+$`,
+              `^\\.crdd/coordinator/${operation.operationId}/management/(?:commit-index-[A-Za-z0-9]{6}|candidate-index-[A-Za-z0-9]+)$`,
               "u",
             ).test(temporary.relativePath) ||
             !(temporary.identity === null || isSha256Hex(temporary.identity)))

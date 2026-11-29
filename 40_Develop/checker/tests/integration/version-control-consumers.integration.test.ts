@@ -812,26 +812,6 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/crdd-server/src/app.ts",
     ].sort(),
   );
-  const candidateConsumers = sources
-    .filter(({ source }) =>
-      importedVersionControlNames(source).some((name) =>
-        [
-          "WorkspaceCandidateSelection",
-          "WorkspaceCandidateRequest",
-          "WorkspaceCandidateResult",
-          "validWorkspaceDisplayName",
-          "validWorkspaceCandidateRequest",
-          "freezeWorkspaceCandidate",
-          "mergeWorkspaceCandidate",
-          "removeWorkspaceCandidate",
-          "inspectWorkspaceFile",
-          "inspectWorkspaceCandidatePatch",
-        ].includes(name),
-      ),
-    )
-    .map(({ relativePath }) => relativePath)
-    .sort();
-  assert.deepEqual(candidateConsumers, []);
 });
 
 /**

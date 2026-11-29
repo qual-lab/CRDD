@@ -161,7 +161,6 @@ export function validState(value: unknown): value is ProjectExecutionState {
         "cleanupConfirmed",
         "recoveryObligations",
         "recoveryUnresolved",
-        "candidateId",
         "retryCount",
         "supersededBy",
       ]) ||
@@ -215,7 +214,6 @@ export function validState(value: unknown): value is ProjectExecutionState {
       !validTaskLifecycleTuple(
         task as unknown as ProjectExecutionState["tasks"][number],
       ) ||
-      !nullableTaskReference(task.candidateId) ||
       !Number.isSafeInteger(task.retryCount) ||
       Number(task.retryCount) < 0 ||
       !nullableId(task.supersededBy)
@@ -236,13 +234,7 @@ export function recoveryObligations(
     if (
       !isStateObject(entry) ||
       !hasStateKeys(entry, ["kind", "recoveryId", "phase"]) ||
-      ![
-        "host",
-        "docker",
-        "candidate",
-        "candidate_store",
-        "execution_process",
-      ].includes(String(entry.kind)) ||
+      !["host", "docker", "execution_process"].includes(String(entry.kind)) ||
       !["required", "recovering", "settled"].includes(String(entry.phase)) ||
       typeof entry.recoveryId !== "string" ||
       !nullableTaskReference(entry.recoveryId) ||
@@ -721,7 +713,7 @@ export function singleTaskQueueIsConsistent(
 }
 
 /**
- * Taskの候補・回復・結果参照に共通するnullable文法を検査する。
+ * Taskの回復・結果参照に共通するnullable文法を検査する。
  *
  * @responsibility 同じ512文字以内の参照文法を一意に保ち、参照先の実在や意味を判断しない。
  * @trace ARCH-000004

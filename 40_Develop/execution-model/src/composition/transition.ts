@@ -74,7 +74,11 @@ import type {
 } from "../task/types.ts";
 import { validQueueEntry, validState } from "../task/validation.ts";
 import { associateTaskOperations } from "../task/transition.ts";
-import { validResultRecord, validWorkspace } from "../workspace/validation.ts";
+import {
+  retainsWorkspaceMergeReceipts,
+  validWorkspaceMergeReceiptRecord,
+  validWorkspace,
+} from "../workspace/validation.ts";
 import type {
   ExecutionStateSnapshot,
   ExecutionPlanVersion,
@@ -2242,6 +2246,13 @@ export function validateDecodedUnifiedTransition(
           current.snapshot.repositoryBindingId)
     )
       return false;
+    if (
+      !retainsWorkspaceMergeReceipts(
+        current.snapshot.results,
+        next.snapshot.results,
+      )
+    )
+      return false;
     const nextExecutionByQueue = new Map(
       next.snapshot.managedExecutions.map((execution) => [
         execution.queueId === null
@@ -2307,7 +2318,6 @@ export function validateDecodedUnifiedTransition(
               task.operationId === null &&
               task.authorityBindingId === null &&
               task.startPhase === "none" &&
-              task.candidateId === null &&
               task.retryCount === prior.retryCount + 1 &&
               beforeTask?.cleanupConfirmed === true &&
               !beforeTask.recoveryUnresolved &&
@@ -2820,7 +2830,6 @@ export function decodeStateSnapshot(
             "startPhase",
             "settlement",
             "recoveryObligations",
-            "candidateId",
             "retryCount",
             "supersededBy",
           ]) ||
@@ -3314,14 +3323,14 @@ function validExecutionTaskReferences(
   const results = new Set<string>();
   for (const item of snapshot.results) {
     if (
-      !validResultRecord(item) ||
+      !validWorkspaceMergeReceiptRecord(item) ||
       item.repositoryBindingId !== binding ||
       (queues.has(item.queueId) &&
         (queues.get(item.queueId)?.projectId !== item.projectId ||
           queues.get(item.queueId)?.milestoneId !== item.milestoneId))
     )
       return false;
-    const key = `${item.kind}\0${item.projectId}\0${item.identity}`;
+    const key = `${item.projectId}\0${item.identity}`;
     if (results.has(key)) return false;
     results.add(key);
   }
@@ -3359,9 +3368,9 @@ function validExecutionTaskReferences(
  * @trace ARCH-000004、ARCH-000008
  */
 
-export const EXECUTION_STATE_SCHEMA = "crdd-execution-model/state/v10";
+export const EXECUTION_STATE_SCHEMA = "crdd-execution-model/state/v12";
 
-// Queue results may carry an exact opaque candidate or recovery reference.
+// Queue results may carry an exact opaque result or recovery reference.
 // These references use the same closed character set as stable IDs, but can
 // exceed the 128-character limit of ordinary project-local identifiers.
 
@@ -3403,7 +3412,6 @@ function projectExecutionSnapshotSections(
           "startPhase",
           "settlement",
           "recoveryObligations",
-          "candidateId",
           "retryCount",
           "supersededBy",
         ]) ||

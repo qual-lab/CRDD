@@ -161,8 +161,6 @@ export function closeVerificationWorkspace(
     result.processTerminationObserved === false ||
     result.hostRecoveryId !== null ||
     result.dockerRecoveryId !== null ||
-    result.candidateRecoveryId !== null ||
-    result.candidateStoreRecoveryId !== null ||
     !Array.isArray(result.dockerRecoveryIds) ||
     result.dockerRecoveryIds.length !== 0 ||
     !result.workspaceResult ||

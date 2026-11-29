@@ -340,11 +340,7 @@ function createProcessHarness(
     resolveExternalSendPolicy: () => ({
       status: "resolved",
       capability: capability(),
-      candidatePersistenceAllowed: true,
-      candidateRetentionHours: 24,
       informationClassification: "public",
-      candidatePhysicalDeletion:
-        "next_safe_runtime_entry_after_expiry_or_explicit_discard",
     }),
     prepareDockerRecoveryState: () => ({
       status: "available",
@@ -637,7 +633,6 @@ for (const cleanupConfirmed of [true, false]) {
         assert.equal(harness.controls.size, 0);
         assert.equal(harness.cleanupCount(), cleanupConfirmed ? 1 : 0);
         assert.equal(fs.existsSync(harness.owned.root), !cleanupConfirmed);
-        assert.equal(result.candidateId ?? null, null);
         if (cleanupConfirmed) {
           assert.deepEqual(controller.events, [
             "process-start",

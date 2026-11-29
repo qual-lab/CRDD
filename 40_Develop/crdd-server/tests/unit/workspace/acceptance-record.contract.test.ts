@@ -4,7 +4,6 @@
  * @scope 保存読取り代役と本番相関判定。Git変更・Providerなし。
  * @responsibility Hash形式、対象、欠測と過去失敗の区別。
  * @trace CPR-UT-009
- * @trace RFD-UT-030
  * @level UT
  * @boundary 保存読取りだけを代役にし、本番判定本文を実行する。Git／Providerなし。
  */
@@ -15,7 +14,7 @@ import test from "node:test";
 import { assertWorkspaceDirectoryAvailable } from "../../../src/service/workspace.ts";
 import { prepareWorkspaceOperation } from "../../../src/service/workspace-request.ts";
 
-/** マージを待機列に積まず、取消済み要求は処置を開始しない。 @trace RFD-UT-030 */
+/** マージを待機列に積まず、取消済み要求は処置を開始しない。 @trace CPR-UT-009 */
 test("マージは要求を待機列に積まず、開始前の取消を区別する", async () => {
   const input = {
     operation: "merge",
@@ -63,7 +62,7 @@ test("マージは要求を待機列に積まず、開始前の取消を区別�
  * @responsibility 本番判定を有限の既存保存結果へ接続する。
  * @boundary 本番判定本文と保存読取り代役。Git・Provider処置は発行しない。
  */
-test("採用記録はexactなCommit長と計画相関を要求し過去失敗を消さない", () => {
+test("採用記録はexactなCommit長と計画相関を要求する", () => {
   const source = fs.readFileSync(
     new URL(
       "../../../../coordinator/src/lifecycle/workspace.ts",
@@ -122,43 +121,33 @@ test("採用記録はexactなCommit長と計画相関を要求し過去失敗を
     ],
     results: [
       {
-        kind: "adoption",
+        contract: "crdd-execution-model/workspace-merge-receipt/v1",
         repositoryBindingId: "binding",
         projectId: "project",
         milestoneId: "milestone",
         queueId: "queue",
-        identity: `workspace-candidate-${operationId}`,
+        identity: `workspace-merge-${operationId}`,
         value: {
-          recordKind: "workspace-candidate",
-          disposition: "adopted",
-          candidateCommit: "c".repeat(40),
+          recordKind: "workspace-merge",
+          workspaceId,
+          operationId,
+          baseCommit: base,
+          sourceCommit: "c".repeat(40),
           mergeCommit: head,
-          primaryFailure: "previous_failure",
-          request: {
-            workspaceId,
-            operationId,
-            baseCommit: base,
-            expectedWorkspaceHead: base,
-            workspaceName: null,
-            candidateName: null,
-            relatedChangeIds: [],
-            selection: [
-              { path: "source.txt", mode: "100644", blobId: "d".repeat(40) },
-            ],
-          },
-          target: { targetBranch: "main", expectedTargetHead: base },
+          targetBranch: "main",
+          expectedTargetHead: base,
         },
       },
     ],
   };
-  for (const field of ["candidateCommit", "expectedTargetHead"] as const) {
+  for (const field of ["sourceCommit", "expectedTargetHead"] as const) {
     for (const length of [40, 41, 63, 64]) {
       const value = structuredClone(original);
       const entry = value.results[0];
       assert.ok(entry);
-      if (field === "candidateCommit")
-        entry.value.candidateCommit = "c".repeat(length);
-      else entry.value.target.expectedTargetHead = "a".repeat(length);
+      if (field === "sourceCommit")
+        entry.value.sourceCommit = "c".repeat(length);
+      else entry.value.expectedTargetHead = "a".repeat(length);
       snapshot = value;
       assert.equal(
         ready("root", "binding", "project", "milestone", base, head),
@@ -200,6 +189,18 @@ test("採用記録はexactなCommit長と計画相関を要求し過去失敗を
     ready("root", "binding", "project", "milestone", base, base),
     false,
   );
+  snapshot = {
+    ...original,
+    results: original.results.map((entry) => ({
+      ...entry,
+      contract: "crdd-coordinator/integration/v1",
+    })),
+  };
+  assert.equal(
+    ready("root", "binding", "project", "milestone", base, head),
+    false,
+  );
+  snapshot = original;
   assert.equal(
     ready("root", "binding", "other", "milestone", base, head),
     false,
@@ -219,7 +220,7 @@ test("採用記録はexactなCommit長と計画相関を要求し過去失敗を
   );
 });
 
-/** 通常マージの閉入力と作業中差分のPath検査を維持する。 @trace RFD-UT-030 */
+/** 通常マージの閉入力と作業中差分のPath検査を維持する。 @trace CPR-UT-009 */
 test("Workspace入力は型変換せず不正なマージ入力とPathを拒否する", () => {
   assert.throws(
     () => assertWorkspaceDirectoryAvailable("not-a-repository", "../invalid"),

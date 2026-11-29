@@ -157,7 +157,6 @@ export type TaskExecutionUpdate = Readonly<
       cleanupConfirmed: boolean;
       recoveryObligations: readonly ProjectTaskRecoveryObligation[];
       recoveryUnresolved: boolean;
-      candidateId?: string | null;
       /** 業務上の回復状態とは別に保持する、結果観測の未解決事実。 */
       resultUnresolved: boolean;
     }
@@ -226,7 +225,6 @@ export type ProjectTaskRecord = Readonly<{
   cleanupConfirmed: boolean;
   recoveryObligations: readonly ProjectTaskRecoveryObligation[];
   recoveryUnresolved: boolean;
-  candidateId: string | null;
   retryCount: number;
   supersededBy: string | null;
 }>;
@@ -290,12 +288,7 @@ export type ProjectTaskStartPhase =
  * @security N/A: ProjectTaskRecoveryKindはAuthority、秘密値または信頼判断を扱わない。
  * @compatibility ProjectTaskRecoveryKindの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-export type ProjectTaskRecoveryKind =
-  | "host"
-  | "docker"
-  | "candidate"
-  | "candidate_store"
-  | "execution_process";
+export type ProjectTaskRecoveryKind = "host" | "docker" | "execution_process";
 
 /**
  * state-portで使用するCoordinator Queue Enqueue 入力の値契約を定義する。

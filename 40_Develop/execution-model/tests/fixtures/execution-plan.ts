@@ -223,7 +223,6 @@ export function projectExecutionFixture(input: ProjectExecutionInitialization) {
       cleanupConfirmed: false,
       recoveryObligations: [],
       recoveryUnresolved: false,
-      candidateId: null,
       retryCount: 0,
       supersededBy: null,
     })),

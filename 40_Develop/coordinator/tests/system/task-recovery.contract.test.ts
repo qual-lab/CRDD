@@ -180,6 +180,7 @@ async function completed(input: {
   assert.equal(await input.observeStarted?.(), undefined);
   return {
     contract: "crdd-coordinator/single-task-adapter",
+    schemaVersion: 2,
     attemptId: input.attemptId,
     operationId: input.operationId,
     authorityBindingId: input.authorityBindingId,
@@ -190,7 +191,6 @@ async function completed(input: {
     cleanupConfirmed: true,
     manualRecoveryRequired: false,
     processRestartRequired: false,
-    candidateId: "candidate-a",
     recoveryIds: [],
   };
 }
@@ -354,7 +354,6 @@ test("外部Effect不明後もexact Recovery Identityで再入場してretryす�
             manualRecoveryRequired: true,
             recoveryIds: [recoveryId],
             recoveryObligations: [{ kind: "docker" as const, recoveryId }],
-            candidateId: null,
           };
         }
         return completed(input);

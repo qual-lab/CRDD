@@ -1,12 +1,9 @@
 {
-  "schema": "crdd-coordinator/external-send-policy/v2",
+  "schema": "crdd-coordinator/external-send-policy/v3",
   "enabled": true,
   "policyId": "qual-lab/crdd/local-personal/v1",
   "informationClassification": "public",
   "decisionAuthority": "authenticated_local_user",
-  "candidatePersistenceAllowed": true,
-  "candidateRetentionHours": 24,
-  "candidatePhysicalDeletion": "next_safe_runtime_entry_after_expiry_or_explicit_discard",
   "destinations": [
     {
       "provider": "codex",

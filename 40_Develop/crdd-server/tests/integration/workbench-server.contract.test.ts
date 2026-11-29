@@ -1703,7 +1703,6 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
         { text: "追加推論", references: ["PROJECT_CONTEXT.md#3"] },
       ],
       nextOptions: [{ text: "次の一手", references: ["PROJECT_CONTEXT.md#4"] }],
-      candidate: null,
     }),
     cancel: async (requestId) => ({
       resultAvailable: false,
@@ -1716,7 +1715,6 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
       sharedAnalysis: [],
       additionalInferences: [],
       nextOptions: [],
-      candidate: null,
     }),
     close: async () => {
       closed = true;
@@ -1771,7 +1769,6 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
       assert.equal(started.status, 201);
       const result = await requestMainModel(handle.baseUrl);
       assert.equal(result.aiRequest.snapshot?.mode, mode);
-      assert.equal(result.aiRequest.snapshot?.candidate, null);
       assert.equal(result.aiRequest.snapshot?.facts[0]?.text, "<fact>");
       assert.equal(result.aiRequest.notice, null);
       const refreshed = await requestMainModel(handle.baseUrl);

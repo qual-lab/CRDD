@@ -26,7 +26,7 @@ import {
 
 export const SIGNED_REVIEWER_BOUNDARY_VERIFICATION_CONTRACT =
   "crdd-coordinator/signed-reviewer-boundary-verification";
-export const SIGNED_REVIEWER_BOUNDARY_VERIFICATION_CONTRACT_REVISION = 2;
+export const SIGNED_REVIEWER_BOUNDARY_VERIFICATION_CONTRACT_REVISION = 4;
 
 const ROUTES: readonly SignedGeneralTaskRouteProfile[] = Object.freeze([
   "forward",
@@ -98,7 +98,7 @@ function exactCompletedRoute(result: RuntimeRecord, route: string) {
     result.reason === "signed_general_task_verification_completed" &&
     result.requestedRouteProfile === route &&
     result.exactCandidateContentVerified === true &&
-    result.candidateDiscarded === true &&
+    result.workspaceDiscarded === true &&
     result.cleanupConfirmed === true &&
     result.manualRecoveryRequired === false &&
     result.processRestartRequired === false &&
@@ -110,11 +110,7 @@ function exactCompletedRoute(result: RuntimeRecord, route: string) {
     result.hostRecoveryId === null &&
     emptyStringArray(result.hostRecoveryIds) &&
     result.dockerRecoveryId === null &&
-    emptyStringArray(result.dockerRecoveryIds) &&
-    result.candidateRecoveryId === null &&
-    emptyStringArray(result.candidateRecoveryIds) &&
-    result.candidateStoreRecoveryId === null &&
-    emptyStringArray(result.candidateStoreRecoveryIds)
+    emptyStringArray(result.dockerRecoveryIds)
   );
 }
 
@@ -181,18 +177,6 @@ function blockedResult(
     dockerRecoveryIds: isFinalEffectStateUnknown
       ? Object.freeze([])
       : (last?.dockerRecoveryIds ?? Object.freeze([])),
-    candidateRecoveryId: isFinalEffectStateUnknown
-      ? null
-      : (last?.candidateRecoveryId ?? null),
-    candidateRecoveryIds: isFinalEffectStateUnknown
-      ? Object.freeze([])
-      : (last?.candidateRecoveryIds ?? Object.freeze([])),
-    candidateStoreRecoveryId: isFinalEffectStateUnknown
-      ? null
-      : (last?.candidateStoreRecoveryId ?? null),
-    candidateStoreRecoveryIds: isFinalEffectStateUnknown
-      ? Object.freeze([])
-      : (last?.candidateStoreRecoveryIds ?? Object.freeze([])),
     recoveryIdentityAmbiguous: isFinalEffectStateUnknown,
   });
 }
@@ -266,10 +250,6 @@ export async function runSignedReviewerBoundaryVerification(
     hostRecoveryIds: Object.freeze([]),
     dockerRecoveryId: null,
     dockerRecoveryIds: Object.freeze([]),
-    candidateRecoveryId: null,
-    candidateRecoveryIds: Object.freeze([]),
-    candidateStoreRecoveryId: null,
-    candidateStoreRecoveryIds: Object.freeze([]),
     recoveryIdentityAmbiguous: false,
   });
 }

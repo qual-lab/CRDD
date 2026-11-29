@@ -16,6 +16,7 @@ import { sourceDeclaration } from "../../support/source-declaration.ts";
 import * as stateValidation from "../../../src/composition/transition.ts";
 import { queueIsClosed } from "../../../src/composition/crud.ts";
 import type { HistoryRow } from "../../../src/history/types.ts";
+import { workspaceMergeReceiptFixture } from "../../fixtures/stored-execution.ts";
 import type { ProjectQueueEntry } from "../../../src/index.ts";
 import type {
   Snapshot,
@@ -313,33 +314,22 @@ test("履歴確定は閉鎖・再読後だけ実行記録を確定しIDと受付
     );
   }
 });
-/** 旧候補を含むマージ結果の記録は、通常履歴の退役対象から外す。 @trace PRL-UT-006 */
-test("履歴退役は保存済みの旧採否・候補終了・通常マージの各記録を保持する", () => {
+/** 確定マージ結果の記録は、通常履歴の退役対象から外す。 @trace PRL-UT-006 */
+test("履歴退役は保存済みの通常マージ記録を保持する", () => {
   const f = fixture();
-  const record = (
-    recordKind: string,
-    identity: string,
-  ): Snapshot["results"][number] => ({
-    contract: "crdd-coordinator/integration/v1",
-    kind: "adoption",
-    identity,
-    repositoryBindingId: f.current.repositoryBindingId,
-    projectId: f.queue.projectId,
-    queueId: f.queue.queueId,
-    milestoneId: f.queue.milestoneId,
-    value: { recordKind },
-    contentHash: "a".repeat(64),
-  });
   const preserved = [
-    record("workspace-candidate", "workspace-candidate-legacy"),
-    record("workspace-candidate-close", "workspace-candidate-close-legacy"),
-    record("workspace-merge", "workspace-merge-current"),
+    workspaceMergeReceiptFixture({
+      repositoryBindingId: f.current.repositoryBindingId,
+      projectId: f.queue.projectId,
+      queueId: f.queue.queueId,
+      milestoneId: f.queue.milestoneId,
+    }),
   ];
   const result = prepareTerminalRecordRetirement(
     {
       ...f.current,
       historyPending: [f.row],
-      results: [...preserved, record("other", "ordinary")],
+      results: preserved,
     },
     observations().ops,
   );

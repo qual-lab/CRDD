@@ -402,7 +402,6 @@ test("実保存の同一Milestoneにある2つのGraphを活動照会で区別�
       workspaces: [wsA, wsB].map((workspaceId) => ({
         workspaceId,
         name: null,
-        candidate: null,
         generation: 1,
         baseCommit: bound.revision,
         head: bound.revision,

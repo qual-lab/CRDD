@@ -46,7 +46,6 @@ import {
   readState,
   readWorkspaceState,
   retireStateRecords,
-  saveIntegrationRecord,
   saveProjectExecutionState,
 } from "@qual-lab/crdd-execution-model";
 import { acceptResult } from "../../../coordinator/src/lifecycle/decision.ts";
@@ -1657,164 +1656,6 @@ test("Workspaceの再観測はQueueを割り当てず選択だけが割り当て
   assert.deepEqual(after.leaseEvidence, before.leaseEvidence);
 });
 
-/** 廃止時点の旧候補記録とRefを、現行マージ・廃棄で変更しない。 @trace CPR-IT-006 */
-test("退役前の候補記録とRefを読み込み、マージ・破棄しても上書きしない", (t) => {
-  const f = fixture(t);
-  const created = f.operate({ operation: "create", baseCommit: f.base });
-  assert.ok(created.workspace, created.reason);
-  const statePath = path.join(f.root, ".crdd", "execution-model", "state.json");
-  const before = JSON.parse(fs.readFileSync(statePath, "utf8"));
-  const operationId = randomUUID();
-  const legacyRef = `refs/heads/crdd/candidate/${f.common.workspaceId}/${operationId}`;
-  git(f.root, ["update-ref", legacyRef, f.base]);
-  before.workspaces[0].candidate = {
-    request: {
-      workspaceId: f.common.workspaceId,
-      operationId,
-      baseCommit: f.base,
-      expectedWorkspaceHead: f.base,
-      workspaceName: null,
-      candidateName: null,
-      relatedChangeIds: [],
-      selection: [
-        {
-          path: "source.txt",
-          blobId: git(f.tree, ["rev-parse", "HEAD:source.txt"]),
-          mode: "100644",
-        },
-      ],
-    },
-    phase: "freezing",
-    candidateCommit: null,
-    target: null,
-    mergeCommit: null,
-    disposition: null,
-    primaryFailure: null,
-    cleanupFailure: null,
-    lastResult: null,
-  };
-  fs.writeFileSync(statePath, `${canonicalJson(before)}\n`);
-  const retained = fs.readFileSync(statePath);
-  const target = {
-    projectId: f.common.projectId,
-    queueId: f.common.queueId,
-    workspaceId: f.common.workspaceId,
-  };
-  const access = () => true;
-  const read = executeWorkspace(
-    f.root,
-    target.projectId,
-    { ...target, operation: "get" },
-    access,
-  ).data as { workspace: WorkspaceView };
-  assert.equal(read.workspace.legacyCandidateRetained, true);
-  assert.equal(Object.hasOwn(read.workspace, "candidate"), false);
-  const queue = f
-    .snapshot()
-    .queueEntries.find((entry) => entry.queueId === target.queueId);
-  assert.ok(queue);
-  for (const recordKind of [
-    "workspace-candidate",
-    "workspace-candidate-close",
-  ]) {
-    const forbidden = saveIntegrationRecord(
-      resolveExecutionStorageDirectory(f.root),
-      f.binding,
-      {
-        repositoryBindingId: f.binding,
-        projectId: target.projectId,
-        queueId: target.queueId,
-        milestoneId: queue.milestoneId,
-      },
-      {
-        kind: "adoption",
-        identity: `${recordKind}-${operationId}`,
-        value: { recordKind },
-      },
-    );
-    assert.equal(forbidden.reason, "coordinator_result_binding_invalid");
-  }
-  for (const result of [
-    f.operate({
-      operation: "merge",
-      operationId: randomUUID(),
-      sourceCommit: f.base,
-      targetBranch: "main",
-      expectedTargetHead: f.base,
-      authorize: access,
-    }),
-    f.operate({
-      operation: "discard",
-      expectedHead: f.base,
-      discardChanges: true,
-    }),
-  ]) {
-    assert.equal(result.status, "blocked", result.reason);
-    assert.equal(
-      result.reason,
-      "coordinator_workspace_legacy_candidate_retained",
-    );
-    assert.equal(result.mergeResult, null);
-    assert.equal(result.gitResult, null);
-  }
-  assert.deepEqual(fs.readFileSync(statePath), retained);
-  assert.equal(git(f.root, ["rev-parse", legacyRef]), f.base);
-  assert.equal(fs.existsSync(f.tree), true);
-  // 同じ旧Ref・保存形でも、完了済みで正本がOIDを包含する場合だけ自動退役する。
-  Object.assign(before.workspaces[0].candidate, {
-    phase: "fixed",
-    candidateCommit: f.base,
-    lastResult: {
-      status: "completed",
-      reason: "commit_create_completed",
-      candidateRef: legacyRef,
-      candidateCommit: f.base,
-      mergeCommit: null,
-      effectIssued: true,
-      cleanupConfirmed: true,
-      temporary: null,
-      changedPaths: ["source.txt"],
-    },
-  });
-  fs.writeFileSync(statePath, `${canonicalJson(before)}\n`);
-  fs.writeFileSync(
-    path.join(f.tree, "source.txt"),
-    "after legacy retirement\n",
-  );
-  git(f.tree, ["add", "--", "source.txt"]);
-  git(f.tree, ["commit", "-m", "ordinary revision"]);
-  const sourceCommit = git(f.tree, ["rev-parse", "HEAD"]);
-  const candidate = before.workspaces[0].candidate;
-  const lastResult = candidate.lastResult;
-  git(f.root, ["update-ref", legacyRef, sourceCommit, f.base]);
-  candidate.candidateCommit = lastResult.candidateCommit = sourceCommit;
-  fs.writeFileSync(statePath, `${canonicalJson(before)}\n`);
-  assert.equal(
-    f.operate({ operation: "merge", sourceCommit, authorize: access }).reason,
-    "coordinator_workspace_legacy_candidate_retained",
-  );
-  assert.equal(git(f.root, ["rev-parse", legacyRef]), sourceCommit);
-  assert.equal(
-    f.snapshot().workspaces[0]?.candidate?.candidateCommit,
-    sourceCommit,
-  );
-  git(f.root, ["update-ref", legacyRef, f.base, sourceCommit]);
-  candidate.candidateCommit = lastResult.candidateCommit = f.base;
-  fs.writeFileSync(statePath, `${canonicalJson(before)}\n`);
-  const retired = f.operate({
-    operation: "merge",
-    sourceCommit,
-    authorize: access,
-  });
-  assert.equal(retired.status, "completed", retired.reason);
-  assert.equal(f.snapshot().workspaces[0]?.candidate, null);
-  assert.equal(git(f.root, ["for-each-ref", legacyRef]), "");
-  assert.equal(
-    git(f.root, ["merge-base", "--is-ancestor", f.base, "HEAD"]),
-    "",
-  );
-});
-
 /** 通常コミットの前進だけを固定差分として観測し、保存状態は変更しない。 @trace CPR-IT-006 */
 test("Workspaceの前進後はコミット差分を読み、書換えでは拒否する", (t) => {
   const f = fixture(t);
@@ -1956,7 +1797,7 @@ test("通常Workspaceコミットを候補Refなしで採用し記録不明か�
     assert.ok(mergeCommit);
     const current = f.snapshot().workspaces[0];
     assert.ok(current);
-    assert.equal(current.candidate, null);
+    assert.equal(current.merge ?? null, null);
     assert.equal(current.merge ?? null, null);
     assert.equal(current.generation, created.workspace.generation);
     assert.equal(
@@ -2070,75 +1911,6 @@ test("通常Workspaceコミットを候補Refなしで採用し記録不明か�
     observeGit.mock.restore();
     syncBuiltinESMExports();
   }
-});
-
-/** 過去の未確定値を、現在Gitに途中状態がない操作の停止条件にしない。 @trace CPR-IT-006 */
-test("旧途中記録だけでは改名・廃棄とDirect実行の受付を止めない", (t) => {
-  const f = fixture(t);
-  const created = f.operate({ operation: "create", baseCommit: f.base });
-  assert.ok(created.workspace, created.reason);
-  const plan = f.snapshot().projects[0];
-  assert.ok(plan);
-  const directQueue = "direct-after-old-intent";
-  const direct = createQueue(f.ports.repository, f.binding, {
-    kind: "scheduled",
-    input: [
-      {
-        queueId: directQueue,
-        projectId: f.common.projectId,
-        milestoneId: plan.milestoneId,
-        repositoryRevision: f.base,
-        requestHash: "c".repeat(64),
-        scopeHash: "e".repeat(64),
-        originLane: "scheduled",
-      },
-      initialExecutionInput(plan),
-    ],
-  });
-  assert.equal(direct.status, "completed", direct.reason);
-  const file = path.join(f.root, ".crdd", "execution-model", "state.json");
-  const old = JSON.parse(fs.readFileSync(file, "utf8"));
-  old.workspaces[0].merge = {
-    operationId: randomUUID(),
-    queueId: f.common.queueId,
-    sourceCommit: f.base,
-    targetBranch: "main",
-    expectedTargetHead: f.base,
-    mergeCommit: null,
-  };
-  fs.writeFileSync(file, `${canonicalJson(old)}\n`);
-  assert.equal(f.snapshot().workspaces[0]?.merge?.mergeCommit, null);
-  const lease = acquireCoordinatorSnapshotLease(
-    f.root,
-    f.binding,
-    f.common.projectId,
-    directQueue,
-    "project-operation",
-  );
-  assert.ok(lease.value, lease.reason);
-  assert.equal(lease.value.release().status, "completed");
-  assert.equal(
-    confirmPreparedWorkspaceTarget(f.root, f.binding, directQueue).reason,
-    "coordinator_direct_target",
-  );
-  const renamed = f.operate({
-    operation: "rename",
-    name: "old intake is inert",
-    expectedGeneration: created.workspace.generation,
-  });
-  assert.equal(renamed.status, "completed", renamed.reason);
-  assert.equal(renamed.workspace?.merge, null);
-  // 改名を通さず旧保存形のまま破棄する経路も別に確認する。
-  const beforeDiscard = JSON.parse(fs.readFileSync(file, "utf8"));
-  beforeDiscard.workspaces[0].merge = old.workspaces[0].merge;
-  fs.writeFileSync(file, `${canonicalJson(beforeDiscard)}\n`);
-  const discarded = f.operate({
-    operation: "discard",
-    expectedHead: f.base,
-    discardChanges: false,
-  });
-  assert.equal(discarded.status, "completed", discarded.reason);
-  assert.equal(fs.existsSync(f.tree), false);
 });
 
 /** Git標準の競合を残し、CRDDが事前記録・巻戻し・再実行をしない。 @trace CPR-IT-006 */
@@ -2489,6 +2261,7 @@ test("計画の独立二Taskは同じWorkspaceで直列実行し明示採用後�
             active--;
             return {
               contract: "crdd-coordinator/single-task-adapter",
+              schemaVersion: 2,
               attemptId: input.attemptId,
               operationId: input.operationId,
               authorityBindingId: input.authorityBindingId,
@@ -2500,7 +2273,6 @@ test("計画の独立二Taskは同じWorkspaceで直列実行し明示採用後�
               cleanupConfirmed: true,
               manualRecoveryRequired: false,
               processRestartRequired: false,
-              candidateId: null,
               recoveryIds: [],
               workspaceResult: {
                 workspaceId: input.workspaceTarget?.workspaceId ?? null,
@@ -2626,7 +2398,7 @@ test("計画の独立二Taskは同じWorkspaceで直列実行し明示採用後�
           ),
           true,
         );
-        assert.equal(f.snapshot().workspaces[0]?.candidate, null);
+        assert.equal(f.snapshot().workspaces[0]?.merge ?? null, null);
         assert.equal(
           workspacePlanReadyForAcceptance(
             f.root,
@@ -3234,6 +3006,7 @@ test("本番Task搬送は所属Rootと選択Treeを分離し不正入力ではPr
         );
         return {
           contract: "crdd-coordinator/single-task-adapter",
+          schemaVersion: 2,
           attemptId: input.attemptId,
           operationId: input.operationId,
           authorityBindingId: input.authorityBindingId,
@@ -3244,7 +3017,6 @@ test("本番Task搬送は所属Rootと選択Treeを分離し不正入力ではPr
           cleanupConfirmed: true,
           manualRecoveryRequired: false,
           processRestartRequired: false,
-          candidateId: null,
           recoveryIds: [],
           workspaceResult: {
             workspaceId: target.workspaceId,
@@ -3383,6 +3155,7 @@ test("DirectのTask搬送はID省略と途中失敗でも変更観測を保持�
           fs.writeFileSync(path.join(f.root, "source.txt"), `direct-${calls}`);
           return {
             contract: "crdd-coordinator/single-task-adapter",
+            schemaVersion: 2,
             attemptId: input.attemptId,
             operationId: input.operationId,
             authorityBindingId: input.authorityBindingId,
@@ -3394,7 +3167,6 @@ test("DirectのTask搬送はID省略と途中失敗でも変更観測を保持�
             cleanupConfirmed: true,
             manualRecoveryRequired: false,
             processRestartRequired: false,
-            candidateId: null,
             recoveryIds: [],
             workspaceResult: {
               workspaceId: null,

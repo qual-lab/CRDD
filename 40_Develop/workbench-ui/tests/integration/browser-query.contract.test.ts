@@ -68,7 +68,6 @@ test("進行照会は対象リポジトリの現在依頼だけをGETする", as
     sharedAnalysis: [],
     additionalInferences: [],
     nextOptions: [],
-    candidate: null,
   };
   let credentials: RequestCredentials = "same-origin";
   const request = t.mock.method(
@@ -146,7 +145,6 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
         sharedAnalysis: [],
         additionalInferences: [],
         nextOptions: [],
-        candidate: null,
       });
     },
   );

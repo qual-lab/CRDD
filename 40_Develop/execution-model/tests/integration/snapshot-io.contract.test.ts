@@ -35,8 +35,6 @@ import {
   prepareHistorySummary,
 } from "../../src/history/records.ts";
 import * as domain from "../../src/index.ts";
-import type { ResultRecord } from "../../src/workspace/types.ts";
-import { EXECUTION_INTEGRATION_CONTRACT } from "../../src/workspace/validation.ts";
 import {
   type OperationResources,
   type ProjectExecutionState,
@@ -47,6 +45,7 @@ import {
   writeSnapshotState,
 } from "../../src/composition/crud.ts";
 import { writeSnapshot } from "../fixtures/snapshot-writer.ts";
+import { workspaceMergeReceiptFixture } from "../fixtures/stored-execution.ts";
 import {
   encodeStateValue,
   hashExecutionStateContent,
@@ -241,6 +240,22 @@ test("snapshot production: reused state still requires exact current bytes and n
 test("snapshot production: retire closed queue and reject old intake", (t) => {
   const { root, state } = fixture(t);
   const cap = { directory: root };
+  const other = workspaceMergeReceiptFixture({
+    projectId: "project-b",
+    queueId: "adoption-b",
+  });
+  const receiptA = workspaceMergeReceiptFixture(
+    { queueId: other.identity },
+    {
+      operationId: "22222222-2222-4222-8222-222222222223",
+    },
+  );
+  const receiptB = workspaceMergeReceiptFixture(
+    { projectId: "project-b", queueId: "adoption-b" },
+    {
+      operationId: "22222222-2222-4222-8222-222222222224",
+    },
+  );
   assert.equal(
     domain.initializeExecutionStore(cap, "binding-a").status,
     "completed",
@@ -250,7 +265,7 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     milestone: {
       ...state.milestone,
       state: "cancelled",
-      criterionEvidenceIds: ["receipt-a"],
+      criterionEvidenceIds: [receiptA.identity],
     },
     objectives: state.objectives.map((item) => ({
       ...item,
@@ -282,7 +297,7 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     "completed",
   );
   const input = {
-    queueId: "canonical",
+    queueId: other.identity,
     projectId: "project-a",
     milestoneId: "milestone-a",
     requestHash: "b".repeat(64),
@@ -299,7 +314,7 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     domain.updateQueue(cap, "binding-a", {
       kind: "operation",
       input: [
-        "canonical",
+        input.queueId,
         1,
         {
           state: "cancelled",
@@ -316,75 +331,29 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     }).status,
     "completed",
   );
-  const retained: ResultRecord[] = [];
-  for (const projectId of ["project-a", "project-b"]) {
-    if (projectId === "project-b") {
-      const before = readSnapshot({ directory: root }, "binding-a").value;
-      assert.ok(before);
-      assert.equal(
-        writeSnapshot(
-          { directory: root },
-          "binding-a",
-          encodeStateValue({
-            ...before,
-            snapshotRevision: before.snapshotRevision + 1,
-            projects: [
-              ...before.projects,
-              {
-                ...closed,
-                projectId,
-                milestone: {
-                  ...closed.milestone,
-                  criterionEvidenceIds: ["receipt-b"],
-                },
-              },
-            ],
-          }),
-          before.snapshotRevision,
-        ).status,
-        "completed",
-      );
-    }
-    // 別Projectの結果IDが退役Queue IDと一致しても、Queue所属が違えば退役しない。
-    const identities =
-      projectId === "project-a" ? ["receipt-a"] : ["receipt-b", input.queueId];
-    for (const identity of identities) {
-      const value = {
-        recordKind: "workspace-candidate",
-        operationId: identity,
-        candidateCommit: "b".repeat(40),
-        mergeCommit: "c".repeat(40),
-        target: { targetBranch: "main", expectedTargetHead: "a".repeat(40) },
-        disposition: "adopted",
-        primaryFailure: null,
-      };
-      retained.push({
-        contract: EXECUTION_INTEGRATION_CONTRACT,
-        kind: "adoption",
-        identity,
-        repositoryBindingId: "binding-a",
-        projectId,
-        milestoneId: "milestone-a",
-        queueId: projectId === "project-a" ? "canonical" : "adoption-b",
-        contentHash: createHash("sha256")
-          .update(encodeStateValue(value))
-          .digest("hex"),
-        value,
-      });
-    }
-  }
-  // 廃止前に作られた記録として用意し、廃止した公開Writerは使わない。
-  const prior = readSnapshot(cap, "binding-a").value;
-  assert.ok(prior);
+  const beforeResults = readSnapshot(cap, "binding-a").value;
+  assert.ok(beforeResults);
+  // 別Projectの結果IDが退役Queue IDと一致しても、Queue所属が違えば退役しない。
   const seeded = writeSnapshot(
     cap,
     "binding-a",
     encodeStateValue({
-      ...prior,
-      results: retained,
-      snapshotRevision: prior.snapshotRevision + 1,
+      ...beforeResults,
+      snapshotRevision: beforeResults.snapshotRevision + 1,
+      projects: [
+        ...beforeResults.projects,
+        {
+          ...closed,
+          projectId: "project-b",
+          milestone: {
+            ...closed.milestone,
+            criterionEvidenceIds: [receiptB.identity],
+          },
+        },
+      ],
+      results: [receiptA, receiptB, other],
     }),
-    prior.snapshotRevision,
+    beforeResults.snapshotRevision,
   );
   assert.equal(seeded.status, "completed", seeded.reason);
   const queued = readSnapshot({ directory: root }, "binding-a").value;
@@ -405,6 +374,39 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     ),
   );
   const storedBinding = JSON.parse(before).repositoryBinding;
+  const saved = decodeStateSnapshot(Buffer.from(before), storedBinding);
+  assert.ok(saved);
+  const retained = {
+    ...saved.snapshot,
+    revision: saved.snapshot.revision + 1,
+    previous: {
+      revision: saved.snapshot.revision,
+      payloadSha256: saved.payloadSha256,
+    },
+  };
+  const validateReceiptTransition = (results: typeof saved.snapshot.results) =>
+    validateUnifiedTransition(
+      Buffer.from(before),
+      Buffer.from(`${encodeStateValue({ ...retained, results })}\n`),
+      storedBinding,
+    );
+  assert.equal(validateReceiptTransition(retained.results), true);
+  assert.equal(validateReceiptTransition(retained.results.slice(1)), false);
+  assert.equal(
+    validateReceiptTransition([
+      workspaceMergeReceiptFixture(
+        { queueId: other.identity },
+        {
+          ...receiptA.value,
+          mergeCommit: "e".repeat(40),
+        },
+      ),
+      ...retained.results.filter(
+        (record) => record.identity !== receiptA.identity,
+      ),
+    ]),
+    false,
+  );
   const host = JSON.parse(
     createResourceOperationFixture().bytes.toString("utf8"),
   ).operations.find((row: { kind: string }) => row.kind === "host_operation");
@@ -523,7 +525,7 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     .split("\n")
     .map((line) => JSON.parse(line));
   assert.equal(
-    rows.filter((row) => row.summary?.record?.id === "canonical").length,
+    rows.filter((row) => row.summary?.record?.id === input.queueId).length,
     1,
   );
 });
@@ -2216,21 +2218,18 @@ test("Host Windows: 保存区画の不正更新と二世代欠落を出版しな
     fs.unlinkSync(pendingPath);
   }
 
-  const resultValue = {
-    status: "completed",
-    candidateReference: "candidate-a",
-  };
+  const beforeResult = readSnapshot(cap, "binding-a").value;
+  assert.ok(beforeResult);
   assert.equal(
-    domain.saveIntegrationRecord(
+    writeSnapshot(
       cap,
       "binding-a",
-      {
-        repositoryBindingId: "binding-a",
-        projectId: "project-a",
-        milestoneId: "milestone-a",
-        queueId,
-      },
-      { kind: "integration", identity: "result-a", value: resultValue },
+      encodeStateValue({
+        ...beforeResult,
+        snapshotRevision: beforeResult.snapshotRevision + 1,
+        results: [workspaceMergeReceiptFixture({ queueId })],
+      }),
+      beforeResult.snapshotRevision,
     ).status,
     "completed",
   );
@@ -2948,7 +2947,6 @@ test("初回Queue受付は不正入力でStoreを作らず初期値をEMで確�
     recoveryObligations: [],
     recoveryUnresolved: false,
     resultUnresolved: false,
-    candidateId: null,
   };
   const terminalSaved = saveExact(
     { directory: root },
@@ -3222,7 +3220,6 @@ function fixture(t: test.TestContext) {
         cleanupConfirmed: false,
         recoveryObligations: [],
         recoveryUnresolved: false,
-        candidateId: null,
         retryCount: 0,
         supersededBy: null,
       },

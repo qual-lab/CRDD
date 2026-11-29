@@ -381,7 +381,7 @@ test("Repository Project Contextを専用Task Packetへ固定してDispatchす�
   );
   assert.equal(calls, 1);
   assert.equal(snapshot.status, "completed", JSON.stringify(snapshot));
-  assert.deepEqual(snapshot, { ...ADVICE, candidate: null });
+  assert.deepEqual(snapshot, ADVICE);
   assert.deepEqual(
     observedTask?.executionSelection,
     executionSelection("advice"),
