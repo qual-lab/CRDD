@@ -204,10 +204,6 @@ const workspaceRequests = {
     "GET",
     "/api/repositories/:repositoryId/workspaces/:workspaceId/inspection",
   ],
-  "candidate-diff": [
-    "GET",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/candidate/diff",
-  ],
   create: ["POST", "/api/repositories/:repositoryId/workspaces"],
   select: ["PUT", "/api/repositories/:repositoryId/selected-workspace"],
   rename: ["PATCH", "/api/repositories/:repositoryId/workspaces/:workspaceId"],
@@ -215,17 +211,9 @@ const workspaceRequests = {
     "POST",
     "/api/repositories/:repositoryId/workspaces/:workspaceId/hold",
   ],
-  freeze: [
+  merge: [
     "POST",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/freeze",
-  ],
-  adopt: [
-    "POST",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/adoption",
-  ],
-  "close-candidate": [
-    "POST",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/candidate/closure",
+    "/api/repositories/:repositoryId/workspaces/:workspaceId/merge",
   ],
   discard: [
     "DELETE",

@@ -659,11 +659,6 @@ export const workspaceResources = [
   { method: "get", path: workspaceCollection, operation: "list" },
   { method: "get", path: workspaceItem, operation: "get" },
   { method: "get", path: `${workspaceItem}/inspection`, operation: "inspect" },
-  {
-    method: "get",
-    path: `${workspaceItem}/candidate/diff`,
-    operation: "candidate-diff",
-  },
   { method: "post", path: workspaceCollection, operation: "create" },
   {
     method: "put",
@@ -672,13 +667,7 @@ export const workspaceResources = [
   },
   { method: "patch", path: workspaceItem, operation: "rename" },
   { method: "post", path: `${workspaceItem}/hold`, operation: "hold" },
-  { method: "post", path: `${workspaceItem}/freeze`, operation: "freeze" },
-  { method: "post", path: `${workspaceItem}/adoption`, operation: "adopt" },
-  {
-    method: "post",
-    path: `${workspaceItem}/candidate/closure`,
-    operation: "close-candidate",
-  },
+  { method: "post", path: `${workspaceItem}/merge`, operation: "merge" },
   { method: "delete", path: workspaceItem, operation: "discard" },
 ] as const;
 const workspaceResourcePatterns = workspaceResources.map(
@@ -850,9 +839,9 @@ export function createWorkspaceResourceHandler({
       if (signal.aborted || response.destroyed) return;
       if (!access || prepared.command.projectId !== access.projectId)
         return reply(404, createApiError("workspace_unavailable"));
-      const result = (() => {
+      const result = await (async () => {
         try {
-          return prepared.executeWorkspace(
+          return await prepared.executeWorkspace(
             access.ownerRoot,
             access.projectId,
             prepared.command,

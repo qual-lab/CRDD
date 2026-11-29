@@ -35,6 +35,8 @@ import {
   prepareHistorySummary,
 } from "../../src/history/records.ts";
 import * as domain from "../../src/index.ts";
+import type { ResultRecord } from "../../src/workspace/types.ts";
+import { EXECUTION_INTEGRATION_CONTRACT } from "../../src/workspace/validation.ts";
 import {
   type OperationResources,
   type ProjectExecutionState,
@@ -314,6 +316,7 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     }).status,
     "completed",
   );
+  const retained: ResultRecord[] = [];
   for (const projectId of ["project-a", "project-b"]) {
     if (projectId === "project-b") {
       const before = readSnapshot({ directory: root }, "binding-a").value;
@@ -346,37 +349,44 @@ test("snapshot production: retire closed queue and reject old intake", (t) => {
     const identities =
       projectId === "project-a" ? ["receipt-a"] : ["receipt-b", input.queueId];
     for (const identity of identities) {
-      assert.equal(
-        domain.saveIntegrationRecord(
-          cap,
-          "binding-a",
-          {
-            repositoryBindingId: "binding-a",
-            projectId,
-            milestoneId: "milestone-a",
-            queueId: projectId === "project-a" ? "canonical" : "adoption-b",
-          },
-          {
-            kind: "adoption",
-            identity,
-            value: {
-              recordKind: "workspace-candidate",
-              operationId: identity,
-              candidateCommit: "b".repeat(40),
-              mergeCommit: "c".repeat(40),
-              target: {
-                targetBranch: "main",
-                expectedTargetHead: "a".repeat(40),
-              },
-              disposition: "adopted",
-              primaryFailure: null,
-            },
-          },
-        ).status,
-        "completed",
-      );
+      const value = {
+        recordKind: "workspace-candidate",
+        operationId: identity,
+        candidateCommit: "b".repeat(40),
+        mergeCommit: "c".repeat(40),
+        target: { targetBranch: "main", expectedTargetHead: "a".repeat(40) },
+        disposition: "adopted",
+        primaryFailure: null,
+      };
+      retained.push({
+        contract: EXECUTION_INTEGRATION_CONTRACT,
+        kind: "adoption",
+        identity,
+        repositoryBindingId: "binding-a",
+        projectId,
+        milestoneId: "milestone-a",
+        queueId: projectId === "project-a" ? "canonical" : "adoption-b",
+        contentHash: createHash("sha256")
+          .update(encodeStateValue(value))
+          .digest("hex"),
+        value,
+      });
     }
   }
+  // 廃止前に作られた記録として用意し、廃止した公開Writerは使わない。
+  const prior = readSnapshot(cap, "binding-a").value;
+  assert.ok(prior);
+  const seeded = writeSnapshot(
+    cap,
+    "binding-a",
+    encodeStateValue({
+      ...prior,
+      results: retained,
+      snapshotRevision: prior.snapshotRevision + 1,
+    }),
+    prior.snapshotRevision,
+  );
+  assert.equal(seeded.status, "completed", seeded.reason);
   const queued = readSnapshot({ directory: root }, "binding-a").value;
   assert.ok(queued);
   const file = path.join(root, ".crdd/execution-model/state.json"),

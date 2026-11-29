@@ -1074,6 +1074,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
     "content-operations",
     "artifact-navigation",
     "git-operations",
+    "workspace-merge",
   ] as const;
   const requestedCase = process.env.CRDD_WORKBENCH_BROWSER_CASE;
   if (requestedCase && !modes.some((mode) => mode === requestedCase))
@@ -1104,12 +1105,14 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         mode === "content-operations" ||
         mode === "ai-selection-manager" ||
         mode === "ai-selection-developer";
+      const standaloneGit =
+        mode === "git-operations" || mode === "workspace-merge";
       if (
         mode === "shared-session" ||
         mode === "shared-navigation" ||
         mode === "content-operations" ||
         mode === "artifact-navigation" ||
-        mode === "git-operations" ||
+        standaloneGit ||
         mode === "ai-selection-manager" ||
         mode === "ai-selection-developer"
       ) {
@@ -1127,7 +1130,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               [
                 "init",
                 "--quiet",
-                ...(mode === "git-operations" ? ["--initial-branch=main"] : []),
+                ...(standaloneGit ? ["--initial-branch=main"] : []),
                 target,
               ],
               {
@@ -1190,7 +1193,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               );
             }
           }
-          if (mode === "git-operations" || mode === "shared-session") {
+          if (standaloneGit || mode === "shared-session") {
             const hooks = path.join(directory, "empty-hooks");
             await mkdir(hooks, { recursive: true });
             await writeFile(path.join(target, ".gitignore"), ".crdd/\n");
@@ -1229,7 +1232,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 0,
                 "git_fixture_prepared",
               );
-            if (suffix === "next" && mode === "git-operations") {
+            if (suffix === "next" && standaloneGit) {
               const base = spawnSync("git", ["rev-parse", "HEAD"], {
                 cwd: target,
                 encoding: "utf8",
@@ -1242,10 +1245,11 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 base.stdout.trim(),
               );
             }
-            await writeFile(
-              path.join(target, "work.txt"),
-              `working-${suffix}\n`,
-            );
+            if (mode !== "workspace-merge")
+              await writeFile(
+                path.join(target, "work.txt"),
+                `working-${suffix}\n`,
+              );
             if (mode === "git-operations" && suffix === "next")
               await writeFile(
                 path.join(target, "zz-follow-up.txt"),
@@ -1305,10 +1309,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
       const accessBaseline = browserLogin
         ? null
         : await accessFixture.initialize().then(accessFixture.baseline);
-      const workingDirectory =
-        mode === "git-operations"
-          ? path.join(directory, "next")
-          : repositoryRoot;
+      const workingDirectory = standaloneGit
+        ? path.join(directory, "next")
+        : repositoryRoot;
       const handle = browserLogin
         ? await accessFixture.start(
             {
@@ -1748,6 +1751,155 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           if (status !== 401) await delay(100);
         }
         assert.equal(status, 401);
+        return;
+      }
+      if (mode === "workspace-merge") {
+        const root = path.join(directory, "next");
+        const git = (cwd: string, args: string[]) => {
+          const result = spawnSync("git", args, {
+            cwd,
+            encoding: "utf8",
+            windowsHide: true,
+            timeout: 15000,
+          });
+          assert.equal(result.status, 0, result.stderr);
+          return result.stdout.trim();
+        };
+        const browser = (expression: string) =>
+          requestBrowser(pageUrl, "Runtime.evaluate", {
+            expression,
+            returnByValue: true,
+          });
+        const action = (label: string) =>
+          `Array.from(document.querySelectorAll('#workspaces button')).find((button)=>button.textContent.trim()===${JSON.stringify(label)})`;
+        const press = async (label: string) =>
+          assert.equal(
+            await browser(
+              `(()=>{const action=${action(label)};if(!action||action.disabled)return false;action.click();return true;})()`,
+            ),
+            true,
+            label,
+          );
+        await waitForBrowserCondition(
+          pageUrl,
+          `!!(${action("受付一覧を再取得")})`,
+        );
+        assert.equal(
+          await browser(
+            `document.querySelector('#workspaces h2')?.textContent`,
+          ),
+          "作業領域とマージ",
+        );
+        await press("受付一覧を再取得");
+        await waitForBrowserCondition(
+          pageUrl,
+          `!!document.querySelector('#workspaces select option[value="queue-a"]')`,
+        );
+        await browser(
+          `(()=>{const queue=document.querySelector('#workspaces select');queue.value='queue-a';queue.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`,
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `!!(${action("独立した作業領域を作成")})`,
+        );
+        await press("独立した作業領域を作成");
+        await waitForBrowserCondition(
+          pageUrl,
+          `!!(${action("状態・変更一覧を再取得")})`,
+        );
+        const saved = JSON.parse(
+          await readFile(
+            path.join(root, ".crdd", "execution-model", "state.json"),
+            "utf8",
+          ),
+        );
+        const workspaceId = saved.workspaces[0]?.workspaceId;
+        assert.match(workspaceId, /^[a-f0-9-]{36}$/u);
+        const tree = path.join(
+          root,
+          ".crdd",
+          "workspaces",
+          workspaceId,
+          "worktree",
+        );
+        const base = git(root, ["rev-parse", "HEAD"]);
+        await writeFile(
+          path.join(tree, "work.txt"),
+          "browser-committed-only\n",
+        );
+        git(tree, ["add", "--", "work.txt"]);
+        git(tree, ["commit", "-m", "ordinary Workspace commit"]);
+        const source = git(tree, ["rev-parse", "HEAD"]);
+        await writeFile(path.join(tree, "work.txt"), "browser-unstaged-only\n");
+        await writeFile(path.join(tree, "unstaged.txt"), "not for merge\n");
+        const stateUrl = new URL(
+          `/api/repositories/repository.next/workspaces/${workspaceId}?projectId=project.fixture&queueId=queue-a`,
+          handle.baseUrl,
+        );
+        const control = await fetch(stateUrl);
+        assert.equal(
+          control.status,
+          200,
+          `committed_workspace_read: ${control.status}`,
+        );
+        const controlData = (await control.json()).data;
+        assert.equal(controlData.observedHead, source);
+        assert.deepEqual(controlData.changedPaths, ["work.txt"]);
+        await press("状態・変更一覧を再取得");
+        await waitForBrowserCondition(pageUrl, `!!(${action("work.txt")})`);
+        assert.equal(await browser(`!!(${action("unstaged.txt")})`), false);
+        await press("work.txt");
+        await waitForBrowserCondition(
+          pageUrl,
+          `document.querySelector('#workspaces pre')?.textContent.includes('browser-committed-only')`,
+        );
+        const preview = await browser(
+          `document.querySelector('#workspaces pre')?.textContent`,
+        );
+        assert.equal(typeof preview, "string");
+        assert.doesNotMatch(String(preview), /browser-unstaged-only/u);
+        assert.equal(git(root, ["rev-parse", "HEAD"]), base);
+        assert.equal(
+          await browser(
+            `Array.from(document.querySelectorAll('#workspaces input')).some((input)=>input.value===${JSON.stringify(source)})`,
+          ),
+          true,
+        );
+        assert.equal(
+          await browser(
+            `Boolean((${action("指定コミットをマージ")})?.disabled)`,
+          ),
+          true,
+        );
+        await browser(
+          `(()=>{const label=Array.from(document.querySelectorAll('#workspaces label')).find((entry)=>entry.textContent.includes('このコミットを正本へ取り込むことを確認しました'));label.querySelector('input').click();return true;})()`,
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${action("指定コミットをマージ")})?.disabled===false`,
+        );
+        await press("指定コミットをマージ");
+        await waitForBrowserCondition(
+          pageUrl,
+          `document.querySelector('#workspaces [role=status]')?.textContent.includes('操作完了')`,
+        );
+        const merge = git(root, ["rev-parse", "HEAD"]);
+        assert.equal(
+          git(root, ["rev-list", "--parents", "-1", "HEAD"]),
+          `${merge} ${base} ${source}`,
+        );
+        assert.equal(
+          git(root, ["show", "HEAD:work.txt"]),
+          "browser-committed-only",
+        );
+        assert.equal(
+          git(root, ["for-each-ref", "refs/heads/crdd/candidate"]),
+          "",
+        );
+        assert.equal(
+          await readFile(path.join(tree, "work.txt"), "utf8"),
+          "browser-unstaged-only\n",
+        );
         return;
       }
       if (mode === "git-operations") {

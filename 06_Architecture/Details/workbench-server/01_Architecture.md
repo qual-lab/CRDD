@@ -35,6 +35,8 @@ Serverの公開CLIは `--initialize` で初回管理者を設定し、`--link-ad
 
 Workbenchが使うメソッドと経路の組は、Expressの登録表を正本とし、Serverの型専用入口から公開する。UIは送信先を組み立てる際にその型を参照する。Workspaceは操作名との対応も照合する。型は認可や起動モードごとの経路の有効性を保証せず、Serverが要求ごとに判断する。Browserの配布物にServerの実行コードは含めない。
 
+通常コミットの取り込みは `POST /api/repositories/{repositoryId}/workspaces/{workspaceId}/merge` で受け付ける。対象Workspaceに対するマージ入力は取込元コミットIDだけとする。HTTPとMCPで待機列を持たず、競合時は停止する。操作開始時に正本の作業ツリーの現在ブランチとHEADを確認する。保存の世代照合は内部に残す。通常のGitマージを一度発行し、独立したStage・Commit・Pushは発行しない。競合はGitの途中状態として残し、HTTP 409で返す。結果はGit履歴と途中状態から再確認し、回復用の書込みは行わない。旧候補のHTTP入口（固定、候補差分、採用、候補終了）は公開しない。通常マージ時に、正本に包含されると確認した完了済みの旧候補のRefと現役Workspace記録だけを、期待値付きで整理する。未確認の候補を持つマージと破棄は停止する。
+
 アクセス管理は、発行済みの保存領域から正規ディレクトリを返すだけとする。共有Serverの排他は、Serverが共通ロックを直接使って取得・保持・解放する。アクセス管理の短期保存ロックは引き続きアクセス管理が所有する。
 
 正常停止は待受を閉じ、受付済みの処理と所有資源の終了を確認してからロックを解放する。占有されている場合、実体を照合できない場合、または終了を確認できずロックが残った場合は、次の共有Serverを起動しない。PIDや経過時間だけを根拠に自動回収しない。
@@ -76,7 +78,7 @@ CRDD Serverのサービスが対象と許可、変更の発行時点を決める
   ├─ Taskを実行する
   │    → EMのProject／Queue／Workspaceと保存配置を確認
   │    → 実行候補だけ渡す → CoordinatorがLease内で実体を確認
-  ├─ 作成・廃棄・固定・採用・候補終了
+  ├─ 作成・廃棄・正本マージ
   │    → 現在状態と期待値を確認 → 既存排他と処置意図
   │    → VCで処置・読戻し → EMへ結果を保存
   └─ Repositoryを明示操作する
@@ -218,9 +220,13 @@ Workspace専用の操作準備と単体Repositoryの照合は `service/workspace
 
 Workspace管理の受付では、操作Capability・正規Directory・Linked判定をVersion Controlの同じ配置観測から受け取る。Linkedの管理操作は保存排他を取得する前に拒否する。
 
-Workspaceの詳細（変更一覧）・ファイル・固定候補差分の読取りでは、受付で確定した親Repositoryの正規Directoryと操作Capabilityを同じ観測から受け取る。詳細では子Worktreeの所属・現在HEADを確認してから変更を読む。ファイルでは子の相対Path・Branch・期待HEADをVersion Controlの単件読取りに渡し、所属・HEAD確認と読取りを同じ操作で完結させる。固定候補差分は固定Commitと元の選択を照合し、現在の子Worktreeから組み直さない。返却時の認可は各経路で確認する。
+Workspaceの詳細（変更一覧）・ファイルの読取りでは、受付で確定した親Repositoryと子Worktreeの登録・実体・現在HEADを照合する。保存済みHEADと一致する場合は作業中の変更を読む。現在HEADが保存済みHEADの子孫へ進んでいる場合は、基準コミットと現在コミット間の変更一覧・選択ファイルの差分だけを返し、Index・未コミットの変更を混ぜない。履歴の巻戻し・書換えや観測途中のHEAD変更は拒否する。表示用の観測HEADは保存済みHEAD・世代を更新せず、返却時の認可も各経路で確認する。
 
-Workspaceの記録操作には、同じ要求の受付で確定した正規保存先を渡す。改名・保留・解除は短期保存排他内で競合する実行・操作、対象と現在世代を照合して完結する。Gitを介するWorkspace操作は、短期保存排他内で対象Workspaceと競合する実行・回復を確認してから、Workspace管理同士を直列化するRepository共通の操作Lockを取得する。Directまたは実行先不明は競合扱いとし、同じProjectでも別Workspaceで確定した実行は、それだけでは管理操作を止めない。Git処置・観測中は短期保存排他を保持しない。意図と結果は既存のWorkspace記録へ保存する。廃棄はWorktree・Branch・専用親の解消後に記録を除去する。選択は未割当のQueueを結び、再観測は所属を変更しない。候補終了は採否記録、Ref回収、回収証拠の順で進み、確認済みの同じ候補だけを除去する。正本採用ではRepository単位の操作Lockを一つ保持し、Mergeと採否記録の直前に生存を確認する。固定候補・取込先と保存時CAS、Git成立後の同対象への再入場を維持する。採用専用Leaseやその解放証拠は作らない。操作Lockの解放が不明な場合は共通の解放結果で返す。
+Workspaceの記録操作には、同じ要求の受付で確定した正規保存先を渡す。改名・保留・解除は短期保存排他内で競合する実行・操作、対象と現在世代を照合して完結する。Gitを介する操作は、対象Workspaceと競合する実行・回復を確認してから、操作ごとの範囲に応じた操作Lockを取得する。Git処置・観測中は短期保存排他を保持しない。作成・破棄の意図と結果は既存のWorkspace記録へ保存する。廃棄はWorktree・Branch・専用親の解消後に記録を除去する。選択は未割当のQueueを結び、再観測は所属を変更しない。正本マージはGit処置と結果記録の直前に操作Lockの生存を確認する。取込元と取込先を確認し、回復はGitの履歴と途中状態を観測して行う。品質受入に使う確定結果だけをGitの成立確認後に一回のCASで保存する。採用専用Leaseやその解放証拠は作らない。操作Lockの解放が不明な場合は共通の解放結果で返す。
+
+作成・破棄の操作LockはRepositoryとWorkspace IDの組に限定する。作成・破棄では、Gitの共有登録に触る区間だけRepository共通の登録Lockも取得する。通常コミットの正本へのマージ、および既存の再観測・選択はRepository単位の操作Lockを保持する。短期保存排他内で双方の物理Lockの競合を判定する。同じWorkspaceの実行・回復とDirect／実行先不明との競合は維持する。実行中の別Workspaceがあることだけでは正本マージを拒否せず、マージ中の新規実行はRepository共通の操作Lockを確認してから受け付ける。保存CASはRepository単位のままとし、Gitの処置中は短期保存Lockを保持しない。旧候補専用の操作Lockと保存処理は発行しない。
+
+作成と破棄は別途Repository単位の共有Git登録Lockを取得する。意図保存の直前に取得し、Worktreeの登録・除去と読戻しまでで解放し、結果保存までは保持しない。登録Lockの競合では意図・Git Effectを発行しない。解放が不明でも得られたGit結果は保存し、操作は成功とせず手動確認へつなぐ。
 
 取得段階の短期排他の解放不明では、取得した操作Lockの解放を試み、Git処置を行わない。操作Lockが観測されたからといって元Processの不在を推定せず、進行中の可能性があれば終了を待つ。残存する操作Lockは手動確認の対象であり、自動削除やTask用回復IDの発行はしない。作成意図が残った場合は、操作Lockの問題を解消してから同じWorkspaceを観測し、作成済みであれば結果だけを確定する。
 
@@ -354,7 +360,7 @@ Root検証を先行し、既存Version ControlのFilesystem観測でCommit、固
 
 Dockerの事前照会はDesktop省電力cacheを含み得るため、全ID完全一致をEngine同一世代の証明にしない。既定bridge／host／noneは名前・driver・local scope・default bridge指定を厳密確認し、ID差を専用診断として出す。IPAM／Options／IPv4・IPv6／internal等の捕捉構成差は許容しない。既存Containerと利用者Networkは捕捉属性と集合を保持し、未知追加・消失・欠測・重複は非成功とする。runtimeの個別cleanup確認は独立条件であり、一覧成立やeventsだけで代替しない。構成Hashは観測した属性の比較であり、全設定・Filesystem内容の完全保全を主張しない。結果は限定試験だけの成立とし、全E2Eへ拡張しない。保存台帳・Lock・Recoveryは追加しない。
 
-Workspace再編では[横断契約](../coordinator/05_Workspace.md)に従う。Workbenchの作業領域パネルは同一オリジンのリソース別HTTP APIから、現在の開発認可を経てサーバーの作業領域操作へ接続する。MCPは経由しない。Browserの作業領域Panelは受付一覧の有界取得、作業領域の作成・選択、変更確認、候補固定、固定差分確認、別採用・Merge・候補終了と作業領域破棄を分ける。期待世代・Base・HEAD・Blobを確認し、応答喪失時に自動再送せず再取得へ案内する。旧Bundle candidate/actionを新Git採用の証拠に使わない。単体RepositoryのAI入口はCoordinatorの単発Task Ownerへ接続する。助言とWorkspace編集を同じ受付・Writer・Leaseへ結合し、回答本文はProcess内だけに保持する。旧Bundle用`/candidate/action`は撤去し、Workspaceの固定・別採用へ接続する。共有接続も同じ単発Ownerを利用する。現在の接続資格・主体・RepositoryごとにProcess内の表示対象を分離し、開始・観測・取消と待機後の公開前に現在development認可を再確認する。Browserは既存の同Origin資格搬送を利用し、WorkbenchからMCPへ接続しない。実装・結合検証中で、実Providerや人間による導線評価まで完了したとはしない。
+Workspace再編では[横断契約](../coordinator/05_Workspace.md)に従う。Workbenchの作業領域パネルは同一オリジンのリソース別HTTP APIから、現在の開発認可を経てサーバーの作業領域操作へ接続する。MCPは経由しない。Browserの作業領域Panelは受付一覧の有界取得、作業領域の作成・選択、変更確認、通常コミットの正本マージと作業領域破棄を分ける。マージ前には取込元コミットを確認し、応答喪失時に自動再送せず再取得へ案内する。旧Bundle candidate/actionを新Git採用の証拠に使わない。単体RepositoryのAI入口はCoordinatorの単発Task Ownerへ接続する。助言とWorkspace編集を同じ受付・Writer・Leaseへ結合し、回答本文はProcess内だけに保持する。旧Bundle用`/candidate/action`は撤去し、通常コミットの正本マージへ接続する。共有接続も同じ単発Ownerを利用する。現在の接続資格・主体・RepositoryごとにProcess内の表示対象を分離し、開始・観測・取消と待機後の公開前に現在development認可を再確認する。Browserは既存の同Origin資格搬送を利用し、WorkbenchからMCPへ接続しない。実装・結合検証中で、実Providerや人間による導線評価まで完了したとはしない。
 
 Workspaceリソースは、正規Hostでのみ受け付け、提示されたOriginも同一に限る。書き込みは同一OriginのJSONを要求し、Pathとメソッドで操作を選ぶ。共有のWorkspaceと実行定義はブラウザーのセッションと、Gitホストにおける本人の対象別実効権限を確認する。GitHubではAppの権限も確認する。旧Bearerや旧公開範囲へ戻さない。処置直前・公開前は現在の認可、連携、Root実体、接続先、対象マニフェストを確認し、Lock中に外部を照会しない。単体は起動リポジトリだけを扱い、従来の作業領域フォームは受け付けない。
 
@@ -727,7 +733,7 @@ WorkbenchはCurrent Projectionを独自Databaseへ複製しない。将来Cache�
 | Repository観測 | 検証済みRoot、対象Path／Revision | Tree、Diff、Staged、Unstaged、Untracked、Conflict | 読取りのみ |
 | Stage／Commit／Push | 選択差分、Commit内容、確認済みRemote／Branch／Commit | 段階別結果、残る差分、unknown | 明示Authorityを既存Version Control Portへ渡す。Force Push 0 |
 | AI依頼 | 選択Context、作業分類・任意明示選択、依頼種別（読取り助言／Workspace編集）、利用者入力、変更候補時の明示許可Path、Repository追加通信先の参考表示 | 依頼種別、事実、保存済み分析、追加推論、次の選択肢、各項目の根拠参照、未採用Candidate ID、Provider状態 | 作業分類・明示選択と依頼種別を読み替えずApplicationへ渡す。Workbenchは送信対象を明示し、認可済みの依頼を搬送する。専用の送信確認や表示時Hashを要求しない。読取り助言は利用者入力と許可済み投影を内容Hash付き専用Task Packetへ固定し、Task Hash・固定した完全選定・Provider・追加Hostへ結合し、Packetを一回だけ消費する。編集は対象Workspaceと固定Executor選定を単発Taskへ結合し、借用実行の変更観測を返す。作業指示Pathは指示・事後確認でありPath別ACLではない。読取り助言の許可を候補生成や採用Authorityへ再利用せず、候補の採用、CommitおよびPublishは別操作にする。根拠参照のない項目を部分表示せず、参照から任意Path読取りAuthorityを作らない |
-| AI変更候補の採否 | 現在Workspace ID、固定Candidate Commit、Base／取込先HEAD、現在世代・Scope、操作ごとの明示確認 | available／blocked、Base／Candidate／Merge Commit、保存・cleanup・Recovery状態 | 確認はEffect 0とし、候補固定、採用、候補終了、Workspace終了を別操作にする。採用はServerのWorkspace操作が現在認可、Workspace ID、固定Candidate Commit、取込先HEAD、dirty／Scopeを再観測し、Version Controlの二親Mergeと既存結果Writerを完了した場合だけ成立する。保留はWorkspace／Version Control Effect 0とする。固定だけでMerge／Pushせず、採用でもPushしない |
+| Workspaceの正本マージ | Workspace ID、取込元コミット | available／blocked、マージ結果・保存・回復状態 | 取込先は操作開始時に確認し、二親マージ・結果保存を照合する。Stage・Commit・Pushは発行しない |
 | Runtime Activity | Project ID、任意Event Cursor | observed／absent／unknown、Objective／Task件数、判断・Recovery・次処置、Project限定Event Page | 読取りのみ。Runtime正本、状態遷移またはRecovery Authorityを生成しない。EventはExecution Intelligence Storeから新しい順・上限付きで投影する |
 | Owner Artifact | 単体は検査済み起動Catalog、共有は今回の認可対象リポジトリの現在Catalogに含まれる相対Markdown Path | Roadmap／Quality／Relation原文 | 読取りのみ。Catalog外Path、外部URL、親参照およびRepository越境を拒否する |
 | Project Plan | `99_Roadmap/03_Releases.md` | Baseline、対象Version、期限、Risk、Scope、依存、判断およびOwner Link | 読取りのみ。欠落や構造不正を空計画へ畳まず、Roadmapにない値を推測しない |

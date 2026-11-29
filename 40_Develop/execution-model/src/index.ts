@@ -137,5 +137,6 @@ export type {
   RepositoryWorktreeResult,
   WorkspaceCandidateRequest,
   WorkspaceCandidateResult,
+  WorkspaceMergeRecord,
   WorkspaceRecord,
 } from "./workspace/types.ts";

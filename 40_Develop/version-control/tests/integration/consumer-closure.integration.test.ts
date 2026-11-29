@@ -16,11 +16,11 @@ import {
   type ChangesResult,
   type CommitCreateRequest,
   type CommitCreateResult,
-  type CommitMergeRequest,
+  type WorkspaceCommitMergeRequest,
   type CommitMergeResult,
   createCommit,
   createReference,
-  mergeCommit,
+  mergeWorkspaceCommit,
   pushRepositoryRevision,
   type ReferenceCreateRequest,
   type ReferenceResult,
@@ -66,7 +66,7 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
     ) => CommitCreateResult;
     merge: (
       repository: Repository,
-      request: CommitMergeRequest,
+      request: WorkspaceCommitMergeRequest,
     ) => CommitMergeResult;
     push: (
       repository: Repository,
@@ -78,12 +78,12 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
     ) => ReferenceResult;
   } = {
     create: createCommit,
-    merge: mergeCommit,
+    merge: mergeWorkspaceCommit,
     push: pushRepositoryRevision,
     reference: createReference,
   };
   assert.equal(operations.create, createCommit);
-  assert.equal(operations.merge, mergeCommit);
+  assert.equal(operations.merge, mergeWorkspaceCommit);
   assert.equal(operations.push, pushRepositoryRevision);
   assert.equal(operations.reference, createReference);
 });

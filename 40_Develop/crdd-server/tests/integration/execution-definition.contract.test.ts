@@ -592,20 +592,20 @@ test("Workspaceは読込み待機前の入力を捕捉し取消失敗を区別�
       import {registerHooks} from "node:module";
       const mode=${JSON.stringify(mode)}, controller=new AbortController();
       let reads=0,imports=0,selected,liveInput;
-      const command={operation:"freeze",projectId:"project",queueId:"queue",workspaceId:"11111111-1111-4111-8111-111111111111",expectedGeneration:1,operationId:"22222222-2222-4222-8222-222222222222",baseCommit:"a".repeat(40),expectedHead:"a".repeat(40),selection:[{path:"src/code.ts",blobId:"a".repeat(40),mode:"100644"}],candidateName:null,relatedChangeIds:["CHG-000001"]};
+      const command={operation:"merge",projectId:"project",queueId:"queue",workspaceId:"11111111-1111-4111-8111-111111111111",sourceCommit:"a".repeat(40)};
       registerHooks({resolve(s,c,next){if(s==="@qual-lab/crdd-coordinator"){
         imports++;
         if(mode==="cancel"){controller.abort();throw Error("unavailable");}
         liveInput.params.arguments.repositoryId="changed-during-import";
         command.operation="invalid";command.expectedGeneration=-1;
-        command.selection[0].path="../outside";command.relatedChangeIds[0]="invalid";
+        command.targetBranch="../outside";command.sourceCommit="invalid";
       }return next(s,c);}});
       const {MCP_WORKSPACE_TOOLS}=await import(${JSON.stringify(operations)});
       const {invokeMcpRequest,mcpToolErrorText}=await import(${JSON.stringify(sdkFixture)});
-      const packet=({operation,...input})=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:MCP_WORKSPACE_TOOLS.freeze,arguments:{repositoryId:"repository",...input},_meta:${JSON.stringify(META)}}});
+      const packet=({operation,...input})=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:MCP_WORKSPACE_TOOLS.merge,arguments:{repositoryId:"repository",...input},_meta:${JSON.stringify(META)}}});
       const resolve=(repositoryId)=>{reads++;selected=repositoryId;return null;};
       const invoke=(input)=>invokeMcpRequest(input,{workspace:resolve},controller.signal);
-      for(const invalid of [[],{...command,expectedGeneration:{}},{...command,selection:[0]},{...command,selection:[{path:"a",mode:"100644"}]}]){
+      for(const invalid of [[],{...command,expectedGeneration:{}},{...command,sourceCommit:"short"},{...command,targetBranch:[] }]){
         const result=await invoke(packet(invalid));
         assert.equal(mcpToolErrorText(result),"Invalid arguments");
       }

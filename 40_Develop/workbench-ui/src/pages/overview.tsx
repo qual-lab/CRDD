@@ -346,9 +346,6 @@ export function MainWorkbench({
                 model.projectData.repository.publicationTarget
                   ?.revisionIdentity ?? ""
               }
-              initialBranch={
-                model.projectData.repository.publicationTarget?.branch ?? ""
-              }
               initialBaseBranch={
                 model.projectData.repository.publicationTarget?.localBranch ??
                 ""

@@ -13,6 +13,7 @@ export {
   createReference,
   readWorktreeCreationSource,
   removeReference,
+  retireIntegratedCandidateReference,
 } from "./repository/reference.ts";
 export {
   readOriginHttpsRemote,
@@ -32,7 +33,7 @@ export type {
   CommitFile,
   CommitCreateRequest,
   CommitCreateResult,
-  CommitMergeRequest,
+  WorkspaceCommitMergeRequest,
   CommitMergeResult,
   FileReadRequest,
   WorkingFile,
@@ -84,7 +85,11 @@ export {
 } from "./repository/files.ts";
 export { readFileDiff, readCommitDiff } from "./repository/changes.ts";
 
-export { mergeCommit } from "./repository/merge.ts";
+export {
+  mergeWorkspaceCommit,
+  observeGitMergeState,
+  readPrimaryMergeTarget,
+} from "./repository/merge.ts";
 export type {
   FixedRevisionIdentity,
   RepositoryRevisionObservation,

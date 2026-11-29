@@ -28,7 +28,10 @@ import type {
   LeaseKind,
 } from "./types.ts";
 import { PROJECT_SNAPSHOT_SCHEMA } from "../composition/types.ts";
-import { withSnapshotOperation } from "../composition/crud.ts";
+import {
+  withSnapshotOperation,
+  workspaceManagementResourcesAbsent,
+} from "../composition/crud.ts";
 import { readSnapshot } from "../storage/store.ts";
 import { projectCurrentState } from "../composition/transition.ts";
 import { observeTaskStartCandidates } from "../task/transition.ts";
@@ -611,7 +614,12 @@ export function acquireLease(
                 input[4].resourcesAbsent(
                   owner.repositoryRoot,
                   leaseIdentity(binding, input[0], input[1], input[2]),
-                )),
+                )) &&
+              workspaceManagementResourcesAbsent(
+                owner.repositoryRoot,
+                binding,
+                workspaceId ?? undefined,
+              ),
             observeRoot: () => input[4].observeRoot(owner.repositoryRoot),
             markIntentSaveRequested: () =>
               input[4].markIntentSaveRequested(recoveryId),

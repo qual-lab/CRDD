@@ -176,7 +176,7 @@ VCのWorktree技術APIは`9c462a2e`で実装・実Git試験済み。これはOrc
 | `IF-STATE-STORE` | `project_state_store` | `partial` | `durable_foundation` |
 | `IF-QUEUE` | `durable_operation_queue` | `partial` | `durable_foundation` |
 | `IF-SCHEDULER` | `project_scheduler` | `partial` | `multi_task_execution` |
-| `IF-INTEGRATION` | `integration_owner` | `partial` | `integration_and_adoption` |
+| `IF-INTEGRATION` | CRDD Server／Workspace／Version Control | CRDD Serverは明示操作と現在認可を確認し、Version ControlでWorkspaceの通常コミットを正本へマージする。結果は共通Storageへ保存し、Coordinatorは品質受入で照合する。 |
 | `IF-TRANSPORT` | `transport_adapter` | `partial` | `single_task_flow` |
 | `IF-DECISION` | `human_decision_controller` | `partial` | `human_decision_flow` |
 | `IF-PLATFORM` | `technical_owners` | `partial` | `responsibility_separation` |
@@ -190,7 +190,7 @@ VCのWorktree技術APIは`9c462a2e`で実装・実Git試験済み。これはOrc
 | `IF-PROJECT-CORE`、`IF-QUEUE`、`IF-SCHEDULER` | Coordinator内Task／Objective | 純粋な選択・遷移と、共通Storageへの業務更新を分ける。 |
 | `IF-SINGLE-TASK` | Coordinator内Execution | Taskが解決済み対象を渡す。Provider差はAI Adapter、実資源終了はExecutionと専門Packageが観測する。 |
 | `IF-STATE-STORE` | Coordinator共通Storage | Task・技術実行を単一Snapshot・Writer・短期Ownerへ保存する。保存原語はDomain Model、OS排他はPlatform Accessを使う。 |
-| `IF-INTEGRATION` | Coordinator内Workspace／Version Control | Workspaceと候補判断はCoordinator、固定Ref／Commitと二親MergeはVersion Control。exact候補・現在HEAD／dirtyと明示採用を照合し、結果は共通Storageへ保存する。 |
+| `IF-INTEGRATION` | CRDD Server／Workspace／Version Control | Serverは取込元の通常コミット、取込先・期待HEADと現在認可を照合してVersion Controlの二親マージへ接続する。結果は共通Storageへ保存し、Coordinatorは品質受入で照合する。 |
 | `IF-TRANSPORT` | MCP Server、Workbench Server、薄いCLI | 同じCoordinator公開要求・結果検査へ接続し、業務操作や保存をTransportへ複製しない。 |
 | `IF-DECISION` | Coordinator内Decision | 判断の意味と適用世代を所有する。Host保護保存はPlatform Access、非秘密の現在適用は統合Snapshotへ保存する。 |
 | `IF-PLATFORM` | VC／Coordinator／Executor／DI | RootはVC、HomeとOwner観測は用途固定処理、Processと隔離はExecutor／DIへ直接接続する。未対応・観測不能を成功へ補完しない。 |
@@ -199,7 +199,7 @@ Executionの開始・終了通知だけではTask／Queueの保存確定は成�
 
 ### 2.1. 既存候補の採用境界
 
-`IF-INTEGRATION`は[候補採用の引渡し契約](03_Task_Architecture.md#qualityへの引渡し)に従い、Workspaceの現在状態とVersion Controlの固定Ref／Commitから同じ候補を再観測し、明示採用Authority、Workspace／Candidate Identity、取込先HEAD、現在Revision、dirty Pathおよび許可Scopeを確認してから二親Mergeへ接続する。候補IdentityをIntegration Record、公開結果および既存結果Writerへ完全に保持する。処置前の拒否では正本Effect 0とし、Merge発行後のCommit失敗等では拒否結果だけからEffect 0を推定せず、元Effect・HEAD／Indexの観測・結果・回復参照を保持する。settlement不明時は同じRecovery義務を保持する。候補固定と候補採用を同じ成功状態へ畳まず、採用でもPushを発行しない。
+`IF-INTEGRATION`では、Workspaceの取込元コミットを受け取り、操作開始時にServerが取込先の正本Branch・HEADを確認して二親マージへ接続する。結果が不明な場合はGitの履歴と途中状態を観測して二重マージしない。事前の回復記録は書かず、品質受入用の確定結果だけを保存する。マージはPushを伴わない。処置後の失敗を未発行や巻戻しとみなさない。
 
 ## 3. 永続Record
 
@@ -645,7 +645,7 @@ v3の実体結合は取得したDirectoryのdevice、inode、birthtimeMsをJSON�
 | `orchestrator.recovery-obligation` | `recovery` | Effectまたはcleanupが不明なTask／Decisionをexact Recovery Identityへ結び、同じ義務の解消または人間移送まで保持する。 | `ARCH-000004` | `Required` | `## 11. 失敗注入` | — |
 | `orchestrator.transport-neutral-application-contract` | `boundary` | CLI、MCPその他のTransportがProject Authorityや成功意味を新設せず、Core所有の公開Application Contractを同じ意味で提供する。 | `ARCH-000012` | `Required` | `## 2. Interface` | — |
 | `orchestrator.execution-intelligence-read-model` | `projection` | Execution Intelligenceを読取り専用Portとして利用し、実行事実と評価候補をProjectのAuthorityや受入判断へ変換しない。 | `ARCH-000007` | `Required` | `## 2. Interface` | — |
-| `orchestrator.candidate-adoption` | `authority` | Workspaceの現在状態とVersion Controlの固定Ref／Commitから同一候補を再観測し、明示採用Authority、Workspace／Candidate Identity、取込先HEAD、現在Revision／dirty Scopeを確認して二親Mergeと既存結果Writerへ接続する。処置前の拒否だけ正本Effect 0とし、発行後失敗は元Effect・HEAD／Indexの観測・結果・回復参照を保持する。settlement不明時は同じRecovery義務を保持し、候補固定と採用を同じ成功へ畳まず、Pushを伴わない。 | `ARCH-000004` | `Required` | `### 2.1. 既存候補の採用境界` | — |
+| `orchestrator.candidate-adoption` | `authority` | 明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定は同じ操作の回復義務を保持し、Git処置なしとはみなさない。マージはPushを伴わない。 | `ARCH-000004` | `Required` | `### 2.1. 既存候補の採用境界` | — |
 - 正常・準正常・異常および実境界の検証が、対象CapabilityのLifecycleを閉じる。
 - 現行設計の変更時は本書を更新し、旧版の別文書を現行Treeへ追加しない。
 

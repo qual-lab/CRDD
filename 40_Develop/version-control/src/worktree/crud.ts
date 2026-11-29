@@ -31,6 +31,7 @@ import {
 import {
   isEnoent,
   observeLinkedWorktreeRegistration,
+  readLooseBranchOid,
   resolveRepositoryGitLayout,
   type EntitySnapshot,
   type RepositoryGitLayout,
@@ -91,6 +92,7 @@ export function createWorktreeGitContext(
   targetInput?: WorktreeTarget,
   purpose:
     | "operation"
+    | "commit"
     | "merge"
     | "create"
     | "file-read"
@@ -98,6 +100,7 @@ export function createWorktreeGitContext(
     | "target-read" = "operation",
   checkedConfiguration: EntitySnapshot | null = null,
 ): WorktreeGitContext {
+  const selectedCommit = purpose === "commit";
   const selectionRead = purpose === "selection-read";
   const fileRead = purpose === "file-read";
   const targetedFileRead = fileRead && targetInput !== undefined;
@@ -317,6 +320,7 @@ export function createWorktreeGitContext(
   }
   if (
     !targetRead &&
+    !(sameRootMerge && owner.plainConfig) &&
     (!checkedConfiguration ||
       !isDeepStrictEqual(checkedConfiguration, owner.configSnapshot))
   ) {
@@ -326,10 +330,24 @@ export function createWorktreeGitContext(
       "--null",
       "--name-only",
       "--get-regexp",
-      "^filter\\..*\\.(clean|smudge|process)$",
+      purpose === "merge"
+        ? "^(filter\\..*\\.(clean|smudge|process)|merge\\..*\\.driver)$"
+        : "^filter\\..*\\.(clean|smudge|process)$",
     ]);
-    if (filters.status !== 1 || filters.stdout !== "")
+    if (filters.status !== 1 || filters.stdout !== "") {
+      if (
+        purpose === "merge" &&
+        filters.status === 0 &&
+        filters.stderr === "" &&
+        filters.stdout.endsWith("\0") &&
+        filters.stdout
+          .slice(0, -1)
+          .split("\0")
+          .every((key) => /^merge\..*\.driver$/u.test(key))
+      )
+        throw new Error("commit_merge_driver_unsupported");
       throw new Error("worktree_external_filter_unsupported");
+    }
   }
   const current = (
     !sameRootMerge && (purpose === "operation" || purpose === "merge")
@@ -344,6 +362,7 @@ export function createWorktreeGitContext(
     !selectionRead &&
     !targetRead &&
     branch &&
+    !(sameRootMerge && isBranchName(branch)) &&
     run(commandRoot, ["check-ref-format", `refs/heads/${branch}`]).status !== 0
   )
     throw new Error("worktree_branch_invalid");
@@ -361,6 +380,12 @@ export function createWorktreeGitContext(
   ): WorktreeObservation => {
     const entries =
       targetRead || phase === "before-create" ? initialEntries : list();
+    // 選択Commitでは準備中の二度目の一覧を省き、処置前後の新しい一覧で受付Rootも確認する。
+    if (
+      selectedCommit &&
+      !entries.some((entry) => pathKey(entry.root) === pathKey(root))
+    )
+      throw new Error("worktree_target_mismatch");
     const registered = entries.find(
       (entry) => pathKey(entry.root) === pathKey(target),
     );
@@ -387,6 +412,10 @@ export function createWorktreeGitContext(
     const present = targetInput
       ? safeDirectoryPath(owner.root.realPath, target)
       : true;
+    const targetReadLayout =
+      targetRead && present && registered?.branch === branch
+        ? resolveRepositoryGitLayout(target)
+        : null;
     let branchHead: string | null = null;
     let branchExists = false;
     if (phase === "before-create") {
@@ -413,9 +442,20 @@ export function createWorktreeGitContext(
     } else if (phase === "after-create") {
       // ここで返すBranchとHEADは同じ登録行から取得し、別のRef読取りは行わない。
       branchHead = registered?.branch === branch ? registered.head : null;
-    } else if (selectionRead || fileRead || targetRead) {
+    } else if (selectionRead || fileRead || targetRead || selectedCommit) {
       if (branch) {
-        branchHead = readDirectBranchOid(
+        const reference = `refs/heads/${branch}`;
+        if (
+          targetReadLayout?.kind === "linked_worktree" &&
+          sameLayoutEntity(
+            freshOwner.commonDirectory,
+            targetReadLayout.commonDirectory,
+          ) &&
+          targetReadLayout.headReference === reference &&
+          observeLinkedWorktreeRegistration(targetReadLayout)
+        )
+          branchHead = readLooseBranchOid(targetReadLayout, reference);
+        branchHead ??= readDirectBranchOid(
           `refs/heads/${branch}`,
           (args) =>
             run(
@@ -427,7 +467,7 @@ export function createWorktreeGitContext(
           fileRead ? "commit" : undefined,
         );
         // 未解決の間接Refは一覧から省かれるため、不存在とみなす前に照合する。
-        if ((targetRead || fileRead) && branchHead === null)
+        if ((targetRead || fileRead || selectedCommit) && branchHead === null)
           requireDirectBranch();
       }
     } else {
@@ -460,11 +500,13 @@ export function createWorktreeGitContext(
     if (branchExists) throw Error("worktree_target_exists");
     let dirty: boolean | null = null;
     if (present && registered) {
-      const targetLayout = fileTarget
-        ? observeExactRepositoryLayout(target)
-        : fileRead
-          ? observeVerifiedRepositoryLayout(capability)?.layout
-          : resolveRepositoryGitLayout(target);
+      const targetLayout =
+        targetReadLayout ??
+        (fileTarget
+          ? observeExactRepositoryLayout(target)
+          : fileRead
+            ? observeVerifiedRepositoryLayout(capability)?.layout
+            : resolveRepositoryGitLayout(target));
       if (
         !targetLayout ||
         (fileRead &&
@@ -475,6 +517,7 @@ export function createWorktreeGitContext(
             )))
       )
         throw new Error("worktree_repository_invalid");
+      if (targetReadLayout) verifySnapshot(targetReadLayout.headSnapshot);
       if (fileTarget) verifyFileRegistration(fileTarget.registration);
       if (
         pathKey(targetLayout.commonDirectory.realPath) !==
@@ -485,6 +528,7 @@ export function createWorktreeGitContext(
         !selectionRead &&
         !fileRead &&
         !targetRead &&
+        !selectedCommit &&
         phase !== "after-create"
       ) {
         const result = run(target, [

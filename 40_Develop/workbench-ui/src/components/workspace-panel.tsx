@@ -1,6 +1,6 @@
 /**
- * 継続作業領域と固定候補の明示操作を表示する。
- * @responsibility 一覧・変更確認・固定・別採用を同じ対象へ結合する。
+ * 継続作業領域の確認と通常コミットの明示マージを表示する。
+ * @responsibility 一覧・変更確認・通常マージと保存済み旧候補の保全表示を同じ対象へ結合する。
  * @trace ARCH-000012
  * @trace ARCH-000015
  * @boundary CSRと同Origin Workspace API。
@@ -21,20 +21,15 @@ type WorkspaceView = Readonly<{
   head: string;
   phase: "creating" | "ready" | "discarding";
   holdUntil: string | null;
-  candidate: Readonly<{
+  merge: Readonly<{
     operationId: string;
-    name: string | null;
-    phase: "freezing" | "fixed" | "merging" | "merged" | "removing";
-    baseCommit: string;
-    candidateCommit: string | null;
-    disposition: "adopted" | "rejected" | null;
-    target: Readonly<{
-      targetBranch: string;
-      expectedTargetHead: string;
-    }> | null;
-    selection: readonly FilePreview["selection"][];
-    relatedChangeIds: readonly string[];
+    queueId: string;
+    sourceCommit: string;
+    targetBranch: string;
+    expectedTargetHead: string;
+    mergeCommit: string | null;
   }> | null;
+  legacyCandidateRetained: boolean;
 }>;
 
 /** Workspace画面が利用する操作入力。 @trace ARCH-000012 */
@@ -49,7 +44,7 @@ type WorkspaceCommand =
       (
         | { operation: "get" }
         | { operation: "inspect"; path: string }
-        | { operation: "candidate-diff"; path: string }
+        | { operation: "merge"; sourceCommit: string }
         | (Readonly<{ expectedGeneration: number }> &
             (
               | {
@@ -67,47 +62,25 @@ type WorkspaceCommand =
                   expectedHead: string;
                   discardChanges: boolean;
                 }
-              | {
-                  operation: "freeze";
-                  operationId: string;
-                  baseCommit: string;
-                  expectedHead: string;
-                  selection: readonly FilePreview["selection"][];
-                  candidateName: string | null;
-                  relatedChangeIds: readonly string[];
-                }
-              | {
-                  operation: "adopt";
-                  candidateCommit: string;
-                  targetBranch: string;
-                  expectedTargetHead: string;
-                }
-              | {
-                  operation: "close-candidate";
-                  expectedCommit: string | null;
-                  disposition: "adopted" | "rejected";
-                }
             ))
       ));
 
 /**
  * 画面から取得する一fileの確認値。
- * @responsibility 見た内容と固定するBlobを関連づける。
+ * @responsibility 対象Pathと表示したHEADを結び付ける。
  * @trace ARCH-000012
  * @shape Base・HEAD・selection・本文・patchとbinary状態。
  * @invariant 未確認fileを選択しない。
  * @boundary APIと画面memory。
  * @security HTMLを解釈しない。
- * @compatibility 読取り結果は次の固定時にOwnerが再照合する。
+ * @compatibility マージ時はServerが取込元コミットを再照合する。
  */
 type FilePreview = Readonly<{
   baseCommit: string;
   head: string;
-  selection: Readonly<{
-    path: string;
-    blobId: string | null;
-    mode: "100644" | "100755" | null;
-  }>;
+  path: string;
+  blobId: string | null;
+  committed: boolean;
   content: string | null;
   patch: string;
   binary: boolean;
@@ -144,41 +117,26 @@ function readWorkspace(value: unknown): WorkspaceView | null {
     !(w.holdUntil === null || typeof w.holdUntil === "string")
   )
     throw new Error("workspace_response_invalid");
-  if (w.candidate !== null) {
-    const c = w.candidate;
-    if (
-      !c ||
-      typeof c !== "object" ||
-      typeof c.operationId !== "string" ||
-      !(c.name === null || typeof c.name === "string") ||
-      !["freezing", "fixed", "merging", "merged", "removing"].includes(
-        c.phase,
+  if (
+    w.merge !== null &&
+    (!w.merge ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
+        w.merge.operationId,
       ) ||
-      !(c.candidateCommit === null || typeof c.candidateCommit === "string") ||
-      typeof c.baseCommit !== "string" ||
-      !(
-        c.disposition === null ||
-        ["adopted", "rejected"].includes(c.disposition)
-      ) ||
-      !(
-        c.target === null ||
-        (typeof c.target === "object" &&
-          typeof c.target.targetBranch === "string" &&
-          typeof c.target.expectedTargetHead === "string")
-      ) ||
-      !Array.isArray(c.relatedChangeIds) ||
-      c.relatedChangeIds.some((id) => typeof id !== "string") ||
-      !Array.isArray(c.selection) ||
-      c.selection.some(
-        (s) =>
-          !s ||
-          typeof s.path !== "string" ||
-          !(s.blobId === null || typeof s.blobId === "string") ||
-          ![null, "100644", "100755"].includes(s.mode),
-      )
-    )
-      throw new Error("workspace_response_invalid");
-  }
+      typeof w.merge.queueId !== "string" ||
+      typeof w.merge.targetBranch !== "string" ||
+      ![
+        w.merge.sourceCommit,
+        w.merge.expectedTargetHead,
+        ...(w.merge.mergeCommit === null ? [] : [w.merge.mergeCommit]),
+      ].every(
+        (id) =>
+          typeof id === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(id),
+      ))
+  )
+    throw new Error("workspace_response_invalid");
+  if (typeof w.legacyCandidateRetained !== "boolean")
+    throw new Error("workspace_response_invalid");
   return w;
 }
 
@@ -202,7 +160,6 @@ export function WorkspacePanel({
   repositoryId,
   projectId,
   initialHead,
-  initialBranch,
   initialBaseBranch,
   readOnly = false,
   browserSession = false,
@@ -210,7 +167,6 @@ export function WorkspacePanel({
   repositoryId: string;
   projectId: string;
   initialHead: string;
-  initialBranch: string;
   initialBaseBranch: string;
   readOnly?: boolean;
   browserSession?: boolean;
@@ -225,11 +181,9 @@ export function WorkspacePanel({
   const [cursor, setCursor] = useState<string | null>(null);
   const [queueId, setQueueId] = useState("");
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
+  const [observedHead, setObservedHead] = useState<string | null>(null);
   const [paths, setPaths] = useState<readonly string[]>([]);
   const [preview, setPreview] = useState<FilePreview | null>(null);
-  const [selection, setSelection] = useState<
-    readonly FilePreview["selection"][]
-  >([]);
   const [name, setName] = useState("");
   const [baseOverride, setBase] = useState<string | null>(null);
   const [baseBranchOverride, setBaseBranch] = useState<string | null>(null);
@@ -239,20 +193,16 @@ export function WorkspacePanel({
     WorkspaceCommand,
     { operation: "create" }
   > | null>(null);
-  const [candidateName, setCandidateName] = useState("");
-  const [targetBranch, setTargetBranch] = useState(initialBranch);
-  const [targetHead, setTargetHead] = useState(initialHead);
+  const [sourceCommit, setSourceCommit] = useState("");
   const [until, setUntil] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [discardConfirmed, setDiscardConfirmed] = useState(false);
-  const [binaryConfirmed, setBinaryConfirmed] = useState(false);
   const [notice, setNotice] = useState(
     "作業計画の受付一覧を取得してください。",
   );
   const [busy, setBusy] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [selectedExisting, setSelectedExisting] = useState("");
-  const [relatedChanges, setRelatedChanges] = useState("");
   const createId = useRef<string | null>(null);
   const flight = useRef(false);
   const controller = useRef<AbortController | null>(null);
@@ -287,8 +237,7 @@ export function WorkspacePanel({
     const reading =
       command.operation === "list" ||
       command.operation === "get" ||
-      command.operation === "inspect" ||
-      command.operation === "candidate-diff";
+      command.operation === "inspect";
     let httpStatus: number | undefined;
     try {
       const response = await requestWorkspace(
@@ -345,8 +294,9 @@ export function WorkspacePanel({
             ?.workspace ?? null,
         );
         setPaths([]);
-        setSelection([]);
         setPreview(null);
+        setObservedHead(null);
+        setSourceCommit("");
         setNeedsRefresh(false);
         setPendingCreate(null);
         createId.current = null;
@@ -355,45 +305,40 @@ export function WorkspacePanel({
             ? "受付を選択して、作業領域を確認してください。"
             : "受付なし。既存の作業計画を登録した後に再取得してください。",
         );
-      } else if (
-        command.operation === "inspect" ||
-        command.operation === "candidate-diff"
-      ) {
+      } else if (command.operation === "inspect") {
         const selection = data.selection as
-          | Partial<FilePreview["selection"]>
+          | { path?: unknown; blobId?: unknown; mode?: unknown }
           | undefined;
         if (
-          data.baseCommit !==
-            (command.operation === "inspect"
-              ? workspace?.baseCommit
-              : workspace?.candidate?.baseCommit) ||
-          data.head !==
-            (command.operation === "inspect"
-              ? workspace?.head
-              : workspace?.candidate?.candidateCommit) ||
-          (command.operation === "candidate-diff" &&
-            data.candidateCommit !== workspace?.candidate?.candidateCommit) ||
-          !selection ||
-          selection.path !== command.path ||
+          data.baseCommit !== workspace?.baseCommit ||
+          data.head !== (observedHead ?? workspace?.head) ||
+          data.path !== command.path ||
+          data.committed !== (data.head !== workspace?.head) ||
           typeof data.patch !== "string" ||
           typeof data.binary !== "boolean" ||
           !(data.content === null || typeof data.content === "string") ||
-          !(
-            selection.blobId === null || typeof selection.blobId === "string"
-          ) ||
-          selection.mode === undefined ||
-          ![null, "100644", "100755"].includes(selection.mode)
+          (data.committed
+            ? data.content !== null || selection !== undefined
+            : !selection ||
+              selection.path !== command.path ||
+              !(
+                selection.blobId === null ||
+                typeof selection.blobId === "string"
+              ) ||
+              ![null, "100644", "100755"].includes(
+                selection.mode as string | null,
+              ))
         )
           throw new Error("workspace_response_invalid");
         setPreview({
-          ...(data as Omit<FilePreview, "selection">),
-          selection: selection as FilePreview["selection"],
+          ...(data as Omit<FilePreview, "blobId">),
+          blobId:
+            typeof selection?.blobId === "string" ? selection.blobId : null,
         });
-        setBinaryConfirmed(false);
         setNotice(
-          command.operation === "inspect"
-            ? "内容を確認してから固定対象へ追加してください。"
-            : "固定Commitの差分です。現在の作業Treeは含めていません。",
+          data.committed
+            ? "コミット済みの差分です。ステージ済み・未コミットの変更は含まれません。"
+            : "差分を確認できます。取り込む変更はWorkspaceでステージしてコミットしてください。",
         );
       } else {
         const next = readWorkspace(data.workspace);
@@ -402,14 +347,21 @@ export function WorkspacePanel({
         if (command.operation === "get") {
           if (
             next === null ||
+            typeof data.observedHead !== "string" ||
+            !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(data.observedHead) ||
             !Array.isArray(data.changedPaths) ||
             data.changedPaths.some((p: unknown) => typeof p !== "string")
           )
             throw new Error("workspace_response_invalid");
           setPaths(data.changedPaths);
+          setObservedHead(data.observedHead);
+          setSourceCommit(
+            data.observedHead !== next.head ? data.observedHead : "",
+          );
           setNeedsRefresh(false);
           setNotice("現在の作業領域と変更を取得しました。");
         } else {
+          setObservedHead(null);
           if (
             (data.status !== "completed" &&
               data.status !== "blocked" &&
@@ -429,13 +381,15 @@ export function WorkspacePanel({
             setPendingCreate(null);
             setWorkspace(null);
             setPreview(null);
-            setSelection([]);
             setConfirmed(false);
             setDiscardConfirmed(false);
             setNotice(
-              data.manualRecoveryRequired === true
-                ? `操作結果は未確認です: ${data.reason}。回復が必要です。再送しないでください。`
-                : `操作結果は未確認です: ${data.reason}。再送せず、同じ対象を再取得してください。`,
+              command.operation === "merge" &&
+                data.manualRecoveryRequired !== true
+                ? "マージの結果を確認できません。正本のGit履歴と競合の有無を確認してください。CRDDは自動で再実行しません。"
+                : data.manualRecoveryRequired === true
+                  ? `操作結果は未確認です: ${data.reason}。回復が必要です。再送しないでください。`
+                  : `操作結果は未確認です: ${data.reason}。再送せず、同じ対象を再取得してください。`,
             );
             return;
           }
@@ -465,12 +419,14 @@ export function WorkspacePanel({
           }
           if (httpStatus === 409) setNeedsRefresh(true);
           setNotice(
-            `${data.status === "completed" ? "操作完了" : "操作停止"}: ${data.reason}。変更一覧は再取得してください。`,
+            data.reason === "commit_merge_conflict" ||
+              data.reason === "commit_merge_in_progress"
+              ? "正本にマージの途中状態が残っています。競合を解消してステージし、既定のメッセージのまま git merge --continue で完了して、同じコミットを再確認してください。中止する場合は git merge --abort を使ってください。"
+              : `${data.status === "completed" ? "操作完了" : "操作停止"}: ${data.reason}。変更一覧は再取得してください。`,
           );
         }
         setWorkspace(next);
         setPreview(null);
-        setSelection([]);
         setConfirmed(false);
         setDiscardConfirmed(false);
       }
@@ -501,7 +457,6 @@ export function WorkspacePanel({
                     : "結果未確認です。表示は最後に取得した値です。操作は自動再送せず、同じ対象を再取得してください。",
         );
         setPreview(null);
-        setSelection([]);
       }
     } finally {
       if (current === generation.current) {
@@ -511,7 +466,6 @@ export function WorkspacePanel({
       }
     }
   };
-  const c = workspace?.candidate;
   if (readOnly)
     return (
       <WorkbenchPanel
@@ -556,14 +510,14 @@ export function WorkspacePanel({
     <WorkbenchPanel
       id="workspaces"
       eyebrow="Workspace"
-      title="作業領域と固定候補"
+      title="作業領域とマージ"
       status={busy ? "処理中" : "明示操作"}
     >
       <p role="status" aria-live="polite">
         {notice}
       </p>
       <p>
-        現在の作業Treeを直接編集する方式と、独立した作業領域を区別します。固定・採用・終了はそれぞれ別操作です。
+        独立した作業領域の変更は、コミットしてから別操作で正本にマージします。
       </p>
       <fieldset disabled={busy}>
         <button
@@ -593,9 +547,10 @@ export function WorkspacePanel({
               setQueueId(e.target.value);
               setPendingCreate(null);
               setWorkspace(q?.workspace ?? null);
+              setObservedHead(null);
+              setSourceCommit("");
               setPaths([]);
               setPreview(null);
-              setSelection([]);
               setConfirmed(false);
               setDiscardConfirmed(false);
             }}
@@ -741,7 +696,7 @@ export function WorkspacePanel({
               <dd>
                 {workspace.baseCommit}
                 <br />
-                {workspace.head}
+                {observedHead ?? workspace.head}
               </dd>
               <dt>状態</dt>
               <dd>
@@ -801,6 +756,58 @@ export function WorkspacePanel({
             >
               保持解除
             </button>
+            {workspace.phase === "ready"
+              ? (() => {
+                  const source = sourceCommit;
+                  const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+                  return (
+                    <fieldset>
+                      <legend>Workspaceのコミットをマージ</legend>
+                      <p>
+                        確認したコミットIDを指定すると、現在の正本ブランチへマージします。競合時は作業ツリーに途中状態を残します。
+                      </p>
+                      <label>
+                        WorkspaceのコミットID
+                        <input
+                          value={source}
+                          onChange={(e) => {
+                            setSourceCommit(e.target.value);
+                            setConfirmed(false);
+                          }}
+                        />
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(e) => setConfirmed(e.target.checked)}
+                        />
+                        このコミットを正本へ取り込むことを確認しました
+                      </label>
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          needsRefresh ||
+                          !confirmed ||
+                          !oid.test(source)
+                        }
+                        onClick={() =>
+                          void call({
+                            projectId,
+                            queueId,
+                            workspaceId: workspace.workspaceId,
+                            operation: "merge",
+                            sourceCommit: source,
+                          })
+                        }
+                      >
+                        指定コミットをマージ
+                      </button>
+                    </fieldset>
+                  );
+                })()
+              : null}
             <h3>変更内容を確認</h3>
             <div className="table-scroll">
               <ul>
@@ -827,8 +834,10 @@ export function WorkspacePanel({
             {preview ? (
               <>
                 <p>
-                  {preview.selection.path} —{" "}
-                  {preview.selection.blobId ?? "明示削除"}
+                  {preview.path} —{" "}
+                  {preview.committed
+                    ? preview.head
+                    : (preview.blobId ?? "明示削除")}
                 </p>
                 <pre
                   style={{
@@ -844,198 +853,13 @@ export function WorkspacePanel({
                       ? "binaryファイル。内容は表示していません。"
                       : "削除又は差分なし")}
                 </pre>
-                {preview.binary && !c ? (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={binaryConfirmed}
-                      onChange={(e) => setBinaryConfirmed(e.target.checked)}
-                    />
-                    binaryの内容を別ツールで確認しました
-                  </label>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={!!c || (preview.binary && !binaryConfirmed)}
-                  onClick={() => {
-                    setSelection((s) => [
-                      ...s.filter((p) => p.path !== preview.selection.path),
-                      preview.selection,
-                    ]);
-                    setPreview(null);
-                  }}
-                >
-                  確認したfile全体を固定対象へ追加
-                </button>
               </>
             ) : null}
-            <ul>
-              {selection.map((s) => (
-                <li key={s.path}>
-                  {s.path}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelection((v) => v.filter((p) => p.path !== s.path))
-                    }
-                  >
-                    選択解除
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {!c ? (
-              <>
-                <label>
-                  候補名
-                  <input
-                    maxLength={120}
-                    value={candidateName}
-                    onChange={(e) => setCandidateName(e.target.value)}
-                  />
-                </label>
-                <label>
-                  関連CHG ID（カンマ区切り・任意）
-                  <input
-                    value={relatedChanges}
-                    onChange={(e) => setRelatedChanges(e.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={!selection.length || needsRefresh}
-                  onClick={() =>
-                    void call({
-                      ...common,
-                      operation: "freeze",
-                      operationId: crypto.randomUUID(),
-                      baseCommit: workspace.baseCommit,
-                      expectedHead: workspace.head,
-                      selection,
-                      candidateName: candidateName || null,
-                      relatedChangeIds: relatedChanges
-                        .split(",")
-                        .map((id) => id.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                >
-                  選択内容を候補として固定
-                </button>
-              </>
-            ) : (
-              <>
-                <h3>固定候補：{c.name ?? c.operationId}</h3>
-                <p>
-                  {c.phase} — {c.candidateCommit ?? "固定未完了"}
-                </p>
-                <ul>
-                  {c.selection.map((s) => (
-                    <li key={s.path}>
-                      {s.path} — {s.blobId ?? "削除"}
-                      {c.candidateCommit ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void call({
-                              operation: "candidate-diff",
-                              projectId,
-                              queueId,
-                              workspaceId: workspace.workspaceId,
-                              path: s.path,
-                            })
-                          }
-                        >
-                          固定差分を確認
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                {c.phase === "freezing" ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void call({
-                        ...common,
-                        operation: "freeze",
-                        operationId: c.operationId,
-                        baseCommit: c.baseCommit,
-                        expectedHead: workspace.head,
-                        selection: c.selection,
-                        candidateName: c.name,
-                        relatedChangeIds: c.relatedChangeIds,
-                      })
-                    }
-                  >
-                    同じ候補の固定を再確認
-                  </button>
-                ) : null}
-                <label>
-                  取込先Branch
-                  <input
-                    value={targetBranch}
-                    onChange={(e) => setTargetBranch(e.target.value)}
-                    disabled={c.target !== null}
-                  />
-                </label>
-                <label>
-                  確認した取込先HEAD
-                  <input
-                    value={targetHead}
-                    onChange={(e) => setTargetHead(e.target.value)}
-                    disabled={c.target !== null}
-                  />
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(e) => setConfirmed(e.target.checked)}
-                  />
-                  対象Commit・取込先又は破棄対象を確認しました
-                </label>
-                <button
-                  type="button"
-                  disabled={
-                    !confirmed ||
-                    !c.candidateCommit ||
-                    !["fixed", "merging", "merged"].includes(c.phase)
-                  }
-                  onClick={() =>
-                    c.candidateCommit &&
-                    void call({
-                      ...common,
-                      operation: "adopt",
-                      candidateCommit: c.candidateCommit,
-                      targetBranch: c.target?.targetBranch ?? targetBranch,
-                      expectedTargetHead:
-                        c.target?.expectedTargetHead ?? targetHead,
-                    })
-                  }
-                >
-                  この固定候補を採用・Merge
-                </button>
-                <button
-                  type="button"
-                  disabled={!confirmed || c.phase === "merging"}
-                  onClick={() =>
-                    void call({
-                      ...common,
-                      operation: "close-candidate",
-                      expectedCommit: c.candidateCommit,
-                      disposition:
-                        c.disposition ??
-                        (c.phase === "merged" ? "adopted" : "rejected"),
-                    })
-                  }
-                >
-                  {c.disposition === "adopted"
-                    ? "採用済み候補を終了"
-                    : "候補を不採用として終了"}
-                </button>
-              </>
-            )}
+            {workspace.legacyCandidateRetained ? (
+              <p>
+                旧候補が残っています。マージ時に正本への取り込みを確認できれば旧候補を整理します。未取り込みや確認できない場合は保持し、破棄もできません。
+              </p>
+            ) : null}
             <label>
               <input
                 type="checkbox"
@@ -1046,7 +870,7 @@ export function WorkspacePanel({
             </label>
             <button
               type="button"
-              disabled={!discardConfirmed || !!c}
+              disabled={!discardConfirmed || workspace.legacyCandidateRetained}
               onClick={() =>
                 void call({
                   ...common,

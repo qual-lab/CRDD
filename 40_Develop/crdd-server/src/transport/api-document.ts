@@ -86,37 +86,6 @@ const errorResponse = (description: string, details?: object) => ({
     : apiErrorContent,
 });
 
-const workspaceCandidate = fields({
-  operationId: string,
-  name: nullable(string),
-  workspaceName: nullable(string),
-  phase: values("freezing", "fixed", "merging", "merged", "removing"),
-  baseCommit: gitObjectId,
-  candidateCommit: nullable(gitObjectId),
-  mergeCommit: nullable(gitObjectId),
-  target: nullable(
-    fields({ targetBranch: string, expectedTargetHead: gitObjectId }),
-  ),
-  disposition: nullable(values("adopted", "rejected")),
-  selection: arrayOf(
-    fields({
-      path: string,
-      blobId: nullable(gitObjectId),
-      mode: nullable(values("100644", "100755")),
-    }),
-  ),
-  relatedChangeIds: arrayOf(string),
-  primaryFailure: nullable(reason),
-  cleanupFailure: nullable(reason),
-  lastResult: nullable(
-    fields({
-      status: values("completed", "blocked"),
-      reason,
-      effectIssued: boolean,
-      cleanupConfirmed: boolean,
-    }),
-  ),
-});
 const workspaceView = fields({
   workspaceId: string,
   name: nullable(string),
@@ -126,19 +95,47 @@ const workspaceView = fields({
   phase: values("creating", "ready", "discarding"),
   holdUntil: nullable(string),
   primaryFailure: nullable(reason),
-  candidate: nullable(workspaceCandidate),
+  legacyCandidateRetained: boolean,
+  merge: nullable(
+    fields({
+      operationId: string,
+      queueId: string,
+      sourceCommit: gitObjectId,
+      targetBranch: string,
+      expectedTargetHead: gitObjectId,
+      mergeCommit: nullable(gitObjectId),
+    }),
+  ),
 });
 const workspaceFailure = fields({
   status: { const: "blocked" },
   reason,
   workspace: nullable(workspaceView),
   gitEffectIssued: boolean,
-  cleanupConfirmed: nullable(boolean),
   manualRecoveryRequired: boolean,
   recoveryId: nullable(string),
   releaseFailure: nullable(reason),
   releaseRecoveryId: nullable(string),
 });
+const workspaceMergeFailure = {
+  ...workspaceFailure,
+  properties: {
+    ...workspaceFailure.properties,
+    merge: nullable(
+      fields(
+        {
+          status: values("completed", "blocked"),
+          reason,
+          sourceCommit: gitObjectId,
+          commitId: nullable(gitObjectId),
+          effectIssued: boolean,
+          targetEffectIssued: boolean,
+        },
+        ["targetEffectIssued"],
+      ),
+    ),
+  },
+};
 
 const recordFields = {
   projectId: string,
@@ -1141,11 +1138,9 @@ const openApiDocument = {
           "rename",
           "hold",
           "discard",
-          "freeze",
-          "adopt",
-          "close-candidate",
+          "merge",
         ),
-        data: workspaceFailure,
+        data: workspaceMergeFailure,
       }),
     },
   },

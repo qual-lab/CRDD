@@ -9,7 +9,7 @@ Architecture ID: `ARCH-000015`
 
 v0.22のRuntimeでは、本書の目的限定の送信許可を、認証・認可済みRepository依頼と現在のRepository送信Policyによって成立させる。専用の確認コード・永続同意・送信Grantは要求しない。依頼の用途、情報分類、送信範囲、選定、秘密情報拒否、結果相関および候補採否の権限分離は維持する。表示時の通信設定は参考情報とし、Task実行開始時に最新の追加Hostを一度捕捉する。後続Stageでは再読取りせず、DIが技術Policyを構成・強制する。
 
-[Workspace方式](../../Details/coordinator/05_Workspace.md)では、コード変更のCandidateは対象Workspaceの固定Git成果とし、採否・Decision・許可はOrchestratorに保持する。Topic／Meetingの提案や判断候補一般までCommitへ変換しない。Direct編集・候補固定・Isolatedからの取込は異なるEffectであり、送信同意をいずれの書込み許可へも流用しない。旧Bundle保持・公開・破棄・採用・回復の本番利用側が置換されるまで旧Storeを撤去しない。
+[Workspace方式](../../Details/coordinator/05_Workspace.md)では、Isolatedのコード変更を通常のGitコミットから明示的に正本へマージする。送信同意をコミットやマージの書込み許可へ流用しない。Topic／Meetingの提案や判断候補一般はGitコミットへ変換しない。旧候補専用の処置は公開しない。既存Refと記録の扱いはWorkspace方式に従う。
 
 not_authorized→authorized→sent→returned→candidate→adoptedを別AuthorityとEffectにし、送信、受領、採用を相互流用しない。
 
@@ -18,7 +18,7 @@ not_authorized→authorized→sent→returned→candidate→adoptedを別Authori
 | 状態Owner | External Information Boundary |
 | 所有する責務 | 目的限定の送信同意、読取り助言／変更候補の分離、最小化送信、同じ依頼への結果帰還、候補隔離、採否 |
 | 所有しない責務 | 送信同意からの結果採用、外部AIへの決定権限移譲、所有正本の無断更新 |
-| 主な外部境界 | 外部AI／API／MCP、候補保持先、所有正本、人間判断。コード変更候補の目標保持先はGit固定成果であり、旧Candidate Storeは移行元 |
+| 主な外部境界 | 外部AI／API／MCP、候補保持先、所有正本、人間判断。コード変更はWorkspaceの通常のコミットで保持できる。旧Candidate Storeは履歴上の方式 |
 
 基準実装では候補本体の隔離・読取り・破棄と下位実行がCoordinatorに残る。Workspace目標ではコード候補の寿命・採否記録・正本反映の調整はOrchestrator、Git保持・読取り・除去の技術操作はVersion Control、単発実行調整はCoordinator、隔離資源はDocker Isolationへ分ける。AI AdapterはProvider固有の搬送・抽出を行うが、送信同意、候補採用、Repository更新Authorityを発行しない。人間の採用判断はOrchestratorによる自動選択で代替しない。Topic／Meetingの候補処置は各Domain APIの業務契約を維持し、同じ候補という語だけで全用途を汎用採用機構へ統合しない。
 

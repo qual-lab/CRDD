@@ -264,7 +264,7 @@ DI内部22関数の責務名への改名は、既存ERB-IT-004の公開／内部
 
 ## 実AI編集とHTTP照会の検証分離 — 2026-10-30
 
-ERB-IT-021の編集ToolはCoordinator公開APIで受付・wait・exact同ID取消・closeを行い、Domain保存の同Request終端を照合する。新しい試験専用子ではAI開始を禁止し、Docker観測だけを合成化し、実Git・Domain保存・両Workspaceの候補固定／二親Merge／回収を確認する。HTTPを使う既存の通常受付・取消・応答喪失・期限の試験は別に維持する。
+ERB-IT-021の編集ToolはCoordinator公開APIで受付・wait・exact同ID取消・closeを行い、Domain保存の同Request終端を照合する。新しい試験専用子ではAI開始を禁止し、Docker観測だけを合成化し、実Git・Domain保存・両Workspaceの通常コミット／二親マージ／回収を確認する。HTTPを使う既存の通常受付・取消・応答喪失・期限の試験は別に維持する。
 
 開始拒否、wait失敗、期限Abortと取消一回、取消失敗／別ID／未回収、close失敗、Domain欠測／Lock未解放／別ID／非終端／status・reason・cleanup・回復参照・Project・Owner・Lease不一致を反証する。正常結果があってもDomain照合不能なら編集検証成功を返さない。元結果・一次理由と回復参照、既存の全清掃Gate・Source不変確認を維持する。実AI再送・実Docker・過去保持物操作はこの非AI検証に含めず、UI／HTTPの既知故障を解消済みとは扱わない。
 

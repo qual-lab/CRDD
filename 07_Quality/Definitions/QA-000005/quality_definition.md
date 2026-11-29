@@ -9,15 +9,15 @@
 [採用済みの計画集約方針](../../../06_Architecture/Details/coordinator/05_Workspace.md#複数task計画のworkspace集約2026-10-18採用済み切替未完了)から、既存の`CPR-IT-001`／004／006へ次を接続する。単発Workspace又は合成Gitの成功を、計画全体の置換成功へ流用しない。
 
 - 同じWorkspaceの二Taskが、依存関係の有無にかかわらず順番に開始され、後続が前の変更を読み、Task完了時のCommit・Merge・旧Bundle生成が0である。
-- Directでは既存dirty／stage／未追跡fileを保全し、Git採用を必須とせず既存の明示品質受入へ進む。Isolatedでは選択した候補の明示固定・別採用を経ても、品質受入までは全体完成と表示しない。
+- Directでは既存dirty／stage／未追跡fileを保全し、Git採用を必須とせず既存の明示品質受入へ進む。Isolatedでは通常コミットの明示マージを経ても、品質受入までは全体完成と表示しない。
 - 初回と別Process再入場で、同じQueue・Workspace・結果参照・待ち状態を保持する。初回変更観測の欠測をTask再送又は旧Store fallbackの根拠にしない。
-- Isolatedの明示Merge後、別Process再入場でも、元計画Revisionと既存採用記録・現在HEADを照合して品質受入へ進める。採用前、別HEAD、記録欠測は公開判断Ownerで拒否し、候補Ref終了だけを採用根拠にしない。DirectへこのGit条件を適用しない。
+- Isolatedの明示Merge後、別Process再入場でも、元計画Revisionと既存採用記録・現在HEADを照合して品質受入へ進める。採用前、別HEAD、記録欠測は公開判断Ownerで拒否し、旧候補Refの有無を採用根拠にしない。DirectへこのGit条件を適用しない。
 - 取消、共有Treeとの競合、結果保存失敗、Lease解放失敗では元失敗・同じ回復参照を維持する。旧`adoptResult`による自動採用要求はEffect前に拒否し、必要な明示操作を示す。
 - 本番利用側と旧保存領域・未解決参照を確認し、内容保全と置換接続を終えたものだけを除去する。旧候補の成功Evidence、Context候補判断、品質受入Decisionを一括削除しない。
 - 通常CLIを含む上位の受付でWorkspace指定を解決し、Coordinatorへ選択済みの実行対象を搬送する。Coordinator側にWorkspace ID照会・台帳読取り・Direct／Isolated選択・上位Package依存を追加しない。未指定・別対象・観測不能はAI開始前に停止し、別Tree又は旧Bundleへfallbackしない。
 - 上位の解決後でも、Repository境界・Git管理領域・link／実体・Revision・Mount材料の必要な再確認を維持する。成功・取消・開始前拒否・回収不明で元対象との相関を落とさず、Coordinatorの清掃は自己所有の実行資源・一時投影だけとし、借用Tree・Branch・候補Refを削除しない。
 
-過去のMerge失敗から同操作で再入場した場合も、一次失敗を消さず、採用確定・Ref終了後に元計画へ品質受入できることを確認する。Commit IDは40又は64桁とし、中間長、別Queue・Project、記録欠測と別HEADを有限Snapshotでも拒否する。別Process試験は通常のNode起動で既存Workerを利用し、標準入力専用の実行形式を子Workerへ継承させない。
+Git処置後の保存結果が不明なときは、同操作で再入場して二重マージせず確定し、元計画の品質受入へ進めることを確認する。Commit IDは40又は64桁とし、中間長、別Queue・Project、記録欠測と別HEADを有限Snapshotでも拒否する。別Process試験は通常のNode起動で既存Workerを利用し、標準入力専用の実行形式を子Workerへ継承させない。
 
 本節は検証義務の具体化であり、全体Passの記録ではない。実結果と有限代役／実Git／実AIの成立範囲は既存変更記録から追跡する。
 
@@ -25,10 +25,10 @@
 
 再入場の反証は、同Ownerのunknown回収後の再観測、回復待機中の二重開始、Task clean後のLease終了保存失敗、正式回収後の上位保存失敗、Server再構成後の元ID観測・取消を含む。元実行のstatus／reasonと本文欠測を分け、保存／Leaseの副次失敗参照を保持する。終了履歴の別ID・consumer差・上位相関差・旧要約・欠測・重複・現在操作残存では終了を表示しない。これらの設計条件は実行済み結果とは区別する。
 
-Workspace Taskの完了を旧Bundle候補の生成・採用へ流さず、既存の`CPR-IT-001`／004／006で変更確認→明示固定→別採用を検証する。以下は[置換契約](../../../06_Architecture/Details/coordinator/05_Workspace.md#旧workbench-ai経路の置換契約2026-10-18移行中)から導く設計条件であり、実行済み結果ではない。
+Workspace Taskの完了を旧Bundle候補の生成・採用へ流さず、既存の`CPR-IT-001`／004／006で変更確認→通常コミット→明示マージを検証する。以下は[置換契約](../../../06_Architecture/Details/coordinator/05_Workspace.md#旧workbench-ai経路の置換契約2026-10-18移行中)から導く設計条件であり、実行済み結果ではない。
 
 - 単体と同Host共有の公開入口から、対象Repository／Workspace、明示Profile、送信同意と依頼種別を本番Dispatcherの入力まで照合する。助言は固定Context一件の読取り専用構成を観測し、空の許可Pathだけで保証しない。
-- Task完了、結果配送の受領、Workspace終了だけでは候補固定・Commit・Merge・Promotion・旧Bundle統合が発行されないことを確認する。
+- Task完了、結果配送の受領、Workspace終了だけではCommit・Merge・Promotion・旧Bundle統合が発行されないことを確認する。
 - 根拠参照付きの四分類と、Task／Attempt／Workspaceの同一性を公開結果まで確認する。不正結果・欠測・生Provider出力を正常な助言へ変換しない。
 - 実Writerを用い、Prompt・投影・回答本文が要求、計画、採用基準、Event、履歴へ別名で保存されないことを確認する。Process喪失後は本文欠測を明示し、自動再送0と、同IDでの回収・失敗確認が本文欠測から独立することを観測する。
 - 二重開始、応答喪失、古いRepositoryへの遅延応答、取消と完了の競合、保存拒否、清掃不明、結果配送不明を有限Provider代役と実保存・HTTPで確認する。実Browserでは誤った結果の採用0・自動再送0を確認する。
@@ -36,6 +36,8 @@ Workspace Taskの完了を旧Bundle候補の生成・採用へ流さず、既存
 有限代役・実Git・実Writerの結合結果は、実Provider／Docker実境界・人間UAT・実データ移行の成功と区別する。旧経路のSource撤去は代替能力の接続と必要検証が成立した後だけ行う。
 
 ## 候補固定・採用・名前の追加検証条件（2026-10-18）
+
+この節の固定候補に固有の条件は当時の検証契約であり、現行の受入条件ではない。現在は、通常コミットの正本マージで同じ元コミット・取込先・操作IDを照合し、再送で二重マージしないこと、退役した入口で旧Ref・記録が変更されないことを確認する。
 
 単発受付の追加反証は既存`CPR-IT-004`／010／012で、反復助言・編集、既存実Leaseの未取得拒否と取得不明、元ID再入場、本文喪失、一次失敗と保存／解放失敗、回復後の元status／reason保持、履歴一件、二重開始拒否、取消join中の失効、共有の二主体・二Repository分離を確認する。`ERB-UT-023`では助言の実Operation通知保存拒否をProvider前で止め、作成済みHostの清掃不明時にも同exact参照を維持する。有限依存・実Writer・実HTTPの成立を実Provider／実Docker全体の成功へ拡張しない。
 

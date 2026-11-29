@@ -54,7 +54,9 @@ export function getWorkspaceToolDefinitions() {
   return Object.entries(MCP_WORKSPACE_TOOLS).map(([operation, name]) => ({
     name,
     description:
-      "人間が指定した対象・内容だけを扱います。固定と採用は別操作です。Task完了から固定・採用・破棄を自動発行せず、失敗時も自動再送しません。",
+      operation === "merge"
+        ? "人間が確認したWorkspaceのコミットを現在の正本ブランチへ取り込みます。操作が競合している場合は待機・自動再送せず停止します。"
+        : "人間が指定した対象・内容だけを扱います。Task完了からマージ・破棄を自動発行せず、失敗時も自動再送しません。",
     annotations: {
       readOnlyHint: isWorkspaceRead(operation),
       destructiveHint: !isWorkspaceRead(operation),
@@ -82,14 +84,16 @@ export async function dispatchWorkspaceTool(
   > & { repositoryId: string };
   const captured = Object.freeze({ ...input, operation });
   let prepared: Awaited<ReturnType<typeof prepareWorkspaceOperation>>;
+  let dispatched = false;
   try {
-    prepared = await prepareWorkspaceOperation(captured, signal);
+    prepared = await prepareWorkspaceOperation(captured, signal, () => {
+      dispatched = true;
+    });
   } catch {
     return signal.aborted
       ? protocolError(params.id, -32800, "Request cancelled")
       : protocolError(params.id, -32603, "Workspace outcome unavailable");
   }
-  let dispatched = false;
   try {
     if (signal.aborted)
       return protocolError(params.id, -32800, "Request cancelled");
@@ -102,9 +106,9 @@ export async function dispatchWorkspaceTool(
     );
     if (signal.aborted)
       return protocolError(params.id, -32800, "Request cancelled");
-    if (!access) throw new Error("workspace_access_unavailable");
-    dispatched = true;
-    const result = executeWorkspace(
+    if (!access || access.projectId !== command.projectId)
+      throw new Error("workspace_access_unavailable");
+    const result = await executeWorkspace(
       access.ownerRoot,
       access.projectId,
       command,

@@ -61,15 +61,17 @@ Worktree作成
   保持Refの確保は呼出し側の明示要求 → update-ref → 読戻し
 
 Merge
-  対象・HEAD・設定 → merge-base → merge-tree → status・HEAD再確認
-    → 必要時 merge --no-ff --no-commit
-    → write-tree・保留Mergeを確認 → commit → HEAD・親・Treeの読戻し
+  対象・HEAD・設定・祖先関係を確認
+    → git merge --no-ff を一回だけ発行
+    → HEAD・親・マージ識別子を確認、競合時はGitの未解決状態を保持
 
 Worktree・Refの除去
   登録・直接Ref・期待OID・実体・変更状態を確認
     → Worktreeを除去 → Worktreeの不存在を確認
     → 期待OID付き update-ref --no-deref -d → Refの不存在を確認
 ```
+
+作業領域を指定した新規の選択Commitでは、所有元を確かめる登録一覧とは別に、Git書込み前後の新しい一覧で受付Rootと対象を照合する。各観測では完全一致する直接Branchの種別とOIDを一つのGit応答で読み、変更有無（dirty）は判定に使わないため取得しない。選択バイト・外部フィルター設定・Commitの親と差分の検査は残す。保持Refでは、参照先のない間接Refを不存在に含めず、作成時は期待不存在付きCASの後に新しい応答から直接Refと期待OIDを照合する。前後の観測を共有せず、保存・回復は従来の呼出し側が所有する。
 
 作成・廃棄・Merge前後の観測はそれぞれ別の事実。選択Commitは通常Index／HEADを変更せず、保持Refの確保を含む全体の完了を推定しない。部分成立時は既知のRef／OIDと回収結果を返す。暗黙のstash・reset・abort、自動再発行は行わない。
 
@@ -95,9 +97,9 @@ Push    → 検証済みの送信先・期待OIDを受け取る → rev-parse HE
 
 `getRepository(candidate, "placement")`は、受付時の一つの観測から操作用Capabilityと正規Directory・Linked区分を返す。既定の戻り値は変更しない。返した配置はその後のGit操作の生存確認を代替しない。通常Repository自身へMergeする準備では、初回の登録一覧と同じRootの配置を再利用する。Linkedや別の共通管理領域では従来どおり所有元と対象を観測する。
 
-通常Repositoryで作業領域指定や一時Indexの回収がない既存Commitの再検査は、固定Objectから親・変更集合・選択Pathのmode／Blobだけを読む。別の共通管理領域がない場合は開始時と終了時に配置を検査し、途中の各Git呼出しではRootと管理領域の同一実体、設定ファイルの不変、`commondir`の明示不存在を確認する。作業領域の登録、Branch構文、外部filterの有効設定はこの読取りだけの処理では調べない。新規生成・一時Index回収・Linkedの既存経路、およびMerge実行前のWorktree・外部filter／driver確認は維持する。Mergeの開始時とCommit後の観測では、それぞれ同じHEADから親順とTreeを一括取得する。Merge直前の作業状態比較とCommit直前のHEAD・MERGE_HEAD・Index Tree照合は別時点として保つ。
+通常Repositoryで作業領域指定や一時Indexの回収がない既存Commitの再検査は、固定Objectから親・変更集合・選択Pathのmode／Blobだけを読む。別の共通管理領域がない場合は開始時と終了時に配置を検査し、途中の各Git呼出しではRootと管理領域の同一実体、設定ファイルの不変、`commondir`の明示不存在を確認する。作業領域の登録、Branch構文、外部filterの有効設定はこの読取りだけの処理では調べない。新規生成・一時Index回収・Linkedの既存経路、およびMerge実行前のWorktree・外部filter／driver確認は維持する。Workspaceマージは処置前に現在の正本と未完了マージの有無を確認し、処置後は結果の両親と件名を照合する。
 
-通常Repositoryの主WorktreeへのMergeでは、準備で確定したGit管理領域を、一つの要求内のGit呼出し・MERGE_HEAD読取りで再利用する。再利用時はRootと管理領域の実体、HEAD制御ファイル・設定・除外の観測値、`commondir`と欠測していた除外設定の明示不存在を照合する。期待Tree計算、Merge、Commit、Commit後の結果確認の直前では完全な配置観測も行う。Linkedは従来どおり完全観測し、MERGE_HEADの内容はどちらも開始前・Merge後／再開時・Commit直前に別々に読む。
+通常Repositoryの主WorktreeへのMergeでは、準備で確定したGit管理領域を、一つの要求内のGit呼出し・MERGE_HEAD読取りで再利用する。再利用時はRootと管理領域の実体、HEAD制御ファイル・設定・除外の観測値、`commondir`と欠測していた除外設定の明示不存在を照合する。処置を発行する前と結果を確定する前に、現在の直接ブランチとそのHEADを観測する。Linkedを正本として扱わず、未完了のマージは自動で継続しない。
 
 ## 実行断面の固定に使う既存Commit契約
 
@@ -400,8 +402,8 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 | Worktree | `getWorktree`、`createWorktree`、`removeWorktree`、`WorktreeTarget`、`WorktreeResult`、`WorktreeCreateRequest`、`WorktreeRemoveRequest` |
 | 現在内容・Index | `readTree`、`readFile`、`readFileDiff`、`readWorkingChanges`、`readWorktreeCreationSource`、`stagePaths`、`unstagePaths`、`WorkingChanges`、`TreePage`、`FileDiff`、`PathsRequest`、`FileReadRequest`、`WorkingFile` |
 | 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
-| Commit・Merge | `commitChanges`、`createCommit`、`mergeCommit`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`CommitCreateRequest`、`CommitCreateResult`、`CommitMergeRequest`、`CommitMergeResult` |
-| Ref | `createReference`、`removeReference`、`ReferenceCreateRequest`、`ReferenceRemoveRequest`、`ReferenceResult` |
+| Commit・Merge | `commitChanges`、`createCommit`、`readPrimaryMergeTarget`、`mergeWorkspaceCommit`、`observeGitMergeState`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`CommitCreateRequest`、`CommitCreateResult`、`WorkspaceCommitMergeRequest`、`CommitMergeResult` |
+| Ref | `createReference`、`removeReference`、`retireIntegratedCandidateReference`、`ReferenceCreateRequest`、`ReferenceRemoveRequest`、`ReferenceResult` |
 | Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`pushRepositoryRevision`、`RemoteTarget`、`RepositoryPushRequest` |
 | 宣言と除外 | `readRepositorySubmodules`、`readRepositoryEntries`、`registerRepositoryLocalIgnore` |
 
@@ -409,7 +411,15 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 
 RootのDirectory再確認2関数は、Domain等がGit以外のRepository-local保存を行う直前の原本確認に必要な実利用があるため維持する。静的なLocation説明辞書は撤去し、診断では取得結果と発行済みTokenの契約値だけを表示する。借用Treeの所属は既存の保存用実体Identityで確認し、HEAD不要の条件を維持する。Layout検査のRoot公開は撤去し、技術解析と既存反証は内部に保持する。未使用の契約定数のRoot再公開とLayoutの静的Adapter説明関数は撤去する。Host Pathを返す内部利用の値は利用者向け結果へ載せない。
 
-選択固定は既存Intent保存後、同期的に `createCommit → createReference` を呼び、必要なIndex回収とRef確定の合成結果だけを保存する。Commit生成後に回収が未確認でも既知OIDを捨てず、Ref確保を試みるが成功へ昇格しない。Ref読取りは `readRepositoryRevision(repository,{reference})` に明示不存在・存在・観測不能を保持する。指定Revisionの参照解決も同じ入口へ接続し、独立したGit実行や固定本文Readerを呼出し側に重複させない。
+通常マージの取込先は `readPrimaryMergeTarget` で主作業ツリーの直接ブランチとコミットを観測する。旧候補の整理では `retireIntegratedCandidateReference` が指定コミットの包含を確認し、取込先Refと対象Refの期待値が同時に成立するときだけ対象を削除する。新規の選択固定は現行のWorkspace操作では提供しない。Ref読取りは `readRepositoryRevision(repository,{reference})` に明示不存在・存在・観測不能を保持する。
+
+通常のファイルBackendの直接Refは、検証済みのHEAD・管理領域と結合して有界に読み取る。loose Refが存在しない場合はGitに解決を委ね、読取り不能・間接Refを不存在として扱わない。通常マージでは処置直前と結果確定でブランチ・HEADを照合し、結果はGitの親と件名を照合する。読取り間の非協調な差替えと元への復帰まで原子的に防ぐものではない。マージの外部filterとmerge driverの設定は1回のGit設定観測で拒否する。
+
+ServerのWorkspaceマージは `mergeWorkspaceCommit` を用いる。標準Gitの二親マージを一度だけ発行し、未解決のIndexを確認した競合はGitに残す。再確認はGit履歴の件名と親の相関に限り、途中マージの再開・中止は行わない。`observeGitMergeState` は未完了の作業ツリーをDirect実行から除くために使う。
+
+Workspaceマージと固定コミットの差分では、主作業ツリーの同じローカル設定が、外部ドライバーを含まない単純な構文だと確認できる場合だけ、追加の `git config` 起動を省く。判断できない設定は従来どおりGitで検査する。差分の前後確認は維持し、設定の再確認に失敗したときは観測失敗とする。マージでは、基点が正本と取込元双方の祖先であることを一括確認できなければ、個別確認して従来の理由を返す。
+
+固定コミット間の指定パスとパッチを両方求める場合は、1回のGit差分のNUL区切りraw recordからパスを読み、後続のパッチをそのまま返す。全体差分の従来の独立した容量上限、原本のWorktree登録・HEADを前後で確認する要件は維持する。作業ツリーやIndexの内容を固定コミット差分に混ぜない。
 
 `readWorktreeCreationSource`は受付時の未コミット変更を確認し、`clean`・`process`・`smudge`の設定を同じGit照会で観測する。完全一致した直接Branchの参照種別・OID・Object種別を一つのGit応答で確認する。`commit`と確認できたOIDは同じRepositoryの作成要求に引き渡せる。作成側は同じ観測とOIDならCommit種別を再照会せず、観測を渡さない任意OIDの入口は従来の検査を行う。対象Repository・Commitと、受付の照会前後および作成準備でGit設定Fileの実体・内容が一致する場合だけ、checkout用filterを再照会しない。変更・欠測又は確認済み基準がない場合は、従来どおり作成準備で照会する。除外設定は作成先を確認した準備段階で、同名Refの確認より前に照合する。サブモジュールの存在では作成を拒否せず、`worktree add`の再帰を無効にする。作成前は同じWorktree一覧を所有元・現在Treeの解決と登録衝突確認に共用し、対象Pathの実在と同名Refの不存在は別に確認する。同名Refは`git show-ref --exists`の明示不存在のときだけ作成に進む。間接Refも存在として停止し、このコマンドが未対応または観測できないGitでは作成しない。`worktree add -b`は既存Branchを上書きしない。作成後は新しい一覧と実体を照合し、BranchとHEADは同じ登録行から読む。別のRef読取りや作業Treeの全変更走査は行わない。
 

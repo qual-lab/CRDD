@@ -1342,7 +1342,7 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
       scenario === "isolated" || scenario.startsWith("isolated-");
     snapshot.repositoryBindingId = "binding";
     if (isIsolated) {
-      Object.assign(firstQueue, { generation: 12, state: "cancelled" });
+      Object.assign(firstQueue, { generation: 6, state: "cancelled" });
       snapshot.historyPending = [
         {
           id: "workspace-ws",
@@ -1351,37 +1351,25 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
           primaryFailure: null,
         },
       ];
-      const candidate = {
+      const merge = {
         kind: "adoption",
         repositoryBindingId: "binding",
         projectId: "project.workspace-verification",
         milestoneId: "milestone-a",
         queueId: "queue-a",
-        identity: "workspace-candidate-op",
+        identity: "workspace-merge-op",
         value: {
-          recordKind: "workspace-candidate",
-          request: { workspaceId: "ws", operationId: "op", baseCommit: "base" },
-          target: { expectedTargetHead: "base", targetBranch: "main" },
-          candidateCommit: "candidate",
-          mergeCommit: "merge",
-          disposition: "adopted",
-          primaryFailure: null,
-        },
-      };
-      const closed = {
-        ...candidate,
-        identity: "workspace-candidate-close-op",
-        value: {
-          recordKind: "workspace-candidate-close",
+          recordKind: "workspace-merge",
           workspaceId: "ws",
           operationId: "op",
-          candidateCommit: "candidate",
-          disposition: "adopted",
-          refAbsent: true,
-          cleanupFailure: null,
+          baseCommit: "base",
+          targetBranch: "main",
+          expectedTargetHead: "base",
+          sourceCommit: "source",
+          mergeCommit: "merge",
         },
       };
-      const records = [candidate, closed];
+      const records = [merge];
       snapshot.results = records;
       if (scenario === "isolated-lease-evidence-unexpected")
         snapshot.leaseEvidence = ["acquired", "released"].map(
@@ -1401,7 +1389,7 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
         Object.assign(snapshot, {
           historyPending: [...(snapshot.historyPending as unknown[]), {}],
         });
-      if (scenario === "isolated-result-extra") records.push(candidate);
+      if (scenario === "isolated-result-extra") records.push(merge);
       if (scenario === "isolated-result-missing") records.pop();
     }
     const isAi = scenario.startsWith("ai-") || scenario.includes("isolated-ai");
@@ -1485,7 +1473,7 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
     const parentPath = path.resolve("fixture");
     const result = runInNewContext(
       stripTypeScriptTypes(
-        `const snapshot=JSON.parse(snapshotJson); const readState=()=>{if(scenario!=='owner')onSnapshotRead();return {status: ['read','owner'].includes(scenario)?'blocked':'completed',lockReleased:scenario!=='release',value:{payloadSha256:JSON.stringify(snapshot)}};}; const readStoredExecutionFixture=(_root,payload)=>{if(scenario==="ai-physical-version-mismatch")throw Error("fixture_version_changed");return JSON.parse(payload);}; let configurationReads=0; const Date={now:()=>123456}; const getRepositoryFromWorkingDirectory=()=>scenario==="history-root-unavailable"?{status:"blocked"}:{status:"completed",capability:{}}; const readCoordinatorConfig=()=>{configurationReads++;return scenario==="history-config-missing"?{status:"blocked"}:{status:"ready",config:{historyRetentionDays:scenario==="history-config-changed"&&configurationReads>1?31:30}};}; const retireStateRecords=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onMaintain();if(scenario==='ai-maintain-blocked')return{status:'blocked',reason:'synthetic_save_failure'};if(scenario!=='ai-post-task-retained'){snapshot.queueEntries=snapshot.queueEntries.map(q=>q.queueId==='request-abc'?{...q,historySettled:true}:q);snapshot.historyPending=snapshot.historyPending.filter(q=>q.id!=='request-abc');snapshot.leaseEvidence=snapshot.leaseEvidence.filter(q=>q.content.queueId!=='request-abc');}if(scenario==='isolated-ai-post-result-loss')snapshot.results=[];return{status:'completed',reason:'coordinator_terminal_records_retired',value:scenario==='ai-maintain-zero'?0:scenario==='ai-maintain-two'?2:1};}; const transferHistory=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onTransfer();snapshot.historyPending=[];if(scenario==='isolated-post-result-loss')snapshot.results=[];return {status:scenario==='transfer'?'blocked':'completed',reason:'coordinator_history_transferred',value:{recorded:isIsolated?1:0,expired:scenario==='isolated-transfer-expired'?1:0}};}; ${body}\nconst mode=scenario==='unknown-mode'?'../escape':isIsolated?'isolated':'direct'; assessFixtureRemoval(parentPath,mode,{mode,preflightOnly:!isAi,requestId:scenario==='ai-request-mismatch'?'request-bad':'request-abc',task:{requestId:'request-abc',status:'completed',reason:null,executionStatus:'completed',cleanupConfirmed:true,primaryFailure:null,recoveryIds:[],secondaryFailures:[]},base:'base',mergeCommit:'merge',candidateCommit:'candidate',workspaceId:scenario==='isolated-workspace-mismatch'?'other':isIsolated?'ws':null});`,
+        `const snapshot=JSON.parse(snapshotJson); const readState=()=>{if(scenario!=='owner')onSnapshotRead();return {status: ['read','owner'].includes(scenario)?'blocked':'completed',lockReleased:scenario!=='release',value:{payloadSha256:JSON.stringify(snapshot)}};}; const readStoredExecutionFixture=(_root,payload)=>{if(scenario==="ai-physical-version-mismatch")throw Error("fixture_version_changed");return JSON.parse(payload);}; let configurationReads=0; const Date={now:()=>123456}; const getRepositoryFromWorkingDirectory=()=>scenario==="history-root-unavailable"?{status:"blocked"}:{status:"completed",capability:{}}; const readCoordinatorConfig=()=>{configurationReads++;return scenario==="history-config-missing"?{status:"blocked"}:{status:"ready",config:{historyRetentionDays:scenario==="history-config-changed"&&configurationReads>1?31:30}};}; const retireStateRecords=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onMaintain();if(scenario==='ai-maintain-blocked')return{status:'blocked',reason:'synthetic_save_failure'};if(scenario!=='ai-post-task-retained'){snapshot.queueEntries=snapshot.queueEntries.map(q=>q.queueId==='request-abc'?{...q,historySettled:true}:q);snapshot.historyPending=snapshot.historyPending.filter(q=>q.id!=='request-abc');snapshot.leaseEvidence=snapshot.leaseEvidence.filter(q=>q.content.queueId!=='request-abc');}if(scenario==='isolated-ai-post-result-loss')snapshot.results=[];return{status:'completed',reason:'coordinator_terminal_records_retired',value:scenario==='ai-maintain-zero'?0:scenario==='ai-maintain-two'?2:1};}; const transferHistory=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onTransfer();snapshot.historyPending=[];if(scenario==='isolated-post-result-loss')snapshot.results=[];return {status:scenario==='transfer'?'blocked':'completed',reason:'coordinator_history_transferred',value:{recorded:isIsolated?1:0,expired:scenario==='isolated-transfer-expired'?1:0}};}; ${body}\nconst mode=scenario==='unknown-mode'?'../escape':isIsolated?'isolated':'direct'; assessFixtureRemoval(parentPath,mode,{mode,preflightOnly:!isAi,requestId:scenario==='ai-request-mismatch'?'request-bad':'request-abc',task:{requestId:'request-abc',status:'completed',reason:null,executionStatus:'completed',cleanupConfirmed:true,primaryFailure:null,recoveryIds:[],secondaryFailures:[]},base:'base',mergeCommit:'merge',sourceCommit:'source',mergeOperationId:'op',workspaceId:scenario==='isolated-workspace-mismatch'?'other':isIsolated?'ws':null});`,
       ),
       {
         assert,
@@ -1520,7 +1508,7 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
           args[0] === "rev-list"
             ? scenario === "isolated-git-parents"
               ? "wrong"
-              : "merge base candidate"
+              : "merge base source"
             : args[0] === "worktree"
               ? scenario === "worktree"
                 ? "worktree root\nworktree other"

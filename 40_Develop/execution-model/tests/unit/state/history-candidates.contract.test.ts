@@ -22,7 +22,10 @@ import type {
   SnapshotObservations,
 } from "../../../src/composition/types.ts";
 import { PROJECT_SNAPSHOT_SCHEMA } from "../../../src/composition/types.ts";
-import { encodeStateValue } from "../../../src/composition/validation.ts";
+import {
+  encodeStateValue,
+  isStateObject,
+} from "../../../src/composition/validation.ts";
 
 type Candidate<T> =
   | {
@@ -58,6 +61,7 @@ const candidateDependencies = {
   ...stateValidation,
   PROJECT_SNAPSHOT_SCHEMA,
   queueIsClosed,
+  isStateObject,
 };
 const {
   prepareHistoryPending,
@@ -171,6 +175,7 @@ function observations() {
         return {
           schema: PROJECT_SNAPSHOT_SCHEMA,
           processId: 7,
+          workspaceManagementAbsent: () => true,
           leaseResourcesAbsent: (identity: string) => {
             calls.push(`lease:${identity}`);
             return true;
@@ -308,6 +313,41 @@ test("履歴確定は閉鎖・再読後だけ実行記録を確定しIDと受付
     );
   }
 });
+/** 旧候補を含むマージ結果の記録は、通常履歴の退役対象から外す。 @trace PRL-UT-006 */
+test("履歴退役は保存済みの旧採否・候補終了・通常マージの各記録を保持する", () => {
+  const f = fixture();
+  const record = (
+    recordKind: string,
+    identity: string,
+  ): Snapshot["results"][number] => ({
+    contract: "crdd-coordinator/integration/v1",
+    kind: "adoption",
+    identity,
+    repositoryBindingId: f.current.repositoryBindingId,
+    projectId: f.queue.projectId,
+    queueId: f.queue.queueId,
+    milestoneId: f.queue.milestoneId,
+    value: { recordKind },
+    contentHash: "a".repeat(64),
+  });
+  const preserved = [
+    record("workspace-candidate", "workspace-candidate-legacy"),
+    record("workspace-candidate-close", "workspace-candidate-close-legacy"),
+    record("workspace-merge", "workspace-merge-current"),
+  ];
+  const result = prepareTerminalRecordRetirement(
+    {
+      ...f.current,
+      historyPending: [f.row],
+      results: [...preserved, record("other", "ordinary")],
+    },
+    observations().ops,
+  );
+  assert.equal(result.status, "completed");
+  if (result.status === "completed")
+    assert.deepEqual(result.value.next?.results, preserved);
+});
+
 /**
  * 履歴不明・例外ではpendingと元版を保全する。
  * @responsibility 有限観測の順序と対象外保持を検証する。

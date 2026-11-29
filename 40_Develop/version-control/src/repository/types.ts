@@ -232,13 +232,15 @@ export type CommitCreateResult = Readonly<{
   changedPaths: readonly string[];
 }>;
 
-/** 対象Worktreeの期待HEADと統合するCommitを指定する。 */
-export type CommitMergeRequest = Readonly<{
+/** 正本の期待HEADと取込元Workspace、Git履歴の相関に使う識別子。 */
+export type WorkspaceCommitMergeRequest = Readonly<{
   baseCommit: string;
   sourceCommit: string;
   targetBranch: string;
   expectedHead: string;
-  message: string;
+  worktree: WorktreeTarget;
+  operationId: string;
+  observeOnly?: boolean;
 }>;
 /** Merge結果・現在Revision・発行有無と未確認状態。 */
 export type CommitMergeResult = Readonly<{
@@ -247,6 +249,8 @@ export type CommitMergeResult = Readonly<{
   sourceCommit: string;
   commitId: string | null;
   effectIssued: boolean;
+  /** 取込先のGit処置を発行したか。 */
+  targetEffectIssued?: boolean;
 }>;
 
 /** 現在Fileを読む。比較基準の省略時は同じ観測のHEADを使う。 */
@@ -269,6 +273,10 @@ export type CommitDiffRequest = Readonly<{
   baseCommit: string;
   commitId: string;
   path?: string | undefined;
+  /** 差分の本文は生成せず、変更Pathだけを読む。 */
+  pathsOnly?: boolean;
+  /** 固定Commitがこの既知の改訂から前進したことを確認する。 */
+  expectedAncestor?: string;
 }>;
 /** Commit間の変更集合と差分取得の結果。 */
 export type CommitDiff = Readonly<{

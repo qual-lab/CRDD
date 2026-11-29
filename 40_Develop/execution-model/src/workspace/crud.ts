@@ -14,9 +14,13 @@ import {
 import {
   observeSnapshotLeaseResources,
   withSnapshotOperation,
+  workspaceManagementIdentity,
+  workspaceManagementResourcesAbsent,
+  workspaceRegistrationIdentity,
 } from "../composition/crud.ts";
 import {
   encodeStateValue,
+  isStateObject,
   leaseIdentity,
   leaseScopeOccupied,
   snapshotStateRecord,
@@ -25,48 +29,57 @@ import {
 import type { Snapshot } from "../composition/types.ts";
 import type {
   RepositoryWorktreeResult,
-  WorkspaceCandidateResult,
+  WorkspaceMergeRecord,
   WorkspaceRecord,
 } from "./types.ts";
 
 import {
   prepareIntegrationRecordCreation,
-  prepareWorkspaceCandidateUpdate,
-  readWorkspaceCandidateClosure,
   prepareWorkspaceCreationUpdate,
   prepareWorkspaceDiscardUpdate,
   prepareWorkspaceObservationUpdate,
   prepareWorkspaceMetadataUpdate,
+  validWorkspaceMerge,
 } from "./validation.ts";
 
-/** 正本採用を含むWorkspaceのGit処置と観測をRepository単位の物理排他で保護する。 @trace ARCH-000004 */
+/** 対象固有の管理処置と、Repository全体の管理処置の相互排他を取得する。 @trace ARCH-000004 */
 export function beginWorkspaceOperation(
   repository: StorageRootInput,
   binding: string,
   projectId: string,
   queueId: string,
   workspaceId: string,
-  operation:
-    | "create"
-    | "discard"
-    | "observe"
-    | "select"
-    | "freeze"
-    | "adopt"
-    | "close-candidate",
+  operation: "create" | "discard" | "observe" | "select" | "merge",
+  requestedMergeOperationId?: string,
+  mergeSourceCommit?: string,
 ) {
   type WorktreeChange = Readonly<{
     generation: number | null;
     linkedToProject: boolean;
     record: WorkspaceRecord | null;
-    milestoneId: string | null;
-    otherQueuePending: boolean;
-    closure: Snapshot["results"][number] | null;
+    hasCompletedMergeEvidence: boolean;
+    legacyCandidateRetirementAllowed: boolean;
+    retireLegacyCandidate(
+      expectedGeneration: number,
+      observation: Readonly<{
+        status: string;
+        reason: string;
+        name: string;
+        commitId: string | null;
+        present: boolean | null;
+      }>,
+    ): StoreResult<WorkspaceRecord | null>;
     isHeld(): boolean;
+    beginGitRegistration(): StoreResult<null>;
+    endGitRegistration(): void;
+    completeMerge(
+      expectedGeneration: number,
+      next: WorkspaceMergeRecord,
+      currentHead: boolean,
+    ): StoreResult<WorkspaceRecord | null>;
     save(
       expectedGeneration: number,
       next: WorkspaceRecord | null,
-      unissuedAdoption?: WorkspaceCandidateResult,
     ): StoreResult<WorkspaceRecord | null>;
     saveObservation(
       expectedGeneration: number,
@@ -80,17 +93,23 @@ export function beginWorkspaceOperation(
       operation !== "discard" &&
       operation !== "observe" &&
       operation !== "select" &&
-      operation !== "freeze" &&
-      operation !== "adopt" &&
-      operation !== "close-candidate")
+      operation !== "merge") ||
+    (operation === "merge"
+      ? !validId(requestedMergeOperationId)
+      : requestedMergeOperationId !== undefined ||
+        mergeSourceCommit !== undefined)
   )
     return blocked<WorktreeChange>("coordinator_lease_identity_invalid");
-  const identity = leaseIdentity(
+  const repositoryIdentity = leaseIdentity(
     binding,
     projectId,
     queueId,
     "project-operation",
   );
+  const scoped = operation === "create" || operation === "discard";
+  const identity = scoped
+    ? workspaceManagementIdentity(binding, workspaceId)
+    : repositoryIdentity;
   let acquired: Lock | null = null;
   const result = withSnapshotOperation<WorktreeChange>(
     repository,
@@ -101,24 +120,30 @@ export function beginWorkspaceOperation(
       );
       if (!queue) return blocked("coordinator_lease_binding_invalid");
       if (
-        ((operation === "observe" ||
-          operation === "freeze" ||
-          operation === "adopt" ||
-          operation === "close-candidate") &&
+        ((operation === "observe" || operation === "merge") &&
           queue.workspaceId !== workspaceId) ||
         (operation === "select" &&
           queue.workspaceId != null &&
           queue.workspaceId !== workspaceId)
       )
         return blocked("coordinator_workspace_target_mismatch");
+      for (const item of current.workspaces) {
+        if (operation === "merge" && item.candidate?.phase === "merging")
+          return blocked("coordinator_workspace_merge_pending");
+      }
       if (leaseScopeOccupied(current, workspaceId))
         return blocked("coordinator_lease_unavailable");
       const { absent, area } = observeSnapshotLeaseResources(
         owner.repositoryRoot,
-        identity,
+        repositoryIdentity,
       );
       if (!absent) return blocked("workspace_operation_lock_present", true);
       if (
+        !workspaceManagementResourcesAbsent(
+          owner.repositoryRoot,
+          binding,
+          scoped ? workspaceId : undefined,
+        ) ||
         !observeSnapshotLeaseResources(
           owner.repositoryRoot,
           leaseIdentity(
@@ -145,6 +170,20 @@ export function beginWorkspaceOperation(
         );
       const lock = locked.lock;
       acquired = lock;
+      let registration: Lock | null = null;
+      let registrationReleaseConfirmed = true;
+      const isHeld = () =>
+        lock.assertLive() && (registration?.assertLive() ?? true);
+      const endGitRegistration = () => {
+        if (!registration) return;
+        const owned = registration;
+        registration = null;
+        try {
+          registrationReleaseConfirmed = owned.release();
+        } catch {
+          registrationReleaseConfirmed = false;
+        }
+      };
       const rootHash = owner.repositoryRootHash;
       const storage = { directory: owner.repositoryRoot };
       const record =
@@ -154,21 +193,21 @@ export function beginWorkspaceOperation(
         (entry) =>
           entry.projectId === projectId && entry.workspaceId === workspaceId,
       );
-      const closure =
-        operation === "close-candidate" && linkedToProject && record?.candidate
-          ? readWorkspaceCandidateClosure(current, queue, record.candidate)
-          : null;
-      if (closure?.status === "blocked") return closure;
+      const canRetire = (snapshot: Snapshot) =>
+        !snapshot.queueEntries.some(
+          (entry) =>
+            entry.workspaceId === workspaceId &&
+            entry.queueId !== queueId &&
+            !entry.historySettled,
+        );
       const save = (
-        update: (
-          fresh: Snapshot,
-        ) => ReturnType<typeof prepareWorkspaceObservationUpdate>,
+        update: (fresh: Snapshot) => StoreResult<{
+          next: Snapshot | null;
+          value: WorkspaceRecord | null;
+        }>,
       ) =>
         withSnapshotOperation(storage, binding, (fresh, storageOwner) => {
-          if (
-            storageOwner.repositoryRootHash !== rootHash ||
-            !lock.assertLive()
-          )
+          if (storageOwner.repositoryRootHash !== rootHash || !isHeld())
             return blocked(
               "workspace_operation_lock_requires_manual_review",
               true,
@@ -180,56 +219,222 @@ export function beginWorkspaceOperation(
         value: Object.freeze({
           generation: record?.generation ?? null,
           record: operation !== "create" && linkedToProject ? record : null,
-          linkedToProject,
-          milestoneId: queue.milestoneId,
-          otherQueuePending:
-            operation === "close-candidate" &&
-            current.queueEntries.some(
+          hasCompletedMergeEvidence:
+            operation === "merge" &&
+            current.results.some(
               (entry) =>
-                entry.workspaceId === workspaceId &&
-                entry.queueId !== queueId &&
-                entry.state !== "completed" &&
-                entry.state !== "cancelled",
+                entry.kind === "adoption" &&
+                entry.repositoryBindingId === binding &&
+                entry.projectId === projectId &&
+                entry.queueId === queueId &&
+                entry.milestoneId === queue.milestoneId &&
+                (entry.identity ===
+                  `workspace-merge-${requestedMergeOperationId}` ||
+                  (mergeSourceCommit !== undefined &&
+                    isStateObject(entry.value) &&
+                    entry.value.recordKind === "workspace-merge" &&
+                    entry.value.workspaceId === workspaceId &&
+                    entry.value.sourceCommit === mergeSourceCommit)),
             ),
-          closure: closure?.value ?? null,
-          isHeld: () => lock.assertLive(),
-          save(expectedGeneration, next, unissuedAdoption) {
-            if (unissuedAdoption !== undefined && operation !== "adopt")
-              return blocked("coordinator_workspace_record_invalid");
+          linkedToProject,
+          legacyCandidateRetirementAllowed:
+            operation === "merge" && canRetire(current),
+          isHeld,
+          beginGitRegistration() {
             if (
-              operation === "freeze" ||
-              operation === "adopt" ||
-              operation === "close-candidate"
-            ) {
-              if (!next) return blocked("coordinator_workspace_record_invalid");
-              let captured: WorkspaceRecord;
-              let observation: WorkspaceCandidateResult | undefined;
-              try {
-                captured = JSON.parse(
-                  encodeStateValue(next),
-                ) as WorkspaceRecord;
-                if (unissuedAdoption !== undefined)
-                  observation = JSON.parse(
-                    encodeStateValue(unissuedAdoption),
-                  ) as WorkspaceCandidateResult;
-              } catch {
-                return blocked("coordinator_workspace_record_invalid");
+              (operation !== "create" && operation !== "discard") ||
+              registration !== null ||
+              !registrationReleaseConfirmed ||
+              !lock.assertLive()
+            )
+              return blocked(
+                "workspace_operation_lock_requires_manual_review",
+                true,
+              );
+            const key = workspaceRegistrationIdentity(binding);
+            const observed = observeSnapshotLeaseResources(
+              owner.repositoryRoot,
+              key,
+            );
+            if (
+              observed.area.status !== "ready" ||
+              observed.area.directory !== area.directory
+            )
+              return blocked(
+                "workspace_operation_lock_requires_manual_review",
+                true,
+              );
+            if (!observed.absent)
+              return blocked("workspace_operation_lock_present");
+            const held = acquireLock({
+              directory: observed.area.directory,
+              name: `coordinator.lease.${key}.lock`,
+              identity: key,
+            });
+            if (held.status !== "acquired")
+              return held.reason === "lock_exists" &&
+                held.cleanupConfirmed &&
+                held.descriptorClosed
+                ? blocked("workspace_operation_lock_present")
+                : blocked(
+                    "workspace_operation_lock_requires_manual_review",
+                    true,
+                  );
+            registration = held.lock;
+            return completed("coordinator_workspace_registration_locked", null);
+          },
+          endGitRegistration,
+          retireLegacyCandidate(expectedGeneration, observation) {
+            const legacy = record?.candidate;
+            if (
+              operation !== "merge" ||
+              !legacy ||
+              !linkedToProject ||
+              (legacy.phase !== "fixed" && legacy.phase !== "merged") ||
+              !legacy.candidateCommit ||
+              observation.status !== "completed" ||
+              (observation.reason !== "reference_removed" &&
+                observation.reason !== "reference_already_absent") ||
+              observation.name !==
+                `refs/heads/crdd/candidate/${workspaceId}/${legacy.request.operationId}` ||
+              observation.commitId !== legacy.candidateCommit ||
+              observation.present !== false
+            )
+              return blocked("coordinator_workspace_legacy_candidate_retained");
+            return save((fresh) => {
+              const stored = fresh.workspaces.find(
+                (item) => item.workspaceId === workspaceId,
+              );
+              if (
+                !stored ||
+                stored.generation !== expectedGeneration ||
+                !stored.candidate ||
+                encodeStateValue(stored.candidate) !==
+                  encodeStateValue(legacy) ||
+                !canRetire(fresh)
+              )
+                return blocked("coordinator_workspace_generation_conflict");
+              const updated = {
+                ...stored,
+                generation: stored.generation + 1,
+                candidate: null,
+              };
+              return completed(
+                "coordinator_workspace_legacy_candidate_retired",
+                {
+                  next: {
+                    ...fresh,
+                    workspaces: fresh.workspaces.map((item) =>
+                      item === stored ? updated : item,
+                    ),
+                  },
+                  value: updated,
+                },
+              );
+            });
+          },
+          completeMerge(expectedGeneration, next, currentHead) {
+            if (
+              operation !== "merge" ||
+              !validWorkspaceMerge(next) ||
+              next.mergeCommit === null ||
+              next.operationId !== requestedMergeOperationId ||
+              next.queueId !== queueId
+            )
+              return blocked("coordinator_workspace_record_invalid");
+            return save((fresh) => {
+              const current = fresh.workspaces.find(
+                (item) => item.workspaceId === workspaceId,
+              );
+              if (!current || current.generation !== expectedGeneration)
+                return blocked("coordinator_workspace_generation_conflict");
+              if (
+                current.phase !== "ready" ||
+                current.holdUntil !== null ||
+                current.candidate !== null
+              )
+                return blocked("coordinator_workspace_not_ready");
+              const updated = {
+                ...current,
+                generation: current.generation + 1,
+                merge: next,
+                head: next.sourceCommit,
+              };
+              const workspaces = fresh.workspaces.map((item) =>
+                item === current ? updated : item,
+              );
+              const identity = `workspace-merge-${next.operationId}`;
+              const value = {
+                recordKind: "workspace-merge",
+                workspaceId,
+                baseCommit: current.baseCommit,
+                operationId: next.operationId,
+                sourceCommit: next.sourceCommit,
+                targetBranch: next.targetBranch,
+                expectedTargetHead: next.expectedTargetHead,
+                mergeCommit: next.mergeCommit,
+              };
+              const prior = fresh.results.find(
+                (entry) =>
+                  entry.kind === "adoption" &&
+                  entry.identity === identity &&
+                  entry.repositoryBindingId === binding &&
+                  entry.projectId === projectId &&
+                  entry.queueId === queueId &&
+                  entry.milestoneId === queue.milestoneId,
+              );
+              if (prior) {
+                // 同じGit結果を別Branchで観測しても、元の品質受入結果と現在Workspaceを書き換えない。
+                if (
+                  !isStateObject(prior.value) ||
+                  typeof prior.value.targetBranch !== "string" ||
+                  encodeStateValue(prior.value) !==
+                    encodeStateValue({
+                      ...value,
+                      targetBranch: prior.value.targetBranch,
+                    })
+                )
+                  return blocked("coordinator_result_identity_conflict");
+                return completed("coordinator_workspace_merge_recorded", {
+                  next: null,
+                  value: current,
+                });
               }
-              return save((fresh) =>
-                prepareWorkspaceCandidateUpdate(
-                  fresh,
+              // 品質受入の確定結果だけを一度のCASで書く。仮の照合値は保存しない。
+              const recorded = prepareIntegrationRecordCreation(
+                { ...fresh, workspaces },
+                {
+                  repositoryBindingId: binding,
                   projectId,
                   queueId,
-                  workspaceId,
-                  expectedGeneration,
-                  captured,
-                  operation,
-                  observation === undefined
-                    ? undefined
-                    : { initial: record, observation },
-                ),
+                  milestoneId: queue.milestoneId,
+                },
+                {
+                  kind: "adoption",
+                  identity,
+                  value,
+                },
               );
-            }
+              if (recorded.status !== "completed") return recorded;
+              const replace =
+                currentHead &&
+                encodeStateValue(current.merge ?? null) !==
+                  encodeStateValue(next);
+              const results = recorded.value.next?.results;
+              return completed("coordinator_workspace_merge_recorded", {
+                next:
+                  replace || results
+                    ? {
+                        ...fresh,
+                        workspaces: replace ? workspaces : fresh.workspaces,
+                        results: results ?? fresh.results,
+                      }
+                    : null,
+                value: replace ? updated : current,
+              });
+            });
+          },
+          save(expectedGeneration, next) {
             if (operation === "discard")
               return save((fresh) =>
                 prepareWorkspaceDiscardUpdate(
@@ -255,11 +460,7 @@ export function beginWorkspaceOperation(
             );
           },
           saveObservation(expectedGeneration, result) {
-            if (
-              operation === "freeze" ||
-              operation === "adopt" ||
-              operation === "close-candidate"
-            )
+            if (operation === "merge")
               return blocked("coordinator_workspace_record_invalid");
             let captured: RepositoryWorktreeResult;
             try {
@@ -283,7 +484,9 @@ export function beginWorkspaceOperation(
             );
           },
           release() {
-            return lock.release()
+            endGitRegistration();
+            const operationReleased = lock.release();
+            return operationReleased && registrationReleaseConfirmed
               ? completed("coordinator_workspace_operation_unlocked", {
                   released: true as const,
                 })
@@ -345,6 +548,11 @@ export function updateWorkspaceMetadata(
         () =>
           observeSnapshotLeaseResources(owner.repositoryRoot, identity)
             .absent &&
+          workspaceManagementResourcesAbsent(
+            owner.repositoryRoot,
+            binding,
+            workspaceId,
+          ) &&
           observeSnapshotLeaseResources(
             owner.repositoryRoot,
             leaseIdentity(

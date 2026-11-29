@@ -4,7 +4,6 @@
  * @trace ARCH-000012
  * @boundary 通信方式別の受付から専門Ownerへの接続。
  */
-import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
 
 /** 既知の読取り失敗を例外の文言に依存せず入口へ伝える。 */
@@ -21,6 +20,7 @@ export class WorkspaceReadFailure extends Error {
 export async function prepareWorkspaceOperation(
   input: unknown,
   signal: AbortSignal,
+  onDispatch?: () => void,
 ) {
   if (signal.aborted) return null;
   const {
@@ -31,12 +31,22 @@ export async function prepareWorkspaceOperation(
   if (signal.aborted) return null;
   const command = inspectWorkspaceCommand(input);
   return command
-    ? { command, executeWorkspace, resolveLocalWorkspaceAccess }
+    ? {
+        command,
+        executeWorkspace: async (
+          ...args: Parameters<typeof executeWorkspace>
+        ) => {
+          signal.throwIfAborted();
+          onDispatch?.();
+          return executeWorkspace(...args);
+        },
+        resolveLocalWorkspaceAccess,
+      }
     : null;
 }
 /** WorkspaceのOwnerを読み込む前に使う、通信横断の読み取り区分。 */
 export function isWorkspaceRead(operation: string): boolean {
-  return ["list", "get", "inspect", "candidate-diff"].includes(operation);
+  return ["list", "get", "inspect"].includes(operation);
 }
 
 /** REST文書とMCP Toolの、操作を決めた後の公開入力欄。 @trace ARCH-000012 */
@@ -45,7 +55,6 @@ export function workspaceInputSchema(operation: string) {
     list: ["cursor", "limit"],
     get: [],
     inspect: ["path"],
-    "candidate-diff": ["path"],
     create: [
       "baseBranch",
       "baseCommit",
@@ -56,22 +65,13 @@ export function workspaceInputSchema(operation: string) {
     rename: ["name"],
     hold: ["until"],
     discard: ["expectedHead", "discardChanges"],
-    freeze: [
-      "operationId",
-      "baseCommit",
-      "expectedHead",
-      "selection",
-      "candidateName",
-      "relatedChangeIds",
-    ],
-    adopt: ["candidateCommit", "targetBranch", "expectedTargetHead"],
-    "close-candidate": ["expectedCommit", "disposition"],
+    merge: ["sourceCommit"],
   };
   const keys = [
     "repositoryId",
     "projectId",
     ...(operation === "list" ? [] : ["queueId", "workspaceId"]),
-    ...(!["list", "get", "inspect", "candidate-diff"].includes(operation)
+    ...(!["list", "get", "inspect", "merge"].includes(operation)
       ? ["expectedGeneration"]
       : []),
     ...(actions[operation] ?? []),
@@ -88,7 +88,6 @@ export function workspaceInputSchema(operation: string) {
     projectId: resourceId,
     queueId: resourceId,
     workspaceId,
-    operationId: workspaceId,
     expectedGeneration:
       operation === "create"
         ? { type: "integer", const: 0 }
@@ -97,37 +96,15 @@ export function workspaceInputSchema(operation: string) {
     cursor: nullable({ ...string, maxLength: 1024 }),
     name: nullable(string),
     until: nullable(string),
-    candidateName: nullable(string),
     baseCommit: objectId,
     expectedHead: objectId,
-    candidateCommit: objectId,
-    expectedTargetHead: objectId,
-    expectedCommit: nullable(objectId),
-    disposition: { type: "string", enum: ["adopted", "rejected"] },
+    sourceCommit: objectId,
     acceptUncommittedChangesExcluded: {
       type: "boolean",
       description:
         "未コミット変更は引き継がれないことを利用者が了承した場合だけtrue。変更があり未了承ならworkspace_creation_confirmation_requiredで作成前に停止します。",
     },
     discardChanges: { type: "boolean" },
-    relatedChangeIds: {
-      type: "array",
-      items: { ...string, pattern: recordIdPatterns.change.source },
-    },
-    selection: {
-      type: "array",
-      minItems: 1,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["path", "blobId", "mode"],
-        properties: {
-          path: string,
-          blobId: nullable(objectId),
-          mode: { enum: ["100644", "100755", null] },
-        },
-      },
-    },
   };
   const properties = Object.fromEntries(
     keys.map((key) => [key, fields[key] ?? string]),

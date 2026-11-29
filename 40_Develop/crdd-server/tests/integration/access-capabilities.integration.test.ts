@@ -6505,7 +6505,8 @@ test("MCP本人readは三Roleの現在本人だけを実HTTPへ返す", async (t
         required: [],
         properties: {},
       });
-      assert.equal(tools.length, role === "developer" ? 46 : 48);
+      assert.equal(tools.length, role === "developer" ? 43 : 45);
+      assert.ok(tools.some((tool) => tool.name === "crdd.merge_workspace"));
       for (const name of definitionTools)
         assert.ok(
           tools.some((tool) => tool.name === name),
@@ -6615,11 +6616,9 @@ test("MCP本人readは三Roleの現在本人だけを実HTTPへ返す", async (t
 
 /** 公開名の期待値。実行監督なしの構成ではObjective取消を公開しない。 @trace RFD-IT-013 */
 const expectedRepositoryAndAccountTools = [
-  "crdd.adopt_workspace",
   "crdd.answer_decision",
   "crdd.apply_decision",
   "crdd.close_decision",
-  "crdd.close_workspace_candidate",
   "crdd.create_meeting",
   "crdd.create_objective",
   "crdd.create_task",
@@ -6630,7 +6629,6 @@ const expectedRepositoryAndAccountTools = [
   "crdd.delete_task",
   "crdd.delete_topic",
   "crdd.discard_workspace",
-  "crdd.freeze_workspace",
   "crdd.get_current_access",
   "crdd.get_execution_activity",
   "crdd.get_execution_plan",
@@ -6638,7 +6636,6 @@ const expectedRepositoryAndAccountTools = [
   "crdd.get_meeting",
   "crdd.get_project_context",
   "crdd.get_topic",
-  "crdd.get_workspace_candidate_diff",
   "crdd.get_workspace",
   "crdd.hold_workspace",
   "crdd.initialize_execution_definition",
@@ -6649,6 +6646,7 @@ const expectedRepositoryAndAccountTools = [
   "crdd.list_tasks",
   "crdd.list_topics",
   "crdd.list_workspaces",
+  "crdd.merge_workspace",
   "crdd.promote_topic",
   "crdd.rename_workspace",
   "crdd.request_decision",
@@ -7800,8 +7798,14 @@ test("Workspace Toolは不正なID・世代・Gitオブジェクトを対象解�
       },
     ],
     [
-      MCP_WORKSPACE_TOOLS["close-candidate"],
-      { expectedGeneration: 1, expectedCommit: null, disposition: "unknown" },
+      MCP_WORKSPACE_TOOLS.merge,
+      {
+        operationId: "invalid-id",
+        sourceCommit: "refs/heads/workspace",
+        targetBranch: "main",
+        expectedTargetHead: "a".repeat(40),
+        expectedGeneration: 1,
+      },
     ],
   ] as const) {
     assert.ok(isMcpInvalidArguments(await invoke(name, fields), name));
@@ -7821,8 +7825,8 @@ test("Workspace Toolは不正なID・世代・Gitオブジェクトを対象解�
  * @trace CPR-IT-006
  * @trace EST-IT-002
  * @precondition 自己生成AM、二Repositoryと二受付。
- * @stimulus 三Role、management限定、余分なfield、固定・Merge・終了。
- * @observation 実HTTP、実Git二親、固定差分、認可拒否と他Root無変更。
+ * @stimulus 三Role、management限定、余分なfield、新規固定拒否・通常Merge・終了。
+ * @observation 実HTTP、実Git二親、候補Ref不作成、認可拒否と他Root無変更。
  * @oracle development許可時だけ同一Ownerへ一回処置し自動採用しない。
  * @cleanup 両Listener終了後fixtureのexact Rootを回収する。
  * @boundary loopback HTTP、実Git、Snapshot。外部AI／Dockerなし。
@@ -8090,104 +8094,44 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
       assert.equal(deniedWb.status, 503);
       assert.equal((await deniedWb.text()).includes(content), false);
     }
-    fs.writeFileSync(path.join(tree, "secret.txt"), "safe\n");
-    for (const operation of ["inspect", "candidate-diff"]) {
-      if (operation === "candidate-diff") {
-        const fixedSecret = await sendMcp({
-          ...common,
-          operation: "freeze",
-          expectedGeneration: view.generation,
-          operationId: randomUUID(),
-          baseCommit: base,
-          expectedHead: view.head,
-          selection: [
-            {
-              path: "secret.txt",
-              mode: "100644",
-              blobId: run([
-                "-C",
-                tree,
-                "hash-object",
-                "--no-filters",
-                "secret.txt",
-              ]),
-            },
-          ],
-          candidateName: null,
-          relatedChangeIds: [],
-        });
-        assert.equal(
-          fixedSecret.result.structuredContent.data.status,
-          "completed",
-        );
-        view = fixedSecret.result.structuredContent.data.workspace;
-      }
-      const denied = await sendMcp({
-        ...common,
-        operation,
-        path: "secret.txt",
-      });
-      assert.equal(mcpToolErrorText(denied), "Tool execution failed");
-      assert.equal(JSON.stringify(denied).includes(namedSecret), false);
-      const deniedWb = await sendWb({
-        ...common,
-        operation,
-        path: "secret.txt",
-      });
-      assert.equal(deniedWb.status, 503);
-      assert.equal((await deniedWb.text()).includes(namedSecret), false);
-    }
-    response = await sendMcp({
-      ...common,
-      operation: "close-candidate",
-      expectedGeneration: view.generation,
-      expectedCommit: view.candidate.candidateCommit,
-      disposition: "rejected",
-    });
-    assert.equal(response.result.structuredContent.data.status, "completed");
-    view = response.result.structuredContent.data.workspace;
+    fs.writeFileSync(path.join(tree, "secret.txt"), "not staged\n");
     fs.writeFileSync(path.join(tree, "source.txt"), "selected\n");
-    const previewResponse = await sendWb({
-      ...common,
-      operation: "inspect",
-      path: "source.txt",
-    });
-    assert.equal(previewResponse.status, 200);
-    const preview = (await previewResponse.json()) as {
-      data: { selection: unknown };
-    };
-    const fixedResponse = await sendWb({
-      ...common,
-      operation: "freeze",
-      expectedGeneration: view.generation,
-      operationId: randomUUID(),
-      baseCommit: base,
-      expectedHead: view.head,
-      selection: [preview.data.selection],
-      candidateName: "共有候補",
-      relatedChangeIds: [],
-    });
-    assert.equal(fixedResponse.status, 200);
-    const fixed = (await fixedResponse.json()) as {
-      data: { status: string; workspace: typeof view };
-    };
-    assert.equal(fixed.data.status, "completed", JSON.stringify(fixed));
-    view = fixed.data.workspace;
+    const itemPath = `/api/repositories/${target.id}/workspaces/${workspaceId}`;
+    for (const [method, suffix, tool] of [
+      ["POST", "/freeze", "crdd.freeze_workspace"],
+      ["POST", "/adoption", "crdd.adopt_workspace"],
+      ["POST", "/candidate/closure", "crdd.close_workspace_candidate"],
+      ["GET", "/candidate/diff", "crdd.get_workspace_candidate_diff"],
+    ] as const) {
+      const retired = await fetch(`${wb.baseUrl}${itemPath}${suffix}`, {
+        method,
+        headers: { origin: wb.baseUrl, "content-type": "application/json" },
+        ...(method === "POST" ? { body: "{}" } : {}),
+      });
+      assert.equal(retired.status, 404, suffix);
+      const reply = await call(mcpBase, hosted.mcpToken, tool, {
+        repositoryId: target.id,
+        ...common,
+      });
+      assert.equal((await reply.json()).error?.code, -32602, tool);
+    }
+    const unchanged = (await sendMcp({ ...common, operation: "get" })).result
+      .structuredContent.data.workspace;
+    assert.equal(unchanged.generation, view.generation);
+    assert.equal(unchanged.legacyCandidateRetained, false);
     assert.equal(run(["rev-parse", "HEAD"]), base);
-    fs.writeFileSync(path.join(tree, "source.txt"), "not-fixed\n");
-    response = await sendMcp({
+    assert.equal(run(["for-each-ref", "refs/heads/crdd/candidate"]), "");
+    run(["-C", tree, "add", "--", "source.txt"]);
+    run(["-C", tree, "commit", "-m", "ordinary Workspace commit"]);
+    const sourceCommit = run(["-C", tree, "rev-parse", "HEAD"]);
+    const merge = {
       ...common,
-      operation: "candidate-diff",
-      path: "source.txt",
-    });
-    assert.match(response.result.structuredContent.data.patch, /selected/u);
-    assert.doesNotMatch(
-      response.result.structuredContent.data.patch,
-      /not-fixed/u,
-    );
+      operation: "merge",
+      sourceCommit,
+    };
     const originalEnd = ServerResponse.prototype.end;
     let dropped = false;
-    let adoptionResult: unknown;
+    let mergeResult: unknown;
     const drop = t.mock.method(
       ServerResponse.prototype,
       "end",
@@ -8196,11 +8140,11 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
         if (
           !dropped &&
           typeof body === "string" &&
-          body.includes('"operation":"adopt"') &&
+          body.includes('"operation":"merge"') &&
           body.includes('"contract":"crdd-server/workspace-surface/v1"')
         ) {
           dropped = true;
-          adoptionResult = JSON.parse(body).data?.reason;
+          mergeResult = JSON.parse(body).data?.reason;
           this.destroy();
           return this;
         }
@@ -8208,16 +8152,7 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
       },
     );
     try {
-      await assert.rejects(
-        sendWb({
-          ...common,
-          operation: "adopt",
-          expectedGeneration: view.generation,
-          candidateCommit: view.candidate.candidateCommit,
-          targetBranch: "main",
-          expectedTargetHead: base,
-        }),
-      );
+      await assert.rejects(sendWb(merge));
     } finally {
       drop.mock.restore();
     }
@@ -8225,28 +8160,29 @@ test("WorkspaceはWorkbenchとMCPから同じ現在認可・実Gitへ接続す�
     const mergedHead = run(["rev-parse", "HEAD"]);
     response = await sendMcp({ ...common, operation: "get" });
     view = response.result.structuredContent.data.workspace;
+    assert.equal(view.legacyCandidateRetained, false);
     assert.equal(
-      view.candidate.phase,
-      "merged",
-      JSON.stringify(adoptionResult),
+      view.merge.mergeCommit,
+      mergedHead,
+      JSON.stringify(mergeResult),
     );
-    assert.equal(view.candidate.mergeCommit, mergedHead);
+    assert.equal(view.head, sourceCommit);
+    const replay = await sendMcp(merge);
+    assert.equal(
+      replay.result.structuredContent.data.merge.commitId,
+      mergedHead,
+    );
+    assert.equal(replay.result.structuredContent.data.gitEffectIssued, false);
     assert.equal(run(["rev-parse", "HEAD"]), mergedHead);
     assert.equal(
-      run(["rev-list", "--parents", "-n", "1", "HEAD"]).split(" ").length,
-      3,
+      run(["rev-list", "--parents", "-n", "1", "HEAD"]),
+      `${mergedHead} ${base} ${sourceCommit}`,
     );
-    const closed = await sendWb({
-      ...common,
-      operation: "close-candidate",
-      expectedGeneration: view.generation,
-      expectedCommit: view.candidate.candidateCommit,
-      disposition: "adopted",
-    });
-    assert.equal(closed.status, 200);
-    view = ((await closed.json()) as { data: { workspace: typeof view } }).data
-      .workspace;
-    assert.equal(view.candidate, null);
+    assert.equal(run(["show", "HEAD:source.txt"]), "selected");
+    assert.equal(
+      run(["rev-parse", "HEAD:secret.txt"]),
+      run(["rev-parse", `${base}:secret.txt`]),
+    );
     response = await sendMcp({
       ...common,
       operation: "discard",

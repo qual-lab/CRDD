@@ -2,7 +2,7 @@
 
 Status: v0.21.0 Stable + v0.22.0 Candidate Projection
 Owner: Qual-Lab
-Last Updated: 2026-10-19
+Last Updated: 2026-11-29
 
 ## v0.22の候補処理と旧Baselineの読み分け
 
@@ -10,10 +10,10 @@ Last Updated: 2026-10-19
 
 | 観点 | v0.22の現在投影 | 正本 |
 |---|---|---|
-| Workspaceと候補の寿命 | CRDD Serverが認可済みの候補固定・明示採用・終了を受け付ける。実行モデルが元QueueとWorkspaceの状態・世代・競合を管理し、Version ControlがGit処置を行う | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[Server設計](../06_Architecture/Details/workbench-server/01_Architecture.md) |
+| Workspaceと作業結果 | CRDD Serverは認可済みのWorkspace管理と通常コミットの明示マージを受け付ける。旧候補の操作は受け付けず、正本に取り込み済みと確認できる旧候補だけを現行マージ時に整理する | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[Server設計](../06_Architecture/Details/workbench-server/01_Architecture.md) |
 | 単発AI実行 | Coordinatorは上位が解決したDirect TreeまたはIsolated Worktreeを借用する。候補固定、採用、Merge、Workspace削除を所有せず、Task完了からそれらを推定しない | [Coordinator詳細](../06_Architecture/Details/coordinator/01_Architecture.md#借用実行の具体接続) |
-| 候補固定と採用 | Version Controlが明示Baseと選択内容からCandidate Commitを固定し、採用時だけ期待HEADを再確認して二親Mergeを行う。固定だけでMergeせず、採用でもPushしない | [Version Control詳細](../06_Architecture/Details/version-control/01_Architecture.md)、[候補Behavior](Details/BHV-000027/behavior.md) |
-| 検証と通常利用 | 検証Toolは専用Worktreeで原本不変などを確認する。通常のWorkspace候補処理は旧署名済みCandidate Storeを前提にせず、任意配布物の署名検証は別の適用範囲として保持する | [Coordinatorの現在境界](../06_Architecture/Details/coordinator/01_Architecture.md#24-候補診断配布検証と旧署名gateの公開境界) |
+| 正本への取り込み | 通常のGitコミットから、指定した取込先の期待HEADを照合して二親マージする。Task完了からコミット・マージせず、取り込み時にもPushしない | [Version Control詳細](../06_Architecture/Details/version-control/01_Architecture.md) |
+| 検証と通常利用 | 検証Toolは専用Worktreeで原本不変などを確認する。通常のWorkspaceマージは旧署名済みCandidate Storeを前提にせず、任意配布物の署名検証は別の適用範囲として保持する | [Coordinatorの現在境界](../06_Architecture/Details/coordinator/01_Architecture.md#24-候補診断配布検証と旧署名gateの公開境界) |
 
 ## 基本図の処置
 

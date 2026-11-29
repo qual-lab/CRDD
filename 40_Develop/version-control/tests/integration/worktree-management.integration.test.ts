@@ -30,10 +30,11 @@ import {
   createWorktree,
   getRepository,
   getWorktree,
-  mergeCommit,
+  mergeWorkspaceCommit,
   readCommitDiff,
   readCommitFile,
   readFile,
+  readPrimaryMergeTarget,
   readRepositoryRevision,
   readWorktreeCreationSource,
   removeReference,
@@ -317,6 +318,23 @@ test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Br
   assert.equal(changed.reason, "reference_commit_changed");
   assert.equal(changed.effectIssued, false);
   const alias = `refs/heads/synthetic-alias/${randomUUID()}`;
+  const danglingTarget = `refs/heads/synthetic-missing/${randomUUID()}`;
+  const absentTarget = readRepositoryRevision(f.capability, {
+    reference: danglingTarget,
+  });
+  assert.equal(absentTarget.status, "completed");
+  assert.equal(absentTarget.present, false);
+  git(f.root, ["symbolic-ref", alias, danglingTarget]);
+  const dangling = readRepositoryRevision(f.capability, { reference: alias });
+  assert.equal(dangling.status, "blocked");
+  assert.equal(dangling.reason, "reference_not_direct");
+  const refused = createReference(f.capability, {
+    name: alias,
+    commitId: f.base,
+  });
+  assert.equal(refused.reason, "reference_not_direct");
+  assert.equal(refused.effectIssued, false);
+  assert.equal(git(f.root, ["symbolic-ref", alias]), danglingTarget);
   git(f.root, ["symbolic-ref", alias, name]);
   assert.equal(
     removeReference(f.capability, { name: alias, expectedCommitId: f.base })
@@ -1866,9 +1884,10 @@ test("createCommitはMain／Linkedで通常IndexとHEADとRefを更新しない"
         options,
       ]);
       return Array.isArray(args) &&
-        args.includes("rev-parse") &&
+        args.includes("show-ref") &&
+        args.includes("--exists") &&
         args.includes(reference)
-        ? { ...value, status: 2 }
+        ? { ...value, status: 1 }
         : value;
     }) as typeof childProcess.spawnSync;
     syncBuiltinESMExports();
@@ -2022,19 +2041,10 @@ test("既存の固定CommitはWorktree準備なしで親・差分・Blobを照�
   const commands: string[] = [];
   const config = path.join(f.root, ".git", "config");
   const common = path.join(f.root, ".git", "commondir");
-  const exclude = path.join(f.root, ".git", "info", "exclude");
-  const headFile = path.join(f.root, ".git", "HEAD");
   const configBytes = fs.readFileSync(config);
-  let fault:
-    | "config"
-    | "commondir"
-    | "exclude"
-    | "HEAD"
-    | "missing HEAD"
-    | null = null;
-  let mutateAfter: "rev-list" | "ls-tree" | "worktree" | "show" = "rev-list";
+  let fault: "config" | "commondir" | null = null;
+  let mutateAfter: "rev-list" | "ls-tree" = "rev-list";
   let configReads = 0;
-  let configReadsAtFault = 0;
   const open = fs.openSync;
   const configProbe = t.mock.method(
     fs,
@@ -2060,13 +2070,8 @@ test("既存の固定CommitはWorktree準備なしで親・差分・Blobを照�
       if (name) commands.push(name);
       const result = Reflect.apply(spawn, childProcess, args);
       if (name === mutateAfter && fault !== null) {
-        configReadsAtFault = configReads;
         if (fault === "config")
           fs.appendFileSync(config, "\n# observed change\n");
-        else if (fault === "exclude")
-          fs.appendFileSync(exclude, "\n# observed change\n");
-        else if (fault === "HEAD") fs.writeFileSync(headFile, `${f.base}\n`);
-        else if (fault === "missing HEAD") fs.unlinkSync(headFile);
         else fs.writeFileSync(common, ".\n", { flag: "wx" });
       }
       return result;
@@ -2133,78 +2138,6 @@ test("既存の固定CommitはWorktree準備なしで親・差分・Blobを照�
         else if (fs.existsSync(common)) fs.unlinkSync(common);
       }
     }
-    commands.length = 0;
-    fault = "commondir";
-    mutateAfter = "worktree";
-    try {
-      const stopped = mergeCommit(f.capability, {
-        baseCommit: f.base,
-        sourceCommit: fixed.commitId,
-        targetBranch: "main",
-        expectedHead: f.base,
-        message: "must not issue after layout changes",
-      });
-      assert.equal(stopped.status, "blocked");
-      assert.equal(stopped.reason, "worktree_repository_invalid");
-      assert.equal(stopped.effectIssued, false);
-      assert.deepEqual(commands, ["worktree"]);
-    } finally {
-      fault = null;
-      if (fs.existsSync(common)) fs.unlinkSync(common);
-    }
-    git(f.root, ["config", "--unset", "filter.audit.process"]);
-    const mergeConfig = fs.readFileSync(config);
-    const mergeHeadFile = fs.readFileSync(headFile);
-    fs.mkdirSync(path.dirname(exclude), { recursive: true });
-    assert.equal(fs.existsSync(exclude), false);
-    mutateAfter = "show";
-    for (const changed of [
-      "config",
-      "commondir",
-      "exclude",
-      "HEAD",
-      "missing HEAD",
-    ] as const) {
-      commands.length = 0;
-      configReads = 0;
-      fault = changed;
-      try {
-        const stopped = mergeCommit(f.capability, {
-          baseCommit: f.base,
-          sourceCommit: fixed.commitId,
-          targetBranch: "main",
-          expectedHead: f.base,
-          message: "must not continue with changed merge layout",
-        });
-        assert.equal(stopped.status, "blocked", changed);
-        assert.equal(
-          stopped.reason,
-          changed === "missing HEAD"
-            ? "commit_merge_outcome_unknown"
-            : "worktree_repository_invalid",
-        );
-        assert.equal(stopped.commitId, null);
-        assert.equal(stopped.effectIssued, false);
-        assert.deepEqual(commands, [
-          "worktree",
-          "config",
-          "check-ref-format",
-          "config",
-          "symbolic-ref",
-          "show",
-        ]);
-        assert.equal(configReadsAtFault, 4);
-      } finally {
-        fault = null;
-        if (changed === "config") fs.writeFileSync(config, mergeConfig);
-        if (changed === "HEAD" || changed === "missing HEAD")
-          fs.writeFileSync(headFile, mergeHeadFile);
-        if (changed === "exclude" && fs.existsSync(exclude))
-          fs.unlinkSync(exclude);
-        if (changed === "commondir" && fs.existsSync(common))
-          fs.unlinkSync(common);
-      }
-    }
   } finally {
     probe.mock.restore();
     configProbe.mock.restore();
@@ -2219,149 +2152,202 @@ test("既存の固定CommitはWorktree準備なしで親・差分・Blobを照�
   assert.deepEqual(fs.readdirSync(path.join(f.root, temporaryDirectory)), []);
 });
 
-/**
- * LinkedへのMergeをMainのHEAD／Index／MERGE_HEADへ誤配送しない。
- * @responsibility 現在Worktree固有の技術対象を維持する。
- * @trace RFD-IT-029
- * @precondition MainとLinkedが同じBaseを共有する。
- * @stimulus Linkedの二親Merge後の一括観測を一度だけ拒否し、同じ要求で再入場する。
- * @observation 双方のHEAD・Index、公開結果と実Merge親。
- * @oracle 読取り不明を成功にせず、再入場で既存の二親Commitを確定する。Mainは不変。
- * @cleanup fixture afterで今回Rootだけ回収する。
- * @boundary 実Git、外部送信なし。
- */
-test("mergeCommitは入力LinkedのHEADとIndexだけを更新する", (t) => {
+/** 対象Workspaceの通常Commitだけをマージし、他の操作を再入場で取り違えない。 @trace RFD-IT-029 */
+test("通常のWorkspaceコミットを候補Refなしでマージし同じ操作だけ再観測する", (t) => {
   const f = fixture(t);
   const id = randomUUID();
   const target = {
     relativePath: `.crdd/technical/${id}/tree`,
     branch: `synthetic/${id}`,
   };
-  assert.equal(
-    createWorktree(f.capability, { ...target, baseCommit: f.base }).status,
-    "completed",
-  );
-  const temporaryDirectory = `.crdd/commit-area/${id}`;
-  fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-  fs.writeFileSync(path.join(f.root, "source.txt"), "selected\n");
-  const blob = git(f.root, ["hash-object", "--no-filters", "source.txt"]);
-  const fixed = createCommit(f.capability, {
+  const created = createWorktree(f.capability, {
+    ...target,
     baseCommit: f.base,
-    expectedHead: f.base,
-    selection: [{ path: "source.txt", blobId: blob, mode: "100644" }],
-    message: "fixed technical content",
-    temporaryDirectory,
   });
-  assert.equal(fixed.status, "completed", fixed.reason);
-  assert.ok(fixed.commitId);
-  fs.writeFileSync(path.join(f.root, "source.txt"), "base\n");
-  const mainIndex = fs.readFileSync(path.join(f.root, ".git", "index"));
-  const linked = getRepository(path.join(f.root, target.relativePath));
-  assert.equal(linked.status, "completed");
-  if (linked.status !== "completed") throw Error("linked_missing");
+  assert.equal(created.status, "completed", created.reason);
+  const tree = path.join(f.root, target.relativePath);
+  fs.writeFileSync(path.join(tree, "source.txt"), "ordinary commit\n");
+  git(tree, ["add", "--", "source.txt"]);
+  git(tree, ["commit", "-m", "ordinary staged work"]);
+  const sourceCommit = git(tree, ["rev-parse", "HEAD"]);
+  fs.writeFileSync(path.join(tree, "source.txt"), "unstaged must stay out\n");
   const request = {
     baseCommit: f.base,
-    sourceCommit: fixed.commitId,
-    targetBranch: target.branch,
+    sourceCommit,
+    targetBranch: "main",
     expectedHead: f.base,
-    message: "m".repeat(4097),
+    worktree: target,
+    operationId: id,
   };
+  const baseTree = git(f.root, ["rev-parse", `${f.base}^{tree}`]);
+  const unrelated = git(f.root, [
+    "commit-tree",
+    baseTree,
+    "-p",
+    f.base,
+    "-m",
+    "other source",
+  ]);
+  const stale = mergeWorkspaceCommit(f.capability, {
+    ...request,
+    sourceCommit: unrelated,
+  });
+  assert.equal(stale.reason, "commit_merge_source_changed");
+  assert.equal(stale.effectIssued, false);
+  git(f.root, ["config", "merge.example.driver", "not-used"]);
+  const driver = mergeWorkspaceCommit(f.capability, request);
+  assert.equal(driver.reason, "commit_merge_driver_unsupported");
+  assert.equal(driver.effectIssued, false);
+  git(f.root, ["config", "--unset", "merge.example.driver"]);
+  git(f.root, ["pack-refs", "--all", "--prune"]);
+  assert.deepEqual(readPrimaryMergeTarget(f.capability), {
+    targetBranch: "main",
+    expectedTargetHead: f.base,
+  });
+  const packed = getWorktree(f.capability, target, "target");
+  assert.equal(packed.status, "completed", packed.reason);
+  assert.equal(packed.observation?.branchHead, sourceCommit);
+  git(f.root, ["branch", "same-head", f.base]);
   const spawn = childProcess.spawnSync;
-  let headObservations = 0;
-  let worktreeLists = 0;
-  const probe = t.mock.method(
+  let changedBranch = false;
+  const switchBeforeMerge = t.mock.method(
     childProcess,
     "spawnSync",
     (...args: Parameters<typeof spawn>) => {
       if (
+        !changedBranch &&
         args[0] === "git" &&
-        Array.isArray(args[1]) &&
-        args[1].includes("worktree") &&
-        args[1].includes("list")
-      )
-        worktreeLists++;
-      if (
-        args[0] === "git" &&
-        Array.isArray(args[1]) &&
-        args[1].includes("--format=%H%x00%P%x00%T") &&
-        ++headObservations === 2
-      )
-        return {
-          pid: 0,
-          status: 1,
-          signal: null,
-          output: [],
-          stdout: Buffer.alloc(0),
-          stderr: Buffer.alloc(0),
-        };
+        args[1]?.includes("--is-ancestor")
+      ) {
+        changedBranch = true;
+        git(f.root, ["symbolic-ref", "HEAD", "refs/heads/same-head"]);
+      }
       return Reflect.apply(spawn, childProcess, args);
     },
   );
   syncBuiltinESMExports();
-  let unconfirmed: ReturnType<typeof mergeCommit>;
   try {
-    unconfirmed = mergeCommit(linked.capability, request);
+    const switched = mergeWorkspaceCommit(f.capability, request);
+    assert.equal(changedBranch, true);
+    assert.equal(switched.status, "blocked");
+    assert.equal(switched.targetEffectIssued, false);
+    assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
   } finally {
-    probe.mock.restore();
+    switchBeforeMerge.mock.restore();
     syncBuiltinESMExports();
+    git(f.root, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   }
-  assert.equal(headObservations, 2);
-  assert.equal(worktreeLists, 2);
-  assert.equal(unconfirmed.status, "blocked");
-  assert.equal(unconfirmed.reason, "commit_merge_unconfirmed");
-  assert.equal(unconfirmed.effectIssued, true);
-  assert.equal(unconfirmed.commitId, null);
-  const linkedRoot = path.join(f.root, target.relativePath);
-  const issuedCommit = git(linkedRoot, ["rev-parse", "HEAD"]);
-  assert.notEqual(issuedCommit, f.base);
-  const merged = mergeCommit(linked.capability, request);
-  assert.equal(merged.status, "completed", merged.reason);
-  assert.equal(merged.reason, "commit_merge_existing_confirmed");
-  assert.equal(merged.commitId, issuedCommit);
-  assert.ok(merged.commitId);
+  git(f.root, [
+    "merge",
+    "--no-ff",
+    "--no-commit",
+    "-m",
+    "foreign merge",
+    sourceCommit,
+  ]);
+  const foreign = mergeWorkspaceCommit(f.capability, request);
+  assert.equal(foreign.reason, "commit_merge_in_progress");
+  assert.equal(foreign.effectIssued, false);
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
+  git(f.root, ["merge", "--abort"]);
+  const marker = `CRDD Workspace merge ${id}`;
+  git(f.root, ["switch", "-c", "operation-notes"]);
+  git(f.root, ["commit", "--allow-empty", "-m", "notes", "-m", marker]);
+  git(f.root, ["switch", "main"]);
+  const merged = mergeWorkspaceCommit(f.capability, request);
+  assert.equal(merged.status, "completed", merged.reason);
+  assert.ok(merged.commitId);
+  assert.equal(
+    git(f.root, ["rev-list", "--parents", "-1", "HEAD"]),
+    `${merged.commitId} ${f.base} ${sourceCommit}`,
+  );
+  assert.equal(git(f.root, ["show", "HEAD:source.txt"]), "ordinary commit");
+  assert.equal(
+    fs.readFileSync(path.join(tree, "source.txt"), "utf8"),
+    "unstaged must stay out\n",
+  );
+  assert.equal(
+    git(f.root, [
+      "for-each-ref",
+      "--format=%(refname)",
+      "refs/heads/crdd/candidate",
+    ]),
+    "",
+  );
+  assert.equal(
+    mergeWorkspaceCommit(f.capability, request).reason,
+    "commit_merge_target_changed",
+  );
+  const retried = mergeWorkspaceCommit(f.capability, {
+    ...request,
+    expectedHead: merged.commitId,
+  });
+  assert.equal(retried.reason, "commit_merge_existing_confirmed");
+  assert.equal(retried.commitId, merged.commitId);
+  const another = mergeWorkspaceCommit(f.capability, {
+    ...request,
+    expectedHead: merged.commitId,
+    operationId: randomUUID(),
+  });
+  assert.equal(another.reason, "commit_merge_already_integrated");
+  assert.equal(another.commitId, null);
+  assert.equal(another.effectIssued, false);
+  for (const subject of ["first reference", "second reference"])
+    git(f.root, ["commit", "--allow-empty", "-m", subject, "-m", marker]);
+  const advanced = git(f.root, ["rev-parse", "HEAD"]);
+  const confirmed = mergeWorkspaceCommit(f.capability, {
+    ...request,
+    expectedHead: advanced,
+    observeOnly: true,
+  });
+  assert.equal(confirmed.reason, "commit_merge_existing_confirmed");
+  assert.equal(confirmed.commitId, merged.commitId);
+  assert.equal(confirmed.effectIssued, false);
+  assert.equal(git(f.root, ["rev-parse", "HEAD"]), advanced);
+  const legacyBranch = `crdd/candidate/${id}/retained`;
+  git(f.root, ["switch", "-c", legacyBranch, f.base]);
+  const deniedTarget = mergeWorkspaceCommit(f.capability, {
+    ...request,
+    targetBranch: legacyBranch,
+  });
+  assert.equal(deniedTarget.reason, "commit_merge_input_invalid");
+  assert.equal(deniedTarget.effectIssued, false);
+  assert.equal(
+    git(f.root, ["rev-parse", `refs/heads/${legacyBranch}`]),
+    f.base,
+  );
+});
+
+/** Linked Worktreeを正本の代用にせず、両方のHEADとIndexを保持する。 @trace RFD-IT-029 */
+test("WorkspaceマージはLinkedを正本として扱わない", (t) => {
+  const f = fixture(t);
+  const id = randomUUID();
+  const worktree = {
+    relativePath: `.crdd/technical/${id}/tree`,
+    branch: `synthetic/${id}`,
+  };
+  assert.equal(
+    createWorktree(f.capability, { ...worktree, baseCommit: f.base }).status,
+    "completed",
+  );
+  const linkedRoot = path.join(f.root, worktree.relativePath);
+  const linked = getRepository(linkedRoot);
+  assert.ok(linked.capability);
+  const mainIndex = fs.readFileSync(path.join(f.root, ".git", "index"));
+  const denied = mergeWorkspaceCommit(linked.capability, {
+    baseCommit: f.base,
+    sourceCommit: f.base,
+    targetBranch: "main",
+    expectedHead: f.base,
+    worktree,
+    operationId: id,
+  });
+  assert.equal(denied.reason, "commit_merge_target_mismatch");
+  assert.equal(denied.effectIssued, false);
+  assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
+  assert.equal(git(linkedRoot, ["rev-parse", "HEAD"]), f.base);
   assert.deepEqual(
     fs.readFileSync(path.join(f.root, ".git", "index")),
     mainIndex,
   );
-  assert.equal(
-    fs.readFileSync(path.join(f.root, "source.txt"), "utf8"),
-    "base\n",
-  );
-  assert.equal(
-    git(path.join(f.root, target.relativePath), [
-      "rev-list",
-      "--parents",
-      "-n",
-      "1",
-      "HEAD",
-    ]),
-    `${merged.commitId} ${f.base} ${fixed.commitId}`,
-  );
-  assert.equal(
-    fs.readFileSync(
-      path.join(f.root, target.relativePath, "source.txt"),
-      "utf8",
-    ),
-    "selected\n",
-  );
-  const repeated = mergeCommit(linked.capability, request);
-  assert.equal(repeated.reason, "commit_merge_existing_confirmed");
-  assert.equal(repeated.commitId, merged.commitId);
-  const wrongTree = git(linkedRoot, ["rev-parse", `${f.base}^{tree}`]);
-  const wrong = git(linkedRoot, [
-    "commit-tree",
-    wrongTree,
-    "-p",
-    f.base,
-    "-p",
-    fixed.commitId,
-    "-m",
-    "wrong tree fixture",
-  ]);
-  git(linkedRoot, ["update-ref", "HEAD", wrong, merged.commitId]);
-  const rejected = mergeCommit(linked.capability, request);
-  assert.equal(rejected.status, "blocked");
-  assert.equal(rejected.reason, "commit_merge_tree_mismatch");
-  assert.equal(git(linkedRoot, ["rev-parse", "HEAD"]), wrong);
 });

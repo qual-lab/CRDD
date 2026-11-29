@@ -476,6 +476,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "TaskStartCandidates",
     "WorkspaceCandidateRequest",
     "WorkspaceCandidateResult",
+    "WorkspaceMergeRecord",
     "WorkspaceRecord",
     "acquireLease",
     "answerDecision",

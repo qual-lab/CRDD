@@ -6,39 +6,32 @@
  */
 
 import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
-import { randomUUID } from "node:crypto";
-import fs, { existsSync, lstatSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
-import { isDeepStrictEqual, types } from "node:util";
-import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import { types } from "node:util";
 import {
   beginWorkspaceOperation,
   type RepositoryWorktreeResult,
   type readObjectiveAdmission,
   readWorkspaceState,
-  saveIntegrationRecord,
   updateWorkspaceMetadata,
-  type WorkspaceCandidateRequest,
-  type WorkspaceCandidateResult,
+  type WorkspaceMergeRecord,
   type WorkspaceRecord,
 } from "@qual-lab/crdd-execution-model";
 import {
-  type CommitSelection,
-  type CommitTemporary,
-  createCommit,
-  createReference,
+  type CommitMergeResult,
   createWorktree,
   getRepository,
   getWorktree,
-  mergeCommit,
-  type Repository,
+  mergeWorkspaceCommit,
+  readPrimaryMergeTarget,
+  retireIntegratedCandidateReference,
   readCommitDiff,
   readFile,
   readRepositoryLocation,
-  readRepositoryRevision,
   readWorkingChanges,
   readWorktreeCreationSource,
-  removeReference,
   removeWorktree,
   resolveVerifiedRepositoryRoot,
   type WorktreeResult,
@@ -50,7 +43,6 @@ import {
   deriveCoordinatorRepositoryBindingId,
   validIdentity,
   containsRecognizedSecretText,
-  snapshotPlainArray,
   snapshotPlainRecord,
 } from "@qual-lab/crdd-coordinator";
 import { isWorkspaceRead, WorkspaceReadFailure } from "./workspace-request.ts";
@@ -203,7 +195,6 @@ export function resolveLocalWorkspaceAccess(
  * @concurrency 取得した一Snapshotだけを投影する。
  */
 function workspaceView(record: WorkspaceRecord): WorkspaceView {
-  const c = record.candidate;
   return {
     workspaceId: record.workspaceId,
     name: record.name,
@@ -213,33 +204,8 @@ function workspaceView(record: WorkspaceRecord): WorkspaceView {
     phase: record.phase,
     holdUntil: record.holdUntil,
     primaryFailure: record.primaryFailure,
-    candidate:
-      c === null
-        ? null
-        : {
-            operationId: c.request.operationId,
-            name: c.request.candidateName,
-            workspaceName: c.request.workspaceName,
-            phase: c.phase,
-            baseCommit: c.request.baseCommit,
-            candidateCommit: c.candidateCommit,
-            mergeCommit: c.mergeCommit,
-            target: c.target,
-            disposition: c.disposition,
-            selection: c.request.selection,
-            relatedChangeIds: c.request.relatedChangeIds,
-            primaryFailure: c.primaryFailure,
-            cleanupFailure: c.cleanupFailure,
-            lastResult:
-              c.lastResult === null
-                ? null
-                : {
-                    status: c.lastResult.status,
-                    reason: c.lastResult.reason,
-                    effectIssued: c.lastResult.effectIssued,
-                    cleanupConfirmed: c.lastResult.cleanupConfirmed,
-                  },
-          },
+    merge: record.merge?.mergeCommit ? record.merge : null,
+    legacyCandidateRetained: record.candidate !== null,
   };
 }
 
@@ -265,32 +231,8 @@ export interface WorkspaceView
     | "holdUntil"
     | "primaryFailure"
   > {
-  readonly candidate: WorkspaceCandidateView | null;
-}
-
-type WorkspaceCandidate = NonNullable<WorkspaceRecord["candidate"]>;
-
-interface WorkspaceCandidateView
-  extends Pick<
-    WorkspaceCandidate,
-    | "phase"
-    | "candidateCommit"
-    | "mergeCommit"
-    | "target"
-    | "disposition"
-    | "primaryFailure"
-    | "cleanupFailure"
-  > {
-  readonly operationId: WorkspaceCandidate["request"]["operationId"];
-  readonly name: WorkspaceCandidate["request"]["candidateName"];
-  readonly workspaceName: WorkspaceCandidate["request"]["workspaceName"];
-  readonly baseCommit: WorkspaceCandidate["request"]["baseCommit"];
-  readonly selection: WorkspaceCandidate["request"]["selection"];
-  readonly relatedChangeIds: WorkspaceCandidate["request"]["relatedChangeIds"];
-  readonly lastResult: Pick<
-    NonNullable<WorkspaceCandidate["lastResult"]>,
-    "status" | "reason" | "effectIssued" | "cleanupConfirmed"
-  > | null;
+  readonly legacyCandidateRetained: boolean;
+  readonly merge: WorkspaceMergeRecord | null;
 }
 
 /**
@@ -358,9 +300,7 @@ export function executeWorkspace(
   if (!allowed()) throw new Error("workspace_access_unavailable");
   const read = isWorkspaceRead(command.operation);
   const readsContent =
-    command.operation === "get" ||
-    command.operation === "inspect" ||
-    command.operation === "candidate-diff";
+    command.operation === "get" || command.operation === "inspect";
   const contentRepository = readsContent
     ? getRepository(ownerRoot, "placement")
     : null;
@@ -465,54 +405,101 @@ export function executeWorkspace(
             ).toString("base64url")
           : null,
     };
-  } else if (
-    command.operation === "get" ||
-    command.operation === "inspect" ||
-    command.operation === "candidate-diff"
-  ) {
+  } else if (command.operation === "get" || command.operation === "inspect") {
     if (!record)
       throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
     if (contentRepository?.status !== "completed")
       throw new Error("workspace_access_unavailable");
-    if (command.operation === "candidate-diff") {
-      if (!record.candidate?.candidateCommit)
-        throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
-      data = readWorkspaceCandidatePatch(
-        contentRepository.capability,
-        record.candidate.request,
-        record.candidate.candidateCommit,
-        command.path,
-      );
-      if (containsWorkspaceOutputSecret(data))
-        throw new Error("workspace_content_unavailable");
-      if (!allowed()) throw new Error("workspace_result_unavailable");
-      return {
-        contract: "crdd-server/workspace-surface/v1" as const,
-        projectId,
-        operation: command.operation,
-        data,
-      };
-    }
     if (record.phase !== "ready")
       throw new WorkspaceReadFailure(
         503,
         "coordinator_workspace_target_unconfirmed",
       );
-    if (command.operation === "inspect") {
-      if (record.head === null)
+    const worktree = workspaceWorktreeTarget(record.workspaceId);
+    const observe = () => {
+      const result = getWorktree(
+        contentRepository.capability,
+        worktree,
+        "target",
+      );
+      if (
+        result.reason === "worktree_target_mismatch" ||
+        (result.status === "completed" &&
+          (!result.observation?.registered ||
+            !result.observation.directoryPresent ||
+            result.observation.locked ||
+            result.observation.prunable ||
+            result.observation.branchHead !== result.observation.head))
+      )
+        throw new WorkspaceReadFailure(
+          409,
+          "coordinator_workspace_target_mismatch",
+        );
+      if (
+        result.status !== "completed" ||
+        !result.relativePath ||
+        !result.observation?.head
+      )
         throw new WorkspaceReadFailure(
           503,
-          "coordinator_workspace_target_unconfirmed",
+          "coordinator_workspace_git_unavailable",
         );
+      return {
+        relativePath: result.relativePath,
+        head: result.observation.head,
+      };
+    };
+    const observed = observe();
+    const committed = observed.head !== record.head;
+    const readCommitted = (selectedPath?: string) => {
       try {
-        data = readFile(contentRepository.capability, {
+        return readCommitDiff(contentRepository.capability, {
           baseCommit: record.baseCommit,
-          path: command.path,
-          worktree: {
-            ...workspaceWorktreeTarget(record.workspaceId),
-            expectedHead: record.head,
-          },
+          commitId: observed.head,
+          expectedAncestor: record.head,
+          ...(selectedPath === undefined
+            ? { pathsOnly: true }
+            : { path: selectedPath }),
         });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "commit_diff_ancestor_mismatch"
+        )
+          throw new WorkspaceReadFailure(
+            409,
+            "coordinator_workspace_target_changed",
+          );
+        throw error;
+      }
+    };
+    if (command.operation === "inspect" && committed) {
+      const diff = readCommitted(command.path);
+      if (
+        diff.changedPaths.length !== 1 ||
+        diff.changedPaths[0] !== command.path
+      )
+        throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
+      data = {
+        committed: true,
+        baseCommit: diff.baseCommit,
+        head: diff.commitId,
+        path: command.path,
+        content: null,
+        binary: diff.binary,
+        patch: diff.patch,
+      };
+    } else if (command.operation === "inspect") {
+      try {
+        data = {
+          ...readFile(contentRepository.capability, {
+            baseCommit: record.baseCommit,
+            path: command.path,
+            worktree: { ...worktree, expectedHead: observed.head },
+          }),
+          committed: false,
+          path: command.path,
+        };
       } catch (error) {
         if (
           error instanceof Error &&
@@ -537,40 +524,36 @@ export function executeWorkspace(
           );
         throw error;
       }
+    } else if (committed) {
+      data = {
+        workspace: workspaceView(record),
+        observedHead: observed.head,
+        changedPaths: readCommitted().changedPaths,
+      };
     } else {
-      const observed = getWorktree(
-        contentRepository.capability,
-        workspaceWorktreeTarget(record.workspaceId),
-        "target",
-      );
-      if (observed.status !== "completed" || observed.relativePath === null) {
-        if (observed.reason === "worktree_target_mismatch")
-          throw new WorkspaceReadFailure(
-            409,
-            "coordinator_workspace_target_mismatch",
-          );
-        throw new WorkspaceReadFailure(
-          503,
-          "coordinator_workspace_git_unavailable",
-        );
-      }
-      if (observed.observation?.head !== record.head)
-        throw new WorkspaceReadFailure(
-          409,
-          "coordinator_workspace_target_changed",
-        );
       const target = getRepository(path.join(ownerRoot, observed.relativePath));
       if (target.status !== "completed")
         throw new WorkspaceReadFailure(
           503,
           "coordinator_workspace_git_unavailable",
         );
+      const changes = readWorkingChanges(target.capability, record.baseCommit);
       data = {
         workspace: workspaceView(record),
-        changedPaths: readWorkingChanges(target.capability, record.baseCommit)
-          .changedPaths,
+        observedHead: observed.head,
+        changedPaths: changes.changedPaths,
       };
     }
+    // 読取り前後の同じ登録・BranchとHEADを確認する。保存済み世代・HEADは更新しない。
+    const after = observe();
+    if (
+      after.head !== observed.head ||
+      after.relativePath !== observed.relativePath
+    )
+      throw new WorkspaceReadFailure(
+        409,
+        "coordinator_workspace_target_changed",
+      );
   } else {
     const { operation, ...input } = command;
     const result = manageWorkspace({
@@ -578,18 +561,6 @@ export function executeWorkspace(
       operation,
       ...(operation === "create" && command.name === null
         ? { name: undefined }
-        : {}),
-      ...(operation === "close-candidate"
-        ? {
-            referencesReleased:
-              record?.holdUntil === null &&
-              !current.queueEntries.some(
-                (q) =>
-                  q.workspaceId === command.workspaceId &&
-                  q.queueId !== command.queueId &&
-                  !["completed", "cancelled"].includes(q.state),
-              ),
-          }
         : {}),
       ownerRepositoryRoot: ownerRoot,
       repositoryBindingId: binding,
@@ -601,10 +572,10 @@ export function executeWorkspace(
       workspace:
         result.workspace === null ? null : workspaceView(result.workspace),
       gitEffectIssued:
-        result.candidateResult?.effectIssued ??
-        result.gitResult?.effectIssued ??
-        false,
-      cleanupConfirmed: result.candidateResult?.cleanupConfirmed ?? null,
+        result.legacyRetirementEffectIssued ||
+        result.mergeResult?.effectIssued === true ||
+        result.gitResult?.effectIssued === true,
+      ...(operation === "merge" ? { merge: result.mergeResult } : {}),
       manualRecoveryRequired: result.manualRecoveryRequired,
       recoveryId: result.recoveryId,
       releaseFailure: result.releaseFailure,
@@ -643,7 +614,7 @@ export type WorkspaceCommand =
       (
         | { operation: "get" }
         | { operation: "inspect"; path: string }
-        | { operation: "candidate-diff"; path: string }
+        | { operation: "merge"; sourceCommit: string }
         | (Readonly<{ expectedGeneration: number }> &
             (
               | {
@@ -660,26 +631,6 @@ export type WorkspaceCommand =
                   operation: "discard";
                   expectedHead: string;
                   discardChanges: boolean;
-                }
-              | {
-                  operation: "freeze";
-                  operationId: string;
-                  baseCommit: string;
-                  expectedHead: string;
-                  selection: readonly CommitSelection[];
-                  candidateName: string | null;
-                  relatedChangeIds: readonly string[];
-                }
-              | {
-                  operation: "adopt";
-                  candidateCommit: string;
-                  targetBranch: string;
-                  expectedTargetHead: string;
-                }
-              | {
-                  operation: "close-candidate";
-                  expectedCommit: string | null;
-                  disposition: "adopted" | "rejected";
                 }
             ))
       ));
@@ -765,22 +716,12 @@ const validFilePath = (value: unknown): value is string =>
 const fields: Readonly<Record<string, readonly string[]>> = {
   get: [],
   inspect: ["path"],
-  "candidate-diff": ["path"],
   create: ["baseBranch", "baseCommit", "name"],
   select: [],
   rename: ["name"],
   hold: ["until"],
   discard: ["expectedHead", "discardChanges"],
-  freeze: [
-    "operationId",
-    "baseCommit",
-    "expectedHead",
-    "selection",
-    "candidateName",
-    "relatedChangeIds",
-  ],
-  adopt: ["candidateCommit", "targetBranch", "expectedTargetHead"],
-  "close-candidate": ["expectedCommit", "disposition"],
+  merge: ["sourceCommit"],
 };
 
 /**
@@ -820,10 +761,8 @@ export function inspectWorkspaceCommand(
   }
   if (typeof operation !== "string" || !Object.hasOwn(fields, operation))
     return null;
-  const read =
-    operation === "get" ||
-    operation === "inspect" ||
-    operation === "candidate-diff";
+  const read = operation === "get" || operation === "inspect";
+  const generationRequired = !read && operation !== "merge";
   const r = snapshotPlainRecord(
     value,
     new Set([
@@ -831,7 +770,7 @@ export function inspectWorkspaceCommand(
       "projectId",
       "queueId",
       "workspaceId",
-      ...(!read ? ["expectedGeneration"] : []),
+      ...(generationRequired ? ["expectedGeneration"] : []),
       ...(fields[operation] ?? []),
       ...(operation === "create" &&
       Object.hasOwn(value, "acceptUncommittedChangesExcluded")
@@ -844,7 +783,7 @@ export function inspectWorkspaceCommand(
     !isStableId(r.projectId) ||
     !isStableId(r.queueId) ||
     !isWorkspaceId(r.workspaceId) ||
-    (!read &&
+    (generationRequired &&
       (!Number.isSafeInteger(r.expectedGeneration) ||
         Number(r.expectedGeneration) < 0))
   )
@@ -878,71 +817,8 @@ export function inspectWorkspaceCommand(
     (!isGitObjectId(r.expectedHead) || typeof r.discardChanges !== "boolean")
   )
     return null;
-  if (
-    operation === "adopt" &&
-    (!isGitObjectId(r.candidateCommit) ||
-      !isGitObjectId(r.expectedTargetHead) ||
-      typeof r.targetBranch !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/u.test(r.targetBranch))
-  )
-    return null;
-  if (
-    operation === "close-candidate" &&
-    (!(r.expectedCommit === null || isGitObjectId(r.expectedCommit)) ||
-      typeof r.disposition !== "string" ||
-      !["adopted", "rejected"].includes(r.disposition))
-  )
-    return null;
-  if (operation === "freeze") {
-    const selection = snapshotPlainArray(r.selection, Number.MAX_SAFE_INTEGER);
-    const changes = snapshotPlainArray(
-      r.relatedChangeIds,
-      Number.MAX_SAFE_INTEGER,
-    );
-    if (selection.status !== "ok" || changes.status !== "ok") return null;
-    const items = selection.value.map((item) =>
-      snapshotPlainRecord(item, new Set(["path", "blobId", "mode"])),
-    );
-    if (items.some((item) => item === null)) return null;
-    const safe = { ...r, selection: items, relatedChangeIds: changes.value };
-    if (
-      !isWorkspaceId(r.operationId) ||
-      !isGitObjectId(r.baseCommit) ||
-      !isGitObjectId(r.expectedHead) ||
-      r.baseCommit.length !== r.expectedHead.length ||
-      !validDisplayName(r.candidateName) ||
-      changes.value.some(
-        (id) => typeof id !== "string" || !recordIdPatterns.change.test(id),
-      ) ||
-      new Set(changes.value).size !== changes.value.length ||
-      items.length === 0
-    )
-      return null;
-    const paths = new Set<string>();
-    for (const item of items) {
-      if (
-        !item ||
-        !validFilePath(item.path) ||
-        !(
-          (item.blobId === null && item.mode === null) ||
-          (isGitObjectId(item.blobId) &&
-            item.blobId.length === r.baseCommit.length &&
-            typeof item.mode === "string" &&
-            ["100644", "100755"].includes(item.mode))
-        )
-      )
-        return null;
-      const key = item.path.toLowerCase();
-      if (paths.has(key)) return null;
-      paths.add(key);
-    }
-    return safe as unknown as WorkspaceCommand;
-  }
-  if (
-    (operation === "inspect" || operation === "candidate-diff") &&
-    !validFilePath(r.path)
-  )
-    return null;
+  if (operation === "merge" && !isGitObjectId(r.sourceCommit)) return null;
+  if (operation === "inspect" && !validFilePath(r.path)) return null;
   return r as WorkspaceCommand;
 }
 
@@ -975,89 +851,40 @@ export type WorkspaceManagementRequest = Readonly<{
       }
     | { operation: "rename"; name: string | null }
     | {
-        operation: "freeze";
-        operationId: string;
-        baseCommit: string;
-        expectedHead: string;
-        selection: readonly CommitSelection[];
-        candidateName: string | null;
-        relatedChangeIds: readonly string[];
-        authorize: () => boolean;
-      }
-    | {
-        operation: "adopt";
-        candidateCommit: string;
-        targetBranch: string;
-        expectedTargetHead: string;
-        authorize: () => boolean;
-      }
-    | {
-        operation: "close-candidate";
-        expectedCommit: string | null;
-        disposition: "adopted" | "rejected";
-        referencesReleased: boolean;
+        operation: "merge";
+        sourceCommit: string;
         authorize: () => boolean;
       }
     | { operation: "observe" | "select" }
     | { operation: "discard"; expectedHead: string; discardChanges?: boolean }
     | { operation: "hold"; until: string | null }
-    | { operation: "adopted" }
   );
 
 /** 検証済みの操作理由だけを公開結果へ渡すための内部例外。 */
 /** Workspace操作が公開する既知の失敗理由。 下位結果の未登録理由に公開上の意味を付与しない。 @trace ARCH-000012 */
 export type WorkspaceWriteReason =
-  | "candidate_git_failed"
-  | "candidate_input_invalid"
-  | "candidate_ref_in_use"
-  | "candidate_ref_mismatch"
-  | "candidate_ref_not_direct"
-  | "candidate_ref_removal_unconfirmed"
-  | "candidate_ref_unavailable"
-  | "candidate_ref_unconfirmed"
-  | "commit_create_blob_mismatch"
-  | "commit_create_content_changed"
-  | "commit_create_content_mismatch"
-  | "commit_create_deletion_mismatch"
-  | "commit_create_diff_unavailable"
-  | "commit_create_git_failed"
-  | "commit_create_input_invalid"
-  | "commit_create_outcome_unknown"
-  | "commit_create_parent_mismatch"
-  | "commit_create_selection_mismatch"
-  | "commit_create_worktree_mismatch"
   | "commit_merge_ancestry_unavailable"
+  | "commit_merge_already_integrated"
   | "commit_merge_base_not_integrated"
-  | "commit_merge_commit_failed"
   | "commit_merge_conflict"
-  | "commit_merge_content_changed"
   | "commit_merge_driver_unsupported"
   | "commit_merge_failed"
   | "commit_merge_in_progress"
   | "commit_merge_input_invalid"
   | "commit_merge_outcome_unknown"
-  | "commit_merge_preview_unavailable"
   | "commit_merge_state_unavailable"
-  | "commit_merge_status_unavailable"
+  | "commit_merge_source_base_mismatch"
+  | "commit_merge_source_changed"
+  | "commit_merge_source_unavailable"
   | "commit_merge_target_changed"
   | "commit_merge_target_mismatch"
   | "commit_merge_target_unavailable"
-  | "commit_merge_tree_mismatch"
   | "commit_merge_unconfirmed"
-  | "commit_temporary_cleanup_unconfirmed"
-  | "commit_temporary_contents_unknown"
-  | "coordinator_candidate_change_invalid"
-  | "coordinator_candidate_change_not_found"
-  | "coordinator_candidate_closure_unconfirmed"
-  | "coordinator_candidate_disposition_invalid"
-  | "coordinator_candidate_input_invalid"
-  | "coordinator_candidate_mismatch"
-  | "coordinator_candidate_not_authorized"
-  | "coordinator_candidate_pending"
-  | "coordinator_candidate_record_unconfirmed"
-  | "coordinator_candidate_removal_not_authorized"
-  | "coordinator_candidate_still_referenced"
-  | "coordinator_candidate_target_mismatch"
+  | "coordinator_workspace_not_authorized"
+  | "coordinator_workspace_merge_record_unconfirmed"
+  | "coordinator_workspace_legacy_candidate_retained"
+  | "coordinator_workspace_legacy_candidate_retirement_unconfirmed"
+  | "coordinator_workspace_merge_identity_mismatch"
   | "coordinator_lease_binding_invalid"
   | "coordinator_lease_identity_invalid"
   | "coordinator_lease_unavailable"
@@ -1068,13 +895,13 @@ export type WorkspaceWriteReason =
   | "coordinator_snapshot_lock_owner_invalid"
   | "coordinator_snapshot_lock_release_unconfirmed"
   | "coordinator_snapshot_lock_unavailable"
-  | "coordinator_workspace_adoption_not_connected"
   | "coordinator_workspace_already_recorded"
   | "coordinator_workspace_creation_unconfirmed"
   | "coordinator_workspace_discard_mismatch"
   | "coordinator_workspace_generation_conflict"
   | "coordinator_workspace_git_unavailable"
   | "coordinator_workspace_held"
+  | "coordinator_workspace_merge_pending"
   | "coordinator_workspace_input_invalid"
   | "coordinator_workspace_lease_release_unconfirmed"
   | "coordinator_workspace_materials_retained"
@@ -1087,18 +914,6 @@ export type WorkspaceWriteReason =
   | "coordinator_workspace_target_mismatch"
   | "coordinator_workspace_target_observation_unconfirmed"
   | "coordinator_workspace_target_unconfirmed"
-  | "reference_checked_out"
-  | "reference_commit_changed"
-  | "reference_commit_unavailable"
-  | "reference_deadline_exceeded"
-  | "reference_input_invalid"
-  | "reference_not_direct"
-  | "reference_observation_unknown"
-  | "reference_repository_changed"
-  | "reference_result_unconfirmed"
-  | "reference_temporary_cleanup_unconfirmed"
-  | "reference_update_rejected"
-  | "reference_worktree_observation_unavailable"
   | "working_tree_status_unavailable"
   | "workspace_creation_branch_head_changed"
   | "workspace_creation_confirmation_required"
@@ -1157,24 +972,20 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
     workspaceId: request.workspaceId,
     workspace: null as WorkspaceRecord | null,
     gitResult: null as RepositoryWorktreeResult | null,
-    candidateResult: null as WorkspaceCandidateResult | null,
+    mergeResult: null as CommitMergeResult | null,
+    legacyRetirementEffectIssued: false,
     leaseReleased: null as boolean | null,
     manualRecoveryRequired: false,
     recoveryId: null as string | null,
     releaseFailure: null as string | null,
     releaseRecoveryId: null as string | null,
   };
-  if (request.operation === "adopted")
-    return {
-      ...result,
-      reason: "coordinator_workspace_adoption_not_connected",
-    };
   if (request.operation === "rename" || request.operation === "hold") {
     const location = readRepositoryLocation(request.ownerRepositoryRoot);
     if (!location || location.linked) return result;
     try {
       if (request.authorize && !request.authorize())
-        return { ...result, reason: "coordinator_candidate_not_authorized" };
+        return { ...result, reason: "coordinator_workspace_not_authorized" };
       const saved = updateWorkspaceMetadata(
         { directory: location.directory },
         request.repositoryBindingId,
@@ -1212,6 +1023,23 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
   // Gitの操作はVCで確認する。EMへ渡す保存先はこの操作の受付で確定する。
   const storage = { directory: verified.placement.directory };
   // GitをまたぐWorkspace操作は短期排他内でStateを読み、共通の操作Lockを取る。
+  const mergeOperationId =
+    request.operation === "merge"
+      ? createHash("sha256")
+          .update(
+            JSON.stringify([
+              "crdd-workspace-git-merge/v1",
+              request.repositoryBindingId,
+              request.projectId,
+              request.queueId,
+              request.workspaceId,
+              request.sourceCommit,
+            ]),
+          )
+          .digest("hex")
+          .slice(0, 32)
+          .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, "$1-$2-$3-$4-$5")
+      : undefined;
   const lease = beginWorkspaceOperation(
     storage,
     request.repositoryBindingId,
@@ -1219,6 +1047,8 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
     request.queueId,
     request.workspaceId,
     request.operation,
+    mergeOperationId,
+    request.operation === "merge" ? request.sourceCommit : undefined,
   );
   if (lease.status !== "completed")
     return {
@@ -1236,7 +1066,7 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
     )
       throw knownWorkspaceFailure("coordinator_workspace_generation_conflict");
     if (request.authorize && !request.authorize())
-      throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
+      throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
     const consumeSave = (saved: ReturnType<typeof worktreeChange.save>) => {
       if (saved.status !== "completed") {
         result.manualRecoveryRequired = saved.manualRecoveryRequired;
@@ -1246,7 +1076,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
       record = saved.value;
       result.workspace = record;
     };
-    const milestoneId = worktreeChange.milestoneId;
     const assertOperationHeld = () => {
       if (!worktreeChange.isHeld()) {
         result.manualRecoveryRequired = true;
@@ -1255,119 +1084,159 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         );
       }
     };
-    const save = (
-      next: WorkspaceRecord | null,
-      unissuedAdoption?: WorkspaceCandidateResult,
-    ) => {
-      consumeSave(
-        worktreeChange.save(record?.generation ?? 0, next, unissuedAdoption),
-      );
+    const beginGitRegistration = () => {
+      const acquired = worktreeChange.beginGitRegistration();
+      if (acquired.status !== "completed") {
+        result.manualRecoveryRequired = acquired.manualRecoveryRequired;
+        result.recoveryId = acquired.recoveryId;
+        throw new WorkspaceOperationFailure(acquired.reason);
+      }
+    };
+    const save = (next: WorkspaceRecord | null) => {
+      consumeSave(worktreeChange.save(record?.generation ?? 0, next));
     };
     if (worktreeChange.generation !== null && !worktreeChange.linkedToProject)
       throw knownWorkspaceFailure("coordinator_workspace_target_mismatch");
-    /**
-     * Candidateの採否と固定Identityを既存の不変結果Portへ保存する。
-     * @responsibility Ref回収より先に判断結果を確定する。
-     * @trace ARCH-000004
-     * @input candidate: 同じWorkspaceの確定した採否。
-     * @returns N/A: 保存確定だけ正常終了。
-     * @precondition Workspaceの操作Lockを保持。
-     * @postcondition 同Identity・同内容だけ再送可能。
-     * @effect 既存Snapshotの結果保存。
-     * @failure 保存不明はRef回収前に停止。
-     * @invariant Git成功を品質成立へ変換しない。
-     * @boundary 既存結果Port。
-     * @security 名前・結果をAuthorityにしない。
-     * @concurrency 新しい排他を追加しない。
-     */
-    const recordDisposition = (
-      candidate: NonNullable<WorkspaceRecord["candidate"]>,
-    ) => {
-      if (candidate.disposition === null)
-        throw knownWorkspaceFailure(
-          "coordinator_candidate_disposition_invalid",
-        );
-      assertOperationHeld();
-      const recorded = saveIntegrationRecord(
-        storage,
-        request.repositoryBindingId,
-        {
-          repositoryBindingId: request.repositoryBindingId,
-          projectId: request.projectId,
-          queueId: request.queueId,
-          milestoneId,
-        },
-        {
-          kind: "adoption",
-          identity: `workspace-candidate-${candidate.request.operationId}`,
-          value: {
-            recordKind: "workspace-candidate",
-            request: candidate.request,
-            candidateCommit: candidate.candidateCommit,
-            target: candidate.target,
-            mergeCommit: candidate.mergeCommit,
-            disposition: candidate.disposition,
-            primaryFailure: candidate.primaryFailure,
+    if (request.operation === "merge") {
+      if (!mergeOperationId || !isGitObjectId(request.sourceCommit))
+        throw knownWorkspaceFailure("commit_merge_input_invalid");
+      if (record?.phase !== "ready" || record.holdUntil !== null)
+        throw knownWorkspaceFailure("coordinator_workspace_not_ready");
+      if (!request.authorize())
+        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
+      if (record.candidate) {
+        const legacy = record.candidate;
+        if (
+          !worktreeChange.legacyCandidateRetirementAllowed ||
+          (legacy.phase !== "fixed" && legacy.phase !== "merged") ||
+          !isGitObjectId(legacy.candidateCommit) ||
+          legacy.lastResult?.temporary !== null ||
+          !legacy.lastResult.cleanupConfirmed
+        )
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_legacy_candidate_retained",
+          );
+        assertOperationHeld();
+        const target = readPrimaryMergeTarget(verified.capability);
+        const retirement = retireIntegratedCandidateReference(
+          verified.capability,
+          {
+            workspaceId: request.workspaceId,
+            operationId: legacy.request.operationId,
+            candidateCommit: legacy.candidateCommit,
+            ...target,
           },
-        },
-      );
-      if (recorded.status !== "completed")
-        throw knownWorkspaceFailure("coordinator_candidate_record_unconfirmed");
-    };
-    /**
-     * 採否と分離したRef回収終端を既存結果Portへ確定する。
-     * @responsibility 元採否の不変性と回収失敗の保持を両立する。
-     * @trace ARCH-000004
-     * @input candidate: 回収中の同候補。
-     * @returns 保存確認時だけ正常終了。
-     * @precondition 技術結果でRef・一時物の不存在を確認済み。
-     * @postcondition 確定前にcandidateを消さない。
-     * @effect 既存結果保存のみ。
-     * @failure 保存不明は既存現在値を保持。
-     * @invariant 同Identity・同本文だけ再送する。
-     * @boundary 既存Snapshot。
-     * @security 採用Authorityを新設しない。
-     * @concurrency 既存操作Lease下。
-     */
-    const recordCandidateClosure = (
-      candidate: NonNullable<WorkspaceRecord["candidate"]>,
-    ) => {
-      assertOperationHeld();
-      const identity = `workspace-candidate-close-${candidate.request.operationId}`;
-      const value = worktreeChange.closure?.value ?? {
-        recordKind: "workspace-candidate-close",
-        workspaceId: candidate.request.workspaceId,
-        operationId: candidate.request.operationId,
-        candidateCommit: candidate.candidateCommit,
-        disposition: candidate.disposition,
-        cleanupFailure: candidate.cleanupFailure,
-        refAbsent: true,
-      };
-      const saved = saveIntegrationRecord(
-        storage,
-        request.repositoryBindingId,
-        {
-          repositoryBindingId: request.repositoryBindingId,
-          projectId: request.projectId,
-          queueId: request.queueId,
-          milestoneId,
-        },
-        {
-          kind: "adoption",
-          identity,
-          value,
-        },
-      );
-      if (saved.status !== "completed")
-        throw knownWorkspaceFailure(
-          "coordinator_candidate_closure_unconfirmed",
         );
-    };
-    if (request.operation === "create") {
+        result.legacyRetirementEffectIssued = retirement.effectIssued;
+        if (retirement.status !== "completed") {
+          if (retirement.effectIssued || retirement.status === "unknown") {
+            result.manualRecoveryRequired = true;
+            throw knownWorkspaceFailure(
+              "coordinator_workspace_legacy_candidate_retirement_unconfirmed",
+            );
+          }
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_legacy_candidate_retained",
+          );
+        }
+        const saved = worktreeChange.retireLegacyCandidate(
+          record.generation,
+          retirement,
+        );
+        if (saved.status !== "completed") {
+          result.manualRecoveryRequired = true;
+          result.recoveryId = saved.recoveryId;
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_legacy_candidate_retirement_unconfirmed",
+          );
+        }
+        consumeSave(saved);
+        record = result.workspace;
+        if (!record)
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_legacy_candidate_retained",
+          );
+      }
+      if (!request.authorize())
+        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
+      let target: Pick<
+        WorkspaceMergeRecord,
+        "targetBranch" | "expectedTargetHead"
+      >;
+      try {
+        target = readPrimaryMergeTarget(verified.capability);
+      } catch (error) {
+        throw knownWorkspaceFailure(
+          error instanceof Error &&
+            error.message === "commit_merge_target_mismatch"
+            ? "commit_merge_target_mismatch"
+            : "commit_merge_target_unavailable",
+        );
+      }
+      assertOperationHeld();
+      const merged = mergeWorkspaceCommit(verified.capability, {
+        baseCommit: record.baseCommit,
+        sourceCommit: request.sourceCommit,
+        targetBranch: target.targetBranch,
+        expectedHead: target.expectedTargetHead,
+        worktree: workspaceWorktreeTarget(request.workspaceId),
+        operationId: mergeOperationId,
+        observeOnly: worktreeChange.hasCompletedMergeEvidence,
+      });
+      const { targetParent, ...publicMerge } = merged;
+      result.mergeResult = publicMerge;
+      if (merged.status !== "completed")
+        throw new WorkspaceOperationFailure(merged.reason);
+      if (merged.commitId !== null) {
+        if (!targetParent || !request.authorize()) {
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_merge_record_unconfirmed",
+          );
+        }
+        assertOperationHeld();
+        let updateWorkspace = merged.effectIssued;
+        if (
+          !updateWorkspace &&
+          merged.commitId === target.expectedTargetHead &&
+          record.head !== request.sourceCommit
+        ) {
+          const source = getWorktree(
+            verified.capability,
+            workspaceWorktreeTarget(request.workspaceId),
+            "target",
+          );
+          updateWorkspace =
+            source.status === "completed" &&
+            source.observation?.registered === true &&
+            source.observation.directoryPresent &&
+            !source.observation.locked &&
+            !source.observation.prunable &&
+            source.observation.head === request.sourceCommit &&
+            source.observation.branchHead === request.sourceCommit;
+        }
+        const saved = worktreeChange.completeMerge(
+          record.generation,
+          {
+            operationId: mergeOperationId,
+            queueId: request.queueId,
+            sourceCommit: request.sourceCommit,
+            targetBranch: target.targetBranch,
+            expectedTargetHead: targetParent,
+            mergeCommit: merged.commitId,
+          },
+          updateWorkspace,
+        );
+        if (saved.status !== "completed")
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_merge_record_unconfirmed",
+          );
+        consumeSave(saved);
+      }
+    } else if (request.operation === "create") {
       if (worktreeChange.generation !== null)
         throw knownWorkspaceFailure("coordinator_workspace_already_recorded");
       if (request.authorize && !request.authorize())
-        throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
+        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
       let source: ReturnType<typeof readWorktreeCreationSource>;
       try {
         source = readWorktreeCreationSource(
@@ -1382,9 +1251,10 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
       if (!observedBase || observedBase.commitId !== request.baseCommit)
         throw knownWorkspaceFailure("workspace_creation_branch_head_changed");
       if (request.authorize && !request.authorize())
-        throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
+        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
       if (dirty && request.acceptUncommittedChangesExcluded !== true)
         throw knownWorkspaceFailure("workspace_creation_confirmation_required");
+      beginGitRegistration();
       save({
         workspaceId: request.workspaceId,
         name: request.name ?? null,
@@ -1404,7 +1274,7 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         primaryFailure: null,
       });
       if (request.authorize && !request.authorize())
-        throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
+        throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
       assertWorkspaceDirectoryAvailable(
         request.ownerRepositoryRoot,
         request.workspaceId,
@@ -1425,238 +1295,15 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         }),
         false,
       );
+      worktreeChange.endGitRegistration();
     } else {
       if (!record)
         throw knownWorkspaceFailure("coordinator_workspace_not_found");
-      if (["freeze", "adopt", "close-candidate"].includes(request.operation)) {
-        if (record.phase !== "ready" || record.holdUntil !== null)
-          throw knownWorkspaceFailure("coordinator_workspace_not_ready");
-        let fixedBeforeAdoption: WorkspaceRecord["candidate"] = null;
-        if (request.operation === "freeze") {
-          const intent = {
-            workspaceId: record.workspaceId,
-            operationId: request.operationId,
-            baseCommit: request.baseCommit,
-            expectedWorkspaceHead: request.expectedHead,
-            selection: request.selection,
-            workspaceName: record.candidate
-              ? record.candidate.request.workspaceName
-              : record.name,
-            candidateName: request.candidateName,
-            relatedChangeIds: request.relatedChangeIds,
-          };
-          if (
-            record.candidate &&
-            (!["freezing", "fixed"].includes(record.candidate.phase) ||
-              !isDeepStrictEqual(record.candidate.request, intent))
-          )
-            throw knownWorkspaceFailure("coordinator_candidate_pending");
-          if (
-            !inspectWorkspaceCommand({
-              operation: "freeze",
-              projectId: request.projectId,
-              queueId: request.queueId,
-              workspaceId: request.workspaceId,
-              expectedGeneration: record.generation,
-              operationId: request.operationId,
-              baseCommit: request.baseCommit,
-              expectedHead: request.expectedHead,
-              selection: request.selection,
-              candidateName: request.candidateName,
-              relatedChangeIds: request.relatedChangeIds,
-            })
-          )
-            throw knownWorkspaceFailure("coordinator_candidate_input_invalid");
-          if (record.head !== request.expectedHead || !request.authorize())
-            throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
-          for (const id of request.relatedChangeIds) {
-            if (!recordIdPatterns.change.test(id))
-              throw knownWorkspaceFailure(
-                "coordinator_candidate_change_invalid",
-              );
-            const file = path.join(
-              request.ownerRepositoryRoot,
-              "99_Roadmap",
-              "Changes",
-              id,
-              "change.md",
-            );
-            // 登録されたCHG参照だけを表示へ載せる。内容・採否は読み替えない。
-            if (!existsSync(file) || lstatSync(file).isSymbolicLink())
-              throw knownWorkspaceFailure(
-                "coordinator_candidate_change_not_found",
-              );
-          }
-          const previousCommit = record.candidate?.candidateCommit ?? null;
-          const primaryFailure = record.candidate?.primaryFailure ?? null;
-          const previousResult = record.candidate?.lastResult ?? null;
-          save({
-            ...record,
-            generation: record.generation + 1,
-            candidate: {
-              request: intent,
-              phase: "freezing",
-              candidateCommit: previousCommit,
-              target: null,
-              mergeCommit: null,
-              disposition: null,
-              lastResult: previousResult,
-              primaryFailure,
-              cleanupFailure: null,
-            },
-          });
-          if (!request.authorize())
-            throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
-          const accepted = result.workspace?.candidate;
-          if (!accepted)
-            throw knownWorkspaceFailure("coordinator_candidate_input_invalid");
-          assertOperationHeld();
-          result.candidateResult = freezeWorkspaceCandidate(
-            verified.capability,
-            accepted.request,
-            previousCommit,
-            previousResult?.temporary ?? null,
-          );
-        } else if (request.operation === "adopt") {
-          const c = record.candidate;
-          if (
-            !c ||
-            !["fixed", "merging", "merged"].includes(c.phase) ||
-            c.candidateCommit !== request.candidateCommit
-          )
-            throw knownWorkspaceFailure("coordinator_candidate_mismatch");
-          const target = {
-            targetBranch: request.targetBranch,
-            expectedTargetHead: request.expectedTargetHead,
-          };
-          if (c.target && !isDeepStrictEqual(c.target, target))
-            throw knownWorkspaceFailure(
-              "coordinator_candidate_target_mismatch",
-            );
-          if (!request.authorize())
-            throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
-          if (c.phase === "fixed") fixedBeforeAdoption = c;
-          save({
-            ...record,
-            generation: record.generation + 1,
-            candidate: { ...c, phase: "merging", target },
-          });
-          if (!request.authorize())
-            throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
-          assertOperationHeld();
-          result.candidateResult = mergeWorkspaceCandidate(
-            verified.capability,
-            c.request,
-            { ...target, candidateCommit: request.candidateCommit },
-          );
-        } else if (request.operation === "close-candidate") {
-          const c = record.candidate;
-          if (
-            !c ||
-            c.candidateCommit !== request.expectedCommit ||
-            !request.referencesReleased ||
-            worktreeChange.otherQueuePending ||
-            !request.authorize() ||
-            (c.phase === "removing" && c.disposition !== request.disposition) ||
-            (request.disposition === "adopted" &&
-              c.disposition !== "adopted") ||
-            (request.disposition === "rejected" &&
-              !["freezing", "fixed", "removing"].includes(c.phase))
-          )
-            throw knownWorkspaceFailure(
-              "coordinator_candidate_removal_not_authorized",
-            );
-          save({
-            ...record,
-            generation: record.generation + 1,
-            candidate: {
-              ...c,
-              phase: "removing",
-              disposition: request.disposition,
-            },
-          });
-          recordDisposition({ ...c, disposition: request.disposition });
-          if (!request.authorize())
-            throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
-          assertOperationHeld();
-          result.candidateResult = removeWorkspaceCandidate(
-            verified.capability,
-            c.request,
-            request.expectedCommit,
-            c.lastResult?.temporary ?? null,
-          );
-        }
-        if (result.candidateResult && record?.candidate) {
-          const technical = result.candidateResult;
-          const c = record.candidate;
-          if (
-            fixedBeforeAdoption !== null &&
-            technical.status === "blocked" &&
-            technical.reason === "commit_merge_target_changed" &&
-            !technical.effectIssued
-          ) {
-            save(
-              {
-                ...record,
-                generation: record.generation + 1,
-                candidate: fixedBeforeAdoption,
-              },
-              technical,
-            );
-            throw new WorkspaceOperationFailure(technical.reason);
-          }
-          const completed =
-            technical.status === "completed" && technical.cleanupConfirmed;
-          if (completed && request.operation === "adopt")
-            recordDisposition({
-              ...c,
-              mergeCommit: technical.mergeCommit ?? c.mergeCommit,
-              disposition: "adopted",
-            });
-          if (completed && request.operation === "close-candidate")
-            recordCandidateClosure(c);
-          save({
-            ...record,
-            generation: record.generation + 1,
-            candidate:
-              completed && request.operation === "close-candidate"
-                ? null
-                : {
-                    ...c,
-                    phase: completed
-                      ? request.operation === "freeze"
-                        ? "fixed"
-                        : request.operation === "adopt"
-                          ? "merged"
-                          : c.phase
-                      : c.phase,
-                    candidateCommit:
-                      technical.candidateCommit ?? c.candidateCommit,
-                    mergeCommit: technical.mergeCommit ?? c.mergeCommit,
-                    disposition:
-                      completed && request.operation === "adopt"
-                        ? "adopted"
-                        : c.disposition,
-                    lastResult: technical,
-                    primaryFailure:
-                      c.primaryFailure ??
-                      (technical.status === "blocked" &&
-                      request.operation !== "close-candidate"
-                        ? technical.reason
-                        : null),
-                    cleanupFailure:
-                      c.cleanupFailure ??
-                      (technical.status === "blocked" &&
-                      request.operation === "close-candidate"
-                        ? technical.reason
-                        : null),
-                  },
-          });
-          if (!completed) throw new WorkspaceOperationFailure(technical.reason);
-        }
-      } else if (request.operation === "discard") {
+      if (request.operation === "discard") {
         if (record.candidate)
-          throw knownWorkspaceFailure("coordinator_candidate_still_referenced");
+          throw knownWorkspaceFailure(
+            "coordinator_workspace_legacy_candidate_retained",
+          );
         if (record.holdUntil !== null)
           throw knownWorkspaceFailure("coordinator_workspace_held");
         if (
@@ -1665,8 +1312,10 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
             record.pending.discardChanges !== (request.discardChanges === true))
         )
           throw knownWorkspaceFailure("coordinator_workspace_discard_mismatch");
+        beginGitRegistration();
         save({
           ...record,
+          ...(record.merge?.mergeCommit === null ? { merge: null } : {}),
           generation: record.generation + 1,
           phase: "discarding",
           pending:
@@ -1680,7 +1329,7 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
                 },
         });
         if (request.authorize && !request.authorize())
-          throw knownWorkspaceFailure("coordinator_candidate_not_authorized");
+          throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
         if (!worktreeChange?.isHeld()) {
           result.manualRecoveryRequired = true;
           throw knownWorkspaceFailure(
@@ -1697,6 +1346,7 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
           }),
           true,
         );
+        worktreeChange.endGitRegistration();
       } else {
         if (!worktreeChange?.isHeld()) {
           result.manualRecoveryRequired = true;
@@ -1859,267 +1509,5 @@ export function workspaceWorktreeResult(
     reason,
     workspaceId,
     workspaceDirectoryRetained: retained,
-  };
-}
-
-/** 業務IntentをGit技術要求へ投影し、Commit直後に同期CASで保持Refを確保する。 */
-export function freezeWorkspaceCandidate(
-  repository: Repository,
-  request: WorkspaceCandidateRequest,
-  previousCommit: string | null = null,
-  previousTemporary: CommitTemporary | null = null,
-): WorkspaceCandidateResult {
-  const reference = `refs/heads/crdd/candidate/${request.workspaceId}/${request.operationId}`;
-  let result: WorkspaceCandidateResult = {
-    status: "blocked",
-    reason: "candidate_input_invalid",
-    candidateRef: reference,
-    candidateCommit: previousCommit,
-    mergeCommit: null,
-    effectIssued: false,
-    cleanupConfirmed: previousTemporary === null,
-    temporary: previousTemporary,
-    changedPaths: [],
-  };
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (root === null)
-    return { ...result, reason: "worktree_repository_invalid" };
-  const held = readRepositoryRevision(repository, { reference });
-  if (held.status !== "completed")
-    return {
-      ...result,
-      reason:
-        held.reason === "reference_not_direct"
-          ? "candidate_ref_not_direct"
-          : "candidate_ref_unavailable",
-    };
-  if (
-    held.present &&
-    previousCommit !== null &&
-    held.commitId !== previousCommit
-  )
-    return { ...result, reason: "candidate_ref_mismatch" };
-  const fixedCommit = held.commitId ?? previousCommit;
-  const target = workspaceWorktreeTarget(request.workspaceId);
-  const technical = createCommit(repository, {
-    worktree: target,
-    baseCommit: request.baseCommit,
-    expectedHead: request.expectedWorkspaceHead,
-    selection: request.selection,
-    message: `Candidate: ${request.candidateName ?? request.operationId}`,
-    temporaryDirectory: `.crdd/workspaces/${request.workspaceId}`,
-    previousCommit: fixedCommit,
-    temporary: previousTemporary,
-  });
-  result = {
-    ...result,
-    status: technical.status,
-    reason: technical.reason,
-    candidateCommit: technical.commitId ?? fixedCommit,
-    effectIssued: technical.effectIssued,
-    cleanupConfirmed: technical.cleanupConfirmed,
-    temporary: technical.temporary,
-    changedPaths: technical.changedPaths,
-  };
-  // 保存やawaitを挟まず、既知OIDの保持を確保する。保存成功だけでGC保護を主張しない。
-  if (technical.commitId !== null) {
-    const bound = createReference(repository, {
-      name: reference,
-      commitId: technical.commitId,
-    });
-    result = {
-      ...result,
-      effectIssued: result.effectIssued || bound.effectIssued,
-    };
-    if (bound.status !== "completed")
-      return {
-        ...result,
-        status: "blocked",
-        reason:
-          technical.status === "blocked"
-            ? technical.reason
-            : bound.reason === "reference_update_rejected"
-              ? "candidate_git_failed"
-              : "candidate_ref_unconfirmed",
-      };
-  }
-  return result;
-}
-
-/** 明示的な候補終了を、期待OID付きRef削除と既知の短命Index回収へ投影する。 */
-export function removeWorkspaceCandidate(
-  repository: Repository,
-  request: WorkspaceCandidateRequest,
-  expectedCommit: string | null,
-  previousTemporary: CommitTemporary | null = null,
-): WorkspaceCandidateResult {
-  const reference = `refs/heads/crdd/candidate/${request.workspaceId}/${request.operationId}`;
-  const result: WorkspaceCandidateResult = {
-    status: "blocked",
-    reason: "candidate_input_invalid",
-    candidateRef: reference,
-    candidateCommit: expectedCommit,
-    mergeCommit: null,
-    effectIssued: false,
-    cleanupConfirmed: previousTemporary === null,
-    temporary: previousTemporary,
-    changedPaths: [],
-  };
-  if (expectedCommit !== null) {
-    const verified = createCommit(repository, {
-      baseCommit: request.baseCommit,
-      expectedHead: request.expectedWorkspaceHead,
-      selection: request.selection,
-      message: `Candidate: ${request.candidateName ?? request.operationId}`,
-      temporaryDirectory: `.crdd/workspaces/${request.workspaceId}`,
-      previousCommit: expectedCommit,
-      temporary: previousTemporary,
-    });
-    if (verified.status !== "completed")
-      return {
-        ...result,
-        reason: verified.reason,
-        cleanupConfirmed: verified.cleanupConfirmed,
-        temporary: verified.temporary,
-      };
-    previousTemporary = verified.temporary;
-  }
-  const removed = removeReference(repository, {
-    name: reference,
-    expectedCommitId: expectedCommit,
-    ...(previousTemporary
-      ? {
-          temporaryIndex: {
-            directory: `.crdd/workspaces/${request.workspaceId}`,
-            value: previousTemporary,
-          },
-        }
-      : {}),
-  });
-  const failureReasons: Readonly<Record<string, string>> = {
-    reference_commit_changed: "candidate_ref_mismatch",
-    reference_checked_out: "candidate_ref_in_use",
-    reference_update_rejected: "candidate_ref_removal_unconfirmed",
-    reference_result_unconfirmed: "candidate_ref_removal_unconfirmed",
-    reference_not_direct: "candidate_ref_not_direct",
-    reference_temporary_cleanup_unconfirmed:
-      "commit_temporary_cleanup_unconfirmed",
-  };
-  return {
-    ...result,
-    status: removed.status === "completed" ? "completed" : "blocked",
-    reason:
-      removed.status === "completed"
-        ? removed.effectIssued
-          ? "candidate_ref_removed"
-          : "candidate_ref_absent"
-        : (failureReasons[removed.reason] ?? "candidate_ref_unavailable"),
-    effectIssued: removed.effectIssued,
-    cleanupConfirmed: removed.cleanupConfirmed,
-    temporary: removed.temporary,
-  };
-}
-
-/** 既存採用Intentの内容確認・保持Ref確認を終え、現在RepositoryへMergeを依頼する。 */
-export function mergeWorkspaceCandidate(
-  repository: Repository,
-  request: WorkspaceCandidateRequest,
-  target: Readonly<{
-    candidateCommit: string;
-    targetBranch: string;
-    expectedTargetHead: string;
-  }>,
-): WorkspaceCandidateResult {
-  const reference = `refs/heads/crdd/candidate/${request.workspaceId}/${request.operationId}`;
-  const result: WorkspaceCandidateResult = {
-    status: "blocked",
-    reason: "candidate_input_invalid",
-    candidateRef: reference,
-    candidateCommit: target.candidateCommit,
-    mergeCommit: null,
-    effectIssued: false,
-    cleanupConfirmed: true,
-    temporary: null,
-    changedPaths: [],
-  };
-  const held = readRepositoryRevision(repository, { reference });
-  if (held.status !== "completed")
-    return {
-      ...result,
-      reason:
-        held.reason === "reference_not_direct"
-          ? "candidate_ref_not_direct"
-          : "candidate_ref_unavailable",
-    };
-  if (held.commitId !== target.candidateCommit)
-    return { ...result, reason: "candidate_ref_mismatch" };
-  const fixed = createCommit(repository, {
-    baseCommit: request.baseCommit,
-    expectedHead: request.expectedWorkspaceHead,
-    selection: request.selection,
-    message: `Candidate: ${request.candidateName ?? request.operationId}`,
-    temporaryDirectory: `.crdd/workspaces/${request.workspaceId}`,
-    previousCommit: target.candidateCommit,
-  });
-  if (fixed.status !== "completed") return { ...result, reason: fixed.reason };
-  const message = [
-    `Merge Candidate: ${request.candidateName ?? request.operationId}`,
-    "",
-    ...(request.workspaceName ? [`Workspace: ${request.workspaceName}`] : []),
-    `Workspace-ID: ${request.workspaceId}`,
-    `Base-Commit: ${request.baseCommit}`,
-    `Candidate-Commit: ${target.candidateCommit}`,
-    ...request.relatedChangeIds.map((id) => `Related-CHG: ${id}`),
-  ].join("\n");
-  const merged = mergeCommit(repository, {
-    baseCommit: request.baseCommit,
-    sourceCommit: target.candidateCommit,
-    targetBranch: target.targetBranch,
-    expectedHead: target.expectedTargetHead,
-    message,
-  });
-  return {
-    ...result,
-    status: merged.status,
-    reason: merged.reason,
-    mergeCommit: merged.commitId,
-    effectIssued: merged.effectIssued,
-    changedPaths: fixed.changedPaths,
-  };
-}
-
-/** 保存済み候補の選択相関を確認してから、固定Objectの差分だけを返す。 */
-export function readWorkspaceCandidatePatch(
-  repository: Repository,
-  request: WorkspaceCandidateRequest,
-  commit: string,
-  selectedPath: string,
-) {
-  const selection = request.selection.find(
-    (item) => item.path === selectedPath,
-  );
-  if (!selection) throw Error("candidate_path_invalid");
-  const verified = createCommit(repository, {
-    baseCommit: request.baseCommit,
-    expectedHead: request.expectedWorkspaceHead,
-    selection: request.selection,
-    message: `Candidate: ${request.candidateName ?? request.operationId}`,
-    temporaryDirectory: `.crdd/workspaces/${request.workspaceId}`,
-    previousCommit: commit,
-  });
-  if (verified.status !== "completed") throw Error(verified.reason);
-  const diff = readCommitDiff(repository, {
-    baseCommit: request.baseCommit,
-    commitId: commit,
-    path: selectedPath,
-  });
-  return {
-    baseCommit: diff.baseCommit,
-    head: commit,
-    candidateCommit: commit,
-    selection,
-    content: null,
-    binary: diff.binary,
-    patch: diff.patch,
   };
 }

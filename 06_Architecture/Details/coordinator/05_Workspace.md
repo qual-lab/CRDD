@@ -37,7 +37,7 @@
 
 Isolatedでは上位発行の小文字UUIDを使い、CRDD Serverが専用Branchを`crdd/workspace/<uuid>`、配置を所属Repository直下の`.crdd/workspaces/<uuid>/worktree/`へ導き、確定した相対PathとBranchをVersion Controlへ渡す。UUIDは操作許可ではない。採否・保留・非使用はCRDD Serverが既存の排他・利用調停で処置期間を通じ維持し、削除時は期待HEADと変更破棄の明示有無を渡す。Workspace専用親の再利用禁止と明示回収も上位が所有し、VCは指定Worktree／Branchの技術処置と観測に集中する。新しい台帳・Lockは追加せず、既存の保存Path／Ref名・DTOは変更しない。
 
-候補の業務要求・表示名・関連CHGと既存保存DTOはDomainが所有する。CRDD Serverの`service/workspace.ts`が技術要求と保存結果を投影し、Intent保存後に同期的な`createCommit`→`createReference`、採用時の`mergeCommit`、明示終了時の`removeReference`を接続する。Commit生成と保持Refの間に保存やawaitを挟まず、Ref確定前又は短命Index回収未確認を候補固定成功としない。技術契約と実体照合は[Version Control](../version-control/01_Architecture.md#31-現行公開symbol)を正本とする。
+CRDD Serverは指定されたWorkspaceの通常コミットを、操作開始時に確認した正本へのマージへ接続する。通常のGitマージを一度実行する。事前の意図は保存せず、結果未確定時はGitの履歴と途中状態を確認する。専用の候補Refは作成しない。完了済みで正本に包含されると確認した旧候補の整理以外では、保存済みの旧候補と既存の採用結果を保全する。技術契約と実体照合は[Version Control](../version-control/01_Architecture.md#31-現行公開symbol)を正本とする。
 
 Workspace IDは作業領域だけを指す。共有のアクセス判定は現在の本人と対象Repositoryに対するGitホストの実効権限を使う。閲覧の許可からWorkspace作成・実行・Mergeの許可を推定しない。過去Evidenceの名称・署名・Hashは維持する。
 
@@ -56,7 +56,7 @@ MCP Client → MCP Server ────┼→ Orchestrator → Coordinator → AI
 
 | Owner | 所有すること | 所有しないこと |
 |---|---|---|
-| Orchestrator | Task／Attempt／Queue、Workspace利用・寿命、候補固定の要求と採否、Decision適用、Promotion調整、結果参照と再入場 | Gitコマンド、Container操作、Credential、Context意味の再実装 |
+| Orchestrator | Task／Attempt／Queue、Workspace利用・寿命、Decision適用、Promotion調整、結果参照と再入場 | Gitコマンド、Container操作、Credential、Context意味の再実装 |
 | Coordinator | 一回のExecutor／Reviewer調整、短命実行状態、取消、通知と結果返却 | 業務Task／Queue／Workspace／Candidateの永続Lifecycle、採用・Promotion、Docker技術Lifecycle |
 | Version Control | Git Root／Worktree／Branch／Commit／Diff／Merge計算・取込・除去と操作後確認 | 採用判断、Task進行、認可、一般データ保管 |
 | Domain Model | Repository Identity／Manifest、Context解析・CRUD、Repository-local配置の共通契約 | Credential解釈、Git Ref更新、Task調停 |
@@ -95,7 +95,7 @@ CRDD ServerはHTTPとMCP共通の管理入口でWorkspaceを選択・作成・�
 
 新規作成の`baseBranch`と`baseCommit`は、選択したローカルBranchとその期待HEADを表す。Serverは既存の排他内で直接参照を照合し、確定したCommitから作業領域を作る。元の作業Treeにステージ済み・未ステージ・無視対象外の未追跡変更があれば、既定では`workspace_creation_confirmation_required`を返して作成しない。利用者がそれらを引き継がないことを了承した場合だけ、同じBranch・期待HEADに`acceptUncommittedChangesExcluded: true`を加えて再送する。HEADが変わった場合や観測できない場合は了承済みでも作成しない。作成処理は元Treeと通常Indexを書き換えず、この契約はTask開始時の変更切り分けには適用しない。
 
-新規作成・廃棄・選択・再観測・候補固定・候補終了・正本採用は、Workspaceの管理操作同士をRepository単位の物理操作Lockで直列化する。実行用の取得・解放記録は作らず、処置の意図と結果は既存のWorkspace記録で扱う。排他の残存時は手動で確認する。候補終了は採否の確定、Refの回収、回収証拠の確定、候補の除去を分ける。選択は確認済みの作業領域を受付へ割り当て、再観測は同じ割当の回復や状態更新だけを行う。正本採用にも別のLeaseは設けず、固定候補・取込先・採否は既存のWorkspace記録と統合結果に保持する。詳細は[ServerのWorkspace保存境界](../workbench-server/01_Architecture.md)を参照する。
+作成・廃棄はWorkspace単位、選択・再観測・正本へのマージはRepository単位の操作Lockを使用する。作成・廃棄のGit共有登録区間だけは別Workspaceとも直列化する。保存時の短期排他と改訂確認はRepository単位で維持し、Git処置を待つためには保持しない。通常のステージとコミットにこの操作Lockは使わない。旧候補の操作と新規Writerは廃止し、正本に包含されると確認した旧候補だけを通常マージ時に整理する。既存の採用結果は保全する。詳細は[ServerのWorkspace保存境界](../workbench-server/01_Architecture.md)を正本とする。
 
 新規作成の完了は、Gitの正常終了と指定先の登録・実体・基準HEADの一致で確認する。完了時に新しいTreeの変更有無は観測せず、変更なしとは記録しない。途中失敗後の再観測や廃棄に使う既存の変更確認は維持する。
 
@@ -121,7 +121,7 @@ Tool Runtimeのインストール先、Clone先、CWDを製品データの暗黙
 
 `.crdd/workspaces/`はGit追跡、Checker一般再帰、AI自動収集、通常Source探索・Build入力から除外し、明示対象のWorkspaceだけを読む。設定allowlistは維持する。Hostには登録・Credential等の既存管理データのみを残し、製品Task・候補内容・分析を共通ログやCacheへ集約しない。借用された実行材料・ログ・一時物にも対象Repositoryと権限・保持・清掃条件を適用する。
 
-候補固定が必要なコード変更は、対象Repository・Workspace・baseと固定Commit／Tree・レビュー対象差分・許可範囲・Task／Decision参照を相関させる。Commitだけで採用Authority・認可・レビュー成立を表さない。Topic／Meetingの提案や人間判断候補までCommitへ変換しない。独自Bundle Storeと専用排他の撤去は、[棚卸しの能力・利用側対応](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#3-能力利用側移管先の対応)を新経路で閉じた後とする。
+正本に取り込むコード変更では、対象Repository・Workspace・基準コミット・取込元コミットと、レビュー対象差分・許可範囲・Task／Decision参照を区別して相関させる。コミットだけで採用の権限・認可・レビュー成立を表さない。Topic／Meetingの提案や人間判断候補までコミットへ変換しない。
 
 ## 5. 状態・競合・終了条件
 
@@ -205,9 +205,11 @@ Merge MessageはCandidate名を件名に使い、本文へ固定時のWorkspace�
 
 Git標準操作の代わりになる独自Merge Engine、Conflict Resolver、新台帳、新Lock、一般Recoveryは追加しない。選択外Commitを含めずに固定・統合できない、又は既存変更を保全できない場合は、追加機構の前に不成立条件と代替案を人間へ提示する。
 
-#### Sourceへ渡す固定・採用の具体契約
+#### 退役した固定・採用の設計履歴
 
-| 対象 | 現在の実装契約 |
+以下は退役前の契約である。現在は旧候補の専用操作や新規保存を提供せず、既存データの扱いは上記の正本マージ契約に従う。
+
+| 対象 | 当時の実装契約 |
 |---|---|
 | 受付 | `manageWorkspace`と、HTTP／MCP共通の`inspectWorkspaceCommand`／`executeWorkspace`はServer内部に置く。Coordinator RootからはWorkspace管理を公開しない。実Git・HTTP・Browserの確認と実Provider E2Eは別に扱う |
 | 名前・状態 | 既存Workspace現在記録へ`name`と単一の現在`candidate`を追加する。候補は固定要求、`freezing`／`fixed`／`merging`／`merged`／`removing`、候補OID、取込先、Merge OID、採否、一次失敗、最終技術結果を持つ。履歴台帳を増やさず、採否は既存の不変結果Portへ記録する |
@@ -225,9 +227,9 @@ Source・実Gitの成立範囲と残件は[変更計画の実装結果](../../..
 
 両入口はCoordinatorの操作へ接続する。Root・保存との結び付け・現在認可はServerが所有し、外部入力へ露出しない。共有では対象に対する本人の読み取り／書き込み権限を操作別に要求し、管理ロールだけ、失効、対象差、観測不能では許可しない。単体は起動時に検証した固定Rootを維持し、共有の拒否から単体へ切り替えない。
 
-一覧は上限と継続位置を持ち、現在Queue／Workspaceの所属と世代、固定CandidateのBase・Commit・名前・採否と処置結果を公開する。内部一時物・絶対Path・資格・保存Snapshot全体を返さない。変更確認はVCがBaseと現在fileのraw内容・Blob・modeを相関し、固定直前に内容変更を再検出する。削除・binary・欠測・切詰めを全文確認済みへ変換しない。
+一覧は上限と継続位置を持ち、現在Queue／Workspaceの所属と世代、通常マージの状態と旧候補記録が残っているかだけを公開する。内部一時物・絶対Path・資格・保存Snapshot全体を返さない。変更確認は現在fileの差分を返す。取り込む変更は通常のステージとコミットで確定する。削除・binary・欠測・切詰めを全文確認済みへ変換しない。
 
-作成・選択・改名・保留・終了、候補固定・採用・候補終了は明示操作として分離する。既存世代は排他取得後にも照合し、同Queue／Workspaceの利用・保留・回復条件を既存Writerで再評価する。表示名・保留期限の変更はGitを操作しないため、短期保存排他だけで完結する。その保持中に対象と競合する実行および残存排他を照合し、WorkspaceとQueueの世代更新を同じ一版で保存する。Gitの配置は受付時に現在値を確認し、保存中は物理Root・保存領域・ファイル実体・Lock・状態版を検査する。外部referencesReleasedや採用済み申告を判定の代用にしない。MCPでは人間の指示をFront AIが代行できるが、Task完了から自動固定／自動採用しない。Serverは本人認証を人間指示の証明と表示せず、新しい確認Tokenや承認Storeを作らない。
+作成・選択・改名・保留・破棄と、通常コミットの正本へのマージは明示操作として分離する。既存世代は排他取得後にも照合し、同Queue／Workspaceの利用・保留・回復条件を既存Writerで再評価する。表示名・保留期限の変更はGitを操作しないため、短期保存排他だけで完結する。その保持中に対象と競合する実行および残存排他を照合し、WorkspaceとQueueの世代更新を同じ一版で保存する。Gitの配置は受付時に現在値を確認し、保存中は物理Root・保存領域・ファイル実体・Lock・状態版を検査する。外部referencesReleasedや採用済み申告を判定の代用にしない。MCPでは人間の指示をFront AIが代行できるが、Task完了から自動でコミット／マージしない。Serverは本人認証を人間指示の証明と表示せず、新しい確認Tokenや承認Storeを作らない。
 
 送信前取消はOwner処置0。Ownerへ開始後は同期Git／Writerの終端まで待ち、取消・応答喪失をRollback・未処置へ丸めない。明示再観測・同操作再入場を利用し、自動再送しない。公開時にも現在許可とSignalを再確認する。旧BundleのcandidateActionsと新Workspace候補を区別し、Source切替・実公開結合・人間UATの成立範囲を別に記録する。
 
@@ -270,7 +272,7 @@ Workspace編集の本番構成は既存Hostの初回外部送信同意を維持�
 | 送信 | 現在Catalogの指定Profile、依頼種別、対象と送信するContextを一要求へ結合し、明示送信同意後にだけ既存Coordinatorへ渡す。Profileの希望をAuthorityとせず、助言同意を変更作業へ転用しない |
 | 状態・取消 | 既存Queue／Task／AttemptとWriterを使う。Workbenchの単一Process全体に共有された現在依頼変数を共有Serverの全主体・リポジトリへ流用しない。取消要求、元Taskの完了待ち、資源回収確認、結果公開を分ける |
 | 助言結果 | 根拠参照付きの事実・共有分析・追加推論・次候補の閉じた結果を維持する。自由文、Task成功又はGit差分を四分類へ推測変換しない。生Provider出力をそのまま公開しない |
-| 変更結果 | TaskとWorkspaceの変更観測を返す。旧Bundleの生成・`integrateOrchestratorOperation`・旧`candidate/action`へ流さない。人間の変更確認→選択固定→固定差分→別採用へ接続し、Task完了・結果受領でCommit／Merge／Promotionしない |
+| 変更結果 | TaskとWorkspaceの変更観測を返す。旧Bundleの生成・`integrateOrchestratorOperation`・旧`candidate/action`へ流さない。人間による変更確認→通常コミット→別操作の正本マージへ接続し、Task完了・結果受領でCommit／Merge／Promotionしない |
 | 認可 | 単体は検証済み固定Repository、共有はAMの現在development許可へ接続する。受付、外部Effect前、待機後の公開で主体・Repository・Workspaceの所属と現在許可を再確認する。既存通常ObjectiveのOS判断StoreのPrincipalをAMのPrincipalと同一視せず、Workbenchから同APIを呼ぶだけの置換をしない |
 
 #### 非永続本文と再入場
@@ -304,14 +306,14 @@ field省略は今回応答に観測がないことを表し、再入場で初回
 
 | 実行形態 | Task完了後 | 明示的な次操作 |
 |---|---|---|
-| Direct | 変更を現在Treeへ残し、既存dirty／stageも保全する | 必要な品質検証・受入判断。候補固定・Git採用を必須にしない |
-| Isolated | 変更を同じ独立Treeへ蓄積する。共有Treeは変更しない | 公開差分確認→選択した変更の候補固定→別操作のGit採用→品質検証・受入判断 |
+| Direct | 変更を現在Treeへ残し、既存dirty／stageも保全する | 必要な品質検証・受入判断。別Worktreeからのマージを必須にしない |
+| Isolated | 変更を同じ独立Treeへ蓄積する。共有Treeは変更しない | 差分確認→対象をステージして通常のコミット→別操作で正本へ明示マージ→品質検証・受入判断 |
 
 Task完了、結果配送、再入場又は旧`adoptResult`指定を、自動Commit・Merge・Bundle適用へ結合しない。旧自動採用要求は黙って無視せず、Effect前に拒否して明示操作へ案内する。既存の品質受入Decisionと根拠参照は維持し、Git採用の成功を品質受入へ変換しない。Directの受入とIsolatedのGit採用待ちを、同じ「Git統合待ち」として表示しない。
 
 計画の再入場は元Queue・Workspace・結果参照と現在状態を照合し、Task再送・自動候補固定・二重Mergeを発行しない。初回応答だけに存在する`workspaceResults`の有無を新旧経路の選択条件にしない。旧Bundle生成・保存・自動統合・採用の本番Consumerを同じ単位で切り替えてから専用Store・保護・回復入口を撤去する。歴史的Evidenceと別用途のDomain候補処理は変更しない。
 
-Isolatedの品質受入入口は、既存の採用結果記録から元計画・Queue・Workspace・固定候補・取込Commitの相関を再確認する。現在HEADが取込Commitに一致することを照合し、無関係なHEADへの移動又は採用記録欠測では停止する。計画の元Revisionを現在HEADへ無条件に書換えず、候補Ref終了後も既存結果記録から同じ採用を確認できるようにする。表示上の待ち状態だけに依存せず、公開判断Ownerが採用前の品質受入を拒否する。DirectにはGit採用条件を追加しない。
+Isolatedの品質受入入口は、耐久結果から元計画・Queue・Workspace・取込元コミット・取込結果の相関を確認する。現在HEADが取込結果に一致することを照合し、無関係なHEADへの移動又は結果欠測では停止する。計画の元Revisionを現在HEADへ無条件に書き換えない。表示上の待ち状態だけに依存せず、公開判断Ownerが取込前の品質受入を拒否する。保存済み旧候補の採用結果も引き続き照合し、DirectにはGit採用条件を追加しない。
 
 本番接続は、Dispatcherの予約対象を一件に限定し、開始・結果保存・回復・Lease終了後にだけ次Taskへ進む既存経路を使う。公開Compositionは初回と再入場の保存済みQueueを照合し、旧Bundle統合Adapterを生成しない。旧`adoptResult:true`は受付Effect前に拒否する。
 

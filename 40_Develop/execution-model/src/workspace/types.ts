@@ -20,6 +20,8 @@ export type WorkspaceRecord = Readonly<{
   workspaceId: string;
   name: string | null;
   candidate: WorkspaceCandidateRecord | null;
+  /** 通常Workspaceコミットの確定結果。旧保存物の未確定値は操作判定に使わない。 */
+  merge?: WorkspaceMergeRecord | null;
   generation: number;
   baseCommit: string;
   head: string;
@@ -33,6 +35,16 @@ export type WorkspaceRecord = Readonly<{
   }> | null;
   lastResult: RepositoryWorktreeResult | null;
   primaryFailure: string | null;
+}>;
+
+export type WorkspaceMergeRecord = Readonly<{
+  operationId: string;
+  queueId: string;
+  sourceCommit: string;
+  targetBranch: string;
+  expectedTargetHead: string;
+  /** nullは旧版保存済みの未確定値に限る。新規書込みは確定結果のみ。 */
+  mergeCommit: string | null;
 }>;
 
 /**

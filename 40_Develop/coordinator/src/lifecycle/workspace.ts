@@ -8,7 +8,11 @@ import {
   type prepareFirstTask,
   readWorkspaceState,
 } from "@qual-lab/crdd-execution-model";
-import { getRepository, getWorktree } from "@qual-lab/crdd-version-control";
+import {
+  getRepository,
+  getWorktree,
+  observeGitMergeState,
+} from "@qual-lab/crdd-version-control";
 import { resolveExecutionStorageDirectory } from "./host.ts";
 import type { PreparedWorkspaceTarget } from "./types.ts";
 import { snapshotPlainRecord } from "./validation.ts";
@@ -119,6 +123,27 @@ export function workspacePlanReadyForAcceptance(
     )
       return false;
     const value = entry.value as Record<string, unknown> | null;
+    if (value?.recordKind === "workspace-merge") {
+      const oid = (input: unknown) =>
+        typeof input === "string" &&
+        /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(input);
+      return (
+        Object.keys(value).sort().join(",") ===
+          "baseCommit,expectedTargetHead,mergeCommit,operationId,recordKind,sourceCommit,targetBranch,workspaceId" &&
+        value.workspaceId === queue.workspaceId &&
+        value.baseCommit === planRevision &&
+        value.mergeCommit === currentHead &&
+        oid(value.sourceCommit) &&
+        oid(value.expectedTargetHead) &&
+        typeof value.targetBranch === "string" &&
+        /^[A-Za-z0-9][A-Za-z0-9._/-]*$/u.test(value.targetBranch) &&
+        typeof value.operationId === "string" &&
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
+          value.operationId,
+        ) &&
+        entry.identity === `workspace-merge-${value.operationId}`
+      );
+    }
     if (
       !value ||
       typeof value !== "object" ||
@@ -234,6 +259,16 @@ export function confirmPreparedWorkspaceTarget(
   if (queue.workspaceId == null) {
     if (prepared?.workspaceId != null)
       return failed("coordinator_workspace_target_changed");
+    const repository = getRepository(ownerRepositoryRoot, "placement");
+    if (repository.status !== "completed")
+      return failed("coordinator_workspace_git_unavailable");
+    const merge = observeGitMergeState(repository.capability);
+    if (merge !== "clear")
+      return failed(
+        merge === "in_progress"
+          ? "coordinator_workspace_not_ready"
+          : "coordinator_workspace_git_unavailable",
+      );
     return {
       status: "completed" as const,
       reason: "coordinator_direct_target",

@@ -103,6 +103,111 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
   assert.ok(Buffer.byteLength(committed.patch) > 256 * 1024);
   assert.ok(committed.patch.includes("TAIL-CAPACITY"));
   assert.equal(Object.hasOwn(committed, "truncated"), false);
+  const config = path.join(root, ".git", "config");
+  const plain = fs.readFileSync(config);
+  const calls: string[][] = [];
+  let replaceConfig = false;
+  const spawn = childProcess.spawnSync;
+  const track = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      if (args[0] === "git" && Array.isArray(args[1])) calls.push(args[1]);
+      const result = Reflect.apply(spawn, childProcess, args);
+      if (replaceConfig && args[1]?.includes("--is-ancestor"))
+        fs.unlinkSync(config);
+      return result;
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(
+      readCommitDiff(verified.capability, {
+        baseCommit: base,
+        commitId,
+        path: "patch.txt",
+      }),
+      committed,
+    );
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0]?.includes("diff"));
+    fs.appendFileSync(config, '\n[filter "synthetic"]\nclean = not-used\n');
+    calls.length = 0;
+    assert.throws(
+      () =>
+        readCommitDiff(verified.capability, {
+          baseCommit: base,
+          commitId,
+          path: "patch.txt",
+        }),
+      /repository_worktree_observation_failed/u,
+    );
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0]?.includes("config"));
+    assert.ok(!calls[0]?.includes("diff"));
+    fs.writeFileSync(config, plain);
+    replaceConfig = true;
+    calls.length = 0;
+    assert.throws(
+      () =>
+        readCommitDiff(verified.capability, {
+          baseCommit: base,
+          commitId,
+          expectedAncestor: base,
+          path: "patch.txt",
+        }),
+      { message: "repository_worktree_observation_failed" },
+    );
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0]?.includes("--is-ancestor"));
+  } finally {
+    track.mock.restore();
+    syncBuiltinESMExports();
+    fs.writeFileSync(config, plain);
+  }
+  const name = "日本語 file.bin";
+  fs.writeFileSync(path.join(root, name), Buffer.from([0, 5, 240, 0]));
+  fs.rmSync(path.join(root, "patch.txt"));
+  git(root, ["add", "-A"]);
+  git(root, ["commit", "-m", "binary and deletion"]);
+  const next = git(root, ["rev-parse", "HEAD"]);
+  const changes = readCommitDiff(verified.capability, {
+    baseCommit: commitId,
+    commitId: next,
+  });
+  const list = readCommitDiff(verified.capability, {
+    baseCommit: commitId,
+    commitId: next,
+    pathsOnly: true,
+  });
+  assert.deepEqual(changes.changedPaths, list.changedPaths);
+  assert.deepEqual(changes.changedPaths, ["patch.txt", name]);
+  assert.equal(
+    changes.patch.trim(),
+    git(root, [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      commitId,
+      next,
+      "--",
+    ]),
+  );
+  const binary = readCommitDiff(verified.capability, {
+    baseCommit: commitId,
+    commitId: next,
+    path: name,
+  });
+  assert.deepEqual(binary.changedPaths, [name]);
+  assert.equal(binary.binary, true);
+  const unchanged = readCommitDiff(verified.capability, {
+    baseCommit: commitId,
+    commitId: next,
+    path: "large.txt",
+  });
+  assert.deepEqual(unchanged.changedPaths, []);
+  assert.equal(unchanged.patch, "");
 });
 
 /**

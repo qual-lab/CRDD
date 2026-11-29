@@ -523,7 +523,6 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
       "40_Develop/coordinator/src/lifecycle/host.ts",
       "40_Develop/coordinator/src/lifecycle/execution.ts",
       "40_Develop/crdd-server/src/service/execution-definition.ts",
-      "40_Develop/crdd-server/src/service/workspace.ts",
     ].sort(),
   );
 
@@ -532,7 +531,7 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
       importedVersionControlNames(source).some((name) =>
         [
           "createCommit",
-          "mergeCommit",
+          "mergeWorkspaceCommit",
           "createReference",
           "removeReference",
           "CommitSelection",
@@ -548,6 +547,14 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
     "40_Develop/coordinator/src/lifecycle/host.ts",
     "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
+  assert.deepEqual(
+    sources
+      .filter(({ source }) =>
+        importedVersionControlNames(source).includes("mergeWorkspaceCommit"),
+      )
+      .map(({ relativePath }) => relativePath),
+    ["40_Develop/crdd-server/src/service/workspace.ts"],
+  );
 });
 
 /**
@@ -746,7 +753,6 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
     "40_Develop/coordinator/src/lifecycle/execution.ts",
     "40_Develop/coordinator/src/lifecycle/host.ts",
     "40_Develop/crdd-server/src/service/execution-definition.ts",
-    "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
 
   const repositoryIdentityConsumers = sources

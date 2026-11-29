@@ -500,17 +500,23 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "/api/repositories/{repositoryId}/topics/{topicId}/promotion",
       "/api/repositories/{repositoryId}/workspaces",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/adoption",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/candidate/closure",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/candidate/diff",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/freeze",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/hold",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/inspection",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/merge",
       "/api/repositories/{repositoryId}/worktree/diff",
       "/api/repositories/{repositoryId}/worktree/tree",
       "/api/workbench/context",
       "/api/workbench/overview",
     ]);
+    const merge =
+      doc.paths[
+        "/api/repositories/{repositoryId}/workspaces/{workspaceId}/merge"
+      ].post;
+    assert.equal(merge.operationId, "merge_workspace");
+    assert.deepEqual(
+      merge.requestBody.content["application/json"].schema.required.toSorted(),
+      ["projectId", "queueId", "sourceCommit"],
+    );
     const topics = doc.paths["/api/repositories/{repositoryId}/topics"];
     assert.equal(topics.get.operationId, "list_topics");
     assert.equal(topics.post.operationId, "create_topic");

@@ -1,6 +1,6 @@
 /**
  * 合成RepositoryのDirect／IsolatedをCoordinator公開APIとDomain保存で確認する。
- * @responsibility 固定入力、既存変更保全、候補固定・採用・清掃の実測を結合する。
+ * @responsibility 固定入力、既存変更保全、通常コミット・マージ・清掃の実測を結合する。
  * @trace ARCH-000015
  * @security 明示同意した合成内容だけを送信し、本体Repositoryを編集しない。
  */
@@ -518,86 +518,52 @@ async function verify(
       const observed = await workspace({ ...common, operation: "get" });
       view = observed.data.workspace ?? null;
       assert.ok(view);
-      const preview = await workspace({
-        ...common,
-        operation: "inspect",
-        path: "source.txt",
-      });
-      assert.ok(preview.data.selection);
-      const fixed = await workspace({
-        ...common,
-        operation: "freeze",
-        expectedGeneration: view.generation,
-        operationId: randomUUID(),
-        baseCommit: base,
-        expectedHead: view.head,
-        selection: [preview.data.selection],
-        candidateName: "合成候補",
-        relatedChangeIds: [],
-      });
-      assert.equal(fixed.data.status, "completed", "candidate_freeze_failed");
-      view = fixed.data.workspace ?? null;
-      assert.ok(view?.candidate?.candidateCommit);
-      const candidate = view.candidate.candidateCommit;
+      git(tree, ["add", "--", "source.txt"]);
+      assert.equal(
+        git(tree, ["diff", "--cached", "--name-only"]),
+        "source.txt",
+      );
+      git(tree, ["commit", "-m", "Verification Workspace commit"]);
+      const sourceCommit = git(tree, ["rev-parse", "HEAD"]);
       assert.equal(
         git(root, [
           "diff-tree",
           "--no-commit-id",
           "--name-only",
           "-r",
-          candidate,
+          sourceCommit,
         ]),
         "source.txt",
-        "candidate_unselected_content",
+        "commit_unstaged_content",
       );
       assert.equal(
-        git(root, ["show", `${candidate}:source.txt`]),
+        git(root, ["show", `${sourceCommit}:source.txt`]),
         expected.trim(),
-        "fixed_blob_mismatch",
-      );
-      const patch = await workspace({
-        ...common,
-        operation: "candidate-diff",
-        path: "source.txt",
-      });
-      assert.ok(
-        patch.data.patch?.includes("ISOLATED_OK"),
-        "candidate_diff_missing",
+        "committed_blob_mismatch",
       );
       const adopted = await workspace({
         ...common,
-        operation: "adopt",
-        expectedGeneration: view.generation,
-        candidateCommit: candidate,
-        targetBranch: "main",
-        expectedTargetHead: base,
+        operation: "merge",
+        sourceCommit,
       });
-      assert.equal(adopted.data.status, "completed", "candidate_adopt_failed");
+      assert.equal(adopted.data.status, "completed", "workspace_merge_failed");
       view = adopted.data.workspace ?? null;
-      assert.ok(view?.candidate?.mergeCommit);
-      const merge = view.candidate.mergeCommit;
+      assert.ok(view?.merge?.mergeCommit);
+      assert.equal(view.legacyCandidateRetained, false);
+      const merge = view.merge.mergeCommit;
       assert.equal(
         git(root, ["rev-list", "--parents", "-n", "1", merge]),
-        `${merge} ${base} ${candidate}`,
+        `${merge} ${base} ${sourceCommit}`,
         "merge_parent_mismatch",
       );
       assert.equal(
         git(root, ["rev-parse", `${merge}^{tree}`]),
-        git(root, ["rev-parse", `${candidate}^{tree}`]),
+        git(root, ["rev-parse", `${sourceCommit}^{tree}`]),
         "merge_tree_mismatch",
       );
-      evidence.candidateCommit = candidate;
+      evidence.sourceCommit = sourceCommit;
+      evidence.mergeOperationId = view.merge.operationId;
       evidence.mergeCommit = merge;
-      const closed = await workspace({
-        ...common,
-        operation: "close-candidate",
-        expectedGeneration: view.generation,
-        expectedCommit: candidate,
-        disposition: "adopted",
-      });
-      assert.equal(closed.data.status, "completed", "candidate_close_failed");
-      view = closed.data.workspace ?? null;
-      assert.ok(view);
       const discarded = await workspace({
         ...common,
         operation: "discard",
@@ -925,7 +891,7 @@ function assessFixtureRemoval(
         ]);
         for (const q of s.queueEntries) {
           const closed = mode === "isolated" && q.queueId === "queue-a";
-          assert.equal(q.generation, closed ? 12 : 1);
+          assert.equal(q.generation, closed ? 6 : 1);
           assert.equal(q.state, closed ? "cancelled" : "queued");
           for (const key of [
             "ownerGeneration",
@@ -970,47 +936,29 @@ function assessFixtureRemoval(
             return value as Record<string, unknown>;
           };
           assert.equal(typeof evidence.workspaceId, "string");
-          assert.equal(s.results.length, 2);
-          const candidate = s.results.find(
-            (r) => object(r.value).recordKind === "workspace-candidate",
-          );
-          const closed = s.results.find(
-            (r) => object(r.value).recordKind === "workspace-candidate-close",
-          );
-          assert.ok(candidate && closed);
-          const value = object(candidate.value),
-            end = object(closed.value),
-            request = object(value.request),
-            target = object(value.target);
-          for (const result of [candidate, closed]) {
-            assert.equal(result.kind, "adoption");
-            assert.equal(result.repositoryBindingId, s.repositoryBindingId);
-            assert.equal(result.projectId, projectId);
-            assert.equal(result.milestoneId, "milestone-a");
-            assert.equal(result.queueId, "queue-a");
-          }
-          assert.equal(request.workspaceId, evidence.workspaceId);
-          assert.equal(request.baseCommit, evidence.base);
-          assert.equal(target.expectedTargetHead, evidence.base);
-          assert.equal(target.targetBranch, "main");
+          assert.equal(s.results.length, 1);
+          const result = s.results[0];
+          assert.ok(result);
+          const value = object(result.value);
           assert.equal(
-            candidate.identity,
-            `workspace-candidate-${request.operationId}`,
+            result.identity,
+            `workspace-merge-${evidence.mergeOperationId}`,
           );
-          assert.equal(
-            closed.identity,
-            `workspace-candidate-close-${request.operationId}`,
-          );
-          assert.equal(end.operationId, request.operationId);
-          assert.equal(end.workspaceId, evidence.workspaceId);
-          for (const record of [value, end]) {
-            assert.equal(record.candidateCommit, evidence.candidateCommit);
-            assert.equal(record.disposition, "adopted");
-          }
-          assert.equal(value.mergeCommit, evidence.mergeCommit);
-          assert.equal(value.primaryFailure, null);
-          assert.equal(end.cleanupFailure, null);
-          assert.equal(end.refAbsent, true);
+          assert.equal(result.kind, "adoption");
+          assert.equal(result.repositoryBindingId, s.repositoryBindingId);
+          assert.equal(result.projectId, projectId);
+          assert.equal(result.milestoneId, "milestone-a");
+          assert.equal(result.queueId, "queue-a");
+          assert.deepEqual(value, {
+            recordKind: "workspace-merge",
+            operationId: evidence.mergeOperationId,
+            workspaceId: evidence.workspaceId,
+            baseCommit: evidence.base,
+            sourceCommit: evidence.sourceCommit,
+            targetBranch: "main",
+            expectedTargetHead: evidence.base,
+            mergeCommit: evidence.mergeCommit,
+          });
         }
         return s;
       }
@@ -1054,11 +1002,11 @@ function assessFixtureRemoval(
           "1",
           String(evidence.mergeCommit),
         ]),
-        `${evidence.mergeCommit} ${evidence.base} ${evidence.candidateCommit}`,
+        `${evidence.mergeCommit} ${evidence.base} ${evidence.sourceCommit}`,
       );
       assert.equal(
         git(root, ["rev-parse", `${evidence.mergeCommit}^{tree}`]),
-        git(root, ["rev-parse", `${evidence.candidateCommit}^{tree}`]),
+        git(root, ["rev-parse", `${evidence.sourceCommit}^{tree}`]),
       );
     }
     const leases = paths.locks;

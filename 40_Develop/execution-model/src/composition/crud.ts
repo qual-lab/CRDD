@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
 import type {
@@ -81,6 +82,7 @@ import {
 import type { ResultRecord } from "../workspace/types.ts";
 import {
   encodeStateValue,
+  hashStateText,
   isSha256Hex,
   isStateObject,
   leaseIdentity,
@@ -140,6 +142,12 @@ export function observeSnapshotObligations(
     processId: process.pid,
     leaseResourcesAbsent: (identity) =>
       observeSnapshotLeaseResources(owner.repositoryRoot, identity).absent,
+    workspaceManagementAbsent: (binding, workspaceId) =>
+      workspaceManagementResourcesAbsent(
+        owner.repositoryRoot,
+        binding,
+        workspaceId,
+      ),
     historySettlement: (row) => inspectHistorySettlement(owner, row),
     decisionHistorySettlement: (decision) =>
       inspectDecisionHistorySettlement(owner, decision),
@@ -670,6 +678,53 @@ export function observeSnapshotLeaseResources(
     absent: isAbsent,
     area: assertAreaUnchanged(repositoryRoot, "lock", boundary),
   };
+}
+
+/** Workspace管理の物理排他を実行Leaseと別名にし、リポジトリ全体から範囲検索可能にする。 */
+export function workspaceManagementIdentity(
+  binding: string,
+  workspaceId?: string,
+) {
+  const scope = `workspace-operation-${hashStateText(binding)}-`;
+  return workspaceId === undefined ? scope : scope + hashStateText(workspaceId);
+}
+
+/** 短期保存排他内から、他Workspaceを含む管理ロックを不存在と判定する。 */
+export function workspaceManagementResourcesAbsent(
+  repositoryRoot: string,
+  binding: string,
+  workspaceId?: string,
+) {
+  if (workspaceId !== undefined)
+    return observeSnapshotLeaseResources(
+      repositoryRoot,
+      workspaceManagementIdentity(binding, workspaceId),
+    ).absent;
+  assertDirectory(repositoryRoot);
+  const area = observeArea(repositoryRoot, "lock");
+  const absent =
+    area.status === "not_observed" ||
+    pathConfirmedAbsent(area.directory) ||
+    !fs
+      .readdirSync(area.directory)
+      .some((name) =>
+        name.startsWith(
+          `coordinator.lease.${workspaceManagementIdentity(binding)}`,
+        ),
+      );
+  assertAreaUnchanged(repositoryRoot, "lock", area);
+  return (
+    absent &&
+    observeSnapshotLeaseResources(
+      repositoryRoot,
+      workspaceRegistrationIdentity(binding),
+    ).absent
+  );
+}
+
+/** Git Worktreeの共有登録を処置する狭い区間だけに用いる物理排他の名前。 */
+export function workspaceRegistrationIdentity(binding: string) {
+  return `worktree-registration-${hashStateText(binding)}`;
 }
 
 /**
@@ -2169,6 +2224,10 @@ export function assertSnapshotTransition(
       !queue ||
       queue.projectId !== intent.projectId ||
       !leaseScopeAvailable(current, queue, intent.recoveryGeneration) ||
+      !owner.workspaceManagementAbsent(
+        payload.repositoryBindingId,
+        queue.workspaceId ?? undefined,
+      ) ||
       !owner.leaseResourcesAbsent(identity) ||
       (queue.workspaceId != null &&
         !owner.leaseResourcesAbsent(

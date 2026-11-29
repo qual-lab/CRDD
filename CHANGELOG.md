@@ -11,6 +11,9 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
+- Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. For a selected Workspace, merge an ordinary commit by specifying its ID only. Requests merge into the primary worktree's current branch and reject conflicts without queuing or retrying. Legacy candidates are removed during merge only when their commits are verified to be retained by that branch; unresolved data is preserved.
+- Workspace merges now use one standard Git merge. Content conflicts remain in the primary worktree for manual resolution or abort. CRDD uses Git history to check an interrupted request and no longer writes a pre-merge recovery record.
+
 - Shared MCP accepts exact preregistered HTTP callback URLs on `localhost` as well as `127.0.0.1`. This does not change the server's listener or OAuth issuer URL.
 
 - Breaking storage change: Shared access-management state revision 5 uses `accountBindingId` for account links and `repositoryBindingId` for repository registrations. Revision 4 is rejected without migration or overwrite. Back up the old state and run initial setup again.
@@ -992,6 +995,9 @@ The following describes the historical v0.1.0 files and does not describe the cu
 ## 日本語
 
 ### 未リリース
+
+- Workspace APIの互換性を壊す変更: 旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去した。対象Workspaceの通常コミットはIDだけで指定し、主作業ツリーの現在ブランチへ取り込む。競合した要求は待機や自動再送をせず停止する。マージ時に、正本に残ることを確認できた旧候補だけを削除し、未確定のデータは保持する。
+- Workspaceの取り込みは通常のGitマージを一度実行する。内容競合は正本の作業ツリーに残し、利用者が解消または中止する。応答が途切れた場合はGit履歴で確認し、マージ前の回復用記録は保存しない。
 
 - 共有MCPのHTTPコールバックには `127.0.0.1` に加え `localhost` の事前登録済みURLを使える。Serverの待受およびOAuth発行者URLは変更しない。
 

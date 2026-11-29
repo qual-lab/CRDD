@@ -100,6 +100,7 @@ export type SnapshotObservations = Readonly<{
   schema: string;
   processId: number;
   leaseResourcesAbsent: (identity: string) => boolean;
+  workspaceManagementAbsent: (binding: string, workspaceId?: string) => boolean;
   historySettlement: (row: HistoryRow) => "recorded" | "expired" | null;
   decisionHistorySettlement: (decision: Decision) => "recorded" | null;
 }>;

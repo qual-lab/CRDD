@@ -15,7 +15,7 @@ import {
   prepareRecoveredHistoryPublication,
   prepareRepairHistoryPublication,
 } from "../composition/transition.ts";
-import { encodeStateValue } from "../composition/validation.ts";
+import { encodeStateValue, isStateObject } from "../composition/validation.ts";
 import type { HistoryRepositoryInput, StoreResult } from "../storage/lock.ts";
 import {
   acquireStorageOwnerForRepository,
@@ -501,7 +501,15 @@ function prepareTerminalRecordRetirement(
               ) ||
               current.queueEntries.some(
                 (queue) => queue.resultReference === item.identity,
-              ),
+              ) ||
+              // 最新のWorkspace意図が更新されても、過去のマージIDの再発行を防ぐ。
+              (item.kind === "adoption" &&
+                isStateObject(item.value) &&
+                [
+                  "workspace-merge",
+                  "workspace-candidate",
+                  "workspace-candidate-close",
+                ].includes(String(item.value.recordKind))),
           ),
           historyPending: current.historyPending.filter(
             (row) => !retired.has(row.id),

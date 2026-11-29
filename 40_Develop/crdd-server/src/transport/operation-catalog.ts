@@ -17,14 +17,11 @@ export const MCP_WORKSPACE_TOOLS = Object.freeze({
   list: "crdd.list_workspaces",
   get: "crdd.get_workspace",
   inspect: "crdd.inspect_workspace",
-  "candidate-diff": "crdd.get_workspace_candidate_diff",
   create: "crdd.create_workspace",
   select: "crdd.select_workspace",
   rename: "crdd.rename_workspace",
   hold: "crdd.hold_workspace",
-  freeze: "crdd.freeze_workspace",
-  adopt: "crdd.adopt_workspace",
-  "close-candidate": "crdd.close_workspace_candidate",
+  merge: "crdd.merge_workspace",
   discard: "crdd.discard_workspace",
 } as const);
 

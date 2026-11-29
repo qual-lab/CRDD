@@ -40,59 +40,38 @@ const workspaceReplies = {
 } as const satisfies Record<string, FailureReply>;
 
 const workspaceReasons = {
-  candidate_input_invalid: "invalid",
-  commit_create_input_invalid: "invalid",
   commit_merge_input_invalid: "invalid",
-  coordinator_candidate_change_invalid: "invalid",
-  coordinator_candidate_disposition_invalid: "invalid",
-  coordinator_candidate_input_invalid: "invalid",
   coordinator_snapshot_input_invalid: "invalid",
   coordinator_workspace_input_invalid: "invalid",
-  reference_input_invalid: "invalid",
 
-  coordinator_candidate_not_authorized: "forbidden",
-  coordinator_candidate_removal_not_authorized: "forbidden",
+  coordinator_workspace_not_authorized: "forbidden",
   coordinator_lease_binding_invalid: "forbidden",
   coordinator_lease_identity_invalid: "forbidden",
   worktree_main_not_removable: "forbidden",
   worktree_owner_invalid: "forbidden",
 
-  coordinator_candidate_change_not_found: "absent",
   coordinator_workspace_not_found: "absent",
 
-  candidate_ref_in_use: "conflict",
-  candidate_ref_mismatch: "conflict",
-  candidate_ref_not_direct: "conflict",
-  commit_create_blob_mismatch: "conflict",
-  commit_create_content_changed: "conflict",
-  commit_create_content_mismatch: "conflict",
-  commit_create_deletion_mismatch: "conflict",
-  commit_create_parent_mismatch: "conflict",
-  commit_create_selection_mismatch: "conflict",
-  commit_create_worktree_mismatch: "conflict",
   commit_merge_base_not_integrated: "conflict",
+  commit_merge_already_integrated: "conflict",
   commit_merge_conflict: "conflict",
-  commit_merge_content_changed: "conflict",
   commit_merge_driver_unsupported: "conflict",
   commit_merge_in_progress: "conflict",
+  commit_merge_source_base_mismatch: "conflict",
+  commit_merge_source_changed: "conflict",
   commit_merge_target_changed: "conflict",
   commit_merge_target_mismatch: "conflict",
-  commit_merge_tree_mismatch: "conflict",
-  coordinator_candidate_mismatch: "conflict",
-  coordinator_candidate_pending: "conflict",
-  coordinator_candidate_still_referenced: "conflict",
-  coordinator_candidate_target_mismatch: "conflict",
+  coordinator_workspace_legacy_candidate_retained: "conflict",
+  coordinator_workspace_legacy_candidate_retirement_unconfirmed: "unavailable",
+  coordinator_workspace_merge_identity_mismatch: "conflict",
   coordinator_workspace_already_recorded: "conflict",
   coordinator_workspace_discard_mismatch: "conflict",
   coordinator_workspace_held: "conflict",
+  coordinator_workspace_merge_pending: "conflict",
   coordinator_workspace_materials_retained: "conflict",
   coordinator_workspace_not_ready: "conflict",
   coordinator_workspace_target_changed: "conflict",
   coordinator_workspace_target_mismatch: "conflict",
-  reference_checked_out: "conflict",
-  reference_commit_changed: "conflict",
-  reference_not_direct: "conflict",
-  reference_repository_changed: "conflict",
   workspace_creation_branch_head_changed: "conflict",
   workspace_creation_confirmation_required: "conflict",
   workspace_operation_lock_present: "conflict",
@@ -107,26 +86,14 @@ const workspaceReasons = {
 
   coordinator_workspace_generation_conflict: "generationConflict",
 
-  candidate_git_failed: "unavailable",
-  candidate_ref_removal_unconfirmed: "unavailable",
-  candidate_ref_unavailable: "unavailable",
-  candidate_ref_unconfirmed: "unavailable",
-  commit_create_diff_unavailable: "unavailable",
-  commit_create_git_failed: "unavailable",
-  commit_create_outcome_unknown: "unavailable",
   commit_merge_ancestry_unavailable: "unavailable",
-  commit_merge_commit_failed: "unavailable",
   commit_merge_failed: "unavailable",
   commit_merge_outcome_unknown: "unavailable",
-  commit_merge_preview_unavailable: "unavailable",
   commit_merge_state_unavailable: "unavailable",
-  commit_merge_status_unavailable: "unavailable",
+  commit_merge_source_unavailable: "unavailable",
   commit_merge_target_unavailable: "unavailable",
   commit_merge_unconfirmed: "unavailable",
-  commit_temporary_cleanup_unconfirmed: "unavailable",
-  commit_temporary_contents_unknown: "unavailable",
-  coordinator_candidate_closure_unconfirmed: "unavailable",
-  coordinator_candidate_record_unconfirmed: "unavailable",
+  coordinator_workspace_merge_record_unconfirmed: "unavailable",
   coordinator_lease_unavailable: "unavailable",
   coordinator_snapshot_binding_invalid: "unavailable",
   coordinator_snapshot_invalid_or_unconfirmed: "unavailable",
@@ -134,7 +101,6 @@ const workspaceReasons = {
   coordinator_snapshot_lock_owner_invalid: "unavailable",
   coordinator_snapshot_lock_release_unconfirmed: "unavailable",
   coordinator_snapshot_lock_unavailable: "unavailable",
-  coordinator_workspace_adoption_not_connected: "unavailable",
   coordinator_workspace_creation_unconfirmed: "unavailable",
   coordinator_workspace_git_unavailable: "unavailable",
   coordinator_workspace_lease_release_unconfirmed: "unavailable",
@@ -143,13 +109,6 @@ const workspaceReasons = {
   coordinator_workspace_state_unavailable: "unavailable",
   coordinator_workspace_target_observation_unconfirmed: "unavailable",
   coordinator_workspace_target_unconfirmed: "unavailable",
-  reference_commit_unavailable: "unavailable",
-  reference_deadline_exceeded: "unavailable",
-  reference_observation_unknown: "unavailable",
-  reference_result_unconfirmed: "unavailable",
-  reference_temporary_cleanup_unconfirmed: "unavailable",
-  reference_update_rejected: "unavailable",
-  reference_worktree_observation_unavailable: "unavailable",
   workspace_directory_boundary_invalid: "unavailable",
   workspace_operation_lock_requires_manual_review: "unavailable",
   worktree_branch_remove_failed: "unavailable",
@@ -343,6 +302,15 @@ export function classifyWorkspaceWriteFailure(
     releaseFailure?: unknown;
   }>,
 ): FailureReply {
+  // Gitが競合を確定し、途中状態を意図どおり残した。処置不明の503とは区別する。
+  if (
+    result.status === "blocked" &&
+    result.reason === "commit_merge_conflict" &&
+    result.gitEffectIssued === true &&
+    result.manualRecoveryRequired !== true &&
+    typeof result.releaseFailure !== "string"
+  )
+    return workspaceReplies.conflict;
   if (
     result.status === "unknown" ||
     result.gitEffectIssued === true ||

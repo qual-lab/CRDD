@@ -224,27 +224,25 @@ test("MCPは候補不明の停止でもexact回復情報と再起動必要性を
 
 /**
  * @trace PRL-IT-012
- * @precondition Candidate終了の正常な文字列入力を構築する。
- * @stimulus dispositionへ変換hook付きObjectとProxyを与える。
+ * @precondition 通常マージの正常なコミットIDを構築する。
+ * @stimulus sourceCommitへ変換hook付きObjectとProxyを与える。
  * @observation 値拒否、未知コード実行0と正常入力の維持。
  * @oracle 不正な型を正しい語彙へ暗黙変換せず、権限や保存処置へ進まない。
  * @cleanup メモリのみ。
  */
 test("Workspace受付は未知Objectを文字列へ変換しない", () => {
   const command = {
-    operation: "close-candidate",
+    operation: "merge",
     projectId: "project-a",
     queueId: "queue-a",
     workspaceId: "00000000-0000-4000-8000-000000000001",
-    expectedGeneration: 1,
-    expectedCommit: null,
-    disposition: "adopted",
+    sourceCommit: "a".repeat(40),
   };
   assert.ok(inspectWorkspaceCommand(command));
   let calls = 0;
   const convert = () => {
     calls++;
-    return command.disposition;
+    return command.sourceCommit;
   };
   const hook = {
     toString: convert,
@@ -263,7 +261,7 @@ test("Workspace受付は未知Objectを文字列へ変換しない", () => {
   for (const value of [hook, proxy]) {
     assert.doesNotThrow(() =>
       assert.equal(
-        inspectWorkspaceCommand({ ...command, disposition: value }),
+        inspectWorkspaceCommand({ ...command, sourceCommit: value }),
         null,
       ),
     );

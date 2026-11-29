@@ -12,47 +12,44 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
-import type { Repository } from "@qual-lab/crdd-version-control";
-import {
-  assertWorkspaceDirectoryAvailable,
-  readWorkspaceCandidatePatch,
-} from "../../../src/service/workspace.ts";
+import { assertWorkspaceDirectoryAvailable } from "../../../src/service/workspace.ts";
+import { prepareWorkspaceOperation } from "../../../src/service/workspace-request.ts";
 
-/** 上位の選択外拒否と、VCへ進んだ技術理由を混同しない。 */
-test("選択外PathはCoordinatorの拒否、選択内はVCの技術結果を保つ", () => {
-  const repository = {} as Repository;
-  const request = {
+/** マージを待機列に積まず、取消済み要求は処置を開始しない。 @trace RFD-UT-030 */
+test("マージは要求を待機列に積まず、開始前の取消を区別する", async () => {
+  const input = {
+    operation: "merge",
+    projectId: "project",
+    queueId: "queue",
     workspaceId: "11111111-1111-4111-8111-111111111111",
-    operationId: "22222222-2222-4222-8222-222222222222",
-    baseCommit: "a".repeat(40),
-    expectedWorkspaceHead: "a".repeat(40),
-    workspaceName: null,
-    candidateName: null,
-    relatedChangeIds: [],
-    selection: [
-      { path: "selected.txt", mode: "100644" as const, blobId: "b".repeat(40) },
-    ],
+    sourceCommit: "a".repeat(40),
   };
-  assert.throws(
-    () =>
-      readWorkspaceCandidatePatch(
-        repository,
-        request,
-        "c".repeat(40),
-        "other.txt",
-      ),
-    /candidate_path_invalid/u,
+  const calls: string[] = [];
+  const first = new AbortController();
+  const waiting = new AbortController();
+  const third = new AbortController();
+  const cancelled = Error("test_queue_cancelled");
+  const a = await prepareWorkspaceOperation(input, first.signal, () => {
+    calls.push("first");
+    waiting.abort(cancelled);
+  });
+  const b = await prepareWorkspaceOperation(input, waiting.signal, () =>
+    calls.push("cancelled"),
   );
-  assert.throws(
-    () =>
-      readWorkspaceCandidatePatch(
-        repository,
-        request,
-        "c".repeat(40),
-        "selected.txt",
-      ),
-    /worktree_repository_invalid/u,
+  const c = await prepareWorkspaceOperation(input, third.signal, () =>
+    calls.push("third"),
   );
+  assert.ok(a && b && c);
+  const owner = process.cwd();
+  const deny = () => false;
+  const pending = [
+    a.executeWorkspace(owner, input.projectId, a.command, deny, first.signal),
+    b.executeWorkspace(owner, input.projectId, b.command, deny, waiting.signal),
+    c.executeWorkspace(owner, input.projectId, c.command, deny, third.signal),
+  ];
+  assert.deepEqual(calls, ["first", "third"]);
+  const result = await Promise.allSettled(pending);
+  assert.equal(result[1]?.status === "rejected" && result[1].reason, cancelled);
 });
 
 /**
@@ -222,139 +219,60 @@ test("採用記録はexactなCommit長と計画相関を要求し過去失敗を
   );
 });
 
-/**
- * @trace RFD-UT-030
- * @responsibility 入力の閉形式とユーザー型変換の非実行を検査する。
- * @precondition 純粋なコマンド入力だけを使用する。
- * @stimulus 不正Path・mode・重複選択・改行名を渡す。
- * @observation 拒否結果と型変換の呼出し回数。
- * @oracle 不正入力は拒否しユーザーのtoStringを実行しない。
- * @cleanup 外部資源なし。
- * @boundary Coordinator入力検査。Git操作なし。
- */
-test("Workspace入力は型変換せずPathと選択と名前を拒否する", () => {
+/** 通常マージの閉入力と作業中差分のPath検査を維持する。 @trace RFD-UT-030 */
+test("Workspace入力は型変換せず不正なマージ入力とPathを拒否する", () => {
   assert.throws(
     () => assertWorkspaceDirectoryAvailable("not-a-repository", "../invalid"),
     { message: "worktree_id_invalid" },
   );
-  const command = {
-    operation: "freeze",
+  const common = {
     projectId: "project",
     queueId: "queue",
     workspaceId: "11111111-1111-4111-8111-111111111111",
-    expectedGeneration: 1,
-    operationId: "22222222-2222-4222-8222-222222222222",
-    baseCommit: "a".repeat(40),
-    expectedHead: "a".repeat(40),
-    candidateName: null,
-    relatedChangeIds: [],
-    selection: [
-      { path: "src/file.ts", blobId: "b".repeat(40), mode: "100644" },
-    ],
   };
-  assert.ok(inspectWorkspaceCommand(command));
+  const command = {
+    ...common,
+    operation: "merge",
+    sourceCommit: "a".repeat(40),
+  };
+  const captured = inspectWorkspaceCommand(command);
+  assert.ok(captured);
+  assert.deepEqual({ ...captured }, command);
   let conversions = 0;
-  for (const mode of [
-    100644,
-    {
-      toString() {
-        conversions++;
-        return "100644";
-      },
+  const wrong = {
+    toString() {
+      conversions++;
+      return "a".repeat(40);
     },
+  };
+  for (const update of [
+    { sourceCommit: wrong },
+    { operationId: "../escape" },
+    { targetBranch: "../escape" },
+    { expectedTargetHead: "short" },
+    { selection: [] },
   ])
-    assert.equal(
-      inspectWorkspaceCommand({
-        ...command,
-        selection: [{ ...command.selection[0], mode }],
-      }),
-      null,
-    );
+    assert.equal(inspectWorkspaceCommand({ ...command, ...update }), null);
   assert.equal(conversions, 0);
+  assert.ok(
+    inspectWorkspaceCommand({
+      ...common,
+      operation: "inspect",
+      path: "src/file.ts",
+    }),
+  );
   for (const path of [
     "../file",
     ".git/config",
     ".crdd/state",
     "a//b",
     "a/../b",
-    "a\\b",
-    "a*",
     "/a",
   ])
     assert.equal(
-      inspectWorkspaceCommand({
-        ...command,
-        selection: [{ ...command.selection[0], path }],
-      }),
+      inspectWorkspaceCommand({ ...common, operation: "inspect", path }),
       null,
     );
-  assert.equal(
-    inspectWorkspaceCommand({
-      ...command,
-      selection: [
-        ...command.selection,
-        { ...command.selection[0], path: "SRC/FILE.ts" },
-      ],
-    }),
-    null,
-  );
-  assert.equal(
-    inspectWorkspaceCommand({ ...command, candidateName: "line\nbreak" }),
-    null,
-  );
-  assert.equal(
-    inspectWorkspaceCommand({ ...command, operationId: "../escape" }),
-    null,
-  );
-  assert.equal(
-    inspectWorkspaceCommand({ ...command, expectedHead: "a".repeat(64) }),
-    null,
-  );
-});
-
-/**
- * 要求量では拒否せず固定候補の全件を保持する。
- * @responsibility 選択と関連変更の旧容量制限を復活させない。
- * @trace RFD-UT-030
- * @precondition 純粋なコマンド入力。
- * @stimulus 1001選択と101関連変更。
- * @observation 返却件数。
- * @oracle 内容の切捨てなし。
- * @cleanup 外部資源なし。
- * @boundary 値検査。
- */
-test("固定候補操作は旧件数を超える入力を保持する", () => {
-  const WORKSPACE_ID = "00000000-0000-0000-0000-000000000001";
-  const COMMIT = "a".repeat(40);
-  const many = {
-    relatedChangeIds: Array.from(
-      { length: 101 },
-      (_, i) => `CHG-${String(i).padStart(6, "0")}`,
-    ),
-    selection: Array.from({ length: 1001 }, (_, i) => ({
-      path: `src/${i}.txt`,
-      blobId: COMMIT,
-      mode: "100644",
-    })),
-  };
-  const frozen = inspectWorkspaceCommand({
-    operation: "freeze",
-    projectId: "project-1",
-    queueId: "queue-1",
-    workspaceId: WORKSPACE_ID,
-    expectedGeneration: 1,
-    operationId: WORKSPACE_ID,
-    baseCommit: COMMIT,
-    expectedHead: COMMIT,
-    candidateName: null,
-    relatedChangeIds: many.relatedChangeIds,
-    selection: many.selection,
-  });
-  assert.equal(frozen?.operation, "freeze");
-  if (frozen?.operation === "freeze") {
-    assert.equal(frozen.selection.length, 1001);
-    assert.equal(frozen.relatedChangeIds.length, 101);
-  }
 });
 
 import { inspectWorkspaceCommand } from "../../../src/service/workspace.ts";

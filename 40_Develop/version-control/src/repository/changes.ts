@@ -8,7 +8,12 @@
 import { runGitReadCommand } from "../git/read.ts";
 import { isCommitId, isCommitPath } from "./commit.ts";
 import { readRepositoryPaths, validateRelativePath } from "./files.ts";
-import { type Repository, resolveVerifiedRepositoryRoot } from "./location.ts";
+import type { EntitySnapshot } from "./layout.ts";
+import {
+  observeVerifiedRepositoryLayout,
+  type Repository,
+  resolveVerifiedRepositoryRoot,
+} from "./location.ts";
 import type { CommitDiff, CommitDiffRequest, FileDiff } from "./types.ts";
 
 /**
@@ -31,15 +36,21 @@ import type { CommitDiff, CommitDiffRequest, FileDiff } from "./types.ts";
 function readPatchBytes(
   repositoryRoot: string,
   gitArguments: readonly string[],
+  maxBytes = 2 * 1_024 * 1_024,
+  plainConfig?: EntitySnapshot,
 ) {
-  const result = runGitReadCommand(
-    repositoryRoot,
-    gitArguments,
-    2 * 1_024 * 1_024,
-  );
-  if (result.error !== undefined || result.status !== 0)
-    throw new Error("repository_worktree_observation_failed");
-  return result.stdout;
+  try {
+    const result = runGitReadCommand(
+      repositoryRoot,
+      gitArguments,
+      maxBytes,
+      plainConfig,
+    );
+    if (result.error === undefined && result.status === 0) return result.stdout;
+  } catch {
+    // 設定の再観測が失敗しても、内部エラーやパスは公開しない。
+  }
+  throw new Error("repository_worktree_observation_failed");
 }
 
 /**
@@ -134,16 +145,41 @@ export function readCommitDiff(
   if (
     !isCommitId(request.baseCommit) ||
     !isCommitId(request.commitId) ||
+    (request.expectedAncestor !== undefined &&
+      !isCommitId(request.expectedAncestor)) ||
     (request.path !== undefined && !isCommitPath(request.path))
   )
     throw Error("commit_diff_input_invalid");
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (root === null) throw Error("verified_repository_root_required");
+  const observed = observeVerifiedRepositoryLayout(repository);
+  if (observed === null) throw Error("verified_repository_root_required");
+  const { root, layout } = observed;
+  const plainConfig =
+    layout.kind === "normal_worktree" &&
+    layout.gitDirectory === layout.commonDirectory &&
+    layout.plainConfig
+      ? layout.configSnapshot
+      : undefined;
+  if (request.expectedAncestor !== undefined) {
+    const ancestor = runGitReadCommand(
+      root,
+      [
+        "merge-base",
+        "--is-ancestor",
+        request.expectedAncestor,
+        request.commitId,
+      ],
+      1024,
+    );
+    if (ancestor.error !== undefined || ancestor.status !== 0)
+      throw Error(
+        ancestor.status === 1 && ancestor.error === undefined
+          ? "commit_diff_ancestor_mismatch"
+          : "repository_worktree_observation_failed",
+      );
+  }
   const paths = request.path === undefined ? [] : [request.path];
-  const changedBytes = readPatchBytes(root, [
-    "diff",
-    "--name-only",
-    "-z",
+  const maxBytes = 2 * 1_024 * 1_024;
+  const diffArgs = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-renames",
@@ -151,23 +187,59 @@ export function readCommitDiff(
     request.commitId,
     "--",
     ...paths,
-  ]);
-  const changedPaths = new TextDecoder("utf-8", { fatal: true })
-    .decode(changedBytes)
-    .split("\0")
-    .filter(Boolean);
+  ];
+  const decode = new TextDecoder("utf-8", { fatal: true });
+  const readPaths = () =>
+    decode
+      .decode(
+        readPatchBytes(
+          root,
+          ["diff", "--name-only", "-z", ...diffArgs],
+          maxBytes,
+          plainConfig,
+        ),
+      )
+      .split("\0")
+      .filter(Boolean);
+  let changedPaths: string[] = [];
+  let bytes: Buffer = Buffer.alloc(0);
+  if (request.pathsOnly === true) {
+    changedPaths = readPaths();
+  } else if (request.path === undefined) {
+    changedPaths = readPaths();
+    bytes = readPatchBytes(root, ["diff", ...diffArgs], maxBytes, plainConfig);
+  } else {
+    // GitのNUL区切りraw recordから対象Pathを取り、同じ起動のpatchを分離する。
+    const combined = readPatchBytes(
+      root,
+      ["diff", "--raw", "--patch", "-z", ...diffArgs],
+      2 * maxBytes + 2,
+      plainConfig,
+    );
+    if (combined.length !== 0) {
+      const separator = combined.indexOf("\0\0");
+      if (
+        separator < 0 ||
+        separator > maxBytes ||
+        combined.length - separator - 2 > maxBytes
+      )
+        throw new Error("repository_worktree_observation_failed");
+      const raw = decode.decode(combined.subarray(0, separator)).split("\0");
+      if (
+        raw.length % 2 !== 0 ||
+        raw.some(
+          (field, index) =>
+            index % 2 === 0 &&
+            !/^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [ADMT]$/u.test(field),
+        )
+      )
+        throw new Error("repository_worktree_observation_failed");
+      changedPaths = raw.filter((_, index) => index % 2 === 1);
+      bytes = combined.subarray(separator + 2);
+    }
+  }
   if (changedPaths.some((value) => !isCommitPath(value)))
     throw Error("commit_diff_path_invalid");
-  const bytes = readPatchBytes(root, [
-    "diff",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-renames",
-    request.baseCommit,
-    request.commitId,
-    "--",
-    ...paths,
-  ]);
   const patch = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   return {
     baseCommit: request.baseCommit,

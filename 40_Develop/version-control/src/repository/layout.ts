@@ -222,7 +222,10 @@ export type RepositoryGitLayout = Readonly<{
   root: EntitySnapshot;
   gitDirectory: EntitySnapshot;
   commonDirectory: EntitySnapshot;
+  headReference: string | null;
+  headSnapshot: EntitySnapshot;
   configSnapshot: RepositoryConfigSnapshot;
+  plainConfig: boolean;
   infoDirectory: EntitySnapshot | null;
   excludeSnapshot: EntitySnapshot | null;
   excludeContents?: Buffer;
@@ -510,6 +513,7 @@ export function readStableFileBytes(
   target: string,
   parentSnapshots: readonly EntitySnapshot[] = [],
   shouldAllowEmpty = false,
+  maxBytes = Number.MAX_SAFE_INTEGER,
 ): StableFileBytes {
   verifySnapshots(parentSnapshots);
   if (fs.realpathSync.native(target) !== target) {
@@ -518,6 +522,7 @@ export function readStableFileBytes(
   const pathBefore = identity(fs.lstatSync(target, { bigint: true }), "file");
   if (
     (!shouldAllowEmpty && pathBefore.size <= 0n) ||
+    pathBefore.size > BigInt(maxBytes) ||
     !Number.isSafeInteger(Number(pathBefore.size))
   ) {
     throw new Error("repository_git_file_size_invalid");
@@ -643,6 +648,37 @@ function readControlFile(
   return Object.freeze({ line, snapshot: bytes.snapshot });
 }
 
+/** ファイルBackendの直接Branchだけを観測する。looseの真の不存在はGit側で解決する。 */
+export function readLooseBranchOid(
+  layout: RepositoryGitLayout,
+  reference: string,
+): string | null {
+  if (
+    !reference.startsWith("refs/heads/") ||
+    !isValidRef(reference) ||
+    reference
+      .split("/")
+      .some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
+    reference.endsWith(".")
+  )
+    throw new Error("worktree_branch_not_direct");
+  let bytes: StableFileBytes;
+  try {
+    bytes = readStableFileBytes(
+      path.join(layout.commonDirectory.realPath, ...reference.split("/")),
+      layout.structuralGraph,
+      false,
+      128,
+    );
+  } catch (error) {
+    if (isEnoent(error)) return null;
+    throw new Error("worktree_ref_unavailable");
+  }
+  const value = bytes.value.toString("utf8").replace(/\r?\n$/u, "");
+  if (!OBJECT_ID.test(value)) throw new Error("worktree_branch_not_direct");
+  return value;
+}
+
 /** Linked固有の管理先が同じ作業領域の .git に戻ることを確かめる。 @trace ARCH-000009 */
 export function observeLinkedWorktreeRegistration(
   layout: RepositoryGitLayout,
@@ -696,6 +732,7 @@ function parseNarrowRepositoryConfig(
   snapshot: RepositoryConfigSnapshot;
   objectFormat: "sha1" | "sha256";
   worktree: string | null;
+  plainConfig: boolean;
 }> {
   const bytes = readStableFileBytes(target, [commonDirectory]);
   const text = decodeUtf8(bytes.value, "repository_git_config_unsupported");
@@ -708,7 +745,10 @@ function parseNarrowRepositoryConfig(
   let worktree: string | null = null;
   let objectFormat = null;
   let compatibilityObjectFormat = null;
+  let plainConfig = true;
   for (const rawLine of text.split(/\r?\n/u)) {
+    if (!/^[\t\x20-\x7e]*$/u.test(rawLine) || /\\/u.test(rawLine))
+      plainConfig = false;
     const line = rawLine.trim();
     if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
     const sectionMatch = /^\[([A-Za-z0-9.-]+)(\s+"[^"\r\n]*")?\]$/u.exec(line);
@@ -718,6 +758,8 @@ function parseNarrowRepositoryConfig(
         throw new Error("repository_git_config_unsupported");
       section = sectionName.toLocaleLowerCase("en-US");
       isSubsection = sectionMatch[2] !== undefined;
+      // 普通の設定だけを当てる。未知の構文・節はGit自身による検査へ戻す。
+      if (!/^(?:core|user|remote|branch)$/u.test(section)) plainConfig = false;
       if (section === "include" || section === "includeif") {
         throw new Error("repository_git_config_unsupported");
       }
@@ -736,6 +778,11 @@ function parseNarrowRepositoryConfig(
     }
     const key = assignmentKey.toLocaleLowerCase("en-US");
     const rawValue = assignmentValue.trim();
+    if (
+      /"/u.test(rawValue) ||
+      !/^[A-Za-z][A-Za-z0-9.-]*\s*=\s*[^#;]*$/u.test(line)
+    )
+      plainConfig = false;
     const value = rawValue.toLocaleLowerCase("en-US");
     if (
       section === "core" &&
@@ -801,6 +848,7 @@ function parseNarrowRepositoryConfig(
       : bytes.snapshot,
     objectFormat: detectedObjectFormat,
     worktree,
+    plainConfig,
   });
 }
 
@@ -1163,10 +1211,10 @@ export function resolveRepositoryGitLayout(
   const commonDirectory =
     optionalCommonDirectory(gitDirectory, entitySnapshots) ?? gitDirectory;
   if (commonDirectory !== gitDirectory) entitySnapshots.push(commonDirectory);
-  entitySnapshots.push(
-    readControlFile(path.join(gitDirectory.realPath, "HEAD"), [gitDirectory])
-      .snapshot,
-  );
+  const head = readControlFile(path.join(gitDirectory.realPath, "HEAD"), [
+    gitDirectory,
+  ]);
+  entitySnapshots.push(head.snapshot);
   const config = parseNarrowRepositoryConfig(
     path.join(commonDirectory.realPath, "config"),
     commonDirectory,
@@ -1190,7 +1238,10 @@ export function resolveRepositoryGitLayout(
     root,
     gitDirectory,
     commonDirectory,
+    headReference: head.line.startsWith("ref: ") ? head.line.slice(5) : null,
+    headSnapshot: head.snapshot,
     configSnapshot: config.snapshot,
+    plainConfig: config.plainConfig,
     infoDirectory: boundary.infoDirectory,
     excludeSnapshot: boundary.excludeSnapshot,
     ...(boundary.excludeContents

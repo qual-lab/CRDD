@@ -13,7 +13,7 @@ const coordinatorUrl = new URL(
   import.meta.resolve("@qual-lab/crdd-coordinator"),
 );
 const coordinator = await import(coordinatorUrl.href);
-let workspaceCalls = 0;
+const workspaceCalls: unknown[] = [];
 await mock.module(coordinatorUrl.href, {
   namedExports: {
     ...coordinator,
@@ -38,7 +38,8 @@ await mock.module(workspaceUrl.href, {
     executeWorkspace: (
       ...args: Parameters<typeof workspace.executeWorkspace>
     ) => {
-      workspaceCalls++;
+      const operation = args[2] as { operation?: string };
+      workspaceCalls.push(operation.operation);
       return workspace.executeWorkspace(...args);
     },
   },
@@ -72,4 +73,4 @@ process.argv.splice(2, process.argv.length - 2, "--preflight");
 await import("../system/manual/verify-workspace-ai.ts");
 assert.equal(process.exitCode, 0);
 assert.equal(inventoryCalls, 2);
-assert.equal(workspaceCalls, 8);
+assert.deepEqual(workspaceCalls, ["create", "get", "merge", "discard"]);

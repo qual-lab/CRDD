@@ -374,7 +374,11 @@ function operateCommit(
         };
       }
     }
-    const ctx = createWorktreeGitContext(repository, request.worktree);
+    const ctx = createWorktreeGitContext(
+      repository,
+      request.worktree,
+      request.worktree && previousCommit === null ? "commit" : "operation",
+    );
     if (previousCommit === null || previousTemporary !== null)
       commitTemporaryParent(ctx, request.temporaryDirectory);
     if (previousTemporary !== null) {
