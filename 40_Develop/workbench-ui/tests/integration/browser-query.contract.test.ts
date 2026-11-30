@@ -132,20 +132,25 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
       if (new URL(String(url)).pathname.endsWith("/ai-requests"))
         return Response.json(
           { status: "accepted", reason: null, requestId: "current" },
-          { status: 201 },
+          { status: 202 },
         );
-      return Response.json({
-        requestId: "current",
-        mode: "read_only_advice",
-        executionSelection: null,
-        status: "running",
-        reason: null,
-        resultAvailable: false,
-        facts: [],
-        sharedAnalysis: [],
-        additionalInferences: [],
-        nextOptions: [],
-      });
+      return Response.json(
+        {
+          requestId: "current",
+          mode: "read_only_advice",
+          executionSelection: null,
+          status: "running",
+          reason: null,
+          resultAvailable: false,
+          facts: [],
+          sharedAnalysis: [],
+          additionalInferences: [],
+          nextOptions: [],
+        },
+        {
+          status: new URL(String(url)).pathname.endsWith("/cancel") ? 202 : 200,
+        },
+      );
     },
   );
   const newForm = (operation: string) => {
@@ -179,7 +184,7 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
       },
     },
     {
-      path: `${base}/ai-requests/current/cancellation`,
+      path: `${base}/ai-requests/current/cancel`,
       method: "POST",
       credentials: "same-origin",
       token: "synthetic",
@@ -207,7 +212,7 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
   );
   replacementResponse = Response.json(
     { status: "accepted", reason: null, requestId: "foreign" },
-    { status: 201 },
+    { status: 202 },
   );
   await assert.rejects(
     requestAiRequestAction("repository.fixture", start, signal),
@@ -238,7 +243,7 @@ test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求�
 test("Repository画面は別対象を送信せず別Revisionを成功表示しない", () => {
   const revisionIdentity = "a".repeat(40);
   const form = new URLSearchParams({
-    operation: "publish_revision",
+    operation: "push_commit",
     actionToken: "fixture",
     repositoryId: "repo.a",
     destination: "origin",
@@ -257,14 +262,29 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
   const submission = readRepositorySubmission(form, "repo.a", "fixture");
   assert.equal(
     submission.request.path,
-    `/api/repositories/repo.a/revisions/${revisionIdentity}/publication`,
+    `/api/repositories/repo.a/commits/${revisionIdentity}/push`,
   );
   assert.equal(submission.request.method, "POST");
+  assert.ok(submission.request.body);
   assert.deepEqual(JSON.parse(submission.request.body), {
     destination: "origin",
     branch: "main",
     humanConfirmed: true,
   });
+  const commit = readRepositorySubmission(
+    new URLSearchParams({
+      repositoryId: "repo.a",
+      actionToken: "fixture",
+      operation: "create_commit",
+      message: "fixture",
+    }),
+    "repo.a",
+    "fixture",
+  ).request;
+  assert.equal(commit.path, "/api/repositories/repo.a/commits");
+  assert.equal(commit.method, "POST");
+  assert.ok(commit.body);
+  assert.deepEqual(JSON.parse(commit.body), { message: "fixture" });
   const unstage = readRepositorySubmission(
     new URLSearchParams({
       repositoryId: "repo.a",
@@ -275,9 +295,9 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     "repo.a",
     "fixture",
   ).request;
-  assert.equal(unstage.path, "/api/repositories/repo.a/staging");
+  assert.equal(unstage.path, "/api/repositories/repo.a/staging?path=a.txt");
   assert.equal(unstage.method, "DELETE");
-  assert.deepEqual(JSON.parse(unstage.body), { path: "a.txt" });
+  assert.equal(unstage.body, undefined);
   const response = {
     status: "completed",
     reason: "publication_confirmed",
@@ -783,7 +803,7 @@ test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない"
     const pending=async(_path,options)=>{calls++;signal=options.signal;return new Promise(resolve=>{finish=resolve;});};
     const module=new vm.SourceTextModule(source);
     await module.link(specifier=>{
-      const values=specifier==='react'?hooks:specifier.endsWith('mutations.ts')?{requestAiSelectionSave:(repository, token, input, signal, browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(token,'fixed');assert.equal(input.expectedIdentity,'a'.repeat(64));assert.equal(input.configText,'{"draft":"unsaved"}');assert.equal(browserSession,true);return pending(repository,{signal});}}:specifier.endsWith('queries.ts')?{readWorkbenchQuery:(_purpose,signal,read)=>read(signal)}:specifier.endsWith('ai-selection.ts')?{inspectWorkbenchSelectionResult:(_config,value)=>value,requestAiSelection:async(repository,signal,browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(browserSession,true);const response=await pending(repository,{signal});return response.json();}}:{WorkbenchPanel:()=>null};
+      const values=specifier==='react'?hooks:specifier.endsWith('mutations.ts')?{requestAiSelectionSave:(repository, token, input, signal, browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(token,'fixed');assert.equal(Object.hasOwn(input,'expectedIdentity'),false);assert.equal(input.configText,'{"draft":"unsaved"}');assert.equal(browserSession,true);return pending(repository,{signal});}}:specifier.endsWith('queries.ts')?{readWorkbenchQuery:(_purpose,signal,read)=>read(signal)}:specifier.endsWith('ai-selection.ts')?{inspectWorkbenchSelectionResult:(_config,value)=>value,requestAiSelection:async(repository,signal,browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(browserSession,true);const response=await pending(repository,{signal});return response.json();}}:{WorkbenchPanel:()=>null};
       if (specifier.endsWith('/response.ts')) values.readOperationResponse = async (response) => response.json();
       return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value);});
     });
@@ -1008,7 +1028,6 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
           "action",
         );
         assert.deepEqual(JSON.parse(String(init.body)), {
-          expectedIdentity: null,
           config: {},
         });
         return new Response("{}");
@@ -1027,9 +1046,7 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
     assert.equal(init?.method, "PATCH");
     assert.equal(init?.credentials, calls === 3 ? "same-origin" : "omit");
     assert.deepEqual(JSON.parse(String(init?.body)), {
-      projectId: "project",
       queueId: "queue",
-      expectedGeneration: 1,
       name: "改名",
     });
     if (calls === 2) throw new Error("fixture-secret-never-output");
@@ -1041,7 +1058,6 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
       projectId: "project",
       queueId: "queue",
       workspaceId: "00000000-0000-4000-8000-000000000001",
-      expectedGeneration: 1,
       name: "改名",
     };
     const response = await requestWorkspace("fixture", request);
@@ -1058,7 +1074,7 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
         await requestAiSelectionSave(
           "fixture",
           "action",
-          { expectedIdentity: null, configText: "{}" },
+          { configText: "{}" },
           signal,
           true,
         )
@@ -1120,14 +1136,19 @@ test("管理セッションの変更は対応するREST操作を一回だけ送�
       assert.equal(init.method, method);
       assert.equal(init.credentials, "same-origin");
       assert.equal(init.redirect, "error");
-      assert.equal(new Headers(init.headers).has("Authorization"), false);
+      const headers = new Headers(init.headers);
+      assert.equal(headers.has("Authorization"), false);
+      if (method === "DELETE") {
+        assert.equal(init.body, undefined);
+        assert.equal(headers.get("X-CRDD-Operation-Id"), "operation");
+        assert.equal(headers.get("X-CRDD-Action-Token"), "form-token");
+        throw new Error("応答喪失");
+      }
       assert.deepEqual(JSON.parse(String(init.body)), {
         ...body,
-        expectedRevision: 7,
         operationId: "operation",
         formToken: "form-token",
       });
-      if (method === "DELETE") throw new Error("応答喪失");
       return new Response(null, { status: 200 });
     },
   );
@@ -1137,7 +1158,6 @@ test("管理セッションの変更は対応するREST操作を一回だけ送�
       const form = new URLSearchParams({
         operation,
         ...fields,
-        expectedRevision: "7",
         operationId: "operation",
         actionToken: "form-token",
       });

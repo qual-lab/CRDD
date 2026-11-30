@@ -27,8 +27,8 @@ import type { AccessManagementState } from "../../../access-management/src/stora
 import { executionSelection } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import { startWorkbench } from "../../src/app.ts";
 import type {
-  SharedAccessSession,
   openSharedExecutionAccess,
+  SharedAccessSession,
 } from "../../src/service/access.ts";
 import type { AiRequestSnapshot } from "../../src/service/ai-request.ts";
 import {
@@ -651,7 +651,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       operation === "start"
         ? `${path}/ai-requests`
         : operation === "cancel"
-          ? `${path}/ai-requests/${values.requestId}/cancellation`
+          ? `${path}/ai-requests/${values.requestId}/cancel`
           : `${path}/ai-request`;
     return fetch(`${handle.baseUrl}${endpoint}`, {
       method: operation === "observe" ? "PUT" : "POST",
@@ -680,7 +680,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
         headers: { cookie: `${cookies[0]}; ${cookies[0]}` },
       },
     );
-    assert.equal(duplicateCookie.status, 403);
+    assert.equal(duplicateCookie.status, 401);
     assert.match(
       duplicateCookie.headers.get("set-cookie") ?? "",
       /crdd-client-session=;[^,]*Max-Age=0/u,
@@ -702,19 +702,30 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     );
     assert.equal(starts, 0);
     let runMonitor: (() => void) | undefined;
+    const testClockStart = Math.floor(performance.now());
+    let elapsed = 0;
+    t.mock.method(performance, "now", () => testClockStart + elapsed);
     const realInterval = setInterval;
     const clock = t.mock.method(
       globalThis,
       "setInterval",
       (...args: Parameters<typeof realInterval>) => {
-        if (args[1] === 15_000) runMonitor = () => args[0]();
+        if (args[1] === 15_000) {
+          // 監視の進行は試験側から発火し、並行回帰の実時間を鮮度に加えない。
+          runMonitor = () => args[0]();
+          return realInterval(args[0], 2_147_483_647, ...args.slice(2));
+        }
         return realInterval(...args);
       },
     );
     const started = await action(0, "repository.a", command).finally(() =>
       clock.mock.restore(),
     );
-    assert.equal(started.status, 201);
+    assert.equal(started.status, 202);
+    assert.equal(
+      started.headers.get("location"),
+      `/api/repositories/repository.a/ai-requests/${command.requestId}`,
+    );
     const id = (await started.json()).requestId;
     assert.equal(starts, 1);
     const interactiveObservations = signIn.interactiveObservations();
@@ -737,13 +748,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     assert.equal(signIn.interactiveObservations(), interactiveObservations);
     assert.equal(signIn.monitoringObservations(), monitoringObservations);
     assert.equal(signIn.gitHostRequests(), gitHostRequests);
-    const monotonicNow = performance.now.bind(performance);
-    let elapsed = 17_000;
-    const aged = t.mock.method(
-      performance,
-      "now",
-      () => monotonicNow() + elapsed,
-    );
+    elapsed = 17_000;
     try {
       assert.equal((await currentAi(0, "repository.a")).status, 200);
       assert.equal((await observeAi(0, "repository.a", id)).status, 200);
@@ -754,7 +759,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       assert.equal(signIn.monitoringObservations(), monitoringObservations);
       assert.equal(signIn.gitHostRequests(), gitHostRequests);
     } finally {
-      aged.mock.restore();
+      elapsed = 0;
     }
     assert.ok(runMonitor);
     const localId = testRepositories[0].id;
@@ -790,11 +795,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       };
     };
     const refresh = holdMonitor();
-    const delayedClock = t.mock.method(
-      performance,
-      "now",
-      () => monotonicNow() + 17_000,
-    );
+    elapsed = 17_000;
     try {
       runMonitor();
       await refresh.wait();
@@ -812,7 +813,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       assert.equal(signIn.gitHostRequests(), duringRequests);
     } finally {
       refresh.finish(new Response(null, { status: 503 }));
-      delayedClock.mock.restore();
+      elapsed = 0;
       signIn.setMonitorResponse(undefined);
     }
     const failedMonitoringObservations = signIn.monitoringObservations();
@@ -1090,7 +1091,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
       ...command,
       requestId: "shared-task-request-b",
     });
-    assert.equal(other.status, 201);
+    assert.equal(other.status, 202);
     const otherId = (await other.json()).requestId;
     assert.notEqual(otherId, id);
     const otherSignal = watchedExecutionSignal;
@@ -1117,7 +1118,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     assert.equal(
       (await action(0, "repository.a", { operation: "cancel", requestId: id }))
         .status,
-      200,
+      202,
     );
     assert.equal(cancels, 1);
     const beforeRevoke = signIn.monitoringObservations();
@@ -1164,7 +1165,7 @@ test("共有Task入口は主体とRepositoryを分離し毎要求の認可を使
     assert.equal(
       (await action(0, "repository.a", { operation: "cancel", requestId: id }))
         .status,
-      200,
+      202,
     );
     assert.equal(starts, 2, "再入場で新依頼を発行しない");
     assert.equal(cancels, 2);
@@ -1273,6 +1274,7 @@ test("単体Task入口は再構成後の元IDを観測・取消へ接続する",
     additionalInferences: [],
     nextOptions: [],
   };
+  let cancelTargetLost = false;
   const configuration: Parameters<typeof startWorkbench>[0] = {
     workingDirectory: path.resolve(import.meta.dirname, "../../../.."),
     aiRequests: {
@@ -1291,6 +1293,12 @@ test("単体Task入口は再構成後の元IDを観測・取消へ接続する",
       cancel: async (requestId) => {
         assert.equal(requestId, id);
         cancels++;
+        if (cancelTargetLost)
+          return {
+            ...saved,
+            mode: null,
+            reason: "coordinator_task_not_available",
+          };
         saved = { ...saved, cleanupConfirmed: true, recoveryIds: [] };
         return saved;
       },
@@ -1333,7 +1341,7 @@ test("単体Task入口は再構成後の元IDを観測・取消へ接続する",
    */
   const action = (operation: string, requestId: string) =>
     fetch(
-      `${handle.baseUrl}${operation === "observe" ? currentRequestPath : `${aiRequestsPath}/${requestId}/cancellation`}`,
+      `${handle.baseUrl}${operation === "observe" ? currentRequestPath : `${aiRequestsPath}/${requestId}/cancel`}`,
       {
         method: operation === "observe" ? "PUT" : "POST",
         headers: {
@@ -1402,7 +1410,13 @@ test("単体Task入口は再構成後の元IDを観測・取消へ接続する",
   ]);
   assert.equal((await action("cancel", "other-request")).status, 403);
   assert.equal(cancels, 0);
-  assert.equal((await action("cancel", id)).status, 200);
+  const cancelled = await action("cancel", id);
+  assert.equal(cancelled.status, 202);
+  assert.equal(cancelled.headers.get("location"), `${aiRequestsPath}/${id}`);
   assert.equal(cancels, 1);
+  cancelTargetLost = true;
+  const unconfirmed = await action("cancel", id);
+  assert.equal(unconfirmed.status, 503);
+  assert.equal(unconfirmed.headers.get("location"), null);
   assert.equal((await model()).aiRequest.snapshot.cleanupConfirmed, true);
 });

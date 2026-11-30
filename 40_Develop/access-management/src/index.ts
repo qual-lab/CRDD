@@ -29,7 +29,6 @@ export {
   readFilesystemStoreDirectory,
   resolveHostRootInput,
 } from "./initialization/root.ts";
-export type { HostInitializationStateResult } from "./initialization/state.ts";
 export { readHostInitializationState } from "./initialization/state.ts";
 export type {
   CurrentAccessOutcome,
@@ -37,7 +36,6 @@ export type {
   ManagementPermission,
   ManagementReadKind,
   ManagementReadOutcome,
-  ManagementRequest,
 } from "./permission/types.ts";
 export {
   checkSharedRepositoryRegistration,

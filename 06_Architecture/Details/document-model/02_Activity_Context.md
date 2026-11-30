@@ -37,7 +37,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 | Concern | Result | Rationale | Evidence／Related ID |
 |---|---|---|---|
-| Concurrency | PASS | 正本更新はIdentityと基準改訂版を確認し、競合を無言で上書きしない。 | [正本節](#6-topicとmeetingのlifecycle) |
+| Concurrency | PASS | 公開の正本更新は排他内で現在記録から次の改訂を採番し、Identityを維持する。利用者が読んだ時点の改訂とは照合しない。 | [正本節](#6-topicとmeetingのlifecycle) |
 | Timing | PASS | Meeting発生、候補生成、採用、投影観測の時点を分ける。 | [正本節](#7-project-management-projection) |
 | Resource Lifecycle | PASS | CandidateとProjectionのOwner、保持、採否、再生成、清掃条件を分ける。 | [§12](#12-identityprojectioncandidate契約) |
 | External Boundary | PASS | 分離Repositoryと共有Serverを境界とし、アクセス不能Contextを推測しない。 | [正本節](#3-repository分離とアクセス境界) |
@@ -71,8 +71,8 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | 実装領域 | 判定 | 現在の成立範囲 | 残るGap |
 |---|---|---|---|
 | `src/topic/parse.ts・meeting/parse.ts` と各 `update.ts` | Covered | `parse.ts` は固定Metadata・状態・改訂・要約とMeeting終結条件を解析する。`update.ts` は昇格またはOutcome処置の本文を構成する | Cross-Repository Relation解決はApplication外の別境界 |
-| `src/storage/topic-meeting-store.ts` | Covered | 固定Pathでの登録・編集・一覧・取得、期待改訂競合、同一Repository一時File置換、Relation影響表示、誤登録理由＋明示確認の対象限定削除 | Cross-Repository Relation Resolverは別境界 |
-| `src/activity/operations.ts` | Covered | Workbench／MCPが共有するCRUD Command、ID Cursor Pagination、取得本文、削除確認、同一Repository内のMeeting Outcome処置、実在CHGへのTopic昇格接続、Topic／Meeting／CHG安定ID Relationの存在解決および共有ServerがOwnerを解決するための対象存在確認を一つのApplication契約として提供 | 複数RepositoryのAuthority付きOwner解決は共有Serverが所有する |
+| `src/storage/topic-meeting-store.ts` | Covered | 固定Pathでの登録・編集・一覧・取得、期待改訂競合、同一Repository一時File置換、Relation影響表示、参照されていない対象の削除 | Cross-Repository Relation Resolverは別境界 |
+| `src/activity/operations.ts` | Covered | Workbench／MCPが共有するCRUD Command、ID Cursor Pagination、取得本文、削除の参照影響の観測、同一Repository内のMeeting Outcome処置、実在CHGへのTopic昇格接続、Topic／Meeting／CHG安定ID Relationの存在解決および共有ServerがOwnerを解決するための対象存在確認を一つのApplication契約として提供 | 複数RepositoryのAuthority付きOwner解決は共有Serverが所有する |
 | `src/release/parse.ts` | Covered | Current Release Projectionの固定三表をVersion、期限、Scope、依存および判断のRead Modelへ変換する | Roadmap／CHGの計画値そのものは所有しない |
 | `src/quality/parse.ts` | Covered | Quality Centerの完成Parse `parseQualityCenter` が、固定表示表を `result.currentProjection` に保持する | 表の欠測と品質状態・Checklistの局所診断は同じ原文から得るが、成立判定は独立する |
 
@@ -290,7 +290,7 @@ TopicとMeetingは、登録、編集、取得、一覧、終了および訂正�
 
 Meetingを閉じる前に、Decision、Action、Topic更新候補その他のOutcomeを、完了、追跡先への移管、所有正本への昇格または不採用へ全件処置する。未完了Actionは担当、期限、完了条件および追跡先を確定すればMeetingから分離できる。継続的な調査・判断はTopicへ、採用済み変更はCHGへ接続する。
 
-正当な履歴は終了、撤回または訂正で扱い、物理削除しない。物理削除は誤登録に限定し、削除前に参照Relation、影響先および残存する履歴を表示して、人間の明示確認を必要とする。対象以外の連鎖削除、dangling relationおよび結果不明の完了扱いを禁止する。
+正当な履歴は終了、撤回または訂正で扱い、物理削除しない。誤登録を削除するかは利用者が判断し、Workbenchでは操作前に確認を表示する。保存側は理由・確認フラグ・期待改訂を受け取らず、他の記録から参照されている場合は削除しない。対象以外の連鎖削除、dangling relationおよび結果不明の完了扱いを禁止する。
 
 ### 6.1. Topic／MeetingのRepository保存契約
 
@@ -321,7 +321,7 @@ Meeting OutcomeはMeeting内で一意なLocal Identityを持ち、少なくと�
 
 Readerは固定Metadata、固定見出し、表構造および統制語彙を検査する。Directoryが存在しない場合は`not_configured`、Directoryは存在するが該当Itemがない場合だけ`empty`、読取り不能は`unknown`または`restricted`として区別する。不正な1件を黙って除外して残りを完全一覧として返さない。
 
-書込みは一時Fileへ完全内容を生成し、Identity、期待改訂およびRelationを再確認してから同一Repository内で置換する。物理削除は誤登録と人間の明示確認を必要とし、参照Relationが未処置ならEffect 0で拒否する。
+利用者は更新・昇格・Outcome処置に期待改訂を送らない。現在の記録をロック内で読み、次改訂を採番し、Identityと必要な参照を確認して同一Repository内で置換する。物理削除は対象の現在状態と参照Relationを既存の排他内で確認し、参照Relationが未処置ならEffect 0で拒否する。
 
 ## 7. Project Management Projection
 

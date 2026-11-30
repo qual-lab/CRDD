@@ -32,8 +32,8 @@ import type {
 } from "@qual-lab/crdd-version-control";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
-  type SharedAccessSession,
   resolveSharedRepositories,
+  type SharedAccessSession,
 } from "./access.ts";
 import { readRepositoryChangeSet } from "./repository.ts";
 import { readLocalManifestBinding } from "./repository-scope.ts";
@@ -233,7 +233,7 @@ const FIXED_OWNER_ARTIFACTS = Object.freeze([
  * @security relativePathはRepository内の通常Markdownだけを指す。
  * @compatibility 新category追加時はNavigationと全表示を再評価する。
  */
-export type OwnerArtifact = Readonly<{
+type OwnerArtifact = Readonly<{
   relativePath: string;
   title: string;
   category: "release_projection" | "project_plan" | "quality" | "relation";
@@ -963,22 +963,6 @@ export function createPortfolioPage(
     cursorInvalid,
   });
 }
-
-/**
- * Workbenchが表示するRepository Capability状態を定義する。
- *
- * @responsibility 利用可能と未構成を件数0から分離する。
- * @trace ARCH-000012
- * @shape availableまたはnot_configuredの閉集合を表す。
- * @invariant not_configuredを空一覧または正常状態として扱わない。
- * @boundary Repository観測とWorkbench表示の型境界。
- * @security N/A: 構成状態だけを表す。
- * @compatibility 新状態追加時は全表示と試験を再評価する。
- */
-export type WorkbenchCapabilityState =
-  | "available"
-  | "not_configured"
-  | "unknown";
 
 /**
  * WorkbenchのProject Surfaceを定義する。

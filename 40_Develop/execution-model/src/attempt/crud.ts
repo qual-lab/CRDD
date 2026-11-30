@@ -3,6 +3,7 @@
  * @responsibility 共通保存処理へ接続し、既存の排他・改訂検査・通知順序を維持する。
  * @trace ARCH-000008
  */
+import { ID } from "../composition/validation.ts";
 
 import { types } from "node:util";
 import { createHash } from "node:crypto";
@@ -314,9 +315,7 @@ export function prepareOperationCompletion(
   recoveryId: unknown,
   consumer: unknown,
 ) {
-  const validConsumer =
-    typeof consumer === "string" &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(consumer);
+  const validConsumer = typeof consumer === "string" && ID.test(consumer);
   const invalid = {
     context: null as object | null,
     reason: "docker_recovery_settlement_binding_invalid",

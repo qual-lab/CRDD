@@ -52,6 +52,7 @@ export function beginWorkspaceOperation(
   operation: "create" | "discard" | "observe" | "select" | "merge",
   requestedMergeOperationId?: string,
   mergeSourceCommit?: string,
+  requireUniqueQueue = false,
 ) {
   type WorktreeChange = Readonly<{
     generation: number | null;
@@ -108,6 +109,17 @@ export function beginWorkspaceOperation(
         (entry) => entry.projectId === projectId && entry.queueId === queueId,
       );
       if (!queue) return blocked("coordinator_lease_binding_invalid");
+      if (
+        requireUniqueQueue &&
+        (queue.workspaceId !== workspaceId ||
+          current.queueEntries.some(
+            (entry) =>
+              entry.projectId === projectId &&
+              entry.queueId !== queueId &&
+              entry.workspaceId === workspaceId,
+          ))
+      )
+        return blocked("coordinator_workspace_target_mismatch");
       if (
         ((operation === "observe" || operation === "merge") &&
           queue.workspaceId !== workspaceId) ||
@@ -436,8 +448,8 @@ export function updateWorkspaceMetadata(
   projectId: string,
   queueId: string,
   workspaceId: string,
-  expectedGeneration: number | undefined,
-  update: Parameters<typeof prepareWorkspaceMetadataUpdate>[5],
+  update: Parameters<typeof prepareWorkspaceMetadataUpdate>[4],
+  requireUniqueQueue = false,
 ) {
   const captured = snapshotStateRecord(update, new Set(["kind", "value"]));
   if (
@@ -456,13 +468,20 @@ export function updateWorkspaceMetadata(
   return withSnapshotOperation(
     repository,
     binding,
-    (current, owner) =>
-      prepareWorkspaceMetadataUpdate(
+    (current, owner) => {
+      if (requireUniqueQueue) {
+        const linked = current.queueEntries.filter(
+          (entry) =>
+            entry.projectId === projectId && entry.workspaceId === workspaceId,
+        );
+        if (linked.length !== 1 || linked[0]?.queueId !== queueId)
+          return blocked("coordinator_workspace_target_mismatch");
+      }
+      return prepareWorkspaceMetadataUpdate(
         current,
         projectId,
         queueId,
         workspaceId,
-        expectedGeneration,
         fixed,
         () =>
           observeSnapshotLeaseResources(owner.repositoryRoot, identity)
@@ -482,7 +501,8 @@ export function updateWorkspaceMetadata(
               workspaceId,
             ),
           ).absent,
-      ),
+      );
+    },
     "workspace-metadata",
   );
 }

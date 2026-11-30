@@ -5,9 +5,35 @@
  * @trace ARCH-000009
  * @boundary Package内部専用。任意Commandを公開するAPIではない。
  */
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { realpathSync, statSync } from "node:fs";
 import { devNull } from "node:os";
 import path from "node:path";
+
+/** Windowsではホスト管理のGit for Windowsだけを選び、作業場所とPATHを検索しない。 */
+function findWindowsGit(): string | null {
+  for (const directory of [
+    process.env.ProgramW6432,
+    process.env.ProgramFiles,
+    process.env["ProgramFiles(x86)"],
+  ]) {
+    if (!directory || !/^[A-Za-z]:[\\/]/u.test(directory)) continue;
+    const candidate = path.win32.resolve(directory, "Git", "cmd", "git.exe");
+    try {
+      const canonical = realpathSync.native(candidate);
+      if (
+        canonical.toLowerCase() === candidate.toLowerCase() &&
+        statSync(canonical).isFile()
+      )
+        return canonical;
+    } catch {
+      // 管理対象の別の標準配置だけを確認する。
+    }
+  }
+  return null;
+}
+
+const gitExecutable = process.platform === "win32" ? findWindowsGit() : "git";
 
 /** 固定Git実行の期限・入出力上限・Indexと設定分離を指定する。 */
 type GitExecutionOptions = Readonly<{
@@ -62,12 +88,24 @@ export function executeGit(
   args: readonly string[],
   options: GitExecutionOptions,
 ): SpawnSyncReturns<Buffer> {
+  if (gitExecutable === null)
+    return {
+      pid: 0,
+      output: [],
+      stdout: Buffer.alloc(0),
+      stderr: Buffer.alloc(0),
+      status: null,
+      signal: null,
+      error: Object.assign(new Error("git_executable_unavailable"), {
+        code: "ENOENT",
+      }),
+    };
   const empty = process.platform === "win32" ? "NUL" : devNull;
   const environment = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
   );
   return spawnSync(
-    "git",
+    gitExecutable,
     [
       "--no-pager",
       "--no-optional-locks",

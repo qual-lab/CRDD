@@ -40,29 +40,22 @@ type WorkspaceCommand =
       cursor: string | null;
       limit: number;
     }>
-  | (Readonly<{ projectId: string; queueId: string; workspaceId: string }> &
+  | (Readonly<{ projectId: string; queueId?: string; workspaceId: string }> &
       (
         | { operation: "get" }
         | { operation: "inspect"; path: string }
         | { operation: "merge"; sourceCommit: string }
-        | (Readonly<{ expectedGeneration: number }> &
-            (
-              | {
-                  operation: "create";
-                  baseBranch: string;
-                  baseCommit: string;
-                  name: string | null;
-                  acceptUncommittedChangesExcluded?: boolean;
-                }
-              | { operation: "select" }
-              | { operation: "rename"; name: string | null }
-              | { operation: "hold"; until: string | null }
-              | {
-                  operation: "discard";
-                  expectedHead: string;
-                  discardChanges: boolean;
-                }
-            ))
+        | { operation: "rename"; name: string | null }
+        | { operation: "hold"; until: string | null }
+        | {
+            operation: "create";
+            baseBranch: string;
+            baseCommit: string;
+            name: string | null;
+            acceptUncommittedChangesExcluded?: boolean;
+          }
+        | { operation: "select" }
+        | { operation: "discard" }
       ));
 
 /**
@@ -224,7 +217,6 @@ export function WorkspacePanel({
         projectId,
         queueId,
         workspaceId: workspace.workspaceId,
-        expectedGeneration: workspace.generation,
       }
     : null;
   const call = async (command: WorkspaceCommand) => {
@@ -619,7 +611,6 @@ export function WorkspacePanel({
                   projectId,
                   queueId,
                   workspaceId: createId.current,
-                  expectedGeneration: 0,
                   baseBranch,
                   baseCommit: base,
                   name: name || null,
@@ -686,7 +677,6 @@ export function WorkspacePanel({
                     projectId,
                     queueId,
                     workspaceId: w.workspaceId,
-                    expectedGeneration: w.generation,
                   });
               }}
             >
@@ -721,7 +711,6 @@ export function WorkspacePanel({
                 void call({
                   operation: "get",
                   projectId,
-                  queueId,
                   workspaceId: workspace.workspaceId,
                 })
               }
@@ -830,7 +819,6 @@ export function WorkspacePanel({
                         void call({
                           operation: "inspect",
                           projectId,
-                          queueId,
                           workspaceId: workspace.workspaceId,
                           path: p,
                         })
@@ -872,7 +860,7 @@ export function WorkspacePanel({
                 checked={discardConfirmed}
                 onChange={(e) => setDiscardConfirmed(e.target.checked)}
               />
-              作業領域内の未採用変更も破棄することを確認しました
+              未コミットの変更も消えます。作業領域を破棄することを確認しました
             </label>
             <button
               type="button"
@@ -881,8 +869,6 @@ export function WorkspacePanel({
                 void call({
                   ...common,
                   operation: "discard",
-                  expectedHead: workspace.head,
-                  discardChanges: true,
                 })
               }
             >

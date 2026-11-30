@@ -6,16 +6,17 @@
  * @boundary 明示Formと既存同Origin通信。
  * @security Form・応答をMutation variables／data／metaへ保存しない。
  */
-import { QueryClient } from "@tanstack/react-query";
+
 import type { WorkspaceHttpRoutes } from "@qual-lab/crdd-server";
+import { QueryClient } from "@tanstack/react-query";
 import { requestWorkbench } from "./connection.ts";
 import { RESOURCE_ID, workbenchPath, workbenchRequest } from "./path.ts";
+import type { RecordSubmission } from "./record.ts";
+import type { RepositorySubmission } from "./repository.ts";
 import {
   readOperationResponse,
   validateAiRequestSnapshot,
 } from "./response.ts";
-import type { RecordSubmission } from "./record.ts";
-import type { RepositorySubmission } from "./repository.ts";
 
 const client = new QueryClient();
 
@@ -29,10 +30,10 @@ export function requestRepositoryMutation(
     path,
     {
       method,
-      body,
+      ...(body === undefined ? {} : { body }),
       signal,
       headers: {
-        "content-type": "application/json",
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
         "x-crdd-action-token": token,
       },
     },
@@ -86,7 +87,7 @@ export async function requestAiRequestAction(
       route = workbenchRequest(
         [
           "POST",
-          "/api/repositories/:repositoryId/ai-requests/:requestId/cancellation",
+          "/api/repositories/:repositoryId/ai-requests/:requestId/cancel",
         ],
         { repositoryId, requestId },
       );
@@ -117,7 +118,7 @@ export async function requestAiRequestAction(
   );
   if (
     operation === "start" &&
-    (response.status === 201 || response.status === 409)
+    (response.status === 202 || response.status === 409)
   ) {
     const value = await readOperationResponse(response);
     if (
@@ -128,7 +129,7 @@ export async function requestAiRequestAction(
     ) {
       const result = value as Record<string, unknown>;
       if (
-        response.status === 201 &&
+        response.status === 202 &&
         result.status === "accepted" &&
         result.requestId === requestId &&
         result.reason === null
@@ -143,7 +144,10 @@ export async function requestAiRequestAction(
       )
         return "blocked" as const;
     }
-  } else if (operation !== "start" && response.status === 200) {
+  } else if (
+    (operation === "cancel" && response.status === 202) ||
+    (operation === "observe" && response.status === 200)
+  ) {
     const result = validateAiRequestSnapshot(await response.json());
     if (result.requestId === requestId) return "confirmed" as const;
   }
@@ -154,7 +158,7 @@ export async function requestAiRequestAction(
 export function requestAiSelectionSave(
   repositoryId: string,
   actionToken: string,
-  input: Readonly<{ expectedIdentity: string | null; configText: string }>,
+  input: Readonly<{ configText: string }>,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
@@ -173,7 +177,7 @@ export function requestAiSelectionSave(
         "x-crdd-action-token": actionToken,
       },
       // 入力したJSONを再生成せず、重複キーもServerの閉入力検査へ渡す。
-      body: `{"expectedIdentity":${JSON.stringify(input.expectedIdentity)},"config":${input.configText}}`,
+      body: `{"config":${input.configText}}`,
       signal,
     },
     browserSession,
@@ -189,8 +193,12 @@ export function requestRecordMutation(
     request.path,
     {
       method: request.method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(request.body),
+      ...(request.body === undefined
+        ? {}
+        : {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(request.body),
+          }),
       signal,
     },
     true,
@@ -237,7 +245,7 @@ export function requestWorkspace(
     !Object.hasOwn(workspaceRequests, command.operation)
   )
     throw new Error("workspace_request_rejected");
-  const { operation, ...input } = command;
+  const { operation, projectId: _projectId, ...input } = command;
   const route = workspaceRequests[operation];
   const [method, template] = route;
   let workspaceId = "";
@@ -256,7 +264,22 @@ export function requestWorkspace(
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(input))
       if (value !== null) query.append(key, String(value));
-    return requestWorkbench(`${path}?${query}`, options, browserSession);
+    return requestWorkbench(
+      query.size ? `${path}?${query}` : path,
+      options,
+      browserSession,
+    );
+  }
+  if (method === "DELETE") {
+    const query =
+      typeof input.queueId === "string"
+        ? new URLSearchParams({ queueId: input.queueId })
+        : null;
+    return runMutation(
+      query ? `${path}?${query}` : path,
+      { ...options, method },
+      browserSession,
+    );
   }
   return runMutation(
     path,
@@ -333,12 +356,24 @@ export function requestSessionManagementChange(
     cache: "no-store",
     redirect: "error",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      ...data,
-      expectedRevision: Number(form.get("expectedRevision")),
-      operationId: form.get("operationId"),
-      formToken: form.get("actionToken"),
-    }),
+    ...(route.method === "DELETE"
+      ? {
+          headers: {
+            accept: "application/json",
+            "X-CRDD-Operation-Id": form.get("operationId") ?? "",
+            "X-CRDD-Action-Token": form.get("actionToken") ?? "",
+          },
+        }
+      : {
+          headers: {
+            "Content-Type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            ...data,
+            operationId: form.get("operationId"),
+            formToken: form.get("actionToken"),
+          }),
+        }),
   });
 }

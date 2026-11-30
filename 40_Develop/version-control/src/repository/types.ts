@@ -61,11 +61,6 @@ export type RemoteTarget = Readonly<{
   revisionIdentity: string | null;
 }>;
 
-/** 今回提供するのは共有の直接Branch Ref（refs/heads/）だけ。用途・名前の生成は上位が所有する。 */
-export type ReferenceCreateRequest = Readonly<{
-  name: string;
-  commitId: string;
-}>;
 /** Symbolic Ref、checkout中Branch、Worktree固有Refは削除対象にしない。 */
 export type ReferenceRemoveRequest = Readonly<{
   name: string;
@@ -163,39 +158,6 @@ export type CommitFile = Readonly<{
   sha256: string;
   repositoryPathReported: false;
 }>;
-/** 出力Repository内の既存の空Directoryへコピーする。trueは内容拒否。 */
-export type CommitFilesCopyRequest = Readonly<{
-  commit: string;
-  outputRepository: Repository;
-  relativeDirectory: string;
-  paths: readonly string[] | null;
-  inspectContent: ((relativePath: string, bytes: Uint8Array) => boolean) | null;
-}>;
-/** 固定内容のコピー結果と出力先・途中失敗。 */
-export type CommitFilesCopyResult =
-  | Readonly<{
-      status: "materialized";
-      baseRevisionIdentity: string;
-      baseSnapshotIdentity: string;
-      fileCount: number;
-      byteLength: number;
-      contentManifestHash: string;
-      repositoryPathReported: false;
-      outputPathReported: false;
-    }>
-  | Readonly<{
-      status: "blocked";
-      reason:
-        | "fixed_snapshot_content_policy_rejected"
-        | "commit_copy_destination_invalid"
-        | "commit_copy_failed"
-        | "commit_copy_cleanup_unconfirmed";
-      effectIssued: boolean;
-      effectStateUnknown: boolean;
-      cleanupConfirmed: boolean;
-      repositoryPathReported: false;
-      outputPathReported: false;
-    }>;
 
 /** 確認したraw Blob又は明示削除。Indexや業務状態を含めない。 */
 export type CommitSelection = Readonly<{
@@ -207,29 +169,6 @@ export type CommitSelection = Readonly<{
 export type CommitTemporary = Readonly<{
   relativePath: string;
   identity: string | null;
-}>;
-/** 基準Commitと選択内容から不変Commitを作る技術要求。 */
-export type CommitCreateRequest = Readonly<{
-  worktree?: WorktreeTarget;
-  baseCommit: string;
-  expectedHead: string;
-  selection: readonly CommitSelection[];
-  message: string;
-  temporaryDirectory: string;
-  /** 内容が基準と同じ場合も、その断面を独立Commitとして固定する。 */
-  allowEmpty?: boolean;
-  previousCommit?: string | null;
-  temporary?: CommitTemporary | null;
-}>;
-/** Commit生成結果と生成済みObject・一時領域の処置状態。 */
-export type CommitCreateResult = Readonly<{
-  status: "completed" | "blocked";
-  reason: string;
-  commitId: string | null;
-  effectIssued: boolean;
-  cleanupConfirmed: boolean;
-  temporary: CommitTemporary | null;
-  changedPaths: readonly string[];
 }>;
 
 /** 正本の期待HEADと取込元Workspace、Git履歴の相関に使う識別子。 */

@@ -6,6 +6,7 @@
  * @trace ARCH-000005
  * @trace ARCH-000008
  */
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 
 import { createHash } from "node:crypto";
 import { types } from "node:util";
@@ -59,7 +60,7 @@ import type {
   ExecutionActivityObservation,
   ExecutionActivityRequest,
 } from "./types.ts";
-import { workspacePlanReadyForAcceptance } from "./workspace.ts";
+import { matchesWorkspaceIntegrationRevision } from "./workspace.ts";
 
 /**
  * 現在の回復記録を非秘密の保存観測へ投影する。
@@ -447,7 +448,7 @@ export function queryState(
         !isolatedQueue &&
         !observationBlocked &&
         (!adoptedPlan ||
-          !workspacePlanReadyForAcceptance(
+          !matchesWorkspaceIntegrationRevision(
             repositoryRoot,
             binding,
             request.projectId,
@@ -544,7 +545,7 @@ function inspectActivityRequest(
   if (
     !record ||
     typeof record.projectId !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(record.projectId) ||
+    !isResourceId(record.projectId) ||
     !Number.isInteger(record.limit) ||
     Number(record.limit) < 1 ||
     Number(record.limit) > 50 ||
@@ -566,7 +567,7 @@ function inspectActivityRequest(
       !entry ||
       entry.projectId !== record.projectId ||
       typeof entry.repositoryId !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(entry.repositoryId) ||
+      !isResourceId(entry.repositoryId) ||
       ids.has(entry.repositoryId) ||
       !entry.root ||
       typeof entry.root !== "object" ||
@@ -621,8 +622,7 @@ function projectActivityEvent(
     !metadata ||
     ["objectiveId", "taskId", "attemptId"].some(
       (k) =>
-        typeof metadata[k] !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(metadata[k] as string),
+        typeof metadata[k] !== "string" || !isResourceId(metadata[k] as string),
     )
   )
     throw Error("activity_execution_context_invalid");
@@ -1049,7 +1049,7 @@ export function parseExecutionActivityObservation(
   if (!record) return null;
   if (
     typeof record.projectId !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(record.projectId) ||
+    !isResourceId(record.projectId) ||
     typeof record.state !== "string" ||
     !["observed", "absent", "unknown"].includes(record.state) ||
     typeof record.reason !== "string" ||
@@ -1122,7 +1122,7 @@ export function parseExecutionActivityObservation(
         typeof task.repositoryId !== "string" ||
         !sourceIds.has(task.repositoryId) ||
         typeof task.requestId !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(task.requestId) ||
+        !isResourceId(task.requestId) ||
         typeof task.mode !== "string" ||
         !["read_only_advice", "workspace_edit"].includes(task.mode) ||
         typeof task.phase !== "string" ||
@@ -1341,7 +1341,7 @@ function parseExecutionEvent(value: unknown): ExecutionActivityEvent | null {
   if (!record) return null;
   const valid =
     typeof record.repositoryId === "string" &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(record.repositoryId) &&
+    isResourceId(record.repositoryId) &&
     typeof record.eventId === "string" &&
     /^execution-[0-9a-f]{64}$/u.test(record.eventId) &&
     typeof record.occurredAt === "string" &&
@@ -1350,8 +1350,7 @@ function parseExecutionEvent(value: unknown): ExecutionActivityEvent | null {
     Number.isFinite(Date.parse(record.occurredAt)) &&
     ["objectiveId", "taskId", "attemptId"].every(
       (key) =>
-        typeof record[key] === "string" &&
-        /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(record[key] as string),
+        typeof record[key] === "string" && isResourceId(record[key] as string),
     ) &&
     typeof record.status === "string" &&
     ["completed", "blocked", "cancelled", "unknown"].includes(record.status) &&
@@ -1395,7 +1394,7 @@ function parseActivitySources(
     if (
       !source ||
       typeof source.repositoryId !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(source.repositoryId) ||
+      !isResourceId(source.repositoryId) ||
       (source.revision !== null &&
         (typeof source.revision !== "string" ||
           !/^[0-9a-f]{40,64}$/u.test(source.revision))) ||

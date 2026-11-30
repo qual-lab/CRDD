@@ -274,6 +274,44 @@ function saveDecision(
         )
           return blocked("decision_target_changed_before_save");
       }
+      const deriveCandidate = () => {
+        const observedAt = new Date().toISOString();
+        switch (input.kind) {
+          case "record":
+            return prepareDecisionRecording(
+              current,
+              input.request,
+              input.answer,
+              observedAt,
+              true,
+            );
+          case "request":
+            return prepareDecisionCreation(current, input.request);
+          case "apply":
+            return prepareDecisionApplying(
+              current,
+              input.decisionId,
+              observedAt,
+            );
+          case "close":
+            return prepareDecisionClosing(
+              current,
+              input.decisionId,
+              input.status,
+              observedAt,
+              input.reason,
+            );
+          case "answer":
+            return prepareDecisionSubmission(
+              current,
+              input.decisionId,
+              input.answer,
+              observedAt,
+            );
+        }
+      };
+      // 拒否された受入を契機に履歴の復旧を進めない。同じ保存断面から導いた候補を再利用する。
+      const recording = input.kind === "record" ? deriveCandidate() : null;
       if (input.kind === "record" && input.expectedApplied !== null) {
         const existing = current.decisions.find(
           (record) => record.decisionId === input.request.decisionId,
@@ -284,19 +322,14 @@ function saveDecision(
           encodeStateValue(existing) !== encodeStateValue(input.expectedApplied)
         )
           return blocked("decision_replay_state_changed");
-        const replay = prepareDecisionRecording(
-          current,
-          input.request,
-          input.answer,
-          new Date().toISOString(),
-        );
         if (
-          replay.status !== "completed" ||
-          replay.value.next !== null ||
-          replay.value.value.status !== "applied"
+          recording?.status !== "completed" ||
+          recording.value.next !== null ||
+          recording.value.value.status !== "applied"
         )
           return blocked("decision_replay_state_changed");
       }
+      if (recording?.status === "blocked") return recording;
       const resumed = updateHistoryOwned(
         owner,
         null,
@@ -330,36 +363,7 @@ function saveDecision(
           if (previous.length > 0) return blocked("decision_blocker_retired");
         }
       }
-      const candidate =
-        input.kind === "request"
-          ? prepareDecisionCreation(current, input.request)
-          : input.kind === "apply"
-            ? prepareDecisionApplying(
-                current,
-                input.decisionId,
-                new Date().toISOString(),
-              )
-            : input.kind === "close"
-              ? prepareDecisionClosing(
-                  current,
-                  input.decisionId,
-                  input.status,
-                  new Date().toISOString(),
-                  input.reason,
-                )
-              : input.kind === "record"
-                ? prepareDecisionRecording(
-                    current,
-                    input.request,
-                    input.answer,
-                    new Date().toISOString(),
-                  )
-                : prepareDecisionSubmission(
-                    current,
-                    input.decisionId,
-                    input.answer,
-                    new Date().toISOString(),
-                  );
+      const candidate = recording ?? deriveCandidate();
       if (candidate.status !== "completed") return candidate;
       const decision = inspectDecision(candidate.value.value);
       const decisionId =

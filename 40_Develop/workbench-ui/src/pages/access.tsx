@@ -275,7 +275,7 @@ function AccountAccess({
                 role: form.get("role"),
                 email: form.get("email"),
               },
-        { expectedRevision: revision, operationId, formToken },
+        { operationId, formToken },
         pending.signal,
       );
       if (response.status === 409) {
@@ -291,7 +291,7 @@ function AccountAccess({
           throw new Error("management_conflict_unconfirmed");
         setManagementRefresh((generation) => generation + 1);
         setNotice(
-          "一覧の取得後に管理状態が更新されたため、保存しませんでした。最新の一覧を確認してください。",
+          "処理中に管理状態が更新されたため、保存しませんでした。最新の一覧を確認してください。",
         );
         return;
       }
@@ -306,8 +306,14 @@ function AccountAccess({
         value.status === "completed" &&
         "operationId" in value &&
         value.operationId === operationId &&
+        "expectedRevision" in value &&
+        typeof value.expectedRevision === "number" &&
+        Number.isSafeInteger(value.expectedRevision) &&
+        value.expectedRevision > 0 &&
         "revision" in value &&
-        value.revision === revision + 1
+        typeof value.revision === "number" &&
+        Number.isSafeInteger(value.revision) &&
+        value.revision === value.expectedRevision + 1
       ) {
         setRevision(value.revision);
         setManagementRefresh((generation) => generation + 1);
@@ -326,8 +332,14 @@ function AccountAccess({
         value.result.status !== "completed" ||
         !("operationId" in value.result) ||
         value.result.operationId !== operationId ||
+        !("expectedRevision" in value.result) ||
+        typeof value.result.expectedRevision !== "number" ||
+        !Number.isSafeInteger(value.result.expectedRevision) ||
+        value.result.expectedRevision < 1 ||
         !("revision" in value.result) ||
-        value.result.revision !== revision + 1 ||
+        typeof value.result.revision !== "number" ||
+        !Number.isSafeInteger(value.result.revision) ||
+        value.result.revision !== value.result.expectedRevision + 1 ||
         !("invitation" in value) ||
         !value.invitation ||
         typeof value.invitation !== "object" ||

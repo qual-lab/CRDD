@@ -174,7 +174,7 @@ function prepareUserChange(
 function executeUserRoleManagementMutation(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   change: Extract<
     UserRoleChange,
@@ -184,13 +184,14 @@ function executeUserRoleManagementMutation(
   if (
     !isUnexpiredAccountPrincipal(principal) ||
     (change.operation === "registerUser" && !change.invitation) ||
-    !Number.isSafeInteger(expectedRevision) ||
-    expectedRevision < 1 ||
+    (expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) ||
     typeof operationId !== "string" ||
     !UUID_V4.test(operationId)
   )
     return { status: "unavailable", reason: "management_operation_rejected" };
   let admitted = false;
+  let baseline = expectedRevision;
   let targetUserId: string | null = null;
   let currentPublication: "not_attempted" | "unconfirmed" | "confirmed" =
     "not_attempted";
@@ -201,11 +202,9 @@ function executeUserRoleManagementMutation(
     try {
       const current = readCurrent(root);
       revision = current.state.revision;
+      baseline ??= revision;
       stage = "authorization";
-      if (
-        revision < expectedRevision ||
-        current.state.operationId === operationId
-      )
+      if (revision < baseline || current.state.operationId === operationId)
         return {
           status: "unavailable" as const,
           reason: "management_operation_rejected",
@@ -229,7 +228,7 @@ function executeUserRoleManagementMutation(
           cleanupConfirmed: true,
         };
       admitted = true;
-      if (revision !== expectedRevision)
+      if (revision !== baseline)
         return {
           status: "unavailable" as const,
           reason: "state_store_revision_conflict",
@@ -295,13 +294,13 @@ function executeUserRoleManagementMutation(
       };
     }
   });
-  if (!admitted)
+  if (!admitted || baseline === undefined)
     return { status: "unavailable", reason: "management_operation_rejected" };
   if (result.status === "completed")
     return {
       status: "completed",
       operationId,
-      expectedRevision,
+      expectedRevision: baseline,
       revision: result.value.revision,
       userId: targetUserId,
       publication: "confirmed",
@@ -312,7 +311,7 @@ function executeUserRoleManagementMutation(
     reason: "management_operation_unavailable",
     primaryFailure: result.reason,
     operationId,
-    expectedRevision,
+    expectedRevision: baseline,
     observedRevision: result.revision,
     publication: currentPublication,
     cleanupConfirmed: result.cleanupConfirmed,
@@ -323,7 +322,7 @@ function executeUserRoleManagementMutation(
 export function renewInvitation(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   userId: string,
   invitation: Extract<
@@ -360,7 +359,7 @@ export function renewInvitation(
 export function saveUserRegistration(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   username: string,
   plannedRole: unknown,
@@ -401,7 +400,7 @@ export function saveUserRegistration(
 export function saveUserName(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   userId: string,
   username: string,
@@ -433,7 +432,7 @@ export function saveUserName(
 export function registerUser(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   username: string,
   plannedRole: unknown,
@@ -473,7 +472,7 @@ export function registerUser(
 export function updateUserName(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   userId: string,
   username: string,

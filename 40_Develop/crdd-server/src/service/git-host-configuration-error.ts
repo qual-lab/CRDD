@@ -1,4 +1,4 @@
-/** Gitホスト設定の失敗を、診断文言ではなく固定コードで接続する。 @trace ARCH-000012 */
+/** Gitホストの設定エラーと固定診断コードを結び付ける。 @trace ARCH-000012 */
 type GitHostConfigurationFailureCode =
   | "git_hosts_configuration_required"
   | "git_hosts_configuration_invalid"

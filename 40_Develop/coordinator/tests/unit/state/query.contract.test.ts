@@ -791,7 +791,7 @@ test("公開状態照会は同版のProjectを使い採用確認後だけ再取�
           value: lastSnapshot,
         };
       },
-      workspacePlanReadyForAcceptance: () => {
+      matchesWorkspaceIntegrationRevision: () => {
         adoptionChecks++;
         assert.equal(reads, 1);
         return true;
@@ -1178,6 +1178,7 @@ test("差戻しと回復必要はProducerから両結果受付まで一貫する
       projection,
     );
     const recovery = mode === "recovery_required";
+    const recoveryId = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
     const result = {
       contract: "crdd-coordinator/objective-intake/v4",
       status: "blocked",
@@ -1190,15 +1191,15 @@ test("差戻しと回復必要はProducerから両結果受付まで一貫する
       cleanupConfirmed: !recovery,
       manualRecoveryRequired: recovery,
       processRestartRequired: false,
-      recoveryIds: recovery ? ["host.fixture"] : [],
-      recoveryObligations: recovery
-        ? [{ kind: "host", recoveryId: "host.fixture" }]
-        : [],
+      recoveryIds: recovery ? [recoveryId] : [],
+      recoveryObligations: recovery ? [{ kind: "docker", recoveryId }] : [],
       effectState: recovery ? "unknown" : "no_effect",
     };
     const captured = inspectCoordinatorObjectiveResult(result);
     assert.ok(captured);
     assert.deepEqual(captured.projection, projection);
+    assert.deepEqual(captured.recoveryIds, result.recoveryIds);
+    assert.deepEqual(captured.recoveryObligations, result.recoveryObligations);
     assert.equal(
       inspectCoordinatorObjectiveResult({
         ...result,

@@ -14,15 +14,14 @@ import path from "node:path";
 import test from "node:test";
 import {
   type ChangesResult,
-  type CommitCreateRequest,
-  type CommitCreateResult,
+  type ChangesCommitRequest,
   type WorkspaceCommitMergeRequest,
   type CommitMergeResult,
-  createCommit,
-  createReference,
+  commitChanges,
+  removeReference,
   mergeWorkspaceCommit,
   pushRepositoryRevision,
-  type ReferenceCreateRequest,
+  type ReferenceRemoveRequest,
   type ReferenceResult,
   type Repository,
   type RepositoryPushRequest,
@@ -62,8 +61,8 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
   const operations: {
     create: (
       repository: Repository,
-      request: CommitCreateRequest,
-    ) => CommitCreateResult;
+      request: ChangesCommitRequest,
+    ) => ChangesResult;
     merge: (
       repository: Repository,
       request: WorkspaceCommitMergeRequest,
@@ -74,18 +73,18 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
     ) => ChangesResult;
     reference: (
       repository: Repository,
-      request: ReferenceCreateRequest,
+      request: ReferenceRemoveRequest,
     ) => ReferenceResult;
   } = {
-    create: createCommit,
+    create: commitChanges,
     merge: mergeWorkspaceCommit,
     push: pushRepositoryRevision,
-    reference: createReference,
+    reference: removeReference,
   };
-  assert.equal(operations.create, createCommit);
+  assert.equal(operations.create, commitChanges);
   assert.equal(operations.merge, mergeWorkspaceCommit);
   assert.equal(operations.push, pushRepositoryRevision);
-  assert.equal(operations.reference, createReference);
+  assert.equal(operations.reference, removeReference);
 });
 
 /**

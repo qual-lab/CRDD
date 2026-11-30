@@ -6,6 +6,7 @@
  * @trace ARCH-000015
  * @boundary 長期リースの保存は実行モデルへ接続する。共通Lockに自動回復を追加しない。
  */
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 
 import fs from "node:fs";
 import path from "node:path";
@@ -421,7 +422,7 @@ export function observeLeaseOwner(
     !Number.isSafeInteger(owner.ownerProcessId) ||
     Number(owner.ownerProcessId) < 1 ||
     typeof owner.ownerGeneration !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(owner.ownerGeneration)
+    !isResourceId(owner.ownerGeneration)
   )
     return invalid;
   const ownerProcessId = Number(owner.ownerProcessId);

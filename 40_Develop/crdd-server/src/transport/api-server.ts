@@ -48,19 +48,15 @@ import {
   BrowserPrincipalRejected,
   createAccessViewResponse,
   executeManagementOperation,
-  type SharedAccessSession,
-  type SharedRepositoryAccess,
   issueUserInvitation,
   observeAuthorizedManifest,
   registerSharedRepository,
   resolveSharedDevelopmentAccess,
   resolveSharedRepositories,
+  type SharedAccessSession,
+  type SharedRepositoryAccess,
+  type SharedRepositoryTarget,
 } from "../service/access.ts";
-import {
-  canManageAiSelection,
-  resolveAiSelectionAccess,
-  updateAiSelection,
-} from "../service/configuration.ts";
 import {
   type AiRequestSnapshot,
   type AiRequests,
@@ -69,8 +65,12 @@ import {
   type ObservedAiSelection,
   prepareAiRequestStart,
 } from "../service/ai-request.ts";
+import {
+  canManageAiSelection,
+  resolveAiSelectionAccess,
+  updateAiSelection,
+} from "../service/configuration.ts";
 import { readRepositoryExecutionActivity } from "../service/execution-activity.ts";
-import { executionDefinitionResources } from "../service/execution-definition.ts";
 import {
   RESOURCE_ID,
   RESOURCE_ID_SOURCE,
@@ -84,49 +84,55 @@ import {
   readArtifactMarkdown,
   readArtifactSelection,
   readAuthorizedOwnerArtifactCatalog,
-  readSharedProjectPortfolio,
   readLocalProjectPortfolio,
   readProjectViewData,
+  readSharedProjectPortfolio,
   summarizeProjectPortfolio,
 } from "../service/project-context.ts";
+import { resolveLocalWorkspaceAccess } from "../service/repository-scope.ts";
 import { matchesSecret } from "../service/secret.ts";
 import { managementSessionLifetimeSeconds } from "../service/session.ts";
 import {
-  createSharedRecords,
   createLocalRecords,
+  createSharedRecords,
   readRecordWrite,
-} from "../service/topic.ts";
+} from "../service/records.ts";
+import { prepareWorkspaceOperation } from "../service/workspace-dispatch.ts";
 import {
   isWorkspaceRead,
-  prepareWorkspaceOperation,
-  WorkspaceReadFailure,
+  WorkspaceObservationFailure,
 } from "../service/workspace-request.ts";
-import { executionStateRoute, executionWriteRoutes } from "./api-execution.ts";
-import {
-  repositoryFilesRoutes,
-  repositoryWriteRoutes,
-} from "./api-repository.ts";
-import { repositoryResourcePath as executionRepository } from "./operation-catalog.ts";
 import {
   closeRejectedSharedBody,
   createApiError,
   createJsonReply,
   createSharedBodyAdmission,
-  isApiPath,
   hasContentType,
+  hasRequestBody,
+  isApiPath,
   matchesActionToken,
   matchesRequestHost,
   matchesRequestOrigin,
   RequestBodyTooLarge,
+  type ReserveSharedBody,
+  readAdmittedJsonRequestBody,
   readJsonRequestBody,
   readRouteMethod,
   requestFailureStatus,
   resourcePathPattern,
+  SharedBodyAdmissionUnavailable,
   sendResponseBody,
   setResponseHeaders,
   validatePublicOriginRequest,
 } from "./api-http.ts";
-import { classifyWorkspaceWriteFailure } from "./api-outcome.ts";
+import {
+  classifyAiRequestStartFailure,
+  classifyAiSelectionFailure,
+  classifyManagementWriteFailure,
+  classifyRecordWriteFailure,
+  classifyWorkspaceWriteFailure,
+  classifyWorkspaceObservationFailure,
+} from "./api-outcome.ts";
 import {
   type ClientSessionAccess,
   clientLoginRoute,
@@ -136,11 +142,39 @@ import {
   gitConnectionsRoute,
   managementCookie,
 } from "./api-session.ts";
-import type {
-  MainViewResponse,
-  WorkbenchConnectionState,
-  WorkbenchPresentationState,
+import {
+  type MainViewResponse,
+  SERVER_HEALTH_CONTRACT,
+  SERVER_HEALTH_PATH,
+  type WorkbenchConnectionState,
+  type WorkbenchPresentationState,
 } from "./api-types.ts";
+import {
+  aiRequestReadRoutes,
+  aiRequestWriteRoutes,
+  aiSelectionRoute,
+  artifactResources,
+  executionActivityRoute,
+  executionDefinitionResources,
+  executionStateRoute,
+  executionWriteRoutes,
+  projectContextRoutes,
+  RECORD_PAGE_LIMIT,
+  repositoryFilesRoutes,
+  repositoryResourcePath,
+  repositoryWriteRoutes,
+  topicMeetingResources,
+  workbenchContextPath,
+  workspaceResources,
+} from "./operation-catalog.ts";
+
+function serializeServerHealth(mode: "repository" | "shared"): string {
+  return JSON.stringify({
+    contract: SERVER_HEALTH_CONTRACT,
+    status: "ready",
+    mode,
+  });
+}
 
 const CSS_PATH = "/workbench.css";
 const LOGO_PATH = "/assets/crdd-brand-icon.jpg";
@@ -166,30 +200,6 @@ function overviewRepositoryId(url: URL, required: boolean) {
       ? candidate
       : undefined;
 }
-export const workbenchContextPath = "/api/workbench/context";
-export const artifactResources = {
-  change: "/api/repositories/:repositoryId/changes/:changeId",
-  owner: "/api/repositories/:repositoryId/artifacts",
-} as const;
-
-/** 実行系の公開HTTPパス。受付と仕様表示で共用する。 @trace ARCH-000012 */
-export const executionActivityRoute = `${executionRepository}/activity`;
-export const aiSelectionRoute = `${executionRepository}/ai-selection`;
-const aiRequestCollection = `${executionRepository}/ai-requests`;
-export const aiRequestReadRoutes = {
-  current: `${executionRepository}/ai-request`,
-  detail: `${aiRequestCollection}/:requestId`,
-} as const;
-/** AI依頼の書込みは、要求本文で操作を選ばない。 */
-export const aiRequestWriteRoutes = [
-  { method: "post", path: aiRequestCollection, operation: "start" },
-  {
-    method: "post",
-    path: `${aiRequestReadRoutes.detail}/cancellation`,
-    operation: "cancel",
-  },
-  { method: "put", path: aiRequestReadRoutes.current, operation: "select" },
-] as const;
 const aiSelectionResources = [
   { method: "get", path: aiSelectionRoute },
   { method: "put", path: aiSelectionRoute },
@@ -282,46 +292,11 @@ export function isAiRequestReadPath(path: string): boolean {
 export function isAiSelectionPath(path: string): boolean {
   return aiSelectionPath.test(path);
 }
-export const projectContextRoutes = {
-  list: "/api/projects",
-  project: "/api/projects/:projectId",
-  detail: "/api/repositories/:repositoryId/projects/:projectId/context",
-} as const;
 const projectDetailPath = resourcePathPattern(projectContextRoutes.detail);
 const projectResourcePath = resourcePathPattern(projectContextRoutes.project);
 const changeArtifactPath = resourcePathPattern(artifactResources.change);
 const ownerArtifactPath = resourcePathPattern(artifactResources.owner);
 
-export const topicMeetingResources = [
-  ...(["topic", "meeting"] as const).flatMap((kind) => {
-    const collection = `/api/repositories/:repositoryId/${kind}s` as const;
-    const item = `${collection}/:${kind}Id` as const;
-    return [
-      { kind, operation: "list", method: "get", path: collection },
-      { kind, operation: "get", method: "get", path: item },
-      { kind, operation: "create", method: "post", path: collection },
-      { kind, operation: "update", method: "patch", path: item },
-      {
-        kind,
-        operation: "delete",
-        method: "delete",
-        path: item,
-      },
-    ] as const;
-  }),
-  {
-    kind: "topic",
-    operation: "promote",
-    method: "post",
-    path: "/api/repositories/:repositoryId/topics/:topicId/promotion",
-  },
-  {
-    kind: "meeting",
-    operation: "treat-outcome",
-    method: "put",
-    path: "/api/repositories/:repositoryId/meetings/:meetingId/outcomes/:outcomeId/treatment",
-  },
-] as const;
 const topicMeetingPaths = topicMeetingResources.map((route) => ({
   ...route,
   match: resourcePathPattern(route.path),
@@ -518,7 +493,7 @@ export function createApiApplication(
     CSS_PATH,
     LOGO_PATH,
     CLIENT_ASSET_PATH,
-    "/.well-known/crdd-workbench-health",
+    SERVER_HEALTH_PATH,
   ]) {
     register("get", path, handlers.view);
   }
@@ -627,7 +602,8 @@ function readTopicMeetingQuery(parameters: URLSearchParams) {
   const pendingOnly = parameters.get("pendingOnly");
   const sort = parameters.get("sort");
   if (
-    (limit !== null && !/^(?:[1-9][0-9]?|100)$/u.test(limit)) ||
+    (limit !== null &&
+      (!/^[1-9][0-9]?$/u.test(limit) || Number(limit) > RECORD_PAGE_LIMIT)) ||
     (pendingOnly !== null && pendingOnly !== "true" && pendingOnly !== "false")
   )
     return null;
@@ -652,24 +628,6 @@ function readTopicMeetingQuery(parameters: URLSearchParams) {
   };
 }
 
-const workspaceBase = "/api/repositories/:repositoryId";
-const workspaceCollection = `${workspaceBase}/workspaces`;
-const workspaceItem = `${workspaceCollection}/:workspaceId`;
-export const workspaceResources = [
-  { method: "get", path: workspaceCollection, operation: "list" },
-  { method: "get", path: workspaceItem, operation: "get" },
-  { method: "get", path: `${workspaceItem}/inspection`, operation: "inspect" },
-  { method: "post", path: workspaceCollection, operation: "create" },
-  {
-    method: "put",
-    path: `${workspaceBase}/selected-workspace`,
-    operation: "select",
-  },
-  { method: "patch", path: workspaceItem, operation: "rename" },
-  { method: "post", path: `${workspaceItem}/hold`, operation: "hold" },
-  { method: "post", path: `${workspaceItem}/merge`, operation: "merge" },
-  { method: "delete", path: workspaceItem, operation: "discard" },
-] as const;
 const workspaceResourcePatterns = workspaceResources.map(
   ({ method, path, operation }) => ({
     method,
@@ -730,24 +688,29 @@ export function createWorkspaceResourceHandler({
     const { repositoryId, workspaceId } = groups;
     const { operation } = route;
     const write = !isWorkspaceRead(operation);
+    const discard = operation === "discard";
     let admittedWorkspace: Awaited<
       ReturnType<typeof resolveSharedDevelopmentAccess>
     > = null;
     let input: Record<string, unknown>;
     if (write) {
-      if (url.search || !matchesRequestOrigin(incoming, origin.origin))
+      if (
+        (!discard && url.search) ||
+        !matchesRequestOrigin(incoming, origin.origin)
+      )
         return reply(403, createApiError("request_rejected"));
-      if (!hasContentType(incoming, "application/json"))
-        return reply(415, createApiError("invalid_content_type"));
       const hosted = accessRoot ? readSharedSession?.(incoming) : null;
       if (accessRoot && !hosted) {
         response.setHeader("Connection", "close");
-        return reply(404, createApiError("workspace_unavailable"));
+        return reply(401, createApiError("login_required"));
       }
-      const release = hosted
-        ? reserveSharedBody(hosted.principal.userId)
-        : undefined;
-      if (hosted && !release) {
+      if (!discard && !hasContentType(incoming, "application/json"))
+        return reply(415, createApiError("invalid_content_type"));
+      const release =
+        hosted && !discard
+          ? reserveSharedBody(hosted.principal.userId)
+          : undefined;
+      if (hosted && !discard && !release) {
         response.setHeader("Connection", "close");
         return reply(503, createApiError("workspace_request_unavailable"));
       }
@@ -770,10 +733,22 @@ export function createWorkspaceResourceHandler({
             return reply(404, createApiError("workspace_unavailable"));
           }
         }
-        const body = await readJsonRequestBody(incoming, 16 * 1_024);
-        if (!body || typeof body !== "object" || Array.isArray(body))
-          return reply(400, createApiError("invalid_request"));
-        input = { ...body };
+        if (discard) {
+          const queueId = url.searchParams.get("queueId");
+          if (
+            hasRequestBody(incoming) ||
+            url.searchParams.size > (queueId === null ? 0 : 1)
+          ) {
+            closeRejectedSharedBody(incoming, response);
+            return reply(400, createApiError("invalid_request"));
+          }
+          input = queueId === null ? {} : { queueId };
+        } else {
+          const body = await readJsonRequestBody(incoming, 16 * 1_024);
+          if (!body || typeof body !== "object" || Array.isArray(body))
+            return reply(400, createApiError("invalid_request"));
+          input = { ...body };
+        }
       } catch (error) {
         if (!signal.aborted && !response.destroyed)
           reply(
@@ -807,18 +782,15 @@ export function createWorkspaceResourceHandler({
     if (
       Object.hasOwn(input, "operation") ||
       Object.hasOwn(input, "repositoryId") ||
+      Object.hasOwn(input, "projectId") ||
       (workspaceId && Object.hasOwn(input, "workspaceId"))
     )
       return reply(400, createApiError("invalid_request"));
     try {
-      const prepared = await prepareWorkspaceOperation(
-        { ...input, ...(workspaceId && { workspaceId }), operation },
-        signal,
-      );
-      if (signal.aborted || response.destroyed) return;
-      if (!prepared) return reply(400, createApiError("invalid_request"));
       const hosted =
         accessRoot && !write ? readSharedSession?.(incoming) : null;
+      if (accessRoot && !write && !hosted)
+        return reply(401, createApiError("login_required"));
       const access = accessRoot
         ? write
           ? admittedWorkspace
@@ -831,14 +803,22 @@ export function createWorkspaceResourceHandler({
                 signal,
               )
             : null
-        : prepared.resolveLocalWorkspaceAccess(
-            repositoryRoot,
-            repositoryId,
-            signal,
-          );
+        : resolveLocalWorkspaceAccess(repositoryRoot, repositoryId, signal);
       if (signal.aborted || response.destroyed) return;
-      if (!access || prepared.command.projectId !== access.projectId)
-        return reply(404, createApiError("workspace_unavailable"));
+      if (!access) return reply(404, createApiError("workspace_unavailable"));
+      const prepared = await prepareWorkspaceOperation(
+        {
+          ...input,
+          ...(workspaceId && { workspaceId }),
+          operation,
+          projectId: access.projectId,
+        },
+        signal,
+        undefined,
+        "rest",
+      );
+      if (signal.aborted || response.destroyed) return;
+      if (!prepared) return reply(400, createApiError("invalid_request"));
       const result = await (async () => {
         try {
           return await prepared.executeWorkspace(
@@ -849,24 +829,17 @@ export function createWorkspaceResourceHandler({
             signal,
           );
         } catch (error) {
-          if (!write && error instanceof WorkspaceReadFailure) return error;
+          if (error instanceof WorkspaceObservationFailure) return error;
           throw error;
         }
       })();
       await setTimeout(0);
       if (signal.aborted || response.destroyed) return;
       if (!access.authorize()) throw new Error("workspace_result_unavailable");
-      if (result instanceof WorkspaceReadFailure)
-        return reply(
-          result.status,
-          createApiError(
-            result.status === 409
-              ? "workspace_conflict"
-              : result.status === 400
-                ? "invalid_request"
-                : "workspace_unavailable",
-          ),
-        );
+      if (result instanceof WorkspaceObservationFailure) {
+        const failure = classifyWorkspaceObservationFailure(result.reason);
+        return reply(failure.status, createApiError(failure.error));
+      }
       const { data } = result;
       if (write && data && typeof data === "object" && "status" in data) {
         if (data.status === "completed")
@@ -935,7 +908,7 @@ export function createExecutionActivityHandler(input: {
     try {
       const hosted = input.accessRoot && input.readSession?.(incoming);
       if (input.accessRoot && !hosted)
-        return reply(403, createApiError("request_rejected"));
+        return reply(401, createApiError("login_required"));
       const observation = await readRepositoryExecutionActivity(
         repositoryId,
         {
@@ -1079,10 +1052,12 @@ export function createArtifactResourceHandler(input: {
     } catch {
       return reply(400, createApiError("artifact_input_invalid"));
     }
+    class ArtifactAuthorizationRejected extends Error {}
     const stillReadable = () => {
       if (signal.aborted || response.destroyed)
-        throw new Error("artifact_access_unavailable");
+        throw new ArtifactAuthorizationRejected();
     };
+    let authorizedObservation = false;
     try {
       stillReadable();
       if (input.accessRoot === undefined) {
@@ -1093,6 +1068,7 @@ export function createArtifactResourceHandler(input: {
             input.repositoryRoot
         )
           return reply(403, createApiError("artifact_access_unavailable"));
+        authorizedObservation = true;
         const markdown = await readArtifactMarkdown(
           input.repositoryRoot,
           selection,
@@ -1126,15 +1102,26 @@ export function createArtifactResourceHandler(input: {
       const selected = hosted?.repositories[0];
       if (!hosted || !selected || selected.repositoryId !== repositoryId)
         return reply(403, createApiError("artifact_access_unavailable"));
+      authorizedObservation = true;
+      const checkAuthorization = (check: () => void) => {
+        try {
+          check();
+        } catch {
+          throw new ArtifactAuthorizationRejected();
+        }
+      };
       const assertReadable = () => {
         stillReadable();
-        hosted.assertDirectory(selected);
+        checkAuthorization(() => hosted.assertDirectory(selected));
       };
       const assertCurrent = () => {
         assertReadable();
-        if (observeAuthorizedManifest(selected) !== "current")
-          throw new Error("artifact_access_unavailable");
-        hosted.assertCurrent([selected], true);
+        const observed = observeAuthorizedManifest(selected);
+        if (observed === "unavailable")
+          throw new Error("artifact_observation_unavailable");
+        if (observed === "target_changed")
+          throw new ArtifactAuthorizationRejected();
+        checkAuthorization(() => hosted.assertCurrent([selected], true));
       };
       const catalog =
         selection.kind === "owner"
@@ -1155,8 +1142,14 @@ export function createArtifactResourceHandler(input: {
       return markdown === null
         ? reply(403, createApiError("artifact_access_unavailable"))
         : reply(200, { repositoryId, scope: "shared", ...selection, markdown });
-    } catch {
-      reply(403, createApiError("artifact_access_unavailable"));
+    } catch (error) {
+      if (signal.aborted || response.destroyed) return;
+      if (
+        !authorizedObservation ||
+        error instanceof ArtifactAuthorizationRejected
+      )
+        return reply(403, createApiError("artifact_access_unavailable"));
+      reply(503, createApiError("artifact_unavailable"));
     }
   };
 }
@@ -1185,9 +1178,9 @@ export function createProjectContextHandler(input: {
     )
       return reply(403, createApiError("request_rejected"));
     const url = new URL(incoming.url ?? "/", origin);
-    const groups =
-      projectDetailPath.exec(url.pathname)?.groups ??
-      projectResourcePath.exec(url.pathname)?.groups;
+    const repositoryId = projectDetailPath.exec(url.pathname)?.groups
+      ?.repositoryId;
+    const projectId = projectResourcePath.exec(url.pathname)?.groups?.projectId;
     const list = url.pathname === projectContextRoutes.list;
     const query = url.searchParams;
     const selectedRepository = list ? query.get("repositoryId") : null;
@@ -1198,17 +1191,19 @@ export function createProjectContextHandler(input: {
     const paged = ["q", "state", "cursor", "limit"].some((key) =>
       query.has(key),
     );
-    const target = groups?.projectId
-      ? {
-          projectId: groups.projectId,
-          ...(groups.repositoryId && { repositoryId: groups.repositoryId }),
-        }
-      : selectedRepository === null
-        ? undefined
-        : { repositoryId: selectedRepository };
+    const target =
+      repositoryId !== undefined
+        ? { repositoryId }
+        : projectId !== undefined
+          ? { projectId }
+          : selectedRepository === null
+            ? undefined
+            : { repositoryId: selectedRepository };
     if (
       readRouteMethod(incoming.method) !== "GET" ||
-      (!list && (url.search || groups?.projectId === undefined)) ||
+      (!list &&
+        (url.search ||
+          (repositoryId === undefined && projectId === undefined))) ||
       (list &&
         ([...query.keys()].some(
           (key) =>
@@ -1271,9 +1266,14 @@ export function createProjectContextHandler(input: {
           cursorInvalid: page.cursorInvalid,
         } satisfies ProjectPageResponse);
       }
-      const project = portfolio.projects.find(
-        ({ projectId }) => projectId === groups?.projectId,
-      );
+      const project =
+        repositoryId !== undefined
+          ? portfolio.projects.find(
+              ({ sources }) =>
+                sources.length === 1 &&
+                sources[0]?.repositoryId === repositoryId,
+            )
+          : portfolio.projects.find((entry) => entry.projectId === projectId);
       return project
         ? reply(200, project)
         : reply(404, createApiError("project_context_unavailable"));
@@ -1292,10 +1292,12 @@ export function createTopicMeetingHandler(input: {
   accessRoot: FilesystemStoreRoot | undefined;
   localContext?: ProjectViewData["context"] | undefined;
   onLocalWrite?: () => void;
+  reserveSharedBody?: ReserveSharedBody;
   readSession:
     | ((incoming: IncomingMessage) => SharedAccessSession | null)
     | undefined;
 }) {
+  const reserve = input.reserveSharedBody ?? createSharedBodyAdmission();
   return async (
     incoming: IncomingMessage,
     response: ServerResponse,
@@ -1328,7 +1330,12 @@ export function createTopicMeetingHandler(input: {
     )
       return reply(400, createApiError("invalid_request"));
     const { kind, operation } = record;
-    const resolve = () => {
+    const session = input.accessRoot ? input.readSession?.(incoming) : null;
+    const resolve = (
+      admittedWrite?: NonNullable<
+        Awaited<ReturnType<typeof resolveSharedDevelopmentAccess>>
+      >,
+    ) => {
       if (!input.accessRoot)
         return createLocalRecords(
           input.repositoryRoot,
@@ -1336,21 +1343,46 @@ export function createTopicMeetingHandler(input: {
           signal,
           input.localContext,
         );
-      const session = input.readSession?.(incoming);
       if (!session) return null;
       return createSharedRecords(
         input.accessRoot,
         session,
         repositoryId,
         signal,
+        admittedWrite,
       );
     };
     try {
       if (operation !== "list" && operation !== "get") {
-        if (url.search || !matchesRequestOrigin(incoming, origin.origin))
+        if (url.search) return reply(400, createApiError("invalid_request"));
+        if (!matchesRequestOrigin(incoming, origin.origin))
           return reply(403, createApiError("request_rejected"));
-        if (!hasContentType(incoming, "application/json"))
+        if (
+          operation !== "delete" &&
+          !hasContentType(incoming, "application/json")
+        )
           return reply(415, createApiError("invalid_content_type"));
+        let admittedWrite: Awaited<
+          ReturnType<typeof resolveSharedDevelopmentAccess>
+        > = null;
+        if (input.accessRoot) {
+          if (!session) {
+            closeRejectedSharedBody(incoming, response);
+            return reply(401, createApiError("login_required"));
+          }
+          admittedWrite = await resolveSharedDevelopmentAccess(
+            input.accessRoot,
+            session,
+            repositoryId,
+            true,
+            signal,
+          );
+          if (signal.aborted || response.destroyed) return;
+          if (!admittedWrite?.authorize()) {
+            closeRejectedSharedBody(incoming, response);
+            return reply(404, createApiError("record_unavailable"));
+          }
+        }
         const pathFields =
           operation === "promote"
             ? { topicId: recordId }
@@ -1359,15 +1391,35 @@ export function createTopicMeetingHandler(input: {
               : recordId
                 ? { id: recordId }
                 : {};
-        let body: unknown;
+        let body: unknown = {};
         try {
-          body = await readJsonRequestBody(incoming, 16 * 1_024);
+          if (operation === "delete") {
+            if (hasRequestBody(incoming)) {
+              closeRejectedSharedBody(incoming, response);
+              return reply(400, createApiError("invalid_request"));
+            }
+          } else {
+            body = await readAdmittedJsonRequestBody(
+              incoming,
+              16 * 1_024,
+              session?.principal.userId,
+              reserve,
+            );
+          }
         } catch (error) {
-          if (!signal.aborted && !response.destroyed)
+          if (!signal.aborted && !response.destroyed) {
+            if (error instanceof SharedBodyAdmissionUnavailable) {
+              closeRejectedSharedBody(incoming, response);
+              return reply(
+                503,
+                createApiError("request_body_capacity_unavailable"),
+              );
+            }
             reply(
               requestFailureStatus(error, response),
               createApiError("invalid_request"),
             );
+          }
           return;
         }
         if (signal.aborted || response.destroyed) return;
@@ -1383,19 +1435,25 @@ export function createTopicMeetingHandler(input: {
           ...pathFields,
         });
         if (!action) return reply(400, createApiError("invalid_request"));
-        const records = resolve();
+        if (admittedWrite && !admittedWrite.authorize())
+          return reply(404, createApiError("record_unavailable"));
+        const records = resolve(admittedWrite ?? undefined);
         if (!records) return reply(401, createApiError("login_required"));
         const result = await records.write(action).finally(() => {
           if (!input.accessRoot) input.onLocalWrite?.();
         });
         if (signal.aborted || response.destroyed) return;
-        return !result
-          ? reply(404, createApiError("record_unavailable"))
-          : result.status === "completed"
-            ? reply(operation === "create" ? 201 : 200, result)
-            : result.status === "blocked"
-              ? reply(409, createApiError("record_write_conflict", result))
-              : reply(503, createApiError("record_write_unconfirmed", result));
+        if (!result) return reply(404, createApiError("record_unavailable"));
+        if (result.status === "completed")
+          return reply(operation === "create" ? 201 : 200, result);
+        const failure = classifyRecordWriteFailure(result.reason);
+        return reply(
+          failure.status,
+          createApiError(
+            failure.error,
+            failure.includeDetails ? result : undefined,
+          ),
+        );
       }
       const reader = resolve();
       if (!reader) return reply(401, createApiError("login_required"));
@@ -1461,7 +1519,7 @@ const managementSessionResources = [
   },
   {
     method: "delete",
-    path: "/api/repositories/:repositoryId",
+    path: repositoryResourcePath,
     operation: "unregisterRepository",
     fields: [],
   },
@@ -1481,11 +1539,13 @@ function replyManagementWrite(
   success: 200 | 201,
 ) {
   if (result.status === "completed") return reply(success, result);
-  if (result.status === "unavailable")
-    return reply(503, createApiError("management_result_unavailable", result));
-  if (result.reason === "management_revision_conflict")
-    return reply(409, createApiError("management_revision_conflict", result));
-  return reply(403, createApiError("management_write_rejected", result));
+  const failure = classifyManagementWriteFailure(result);
+  const details =
+    result.status === "unavailable" &&
+    result.primaryFailure === "management_state_observation_unavailable"
+      ? undefined
+      : result;
+  return reply(failure.status, createApiError(failure.error, details));
 }
 
 /** HTTPで短命の管理セッションを開始・終了し、ブラウザーにCookieを返す。 @trace ARCH-000012 */
@@ -1515,6 +1575,10 @@ export function createManagementSessionLifecycleHandler(
     if (request.method !== "POST" && request.method !== "DELETE")
       return reject(405);
     if (!matchesRequestOrigin(request, origin.origin)) return reject(403);
+    if (request.method === "DELETE" && hasRequestBody(request)) {
+      closeRejectedSharedBody(request, response);
+      return createJsonReply(response)(400, createApiError("invalid_request"));
+    }
     const result = changeManagement(
       request,
       request.method === "POST" ? "open" : "close",
@@ -1618,11 +1682,22 @@ export function createManagementSessionHandler(
     }
     if (!matchesRequestOrigin(incoming, origin.origin))
       return reply(403, createApiError("request_rejected"));
-    if (!hasContentType(incoming, "application/json"))
+    const bodyless = route.method === "delete";
+    if (!bodyless && !hasContentType(incoming, "application/json"))
       return reply(415, createApiError("invalid_content_type"));
     let input: unknown;
     try {
-      input = await readJsonRequestBody(incoming, 4_096);
+      if (bodyless) {
+        if (hasRequestBody(incoming)) {
+          closeRejectedSharedBody(incoming, response);
+          return reply(400, createApiError("invalid_request"));
+        }
+        const tokens = incoming.headersDistinct["x-crdd-action-token"];
+        const operations = incoming.headersDistinct["x-crdd-operation-id"];
+        if (tokens?.length !== 1 || operations?.length !== 1)
+          return reply(400, createApiError("invalid_request"));
+        input = { formToken: tokens[0], operationId: operations[0] };
+      } else input = await readJsonRequestBody(incoming, 4_096);
     } catch (error) {
       if (!signal.aborted && !response.destroyed)
         reply(
@@ -1636,14 +1711,10 @@ export function createManagementSessionHandler(
       !input ||
       typeof input !== "object" ||
       Array.isArray(input) ||
-      Object.keys(input).length !== route.fields.length + 3 ||
+      Object.keys(input).length !== route.fields.length + 2 ||
       !route.fields.every((field) => Object.hasOwn(input, field)) ||
       !("formToken" in input) ||
       typeof input.formToken !== "string" ||
-      !("expectedRevision" in input) ||
-      typeof input.expectedRevision !== "number" ||
-      !Number.isSafeInteger(input.expectedRevision) ||
-      input.expectedRevision < 1 ||
       !("operationId" in input) ||
       typeof input.operationId !== "string" ||
       !UUID_V4.test(input.operationId)
@@ -1697,7 +1768,6 @@ export function createManagementSessionHandler(
         {
           repositoryId: input.repositoryId,
           directory: input.directory,
-          expectedRevision: input.expectedRevision,
           operationId: input.operationId,
         },
         current.readGitHost,
@@ -1710,6 +1780,10 @@ export function createManagementSessionHandler(
         repositoryScope,
       );
       if (signal.aborted || response.destroyed) return;
+      if (result === null) {
+        if (!publishManagementResult("unavailable")) return;
+        return reply(503, createApiError("management_result_unavailable"));
+      }
       if (!publishManagementResult(result.status)) return;
       return replyManagementWrite(reply, result, 201);
     }
@@ -1718,7 +1792,6 @@ export function createManagementSessionHandler(
         { root, principal: current.principal },
         route.operation,
         { ...input, ...targets },
-        input.expectedRevision,
         input.operationId,
       );
       if (signal.aborted || response.destroyed) return;
@@ -1742,7 +1815,6 @@ export function createManagementSessionHandler(
       {
         ...target,
         email: input.email,
-        expectedRevision: input.expectedRevision,
         operationId: input.operationId,
       },
     );
@@ -1821,6 +1893,7 @@ export async function handleAiRequestObservation({
   method,
   sharedAccessRoot,
   localRepositoryId,
+  loginRequired,
   openSharedAiSession,
   aiRequests,
   presentation,
@@ -1831,17 +1904,27 @@ export async function handleAiRequestObservation({
   method: string;
   sharedAccessRoot: FilesystemStoreRoot | undefined;
   localRepositoryId: string | undefined;
+  loginRequired?: boolean;
   openSharedAiSession?:
     | ((
         repositoryId: string,
         operation: AiSessionOperation,
         signal: AbortSignal,
         observedRequestId?: string,
+        expectedTarget?: SharedRepositoryTarget,
       ) => Promise<AiSession | null>)
     | undefined;
   aiRequests: AiRequests | undefined;
   presentation: Pick<WorkbenchPresentationState, "currentAiRequestId">;
 }>): Promise<void> {
+  if (loginRequired) {
+    if (!requestSignal.aborted && !response.destroyed)
+      createJsonReply(response, { head: method === "HEAD" })(
+        401,
+        createApiError("login_required"),
+      );
+    return;
+  }
   await sendAiRequestObservation(response, requestSignal, method, async () => {
     if (requestUrl.search !== "") return null;
     const current = currentAiRequestPath.exec(requestUrl.pathname)?.groups;
@@ -1896,11 +1979,17 @@ export async function handleAiRequestWrite({
   openSharedAiSession,
   aiRequests,
   presentation,
+  readSharedSession,
+  reserveSharedBody = createSharedBodyAdmission(),
 }: Parameters<typeof handleAiRequestObservation>[0] &
   Readonly<{
     incoming: IncomingMessage;
     origin: string | null;
     actionToken: string;
+    readSharedSession?:
+      | ClientSessionAccess["readSharedAccessSession"]
+      | undefined;
+    reserveSharedBody?: ReserveSharedBody;
     presentation: Pick<
       WorkbenchPresentationState,
       "currentAiRequestId" | "aiRequestSnapshot"
@@ -1916,18 +2005,48 @@ export async function handleAiRequestWrite({
     );
     const path = route?.pattern.exec(requestUrl.pathname)?.groups;
     const repositoryId = path?.repositoryId;
+    if (!route || !repositoryId || requestUrl.search)
+      return reply(400, createApiError("ai_request_rejected"));
     if (
-      !route ||
-      !repositoryId ||
-      requestUrl.search ||
       !origin ||
       !matchesRequestOrigin(incoming, origin) ||
-      !matchesRequestHost(incoming, new URL(origin).host) ||
-      !hasContentType(incoming, "application/json") ||
-      !matchesActionToken(incoming, actionToken)
+      !matchesRequestHost(incoming, new URL(origin).host)
     )
-      return reply(400, createApiError("ai_request_rejected"));
-    const value = await readJsonRequestBody(incoming, 16 * 1024);
+      return reply(403, createApiError("ai_request_rejected"));
+    const intakeSession = sharedAccessRoot
+      ? readSharedSession?.(incoming)
+      : null;
+    if (sharedAccessRoot && !intakeSession) {
+      closeRejectedSharedBody(incoming, response);
+      return reply(401, createApiError("login_required"));
+    }
+    if (!matchesActionToken(incoming, actionToken))
+      return reply(403, createApiError("ai_request_rejected"));
+    if (!hasContentType(incoming, "application/json"))
+      return reply(415, createApiError("invalid_content_type"));
+    const admitted =
+      sharedAccessRoot && intakeSession
+        ? await resolveSharedDevelopmentAccess(
+            sharedAccessRoot,
+            intakeSession,
+            repositoryId,
+            false,
+            requestSignal,
+          )
+        : null;
+    if (sharedAccessRoot) {
+      if (requestSignal.aborted || response.destroyed) return;
+      if (!admitted?.authorize()) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(403, createApiError("ai_request_rejected"));
+      }
+    }
+    const value = await readAdmittedJsonRequestBody(
+      incoming,
+      16 * 1024,
+      intakeSession?.principal.userId,
+      reserveSharedBody,
+    );
     if (!value || typeof value !== "object" || Array.isArray(value))
       return reply(400, createApiError("ai_request_rejected"));
     const body = value as Record<string, unknown>;
@@ -1977,11 +2096,15 @@ export async function handleAiRequestWrite({
     if (!RESOURCE_ID.test(command?.requestId ?? requestId ?? ""))
       return reply(400, createApiError("ai_request_rejected"));
     if (requestSignal.aborted || response.destroyed) return;
+    if (admitted && !admitted.authorize())
+      return reply(403, createApiError("ai_request_rejected"));
     const session = openSharedAiSession
       ? await openSharedAiSession(
           repositoryId,
           command?.mode ?? (operation === "select" ? "select" : "cancel"),
           requestSignal,
+          undefined,
+          admitted ?? undefined,
         )
       : null;
     const owner = sharedAccessRoot
@@ -1990,7 +2113,10 @@ export async function handleAiRequestWrite({
         ? aiRequests
         : undefined;
     if (!owner) return reply(403, createApiError("ai_request_rejected"));
-    const isCurrent = () => !sharedAccessRoot || session?.authorize() === true;
+    const isCurrent = () =>
+      !sharedAccessRoot ||
+      (session?.authorize() === true && admitted?.authorize() === true);
+    if (!isCurrent()) return reply(403, createApiError("ai_request_rejected"));
     const select = (id: string, snapshot: AiRequestSnapshot | null) => {
       if (session) session.currentId = id;
       else {
@@ -1998,6 +2124,13 @@ export async function handleAiRequestWrite({
         presentation.aiRequestSnapshot = snapshot;
       }
     };
+    const locate = (id: string) =>
+      response.setHeader(
+        "Location",
+        aiRequestReadRoutes.detail
+          .replace(":repositoryId", encodeURIComponent(repositoryId))
+          .replace(":requestId", encodeURIComponent(id)),
+      );
     if (command) {
       dispatched = true;
       const result = await owner.start(command, requestSignal);
@@ -2010,16 +2143,18 @@ export async function handleAiRequestWrite({
       ) {
         // 切断は結果の公開だけを止め、Ownerが受理した同じ依頼の再照会を妨げない。
         select(result.requestId, null);
-        return reply(201, result);
+        if (!requestSignal.aborted && !response.destroyed)
+          locate(result.requestId);
+        return reply(202, result);
       }
-      if (
-        result.status !== "blocked" ||
-        (result.requestId !== null && result.requestId !== command.requestId) ||
-        typeof result.reason !== "string" ||
-        !result.reason
-      )
-        return reply(503, createApiError("ai_request_outcome_unconfirmed"));
-      return reply(409, createApiError("ai_request_rejected", result));
+      const failure = classifyAiRequestStartFailure(result, command.requestId);
+      return reply(
+        failure.status,
+        createApiError(
+          failure.error,
+          failure.includeDetails ? result : undefined,
+        ),
+      );
     }
     if (!requestId) return reply(400, createApiError("ai_request_rejected"));
     const previous = await owner.observe(requestId, requestSignal);
@@ -2040,15 +2175,29 @@ export async function handleAiRequestWrite({
       return reply(403, createApiError("ai_request_rejected"));
     dispatched = true;
     const cancelled = await owner.cancel(requestId, requestSignal);
-    if (cancelled.requestId !== requestId || !isCurrent())
+    if (
+      cancelled.requestId !== requestId ||
+      cancelled.mode === null ||
+      cancelled.reason === "coordinator_task_not_available" ||
+      !isCurrent()
+    )
       return reply(503, createApiError("ai_request_outcome_unconfirmed"));
     const currentId = session
       ? session.currentId
       : presentation.currentAiRequestId;
     if (currentId === null || currentId === requestId)
       select(requestId, cancelled);
-    return reply(200, cancelled);
+    if (!requestSignal.aborted && !response.destroyed) locate(requestId);
+    return reply(202, cancelled);
   } catch (error) {
+    if (
+      !requestSignal.aborted &&
+      !response.destroyed &&
+      error instanceof SharedBodyAdmissionUnavailable
+    ) {
+      closeRejectedSharedBody(incoming, response);
+      return reply(503, createApiError("request_body_capacity_unavailable"));
+    }
     if (
       !requestSignal.aborted &&
       !response.destroyed &&
@@ -2090,6 +2239,7 @@ export async function handleAiSelection({
   localRepositoryId,
   readSharedSession,
   readManagementSession,
+  reserveSharedBody = createSharedBodyAdmission(),
 }: Readonly<{
   incoming: IncomingMessage;
   response: ServerResponse;
@@ -2102,64 +2252,54 @@ export async function handleAiSelection({
   localRepositoryId: string | undefined;
   readSharedSession: ClientSessionAccess["readSharedAccessSession"] | undefined;
   readManagementSession: ClientSessionAccess["readManagement"] | undefined;
+  reserveSharedBody?: ReserveSharedBody;
 }>): Promise<void> {
   let dispatched = false;
+  let readingSelection = false;
   try {
     const write = incoming.method === "PUT";
     const repositoryId = aiSelectionPath.exec(requestUrl.pathname)?.groups
       ?.repositoryId;
     if (!repositoryId || requestUrl.search !== "")
-      throw new Error("ai_selection_input_invalid");
+      return createJsonReply(response, { head: incoming.method === "HEAD" })(
+        400,
+        createApiError("ai_selection_request_rejected"),
+      );
     const session = readSharedSession?.(incoming) ?? null;
     const management = write ? readManagementSession?.(incoming) : undefined;
+    if (sharedAccessRoot !== undefined && !session) {
+      if (write) closeRejectedSharedBody(incoming, response);
+      return createJsonReply(response, { head: incoming.method === "HEAD" })(
+        401,
+        createApiError("login_required"),
+      );
+    }
     if (
       sharedAccessRoot !== undefined &&
-      (!session ||
-        (write &&
-          (!management ||
-            management.principal.userId !== session.principal.userId ||
-            management.principal.accountBindingId !==
-              session.principal.accountBindingId)))
+      session &&
+      write &&
+      (!management ||
+        management.principal.userId !== session.principal.userId ||
+        management.principal.accountBindingId !==
+          session.principal.accountBindingId)
     )
-      throw new Error("ai_selection_access_unavailable");
-    let submission: Readonly<{
-      expectedIdentity: string | null;
-      config: unknown;
-    }> | null = null;
-    if (write) {
-      if (
-        !origin ||
+      return createJsonReply(response, { head: incoming.method === "HEAD" })(
+        403,
+        createApiError("ai_selection_request_rejected"),
+      );
+    if (
+      write &&
+      (!origin ||
         !matchesRequestHost(incoming, new URL(origin).host) ||
         !matchesRequestOrigin(incoming, origin) ||
-        !hasContentType(incoming, "application/json") ||
-        !matchesActionToken(incoming, actionToken)
-      )
-        throw new Error("ai_selection_input_invalid");
-      const json = await readJsonRequestBody(
-        incoming,
-        3 * 1_024 * 1_024 + 16 * 1_024,
+        !matchesActionToken(incoming, actionToken))
+    )
+      return createJsonReply(response)(403, createApiError("request_rejected"));
+    if (write && !hasContentType(incoming, "application/json"))
+      return createJsonReply(response)(
+        415,
+        createApiError("invalid_content_type"),
       );
-      if (
-        !json ||
-        typeof json !== "object" ||
-        Array.isArray(json) ||
-        Object.keys(json).length !== 2 ||
-        !Object.hasOwn(json, "config") ||
-        !Object.hasOwn(json, "expectedIdentity")
-      )
-        throw new Error("ai_selection_input_invalid");
-      const { expectedIdentity, config } = json as Record<string, unknown>;
-      if (
-        config === null ||
-        (expectedIdentity !== null &&
-          (typeof expectedIdentity !== "string" ||
-            !/^[a-f0-9]{64}$/u.test(expectedIdentity)))
-      )
-        throw new Error("ai_selection_input_invalid");
-      submission = { expectedIdentity, config };
-    }
-    await setTimeout(0);
-    if (requestSignal.aborted || response.destroyed) return;
     const access = await resolveAiSelectionAccess(
       capability,
       sharedAccessRoot,
@@ -2177,7 +2317,34 @@ export async function handleAiSelection({
           : null,
       },
     );
+    if (requestSignal.aborted || response.destroyed) return;
     if (!access.authorize()) throw new Error("ai_selection_access_unavailable");
+    let submission: Readonly<{
+      config: unknown;
+    }> | null = null;
+    if (write) {
+      const json = await readAdmittedJsonRequestBody(
+        incoming,
+        3 * 1_024 * 1_024 + 16 * 1_024,
+        sharedAccessRoot ? session?.principal.userId : undefined,
+        reserveSharedBody,
+      );
+      if (
+        !json ||
+        typeof json !== "object" ||
+        Array.isArray(json) ||
+        Object.keys(json).length !== 1 ||
+        !Object.hasOwn(json, "config")
+      )
+        throw new Error("ai_selection_input_invalid");
+      const { config } = json as Record<string, unknown>;
+      if (config === null) throw new Error("ai_selection_input_invalid");
+      submission = { config };
+    }
+    await setTimeout(0);
+    if (requestSignal.aborted || response.destroyed) return;
+    if (write && !access.authorize())
+      throw new Error("ai_selection_access_unavailable");
     let result: AiSelectionReadResult | AiSelectionSaveResult;
     let writeRepository: Repository | null = null;
     if (submission) {
@@ -2192,11 +2359,14 @@ export async function handleAiSelection({
         submission,
         getModelCatalog().catalog,
       );
-    } else
+    } else {
+      readingSelection = true;
       result = readRepositoryAiSelection(
         access.repositoryRoot,
         getModelCatalog().catalog,
       );
+      readingSelection = false;
+    }
     await setTimeout(0);
     if (requestSignal.aborted || response.destroyed) return;
     if (!access.authorize(writeRepository ?? undefined))
@@ -2204,49 +2374,31 @@ export async function handleAiSelection({
     const reply = createJsonReply(response, {
       head: incoming.method === "HEAD",
     });
-    if (result.status === "conflict")
+    const failure = classifyAiSelectionFailure(
+      result.status,
+      "reason" in result ? result.reason : undefined,
+      Boolean(writeRepository),
+      "setupFailure" in result ||
+        ("recoveryId" in result && result.recoveryId !== undefined),
+    );
+    if (failure)
       return reply(
-        409,
-        createApiError("ai_selection_revision_conflict", result),
+        failure.status,
+        createApiError(
+          failure.error,
+          failure.includeDetails ? result : undefined,
+        ),
       );
-    if (result.status === "unknown")
-      return reply(
-        503,
-        createApiError("ai_selection_outcome_unconfirmed", result),
-      );
-    if (result.status === "blocked") {
-      if (!writeRepository) {
-        if (
-          result.reason === "ai_selection_read_unconfirmed" ||
-          result.reason === "ai_selection_boundary_unconfirmed"
-        )
-          return reply(503, createApiError("ai_selection_outcome_unconfirmed"));
-      } else {
-        if (result.reason === "ai_selection_access_unconfirmed")
-          return reply(403, createApiError("ai_selection_request_rejected"));
-        if (
-          result.reason === "ai_selection_save_request_invalid" ||
-          result.reason === "ai_selection_config_invalid"
-        )
-          return reply(
-            400,
-            createApiError("ai_selection_request_rejected", result),
-          );
-        return reply(
-          503,
-          createApiError(
-            "ai_selection_outcome_unconfirmed",
-            "setupFailure" in result ||
-              ("recoveryId" in result && result.recoveryId !== undefined)
-              ? result
-              : undefined,
-          ),
-        );
-      }
-    }
     return reply(200, result);
   } catch (error) {
     if (requestSignal.aborted || response.destroyed) return;
+    if (error instanceof SharedBodyAdmissionUnavailable) {
+      closeRejectedSharedBody(incoming, response);
+      return createJsonReply(response)(
+        503,
+        createApiError("request_body_capacity_unavailable"),
+      );
+    }
     if (error instanceof RequestBodyTooLarge) {
       response.setHeader("Connection", "close");
       return sendResponseBody(
@@ -2257,10 +2409,17 @@ export async function handleAiSelection({
         413,
       );
     }
+    const denied =
+      error instanceof Error &&
+      error.message === "ai_selection_access_unavailable";
     createJsonReply(response, { head: incoming.method === "HEAD" })(
-      dispatched ? 503 : incoming.method === "PUT" ? 400 : 403,
+      dispatched || readingSelection
+        ? 503
+        : incoming.method === "PUT" && !denied
+          ? 400
+          : 403,
       createApiError(
-        dispatched
+        dispatched || readingSelection
           ? "ai_selection_outcome_unconfirmed"
           : "ai_selection_request_rejected",
       ),
@@ -2298,9 +2457,6 @@ export async function handleRepositoryView({
   actionToken,
   configuration,
   assets,
-  contract: CONTRACT,
-  host: HOST,
-  healthPath: HEALTH_PATH,
 }: Readonly<{
   response: ServerResponse;
   requestSignal: AbortSignal;
@@ -2316,9 +2472,6 @@ export async function handleRepositoryView({
   actionToken: string;
   configuration: Readonly<{ sharedAccessRoot?: FilesystemStoreRoot }>;
   assets: WorkbenchAssets;
-  contract: string;
-  host: string;
-  healthPath: string;
 }>): Promise<void> {
   const staticAsset = readStaticAsset(requestPath, assets);
   const presentation =
@@ -2423,16 +2576,10 @@ export async function handleRepositoryView({
   } else if (staticAsset !== null) {
     body = staticAsset.body;
     contentType = staticAsset.contentType;
-  } else if (requestPath === HEALTH_PATH) {
-    body = JSON.stringify({
-      contract: CONTRACT,
-      status: "ready",
-      host: HOST,
-      mode:
-        configuration.sharedAccessRoot === undefined ? "repository" : "shared",
-      ...(connectionState === "repository" ? {} : { connectionState }),
-      readOnly: false,
-    });
+  } else if (requestPath === SERVER_HEALTH_PATH) {
+    body = serializeServerHealth(
+      configuration.sharedAccessRoot === undefined ? "repository" : "shared",
+    );
     contentType = "application/json; charset=utf-8";
   } else {
     setResponseHeaders(response);
@@ -2469,9 +2616,6 @@ export async function handleSharedView({
   configuration,
   observeSharedAiSelection,
   assets,
-  contract: CONTRACT,
-  host: HOST,
-  healthPath: HEALTH_PATH,
 }: Readonly<{
   response: ServerResponse;
   requestSignal: AbortSignal;
@@ -2497,9 +2641,6 @@ export async function handleSharedView({
       ) => Promise<ObservedAiSelection | null>)
     | undefined;
   assets: WorkbenchAssets;
-  contract: string;
-  host: string;
-  healthPath: string;
 }>): Promise<boolean> {
   const staticAsset = readStaticAsset(requestPath, assets);
   let localBody: string | Buffer | undefined;
@@ -2680,14 +2821,8 @@ export async function handleSharedView({
   } else if (staticAsset !== null) {
     localBody = staticAsset.body;
     localContentType = staticAsset.contentType;
-  } else if (requestPath === HEALTH_PATH) {
-    localBody = JSON.stringify({
-      contract: CONTRACT,
-      status: "ready",
-      host: HOST,
-      mode: "shared",
-      readOnly: false,
-    });
+  } else if (requestPath === SERVER_HEALTH_PATH) {
+    localBody = serializeServerHealth("shared");
     localContentType = "application/json; charset=utf-8";
   }
   if (localBody !== undefined) {

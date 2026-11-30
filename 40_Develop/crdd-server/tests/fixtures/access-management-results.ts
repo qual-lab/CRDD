@@ -99,7 +99,6 @@ try {
       body: JSON.stringify({
         formToken: http.formToken,
         operationId,
-        expectedRevision: 7,
         username: "test",
       }),
     });

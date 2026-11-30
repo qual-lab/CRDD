@@ -75,9 +75,9 @@ function prepareDataDirectory(root: string, area: "config" | "tmp"): string {
  * 認可済みのAI選定設定を保存できるようにRepositoryを準備する。
  * @responsibility Git除外と固定Directory準備をServerで行い、設定の保存は構成モデルへ委譲する。
  * @trace ARCH-000012
- * @input 選択済みRepository、対応するGit入力、再認可、受付済みCAS期待値と設定、技術Catalog。
+ * @input 選択済みRepository、対応するGit入力、再認可、受付済みの設定、技術Catalog。
  * @returns 保存結果、または準備失敗と元の回復参照。
- * @precondition CAS期待値はTransportで検査済み。Git操作前に設定値と現在認可を確認する。
+ * @precondition Git操作前に設定値と現在認可を確認する。比較基準は保存側が取得する。
  * @postcondition 除外確認前に設定領域を作らず、領域準備の失敗時に設定を公開しない。
  * @effect 選択RepositoryのGit除外と固定config領域の準備、設定保存。
  * @failure Git出版不明を保存前拒否に変えず、元の回復参照を保持する。
@@ -89,7 +89,7 @@ function prepareDataDirectory(root: string, area: "config" | "tmp"): string {
 export function updateAiSelection(
   access: AiSelectionAccess,
   repository: Repository,
-  request: { expectedIdentity: string | null; config: unknown },
+  request: { config: unknown },
   catalog: AiSelectionCatalog,
 ) {
   const blocked = (reason: string): AiSelectionSaveResult =>
@@ -149,7 +149,6 @@ export function updateAiSelection(
   return saveRepositoryAiSelection(
     access.repositoryRoot,
     {
-      expectedIdentity: request.expectedIdentity,
       config: checked.value.config,
     },
     authorizeWrite,

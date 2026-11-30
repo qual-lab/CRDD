@@ -1,5 +1,5 @@
 /**
- * 上位が指定したGit Referenceを期待値付きで作成・削除する。
+ * 上位が指定したGit Referenceを期待値付きで読み取り、記録済みのRefだけを削除する。
  * @responsibility 共有の直接Branch Ref（refs/heads/）の文法・実体・使用状態・CASと読戻し。命名と保持判断は所有しない。
  * @trace ARCH-000009
  * @boundary ローカルGitのみ。業務ID、新しいRegistry・Store・自動再送を持たない。
@@ -14,7 +14,6 @@ import {
   isBranchName,
   observeBranchCommit,
   type ObservedBranchCommit,
-  readDirectBranchOid,
 } from "../git/read.ts";
 import { resolveRepositoryGitLayout, type EntitySnapshot } from "./layout.ts";
 import {
@@ -23,11 +22,7 @@ import {
   type Repository,
 } from "./location.ts";
 import { readWorktreeCreationDirty } from "./working-directory.ts";
-import type {
-  ReferenceCreateRequest,
-  ReferenceRemoveRequest,
-  ReferenceResult,
-} from "./types.ts";
+import type { ReferenceRemoveRequest, ReferenceResult } from "./types.ts";
 
 /** 通常Fileとして存在するRef祖先だけを許し、packed Refの不存在とは区別する。 @trace ARCH-000009 */
 function assertReferencePath(root: string, name: string) {
@@ -49,14 +44,6 @@ function assertReferencePath(root: string, name: string) {
       throw error;
     }
   }
-}
-
-/** 直接BranchのOIDとCommit種別を一緒に読み、同じRepositoryの作成基準を返す。 @trace ARCH-000009 */
-export function readBranchHead(
-  repository: Repository,
-  branch: string,
-): ObservedBranchCommit | null {
-  return observeRepositoryBranchHead(repository, branch, null);
 }
 
 /** 作成受付の状態・基準を取り、読取りとcheckoutのfilter設定を一度に照合する。 @trace ARCH-000009 */
@@ -115,24 +102,23 @@ function observeRepositoryBranchHead(
 }
 
 /**
- * 作成／削除を同じ対象照合・Git CAS・読戻しで実行する。
+ * 読取りと削除を同じ対象照合で実行する。削除ではGit CASと読戻しを使う。
  * @responsibility 既存Refの上書き、Symbolic Ref経由、checkout中Branchの削除を拒否する。
  * @trace ARCH-000009
- * @input 検証済みRepository、exact Ref名・Commit ID、作成か削除か。
+ * @input 検証済みRepository、exact Ref名・Commit ID、読取りか削除か。
  * @returns 実体観測、Effect発行と確認を区別した結果。
  * @precondition 上位が現在の実行許可・排他・保持判断を成立させている。
- * @postcondition 完了は期待OID又は明示不存在を読戻した後だけ返す。
+ * @postcondition 削除完了は明示不存在を読戻した後だけ返す。
  * @effect 固定update-refのCAS。Git標準Lock以外の管理機構を作らない。
  * @failure 不正入力は発行前拒否、発行後の観測不能はunknownで停止する。
  * @invariant 任意の上書き・Force・Object削除・再送を行わない。
  * @security Ref祖先のlinkと別Commitへの差替えを処置対象にしない。
- * @concurrency 期待不存在／期待OIDをGitへ渡す。非協調Filesystem差替えの原子性は主張しない。
+ * @concurrency 期待OIDをGitへ渡す。非協調Filesystem差替えの原子性は主張しない。
  */
 function changeReference(
   repository: Repository,
   name: string,
   commitId: string | null,
-  create: boolean | null,
 ): ReferenceResult {
   const root = resolveVerifiedRepositoryRoot(repository);
   if (root === null) throw Error("verified_repository_root_required");
@@ -143,8 +129,7 @@ function changeReference(
     /[\u0000-\u0020\u007f]/u.test(name) ||
     (commitId !== null &&
       (typeof commitId !== "string" ||
-        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commitId))) ||
-    (create === true && commitId === null)
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commitId)))
   )
     throw Error("reference_input_invalid");
   let effectIssued = false,
@@ -188,7 +173,7 @@ function changeReference(
     assertReferencePath(root, name);
     // 不存在だけを一度で確定する。参照先のない間接Refも「存在」なので従来の直接性照合に渡す。
     let previous: string | null;
-    if (create === false) {
+    if (commitId !== null) {
       previous = read();
     } else {
       const exists = run(["show-ref", "--exists", name]);
@@ -201,94 +186,39 @@ function changeReference(
         throw Error("reference_observation_unknown");
       }
     }
-    if (create === null) {
+    if (commitId === null) {
       commitId = previous;
       status = "completed";
       reason = previous === null ? "reference_absent" : "reference_observed";
     } else {
       if (previous !== null && previous !== commitId)
         throw Error("reference_commit_changed");
-      if ((create && previous === commitId) || (!create && previous === null)) {
+      if (previous === null) {
         status = "completed";
-        reason = create
-          ? "reference_already_created"
-          : "reference_already_absent";
+        reason = "reference_already_absent";
       } else {
-        if (commitId === null) throw Error("reference_commit_changed");
-        if (create) {
-          const object = run(["cat-file", "-t", commitId]);
-          if (
-            object.status !== 0 ||
-            object.stdout.toString("utf8").trim() !== "commit"
-          )
-            throw Error("reference_commit_unavailable");
-        } else {
-          const trees = run(["worktree", "list", "--porcelain", "-z"]);
-          const text = new TextDecoder("utf8", { fatal: true }).decode(
-            trees.stdout,
-          );
-          if (
-            trees.status !== 0 ||
-            !text.startsWith("worktree ") ||
-            !text.endsWith("\0")
-          )
-            throw Error("reference_worktree_observation_unavailable");
-          if (text.split("\0").includes(`branch ${name}`))
-            throw Error("reference_checked_out");
-        }
-        // 対象RootをEffect直前にも検証する。上位への逆照会は追加しない。
+        const trees = run(["worktree", "list", "--porcelain", "-z"]);
+        const text = new TextDecoder("utf8", { fatal: true }).decode(
+          trees.stdout,
+        );
+        if (
+          trees.status !== 0 ||
+          !text.startsWith("worktree ") ||
+          !text.endsWith("\0")
+        )
+          throw Error("reference_worktree_observation_unavailable");
+        if (text.split("\0").includes(`branch ${name}`))
+          throw Error("reference_checked_out");
         if (resolveVerifiedRepositoryRoot(repository) !== root)
           throw Error("reference_repository_changed");
         effectIssued = true;
         present = null;
-        const updated = run(
-          create
-            ? [
-                "update-ref",
-                "--no-deref",
-                name,
-                commitId,
-                "0".repeat(commitId.length),
-              ]
-            : ["update-ref", "--no-deref", "-d", name, commitId],
-        );
+        const updated = run(["update-ref", "--no-deref", "-d", name, commitId]);
         if (updated.status !== 0) throw Error("reference_update_rejected");
-        let current: string | null;
-        if (create) {
-          // CAS後は新しいGit応答で直接性とOIDを同時に照合する。
-          let direct: string | null;
-          try {
-            direct = readDirectBranchOid(name, (args) => {
-              const observed = run(args);
-              return {
-                status: observed.status,
-                stdout: observed.stdout.toString("utf8"),
-                stderr: observed.stderr.toString("utf8"),
-              };
-            });
-          } catch (error) {
-            if (
-              error instanceof Error &&
-              error.message === "worktree_branch_not_direct"
-            )
-              throw Error("reference_not_direct");
-            if (
-              error instanceof Error &&
-              error.message === "worktree_ref_unavailable"
-            )
-              throw Error("reference_observation_unknown");
-            throw error;
-          }
-          current = direct ?? read();
-          present = current !== null;
-        } else {
-          current = read();
-        }
-        if (create ? current !== commitId : current !== null)
-          throw Error("reference_result_unconfirmed");
+        if (read() !== null) throw Error("reference_result_unconfirmed");
         effectConfirmed = true;
         status = "completed";
-        reason = create ? "reference_created" : "reference_removed";
+        reason = "reference_removed";
       }
     }
   } catch (error) {
@@ -311,40 +241,38 @@ function changeReference(
   });
 }
 
-/** 上位指定名へ期待不存在のCASでCommitを結び付ける。既存の同値は実観測後に完了する。 */
-export function createReference(
-  repository: Repository,
-  request: ReferenceCreateRequest,
-): ReferenceResult {
-  return changeReference(repository, request.name, request.commitId, true);
-}
-
 /** 期待Commit付きでRefを削除する。指定された自己生成一時Indexは先に照合・回収する。Commit ObjectとWorktreeは削除しない。 */
 export function removeReference(
   repository: Repository,
   request: ReferenceRemoveRequest,
 ): ReferenceResult {
-  if (request.temporaryIndex) {
-    const observed = readReference(repository, request.name);
+  const { name, expectedCommitId, temporaryIndex } = request;
+  if (
+    typeof expectedCommitId !== "string" ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(expectedCommitId)
+  )
+    throw Error("reference_input_invalid");
+  if (temporaryIndex) {
+    const observed = readReference(repository, name);
     if (observed.status !== "completed")
       return {
         ...observed,
         cleanupConfirmed: false,
-        temporary: request.temporaryIndex.value,
+        temporary: temporaryIndex.value,
       };
-    if (observed.present && observed.commitId !== request.expectedCommitId)
+    if (observed.present && observed.commitId !== expectedCommitId)
       return {
         ...observed,
         status: "blocked",
         reason: "reference_commit_changed",
         cleanupConfirmed: false,
-        temporary: request.temporaryIndex.value,
+        temporary: temporaryIndex.value,
       };
     try {
       cleanCommitTemporary(
         createWorktreeGitContext(repository),
-        request.temporaryIndex.directory,
-        request.temporaryIndex.value,
+        temporaryIndex.directory,
+        temporaryIndex.value,
       );
     } catch {
       return {
@@ -352,16 +280,11 @@ export function removeReference(
         status: "blocked",
         reason: "reference_temporary_cleanup_unconfirmed",
         cleanupConfirmed: false,
-        temporary: request.temporaryIndex.value,
+        temporary: temporaryIndex.value,
       };
     }
   }
-  return changeReference(
-    repository,
-    request.name,
-    request.expectedCommitId,
-    false,
-  );
+  return changeReference(repository, name, expectedCommitId);
 }
 
 /** 同じ対象照合で読取りだけを行い、明示不存在と観測不能を分ける。内部接続。 */
@@ -369,5 +292,5 @@ export function readReference(
   repository: Repository,
   name: string,
 ): ReferenceResult {
-  return changeReference(repository, name, null, null);
+  return changeReference(repository, name, null);
 }

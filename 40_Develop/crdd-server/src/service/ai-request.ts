@@ -18,9 +18,11 @@ import type {
 } from "@qual-lab/crdd-coordinator";
 import { getRepository, type Repository } from "@qual-lab/crdd-version-control";
 import {
-  type SharedAccessSession,
+  matchesSharedRepositoryTarget,
   openSharedExecutionAccess,
   resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
+  type SharedRepositoryTarget,
 } from "./access.ts";
 import {
   executionAccessCheckIntervalMs,
@@ -166,6 +168,7 @@ export function createSharedAiSessions(
     operation: AiSessionOperation,
     signal: AbortSignal,
     observedRequestId?: string,
+    expectedTarget?: SharedRepositoryTarget,
   ): Promise<AiSession | null> {
     const browser = session.browserSessionKey;
     if (!browser || closing || signal.aborted) return null;
@@ -253,7 +256,13 @@ export function createSharedAiSessions(
         (admission
           ? admission.authorizeRequest()
           : access?.authorize() === true);
-      if (!target || !authorizeTarget()) return null;
+      if (
+        !target ||
+        !authorizeTarget() ||
+        (expectedTarget &&
+          !matchesSharedRepositoryTarget(expectedTarget, target))
+      )
+        return null;
       const key = ownerKey(session, repositoryId, target);
       let owner = owners.get(key);
       if (!owner) {

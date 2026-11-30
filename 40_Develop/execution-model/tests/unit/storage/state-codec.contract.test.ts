@@ -48,21 +48,21 @@ import { createManagedRuntimeSnapshotFixture } from "../../support/state-fixture
 const binding = "a".repeat(64);
 
 /**
- * 再入場試験へ注入する旧行と別操作行の形式をモデルOwnerで検査する。
+ * 再入場試験へ注入する履歴行の形式をモデルOwnerで検査する。
  * @responsibility 履歴の形式成立と現在操作への対応成立を区別する。
  * @trace PRL-UT-006
  * @precondition 非秘密の有限履歴値だけを構築する。
- * @stimulus 旧Schema、現行Schema、整合した別IDと不整合な別nonceを渡す。
+ * @stimulus 現行Schemaで整合した別IDと不整合な別nonceを渡す。
  * @observation 内部decoderの行・IDと拒否結果。
- * @oracle 旧行は拒否し、整合した現行別操作行は受理、不整合な回復IDは拒否する。
+ * @oracle 整合した別操作行は受理し、不整合な回復IDは拒否する。
  * @cleanup N/A: メモリ内だけ。
  * @boundary 形式検査であり実保存・同じ操作の終了許可の証明ではない。
  */
-test("履歴は旧行を拒否し、現行の別操作行は形式成立と操作対応を分ける", () => {
+test("履歴は別操作行の形式成立と操作対応を分ける", () => {
   const nonce = "f".repeat(64);
   const identitySha256 = "e".repeat(64);
-  const legacy = {
-    schema: "crdd-coordinator/operation-summary/v2",
+  const current = {
+    schema: "crdd-execution-model/operation-summary/v7",
     operationId: "OP-999999",
     operationNonce: nonce,
     recoveryId: `docker-task.${binding}.${nonce}.${identitySha256}`,
@@ -80,36 +80,9 @@ test("履歴は旧行を拒否し、現行の別操作行は形式成立と操�
       reason: "provider_operation_cancelled",
       cleanupConfirmed: true,
     },
-    hostCleanup: "confirmed",
+    recoveryCorrelationId: "upper-current-host",
     lease: "released",
   };
-  const { hostCleanup, ...legacyFields } = legacy;
-  assert.equal(hostCleanup, "confirmed");
-  assert.equal(
-    decodeHistoryRows(
-      Buffer.from(
-        `${encodeStateValue({ schema: "crdd-execution-model/history-row/v3", occurredAt: "2026-09-01T00:00:00.000Z", summary: legacy })}\n`,
-      ),
-    ),
-    null,
-  );
-  const current = {
-    ...legacyFields,
-    schema: "crdd-execution-model/operation-summary/v7",
-    recoveryCorrelationId: "upper-current-host",
-  };
-  for (const summary of [
-    { ...current, schema: "crdd-execution-model/operation-summary/v6" },
-    { ...current, schema: "crdd-execution-model/operation-summary/v5" },
-    {
-      ...current,
-      schema: "crdd-execution-model/operation-summary/v5",
-      hostCleanup: "confirmed",
-    },
-  ]) {
-    const line = `${encodeStateValue({ schema: "crdd-execution-model/history-row/v3", occurredAt: "2026-09-01T00:00:00.000Z", summary })}\n`;
-    assert.equal(decodeHistoryRows(Buffer.from(line)), null);
-  }
   const otherNonce = "d".repeat(64);
   const other = {
     ...current,
@@ -125,18 +98,6 @@ test("履歴は旧行を拒否し、現行の別操作行は形式成立と操�
     assert.equal(rows?.[0]?.line, line);
   }
   assert.notEqual(other.recoveryId, current.recoveryId);
-  assert.equal(
-    decodeHistoryRows(
-      Buffer.from(
-        `${encodeStateValue({
-          schema: "crdd-coordinator/history-row/v2",
-          occurredAt: "2026-09-01T00:00:00.000Z",
-          summary: current,
-        })}\n`,
-      ),
-    ),
-    null,
-  );
   assert.equal(
     decodeHistoryRows(
       Buffer.from(
@@ -507,23 +468,6 @@ test("新Domain Schema: Coreのみと管理投影を定義Hashで分離する", 
   assert.ok(read);
   assert.deepEqual(read.snapshot, coreOnly);
   assert.deepEqual(read.projects, []);
-  assert.equal(
-    decodeStateSnapshot(
-      encode({ ...coreOnly, schema: "crdd-execution-model/state/v11" }),
-      binding,
-    ),
-    null,
-  );
-  assert.equal(
-    decodeStateSnapshot(
-      encode({
-        ...emptyExecutionStateSnapshot(),
-        schema: "crdd-coordinator/current-state/v5",
-      }),
-      binding,
-    ),
-    null,
-  );
   for (const invalid of [
     { ...coreOnly, managedExecutions: undefined },
     { ...coreOnly, managedExecutions: [{}] },
@@ -841,12 +785,12 @@ test("新Domain Schema: Coreのみと管理投影を定義Hashで分離する", 
 
 /**
  * 単一SchemaのRoot結合と未初期化区画を反証する。
- * @responsibility 改訂二重化、旧形式、片側初期化、未知区画を拒否する。
+ * @responsibility 改訂二重化、片側初期化、未知区画を拒否する。
  * @trace PRL-UT-006
  * @precondition 空のメモリ内集合だけを使う。
  * @stimulus 正規値とRoot・改訂・区画の不正値を復号する。
- * @observation 復号結果、本文Hash、旧codecの拒否を確認する。
- * @oracle 正規値だけを受理し、旧形式を補完しない。
+ * @observation 復号結果と本文Hashを確認する。
+ * @oracle Root・改訂・区画が一致する正規値だけを受理する。
  * @cleanup N/A: 外部資源を作らない。
  * @boundary PRL-UT-006=Direct Boundary: 単一保存の純粋codec。
  */
@@ -860,18 +804,11 @@ test("単一保存codec: Rootと改訂を一組にし片側初期化を拒否す
   );
   assert.deepEqual(decodeStateSnapshot(bytes, binding)?.snapshot, snapshot);
   for (const invalid of [
-    { ...snapshot, schema: "crdd-execution-model/state/v8" },
-    { ...snapshot, schema: "crdd-execution-model/state/v5" },
-    { ...snapshot, schema: "crdd-coordinator/current-state/v4" },
-    { ...snapshot, schema: "crdd-coordinator/current-state/v3" },
-    { ...snapshot, schema: "crdd-coordinator/current-state/v2" },
     { ...snapshot, repositoryBindingId: "invalid/path" },
-    { ...snapshot, intakeEpoch: "retired-field" },
     { ...snapshot, snapshotRevision: 1 },
     { ...snapshot, repositoryRootHash: binding },
     { ...snapshot, revision: 2 },
     { ...snapshot, previous: { revision: 0, payloadSha256: binding } },
-    { ...snapshot, pendingDeliveries: [] },
     { ...snapshot, workspaces: [{}] },
     { ...snapshot, payload: snapshot },
   ])

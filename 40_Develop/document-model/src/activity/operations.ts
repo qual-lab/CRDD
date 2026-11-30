@@ -528,121 +528,123 @@ export function createTopicMeetingOperations(
     hasRelationTarget,
     create: (kind, markdown) => repository.create(kind, markdown),
     update: ({ kind, id, expectedRevision, markdown }) =>
-      repository.update(kind, id, expectedRevision, markdown),
+      expectedRevision === undefined
+        ? repository.updateCurrent(kind, id, () => ({ markdown }), true)
+        : repository.update(kind, id, expectedRevision, markdown),
     inspectDeletion: (kind, id) => repository.inspectDeletion(kind, id),
     delete: (input) => repository.delete(input),
     promoteTopic: (input) => {
-      const current = repository.getDocument("topic", input.topicId);
-      const blocked = (
-        reason: TopicPromotionCommandResult["reason"],
-      ): TopicPromotionCommandResult =>
-        Object.freeze({
-          status: "blocked" as const,
-          reason,
-          record: current?.record ?? null,
-          filesystemEffectCount: 0 as const,
-        });
-      if (current === null) return blocked("record_not_found");
-      if (current.record.revision !== input.expectedRevision)
-        return blocked("record_revision_conflict");
-      if (!repository.hasChange(input.changeId))
-        return blocked("topic_promotion_target_not_found");
-      let markdown: string;
-      try {
-        markdown = applyTopicPromotion(current.markdown, {
-          changeId: input.changeId,
-          reason: input.reason,
-          remainingResponsibility: input.remainingResponsibility,
-        });
-      } catch {
-        return blocked("topic_promotion_invalid");
-      }
-      const updated = repository.update(
+      let refused: TopicPromotionCommandResult["reason"] | undefined;
+      const updated = repository.updateCurrent(
         "topic",
         input.topicId,
-        input.expectedRevision,
-        markdown,
+        (current) => {
+          if (
+            input.expectedRevision !== undefined &&
+            current.record.revision !== input.expectedRevision
+          )
+            return { reason: "record_revision_conflict" };
+          if (!repository.hasChange(input.changeId)) {
+            refused = "topic_promotion_target_not_found";
+            return { reason: "record_not_found" };
+          }
+          try {
+            return {
+              markdown: applyTopicPromotion(current.markdown, {
+                changeId: input.changeId,
+                reason: input.reason,
+                remainingResponsibility: input.remainingResponsibility,
+              }),
+            };
+          } catch {
+            return { reason: "record_identity_changed" };
+          }
+        },
       );
       return Object.freeze({
         status: updated.status,
         reason:
           updated.status === "completed"
             ? ("topic_promoted" as const)
-            : updated.reason === "record_revision_conflict"
-              ? ("record_revision_conflict" as const)
-              : ("topic_promotion_invalid" as const),
+            : (refused ??
+              (updated.reason === "record_revision_conflict" ||
+              updated.reason === "record_not_found"
+                ? updated.reason
+                : ("topic_promotion_invalid" as const))),
         record: updated.record,
         filesystemEffectCount: updated.filesystemEffectCount,
       });
     },
     treatMeetingOutcome: (input) => {
-      const current = repository.getDocument("meeting", input.meetingId);
-      const blocked = (
-        reason: MeetingOutcomeCommandResult["reason"],
-      ): MeetingOutcomeCommandResult =>
-        Object.freeze({
-          status: "blocked" as const,
-          reason,
-          record: current?.record ?? null,
-          filesystemEffectCount: 0 as const,
-        });
-      if (current === null) return blocked("record_not_found");
-      if (current.record.revision !== input.expectedRevision)
-        return blocked("record_revision_conflict");
-
-      const isTargetAllowed =
-        (input.disposition === "completed" ||
-          input.disposition === "rejected") &&
-        input.target.kind === "none"
-          ? true
-          : input.disposition === "transferred" &&
-              ["topic", "owner"].includes(input.target.kind)
-            ? true
-            : input.disposition === "promoted" &&
-              ["change", "owner"].includes(input.target.kind);
-      if (!isTargetAllowed) return blocked("meeting_outcome_target_invalid");
-      if (input.target.kind === "topic") {
-        const target = repository.get("topic", input.target.reference);
-        if (target === null) return blocked("meeting_outcome_target_not_found");
-        if (target.projectId !== current.record.projectId)
-          return blocked("meeting_outcome_target_project_mismatch");
-      }
-      if (
-        input.target.kind === "change" &&
-        !repository.hasChange(input.target.reference)
-      )
-        return blocked("meeting_outcome_target_not_found");
-
-      let markdown: string;
-      try {
-        markdown = applyMeetingOutcomeTreatment(current.markdown, {
-          outcomeId: input.outcomeId,
-          disposition: input.disposition,
-          owner: input.owner,
-          reviewTrigger: input.reviewTrigger,
-          targetReference: input.target.reference,
-          treatment: input.treatment,
-          completionCondition: input.completionCondition,
-          result: input.result,
-          closeMeeting: input.closeMeeting,
-        });
-      } catch {
-        return blocked("meeting_outcome_invalid");
-      }
-      const updated = repository.update(
+      let refused: MeetingOutcomeCommandResult["reason"] | undefined;
+      const blocked = (reason: MeetingOutcomeCommandResult["reason"]) => {
+        refused = reason;
+        return { reason: "record_identity_changed" as const };
+      };
+      const updated = repository.updateCurrent(
         "meeting",
         input.meetingId,
-        input.expectedRevision,
-        markdown,
+        (current) => {
+          if (
+            input.expectedRevision !== undefined &&
+            current.record.revision !== input.expectedRevision
+          )
+            return { reason: "record_revision_conflict" };
+
+          const isTargetAllowed =
+            (input.disposition === "completed" ||
+              input.disposition === "rejected") &&
+            input.target.kind === "none"
+              ? true
+              : input.disposition === "transferred" &&
+                  ["topic", "owner"].includes(input.target.kind)
+                ? true
+                : input.disposition === "promoted" &&
+                  ["change", "owner"].includes(input.target.kind);
+          if (!isTargetAllowed)
+            return blocked("meeting_outcome_target_invalid");
+          if (input.target.kind === "topic") {
+            const target = repository.get("topic", input.target.reference);
+            if (target === null)
+              return blocked("meeting_outcome_target_not_found");
+            if (target.projectId !== current.record.projectId)
+              return blocked("meeting_outcome_target_project_mismatch");
+          }
+          if (
+            input.target.kind === "change" &&
+            !repository.hasChange(input.target.reference)
+          )
+            return blocked("meeting_outcome_target_not_found");
+
+          try {
+            return {
+              markdown: applyMeetingOutcomeTreatment(current.markdown, {
+                outcomeId: input.outcomeId,
+                disposition: input.disposition,
+                owner: input.owner,
+                reviewTrigger: input.reviewTrigger,
+                targetReference: input.target.reference,
+                treatment: input.treatment,
+                completionCondition: input.completionCondition,
+                result: input.result,
+                closeMeeting: input.closeMeeting,
+              }),
+            };
+          } catch {
+            return blocked("meeting_outcome_invalid");
+          }
+        },
       );
       return Object.freeze({
         status: updated.status,
         reason:
           updated.status === "completed"
             ? ("meeting_outcome_treated" as const)
-            : updated.reason === "record_revision_conflict"
-              ? ("record_revision_conflict" as const)
-              : ("meeting_outcome_invalid" as const),
+            : (refused ??
+              (updated.reason === "record_revision_conflict" ||
+              updated.reason === "record_not_found"
+                ? updated.reason
+                : ("meeting_outcome_invalid" as const))),
         record: updated.record,
         filesystemEffectCount: updated.filesystemEffectCount,
       });

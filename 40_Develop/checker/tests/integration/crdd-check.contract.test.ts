@@ -10610,6 +10610,14 @@ function runWithFault(
   env: Readonly<Record<string, string>> = {},
   ...extraArguments: string[]
 ): CheckerRun {
+  if (
+    fault === "git-unavailable" ||
+    fault === "git-root-failed" ||
+    fault === "git-root-failed-no-stderr"
+  ) {
+    // Gitプロセスを止める試験は、親worktreeの有無によらず到達可能にする。
+    initializeGit(root);
+  }
   const nodeOptions = [process.env.NODE_OPTIONS, `--import=${faultInjector}`]
     .filter(Boolean)
     .join(" ");
@@ -10630,10 +10638,19 @@ function runWithFault(
       "git-stage-failed",
       "baseline-head-failed",
       "git-not-repository",
-    ].includes(fault)
+      "git-root-failed",
+      "git-root-failed-no-stderr",
+    ].includes(fault) ||
+    env.CRDD_CHECK_FAULT_GIT_UNAVAILABLE === "1"
   ) {
+    // Filesystem faults can reject the target before Git is reached.
+    const count =
+      env.CRDD_CHECK_FAULT_GIT_UNAVAILABLE === "1" &&
+      fault !== "git-unavailable"
+        ? "[0-9]+"
+        : "[1-9][0-9]*";
     const marker = new RegExp(
-      `^CRDD_TEST_GIT_FAULT:${fault}:([1-9][0-9]*)\\r?\\n`,
+      `^CRDD_TEST_GIT_FAULT:${fault}:${count}\\r?\\n`,
       "mu",
     );
     assert.match(result.stderr, marker, `fault not delivered: ${fault}`);
@@ -10641,6 +10658,8 @@ function runWithFault(
   }
   return result;
 }
+
+const gitUnavailableEnv = { CRDD_CHECK_FAULT_GIT_UNAVAILABLE: "1" };
 
 /**
  * runRawのTest準備責務を実行する。
@@ -13210,8 +13229,12 @@ test("Git未導入と非Git対象のフォールバック理由を区別する",
   const notRepository = runWithFault(root, "git-not-repository", root);
   assert.equal(notRepository.report.discovery_git_failure, "not-repository");
 
-  const noGitPath = fixture();
-  const notInstalled = runWithEnv(root, { PATH: noGitPath });
+  const notInstalled = runWithFault(
+    root,
+    "git-unavailable",
+    root,
+    gitUnavailableEnv,
+  );
   assert.equal(notInstalled.report.discovery_git_failure, "not-installed");
 });
 
@@ -14798,7 +14821,6 @@ test("a required CRDD structure entry must be a directory", () => {
  */
 test("fallbackではgitdirが読めても親indexのgitlinkを検証済みにしない", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -14817,7 +14839,7 @@ test("fallbackではgitdirが読めても親indexのgitlinkを検証済みにし
   );
   write(path.join(root, "00_CRDD", "01_Principles.md"), "Version: v0.10.0\n");
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule, true);
   assert.equal(result.report.baseline_submodule_initialized, null);
@@ -14845,13 +14867,12 @@ test("fallbackではgitdirが読めても親indexのgitlinkを検証済みにし
  */
 test("gitmodulesを読めないfallbackは例外終了せず未確認にする", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   const gitmodules = path.join(root, ".gitmodules");
   write(gitmodules, ['[submodule "00_CRDD"]', "\tpath = 00_CRDD"].join("\n"));
 
   const result = runWithFault(root, "read-file-error", gitmodules, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.equal(result.report.discovery_source, "walk-fallback");
@@ -14879,7 +14900,6 @@ test("gitmodulesを読めないfallbackは例外終了せず未確認にする",
  */
 test("fallback rejects an invalid submodule gitdir file", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -14891,7 +14911,7 @@ test("fallback rejects an invalid submodule gitdir file", () => {
   );
   write(path.join(root, "00_CRDD", ".git"), "invalid marker\n");
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
   assert.ok(
@@ -14916,7 +14936,6 @@ test("fallback rejects an invalid submodule gitdir file", () => {
 test("fallback rejects a linked submodule git marker", () => {
   const root = fixture();
   const outside = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -14933,7 +14952,7 @@ test("fallback rejects a linked submodule git marker", () => {
     process.platform === "win32" ? "junction" : "dir",
   );
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
   assert.ok(
@@ -15272,7 +15291,6 @@ test("an anchor-only Markdown link resolves to its source file", () => {
  */
 test("fallbackではGit metadataディレクトリだけで初期化済みにしない", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15284,7 +15302,7 @@ test("fallbackではGit metadataディレクトリだけで初期化済みにし
   );
   fs.mkdirSync(path.join(root, "00_CRDD", ".git"), { recursive: true });
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
   assert.equal(result.report.baseline_submodule_state.gitlink_indexed, null);
@@ -15309,7 +15327,6 @@ test("fallbackではGit metadataディレクトリだけで初期化済みにし
  */
 test("fallback rejects a gitdir reference outside the target root", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15321,7 +15338,7 @@ test("fallback rejects a gitdir reference outside the target root", () => {
   );
   write(path.join(root, "00_CRDD", ".git"), "gitdir: ../../outside\n");
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
 });
@@ -15340,7 +15357,6 @@ test("fallback rejects a gitdir reference outside the target root", () => {
  */
 test("fallback rejects a gitdir reference that is not a directory", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15356,7 +15372,7 @@ test("fallback rejects a gitdir reference that is not a directory", () => {
   );
   write(path.join(root, ".git", "modules", "00_CRDD"), "not a directory\n");
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
 });
@@ -15397,7 +15413,6 @@ test("clean non-JSON summary output does not require a reference map", () => {
  */
 test("unexpected filesystem metadata failures are not treated as missing files", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15409,7 +15424,7 @@ test("unexpected filesystem metadata failures are not treated as missing files",
   );
   const target = path.join(root, "00_CRDD", ".git");
 
-  const result = runWithFault(root, "lstat-error", target, { PATH: noGitPath });
+  const result = runWithFault(root, "lstat-error", target, gitUnavailableEnv);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /injected metadata failure/u);
 });
@@ -15455,7 +15470,6 @@ test("a structure root removed during inspection becomes a structured finding", 
  */
 test("a special filesystem object cannot initialize a fallback baseline", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15468,7 +15482,7 @@ test("a special filesystem object cannot initialize a fallback baseline", () => 
   const target = path.join(root, "00_CRDD", ".git");
 
   const result = runWithFault(root, "lstat-special", target, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
@@ -15593,7 +15607,6 @@ test("Git file discovery rejects outside, missing, and linked entries", () => {
  */
 test("symbolic-boundary helper fails closed when a target resolves outside", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   const target = path.join(root, ".gitmodules");
   write(
@@ -15606,7 +15619,7 @@ test("symbolic-boundary helper fails closed when a target resolves outside", () 
   );
 
   const result = runWithFault(root, "relative-outside", target, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule, true);
@@ -15627,7 +15640,6 @@ test("symbolic-boundary helper fails closed when a target resolves outside", () 
 test("fallback rejects a gitdir directory reached through a junction", () => {
   const root = fixture();
   const outside = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   write(
     path.join(root, ".gitmodules"),
@@ -15645,7 +15657,7 @@ test("fallback rejects a gitdir directory reached through a junction", () => {
     process.platform === "win32" ? "junction" : "dir",
   );
 
-  const result = runWithEnv(root, { PATH: noGitPath });
+  const result = runWithFault(root, "git-unavailable", root, gitUnavailableEnv);
   assert.equal(result.status, 1);
   assert.equal(result.report.baseline_submodule_initialized, null);
 });
@@ -15746,11 +15758,10 @@ test("clean Git summary renders a null discovery failure as none", () => {
  */
 test("fallback fails closed when the root disappears before directory walking", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
 
   const result = runWithFault(root, "lstat-missing-after-first", root, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.equal(result.report.metrics.files_discovered, 0);
@@ -15811,12 +15822,11 @@ test("reference maps omit external links", () => {
  */
 test("fallback reports a nested directory that disappears before recursion", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   const target = path.join(root, "01_Discovery");
 
   const result = runWithFault(root, "lstat-missing", target, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.ok(
@@ -15851,12 +15861,11 @@ test("fallback distinguishes nested metadata, type, and link races", () => {
   ];
   for (const [fault, expectedCode] of cases) {
     const root = fixture();
-    const noGitPath = fixture();
     makeStructure(root);
     const target = path.join(root, "Nested");
     fs.mkdirSync(target, { recursive: true });
 
-    const result = runWithFault(root, fault, target, { PATH: noGitPath });
+    const result = runWithFault(root, fault, target, gitUnavailableEnv);
     assert.equal(result.status, 1, fault);
     assert.ok(result.report, `${fault}: ${result.stderr}`);
     assert.ok(
@@ -15892,12 +15901,11 @@ test("fallback distinguishes directory-list failures", () => {
   ];
   for (const [errorCode, expectedCode] of cases) {
     const root = fixture();
-    const noGitPath = fixture();
     makeStructure(root);
     const target = path.join(root, "01_Discovery");
 
     const result = runWithFault(root, "readdir-error", target, {
-      PATH: noGitPath,
+      ...gitUnavailableEnv,
       CRDD_CHECK_FAULT_ERROR_CODE: errorCode,
     });
     assert.equal(result.status, 1, errorCode);
@@ -15925,13 +15933,12 @@ test("fallback distinguishes directory-list failures", () => {
  */
 test("fallback rejects a directory removed after its entries are read", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   const target = path.join(root, "Nested");
   fs.mkdirSync(target, { recursive: true });
 
   const result = runWithFault(root, "lstat-missing-after-first", target, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.ok(
@@ -15984,13 +15991,12 @@ test("reference maps aggregate links for a directory target", () => {
  */
 test("child-process fault injection records a directory replacement", () => {
   const root = fixture();
-  const noGitPath = fixture();
   makeStructure(root);
   const target = path.join(root, "Nested");
   fs.mkdirSync(target, { recursive: true });
 
   const result = runWithFault(root, "lstat-replaced-after-read", target, {
-    PATH: noGitPath,
+    ...gitUnavailableEnv,
   });
   assert.equal(result.status, 1);
   assert.ok(

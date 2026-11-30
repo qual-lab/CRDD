@@ -1,10 +1,17 @@
 /**
- * Topic／Meetingの記録操作と、関連文書を扱う操作の構成を担当する。
+ * Topic・Meetingの記録操作と関連文書の読み取りを構成する。
  * @responsibility 認可済み集合を既存の関連評価に渡し、種別ごとの書込みをDocument Modelへ配送する。
  * @trace ARCH-000006
  * @trace ARCH-000012
  * @boundary 各通信の受付とDocument ModelのTopic／Meeting操作。
  */
+
+import { setTimeout } from "node:timers/promises";
+
+import type {
+  AuthorizedRepository,
+  FilesystemStoreRoot,
+} from "@qual-lab/crdd-access-management";
 import type {
   MeetingOutcomeCommandResult,
   ProjectOperationRecord,
@@ -12,25 +19,18 @@ import type {
   RepositoryProjectContext,
   TopicMeetingDocument,
   TopicMeetingListReadResult,
-  TopicMeetingPage,
   TopicMeetingRelation,
   TopicMeetingWriteResult,
   TopicPromotionCommandResult,
 } from "@qual-lab/crdd-document-model";
-
-import type {
-  AuthorizedRepository,
-  FilesystemStoreRoot,
-} from "@qual-lab/crdd-access-management";
-import { setTimeout } from "node:timers/promises";
 import {
   createMeetingOperations,
   createTopicOperations,
   federateTopicMeetingRelations,
   parseMeetingMarkdown,
   parseTopicMarkdown,
-  readTopicMeetingList,
   readRepositoryProjectContext,
+  readTopicMeetingList,
   type TopicMeetingAccess,
 } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
@@ -226,6 +226,11 @@ export function createSharedRecords(
   session: SharedAccessSession,
   repositoryId: string,
   signal: AbortSignal,
+  admittedWrite?: Readonly<{
+    ownerRoot: string;
+    projectId: string;
+    authorize(): boolean;
+  }>,
 ): RecordOperations {
   const prepare = async () => {
     const hosted = await resolveSharedRepositories(
@@ -254,9 +259,26 @@ export function createSharedRecords(
         }
       : null;
   };
-  return createRecordOperations(signal, prepare, (action) =>
-    executeSharedRecordWrite(root, session, repositoryId, signal, action),
-  );
+  return createRecordOperations(signal, prepare, (action) => {
+    if (!admittedWrite)
+      return executeSharedRecordWrite(
+        root,
+        session,
+        repositoryId,
+        signal,
+        action,
+      );
+    const verify = () => {
+      if (signal.aborted || !admittedWrite.authorize())
+        throw new Error("topic_meeting_access_unavailable");
+    };
+    return writeVerifiedRecord(
+      admittedWrite.ownerRoot,
+      admittedWrite.projectId,
+      verify,
+      action,
+    );
+  });
 }
 
 /** TopicとMeetingが共用する種別確定済みの書込み入力。 @trace ARCH-000006 */
@@ -352,12 +374,6 @@ export function readRecordWrite(
     keys.every((key) => Object.hasOwn(input, key));
   const strings = (...keys: string[]) =>
     keys.every((key) => typeof input[key] === "string");
-  const revision =
-    typeof input.expectedRevision === "number" &&
-    Number.isSafeInteger(input.expectedRevision) &&
-    input.expectedRevision > 0
-      ? input.expectedRevision
-      : null;
   const validId = (id: unknown) =>
     typeof id === "string" && recordIdPatterns[kind].test(id);
   if (operation === "create" || operation === "update") {
@@ -366,9 +382,7 @@ export function readRecordWrite(
       typeof markdown !== "string" ||
       (operation === "create"
         ? !exact("markdown")
-        : !exact("id", "expectedRevision", "markdown") ||
-          !validId(id) ||
-          revision === null)
+        : !exact("id", "markdown") || !validId(id))
     )
       return null;
     try {
@@ -386,43 +400,26 @@ export function readRecordWrite(
               operation,
               input: {
                 id: id as string,
-                expectedRevision: revision as number,
                 markdown,
               },
             },
     };
   }
-  if (revision === null) return null;
   if (operation === "delete") {
-    if (
-      !exact("id", "expectedRevision", "confirmed", "reason") ||
-      !validId(input.id) ||
-      typeof input.confirmed !== "boolean" ||
-      input.reason !== "mistaken_registration"
-    )
-      return null;
+    if (!exact("id") || !validId(input.id)) return null;
     return {
       kind,
       command: {
         operation,
         input: {
           id: input.id as string,
-          expectedRevision: revision,
-          confirmed: input.confirmed,
-          reason: input.reason,
         },
       },
     };
   }
   if (operation === "promote" && kind === "topic") {
     if (
-      !exact(
-        "topicId",
-        "expectedRevision",
-        "changeId",
-        "reason",
-        "remainingResponsibility",
-      ) ||
+      !exact("topicId", "changeId", "reason", "remainingResponsibility") ||
       !validId(input.topicId) ||
       typeof input.changeId !== "string" ||
       !recordIdPatterns.change.test(input.changeId) ||
@@ -436,7 +433,6 @@ export function readRecordWrite(
         operation,
         input: {
           topicId: input.topicId as string,
-          expectedRevision: revision,
           changeId: input.changeId,
           reason: input.reason,
           remainingResponsibility: input.remainingResponsibility,
@@ -458,7 +454,7 @@ export function readRecordWrite(
     "result",
   ];
   if (
-    !exact(...textFields, "expectedRevision", "closeMeeting") ||
+    !exact(...textFields, "closeMeeting") ||
     !strings(...textFields) ||
     !validId(input.meetingId) ||
     !/^OUT-\d{3,}$/u.test(input.outcomeId as string) ||
@@ -481,7 +477,6 @@ export function readRecordWrite(
       operation,
       input: {
         meetingId: input.meetingId as string,
-        expectedRevision: revision,
         outcomeId: input.outcomeId as string,
         disposition:
           input.disposition as MeetingTreatment["input"]["disposition"],
@@ -622,66 +617,6 @@ function executeMeetingAction(
     case "treat-outcome":
       return meeting.treatMeetingOutcome(command.input);
   }
-}
-
-/**
- * Topic／Meeting本文とRelationを表示へ渡す同期Reader契約。
- * @responsibility 認可済みDomain操作の読取り形だけを共有する。
- * @trace ARCH-000006
- * @shape 種別とIDを受ける本文・Relationの二読取り。
- * @invariant 資格・Root・通信・保存を所有しない。
- * @boundary Domainの読取りとWorkbench表示。
- * @security Callerの現在認可済み操作だけを構成し、Rootや資格を公開しない。
- * @compatibility 現行Domain結果のみ。旧MCP搬送を含めない。
- */
-type RecordDocumentReader = Readonly<{
-  getDocumentWithRelations(
-    kind: ProjectOperationRecordKind,
-    id: string,
-  ): Pick<RecordDocumentView, "document" | "relations"> | null;
-}>;
-
-/**
- * 当該PageのRecord本文とRelationを表示用に取得する。
- * @responsibility 現在一覧に含まれるRecordだけを注入Readerから読む。
- * @trace ARCH-000006
- * @trace ARCH-000012
- * @input Topic／Meetingの有界Pageと、現在認可した同期本文・Relation Reader。
- * @returns 取得できた本文の不変表示一覧。
- * @precondition Callerが当該要求のRepository・内容認可と一覧取得を完了している。
- * @postcondition Page外のIDを読まず、元の本文とRelationを保持する。
- * @effect 注入Readerを通した本文とRelationの読取り。
- * @failure Reader例外をCallerへ伝播する。本文未取得nullのRecordは一覧へ補完しない。
- * @invariant 変換だけから認可・保存・完全観測の成立を生成しない。
- * @boundary 認可済み本文Readerと表示DTO。
- * @security 本文をHTMLとして実行せず、資格・物理Rootを追加しない。
- * @concurrency 同じ要求内の同期Readerだけを使い、次要求へ保持しない。
- */
-export function createRecordDocumentViews(
-  topicPage: TopicMeetingPage,
-  meetingPage: TopicMeetingPage,
-  reader: RecordDocumentReader,
-): readonly RecordDocumentView[] {
-  const values: RecordDocumentView[] = [];
-  for (const [kind, page] of [
-    ["topic", topicPage],
-    ["meeting", meetingPage],
-  ] as const) {
-    for (const record of page.records) {
-      const id = "topicId" in record ? record.topicId : record.meetingId;
-      const observed = reader.getDocumentWithRelations(kind, id);
-      if (observed === null) continue;
-      values.push(
-        Object.freeze({
-          kind,
-          id,
-          document: observed.document,
-          relations: Object.freeze([...observed.relations]),
-        }),
-      );
-    }
-  }
-  return Object.freeze(values);
 }
 
 /**

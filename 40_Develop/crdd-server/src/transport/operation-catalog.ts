@@ -9,9 +9,234 @@ import {
 } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { RESOURCE_ID } from "../service/identity.ts";
+import type { ExecutionDefinitionOperation } from "../service/execution-definition.ts";
 
 /** HTTPのリポジトリ配下に共通の対象セグメント。 */
 export const repositoryResourcePath = "/api/repositories/:repositoryId";
+
+export const repositoryFilesRoutes = {
+  tree: `${repositoryResourcePath}/worktree/tree`,
+  diff: `${repositoryResourcePath}/worktree/diff`,
+} as const;
+
+export const repositoryWriteRoutes = [
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/staging`,
+    operation: "prepare",
+  },
+  {
+    method: "delete",
+    path: `${repositoryResourcePath}/staging`,
+    operation: "unprepare",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/commits`,
+    operation: "create_commit",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/commits/:commitId/push`,
+    operation: "push_commit",
+  },
+] as const;
+
+export const executionMilestonePath = `${repositoryResourcePath}/milestones/:milestoneId`;
+export const executionStateRoute = `${repositoryResourcePath}/runs/:requestId`;
+const decisionCollection = `${executionMilestonePath}/decisions`;
+const decisionResource = `${decisionCollection}/:decisionId`;
+export const executionWriteRoutes = [
+  {
+    action: "start",
+    operation: "objective",
+    path: `${executionMilestonePath}/runs`,
+    summary: "Objectiveを開始する",
+  },
+  {
+    action: "resume",
+    operation: "objective",
+    path: `${executionStateRoute}/resume`,
+    summary: "既存のObjectiveを再開する",
+  },
+  {
+    action: undefined,
+    operation: "cancel",
+    path: `${executionStateRoute}/cancel`,
+    summary: "現在のObjectiveに取消を要求する",
+  },
+  {
+    action: "request",
+    operation: "decision",
+    path: decisionCollection,
+    summary: "判断を要求する",
+  },
+  {
+    action: "answer",
+    operation: "decision",
+    path: `${decisionResource}/answers`,
+    summary: "判断に回答する",
+  },
+  {
+    action: "apply",
+    operation: "decision",
+    path: `${decisionResource}/apply`,
+    summary: "判断を明示的に適用する",
+  },
+  {
+    action: "close",
+    operation: "decision",
+    path: `${decisionResource}/close`,
+    summary: "判断を閉鎖する",
+  },
+] as const;
+const definitionBase = executionMilestonePath;
+
+// 一つの定義操作に一つずつHTTPリソースとMCPツールを対応させる。
+export const executionDefinitionResources = {
+  plan: {
+    method: "get",
+    path: `${definitionBase}/plan`,
+    tool: "crdd.get_execution_plan",
+  },
+  objectives: {
+    method: "get",
+    path: `${definitionBase}/objectives`,
+    tool: "crdd.list_objectives",
+  },
+  tasks: {
+    method: "get",
+    path: `${definitionBase}/tasks`,
+    tool: "crdd.list_tasks",
+  },
+  initialize: {
+    method: "post",
+    path: `${definitionBase}/definition`,
+    tool: "crdd.initialize_execution_definition",
+  },
+  "plan.save": {
+    method: "put",
+    path: `${definitionBase}/plan`,
+    tool: "crdd.save_execution_plan",
+  },
+  "objective.create": {
+    method: "post",
+    path: `${definitionBase}/objectives`,
+    tool: "crdd.create_objective",
+  },
+  "objective.update": {
+    method: "patch",
+    path: `${definitionBase}/objectives/:objectiveId`,
+    tool: "crdd.update_objective",
+  },
+  "objective.delete": {
+    method: "delete",
+    path: `${definitionBase}/objectives/:objectiveId`,
+    tool: "crdd.delete_objective",
+  },
+  "task.create": {
+    method: "post",
+    path: `${definitionBase}/tasks`,
+    tool: "crdd.create_task",
+  },
+  "task.update": {
+    method: "patch",
+    path: `${definitionBase}/tasks/:taskId`,
+    tool: "crdd.update_task",
+  },
+  "task.delete": {
+    method: "delete",
+    path: `${definitionBase}/tasks/:taskId`,
+    tool: "crdd.delete_task",
+  },
+} as const satisfies Record<
+  ExecutionDefinitionOperation,
+  {
+    method: "get" | "post" | "put" | "patch" | "delete";
+    path: string;
+    tool: `crdd.${string}`;
+  }
+>;
+export const workbenchContextPath = "/api/workbench/context";
+export const artifactResources = {
+  change: `${repositoryResourcePath}/changes/:changeId`,
+  owner: `${repositoryResourcePath}/artifacts`,
+} as const;
+
+/** 実行系の公開HTTPパス。受付と仕様表示で共用する。 @trace ARCH-000012 */
+export const executionActivityRoute = `${repositoryResourcePath}/activity`;
+export const aiSelectionRoute = `${repositoryResourcePath}/ai-selection`;
+const aiRequestCollection = `${repositoryResourcePath}/ai-requests`;
+export const aiRequestReadRoutes = {
+  current: `${repositoryResourcePath}/ai-request`,
+  detail: `${aiRequestCollection}/:requestId`,
+} as const;
+/** AI依頼の書込みは、要求本文で操作を選ばない。 */
+export const aiRequestWriteRoutes = [
+  { method: "post", path: aiRequestCollection, operation: "start" },
+  {
+    method: "post",
+    path: `${aiRequestReadRoutes.detail}/cancel`,
+    operation: "cancel",
+  },
+  { method: "put", path: aiRequestReadRoutes.current, operation: "select" },
+] as const;
+
+export const projectContextRoutes = {
+  list: "/api/projects",
+  project: "/api/projects/:projectId",
+  detail: `${repositoryResourcePath}/context`,
+} as const;
+
+export const topicMeetingResources = [
+  ...(["topic", "meeting"] as const).flatMap((kind) => {
+    const collection = `${repositoryResourcePath}/${kind}s` as const;
+    const item = `${collection}/:${kind}Id` as const;
+    return [
+      { kind, operation: "list", method: "get", path: collection },
+      { kind, operation: "get", method: "get", path: item },
+      { kind, operation: "create", method: "post", path: collection },
+      { kind, operation: "update", method: "patch", path: item },
+      {
+        kind,
+        operation: "delete",
+        method: "delete",
+        path: item,
+      },
+    ] as const;
+  }),
+  {
+    kind: "topic",
+    operation: "promote",
+    method: "post",
+    path: `${repositoryResourcePath}/topics/:topicId/promote`,
+  },
+  {
+    kind: "meeting",
+    operation: "treat-outcome",
+    method: "post",
+    path: `${repositoryResourcePath}/meetings/:meetingId/outcomes/:outcomeId/treat`,
+  },
+] as const;
+
+const workspaceBase = repositoryResourcePath;
+const workspaceCollection = `${workspaceBase}/workspaces`;
+const workspaceItem = `${workspaceCollection}/:workspaceId`;
+export const workspaceResources = [
+  { method: "get", path: workspaceCollection, operation: "list" },
+  { method: "get", path: workspaceItem, operation: "get" },
+  { method: "get", path: `${workspaceItem}/inspection`, operation: "inspect" },
+  { method: "post", path: workspaceCollection, operation: "create" },
+  {
+    method: "put",
+    path: `${workspaceBase}/selected-workspace`,
+    operation: "select",
+  },
+  { method: "patch", path: workspaceItem, operation: "rename" },
+  { method: "post", path: `${workspaceItem}/hold`, operation: "hold" },
+  { method: "post", path: `${workspaceItem}/merge`, operation: "merge" },
+  { method: "delete", path: workspaceItem, operation: "discard" },
+] as const;
 
 export const MCP_WORKSPACE_TOOLS = Object.freeze({
   list: "crdd.list_workspaces",
@@ -43,6 +268,7 @@ export const MCP_MEETING_UPDATE_TOOL = "crdd.update_meeting" as const;
 export const MCP_MEETING_DELETE_TOOL = "crdd.delete_meeting" as const;
 export const MCP_MEETING_TREAT_OUTCOME_TOOL =
   "crdd.treat_meeting_outcome" as const;
+export const RECORD_PAGE_LIMIT = 50;
 
 export const MCP_TOPIC_MEETING_TOOLS = Object.freeze([
   MCP_TOPIC_LIST_TOOL,
@@ -67,11 +293,6 @@ const TOPIC_ID_SCHEMA = Object.freeze({
 const MEETING_ID_SCHEMA = Object.freeze({
   type: "string",
   pattern: recordIdPatterns.meeting.source,
-});
-const POSITIVE_INTEGER_SCHEMA = Object.freeze({
-  type: "integer",
-  minimum: 1,
-  maximum: Number.MAX_SAFE_INTEGER,
 });
 
 /**
@@ -103,6 +324,13 @@ function defineTopicMeetingTool(
     name,
     title,
     description,
+    annotations: Object.freeze({
+      readOnlyHint:
+        name === MCP_TOPIC_LIST_TOOL ||
+        name === MCP_TOPIC_GET_TOOL ||
+        name === MCP_MEETING_LIST_TOOL ||
+        name === MCP_MEETING_GET_TOOL,
+    }),
     inputSchema: Object.freeze({
       ...constraints,
       type: "object",
@@ -163,7 +391,11 @@ export function getTopicMeetingToolDefinitions(
   const page = (kind: ProjectOperationRecordKind) => ({
     ...target,
     cursor: TEXT_SCHEMA,
-    limit: Object.freeze({ type: "integer", minimum: 1, maximum: 100 }),
+    limit: Object.freeze({
+      type: "integer",
+      minimum: 1,
+      maximum: RECORD_PAGE_LIMIT,
+    }),
     query: TEXT_SCHEMA,
     states: Object.freeze({
       type: "array",
@@ -193,20 +425,15 @@ export function getTopicMeetingToolDefinitions(
   const update = Object.freeze({
     ...target,
     id: TEXT_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
     markdown: TEXT_SCHEMA,
   });
   const remove = Object.freeze({
     ...target,
     id: TEXT_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
-    confirmed: Object.freeze({ type: "boolean" }),
-    reason: Object.freeze({ type: "string", const: "mistaken_registration" }),
   });
   const treatOutcome = Object.freeze({
     ...target,
     meetingId: MEETING_ID_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
     outcomeId: Object.freeze({ type: "string", pattern: "^OUT-\\d{3,}$" }),
     disposition: Object.freeze({
       type: "string",
@@ -227,7 +454,6 @@ export function getTopicMeetingToolDefinitions(
   const promoteTopic = Object.freeze({
     ...target,
     topicId: TOPIC_ID_SCHEMA,
-    expectedRevision: POSITIVE_INTEGER_SCHEMA,
     changeId: Object.freeze({
       type: "string",
       pattern: recordIdPatterns.change.source,
@@ -238,14 +464,14 @@ export function getTopicMeetingToolDefinitions(
   return Object.freeze([
     defineTopicMeetingTool(
       MCP_TOPIC_LIST_TOOL,
-      "Topic一覧",
+      "Topicの一覧",
       "TopicをID順に取得します。",
       required([]),
       page("topic"),
     ),
     defineTopicMeetingTool(
       MCP_TOPIC_GET_TOOL,
-      "Topic取得",
+      "Topicの取得",
       "Topicを一件取得します。",
       required(["id"]),
       { ...record, id: TOPIC_ID_SCHEMA },
@@ -260,40 +486,34 @@ export function getTopicMeetingToolDefinitions(
     defineTopicMeetingTool(
       MCP_TOPIC_UPDATE_TOOL,
       "Topic編集",
-      "期待改訂と次改訂を検証してTopicを更新します。",
-      required(["id", "expectedRevision", "markdown"]),
+      "対象Topicを更新し、保存側で次改訂を採番します。",
+      required(["id", "markdown"]),
       { ...update, id: TOPIC_ID_SCHEMA },
     ),
     defineTopicMeetingTool(
       MCP_TOPIC_DELETE_TOOL,
       "Topic削除",
-      "Relation影響と明示確認を検証して誤登録Topicを削除します。",
-      required(["id", "expectedRevision", "confirmed", "reason"]),
+      "他の記録から参照されていないTopicを削除します。",
+      required(["id"]),
       { ...remove, id: TOPIC_ID_SCHEMA },
     ),
     defineTopicMeetingTool(
       MCP_TOPIC_PROMOTE_TOOL,
       "Topic昇格",
       "実在する採用済みCHGへTopicを接続し、状態・Relation・改訂を同時更新します。",
-      required([
-        "topicId",
-        "expectedRevision",
-        "changeId",
-        "reason",
-        "remainingResponsibility",
-      ]),
+      required(["topicId", "changeId", "reason", "remainingResponsibility"]),
       promoteTopic,
     ),
     defineTopicMeetingTool(
       MCP_MEETING_LIST_TOOL,
-      "Meeting一覧",
+      "Meetingの一覧",
       "MeetingをID順に取得します。",
       required([]),
       page("meeting"),
     ),
     defineTopicMeetingTool(
       MCP_MEETING_GET_TOOL,
-      "Meeting取得",
+      "Meetingの取得",
       "Meetingを一件取得します。",
       required(["id"]),
       { ...record, id: MEETING_ID_SCHEMA },
@@ -308,15 +528,15 @@ export function getTopicMeetingToolDefinitions(
     defineTopicMeetingTool(
       MCP_MEETING_UPDATE_TOOL,
       "Meeting編集",
-      "期待改訂と次改訂を検証してMeetingを更新します。",
-      required(["id", "expectedRevision", "markdown"]),
+      "対象Meetingを更新し、保存側で次改訂を採番します。",
+      required(["id", "markdown"]),
       { ...update, id: MEETING_ID_SCHEMA },
     ),
     defineTopicMeetingTool(
       MCP_MEETING_DELETE_TOOL,
       "Meeting削除",
-      "Relation影響と明示確認を検証して誤登録Meetingを削除します。",
-      required(["id", "expectedRevision", "confirmed", "reason"]),
+      "他の記録から参照されていないMeetingを削除します。",
+      required(["id"]),
       { ...remove, id: MEETING_ID_SCHEMA },
     ),
     defineTopicMeetingTool(
@@ -325,7 +545,6 @@ export function getTopicMeetingToolDefinitions(
       "一つのOutcomeを完了・移管・昇格・不採用として処置し、全件処置済みの場合だけMeetingを閉じます。",
       required([
         "meetingId",
-        "expectedRevision",
         "outcomeId",
         "disposition",
         "owner",

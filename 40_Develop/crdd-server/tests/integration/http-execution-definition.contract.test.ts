@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { IncomingMessage, ServerResponse } from "node:http";
+import { IncomingMessage, request, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import path from "node:path";
 import test from "node:test";
@@ -32,7 +32,15 @@ import {
 } from "../../src/service/execution-definition.ts";
 import { readLocalManifestBinding } from "../../src/service/repository-scope.ts";
 import { createExecutionDefinitionHandler } from "../../src/transport/api-execution.ts";
-import { createSharedBodyAdmission } from "../../src/transport/api-http.ts";
+import {
+  closeRejectedSharedBody,
+  createApiServer,
+  createSharedBodyAdmission,
+  readAdmittedJsonRequestBody,
+  SharedBodyAdmissionUnavailable,
+} from "../../src/transport/api-http.ts";
+import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
+import { fixtureMcpHttpAccess } from "../fixtures/mcp-http.ts";
 
 /**
  * 共有HTTPの本人ごとの本文処理枠を検証する。
@@ -61,6 +69,135 @@ test("共有HTTPの本文処理枠は本人ごとに2件までで、終了後は
   next();
   second();
   distinct();
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+/** 共有待受でRESTとMCPの本文受信が同じ本人枠を消費する。 @trace RFD-IT-013 */
+test("RESTとMCPの実HTTP受信が同じ本人の2枠を共有する", {
+  timeout: 10_000,
+}, async (t) => {
+  const admission = createSharedBodyAdmission();
+  const restEntered = deferred<void>();
+  const mcpEntered = deferred<void>();
+  const transport = createApiServer();
+  const credential = "synthetic-body-admission-credential";
+  const access = fixtureMcpHttpAccess((token) =>
+    token === credential
+      ? {
+          createServer: () => assert.fail("本文が揃う前にMCPを開始した"),
+        }
+      : null,
+  );
+  const mcp = createMcpHttpRequestHandler(access, {
+    reserveBody: (auth) => {
+      assert.equal(auth.token, credential);
+      const release = admission("fixture-user");
+      if (release) mcpEntered.resolve();
+      return release;
+    },
+  });
+  transport.server.on(
+    "request",
+    transport.handleRequest(async (incoming, response, signal) => {
+      if (incoming.url === mcp.endpoint) {
+        await mcp.handle(incoming, response, signal);
+        return;
+      }
+      try {
+        await readAdmittedJsonRequestBody(
+          incoming,
+          64,
+          "fixture-user",
+          (user) => {
+            const release = admission(user);
+            if (release) restEntered.resolve();
+            return release;
+          },
+        );
+        response.writeHead(200).end();
+      } catch (error) {
+        if (!(error instanceof SharedBodyAdmissionUnavailable)) throw error;
+        closeRejectedSharedBody(incoming, response);
+        response.writeHead(503).end();
+      }
+    }),
+  );
+  await new Promise<void>((resolve, reject) => {
+    transport.server.once("error", reject);
+    transport.server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = transport.server.address();
+  assert.ok(address && typeof address !== "string");
+  t.after(() => {
+    transport.server.closeAllConnections();
+    return new Promise<void>((resolve) =>
+      transport.server.close(() => resolve()),
+    );
+  });
+  const send = (endpoint: string) => {
+    const status = deferred<number | undefined>();
+    const body = deferred<string>();
+    const outgoing = request(
+      {
+        hostname: "127.0.0.1",
+        port: address.port,
+        path: endpoint,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${credential}`,
+        },
+      },
+      (incoming) => {
+        let text = "";
+        incoming.setEncoding("utf8").on("data", (chunk: string) => {
+          text += chunk;
+        });
+        incoming.once("end", () => body.resolve(text));
+        status.resolve(incoming.statusCode);
+      },
+    );
+    outgoing.on("error", (error) => status.reject(error));
+    t.after(() => {
+      outgoing.destroy();
+    });
+    return { outgoing, status: status.promise, body: body.promise };
+  };
+  const first = send("/api/body-fixture");
+  first.outgoing.write("{");
+  await restEntered.promise;
+  const second = send("/mcp");
+  second.outgoing.write("{");
+  await mcpEntered.promise;
+  const denied = send("/mcp");
+  denied.outgoing.end("{}");
+  assert.equal(await denied.status, 503);
+  assert.deepEqual(JSON.parse(await denied.body), {
+    jsonrpc: "2.0",
+    id: null,
+    error: { code: -32603, message: "Request body capacity unavailable" },
+  });
+  first.outgoing.end("}");
+  assert.equal(await first.status, 200);
+  const next = send("/api/body-fixture");
+  next.outgoing.end("{}");
+  assert.equal(await next.status, 200);
+  // 不完全なMCP本文を閉じ、Toolに届かないことと枠の返却を別々に確認する。
+  second.outgoing.end();
+  assert.equal(await second.status, 400);
+  const after = admission("fixture-user");
+  assert.ok(after);
+  after();
 });
 
 /**
@@ -98,6 +235,143 @@ test("Manifestが同じでも、単体Repositoryの実体の差し替えは拒�
   assert.equal(next.status, "ready");
   assert.equal(next.identity, initial.identity);
   assert.equal(initial.isCurrent(), false);
+});
+
+/** HTTPへの写像は、受付・確定済み結果・処置未確定を混同しない。 @trace PRL-IT-012 */
+test("開始・再開の実HTTPは今回受付だけ202、再取得は200、観測不能は503", async (t) => {
+  const root = createRepositoryTestDirectory("execution-http-outcome-");
+  t.after(root.cleanup);
+  const config = path.join(root.path, ".crdd", "config");
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(
+    path.join(config, "repository-manifest.json"),
+    JSON.stringify({
+      schema: "crdd/repository-manifest/v2",
+      projectId: "project.fixture",
+      repositoryId: "repository.fixture",
+      displayName: "合成",
+      repositoryRole: "development",
+      capabilities: ["domain-model", "mcp-server"],
+      contextSurfaces: ["crdd-context"],
+      externalSendPolicy: null,
+    }),
+  );
+  let accepted = false;
+  let unknown = false;
+  let actualAction: unknown;
+  const recovery = {
+    status: "blocked",
+    effectState: "unknown",
+    manualRecoveryRequired: true,
+    reason: "coordinator_state_observation_unknown",
+    recoveryIds: ["recovery.fixture"],
+  };
+  const seam = t.mock.module("../../src/service/execution.ts", {
+    namedExports: {
+      executeCoordinatorOperation: async (
+        _operation: unknown,
+        _arguments: unknown,
+        _scope: unknown,
+        _signal: unknown,
+        action: unknown,
+      ) => {
+        actualAction = action;
+        return {
+          kind: "result",
+          runAccepted: accepted,
+          value: unknown
+            ? recovery
+            : {
+                status: "completed",
+                effectState: "settled",
+                manualRecoveryRequired: false,
+                queueId: "queue.fixture",
+              },
+        };
+      },
+    },
+  });
+  const entry: typeof import("../../src/transport/api-execution.ts") =
+    await import(
+      new URL(
+        "../../src/transport/api-execution.ts?http-acceptance",
+        import.meta.url,
+      ).href
+    );
+  t.after(() => seam.restore());
+  const transport = createApiServer();
+  const actionToken = "synthetic-run-status";
+  const reserveSharedBody = createSharedBodyAdmission();
+  let origin: string;
+  transport.server.on(
+    "request",
+    transport.handleRequest((incoming, response, requestSignal) =>
+      entry.handleExecution({
+        incoming,
+        response,
+        requestSignal,
+        origin,
+        actionToken,
+        reserveSharedBody,
+        requestUrl: new URL(incoming.url ?? "/", origin),
+        repositoryRoot: root.path,
+        sharedAccessRoot: undefined,
+      }),
+    ),
+  );
+  await new Promise<void>((resolve, reject) => {
+    transport.server.once("error", reject);
+    transport.server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => {
+    transport.server.closeAllConnections();
+    return new Promise<void>((resolve) =>
+      transport.server.close(() => resolve()),
+    );
+  });
+  const address = transport.server.address();
+  assert.ok(address && typeof address !== "string");
+  origin = `http://127.0.0.1:${address.port}`;
+  for (const [action, route] of [
+    ["start", "milestones/milestone.fixture/runs"],
+    ["resume", "runs/run.fixture/resume"],
+  ] as const) {
+    for (const [fresh, uncertain, expected] of [
+      [true, false, 202],
+      [false, false, 200],
+      [true, true, 503],
+    ] as const) {
+      accepted = fresh;
+      unknown = uncertain;
+      const result = await fetch(
+        `${origin}/api/repositories/repository.fixture/${route}`,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            "content-type": "application/json",
+            "x-crdd-action-token": actionToken,
+          },
+          body: JSON.stringify({
+            repositoryRevision: "a".repeat(40),
+            ...(action === "start" ? { requestId: "run.fixture" } : {}),
+          }),
+        },
+      );
+      assert.equal(result.status, expected, action);
+      assert.equal(
+        result.headers.get("location"),
+        expected === 202
+          ? `/api/repositories/repository.fixture/runs/run.fixture?repositoryRevision=${"a".repeat(40)}&queueId=queue.fixture`
+          : null,
+      );
+      assert.equal(actualAction, action);
+      const body = await result.json();
+      if (expected === 503) assert.deepEqual(body.details, recovery);
+      else assert.equal(body.status, "completed");
+      assert.equal(Object.hasOwn(body, "runAccepted"), false);
+    }
+  }
 });
 
 /**
@@ -178,13 +452,13 @@ test("Workbench RootはCoordinatorなしで起動・定義CRUD・再読取りす
       "--eval",
       `
     import assert from 'node:assert/strict';
-    import {readFileSync} from 'node:fs';
+    import {readFileSync,writeFileSync} from 'node:fs';
     import {registerHooks} from 'node:module';
       registerHooks({resolve(s,c,n){if(s==='@qual-lab/crdd-coordinator'||s.includes('coordinator/')||s==='@qual-lab/crdd-executor'||s.includes('executor/')||/^(?:mcp-|tools-)/.test(s.split('/').at(-1))||s.startsWith('@modelcontextprotocol/'))throw new Error('optional_runtime_unavailable');return n(s,c);}});
     const {startWorkbench}=await import(${JSON.stringify(module)});
     let server=await startWorkbench({workingDirectory:${JSON.stringify(root)}});
     const target={projectId:'project.fixture',milestoneId:'milestone'};
-    const base='/api/repositories/repository.fixture/projects/project.fixture/milestones/milestone';
+    const base='/api/repositories/repository.fixture/milestones/milestone';
     const write=async({operation,taskId,objectiveId,...body}, origin=server.baseUrl)=>{
       const [method, resource]= {
         initialize:['POST','/definition'],
@@ -196,62 +470,88 @@ test("Workbench RootはCoordinatorなしで起動・定義CRUD・再読取りす
         'objective.update':['PATCH','/objectives/'+objectiveId],
         'objective.delete':['DELETE','/objectives/'+objectiveId],
       }[operation];
-      const response=await fetch(server.baseUrl+base+resource,{method,headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
+      const response=await fetch(server.baseUrl+base+resource,{method,headers:{origin,'content-type':'application/json'},body:method==='DELETE'?undefined:JSON.stringify(body)});
       return {status:response.status,value:response.headers.get('content-type')?.includes('application/json')?await response.json():await response.text()};
     };
     const query=async()=>{const r=await fetch(server.baseUrl+base+'/plan');assert.equal(r.status,200);return r.json();};
     try{
-      assert.equal((await write({operation:'initialize',expectedAbsence:true},'https://other.invalid')).status,403);
+      assert.equal((await write({operation:'initialize'},'https://other.invalid')).status,403);
       assert.equal((await fetch(server.baseUrl+'/api/execution/definition',{method:'POST'})).status,404);
       assert.equal((await fetch(server.baseUrl+'/api/execution/definition')).status,404);
+      assert.equal((await fetch(server.baseUrl+'/api/repositories/repository.fixture/projects/project.fixture/milestones/milestone/plan')).status,404);
+      const runState='/api/repositories/repository.fixture/runs/run.fixture?repositoryRevision='+${JSON.stringify(head)};
+      const observedRun=await fetch(server.baseUrl+runState);
+      assert.equal(observedRun.status,503);
+      assert.deepEqual(await observedRun.json(),{error:'execution_owner_unavailable'});
+      const observedRunHead=await fetch(server.baseUrl+runState,{method:'HEAD'});
+      assert.equal(observedRunHead.status,observedRun.status);
+      assert.equal(observedRunHead.headers.get('content-length'),observedRun.headers.get('content-length'));
+      assert.equal(await observedRunHead.text(),'');
+      const legacyQuery=await fetch(server.baseUrl+runState+'&projectId=project.fixture');
+      assert.equal(legacyQuery.status,400);
+      assert.deepEqual(await legacyQuery.json(),{error:'execution_input_invalid'});
       for (const [url, body] of [
-        [base+'/definition','{"operation":"initialize","expectedAbsence":true}'],
-        [base+'/definition','{"expectedAbsence":true,"expectedAbsence":true}'],
-        [base+'/definition','{"expectedAbsence":true,"projectId":"other"}'],
+        [base+'/definition','{"operation":"initialize"}'],
+        [base+'/definition','{"unknown":true,"unknown":false}'],
+        [base+'/definition','{"projectId":"other"}'],
       ]) assert.equal((await fetch(server.baseUrl+url,{method:'POST',headers:{origin:server.baseUrl,'content-type':'application/json'},body})).status,400);
       assert.equal((await fetch(server.baseUrl+base.replace('repository.fixture','other')+'/plan')).status,403);
-      assert.equal((await write({operation:'initialize',expectedAbsence:true,unknown:true})).status,400);
+      assert.equal((await write({operation:'initialize',unknown:true})).status,400);
       assert.equal(readFileSync(${JSON.stringify(exclude)},'utf8'),'# fixture\\n');
-      const initialized=await write({operation:'initialize',expectedAbsence:true});
+      const initialized=await write({operation:'initialize'});
       assert.equal(initialized.status,201);
       const initial=initialized.value;assert.equal(initial.status,'saved',JSON.stringify(initial));
+      const initializedAgain=await write({operation:'initialize'});
+      assert.equal(initializedAgain.status,409);
+      assert.equal(initializedAgain.value.details.reason,'target_exists');
       const notAllowed=await fetch(server.baseUrl+base+'/plan',{method:'POST'});
       assert.equal(notAllowed.status,405);
       assert.equal(notAllowed.headers.get('allow'),'GET, HEAD, PUT');
       const registered=readFileSync(${JSON.stringify(exclude)},'utf8');
       assert.equal(registered.split(/\\r?\\n/).filter(line=>line==='.crdd/').length,1);
       const plan={milestoneAcceptanceCriteria:['確認'],objectives:[{id:'objective',acceptanceCriteria:['確認']}],tasks:[{id:'task',objectiveId:'objective',dependencies:[],allowedPaths:['code.ts'],conflictKeys:[]}]};
-      const saved=(await write({operation:'plan.save',expected:initial.version,expectedDefinitionHash:null,definition:plan})).value;assert.equal(saved.status,'saved',JSON.stringify(saved));
+      const saved=(await write({operation:'plan.save',definition:plan})).value;assert.equal(saved.status,'saved',JSON.stringify(saved));
       const conflict=await write({operation:'plan.save',expected:initial.version,expectedDefinitionHash:null,definition:plan});
-      assert.equal(conflict.status,409);
-      assert.equal(conflict.value.error,'execution_definition_conflict');
-      assert.equal(conflict.value.details.status,'conflict');
+      assert.equal(conflict.status,400);
+      assert.equal(conflict.value.error,'invalid_request');
       const objectiveResponse=await write({operation:'objective.create',expected:saved.version,definition:{id:'extra-objective',acceptanceCriteria:['新規']}});
       assert.equal(objectiveResponse.status,201);
       const objective=objectiveResponse.value;
       assert.equal(objective.status,'saved',JSON.stringify(objective));
-      const objectiveUpdated=(await write({operation:'objective.update',objectiveId:'extra-objective',expected:objective.version,expectedDefinitionHash:objective.value.definitionHash,definition:{id:'extra-objective',acceptanceCriteria:['更新']}})).value;
+      const objectiveUpdated=(await write({operation:'objective.update',objectiveId:'extra-objective',definition:{id:'extra-objective',acceptanceCriteria:['更新']}})).value;
       assert.equal(objectiveUpdated.status,'saved',JSON.stringify(objectiveUpdated));
       const objectives=await(await fetch(server.baseUrl+base+'/objectives')).json();
       assert.equal(objectives.status,'available');
       assert.equal(objectives.value.length,2);
-      const objectiveDeleted=(await write({operation:'objective.delete',objectiveId:'extra-objective',expected:objectiveUpdated.version,expectedDefinitionHash:objectiveUpdated.value.definitionHash})).value;
+      const objectiveDeleted=(await write({operation:'objective.delete',objectiveId:'extra-objective'})).value;
       assert.equal(objectiveDeleted.status,'saved',JSON.stringify(objectiveDeleted));
       const createResponse=await write({operation:'task.create',expected:objectiveDeleted.version,definition:{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['extra.ts'],conflictKeys:[]}});
       assert.equal(createResponse.status,201);
       const created=createResponse.value;assert.equal(created.status,'saved',JSON.stringify(created));
-      const taskUpdated=(await write({operation:'task.update',expected:created.version,taskId:'extra',expectedDefinitionHash:created.value.definitionHash,definition:{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['updated.ts'],conflictKeys:[]}})).value;
+      const taskUpdated=(await write({operation:'task.update',taskId:'extra',definition:{allowedPaths:['updated.ts']}})).value;
       assert.equal(taskUpdated.status,'saved',JSON.stringify(taskUpdated));
-      const deleted=(await write({operation:'task.delete',expected:taskUpdated.version,taskId:'extra',expectedDefinitionHash:taskUpdated.value.definitionHash})).value;assert.equal(deleted.status,'saved',JSON.stringify(deleted));
+      assert.deepEqual(taskUpdated.value.definition,{id:'extra',objectiveId:'objective',dependencies:[],allowedPaths:['updated.ts'],conflictKeys:[]});
+      const deleted=(await write({operation:'task.delete',taskId:'extra'})).value;assert.equal(deleted.status,'saved',JSON.stringify(deleted));
       const definitionUrl=server.baseUrl+base;
       const missing=await fetch(definitionUrl+'/tasks?queueId=missing');
       assert.equal(missing.status,200);assert.equal((await missing.json()).status,'absent');
       assert.equal((await fetch(definitionUrl+'/tasks?queueId=a&queueId=b')).status,400);
       assert.equal((await fetch(definitionUrl+'/plan?queueId=a')).status,400);
-      assert.equal((await write({operation:'initialize',expectedAbsence:true,queueId:'a'})).status,400);
+      assert.equal((await fetch(definitionUrl+'/plan?projectId=project.fixture')).status,400);
+      const manifestPath=${JSON.stringify(path.join(root, ".crdd", "config", "repository-manifest.json"))};
+      const manifestBefore=readFileSync(manifestPath);
+      try {
+        writeFileSync(manifestPath, '{');
+        assert.equal((await fetch(definitionUrl+'/plan')).status,503);
+        assert.equal((await write({operation:'initialize'})).status,503);
+      } finally {
+        writeFileSync(manifestPath, manifestBefore);
+      }
+      assert.equal((await fetch(definitionUrl+'/plan')).status,200);
+      assert.equal((await write({operation:'initialize',queueId:'a'})).status,400);
       const large={...plan,tasks:Array.from({length:128},(_,i)=>({id:'large-'+i,objectiveId:'objective',dependencies:[],allowedPaths:Array.from({length:128},(_,j)=>'src/'+i+'-'+j+'-'+ 'p'.repeat(200)),conflictKeys:[]}))};
       assert.ok(Buffer.byteLength(JSON.stringify(large))>3*1024*1024);
-      const largeSaved=(await write({operation:'plan.save',expected:deleted.version,expectedDefinitionHash:deleted.value.definitionHash??(await query()).value.definitionHash,definition:large})).value;
+      const largeSaved=(await write({operation:'plan.save',definition:large})).value;
       assert.equal(largeSaved.status,'saved',JSON.stringify(largeSaved));
       const before=await query();assert.equal(before.status,'available');
       const planGet=await fetch(server.baseUrl+base+'/plan');
@@ -282,12 +582,12 @@ test("Workbench RootはCoordinatorなしで起動・定義CRUD・再読取りす
         ]});
         assert.equal(queued.status,'completed',queued.reason);
         const response=await(await fetch(server.baseUrl+base+'/tasks?'+new URLSearchParams({queueId}))).json();
-        assert.equal(response.status,'available');assert.deepEqual(response.value[0].definition.allowedPaths,[queueId+'.ts']);assert.equal(response.value[0].execution.state,'ready');
+        assert.equal(response.status,'available',JSON.stringify(response));assert.deepEqual(response.value[0].definition.allowedPaths,[queueId+'.ts']);assert.equal(response.value[0].execution.state,'ready');
       }
       const shared=await(await fetch(server.baseUrl+base+'/tasks')).json();
-      assert.equal(shared.status,'available');assert.equal(shared.value.length,large.tasks.length);assert.ok(shared.value.every(task=>task.execution===null));
+      assert.equal(shared.status,'available',JSON.stringify(shared));assert.equal(shared.value.length,large.tasks.length);assert.ok(shared.value.every(task=>task.execution===null));
     }finally{await server.close();}
-    await assert.rejects(fetch(server.baseUrl+'/.well-known/crdd-workbench-health'));
+    await assert.rejects(fetch(server.healthUrl));
     process.stdout.write('workbench_core_crud_passed');
   `,
     ],
@@ -383,7 +683,7 @@ test("単体表示のOwner待機後の失効・取消は設定Readerを発行し
  */
 test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否する", async () => {
   const workspaceSource = fs.readFileSync(
-    new URL("../../src/service/workspace.ts", import.meta.url),
+    new URL("../../src/service/repository-scope.ts", import.meta.url),
     "utf8",
   );
   const localWorkspaceDeclaration = sourceDeclaration(
@@ -404,6 +704,13 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
       "utf8",
     ),
     "resolveLocalDefinitionAccess",
+  );
+  const observeDefinitionDeclaration = sourceDeclaration(
+    fs.readFileSync(
+      new URL("../../src/service/execution-definition.ts", import.meta.url),
+      "utf8",
+    ),
+    "observeLocalDefinitionAccess",
   );
   const manifestBindingDeclaration = sourceDeclaration(
     fs.readFileSync(
@@ -464,10 +771,9 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
           "resolveVerifiedRepositoryRootFromWorkingDirectory",
           "createTopicOperations",
           "createMeetingOperations",
-          "readGitUser",
-          "createLocalPrincipalId",
+          "readLocalGitPrincipal",
           "createDefinitionAccess",
-          `${localDefinitionDeclaration};${routingDeclaration};return createLocalMcpDependencies;`,
+          `${observeDefinitionDeclaration};${localDefinitionDeclaration};${routingDeclaration};return createLocalMcpDependencies;`,
         )(
           () => ({
             status: "completed",
@@ -479,7 +785,6 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
           () => root,
           () => ({}),
           () => ({}),
-          () => ({ status: "completed", email: "test@example.invalid" }),
           () => "local-principal",
           createDefinitionAccess,
         );
@@ -732,7 +1037,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
       context.after(() => socket.destroy());
       const incoming = new IncomingMessage(socket);
       incoming.method = "PUT";
-      incoming.url = `/api/repositories/${f.target.manifest.repositoryId}/projects/${f.target.manifest.projectId}/milestones/milestone.fixture/plan`;
+      incoming.url = `/api/repositories/${f.target.manifest.repositoryId}/milestones/milestone.fixture/plan`;
       incoming.headers = {
         host: origin.host,
         origin: origin.origin,
@@ -755,7 +1060,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
       });
       const response = new ServerResponse(incoming);
       await handler(incoming, response, signal);
-      assert.equal(response.statusCode, 403);
+      assert.equal(response.statusCode, 401);
       assert.equal(readSharedSession.mock.callCount(), 1);
       assert.equal(readBody.mock.callCount(), 0);
       assert.equal(
@@ -780,6 +1085,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
     signal,
   );
   assert.ok(access);
+  assert.equal(access.projectId, f.target.manifest.projectId);
   const target = {
     projectId: f.target.manifest.projectId,
     milestoneId: "milestone.test",
@@ -805,8 +1111,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
   };
   const input = {
     ...target,
-    expected: initial.version,
-    expectedDefinitionHash: null,
+
     definition: {
       milestoneAcceptanceCriteria: ["確認"],
       objectives: [{ id: "objective", acceptanceCriteria: ["確認"] }],
@@ -836,8 +1141,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
     operation: "plan.save",
     input: {
       ...input,
-      expected: read.version,
-      expectedDefinitionHash: read.value.definitionHash,
+
       definition: {
         ...input.definition,
         milestoneAcceptanceCriteria: ["変更"],
@@ -849,7 +1153,7 @@ test("Core定義Contextを実Writerの初期化・Plan保存・再読取りへ�
     "saved",
     JSON.stringify(updated),
   );
-  assert.equal(revisionReads, 1);
+  assert.equal(revisionReads, 2);
   assert.deepEqual(
     fs.readFileSync(path.join(f.directory, "access-management.json")),
     before,

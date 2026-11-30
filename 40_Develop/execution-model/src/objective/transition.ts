@@ -11,6 +11,7 @@ import {
   validId,
   encodeStateValue,
   snapshotStateRecord,
+  isPlainRecord,
 } from "../composition/validation.ts";
 import type { ProjectTaskDefinition } from "../task/types.ts";
 import type { ProjectObjectiveDefinition } from "./types.ts";
@@ -88,24 +89,32 @@ export function prepareExecutionDefinitionChange(
       | "target_missing"
       | "target_exists",
   ) => ({ status: "blocked" as const, reason });
-  const request = snapshotStateRecord(
-    raw,
-    new Set([
-      "projectId",
-      "milestoneId",
-      "expected",
-      ...(!kind.endsWith(".create") ? ["expectedDefinitionHash"] : []),
-      ...(kind === "plan.save" || !kind.endsWith(".delete")
-        ? ["definition"]
-        : []),
-      ...(kind.startsWith("objective.") && !kind.endsWith(".create")
-        ? ["objectiveId"]
-        : []),
-      ...(kind.startsWith("task.") && !kind.endsWith(".create")
-        ? ["taskId"]
-        : []),
-    ]),
-  );
+  const fields = [
+    "projectId",
+    "milestoneId",
+    ...(kind === "plan.save" || !kind.endsWith(".delete")
+      ? ["definition"]
+      : []),
+    ...(kind.startsWith("objective.") && !kind.endsWith(".create")
+      ? ["objectiveId"]
+      : []),
+    ...(kind.startsWith("task.") && !kind.endsWith(".create")
+      ? ["taskId"]
+      : []),
+  ];
+  const fromCurrent = kind.endsWith(".create")
+    ? null
+    : snapshotStateRecord(raw, new Set(fields));
+  const request =
+    fromCurrent ??
+    snapshotStateRecord(
+      raw,
+      new Set([
+        ...fields,
+        "expected",
+        ...(!kind.endsWith(".create") ? ["expectedDefinitionHash"] : []),
+      ]),
+    );
   if (!request || !validId(request.projectId) || !validId(request.milestoneId))
     return denied("input_invalid");
   const expected = snapshotStateRecord(
@@ -115,14 +124,16 @@ export function prepareExecutionDefinitionChange(
   const decoded = decodeStateSnapshot(before, binding);
   if (
     !decoded ||
-    !expected ||
-    !Number.isSafeInteger(expected.revision) ||
-    typeof expected.payloadSha256 !== "string"
+    (!fromCurrent &&
+      (!expected ||
+        !Number.isSafeInteger(expected.revision) ||
+        typeof expected.payloadSha256 !== "string"))
   )
     return denied("input_invalid");
   if (
-    decoded.snapshot.revision !== expected.revision ||
-    decoded.payloadSha256 !== expected.payloadSha256
+    expected &&
+    (decoded.snapshot.revision !== expected.revision ||
+      decoded.payloadSha256 !== expected.payloadSha256)
   )
     return { status: "conflict" as const, reason: "state_changed" as const };
   const snapshot = decoded.snapshot;
@@ -173,7 +184,7 @@ export function prepareExecutionDefinitionChange(
     const expectedHash = current
       ? hashExecutionProjectDefinition(current)
       : null;
-    if (request.expectedDefinitionHash !== expectedHash)
+    if (!fromCurrent && request.expectedDefinitionHash !== expectedHash)
       return {
         status: "conflict" as const,
         reason: "definition_changed" as const,
@@ -189,30 +200,38 @@ export function prepareExecutionDefinitionChange(
     const objective = kind.startsWith("objective.");
     const id = request[objective ? "objectiveId" : "taskId"];
     const rows = objective ? objectives.map((o) => o.definition) : tasks;
-    const definition = kind.endsWith(".delete")
+    const shape = objective
+      ? ["id", "acceptanceCriteria"]
+      : ["id", "objectiveId", "dependencies", "allowedPaths", "conflictKeys"];
+    const patch = fromCurrent && kind.endsWith(".update");
+    const keys =
+      patch && isPlainRecord(request.definition)
+        ? Reflect.ownKeys(request.definition)
+        : shape;
+    if (
+      keys.length === 0 ||
+      keys.some((key) => typeof key !== "string" || !shape.includes(key))
+    )
+      return denied("input_invalid");
+    const supplied = kind.endsWith(".delete")
       ? null
-      : snapshotStateRecord(
-          request.definition,
-          new Set(
-            objective
-              ? ["id", "acceptanceCriteria"]
-              : [
-                  "id",
-                  "objectiveId",
-                  "dependencies",
-                  "allowedPaths",
-                  "conflictKeys",
-                ],
-          ),
-        );
-    const targetId = kind.endsWith(".create") ? definition?.id : id;
-    if (!validId(targetId) || (definition && definition.id !== targetId))
+      : snapshotStateRecord(request.definition, new Set(keys as string[]));
+    const targetId = kind.endsWith(".create") ? supplied?.id : id;
+    if (
+      !validId(targetId) ||
+      (!kind.endsWith(".delete") && !supplied) ||
+      (supplied &&
+        (!patch || Object.hasOwn(supplied, "id")) &&
+        supplied.id !== targetId)
+    )
       return denied("input_invalid");
     changedId = targetId;
     const prior = rows.find((row) => row.id === targetId);
+    const definition = patch && supplied ? { ...prior, ...supplied } : supplied;
     if (kind.endsWith(".create") ? !!prior : !prior)
       return denied(prior ? "target_exists" : "target_missing");
     if (
+      !fromCurrent &&
       !kind.endsWith(".create") &&
       current &&
       prior &&

@@ -9,17 +9,19 @@
  * @boundary PPR-UT-006=N/A: Adapterの決定論的RoutingとProjectionをProcess内で検証する。
  */
 import assert from "node:assert/strict";
-import { invokeMcpRequest, mcpToolErrorText } from "../fixtures/sdk-request.ts";
+import test from "node:test";
+import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
 import type { McpServerDependencies } from "../../src/transport/mcp-server.ts";
 import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import test from "node:test";
-
-import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
 import {
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
 } from "../../src/transport/operation-catalog.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
+import {
+  invokeMcpRequest,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
+  mcpToolErrorText,
+} from "../fixtures/sdk-request.ts";
 
 const META = Object.freeze({
   "io.modelcontextprotocol/protocolVersion": MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -295,15 +297,21 @@ test("MCP application publishes runtime and context tools without conflating the
     }),
     dependencies,
   );
-  const tools = (response.result as { tools: readonly { name: string }[] })
-    .tools;
+  const tools = (
+    response.result as {
+      tools: readonly {
+        name: string;
+        annotations: { readOnlyHint: boolean };
+      }[];
+    }
+  ).tools;
   assert.deepEqual(
     tools.map(({ name }) => name).sort(),
     [
       MCP_PROJECT_CONTEXT_LIST_TOOL,
       MCP_PROJECT_CONTEXT_GET_TOOL,
-      "crdd.start_objective",
-      "crdd.resume_objective",
+      "crdd.start_run",
+      "crdd.resume_run",
       "crdd.request_decision",
       "crdd.answer_decision",
       "crdd.apply_decision",
@@ -313,20 +321,23 @@ test("MCP application publishes runtime and context tools without conflating the
   );
   assert.ok(tools.some(({ name }) => name === MCP_PROJECT_CONTEXT_LIST_TOOL));
   assert.ok(tools.some(({ name }) => name === MCP_PROJECT_CONTEXT_GET_TOOL));
+  const reads = new Set<string>([
+    MCP_PROJECT_CONTEXT_LIST_TOOL,
+    MCP_PROJECT_CONTEXT_GET_TOOL,
+    "crdd.get_execution_state",
+  ]);
+  for (const { name, annotations } of tools) {
+    assert.equal(annotations.readOnlyHint, reads.has(name), name);
+  }
   assert.equal(
     tools.filter(({ name }) => name === "crdd.get_execution_state").length,
     1,
   );
-  assert.equal(
-    tools.some(({ name }) => name === "crdd.get_orchestrator_state"),
-    false,
-  );
-  const retired = await invokeMcpRequest(
-    call("crdd.get_orchestrator_state", {}),
+  const unregistered = await invokeMcpRequest(
+    call("crdd.not_registered", {}),
     dependencies,
   );
-  assert.ok(retired.error);
-  assert.equal(retired.error.code, -32602);
+  assert.equal(unregistered.error?.code, -32602);
   assert.deepEqual(calls, {
     authentication: 0,
     objective: 0,

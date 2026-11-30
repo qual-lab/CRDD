@@ -3,7 +3,7 @@
  * @trace ARCH-000012
  * @boundary CRDD内の認可や、HTTPセッションへの資格保管は行わない。
  */
-import { gitHostConfigurationFailure } from "./git-host-configuration.ts";
+import { gitHostConfigurationFailure } from "./git-host-configuration-error.ts";
 import {
   createHash,
   createPrivateKey,
@@ -694,7 +694,7 @@ type GitHubConfiguration = Readonly<{
   privateKey?: KeyObject;
 }>;
 export const gitHubProvider = Object.freeze({
-  kind: "github",
+  id: "github",
   credentialEnvironmentPrefix: "CRDD_GITHUB_",
   defaultHost: "github.com",
   acceptsHost: (value) => value === "github.com",

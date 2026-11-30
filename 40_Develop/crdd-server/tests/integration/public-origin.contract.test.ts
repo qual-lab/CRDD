@@ -449,12 +449,12 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
         "content-length": "16",
       },
       "PUT",
-      "/api/repositories/repo.fixture/projects/project.fixture/milestones/milestone.fixture/plan",
+      "/api/repositories/repo.fixture/milestones/milestone.fixture/plan",
       true,
     );
     assert.deepEqual(executionWithoutSession, {
-      status: 403,
-      body: JSON.stringify({ error: "execution_definition_unavailable" }),
+      status: 401,
+      body: JSON.stringify({ error: "login_required" }),
     });
     assert.equal(opens, 0);
   } finally {

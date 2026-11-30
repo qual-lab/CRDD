@@ -13,9 +13,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import { readRepositoryAiSelection } from "@qual-lab/crdd-configuration-model";
-import { resolveRepositoryExecutionDataPaths } from "../../../../coordinator/src/lifecycle/host.ts";
-import { observeServerDevelopmentSource } from "../../support/task-real-provider-contract.ts";
-import { resolveTaskExecutionSelections } from "../../../../coordinator/src/lifecycle/selection.ts";
 import { createFilesystemRepositoryObservationPort } from "@qual-lab/crdd-document-model";
 import {
   getRepository,
@@ -23,11 +20,14 @@ import {
   resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
+import { resolveRepositoryExecutionDataPaths } from "../../../../coordinator/src/lifecycle/host.ts";
+import { resolveTaskExecutionSelections } from "../../../../coordinator/src/lifecycle/selection.ts";
 import {
   buildCoordinatorRealProviderReport,
   captureCanonicalRepositorySnapshot,
   type JsonRecord,
   observePublicMcpProcess,
+  observeServerDevelopmentSource,
   type PublicProcessObservation,
 } from "../../support/task-real-provider-contract.ts";
 
@@ -292,11 +292,7 @@ function stableDirectory(value: string) {
  * @security N/A: mcpEnvelopeはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: mcpEnvelopeは共有非同期状態を持たない同期処理である。
  */
-function mcpEnvelope(
-  id: string,
-  request: unknown,
-  tool = "crdd.start_objective",
-) {
+function mcpEnvelope(id: string, request: unknown, tool = "crdd.start_run") {
   return `${JSON.stringify({
     jsonrpc: "2.0",
     id,
@@ -362,7 +358,6 @@ function objective(
   commonFields: JsonRecord,
   runId: string,
   provider: "codex" | "claude",
-  shouldAdoptResult: boolean,
 ) {
   return Object.freeze({
     ...commonFields,
@@ -371,7 +366,6 @@ function objective(
     milestoneId: `public-provider-${provider}`,
     workType: `verification-${provider}`,
     choice: VERIFICATION_CHOICES[provider],
-    adoptResult: shouldAdoptResult,
   });
 }
 
@@ -472,8 +466,8 @@ async function main() {
     },
   ];
   const objectives = Object.freeze([
-    objective({ ...commonFields, plan, taskInputs }, runId, "codex", false),
-    objective({ ...commonFields, plan, taskInputs }, runId, "claude", true),
+    objective({ ...commonFields, plan, taskInputs }, runId, "codex"),
+    objective({ ...commonFields, plan, taskInputs }, runId, "claude"),
   ]);
 
   const normalRuns = [];
@@ -497,7 +491,6 @@ async function main() {
     child.stdin.write(mcpEnvelope(`objective-${index + 1}`, request));
     const observation = await observationPromise;
     const snapshotAfter = captureCanonicalRepositorySnapshot(repositoryRoot);
-    const expectedContent = request.adoptResult ? FINAL : BASE;
     normalRuns.push(
       Object.freeze({
         observation,
@@ -512,14 +505,12 @@ async function main() {
         }),
         snapshotBefore,
         snapshotAfter,
-        expectedChangedPaths: Object.freeze(
-          request.adoptResult ? [MARKER] : [],
-        ),
+        expectedChangedPaths: Object.freeze([]),
         expectedCanonicalStateObserved:
           fs.readFileSync(
             path.join(repositoryRoot, ...MARKER.split("/")),
             "utf8",
-          ) === expectedContent,
+          ) === BASE,
       }),
     );
   }
@@ -541,7 +532,6 @@ async function main() {
       CANCELLATION_MARKER,
       "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
     ]),
-    adoptResult: false,
   });
   const cancellationChild = startPublicMcpProcess(sourceRoot, repositoryRoot);
   let isCancellationRequestedAfterProcessStart = false;
@@ -585,7 +575,6 @@ async function main() {
       CANCELLATION_MARKER,
       "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
     ]),
-    adoptResult: false,
   });
   const recoverySnapshotBefore =
     captureCanonicalRepositorySnapshot(repositoryRoot);

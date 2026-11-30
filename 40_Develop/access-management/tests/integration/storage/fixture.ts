@@ -373,11 +373,11 @@ export function contentFixture(t: TestContext) {
 /** 現行の内容認可の境界に、確認済み本人と合成Gitホスト対象を渡す。 */
 export function hostedContentFixture(t: TestContext) {
   const f = contentFixture(t);
-  return { ...f, ...attachGitHostLinkedContentFixture(f) };
+  return { ...f, ...attachGitHostConnectedContentFixture(f) };
 }
 
 /** 試験が登録した対象と利用者に、合成の外部IDを結び付ける。 */
-export function attachGitHostLinkedContentFixture(
+export function attachGitHostConnectedContentFixture(
   f: ReturnType<typeof managementFixture>,
 ) {
   const currentPath = path.join(f.directory, "access-management.json");

@@ -51,7 +51,7 @@ import type {
 export function saveUserRole(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   userId: string,
   currentRole: unknown,
@@ -137,19 +137,20 @@ function prepareRoleAssignment(
 function executeRoleAssignment(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   change: RoleAssignmentChange,
 ): UserRoleManagementResult {
   if (
     !isUnexpiredAccountPrincipal(principal) ||
-    !Number.isSafeInteger(expectedRevision) ||
-    expectedRevision < 1 ||
+    (expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) ||
     typeof operationId !== "string" ||
     !UUID_V4.test(operationId)
   )
     return { status: "unavailable", reason: "management_operation_rejected" };
   let admitted = false;
+  let baseline = expectedRevision;
   let targetUserId: string | null = null;
   let currentPublication: "not_attempted" | "unconfirmed" | "confirmed" =
     "not_attempted";
@@ -160,11 +161,9 @@ function executeRoleAssignment(
     try {
       const current = readCurrent(root);
       revision = current.state.revision;
+      baseline ??= revision;
       stage = "authorization";
-      if (
-        revision < expectedRevision ||
-        current.state.operationId === operationId
-      )
+      if (revision < baseline || current.state.operationId === operationId)
         return {
           status: "unavailable" as const,
           reason: "management_operation_rejected",
@@ -188,7 +187,7 @@ function executeRoleAssignment(
           cleanupConfirmed: true,
         };
       admitted = true;
-      if (revision !== expectedRevision)
+      if (revision !== baseline)
         return {
           status: "unavailable" as const,
           reason: "state_store_revision_conflict",
@@ -229,13 +228,13 @@ function executeRoleAssignment(
       };
     }
   });
-  if (!admitted)
+  if (!admitted || baseline === undefined)
     return { status: "unavailable", reason: "management_operation_rejected" };
   if (result.status === "completed")
     return {
       status: "completed",
       operationId,
-      expectedRevision,
+      expectedRevision: baseline,
       revision: result.value.revision,
       userId: targetUserId,
       publication: "confirmed",
@@ -246,7 +245,7 @@ function executeRoleAssignment(
     reason: "management_operation_unavailable",
     primaryFailure: result.reason,
     operationId,
-    expectedRevision,
+    expectedRevision: baseline,
     observedRevision: result.revision,
     publication: currentPublication,
     cleanupConfirmed: result.cleanupConfirmed,
@@ -271,7 +270,7 @@ function executeRoleAssignment(
 export function updateUserRole(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   userId: string,
   currentRole: unknown,

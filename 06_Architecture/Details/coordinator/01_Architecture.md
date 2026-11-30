@@ -147,7 +147,7 @@ Objectiveの受付・再入場でProjectやQueueの情報を返せない停止�
 
 通常実行で観測した統合待ち・採用済み・取消済みは、同じ結果生成で新規Effectなしとして返す。完了Queueと未採用Milestoneの矛盾は従来どおり停止する。要求の再送から行う保存状態の照会は、再送の理由と元実行の回復義務を返す別の入口として維持する。
 
-実行後の採用・品質受入待ちは、最新のQueueと対象Workspaceを照合した結果で表示を更新する。すでに検査して固定されたWorkspace観測や回復情報は再生成しない。履歴整理が失敗した場合も元の観測と回復情報を保持し、成功は返さない。
+実行後の品質受入待ちは、最新のQueueと対象Workspaceを照合して表示する。Gitのマージ成否はこの表示に使わない。すでに検査して固定されたWorkspace観測や回復情報は再生成しない。履歴整理が失敗した場合も元の観測と回復情報を保持し、成功は返さない。
 
 旧Sourceを連結した巨大関数は完成としない。旧ループ・Port・不要な状態・中間結果を撤去し、共通手順を一箇所で追えることと、各専門Ownerに判断・状態・技術処理の重複がないことを完了条件とする。
 
@@ -1210,7 +1210,7 @@ Provider成功だけで`completed`にしない。cleanup不明、候補Identity�
 | Provider Home lock | Home session controller | Home観測後 | 対応Stage終了後 |
 | Provider Home実体の観測 | CoordinatorのNode観測 | 同期準備前 | 非秘密のHome四値を直接搬送する。観測専用の許可token・期限・失効処理は持たない |
 | Docker container/network | Docker process controller | Provider起動時 | `docker wait`／inspectと不存在確認 |
-| Candidate Workspace | Orchestrator／Version ControlのRepository operation runtime | Executor前 | 固定Candidateの採用・終了またはWorkspaceの明示終了後 |
+| 隔離Workspace | CoordinatorのWorkspace管理、Git資源はVersion Control | 隔離Workspaceの作成時 | Workspaceの明示終了。通常コミットのマージとは別の操作 |
 | Console reader | PA一般端末・認証の対話境界 | 通常Taskでは非取得。認証login等の必要な対話だけ | 対話Ownerがreader、pipe、childの終了を確認 |
 | Recovery record | 対応Effect controller | Effect前に耐久化 | 復旧完了のread-back後だけ完了化 |
 

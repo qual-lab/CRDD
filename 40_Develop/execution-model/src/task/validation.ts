@@ -14,6 +14,7 @@ import {
   snapshotStateArray,
   snapshotStateRecord,
   stringArray,
+  ID,
   validId,
 } from "../composition/validation.ts";
 import type { ProjectExecutionState } from "../composition/types.ts";
@@ -507,8 +508,6 @@ export const KEYS = new Set([
   "cleanupConfirmed",
   "recoveryIds",
 ]);
-
-export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 /**
  * 保存された選定を現在Catalogで解き直さず独立値へ取り出す。

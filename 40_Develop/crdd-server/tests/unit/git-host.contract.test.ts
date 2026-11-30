@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import {
-  type BoundGitHost,
-  bindGitHost,
+  type GitHostRuntime,
   configuredGitHosts,
   createGitHostConnections,
+  createGitHostRuntime,
   type GitHostProvider,
   openGitHostExecutionAccess,
-  registerGitHostProvider,
+  defineGitHostProvider,
 } from "../../src/service/git-host.ts";
 
 function gitHubHost(
@@ -23,7 +23,7 @@ function gitHubHost(
     { host: "github.com", provider: "github", providerData },
   ]);
   assert.ok(configured);
-  return bindGitHost(configured);
+  return createGitHostRuntime(configured);
 }
 
 const fixtureHost = gitHubHost();
@@ -31,7 +31,7 @@ const observeGitHostRepositoryAccess = fixtureHost.observeAccess;
 const observeGitHostRepositoryBinding = ({
   host,
   ...input
-}: Parameters<BoundGitHost["observeBinding"]>[0] & { host: string }) =>
+}: Parameters<GitHostRuntime["observeBinding"]>[0] & { host: string }) =>
   host === fixtureHost.host
     ? fixtureHost.observeBinding(input)
     : Promise.resolve(null);
@@ -107,8 +107,8 @@ test("GitHubの失効要求は設定したAppの個別トークンだけを取�
 test("同じ提供元の二つのホストに独立した設定を結合し、別ホストへ資格を渡さない", async () => {
   const observations: unknown[] = [];
   let parses = 0;
-  const profile: GitHostProvider<string> = {
-    kind: "fixture",
+  const provider: GitHostProvider<string> = {
+    id: "fixture",
     displayName: "Fixture",
     acceptsHost: (host) => host.endsWith(".example.test"),
     acceptsApiBase: (base, host) => base === `https://${host}/api`,
@@ -143,7 +143,7 @@ test("同じ提供元の二つのホストに独立した設定を結合し、�
       },
     }),
   };
-  const registry = new Map([[profile.kind, registerGitHostProvider(profile)]]);
+  const registry = new Map([[provider.id, defineGitHostProvider(provider)]]);
   const configured = configuredGitHosts(
     ["first.example.test", "second.example.test"].map((host) => ({
       host,
@@ -159,7 +159,7 @@ test("同じ提供元の二つのホストに独立した設定を結合し、�
     configured.map(({ configuration }) => configuration),
     undefined,
     registry,
-  ).map(bindGitHost);
+  ).map(createGitHostRuntime);
   assert.equal(parses, 2);
   assert.ok(one && two);
   assert.notEqual(one.id, two.id);

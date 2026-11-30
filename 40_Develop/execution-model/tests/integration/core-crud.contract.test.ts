@@ -1323,58 +1323,6 @@ test("Coreだけで初期化・一般CRUD・現在認可とCASを同じ実Store�
     "blocked",
   );
   assert.deepEqual(fs.readFileSync(file), before);
-  allowed = true;
-  const legacy = Buffer.from(
-    `${JSON.stringify({
-      ...state,
-      schema: "crdd-execution-model/state/v11",
-    })}\n`,
-  );
-  fs.writeFileSync(file, legacy);
-  let preparationCalls = 0;
-  assert.equal(queryPlan(access, target).status, "unknown");
-  assert.notEqual(
-    initializeExecutionState(
-      access,
-      { ...target, expectedAbsence: true },
-      () => {
-        preparationCalls++;
-        return true;
-      },
-    ).status,
-    "saved",
-  );
-  assert.equal(preparationCalls, 0);
-  assert.deepEqual(fs.readFileSync(file), legacy);
-  assert.equal(
-    fs.existsSync(path.join(path.dirname(file), "state.pending.json")),
-    false,
-  );
-  const previousFormat = Buffer.from(
-    `${JSON.stringify({
-      ...state,
-      schema: "crdd-execution-model/state/v10",
-    })}\n`,
-  );
-  fs.writeFileSync(file, previousFormat);
-  assert.equal(queryPlan(access, target).status, "unknown");
-  assert.notEqual(
-    initializeExecutionState(
-      access,
-      { ...target, expectedAbsence: true },
-      () => {
-        preparationCalls++;
-        return true;
-      },
-    ).status,
-    "saved",
-  );
-  assert.equal(preparationCalls, 0);
-  assert.deepEqual(fs.readFileSync(file), previousFormat);
-  assert.equal(
-    fs.existsSync(path.join(path.dirname(file), "state.pending.json")),
-    false,
-  );
 });
 /**
  * 保存途中失敗を自己生成実Storeで反証する。

@@ -5,14 +5,268 @@
  * @boundary ドメイン結果とRESTの状態コード・本文。
  */
 import type { ExecutionWriteReason } from "../service/execution.ts";
+import type { ManagementOperationOutcome } from "@qual-lab/crdd-access-management";
+import type { AiRequestStartResult } from "../service/ai-request.ts";
+import type { RecordOperations } from "../service/records.ts";
 import type { WorkspaceWriteReason } from "../service/workspace.ts";
+import type { WorkspaceObservationReason } from "../service/workspace-request.ts";
 import type { ApiErrorResponse } from "./api-types.ts";
 
 type FailureReply = Readonly<{
-  status: 400 | 403 | 404 | 409 | 503;
+  status: 400 | 403 | 404 | 409 | 422 | 503;
   error: ApiErrorResponse["error"];
   includeDetails: boolean;
 }>;
+
+const workspaceReadStatuses = {
+  coordinator_workspace_git_unavailable: 503,
+  coordinator_workspace_state_unavailable: 503,
+  coordinator_workspace_not_found: 404,
+  workspace_cursor_invalid: 400,
+  workspace_cursor_stale: 409,
+  coordinator_workspace_target_unconfirmed: 503,
+  coordinator_workspace_target_mismatch: 409,
+  coordinator_workspace_target_changed: 409,
+} as const satisfies Record<WorkspaceObservationReason, FailureReply["status"]>;
+
+/** Workspaceの読取り結果のうちHTTP固有の分類だけを扱う。 */
+export function classifyWorkspaceObservationFailure(
+  reason: WorkspaceObservationReason,
+): FailureReply {
+  const status = workspaceReadStatuses[reason];
+  return {
+    status,
+    error:
+      status === 409
+        ? "workspace_conflict"
+        : status === 400
+          ? "invalid_request"
+          : "workspace_unavailable",
+    includeDetails: false,
+  };
+}
+
+const definitionBlocked = {
+  input_invalid: {
+    status: 400,
+    error: "execution_definition_unavailable",
+    includeDetails: false,
+  },
+  not_authorized: {
+    status: 403,
+    error: "execution_definition_unavailable",
+    includeDetails: false,
+  },
+  target_missing: {
+    status: 404,
+    error: "execution_definition_unavailable",
+    includeDetails: false,
+  },
+  target_exists: {
+    status: 409,
+    error: "execution_definition_conflict",
+    includeDetails: true,
+  },
+  target_referenced: {
+    status: 409,
+    error: "execution_definition_conflict",
+    includeDetails: true,
+  },
+} as const satisfies Record<string, FailureReply>;
+
+/** 実行定義の状態と固定理由を、既存のHTTP契約へ対応付ける。 */
+export function classifyDefinitionFailure(
+  status: unknown,
+  reason: unknown,
+): FailureReply | undefined {
+  if (status === "conflict")
+    return {
+      status: 409,
+      error: "execution_definition_conflict",
+      includeDetails: true,
+    };
+  if (status === "unknown")
+    return {
+      status: 503,
+      error: "execution_definition_unavailable",
+      includeDetails: true,
+    };
+  if (status === "blocked")
+    return knownFailure(definitionBlocked, reason)
+      ? definitionBlocked[reason]
+      : {
+          status: 503,
+          error: "execution_definition_unavailable",
+          includeDetails: false,
+        };
+}
+
+const aiSelectionUnavailable = {
+  status: 503,
+  error: "ai_selection_outcome_unconfirmed",
+  includeDetails: false,
+} as const satisfies FailureReply;
+const aiSelectionReadBlocked = {
+  ai_selection_read_unconfirmed: aiSelectionUnavailable,
+  ai_selection_boundary_unconfirmed: aiSelectionUnavailable,
+};
+const aiSelectionWriteBlocked = {
+  ai_selection_access_unconfirmed: {
+    status: 403,
+    error: "ai_selection_request_rejected",
+    includeDetails: false,
+  },
+  ai_selection_save_request_invalid: {
+    status: 400,
+    error: "ai_selection_request_rejected",
+    includeDetails: true,
+  },
+  ai_selection_config_invalid: {
+    status: 400,
+    error: "ai_selection_request_rejected",
+    includeDetails: true,
+  },
+} as const satisfies Record<string, FailureReply>;
+
+/** 保存失敗と、読み取れた設定自体の不備を混同しない。 */
+export function classifyAiSelectionFailure(
+  status: unknown,
+  reason: unknown,
+  write: boolean,
+  recoverable: boolean,
+): FailureReply | undefined {
+  if (status === "conflict")
+    return {
+      status: 409,
+      error: "ai_selection_state_changed",
+      includeDetails: true,
+    };
+  if (status === "unknown")
+    return { ...aiSelectionUnavailable, includeDetails: true };
+  if (status !== "blocked") return;
+  if (write)
+    return knownFailure(aiSelectionWriteBlocked, reason)
+      ? aiSelectionWriteBlocked[reason]
+      : { ...aiSelectionUnavailable, includeDetails: recoverable };
+  if (knownFailure(aiSelectionReadBlocked, reason))
+    return aiSelectionReadBlocked[reason];
+}
+
+/** 受付側で確定した拒否だけを、元の相関IDを確認して公開する。 */
+export function classifyAiRequestStartFailure(
+  result: AiRequestStartResult,
+  requestedId: string,
+): FailureReply {
+  if (
+    result.status === "blocked" &&
+    (result.requestId === null || result.requestId === requestedId) &&
+    typeof result.reason === "string" &&
+    result.reason.length > 0
+  )
+    return { status: 409, error: "ai_request_rejected", includeDetails: true };
+  return {
+    status: 503,
+    error: "ai_request_outcome_unconfirmed",
+    includeDetails: false,
+  };
+}
+
+const managementFailures = {
+  management_request_rejected: {
+    status: 403,
+    error: "management_write_rejected",
+  },
+  management_revision_conflict: {
+    status: 409,
+    error: "management_revision_conflict",
+  },
+  management_operation_unavailable: {
+    status: 503,
+    error: "management_result_unavailable",
+  },
+} as const satisfies Record<
+  Exclude<ManagementOperationOutcome, { status: "completed" }>["reason"],
+  Omit<FailureReply, "includeDetails">
+>;
+
+/** 管理操作の理由はAMの公開結果と対で保守する。 */
+export function classifyManagementWriteFailure(
+  result: Exclude<ManagementOperationOutcome, { status: "completed" }>,
+) {
+  return managementFailures[result.reason];
+}
+
+/** 確認済みGit拒否を認可拒否と区別する。未確認の結果は再送可能とは扱わない。 */
+export function classifyRepositoryActionFailure(
+  result: Readonly<{ status: string; reason: string }>,
+): FailureReply {
+  if (result.status === "blocked")
+    switch (result.reason) {
+      case "publication_revision_changed":
+        return {
+          status: 409,
+          error: "publication_revision_changed",
+          includeDetails: true,
+        };
+      case "prepare_rejected":
+      case "unprepare_rejected":
+      case "revision_creation_rejected":
+      case "publication_rejected":
+        return {
+          status: 422,
+          error: "repository_action_rejected",
+          includeDetails: true,
+        };
+    }
+  return {
+    status: 503,
+    error: "repository_action_outcome_unconfirmed",
+    includeDetails: true,
+  };
+}
+
+type RecordWriteReason = NonNullable<
+  Awaited<ReturnType<RecordOperations["write"]>>
+>["reason"];
+
+const recordWriteStatuses = {
+  record_created: 503,
+  record_updated: 503,
+  record_deleted: 503,
+  topic_promoted: 503,
+  meeting_outcome_treated: 503,
+  record_not_found: 404,
+  topic_promotion_target_not_found: 404,
+  meeting_outcome_target_not_found: 404,
+  meeting_outcome_target_invalid: 400,
+  record_already_exists: 409,
+  record_revision_conflict: 409,
+  record_identity_changed: 409,
+  record_relations_require_resolution: 409,
+  topic_promotion_invalid: 409,
+  meeting_outcome_invalid: 409,
+  meeting_outcome_target_project_mismatch: 409,
+  record_publication_unconfirmed: 503,
+} as const satisfies Record<RecordWriteReason, number>;
+
+/** 記録側が拒否した理由を、利用側の処置に必要なHTTPの区分へ対応付ける。 */
+export function classifyRecordWriteFailure(
+  reason: RecordWriteReason,
+): FailureReply {
+  const status = recordWriteStatuses[reason] ?? 503;
+  return {
+    status,
+    error:
+      status === 409
+        ? "record_write_conflict"
+        : status === 404
+          ? "record_unavailable"
+          : status === 400
+            ? "invalid_request"
+            : "record_write_unconfirmed",
+    includeDetails: status === 409 || status === 503,
+  };
+}
 
 const workspaceReplies = {
   invalid: { status: 400, error: "invalid_request", includeDetails: true },
@@ -62,8 +316,8 @@ const workspaceReasons = {
   commit_merge_target_changed: "conflict",
   commit_merge_target_mismatch: "conflict",
   coordinator_workspace_merge_identity_mismatch: "conflict",
+  coordinator_lease_unavailable: "conflict",
   coordinator_workspace_already_recorded: "conflict",
-  coordinator_workspace_discard_mismatch: "conflict",
   coordinator_workspace_held: "conflict",
   coordinator_workspace_materials_retained: "conflict",
   coordinator_workspace_not_ready: "conflict",
@@ -91,7 +345,6 @@ const workspaceReasons = {
   commit_merge_target_unavailable: "unavailable",
   commit_merge_unconfirmed: "unavailable",
   coordinator_workspace_merge_record_unconfirmed: "unavailable",
-  coordinator_lease_unavailable: "unavailable",
   coordinator_snapshot_binding_invalid: "unavailable",
   coordinator_snapshot_invalid_or_unconfirmed: "unavailable",
   coordinator_snapshot_lock_contended: "unavailable",
@@ -178,13 +431,11 @@ const executionReasons = {
   ai_selection_not_configured: "conflict",
   coordinator_acceptance_decision_duplicate: "conflict",
   coordinator_acceptance_decision_not_applied: "conflict",
-  coordinator_acceptance_revision_mismatch: "conflict",
   coordinator_cancelled_before_task_effect: "conflict",
   coordinator_decision_not_observed: "conflict",
   coordinator_decision_revision_mismatch: "conflict",
   coordinator_execution_identity_mismatch: "conflict",
   coordinator_existing_state_identity_mismatch: "conflict",
-  coordinator_explicit_workspace_adoption_required: "conflict",
   coordinator_objective_already_cancelled: "conflict",
   coordinator_objective_already_running: "conflict",
   coordinator_objective_cancelled_before_start: "conflict",
@@ -209,7 +460,6 @@ const executionReasons = {
   coordinator_task_execution_set_invalid: "conflict",
   coordinator_tasks_already_integration_pending: "conflict",
   coordinator_tasks_completed_integration_pending: "conflict",
-  coordinator_workspace_adoption_required: "conflict",
   coordinator_workspace_target_changed: "conflict",
   coordinator_workspace_target_mismatch: "conflict",
   decision_answer_conflict: "conflict",
@@ -283,7 +533,7 @@ const executionReasons = {
 
 /** 既知のコードだけを引き、未登録コードは契約不明として処置する。 */
 function knownFailure<K extends string>(
-  table: Readonly<Record<K, string>>,
+  table: Readonly<Record<K, unknown>>,
   reason: unknown,
 ): reason is K {
   return typeof reason === "string" && Object.hasOwn(table, reason);

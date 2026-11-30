@@ -198,13 +198,13 @@ export async function readMain(
  * @postcondition 内部Application、署名またはProviderへ直接アクセスしない。
  * @effect 操作Tokenを読み、明示された公開HTTP操作を発行する。
  * @failure POSTの観測失敗はoutcome unknownとして停止し、自動再送しない。
- * @invariant 201だけをAI完了と表示しない。Listener終了はProvider回収を意味しない。
+ * @invariant 202だけをAI完了と表示しない。Listener終了はProvider回収を意味しない。
  * @boundary 検証Runner→公開Workbench受付→注入された本番Application。
  * @security 送信確認を自動付与せず、PROJECT_CONTEXT.mdだけを正式入力にする。
  * @concurrency 一Sessionで一依頼ずつ実行するCaller契約。
  * @stimulus 起動済みWorkbenchのloopback URL。
  * @observation start／observe／cancelと候補確認・破棄の検証用接続部。採用操作は含めない。
- * @oracle 201だけをAI完了と表示しない。Listener終了はProvider回収を意味しない。
+ * @oracle 202だけをAI完了と表示しない。Listener終了はProvider回収を意味しない。
  * @cleanup 内部Application、署名またはProviderへ直接アクセスしない。
  */
 export async function createWorkbenchAiVerificationHttpClient(
@@ -308,7 +308,7 @@ export async function createWorkbenchAiVerificationHttpClient(
           };
         assert.equal(
           response.status,
-          201,
+          202,
           "workbench_verification_start_status",
         );
         assert.deepEqual(
@@ -392,7 +392,7 @@ export async function createWorkbenchAiVerificationHttpClient(
       const response = await run(() =>
         requestInChild(
           baseUrl,
-          `${aiRequestsPath}/${encodeURIComponent(requestId)}/cancellation`,
+          `${aiRequestsPath}/${encodeURIComponent(requestId)}/cancel`,
           {
             actionToken: token,
             body: {},
@@ -402,7 +402,7 @@ export async function createWorkbenchAiVerificationHttpClient(
       );
       assert.equal(
         response.status,
-        200,
+        202,
         "workbench_verification_cancel_status",
       );
       const result = parseUnambiguousJsonDocument(response.body) as Record<

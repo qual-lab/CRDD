@@ -1035,7 +1035,7 @@ function isMainViewResponse(
     typeof value.recordActionsConfigured === "boolean" &&
     Array.isArray(value.repositoryActions) &&
     value.repositoryActions.every((operation) =>
-      ["prepare", "unprepare", "create_revision", "publish_revision"].includes(
+      ["prepare", "unprepare", "create_commit", "push_commit"].includes(
         operation,
       ),
     ) &&

@@ -13,25 +13,24 @@ import {
   onAccessStatePublication,
 } from "@qual-lab/crdd-access-management";
 import type { CoordinatorDecisionFailureReason } from "@qual-lab/crdd-coordinator";
-import {
-  createLocalPrincipalId,
-  isPrincipalId,
-} from "@qual-lab/crdd-execution-model";
+import { isPrincipalId } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
-  readGitUser,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
+  openSharedExecutionAccess,
+  resolveSharedDevelopmentAccess,
   type SharedAccessSession,
   type SharedExecutionAccess,
   type SharedRepositoryAccess,
-  openSharedExecutionAccess,
-  resolveSharedDevelopmentAccess,
 } from "./access.ts";
 import { executionAccessCheckIntervalMs } from "./execution-access-policy.ts";
 import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
-import { readLocalManifestBinding } from "./repository-scope.ts";
+import {
+  readLocalGitPrincipal,
+  readLocalManifestBinding,
+} from "./repository-scope.ts";
 
 /** 既存の直接構成で与える実行操作。 @trace ARCH-000012 */
 export type CoordinatorExecutionDependencies = Readonly<{
@@ -61,7 +60,6 @@ const requiredObjectiveFields = [
   "maximumConcurrency",
   "maximumReplans",
   "originLane",
-  "adoptResult",
 ] as const;
 
 /** RESTとMCPへ同じObjective要求Schemaを渡す。実際の受付はCoordinatorが意味を検査する。 @trace ARCH-000012 */
@@ -154,7 +152,6 @@ export function objectiveRequestSchema(exclude: readonly string[] = []) {
     originLane: Object.freeze({
       enum: Object.freeze(["interactive", "scheduled"]),
     }),
-    adoptResult: Object.freeze({ type: "boolean" }),
     workType: Object.freeze({
       type: "string",
       pattern: "^[a-z0-9][a-z0-9._-]*$",
@@ -222,6 +219,8 @@ export function decisionRequestSchema(
   };
   const variants = {
     request: {
+      generation: { type: "integer", minimum: 1 },
+      repositoryRevision: { type: "string", pattern: GIT_OBJECT_ID.source },
       blockerId: id,
       queueId: id,
       question: decisionText,
@@ -251,11 +250,6 @@ export function decisionRequestSchema(
       decisionId: id,
       projectId: id,
       milestoneId: id,
-      generation: { type: "integer", minimum: 1 },
-      repositoryRevision: {
-        type: "string",
-        pattern: "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
-      },
       ...variants[action],
     }).filter(([name]) => !exclude.includes(name)),
   );
@@ -408,6 +402,7 @@ export type CoordinatorExecutionConfiguration =
       scope: "local";
       repositoryRoot: string;
       repositoryId?: string;
+      admittedManifest?: LocalExecutionManifest;
       objectiveRuns?: ObjectiveRuns;
     }>
   | Readonly<{
@@ -422,6 +417,12 @@ export type CoordinatorExecutionConfiguration =
     }>;
 
 type CoordinatorModule = typeof import("@qual-lab/crdd-coordinator");
+
+/** HTTPが受付中に確定した単体Manifestを、実行と公開の境界で再照合する。 @trace ARCH-000012 */
+type LocalExecutionManifest = Readonly<{
+  projectId: string;
+  isCurrent: () => boolean;
+}>;
 
 /** 実行開始・再開・判断が公開する既知の失敗理由。 下位結果の未登録理由に公開上の意味を付与しない。 @trace ARCH-000012 */
 export type ExecutionWriteReason =
@@ -438,7 +439,6 @@ export type ExecutionWriteReason =
   | "coordinator_acceptance_decision_duplicate"
   | "coordinator_acceptance_decision_not_applied"
   | "coordinator_acceptance_decision_request_invalid"
-  | "coordinator_acceptance_revision_mismatch"
   | "coordinator_acceptance_state_saved_history_unconfirmed"
   | "coordinator_binding_not_verified"
   | "coordinator_cancelled_before_task_effect"
@@ -447,7 +447,6 @@ export type ExecutionWriteReason =
   | "coordinator_execution_input_invalid"
   | "coordinator_execution_observation_unknown"
   | "coordinator_existing_state_identity_mismatch"
-  | "coordinator_explicit_workspace_adoption_required"
   | "coordinator_external_recovery_required"
   | "coordinator_lease_unavailable"
   | "coordinator_objective_already_cancelled"
@@ -500,7 +499,6 @@ export type ExecutionWriteReason =
   | "coordinator_tasks_already_integration_pending"
   | "coordinator_tasks_completed_integration_pending"
   | "coordinator_terminal_replay_mismatch"
-  | "coordinator_workspace_adoption_required"
   | "coordinator_workspace_git_unavailable"
   | "coordinator_workspace_not_found"
   | "coordinator_workspace_preparation_failed"
@@ -596,6 +594,7 @@ function resolveLocalExecutionTarget(
   repositoryRoot: string,
   signal: AbortSignal,
   repositoryId?: string,
+  admittedManifest?: LocalExecutionManifest,
 ): ExecutionTarget | null {
   if (signal.aborted) return null;
   const repository = getRepository(repositoryRoot);
@@ -604,23 +603,29 @@ function resolveLocalExecutionTarget(
     resolveVerifiedRepositoryRoot(repository.capability) !== repositoryRoot
   )
     return null;
-  const binding = readLocalManifestBinding(repositoryRoot, repositoryId);
+  const binding = admittedManifest
+    ? undefined
+    : readLocalManifestBinding(repositoryRoot, repositoryId);
   if (
+    binding &&
     binding.status !== "ready" &&
     (repositoryId !== undefined || binding.status !== "missing")
   )
     return null;
-  const user = readGitUser(repository.capability);
-  const principalId =
-    user.status === "completed" ? createLocalPrincipalId(user.email) : null;
-  return principalId && !signal.aborted
+  const manifestIsCurrent = admittedManifest?.isCurrent ?? binding?.isCurrent;
+  if (!manifestIsCurrent) return null;
+  const principalId = readLocalGitPrincipal(repository.capability);
+  return principalId &&
+    !signal.aborted &&
+    admittedManifest?.isCurrent() !== false
     ? {
         ownerRoot: repositoryRoot,
         principalId,
         authorize: () =>
           !signal.aborted &&
-          binding.isCurrent() &&
-          (binding.status === "ready" ||
+          manifestIsCurrent() &&
+          (admittedManifest !== undefined ||
+            binding?.status === "ready" ||
             resolveVerifiedRepositoryRoot(repository.capability) ===
               repositoryRoot),
       }
@@ -742,12 +747,16 @@ export async function executeCoordinatorOperation(
     ].every((inspect) => typeof inspect === "function")
   )
     return { kind: "unavailable" } as const;
-  const resolveLocalTarget = () =>
-    "scope" in configuration && configuration.scope === "local"
+  const resolveLocalTarget = (projectId: string) =>
+    "scope" in configuration &&
+    configuration.scope === "local" &&
+    (!configuration.admittedManifest ||
+      configuration.admittedManifest.projectId === projectId)
       ? resolveLocalExecutionTarget(
           configuration.repositoryRoot,
           signal,
           configuration.repositoryId,
+          configuration.admittedManifest,
         )
       : null;
   const resolveSharedTarget = (projectId: string, write: boolean) =>
@@ -805,7 +814,7 @@ export async function executeCoordinatorOperation(
       const target =
         scope === "shared"
           ? await resolveSharedTarget(projectId, true)
-          : resolveLocalTarget();
+          : resolveLocalTarget(projectId);
       if (signal.aborted) return { kind: "cancelled" } as const;
       if (
         target &&
@@ -867,7 +876,7 @@ export async function executeCoordinatorOperation(
           refresh: admission.refresh,
         };
       } else {
-        target = resolveLocalTarget();
+        target = resolveLocalTarget(request.projectId);
       }
       if (
         !target ||
@@ -893,6 +902,7 @@ export async function executeCoordinatorOperation(
       } = { status: "pending", workspaceId: null };
       let effectAuthorized = false;
       let firstTaskAuthorized = false;
+      let runAccepted = false;
       let publicationBlocked = false;
       const sharedTarget = target.watch;
       const admission = sharedTarget ? new AbortController() : null;
@@ -1040,6 +1050,9 @@ export async function executeCoordinatorOperation(
                 )
               : grantEffect(purpose);
           },
+          () => {
+            runAccepted = true;
+          },
         );
       } catch {
         // 発行済みEffectはここで不存在とみなさない。
@@ -1083,7 +1096,7 @@ export async function executeCoordinatorOperation(
               milestoneId: request.milestoneId,
             },
           );
-          if (value) return { kind: "result", value } as const;
+          if (value) return { kind: "result", value, runAccepted } as const;
         }
       } catch {
         // 結果未確認として返す。
@@ -1111,7 +1124,7 @@ export async function executeCoordinatorOperation(
       const target =
         scope === "shared"
           ? await resolveSharedTarget(args.projectId, operation === "decision")
-          : resolveLocalTarget();
+          : resolveLocalTarget(args.projectId);
       if (target) {
         executionTarget = target;
         ownerRoot = target.ownerRoot;

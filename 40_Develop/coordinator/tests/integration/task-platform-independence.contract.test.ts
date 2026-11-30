@@ -331,6 +331,7 @@ function assertPureImportEdges(
           "lifecycle/validation.ts": [
             "dockerProcessControllerPublicCompletionReasons",
             "inspectExecutionPlan",
+            "isResourceId",
             "leaseAcquisitionRecoveryId",
             "PROJECT_STATE_CONTRACT",
             "OBJECTIVE_STATES",
@@ -531,7 +532,11 @@ test("Coordinator CoreのimportはPlatform非依存の閉集合に一致する",
   const snapshotEdge = {
     specifier: "@qual-lab/crdd-execution-model",
     typeOnly: false,
-    names: ["inspectExecutionPlan", "leaseAcquisitionRecoveryId"],
+    names: [
+      "inspectExecutionPlan",
+      "isResourceId",
+      "leaseAcquisitionRecoveryId",
+    ],
   };
   assert.doesNotThrow(() =>
     assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {

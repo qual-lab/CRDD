@@ -3,6 +3,7 @@
  * @responsibility 共通保存処理へ接続し、既存の排他・改訂検査・通知順序を維持する。
  * @trace ARCH-000008
  */
+import { ID } from "../composition/validation.ts";
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -1984,7 +1985,7 @@ export function readRecoveryState(
         typeof recoveryId !== "string" ||
         !parseDockerTaskRecoveryId(recoveryId) ||
         typeof captured.correlationId !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(captured.correlationId)
+        !ID.test(captured.correlationId)
       ) {
         const refused = readStateSnapshot(null, null);
         return refused.status === "blocked"

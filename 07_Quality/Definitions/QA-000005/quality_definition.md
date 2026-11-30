@@ -9,15 +9,15 @@
 [採用済みの計画集約方針](../../../06_Architecture/Details/coordinator/05_Workspace.md#複数task計画のworkspace集約2026-10-18採用済み切替未完了)から、既存の`CPR-IT-001`／004／006へ次を接続する。単発Workspace又は合成Gitの成功を、計画全体の置換成功へ流用しない。
 
 - 同じWorkspaceの二Taskが、依存関係の有無にかかわらず順番に開始され、後続が前の変更を読み、Task完了時のCommit・Merge・旧Bundle生成が0である。
-- Directでは既存dirty／stage／未追跡fileを保全し、Git採用を必須とせず既存の明示品質受入へ進む。Isolatedでは通常コミットの明示マージを経ても、品質受入までは全体完成と表示しない。
+- Directでは既存dirty／stage／未追跡fileを保全する。Direct・Isolatedともに、Taskの結果と根拠に基づいて明示的に品質を受け入れられる。通常コミットのマージだけで品質受入済みと表示しない。
 - 初回と別Process再入場で、同じQueue・Workspace・結果参照・待ち状態を保持する。初回変更観測の欠測をTask再送又は旧Store fallbackの根拠にしない。
-- Isolatedの明示Merge後、別Process再入場でも、元計画Revisionと既存採用記録・現在HEADを照合して品質受入へ進める。採用前、別HEAD、記録欠測は公開判断Ownerで拒否し、旧候補Refの有無を採用根拠にしない。DirectへこのGit条件を適用しない。
-- 取消、共有Treeとの競合、結果保存失敗、Lease解放失敗では元失敗・同じ回復参照を維持する。旧`adoptResult`による自動採用要求はEffect前に拒否し、必要な明示操作を示す。
+- Isolatedのマージ前に別Processから品質を受け入れても、正本HEADとマージ記録は変わらない。対象の実行が継続中なら、Taskの一部が完了済みでも、品質受入を拒否して状態と判断履歴を変更しない。改訂を指定する状態照会・再入場でのGit照合は別に確認する。
+- 取消、共有Treeとの競合、結果保存失敗、Lease解放失敗では元失敗・同じ回復参照を維持する。明示マージが必要な状態は品質受入と区別し、Taskの完了からマージを発行しない。
 - 本番利用側と旧保存領域・未解決参照を確認し、内容保全と置換接続を終えたものだけを除去する。旧候補の成功Evidence、Context候補判断、品質受入Decisionを一括削除しない。
 - 通常CLIを含む上位の受付でWorkspace指定を解決し、Coordinatorへ選択済みの実行対象を搬送する。Coordinator側にWorkspace ID照会・台帳読取り・Direct／Isolated選択・上位Package依存を追加しない。未指定・別対象・観測不能はAI開始前に停止し、別Tree又は旧Bundleへfallbackしない。
 - 上位の解決後でも、Repository境界・Git管理領域・link／実体・Revision・Mount材料の必要な再確認を維持する。成功・取消・開始前拒否・回収不明で元対象との相関を落とさず、Coordinatorの清掃は自己所有の実行資源・一時投影だけとし、借用Tree・Branch・候補Refを削除しない。
 
-Git処置後の保存結果が不明なときは、同操作で再入場して二重マージせず確定し、元計画の品質受入へ進めることを確認する。Commit IDは40又は64桁とし、中間長、別Queue・Project、記録欠測と別HEADを有限Snapshotでも拒否する。別Process試験は通常のNode起動で既存Workerを利用し、標準入力専用の実行形式を子Workerへ継承させない。
+Git処置後の保存結果が不明なときは、同操作で再入場して二重マージせず確定することを確認する。Commit IDは40又は64桁とし、改訂を指定した状態照会・再入場でマージ記録を照合するときは、中間長、別Queue・Project、記録欠測と別HEADを有限Snapshotでも拒否する。別Process試験は通常のNode起動で既存Workerを利用し、標準入力専用の実行形式を子Workerへ継承させない。
 
 本節は検証義務の具体化であり、全体Passの記録ではない。実結果と有限代役／実Git／実AIの成立範囲は既存変更記録から追跡する。
 
@@ -57,6 +57,8 @@ Workspace Taskの完了を旧Bundle候補の生成・採用へ流さず、既存
 
 ## Workspace方式の追加検証条件（2026-10-17）
 
+以下は当時の候補固定方式の記録であり、現行の通常マージの検証条件ではない。現行のGit境界は[QA-000007の内容観測と通常マージ](../QA-000007/quality_definition.md#workspaceの内容観測と通常マージの検証条件)に従う。
+
 [Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md)の`orchestrator.workspace-code-candidate`（ARCH-000015）をコード変更候補に限って追加する。`CPR-UT-009`はRepository・Workspace・固定Commit・レビュー・正本Revisionの相関、`CPR-IT-001`はGit成果と必要なTask／判断参照の保持、`CPR-IT-004`／006は権限・採用排他・変更後差分・適用後記録失敗・再入場時二重適用拒否を確認する。`CPR-UAT-002`／003／007はDirect編集、候補固定、Merge、Promotionの違いと明示判断を評価する。旧項目の候補生成時の正本Effect 0と採用時Commit／Push 0は旧Bundle／Context採用の対象へ維持する。Directの許可された編集、別Branchへの候補固定Commit、明示Merge／Promotionは別Effectとして新しいfixture・Oracleを確定するまで実行しない。Git方式へ旧Oracleを無条件適用せず、逆に通常CRUD・Topic／Meetingの提案をGit候補へ強制変換しない。旧Store撤去前に内容・許可Path・情報分類・期限・未解決参照の保全を確認する。
 
 本節の初回定義時点はすべてNot Runであり、既存Local Itemの元結果・旧方式のEvidenceを新方式へ継承しない。以後のPackage接続・実Gitの部分結果は冒頭の現在結果参照で区別し、未確認の公開ST・利用者UATやLocal Item全体をPassへ更新しない。詳細Schema・操作許可・dirty／Commit処理に未決がある対象は該当実装前に停止する。条件区分は正常・境界・準正常・異常・回復を扱い、UTの値判定、ITの実保存／実Git／実Mount、公開ST、利用者UATを相互代替しない。
@@ -76,7 +78,7 @@ MCPのCPR-IT-012局所試験では、公開全12 Toolの完全入力検査・開
 
 共有Browserの既存Topic／Meeting Formは`CPR-ST-005`へ接続する。Main／Detailからの一回送信、指定Repository維持、確認付き削除後の同Repository一覧遷移、Topic昇格、二件のOutcomeの早期Close拒否・未選択false一件・全件処置後Closeを観測する。保存後GET故障は既知保存と現在内容未確認を分け、Detail旧本文／Formを非表示にしてGETだけで再取得する。blocked＋GET故障は保存済み通知へ丸めず、保存応答保留中の対象切替ではSignal取消・遅延応答採用0・POST再送0を確認する。自己生成Rootと本番Bundleの局所反例であり、Git／本文入口・公開Launcher・同Local Item全体と正式191項目の完成へ拡張しない。
 
-Workbenchの記録操作では、`CPR-IT-010` で指定リポジトリのTopic／Meeting登録・期待改訂付き更新・競合・確認付き削除・同Projectの関係を検証する。`CPR-IT-012` ではメソッドとURLの対象、JSONの重複キー・未知項目・対象の指定不正、現在認可と公開直前の再確認を検証する。昇格とOutcome処置はDocument Modelの条件を維持する。保存後の認可失効・応答喪失・取消では、保存済みの処置を未保存として扱わず、成功本文と再配送を抑止する。局所HTTP試験をブラウザー・Git・公開起動全体の成立に拡張しない。
+Workbenchの記録操作では、`CPR-IT-010` で指定リポジトリのTopic／Meeting登録・期待改訂付き更新・競合・本文なしの削除・同Projectの関係を検証する。`CPR-IT-012` ではメソッドとURLの対象、JSONの重複キー・未知項目・対象の指定不正、現在認可と公開直前の再確認を検証する。昇格とOutcome処置はDocument Modelの条件を維持する。保存後の認可失効・応答喪失・取消では、保存済みの処置を未保存として扱わず、成功本文と再配送を抑止する。局所HTTP試験をブラウザー・Git・公開起動全体の成立に拡張しない。
 
 `CPR-IT-010`のRelation確認は、認可済み同Project集合の構造検査、両種別からTopic／Meeting／CHGへの0／1／複数Owner解決、既存Owner値の非流用と探索例外の全体停止へ接続する。不整合時は操作呼出し0、Relation以外はSource操作参照を保持し、通常CRUDは実Repositoryへ到達する。これは認可自体・AM本番Resolver・全公開操作母集合の完成根拠ではない。
 
@@ -94,7 +96,7 @@ CPR-IT-010／011では、期待Projectを指定したTopic／Meeting両種別の
 | [IA-000017](../../../03_IA/Definitions/IA-000017/ia_definition.md) | `ia-000017.qa-000005` | IA Definition（情報・関係・状態・見つけ方） | 外部へ何をなぜ渡すかを判断し、戻った結果を自動採用しない。UX-000024: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted） | IT | `CPR-IT-001`、`CPR-IT-004` |
 | [UI-000009](../../../04_UI/Definitions/UI-000009/ui_definition.md) | `ui-000009.qa-000005` | UI Definition（認識・操作・Feedback・失敗表示） | TopicとMeetingの登録・編集・取得・一覧・終了・訂正、Outcome処置、Action移管および誤登録削除を一つのLifecycleとして理解・操作できる。削除影響、Relation整合、正当な履歴と時点記録を区別する | IT／ST／UAT | `CPR-IT-001`、`CPR-IT-008`、`CPR-UAT-002`、`CPR-IT-004`、`CPR-ST-005`、`CPR-UAT-007` |
 | [UI-000016](../../../04_UI/Definitions/UI-000016/ui_definition.md) | `ui-000016.qa-000005` | UI Definition（認識・操作・Feedback・失敗表示） | 外部へ渡す範囲を理解し、戻った候補を採用前に判断できる。UX-000024: 送信範囲と内部へ戻す際の昇格条件を理解する: 外部作用（Effect）の前と結果昇格時: 同意・投影・採用を分離する: 接続済みを包括許可とし、外部反応や依存新版を要求・因果・方針へ自動昇格する。UX-000024／IA-000014: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）: 送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否。UX-000024／IA-000017: 未許可（not_authorized）／許可済み（authorized）／送信済み（sent）／返却済み（returned）／候補（candidate）／採用（adopted）: 送信候補→境界確認→送信する最小情報→送信→出所付き結果→採否 | IT／UAT | `CPR-IT-001`、`CPR-IT-004`、`CPR-UAT-003` |
-| [SPEC-000013](../../../05_SPEC/Definitions/SPEC-000013/spec_definition.md) | `spec-000013.qa-000005` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | Topic／MeetingのCRUD、Outcome全件処置、Action移管、終了・撤回・訂正・削除を区別する。部分成功とRelation不整合を隠さず、確認なしの物理削除、暗黙の連鎖削除、時点記録の上書きを行わない | IT／ST／UAT | `CPR-IT-006`、`CPR-IT-008`、`CPR-ST-005`、`CPR-UAT-007`、`CPR-IT-010`、`CPR-IT-011`、`CPR-IT-012` |
+| [SPEC-000013](../../../05_SPEC/Definitions/SPEC-000013/spec_definition.md) | `spec-000013.qa-000005` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | Topic／MeetingのCRUD、Outcome全件処置、Action移管、終了・撤回・訂正・削除を区別する。部分成功とRelation不整合を隠さず、参照されている対象の物理削除、暗黙の連鎖削除、時点記録の上書きを行わない | IT／ST／UAT | `CPR-IT-006`、`CPR-IT-008`、`CPR-ST-005`、`CPR-UAT-007`、`CPR-IT-010`、`CPR-IT-011`、`CPR-IT-012` |
 | [SPEC-000027](../../../05_SPEC/Definitions/SPEC-000027/spec_definition.md) | `spec-000027.qa-000005` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: 採否と反映先を辿れ、却下・保留では所有正本を変更しない。境界: 採用／却下／保留、対象改訂版一致／不一致を分け、採用時以外は所有正本を変更しない。失敗: 結果受領や送信許可を候補採用Authorityへ流用しない。観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「採用時だけ所有正本を更新する。却下・保留では正本Effect 0」と矛盾する結果を返さない。失敗: 結果受領や送信許可を候補採用Authorityへ流用しない。副作用: 採用時だけ所有正本を更新する。却下・保留では正本Effect 0。本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す | IT／UAT | `CPR-UAT-003`、`CPR-IT-001`、`CPR-IT-004` |
 | [ARCH-000006](../../../06_Architecture/Definitions/ARCH-000006/architecture_definition.md) | `arch-000006.qa-000005` | Architecture Definition（責務・境界・状態・故障） | Topic／MeetingのIdentity・改訂版・Relation・Lifecycle、Outcome処置、Action追跡先、安全な物理削除を同じ整合境界で所有する。候補採否、所有正本更新、物理削除のAuthorityを分け、正当な履歴を削除しない | IT／ST／UAT | `CPR-IT-001`、`CPR-IT-004`、`CPR-IT-008`、`CPR-UAT-003`、`CPR-ST-005`、`CPR-UAT-007`、`CPR-IT-010`、`CPR-IT-011`、`CPR-IT-012` |
 | [ARCH-000015](../../../06_Architecture/Definitions/ARCH-000015/architecture_definition.md) | `arch-000015.qa-000005` | Architecture Definition（責務・境界・状態・故障） | not_authorized→authorized→sent→returned→candidate→adoptedを別AuthorityとEffectにし、送信、受領、採用を相互流用しない。所有する責務: 目的限定の送信同意、最小化送信、同じ依頼への結果帰還、候補隔離、採否。所有しない責務: 送信同意からの結果採用、外部AIへの決定権限移譲、所有正本の無断更新。主な外部境界: 外部AI／API／MCP、Candidate Store、所有正本、人間判断。SPEC-000021: 期限切れ・範囲変更・不明な同意ではEffect 0で停止する。Effect: 許可範囲の外部送信Effectを発行し、送信時の依頼識別情報と同意範囲を結果へ結合する。SPEC-000026: 送信時の識別情報へ結合できない結果は採用可能な候補へしない。Effect: 受領した結果を元Taskへ結合し、未信頼候補として返す。Provider Effectを再発行しない。SPEC-000027: 結果受領や送信許可を候補採用Authorityへ流用しない。Effect: 採用時だけ所有正本を更新する。却下・保留では正本Effect 0。入力SPECが固有Recoveryを定義しない場合、Architectureから追加しない。結果には最後に確認できた状態、観測時点、不足および次の安全な行動を、入力契約が必要とする範囲で含める | IT／UAT | `CPR-IT-001`、`CPR-IT-004`、`CPR-UAT-002` |
@@ -176,15 +178,15 @@ CPR-IT-010／011では、期待Projectを指定したTopic／Meeting両種別の
 
 `CPR-IT-012`はMCP AdapterとWorkbench Local POSTの局所検証へ接続する。MCPの保存後故障は実更新を行った注入例外で確認し、実OS故障の再現と同一視しない。Workbenchは自己生成の空Topic保存先を通常fileへ置換し、配送前400と保存開始時500、固定本文、file bytes不変、無関係なhealth応答、Listener終了と試験Root不存在を別々に観測する。Remote要求失敗、Workbench保存後故障・投影再読取り、実OS保存確定・cleanup全体は未評価で、項目全体Passとはしない。公開応答の具体化は[Workbench詳細設計§8](../../../06_Architecture/Details/workbench-server/01_Architecture.md#8-failureとrecovery)にも接続する。
 
-`CPR-IT-010`は部分検証である。`topic-meeting-operations.contract.test.ts`の既存7件は種別固定登録・取得・一覧・Cursor・検索・Relation・昇格・Outcome処置と保存前拒否を担当する。MCP正常3件とWorkbenchのTopic CRUD・Meeting Outcomeケースを同項目へ接続し、Topicの通常update、改訂競合、確認なし／確認付きdeleteと改訂・状態を観測する。Repository Suiteの正常2件も010へ接続する。Meeting CRUD等を含む全操作母集合の網羅判定は残り、010全体Passとはしない。`CPR-IT-011`はRepository契約の例外搬送と同期Filesystem APIへの限定注入を確認する。一次失敗のみ、undefined例外、Lock close／unlink併発、短命File unlink失敗／ENOENT、入れ子故障、実保存後cleanup失敗を実改訂・残存物へ照合する。部分write・writeとclose／unlinkの併発・write成功後close失敗・openのEEXISTは、Topic／Meetingの登録・更新ごとに確認する。rename／読戻し未到達、正本bytes・改訂保持、所有descriptor回収、他者File保全と一次失敗Identityを共同で観測する。close注入は実close後の故障報告であり、実OS close失敗時の回収成立を証明しない。親linkと実Process競合は未評価で、実OSの保存確定・Lock回収全体を保証しない。読戻しは以下の限定確認へ接続し、電源断耐久性は人間判断により今回の対象外とする。
+`CPR-IT-010`は部分検証である。`topic-meeting-operations.contract.test.ts`の既存7件は種別固定登録・取得・一覧・Cursor・検索・Relation・昇格・Outcome処置と保存前拒否を担当する。MCP正常3件とWorkbenchのTopic CRUD・Meeting Outcomeケースを同項目へ接続し、Topicの通常update、改訂競合、本文を送ったDELETEの拒否・参照中の409・参照解消後の削除と改訂・状態を観測する。Repository Suiteの正常2件も010へ接続する。Meeting CRUD等を含む全操作母集合の網羅判定は残り、010全体Passとはしない。`CPR-IT-011`はRepository契約の例外搬送と同期Filesystem APIへの限定注入を確認する。一次失敗のみ、undefined例外、Lock close／unlink併発、短命File unlink失敗／ENOENT、入れ子故障、実保存後cleanup失敗を実改訂・残存物へ照合する。部分write・writeとclose／unlinkの併発・write成功後close失敗・openのEEXISTは、Topic／Meetingの登録・更新ごとに確認する。rename／読戻し未到達、正本bytes・改訂保持、所有descriptor回収、他者File保全と一次失敗Identityを共同で観測する。close注入は実close後の故障報告であり、実OS close失敗時の回収成立を証明しない。親linkと実Process競合は未評価で、実OSの保存確定・Lock回収全体を保証しない。読戻しは以下の限定確認へ接続し、電源断耐久性は人間判断により今回の対象外とする。
 
 Repository保存の読戻しは、Topic／Meetingそれぞれのcreate／updateで、rename後の一回のraw bytes取得と同じsnapshotからの解析をLock保持中に行う。010の一致時成功と、011の欠落・読取り例外・解析例外・bytes／ID／改訂／Project ID差・読取り一次失敗＋Lock cleanup失敗を区別する。不正UTF-8 bytesが正規の置換文字と同じ文字列へ復号される反例も含める。保存後失敗時に実bytes・改訂を残して内部例外を返すこと、短命FileがなくLock残存がcleanup結果へ対応することを観測する。注入は実OS故障の証明ではなく、親差替え・実Process競合・電源断保証や項目全体Passへ拡張しない。
 
-Repository正常CRUDは、両種別の登録・重複登録拒否・一覧・取得・更新・古い改訂拒否・確認なし削除拒否・確認付き削除を同じ自己生成Rootで照合する。保存本文と改訂、拒否時Effect 0、削除後のRecord親・Lock不存在と一覧からの消失を確認する。Meetingを先に削除してTopicへの既存Relationを解消し、Relation条件を迂回しない。試験Rootは検証済みRepository-local `.crdd/tests`から作成し回収する。この確認はRepositoryの通常経路を補うもので、公開操作全母集合・協調Writer実Process競合・異常死回復の成立根拠ではない。
+Repository正常CRUDは、両種別の登録・重複登録拒否・一覧・取得・更新・古い改訂拒否・参照解消後の削除を同じ自己生成Rootで照合する。保存本文と改訂、拒否時Effect 0、削除後のRecord親・Lock不存在と一覧からの消失を確認する。Meetingを先に削除してTopicへの既存Relationを解消し、Relation条件を迂回しない。試験Rootは検証済みRepository-local `.crdd/tests`から作成し回収する。この確認はRepositoryの通常経路を補うもので、公開操作全母集合・協調Writer実Process競合・異常死回復の成立根拠ではない。
 
 協調Writer競合は同じ`CPR-IT-010`の別ケースで確認する。両種別について第一子Processの実Lock取得を通知後、第二子Processの同改訂更新を実行する。第二子の正常close・改訂競合結果・Effect 0と、第一子の保留・正本bytes／改訂不変・Lock存在を確認してから解放する。第一子の正常close・更新結果・改訂2と正本一致、Lockと短命File不存在、親Processによる改訂3更新を照合する。待機とjoinは期限付きとし、所有子の終了を確認できない場合はRootを削除せず一次失敗とcleanup失敗を分けて返す。取得順を固定した協調Writerの範囲であり、同時open勝者選択・異常死回復・非協調親差替え・電源断保証を含めない。
 
-公開CRUDの種別固定ケースでは、Topic／Meetingそれぞれの公開操作集合から通常update・古い改訂拒否・削除前確認・確認なし／確認付きdeleteも実行する。公開結果と実本文bytes・改訂・拒否Effect 0・削除後get／list・Record親／Lock不存在を共同確認する。誤種別の登録／取得拒否、反対種別の専用操作非公開は同じケースに保持する。新しい公開APIや保存方式は追加せず、通常CRUDの接続確認と検索・昇格・Outcome等の別ケースを区別する。
+公開CRUDの種別固定ケースでは、Topic／Meetingそれぞれの公開操作集合から通常update・古い改訂拒否・参照影響の観測・参照解消後の削除も実行する。公開結果と実本文bytes・改訂・拒否Effect 0・削除後get／list・Record親／Lock不存在を共同確認する。誤種別の登録／取得拒否、反対種別の専用操作非公開は同じケースに保持する。新しい公開APIや保存方式は追加せず、通常CRUDの接続確認と検索・昇格・Outcome等の別ケースを区別する。
 
 候補生成の成功を正本反映の成功にしない。Evidenceは候補の出所、人間判断、対象Owner、実際の反映範囲、却下／失敗時のEffect 0を別々に記録する。
 

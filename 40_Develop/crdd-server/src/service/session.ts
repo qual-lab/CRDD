@@ -67,8 +67,15 @@ export const digestInvitation = (token: string) =>
 
 export const managementSessionLifetimeSeconds = 5 * 60;
 export const clientSessionLifetimeSeconds = 30 * 60;
-const maximumClientSessions = 128;
-const maximumClientSessionsPerAccount = 4;
+export interface SharedSessionLimits {
+  readonly total: number;
+  readonly perAccount: number;
+}
+
+export const defaultSharedSessionLimits: SharedSessionLimits = Object.freeze({
+  total: 128,
+  perAccount: 4,
+});
 
 interface ManagementSession {
   readonly id: string;
@@ -107,6 +114,7 @@ type ClientSession = {
 
 /** 入口のCookieに依存せず、本人ごとの容量・期限と接続の置換を管理する。 */
 function createClientSessions(
+  limits: SharedSessionLimits,
   onRemove: (id: string, discarded?: ClientSession) => void,
 ) {
   const sessions = new Map<string, ClientSession>();
@@ -123,6 +131,11 @@ function createClientSessions(
     }
     return { token: id, session };
   };
+  const hasCapacity = (now = Date.now()) => {
+    for (const [key, session] of sessions)
+      if (session.expiresAt <= now) remove(key, "ended");
+    return sessions.size < limits.total;
+  };
   const start = (
     id: string,
     identity: ClientSession["identity"],
@@ -130,33 +143,33 @@ function createClientSessions(
     previous?: string,
   ) => {
     const now = Date.now();
-    for (const [key, session] of sessions)
-      if (session.expiresAt <= now) remove(key, "ended");
-    if (previous) remove(previous);
+    const capacity = hasCapacity(now);
     const owned = [...sessions].filter(
       ([, session]) =>
         session.binding.userId === userId &&
         session.binding.accountBindingId === accountBindingId,
     );
-    for (const [key] of owned.slice(
+    const replace = owned.find(([key]) => key === previous)?.[0];
+    const remaining = owned.filter(([key]) => key !== replace);
+    const excess = remaining.slice(
       0,
-      Math.max(0, owned.length - maximumClientSessionsPerAccount + 1),
-    ))
-      remove(key, "ended");
-    if (sessions.size >= maximumClientSessions) {
-      const oldest = sessions.keys().next().value;
-      if (oldest !== undefined) remove(oldest, "ended");
-    }
+      Math.max(0, remaining.length - limits.perAccount + 1),
+    );
+    if (!capacity && !replace && excess.length === 0) return false;
     sessions.set(id, {
       identity,
       binding: { userId, accountBindingId },
       expiresAt: now + clientSessionLifetimeSeconds * 1_000,
       gitHostReferences: new Map(),
     });
+    if (replace) remove(replace);
+    for (const [key] of excess) remove(key, "ended");
+    return true;
   };
   return {
     sessions: sessions as ReadonlyMap<string, ClientSession>,
     read,
+    hasCapacity,
     start,
     remove,
   };
@@ -169,6 +182,7 @@ export function createBrowserSessions({
   readGitHost,
   repositoryScope,
   gitHosts,
+  limits = defaultSharedSessionLimits,
 }: Readonly<{
   readAccount: (
     identity: VerifiedIdentity,
@@ -184,18 +198,31 @@ export function createBrowserSessions({
   readGitHost: ReadGitHost;
   repositoryScope: RepositoryScope;
   gitHosts: ReadonlyMap<string, SessionGitHost>;
+  limits?: SharedSessionLimits;
 }>) {
   const {
     sessions,
     read,
+    hasCapacity,
     start,
     remove: removeSession,
-  } = createClientSessions((id) => {
+  } = createClientSessions(limits, (id) => {
     for (const host of gitHosts.values()) host.cancelPending(id);
   });
 
   const readSession = (token: string | undefined) =>
     token ? read(token) : null;
+  // ログイン前に未確認の利用者へ他人の枠を割り当てない。
+  const canBeginLogin = (token?: string, invitation = false) => {
+    if (hasCapacity()) return true;
+    if (invitation) return false;
+    const entry = readSession(token);
+    return (
+      entry !== null &&
+      readAccount(entry.session.identity, entry.session.binding).status ===
+        "completed"
+    );
+  };
   const readManagement = (
     token: string | undefined,
     managementId: string | null | undefined,
@@ -322,12 +349,15 @@ export function createBrowserSessions({
   ) {
     const id = randomBytes(32).toString("base64url");
     if (sessions.has(id)) return { status: "unavailable" } as const;
+    if (invitation && !hasCapacity())
+      return { status: "capacity_unavailable" } as const;
     const account = invitation
       ? acceptInvitation?.(identity, invitation)
       : readAccount(identity);
     if (!account) return { status: "rejected" } as const;
     if (account.status !== "completed") return account;
-    start(id, identity, account.account, token);
+    if (!start(id, identity, account.account, token))
+      return { status: "capacity_unavailable" } as const;
 
     return { status: "started", id } as const;
   }
@@ -422,6 +452,7 @@ export function createBrowserSessions({
     changeManagement,
     readSharedAccessSession,
     readMcpReferences,
+    canBeginLogin,
     readGitAccount,
     close,
   });

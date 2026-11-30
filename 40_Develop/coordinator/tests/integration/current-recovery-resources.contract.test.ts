@@ -19,6 +19,7 @@ import { runInNewContext } from "node:vm";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import {
   applyResourceEvent,
+  isResourceId,
   parseDockerTaskRecoveryId,
 } from "@qual-lab/crdd-execution-model";
 import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
@@ -2525,6 +2526,7 @@ test("現在相関Resolverは完全観測と上位相関だけを使う", () => 
         Set,
         JSON,
         types,
+        isResourceId,
         borrowCoordinatorRecoveryRepository: (value: unknown) => value,
         recoveryStorageInput: (root: unknown) => root,
         readState(received: unknown) {

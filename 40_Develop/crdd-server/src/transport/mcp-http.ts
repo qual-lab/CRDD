@@ -19,15 +19,18 @@ import {
   ProtocolError,
 } from "@modelcontextprotocol/server";
 import { inspectServerPublicOrigin } from "../service/configuration.ts";
-import { matchesPublicDeploymentHeaders } from "./api-http.ts";
 import {
-  finishMcpSdkRequest,
+  closeRejectedSharedBody,
+  matchesPublicDeploymentHeaders,
+} from "./api-http.ts";
+import {
   acceptMcpRequest,
+  createUnsupportedProtocolVersionResponse,
+  finishMcpSdkRequest,
   inspectProtocolRequest,
   isMcpPublicRequest,
   mcpSdkFailure,
   protocolError,
-  createUnsupportedProtocolVersionResponse,
 } from "./mcp-protocol.ts";
 import type {
   McpAuthenticatedHttpOptions,
@@ -309,8 +312,11 @@ export function createMcpHttpRequestHandler(
     Readonly<{
       resourceMetadataUrl?: URL;
       requiredScopes?: readonly string[];
+      reserveBody: (auth: AuthInfo) => (() => void) | undefined;
     }>,
 ) {
+  if (typeof options.reserveBody !== "function")
+    throw new Error("mcp_http_configuration_invalid");
   const publicOrigin = inspectServerPublicOrigin(options.publicOrigin, "mcp");
   const metadata = options.resourceMetadataUrl?.href;
   if (
@@ -436,9 +442,26 @@ export function createMcpHttpRequestHandler(
           );
           return;
         }
-        const source = await readBody(request);
-        const body =
-          source === null ? null : parseUnambiguousJsonDocument(source);
+        const release = options.reserveBody(authInfo);
+        if (!release) {
+          closeRejectedSharedBody(request, response);
+          respondJson(
+            response,
+            503,
+            protocolError(null, -32603, "Request body capacity unavailable"),
+          );
+          return;
+        }
+        const body = await (async () => {
+          try {
+            const source = await readBody(request);
+            return source === null
+              ? null
+              : parseUnambiguousJsonDocument(source);
+          } finally {
+            release();
+          }
+        })();
         if (!body) {
           respondJson(
             response,

@@ -269,36 +269,30 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
       "crdd.create_meeting": { markdown: meeting() },
       "crdd.update_topic": {
         id: "TOPIC-000042",
-        expectedRevision: 1,
+
         markdown: topic(2),
       },
       "crdd.update_meeting": {
         id: "MTG-000042",
-        expectedRevision: 1,
+
         markdown: meeting(),
       },
       "crdd.delete_topic": {
         id: "TOPIC-000042",
-        expectedRevision: 1,
-        confirmed: true,
-        reason: "mistaken_registration",
       },
       "crdd.delete_meeting": {
         id: "MTG-000042",
-        expectedRevision: 1,
-        confirmed: true,
-        reason: "mistaken_registration",
       },
       "crdd.promote_topic": {
         topicId: "TOPIC-000042",
-        expectedRevision: 1,
+
         changeId: "CHG-000001",
         reason: "採用",
         remainingResponsibility: "終了確認",
       },
       "crdd.treat_meeting_outcome": {
         meetingId: "MTG-000042",
-        expectedRevision: 1,
+
         outcomeId: "OUT-001",
         disposition: "completed",
         owner: "PM",
@@ -637,19 +631,13 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       [MCP_TOPIC_CREATE_TOOL, { markdown: 42 }],
       [MCP_TOPIC_CREATE_TOOL, { markdown: "invalid" }],
       [MCP_MEETING_CREATE_TOOL, { markdown: "invalid" }],
-      [
-        MCP_TOPIC_UPDATE_TOOL,
-        { id: "TOPIC-000042", expectedRevision: 1, markdown: "invalid" },
-      ],
-      [
-        MCP_MEETING_UPDATE_TOOL,
-        { id: "MTG-000042", expectedRevision: 1, markdown: "invalid" },
-      ],
+      [MCP_TOPIC_UPDATE_TOOL, { id: "TOPIC-000042", markdown: "invalid" }],
+      [MCP_MEETING_UPDATE_TOOL, { id: "MTG-000042", markdown: "invalid" }],
       [
         MCP_TOPIC_PROMOTE_TOOL,
         {
           topicId: "TOPIC-000042",
-          expectedRevision: 1,
+
           changeId: "bad",
           reason: "promote",
           remainingResponsibility: "close",
@@ -661,7 +649,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
             MCP_MEETING_TREAT_OUTCOME_TOOL,
             {
               meetingId: "MTG-000042",
-              expectedRevision: 1,
+
               outcomeId: "OUT-001",
               disposition: targetKind === "topic" ? "transferred" : "promoted",
               owner: "PM",
@@ -708,7 +696,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
         MCP_TOPIC_PROMOTE_TOOL,
         {
           topicId: "TOPIC-000042",
-          expectedRevision: 1,
+
           changeId: "bad",
           reason: "promote",
           remainingResponsibility: "close",
@@ -720,7 +708,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
             MCP_MEETING_TREAT_OUTCOME_TOOL,
             {
               meetingId: "MTG-000042",
-              expectedRevision: 1,
+
               outcomeId: "OUT-001",
               disposition: targetKind === "topic" ? "transferred" : "promoted",
               owner: "PM",
@@ -742,7 +730,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
     const updated = await invokeMcpRequest(
       call(MCP_TOPIC_UPDATE_TOOL, {
         id: "TOPIC-000042",
-        expectedRevision: 1,
+
         markdown: topic(2),
       }),
       dependencies,
@@ -914,7 +902,7 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
     const updated = await invokeMcpRequest(
       call(MCP_TOPIC_UPDATE_TOOL, {
         id: "TOPIC-000042",
-        expectedRevision: 1,
+
         markdown: topic(2, "waiting"),
       }),
       dependencies,
@@ -948,7 +936,7 @@ test("MCPからMeeting Outcomeを処置してCloseする", async () => {
     const response = await invokeMcpRequest(
       call(MCP_MEETING_TREAT_OUTCOME_TOOL, {
         meetingId: "MTG-000042",
-        expectedRevision: 1,
+
         outcomeId: "OUT-001",
         disposition: "completed",
         owner: "PM",
@@ -1013,7 +1001,7 @@ test("MCPからTopicを実在CHGへ昇格接続する", async () => {
     const response = await invokeMcpRequest(
       call(MCP_TOPIC_PROMOTE_TOOL, {
         topicId: "TOPIC-000042",
-        expectedRevision: 1,
+
         changeId: "CHG-000010",
         reason: "変更を採用した",
         remainingResponsibility: "CHG完了後にCloseを判断する",

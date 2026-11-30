@@ -32,9 +32,9 @@ import type { ObjectivePlan, ProjectObjectiveDefinition } from "./types.ts";
 export function savePlan(
   access: ExecutionModelAccess,
   request: Readonly<
-    { projectId: string; milestoneId: string; expected: StateVersion } & {
+    { projectId: string; milestoneId: string; expected?: StateVersion } & {
       definition: ObjectivePlan;
-      expectedDefinitionHash: string | null;
+      expectedDefinitionHash?: string | null;
     }
   >,
 ) {
@@ -85,10 +85,10 @@ export function createObjective(
 export function updateObjective(
   access: ExecutionModelAccess,
   request: Readonly<
-    { projectId: string; milestoneId: string; expected: StateVersion } & {
+    { projectId: string; milestoneId: string; expected?: StateVersion } & {
       objectiveId: string;
-      definition: ProjectObjectiveDefinition;
-      expectedDefinitionHash: string;
+      definition: Partial<ProjectObjectiveDefinition>;
+      expectedDefinitionHash?: string;
     }
   >,
 ) {
@@ -113,9 +113,9 @@ export function updateObjective(
 export function deleteObjective(
   access: ExecutionModelAccess,
   request: Readonly<
-    { projectId: string; milestoneId: string; expected: StateVersion } & {
+    { projectId: string; milestoneId: string; expected?: StateVersion } & {
       objectiveId: string;
-      expectedDefinitionHash: string;
+      expectedDefinitionHash?: string;
     }
   >,
 ) {

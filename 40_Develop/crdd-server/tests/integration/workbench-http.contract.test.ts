@@ -85,36 +85,6 @@ test("管理HTTPの観測は配列を状態値に変換せず未定義の改訂�
 });
 
 /**
- * 廃止した別Host接続入力が単体利用へ暗黙に後退しないことを確認する。
- * @responsibility 現行起動構成の閉集合と外部通信0を検証する。
- * @trace ERB-IT-021
- * @precondition 現行Workbench公開入口とRepository Rootを使用する。
- * @stimulus 廃止済みRemote接続fieldを持つ起動要求を一回渡す。
- * @observation 固定構成拒否とfetch呼出し0を観測する。
- * @oracle Listener起動や単体Repositoryへのfallbackに進まない。
- * @cleanup fetch mockは試験終了時に復元される。生成資源なし。
- * @boundary 起動構成のみ。MCP Server自体の能力を変更しない。
- */
-test("廃止したRemote起動構成は外部通信せず拒否する", async (t) => {
-  const fetchSpy = t.mock.method(globalThis, "fetch", async () => {
-    throw new Error("unexpected_remote_fetch");
-  });
-  await assert.rejects(
-    startWorkbench({
-      workingDirectory: repositoryRoot,
-      remoteConnection: {
-        mcpEndpoint: "http://127.0.0.1:1/mcp",
-        token: "fixture",
-      },
-    } as unknown as Parameters<typeof startWorkbench>[0]),
-    {
-      message: "workbench_configuration_invalid",
-    },
-  );
-  assert.equal(fetchSpy.mock.callCount(), 0);
-});
-
-/**
  * Allowlist外Routeを拒否し終了後Listenerを残さないことを検証する。
  *
  * @responsibility Workbenchの公開Path境界とListener cleanupの合否判定を所有する。
@@ -179,7 +149,10 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         )
         .map(([, { operationId }]) => operationId),
     );
-    assert.ok(operationIds.every((id) => typeof id === "string" && id !== ""));
+    for (const id of operationIds) {
+      assert.equal(typeof id, "string");
+      assert.match(id, /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u);
+    }
     assert.equal(new Set(operationIds).size, operationIds.length);
     for (const [resource, item] of Object.entries(
       doc.paths as Record<string, Record<string, unknown>>,
@@ -187,6 +160,11 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       if (Object.hasOwn(item, "get")) {
         const head = doc.paths[resource].head;
         assert.ok(head, resource);
+        assert.equal(
+          head.operationId,
+          `head_${doc.paths[resource].get.operationId}`,
+          resource,
+        );
         for (const response of Object.values(head.responses))
           assert.equal(
             Object.hasOwn(response as object, "content"),
@@ -195,7 +173,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
           );
       }
     for (const resource of [
-      "/.well-known/crdd-workbench-health",
+      "/health",
       "/api/workbench/context",
       "/api/workbench/overview",
     ]) {
@@ -213,6 +191,22 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ["repositoryId", "q", "state", "cursor", "limit"],
     );
     const repoRoute = "/api/repositories/{repositoryId}";
+    const aiSelectionRead = doc.paths[`${repoRoute}/ai-selection`];
+    const invalidAiSelection =
+      "/api/repositories/repository.example/ai-selection?unexpected=1";
+    for (const [method, httpMethod] of [
+      ["get", "GET"],
+      ["head", "HEAD"],
+    ] as const) {
+      assert.ok(aiSelectionRead[method].responses["400"]);
+      const response = await requestRaw(
+        handle.baseUrl,
+        invalidAiSelection,
+        httpMethod,
+      );
+      assert.equal(response.status, 400);
+      if (method === "head") assert.equal(response.body.length, 0);
+    }
     for (const [resource, expectedParameters, invalidQuery] of [
       [
         "/api/projects",
@@ -266,7 +260,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     );
     assert.equal(
       doc.paths["/api/workbench/context"].get.operationId,
-      "readWorkbenchContext",
+      "get_workbench_context",
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/workbench/view"), false);
     assert.equal(
@@ -274,9 +268,20 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "get_project",
     );
     assert.equal(
-      doc.paths["/api/repositories/{repositoryId}/projects/{projectId}/context"]
-        .get.operationId,
+      doc.paths["/api/repositories/{repositoryId}/context"].get.operationId,
       "get_project_context",
+    );
+    const contextParams =
+      doc.paths["/api/repositories/{repositoryId}/context"].get.parameters;
+    assert.equal(contextParams.length, 1);
+    assert.equal(contextParams[0].name, "repositoryId");
+    assert.match(
+      "repository.fixture",
+      new RegExp(contextParams[0].schema.pattern, "u"),
+    );
+    assert.doesNotMatch(
+      "../other",
+      new RegExp(contextParams[0].schema.pattern, "u"),
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/workspace"), false);
     const workspace = doc.paths["/api/repositories/{repositoryId}/workspaces"];
@@ -294,6 +299,18 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       workspace.post.requestBody.content["application/json"].schema;
     assert.equal(workspaceCreate.additionalProperties, false);
     assert.equal(Object.hasOwn(workspaceCreate.properties, "operation"), false);
+    assert.equal(Object.hasOwn(workspaceCreate.properties, "projectId"), false);
+    assert.equal(
+      Object.hasOwn(workspaceCreate.properties, "expectedGeneration"),
+      false,
+    );
+    const workspaceSelect =
+      doc.paths["/api/repositories/{repositoryId}/selected-workspace"].put
+        .requestBody.content["application/json"].schema;
+    assert.equal(
+      Object.hasOwn(workspaceSelect.properties, "expectedGeneration"),
+      false,
+    );
     assert.equal(
       Object.hasOwn(workspaceCreate.properties, "repositoryId"),
       false,
@@ -301,6 +318,16 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     const workspaceRename =
       doc.paths["/api/repositories/{repositoryId}/workspaces/{workspaceId}"]
         .patch;
+    const workspaceDiscard =
+      doc.paths["/api/repositories/{repositoryId}/workspaces/{workspaceId}"]
+        .delete;
+    assert.equal(Object.hasOwn(workspaceDiscard, "requestBody"), false);
+    assert.equal(
+      workspaceDiscard.parameters.find(
+        (parameter: { name: string }) => parameter.name === "queueId",
+      )?.in,
+      "query",
+    );
     assert.ok(
       workspaceRename.parameters.some(
         (p: { name: string; in: string }) =>
@@ -318,8 +345,8 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     assert.equal(Object.hasOwn(doc.paths, "/api/repository"), false);
     const gitRepository = "/api/repositories/{repositoryId}";
     for (const [resource, operation, fields] of [
-      ["tree", "readRepositoryTree", ["repositoryId", "directory", "cursor"]],
-      ["diff", "readRepositoryFileDiff", ["repositoryId", "path"]],
+      ["tree", "read_repository_tree", ["repositoryId", "directory", "cursor"]],
+      ["diff", "read_repository_file_diff", ["repositoryId", "path"]],
     ] as const) {
       const read = doc.paths[`${gitRepository}/worktree/${resource}`];
       assert.equal(read.get.operationId, operation);
@@ -330,10 +357,24 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       );
     }
     const staging = doc.paths[`${gitRepository}/staging`];
-    assert.equal(staging.post.operationId, "stageRepositoryPath");
-    assert.equal(staging.delete.operationId, "unstageRepositoryPath");
+    assert.equal(staging.post.operationId, "stage_repository_path");
+    assert.equal(staging.delete.operationId, "unstage_repository_path");
+    assert.equal(staging.delete.requestBody, undefined);
+    assert.ok(
+      staging.delete.parameters.some(
+        (parameter: { name: string; in: string; required: boolean }) =>
+          parameter.name === "path" &&
+          parameter.in === "query" &&
+          parameter.required,
+      ),
+    );
     const publication =
-      doc.paths[`${gitRepository}/revisions/{revision}/publication`].post;
+      doc.paths[`${gitRepository}/commits/{commitId}/push`].post;
+    assert.equal(
+      doc.paths[`${gitRepository}/commits`].post.operationId,
+      "create_commit",
+    );
+    assert.equal(publication.operationId, "push_commit");
     assert.deepEqual(
       publication.requestBody.content["application/json"].schema.required,
       ["destination", "branch", "humanConfirmed"],
@@ -349,7 +390,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ],
       [`${repoRoute}/ai-selection`, "get", [200, 503]],
       [`${repoRoute}/ai-selection`, "put", [200, 400, 403, 409, 503]],
-      [`${repoRoute}/revisions`, "post", [201, 403, 503]],
+      [`${repoRoute}/commits`, "post", [201, 403, 503]],
     ] as const)
       for (const code of codes)
         assert.ok(
@@ -390,6 +431,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     assert.deepEqual(Object.keys(activity.get.responses), [
       "200",
       "400",
+      "401",
       "403",
       "404",
       "503",
@@ -427,16 +469,25 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     }
     assert.equal(
       doc.paths[`${aiRepository}/ai-requests`].post.operationId,
-      "startAiRequest",
+      "start_ai_request",
     );
+    const aiStart = doc.paths[`${aiRepository}/ai-requests`].post;
+    assert.deepEqual(
+      Object.keys(aiStart.responses).filter((status) => status.startsWith("2")),
+      ["202"],
+    );
+    assert.equal(aiStart.responses["202"].headers.Location.required, true);
+    const aiCancel =
+      doc.paths[`${aiRepository}/ai-requests/{requestId}/cancel`].post;
+    assert.equal(aiCancel.responses["202"].headers.Location.required, true);
     assert.equal(
-      doc.paths[`${aiRepository}/ai-requests/{requestId}/cancellation`].post
+      doc.paths[`${aiRepository}/ai-requests/{requestId}/cancel`].post
         .operationId,
-      "cancelAiRequest",
+      "cancel_ai_request",
     );
     assert.equal(
       doc.paths[`${aiRepository}/ai-request`].put.operationId,
-      "selectAiRequest",
+      "select_ai_request",
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/ai-selection"), false);
     const aiSelection =
@@ -459,45 +510,44 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         aiSelection.put.requestBody.content["application/json"].schema
           .properties,
       ).sort(),
-      ["config", "expectedIdentity"],
+      ["config"],
     );
     assert.deepEqual(Object.keys(doc.paths).sort(), [
-      "/.well-known/crdd-workbench-health",
       "/api/projects",
       "/api/projects/{projectId}",
       "/api/repositories/{repositoryId}/activity",
       "/api/repositories/{repositoryId}/ai-request",
       "/api/repositories/{repositoryId}/ai-requests",
       "/api/repositories/{repositoryId}/ai-requests/{requestId}",
-      "/api/repositories/{repositoryId}/ai-requests/{requestId}/cancellation",
+      "/api/repositories/{repositoryId}/ai-requests/{requestId}/cancel",
       "/api/repositories/{repositoryId}/ai-selection",
       "/api/repositories/{repositoryId}/artifacts",
       "/api/repositories/{repositoryId}/changes/{changeId}",
+      "/api/repositories/{repositoryId}/commits",
+      "/api/repositories/{repositoryId}/commits/{commitId}/push",
+      "/api/repositories/{repositoryId}/context",
       "/api/repositories/{repositoryId}/meetings",
       "/api/repositories/{repositoryId}/meetings/{meetingId}",
-      "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treatment",
-      "/api/repositories/{repositoryId}/projects/{projectId}/context",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/decisions",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/decisions/{decisionId}/answers",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/decisions/{decisionId}/application",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/decisions/{decisionId}/closure",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/definition",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/objectives",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/objectives/{objectiveId}",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/plan",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/runs",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/tasks",
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/tasks/{taskId}",
-      "/api/repositories/{repositoryId}/revisions",
-      "/api/repositories/{repositoryId}/revisions/{revision}/publication",
+      "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treat",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/answers",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/apply",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/close",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/definition",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/objectives",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/objectives/{objectiveId}",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/plan",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/runs",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/tasks",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/tasks/{taskId}",
       "/api/repositories/{repositoryId}/runs/{requestId}",
-      "/api/repositories/{repositoryId}/runs/{requestId}/cancellation",
-      "/api/repositories/{repositoryId}/runs/{requestId}/resumption",
+      "/api/repositories/{repositoryId}/runs/{requestId}/cancel",
+      "/api/repositories/{repositoryId}/runs/{requestId}/resume",
       "/api/repositories/{repositoryId}/selected-workspace",
       "/api/repositories/{repositoryId}/staging",
       "/api/repositories/{repositoryId}/topics",
       "/api/repositories/{repositoryId}/topics/{topicId}",
-      "/api/repositories/{repositoryId}/topics/{topicId}/promotion",
+      "/api/repositories/{repositoryId}/topics/{topicId}/promote",
       "/api/repositories/{repositoryId}/workspaces",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/hold",
@@ -507,6 +557,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "/api/repositories/{repositoryId}/worktree/tree",
       "/api/workbench/context",
       "/api/workbench/overview",
+      "/health",
     ]);
     const merge =
       doc.paths[
@@ -515,9 +566,24 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     assert.equal(merge.operationId, "merge_workspace");
     assert.deepEqual(
       merge.requestBody.content["application/json"].schema.required.toSorted(),
-      ["projectId", "queueId", "sourceCommit"],
+      ["sourceCommit"],
     );
     const topics = doc.paths["/api/repositories/{repositoryId}/topics"];
+    for (const resource of ["topics", "meetings"]) {
+      const record = doc.paths[`${repoRoute}/${resource}`];
+      assert.equal(
+        record.get.parameters.find(
+          (parameter: { name: string }) => parameter.name === "limit",
+        ).schema.maximum,
+        50,
+      );
+      const invalid = await requestRaw(
+        handle.baseUrl,
+        `/api/repositories/repository.example/${resource}?limit=51`,
+        "GET",
+      );
+      assert.equal(invalid.status, 400);
+    }
     assert.equal(topics.get.operationId, "list_topics");
     assert.equal(topics.post.operationId, "create_topic");
     assert.deepEqual(
@@ -530,12 +596,18 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       doc.paths["/api/repositories/{repositoryId}/topics/{topicId}"];
     assert.deepEqual(
       topic.patch.requestBody.content["application/json"].schema.required,
-      ["expectedRevision", "markdown"],
+      ["markdown"],
     );
+    for (const kind of ["topic", "meeting"]) {
+      const { delete: remove } = doc.paths[`${repoRoute}/${kind}s/{${kind}Id}`];
+      assert.equal(remove.operationId, `delete_${kind}`);
+      assert.equal(Object.hasOwn(remove, "requestBody"), false);
+      assert.ok(remove.responses["409"]);
+    }
     const outcome =
       doc.paths[
-        "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treatment"
-      ].put;
+        "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treat"
+      ].post;
     assert.equal(outcome.operationId, "treat_meeting_outcome");
     assert.ok(
       !Object.hasOwn(
@@ -580,13 +652,27 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       [
         ["repositoryId", "path", true],
         ["requestId", "path", true],
-        ["projectId", "query", true],
         ["repositoryRevision", "query", true],
         ["queueId", "query", false],
       ],
     );
+    for (const { name, schema } of stateRoute.get.parameters as {
+      name: string;
+      schema: { pattern: string };
+    }[]) {
+      const pattern = new RegExp(schema.pattern, "u");
+      if (name === "repositoryRevision") {
+        assert.match("a".repeat(40), pattern);
+        assert.match("b".repeat(64), pattern);
+        assert.doesNotMatch("a".repeat(41), pattern);
+        assert.doesNotMatch("main", pattern);
+      } else {
+        assert.match("record.fixture", pattern);
+        assert.doesNotMatch("../other", pattern);
+      }
+    }
     const decisionCollection =
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/decisions";
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions";
     const decisionPathFields = [
       "operation",
       "repositoryId",
@@ -611,38 +697,53 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       [
         `${decisionCollection}/{decisionId}/answers`,
         "answer_decision",
-        [...decisionPathFields, "decisionId", "status"],
-        [...decisionVersionFields, "selectedOption"],
+        [
+          ...decisionPathFields,
+          ...decisionVersionFields,
+          "decisionId",
+          "status",
+        ],
+        ["selectedOption"],
       ],
       [
-        `${decisionCollection}/{decisionId}/application`,
+        `${decisionCollection}/{decisionId}/apply`,
         "apply_decision",
-        [...decisionPathFields, "decisionId", "selectedOption"],
-        decisionVersionFields,
+        [
+          ...decisionPathFields,
+          ...decisionVersionFields,
+          "decisionId",
+          "selectedOption",
+        ],
+        [],
       ],
       [
-        `${decisionCollection}/{decisionId}/closure`,
+        `${decisionCollection}/{decisionId}/close`,
         "close_decision",
-        [...decisionPathFields, "decisionId", "selectedOption"],
-        [...decisionVersionFields, "status", "reason"],
+        [
+          ...decisionPathFields,
+          ...decisionVersionFields,
+          "decisionId",
+          "selectedOption",
+        ],
+        ["status", "reason"],
       ],
       [
-        "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}/runs",
-        "start_objective",
+        "/api/repositories/{repositoryId}/milestones/{milestoneId}/runs",
+        "start_run",
         ["operation", "repositoryId", "projectId", "milestoneId"],
         ["requestId", "plan", "taskInputs"],
       ],
       [
-        "/api/repositories/{repositoryId}/runs/{requestId}/resumption",
-        "resume_objective",
-        ["operation", "repositoryId", "requestId"],
-        ["projectId", "milestoneId", "plan", "taskInputs"],
+        "/api/repositories/{repositoryId}/runs/{requestId}/resume",
+        "resume_run",
+        ["operation", "repositoryId", "requestId", "projectId"],
+        ["milestoneId", "plan", "taskInputs"],
       ],
       [
-        "/api/repositories/{repositoryId}/runs/{requestId}/cancellation",
-        "cancel_objective",
-        ["operation", "repositoryId", "requestId"],
-        ["projectId", "launchId"],
+        "/api/repositories/{repositoryId}/runs/{requestId}/cancel",
+        "cancel_run",
+        ["operation", "repositoryId", "requestId", "projectId"],
+        ["launchId"],
       ],
     ] as const) {
       const { post } = doc.paths[pathname];
@@ -658,15 +759,17 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         assert.ok(Object.hasOwn(body.properties, "comment"));
         assert.ok(!body.required.includes("comment"));
       }
-      if (operationId === "cancel_objective") {
+      if (operationId === "cancel_run") {
         assert.ok(!Object.hasOwn(post.responses, "200"));
-        assert.deepEqual(body.required, ["projectId", "launchId"]);
+        assert.deepEqual(body.required, ["launchId"]);
         assert.equal(
           post.responses["202"].content["application/json"].schema.properties
             .status.const,
           "cancellation_requested",
         );
       }
+      if (operationId === "start_run" || operationId === "resume_run")
+        assert.equal(post.responses["202"].headers.Location.required, true);
       for (const [field, accepted, rejected] of [
         ["question", `\n${"問".repeat(8193)}`, " \n"],
         ["comment", "注".repeat(1025), "注\n"],
@@ -771,7 +874,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         404,
       );
     const definitionBase =
-      "/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}";
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}";
     assert.equal(Object.hasOwn(doc.paths, "/api/execution/definition"), false);
     for (const [resource, methods] of [
       ["definition", ["post"]],
@@ -786,9 +889,19 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         methods,
       );
     const taskItem = doc.paths[`${definitionBase}/tasks/{taskId}`];
-    assert.deepEqual(
-      taskItem.delete.requestBody.content["application/json"].schema.required,
-      ["expected", "expectedDefinitionHash"],
+    assert.equal(Object.hasOwn(taskItem.delete, "requestBody"), false);
+    const details409 = (operation: typeof taskItem.patch) =>
+      operation.responses["409"].content["application/json"].schema.properties
+        .details;
+    assert.equal(details409(taskItem.patch).properties.status.const, "blocked");
+    assert.equal(
+      details409(taskItem.delete).properties.status.const,
+      "blocked",
+    );
+    const taskCreate = doc.paths[`${definitionBase}/tasks`].post;
+    assert.equal(
+      details409(taskCreate).oneOf[0].properties.reason.const,
+      "state_changed",
     );
     const taskList = doc.paths[`${definitionBase}/tasks`].get.parameters;
     assert.equal(
@@ -873,26 +986,24 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
 test("Express受付は現行のPath・Method・HEAD・固定拒否を維持する", async () => {
   const handle = await startWorkbench({ workingDirectory: repositoryRoot });
   try {
+    const repo = "/api/repositories/repo.fixture";
     for (const [method, pathname, expectedStatus, expectedBody] of [
       ["GET", "/PROJECT", 404, "not_found\n"],
       ["GET", "/project/", 404, "not_found\n"],
       ["GET", "/%70roject", 404, "not_found\n"],
       ["GET", "/unknown", 404, "not_found\n"],
-      ["GET", "/api/workbench/view", 404, '{"error":"resource_not_found"}'],
-      ["HEAD", "/api/workbench/view", 404, ""],
-      ["GET", "/api/projects/%ZZ", 400, '{"error":"invalid_request"}'],
-      ["HEAD", "/api/projects/%ZZ", 400, ""],
       [
         "GET",
-        "/api/workbench/view?route=%2Fproject",
-        404,
-        '{"error":"resource_not_found"}',
+        `${repo}/context?projectId=project.other`,
+        400,
+        '{"error":"invalid_request"}',
       ],
+      ["GET", "/api/projects/%ZZ", 400, '{"error":"invalid_request"}'],
+      ["HEAD", "/api/projects/%ZZ", 400, ""],
       ["POST", "/unknown", 404, "not_found\n"],
       ["OPTIONS", "/", 405, "method_not_allowed\n"],
       ["PUT", "/", 405, "method_not_allowed\n"],
-      ["POST", "/api/workspace/", 404, '{"error":"resource_not_found"}'],
-      ["POST", "/api/workspace", 404, '{"error":"resource_not_found"}'],
+      ["POST", "/api/unknown-write", 404, '{"error":"resource_not_found"}'],
       [
         "POST",
         "/api/projects/project.example",
@@ -913,11 +1024,16 @@ test("Express受付は現行のPath・Method・HEAD・固定拒否を維持す�
       if (expectedStatus === 405)
         assert.equal(response.headers.get("allow"), "GET, HEAD");
     }
-    const url = `${handle.baseUrl}/.well-known/crdd-workbench-health`;
+    const url = `${handle.baseUrl}/health`;
     const get = await fetch(url);
     const body = await get.text();
     const head = await fetch(url, { method: "HEAD" });
     assert.equal(get.status, 200);
+    assert.deepEqual(JSON.parse(body), {
+      contract: "crdd/server/health/v1",
+      status: "ready",
+      mode: "repository",
+    });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
     assert.equal(

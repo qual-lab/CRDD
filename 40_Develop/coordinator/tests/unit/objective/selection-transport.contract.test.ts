@@ -25,27 +25,25 @@ import {
   withCallerPlan,
 } from "../../../../execution-model/tests/fixtures/execution-plan.ts";
 import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
+import { createCoordinatorObjectiveResult } from "../../../src/lifecycle/execution.ts";
 import {
   createExecutionProcessRecoveryIdentity,
   getExecutionProcessInstanceIdentity,
   isCleanStateContention,
 } from "../../../src/lifecycle/host.ts";
-import { createCoordinatorObjectiveResult } from "../../../src/lifecycle/execution.ts";
 import { resolveTaskExecutionSelections } from "../../../src/lifecycle/selection.ts";
 import {
-  buildObjectiveTaskRequest,
   buildObjectiveTaskExecutions,
-  inspectCoordinatorObjectiveResult,
-  inspectTaskStartCandidates,
+  buildObjectiveTaskRequest,
   captureTaskStartCandidates,
-  validIdentity,
-} from "../../../src/lifecycle/validation.ts";
-import {
   createCoordinatorStableId,
   createProjectRecoveryApplicationId,
   deriveCoordinatorRepositoryBindingId,
   hashCoordinatorContent,
+  inspectCoordinatorObjectiveResult,
+  inspectTaskStartCandidates,
   objectiveQueueId,
+  validIdentity,
 } from "../../../src/lifecycle/validation.ts";
 import { selectionConfig } from "../../fixtures/ai-selection.ts";
 
@@ -227,7 +225,7 @@ test("Objectiveは現在改訂または採用済みWorkspaceを確認してか�
       "request",
       "repositoryRoot",
       "repositoryBindingId",
-      "workspacePlanReadyForAcceptance",
+      "matchesWorkspaceIntegrationRevision",
       "validIdentity",
       "blocked",
       "intake",
@@ -881,7 +879,6 @@ const objective = Object.freeze(
     maximumConcurrency: 1,
     maximumReplans: 0,
     originLane: "interactive" as const,
-    adoptResult: false,
   }),
 );
 
@@ -1690,15 +1687,15 @@ test("通常実行でのObjective終了観測は理由とEffectなしの公開�
 });
 
 /**
- * 採用・品質待ちの表示更新と履歴整理失敗で、捕捉済み結果を再生成しない。
+ * 品質受入待ちの表示更新と履歴整理失敗で、捕捉済み結果を再生成しない。
  * @trace PRL-UT-014
  * @precondition 凍結済みのWorkspace観測と回復情報を持つ元結果を使う。
- * @stimulus 同じQueue、別のWorkspace、観測不能、採用済み、履歴整理失敗を与える。
- * @observation Queueと採用の観測数、公開理由、Workspace観測と回復情報の参照。
+ * @stimulus 同じQueue、別のWorkspace、観測不能、品質受入済み、履歴整理失敗を与える。
+ * @observation Queueの観測数、公開理由、Workspace観測と回復情報の参照。
  * @oracle 現在照合は元の順序で行い、表示変更で観測を再検査・差替えしない。
  * @cleanup N/A: メモリのみ。
  */
-test("Objectiveの実行後表示は採用と現在Queueを同じ版で照合し捕捉済みの結果を保つ", async () => {
+test("Objectiveの実行後表示はGitマージを見ずに現在Queueを照合し捕捉済みの結果を保つ", async () => {
   const source = stripTypeScriptTypes(objectiveRecoverySource);
   const start = source.indexOf("    const wasIntegrationPending =");
   const end = source.indexOf("  })().catch(", start);
@@ -1713,7 +1710,7 @@ test("Objectiveの実行後表示は採用と現在Queueを同じ版で照合し
     [
       "readWorkspaceState",
       "resolveExecutionStorageDirectory",
-      "workspacePlanReadyForAcceptance",
+      "matchesWorkspaceIntegrationRevision",
       "waitForStateContention",
     ],
   );
@@ -1742,11 +1739,11 @@ test("Objectiveの実行後表示は採用と現在Queueを同じ版で照合し
   for (const [condition, reason] of [
     ["ready", "coordinator_quality_acceptance_required"],
     ["direct", "coordinator_quality_acceptance_required"],
-    ["waiting", "coordinator_workspace_adoption_required"],
+    ["waiting", "coordinator_quality_acceptance_required"],
     ["foreign", "coordinator_workspace_target_unconfirmed"],
     ["contended", "coordinator_workspace_target_unconfirmed"],
     ["unknown", "coordinator_workspace_target_unconfirmed"],
-    ["retry", "coordinator_workspace_adoption_required"],
+    ["retry", "coordinator_quality_acceptance_required"],
     ["accepted", "coordinator_objective_already_accepted"],
     ["unrelated", "untouched"],
   ] as const) {
@@ -1794,21 +1791,8 @@ test("Objectiveの実行後表示は採用と現在Queueを同じ版で照合し
         assert.equal(root, "root");
         return "repository";
       },
-      (...args: unknown[]) => {
-        calls.push("acceptance");
-        assert.deepEqual(args, [
-          "root",
-          "binding",
-          request.projectId,
-          request.milestoneId,
-          request.repositoryRevision,
-          "known-head",
-          queue.queueId,
-          observed,
-        ]);
-        assert.ok(observed);
-        assert.strictEqual(args[7], observed);
-        return condition === "ready";
+      () => {
+        assert.fail("品質受入待ちの表示にGitマージ結果は不要");
       },
       async (signal: AbortSignal, read: () => unknown) => {
         assert.equal(signal.aborted, false);
@@ -1847,8 +1831,8 @@ test("Objectiveの実行後表示は採用と現在Queueを同じ版で照合し
             condition === "contended"
           ? ["read"]
           : condition === "retry"
-            ? ["read", "read", "acceptance"]
-            : ["read", "acceptance"],
+            ? ["read", "read"]
+            : ["read"],
     );
   }
   const execute = compileFunction(

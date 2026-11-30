@@ -8,19 +8,19 @@
  * @scope mcp、project、runtime、stdio
  * @boundary EST-ST-012=System/E2E: MCP stdio入口→Application→応答stream
  */
-import { runMcpStdioFixture } from "../support/mcp-factory.ts";
+
 import assert from "node:assert/strict";
-import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { runCoordinatorStdioFixture } from "../fixtures/sdk-request.ts";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { objectiveRunTools } from "../../src/transport/mcp-types.ts";
+import { runCoordinatorStdioFixture } from "../fixtures/sdk-request.ts";
+import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 
 /**
  * 公式Clientが公開stdio入口で一覧とToolを往復できることを確認する。
@@ -94,25 +94,25 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         .map(([, { operationId }]) => operationId),
     );
     const httpOnly = [
-      "readWorkbenchHealth",
-      "readWorkbenchOverview",
-      "readWorkbenchContext",
+      "get_server_health",
+      "get_workbench_overview",
+      "get_workbench_context",
       "get_project",
       "get_change_document",
       "get_owner_artifact",
-      "readRepositoryTree",
-      "readRepositoryFileDiff",
-      "readAiSelection",
-      "saveAiSelection",
-      "readCurrentAiRequest",
-      "getAiRequest",
-      "startAiRequest",
-      "selectAiRequest",
-      "cancelAiRequest",
-      "stageRepositoryPath",
-      "unstageRepositoryPath",
-      "createRepositoryRevision",
-      "publishRepositoryRevision",
+      "read_repository_tree",
+      "read_repository_file_diff",
+      "read_ai_selection",
+      "save_ai_selection",
+      "read_current_ai_request",
+      "get_ai_request",
+      "start_ai_request",
+      "select_ai_request",
+      "cancel_ai_request",
+      "stage_repository_path",
+      "unstage_repository_path",
+      "create_commit",
+      "push_commit",
     ];
     // HEADの操作IDはGETのHTTP用補助であり、独立したMCP Toolにはしない。
     for (const operation of httpOnly)
@@ -448,12 +448,35 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   const response = JSON.parse(result.stdout);
   const tools = response.result.tools as {
     name: string;
+    title?: string;
+    annotations: { readOnlyHint: boolean };
     inputSchema: unknown;
   }[];
   assert.equal(
     tools.some(({ name }) => name === "crdd.manage_workspace"),
     false,
   );
+  for (const { name, annotations } of tools) {
+    assert.equal(typeof annotations?.readOnlyHint, "boolean", name);
+  }
+  for (const [name, title, readOnly] of [
+    ["crdd.get_execution_plan", "実行計画の取得", true],
+    ["crdd.list_objectives", "目標の一覧", true],
+    ["crdd.list_tasks", "タスクの一覧", true],
+    ["crdd.initialize_execution_definition", "実行定義の初期化", false],
+    ["crdd.save_execution_plan", "実行計画の保存", false],
+    ["crdd.create_objective", "目標の作成", false],
+    ["crdd.update_objective", "目標の更新", false],
+    ["crdd.delete_objective", "目標の削除", false],
+    ["crdd.create_task", "タスクの作成", false],
+    ["crdd.update_task", "タスクの更新", false],
+    ["crdd.delete_task", "タスクの削除", false],
+  ] as const) {
+    const tool = tools.find((tool) => tool.name === name);
+    assert.ok(tool, name);
+    assert.equal(tool.title, title);
+    assert.equal(tool.annotations.readOnlyHint, readOnly, name);
+  }
   for (const name of [
     "crdd.list_workspaces",
     "crdd.get_workspace",
@@ -467,6 +490,16 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   ]) {
     const tool = tools.find((tool) => tool.name === name);
     assert.ok(tool);
+    assert.match(tool.title ?? "", /作業領域/u);
+    assert.equal(
+      tool.annotations.readOnlyHint,
+      [
+        "crdd.list_workspaces",
+        "crdd.get_workspace",
+        "crdd.inspect_workspace",
+      ].includes(name),
+      name,
+    );
     assert.doesNotMatch(
       JSON.stringify(tool.inputSchema),
       /ownerRoot|authorize|referencesReleased|"operation"|"command"/u,
@@ -658,7 +691,7 @@ test("template toolsの公開入口はRepository Project Contextを取得する"
   await inactiveMcp.body?.cancel();
   child.stdin.end();
   const status = await exited;
-  await assert.rejects(fetch(`${address}/.well-known/crdd-workbench-health`));
+  await assert.rejects(fetch(`${address}/health`));
   assert.equal(status, 0, stderr);
   const project = response.result.structuredContent.project;
   assert.equal(project.projectId, "qual-lab.crdd");
@@ -769,7 +802,7 @@ test("parent EOF aborts and joins an active semantic request before stdio closes
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
       },
-      name: "crdd.start_objective",
+      name: "crdd.start_run",
       arguments: withCallerPlan({
         requestId: "request-parent-loss",
         projectId: "project-a",
@@ -782,7 +815,6 @@ test("parent EOF aborts and joins an active semantic request before stdio closes
         maximumConcurrency: 1,
         maximumReplans: 0,
         originLane: "interactive",
-        adoptResult: false,
       }),
     },
   };
@@ -820,7 +852,7 @@ test("stdio preserves semantic cleanup uncertainty after transport cleanup", asy
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
       },
-      name: "crdd.start_objective",
+      name: "crdd.start_run",
       arguments: withCallerPlan({
         requestId: "request-recovery",
         projectId: "project-a",
@@ -833,7 +865,6 @@ test("stdio preserves semantic cleanup uncertainty after transport cleanup", asy
         maximumConcurrency: 1,
         maximumReplans: 0,
         originLane: "interactive",
-        adoptResult: false,
       }),
     },
   };

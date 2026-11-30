@@ -10,7 +10,6 @@
  */
 
 import assert from "node:assert/strict";
-import { prepareFixtureRecovery } from "../support/recovery-repository.ts";
 import cp from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -18,8 +17,6 @@ import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { containerCreation } from "../../../docker-isolation/src/execution/preparation.ts";
-import { DIAGNOSTIC_IMAGE } from "../../../docker-isolation/src/image/assets.ts";
 import {
   type IsolationRequest,
   prepareIsolation,
@@ -28,10 +25,13 @@ import type {
   ExecutionOperationRecord,
   OperationRecord,
 } from "@qual-lab/crdd-execution-model";
+import { containerCreation } from "../../../docker-isolation/src/execution/preparation.ts";
+import { DIAGNOSTIC_IMAGE } from "../../../docker-isolation/src/image/assets.ts";
 import { getIsolationSettings } from "../../src/lifecycle/environment.ts";
 import { canonicalJson } from "../support/contract-assertions.ts";
-import { sourceUrl } from "../support/task-requests.ts";
 import { recoveryEnvironmentFixtureUrl } from "../support/recovery.ts";
+import { prepareFixtureRecovery } from "../support/recovery-repository.ts";
+import { sourceUrl } from "../support/task-requests.ts";
 import { executionSelection } from "./ai-selection.ts";
 
 const mode = process.argv[2];
@@ -1335,7 +1335,8 @@ if (mode !== "recovery") {
       const gitCommand = vector?.[0] === "-C" ? vector[2] : vector?.[0];
       const gitRoot = vector?.[0] === "-C" ? vector[1] : cwd;
       const isReadOnlyGit =
-        file === "git" &&
+        typeof file === "string" &&
+        /^git(?:\.exe)?$/iu.test(path.basename(file)) &&
         (gitRoot === root || gitRoot === distribution) &&
         [
           "rev-parse",

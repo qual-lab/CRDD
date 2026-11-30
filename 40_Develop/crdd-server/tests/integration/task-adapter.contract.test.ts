@@ -9,17 +9,8 @@
  * @scope mcp、project、runtime、adapter、protocol
  * @boundary メモリ内の公式SDK受付から実行操作の有限依存まで。
  */
-import {
-  type McpFixtureSource,
-  runMcpStdioFixture,
-} from "../support/mcp-factory.ts";
+
 import assert from "node:assert/strict";
-import {
-  type CallToolResult,
-  fromJsonSchema,
-  McpServer,
-  ProtocolError,
-} from "@modelcontextprotocol/server";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -31,23 +22,23 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
 import {
-  createExecutionProcessRecoveryIdentity,
-  isCleanStateContention,
-  observeObjectiveLeaseOwner,
-} from "../../../coordinator/src/lifecycle/host.ts";
+  type CallToolResult,
+  fromJsonSchema,
+  McpServer,
+  ProtocolError,
+} from "@modelcontextprotocol/server";
+import * as coordinatorOperations from "@qual-lab/crdd-coordinator";
 import {
   inspectCoordinatorObjectiveRequest,
   inspectCoordinatorObjectiveResult,
 } from "@qual-lab/crdd-coordinator";
-import * as coordinatorOperations from "@qual-lab/crdd-coordinator";
-import { inspectWorkspaceCommand } from "../../src/service/workspace.ts";
-import {
-  createObjectiveRuns,
-  executeCoordinatorOperation,
-} from "../../src/service/execution.ts";
-import { runObjectiveInChild } from "../../src/service/execution-child.ts";
+import { leaseAcquisitionRecoveryId } from "@qual-lab/crdd-execution-model";
 import { createCoordinatorObjectiveResult } from "../../../coordinator/src/lifecycle/execution.ts";
-
+import {
+  createExecutionProcessRecoveryIdentity,
+  isCleanStateContention,
+  observeObjectiveLeaseOwner,
+} from "../../../coordinator/src/lifecycle/host.ts";
 import {
   deriveCoordinatorRepositoryBindingId,
   inspectTaskStartCandidates,
@@ -59,27 +50,36 @@ import {
   projectExecutionFixture,
   withCallerPlan,
 } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-import { leaseAcquisitionRecoveryId } from "@qual-lab/crdd-execution-model";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
+import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
+import {
+  createObjectiveRuns,
+  executeCoordinatorOperation,
+} from "../../src/service/execution.ts";
+import { runObjectiveInChild } from "../../src/service/execution-child.ts";
+import { inspectWorkspaceCommand } from "../../src/service/workspace.ts";
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
 } from "../../src/transport/mcp-protocol.ts";
-import type {
-  McpServerFactory,
-  McpResponse,
-} from "../../src/transport/mcp-types.ts";
 import type { McpCoordinatorDependencies } from "../../src/transport/mcp-server.ts";
+import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
+import type {
+  McpResponse,
+  McpServerFactory,
+} from "../../src/transport/mcp-types.ts";
 import {
   invokeMcpCoordinatorRequest,
   invokeMcpRequest,
   isMcpInvalidArguments,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
   startMcpHttpFixture,
 } from "../fixtures/sdk-request.ts";
+import {
+  type McpFixtureSource,
+  runMcpStdioFixture,
+} from "../support/mcp-factory.ts";
 
 const MCP_COORDINATOR_DECISION_TOOL = "crdd.answer_decision";
 
@@ -141,8 +141,8 @@ const decisionTools = [
   "crdd.apply_decision",
   "crdd.close_decision",
 ] as const;
-const MCP_COORDINATOR_OBJECTIVE_TOOL = "crdd.start_objective";
-const MCP_RESUME_OBJECTIVE_TOOL = "crdd.resume_objective";
+const MCP_COORDINATOR_OBJECTIVE_TOOL = "crdd.start_run";
+const MCP_RESUME_OBJECTIVE_TOOL = "crdd.resume_run";
 const MCP_COORDINATOR_STATE_TOOL = "crdd.get_execution_state";
 
 const revision = "a".repeat(40);
@@ -931,7 +931,6 @@ function objective() {
     maximumConcurrency: 2,
     maximumReplans: 1,
     originLane: "interactive" as const,
-    adoptResult: false,
   });
 }
 
@@ -963,7 +962,7 @@ test("設定済みObjectiveは対象の確定前にCoordinatorの正式受付を
       } as const;
       for (const operation of ["start", "resume"] as const) {
         const before = captures;
-        const input = { ...objective(), operation, adoptResult: true };
+        const input = { ...objective(), operation };
         assert.deepEqual(
           await executeCoordinatorOperation(
             "objective",
@@ -983,13 +982,12 @@ test("設定済みObjectiveは対象の確定前にCoordinatorの正式受付を
         assert.equal(result.kind, "result");
         assert.equal(captures, before + 2);
         assert.equal(
-          result.kind === "result" ? result.value.reason : null,
-          "coordinator_explicit_workspace_adoption_required",
+          result.kind === "result" ? result.value.effectState : null,
+          "no_effect",
         );
       }
       const isolated = {
         ...objective(),
-        adoptResult: true,
         workspaceId: "11111111-1111-1111-1111-111111111111",
       };
       const cancelled = new AbortController();
@@ -1035,7 +1033,7 @@ test("Objective子プロセスは取消・再認可拒否をEffectなしで返�
     let grants = 0;
     let confirmations = 0;
     const result = await runObjectiveInChild(
-      { ...objective(), adoptResult: true },
+      objective(),
       controller.signal,
       () => {
         grants++;
@@ -1218,6 +1216,15 @@ test("Objective子プロセスは切断・異常終了を確定せず、再認�
           if (++confirmations === 1) process.send({ kind: "confirm", purpose: "task" });
           else process.send({ kind: "result", value: { status: "completed" } },
             () => process.disconnect());
+        } else if (["accepted", "not_accepted", "hidden_queue"].includes(condition)) {
+          if (m.allowed !== true) process.exit(1);
+          const value = condition === "hidden_queue"
+            ? { status: "blocked", queueId: null, recoveryIds: ["test-recovery"] }
+            : { status: "completed", queueId: "queue.fixture" };
+          process.send({
+            kind: "result", value,
+            ...(condition !== "not_accepted" && { acceptedQueueId: "queue.fixture" }),
+          }, () => process.disconnect());
         } else if (condition === "disconnect") process.disconnect();
         else process.send({ kind: "result", value: { status: "completed" } },
           () => { process.exitCode = 1; process.disconnect(); });
@@ -1331,6 +1338,27 @@ test("Objective子プロセスは切断・異常終了を確定せず、再認�
         assert.deepEqual(result, { status: "completed" });
         assert.deepEqual(purposes, [undefined, "task"]);
       }
+    }
+    for (const mode of ["accepted", "not_accepted", "hidden_queue"]) {
+      condition = mode;
+      let admissions = 0;
+      const result = await worker.runObjectiveInChild(
+        objective(),
+        new AbortController().signal,
+        () => ({ directory: "", principalId: "user-owner" }),
+        () => true,
+        () => {
+          admissions++;
+        },
+      );
+      assert.equal(admissions, mode === "accepted" ? 1 : 0, mode);
+      assert.deepEqual(
+        result,
+        mode === "hidden_queue"
+          ? { status: "blocked", queueId: null, recoveryIds: ["test-recovery"] }
+          : { status: "completed", queueId: "queue.fixture" },
+        mode,
+      );
     }
     condition = "revalidation";
     for (const unavailable of [false, true]) {
@@ -1744,8 +1772,6 @@ function decision() {
     decisionId: "decision-a",
     projectId: "project-a",
     milestoneId: "milestone-a",
-    generation: 4,
-    repositoryRevision: revision,
     selectedOption: "resume",
   };
 }
@@ -1770,8 +1796,8 @@ function decisionOutcome(input: ReturnType<typeof decision>) {
         milestoneId: input.milestoneId,
         kind: "milestone",
         id: input.milestoneId,
-        generation: input.generation,
-        repositoryRevision: input.repositoryRevision,
+        generation: 4,
+        repositoryRevision: revision,
       },
       question: "継続しますか",
       options: [{ value: "resume", label: "継続" }],
@@ -2001,7 +2027,21 @@ test("MCP Schemaは分類と明示選択をObjectiveだけの任意項目とし�
   assert.equal(schema.required.includes("intakeEpoch"), false);
   assert.equal(schema.required.includes("plan"), true);
   assert.equal(schema.required.includes("taskInputs"), true);
-  assert.equal(schema.required.length, 14);
+  assert.deepEqual([...schema.required].sort(), [
+    "acceptanceCriteria",
+    "allowedPaths",
+    "maximumConcurrency",
+    "maximumReplans",
+    "milestoneId",
+    "objective",
+    "originLane",
+    "plan",
+    "projectId",
+    "readPaths",
+    "repositoryRevision",
+    "requestId",
+    "taskInputs",
+  ]);
   assert.equal(schema.required.includes("operation"), false);
   assert.equal(Object.hasOwn(schema.properties, "operation"), false);
   assert.deepEqual(
@@ -2378,6 +2418,8 @@ test("MCPの4判断ツールは対応する操作だけをCoordinatorへ渡す",
       {
         blockerId: "blocker-a",
         queueId: "queue-a",
+        generation: 1,
+        repositoryRevision: "a".repeat(40),
         question: `\n${"問".repeat(8193)}`,
         allowedOptions: ["cancel"],
       },
@@ -2407,26 +2449,9 @@ test("MCPの4判断ツールは対応する操作だけをCoordinatorへ渡す",
         return null;
       },
     );
-    assert.deepEqual(calls, [{ ...target, ...fields, operation }], name);
+    assert.equal(calls.length, 1, name);
+    assert.deepEqual(calls[0], { ...target, ...fields, operation }, name);
   }
-});
-
-/** 未構成の判断Toolに外部関数を混入しても認証や実行へ進めない。 @trace PRL-IT-012 */
-test("MCP Decisionは旧差し替え入口を実行しない", async () => {
-  const unexpected = () => assert.fail("legacy callback must not run");
-  const input = {
-    ...dependencies({ resolvePrincipalId: unexpected }),
-    submitDecision: unexpected,
-  };
-  const response = await invokeMcpCoordinatorRequest(
-    request("tools/call", {
-      _meta: META,
-      name: MCP_COORDINATOR_DECISION_TOOL,
-      arguments: withoutOperation(decision()),
-    }),
-    input,
-  );
-  assert.equal(mcpToolErrorText(response), "Tool execution failed");
 });
 
 /**

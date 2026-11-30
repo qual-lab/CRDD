@@ -23,38 +23,38 @@ import {
   createQueue,
   initializeExecutionStore,
   leaseAcquisitionRecoveryId,
-  prepareNextTask,
   type ProjectExecutionState,
+  prepareNextTask,
   readExecutionState,
   readProjectExecutionState,
   readQueueEntry,
   readQueueState,
   saveProjectExecutionState,
 } from "@qual-lab/crdd-execution-model";
-import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { acquireLock } from "@qual-lab/crdd-lock";
+import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import {
   ensureRepositoryExecutionDataAreaFromWorkingDirectory,
   requireReadyRepositoryExecutionDataArea,
   resolveExecutionStorageDirectory,
   waitForStateContention,
 } from "../../src/lifecycle/host.ts";
-import { confirmPreparedWorkspaceTarget } from "../../src/lifecycle/workspace.ts";
-import {
-  deriveCoordinatorRepositoryBindingId,
-  objectiveQueueId,
-} from "../../src/lifecycle/validation.ts";
-import { runTestCoordinatorObjective } from "../fixtures/task-persistence-fixture.ts";
 import type {
   CoordinatorSingleTaskAttemptInput,
   CoordinatorSingleTaskResult,
 } from "../../src/lifecycle/types.ts";
+import {
+  deriveCoordinatorRepositoryBindingId,
+  objectiveQueueId,
+} from "../../src/lifecycle/validation.ts";
+import { confirmPreparedWorkspaceTarget } from "../../src/lifecycle/workspace.ts";
 import { taskExecutionSelections } from "../fixtures/ai-selection.ts";
 import {
   acquireCoordinatorLease,
   enqueueProjectOperation,
   readCoordinatorState,
   readProjectOperationQueueState,
+  runTestCoordinatorObjective,
   selectNextProjectOperation,
   updateProjectOperationQueueState,
 } from "../fixtures/task-persistence-fixture.ts";
@@ -566,7 +566,6 @@ function request(overrides: Record<string, unknown> = {}) {
     maximumConcurrency: 1,
     maximumReplans: 1,
     originLane: "interactive",
-    adoptResult: false,
     ...overrides,
   });
 }

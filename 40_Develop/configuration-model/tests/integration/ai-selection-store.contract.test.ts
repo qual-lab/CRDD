@@ -211,6 +211,30 @@ test("初回保存・内容CAS・再保存は正本一件へ確定する", (t) =
   );
   assert.equal(next.status, "saved", JSON.stringify(next));
   assert.notEqual(next.snapshot?.identity, first.snapshot.identity);
+  const final = saveRepositoryAiSelection(
+    f.root,
+    { config: config() },
+    () => true,
+    fixtureCatalog,
+  );
+  assert.equal(final.status, "saved", JSON.stringify(final));
+  assert.equal(final.snapshot?.identity, first.snapshot.identity);
+  // 排他を経由しない外部編集を、読取り後の認可確認へ挿入する。
+  let checks = 0;
+  const changedDuringSave = saveRepositoryAiSelection(
+    f.root,
+    { config: config() },
+    () => {
+      if (++checks === 2) fs.writeFileSync(f.file, JSON.stringify(changed));
+      return true;
+    },
+    fixtureCatalog,
+  );
+  assert.equal(changedDuringSave.status, "conflict");
+  assert.equal(
+    readRepositoryAiSelection(f.root, fixtureCatalog).snapshot?.identity,
+    next.snapshot?.identity,
+  );
   assert.deepEqual(fs.readdirSync(f.directory), ["ai-selection.json"]);
 });
 
@@ -703,7 +727,7 @@ test("不正な保存受付はhookも認可も実行しない", (t) => {
   for (const value of [
     { expectedIdentity: null, config: config(), extra: true },
     { expectedIdentity: "A".repeat(64), config: config() },
-    { config: config() },
+    {},
     {
       expectedIdentity: null,
       get config() {

@@ -12,25 +12,28 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import {
+  inspectCoordinatorObjectiveResult,
+  parseExecutionActivityObservation,
+} from "@qual-lab/crdd-coordinator";
+import { initializeExecutionStore } from "@qual-lab/crdd-execution-model";
 import { resolveExecutionStorageDirectory } from "../../../coordinator/src/lifecycle/host.ts";
-import { inspectCoordinatorObjectiveResult } from "@qual-lab/crdd-coordinator";
-import { runTestCoordinatorObjective } from "../../../coordinator/tests/fixtures/task-persistence-fixture.ts";
-
 import { deriveCoordinatorRepositoryBindingId } from "../../../coordinator/src/lifecycle/validation.ts";
-
 import { taskExecutionSelections } from "../../../coordinator/tests/fixtures/ai-selection.ts";
+import { runTestCoordinatorObjective } from "../../../coordinator/tests/fixtures/task-persistence-fixture.ts";
 import {
   fixture,
   git,
   readFixtureSnapshot,
 } from "../../../coordinator/tests/fixtures/workspace-surface.ts";
-import { initializeExecutionStore } from "@qual-lab/crdd-execution-model";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
 import { getExecutionActivityToolDefinitions } from "../../src/transport/mcp-server.ts";
 import { EXECUTION_ACTIVITY_TOOL } from "../../src/transport/operation-catalog.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
-import { invokeMcpRequest, mcpToolErrorText } from "../fixtures/sdk-request.ts";
+import {
+  invokeMcpRequest,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
+  mcpToolErrorText,
+} from "../fixtures/sdk-request.ts";
 
 /** @trace EST-IT-014 Workbenchは認可済みの別実行を一つの投影に畳まない。 */
 test("Workbench活動応答は実行の出所と観測不能を保つ", () => {
@@ -497,7 +500,6 @@ test("実Objective受付はWorkspace観測をMCPまで欠落なく渡す", async
         maximumConcurrency: 1,
         maximumReplans: 0,
         originLane: "interactive",
-        adoptResult: false,
       },
       {
         milestoneAcceptanceCriteria: state.milestone.acceptanceCriteria,

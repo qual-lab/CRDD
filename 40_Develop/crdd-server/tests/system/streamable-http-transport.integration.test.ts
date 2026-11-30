@@ -26,13 +26,17 @@ import {
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   createMcpServerFactory,
   type McpCoordinatorDependencies,
   readMcpServerConfiguration,
 } from "../../src/transport/mcp-server.ts";
 import {
+  fixtureMcpHttpAccess,
+  startMcpAuthenticatedStreamableHttp,
+} from "../fixtures/mcp-http.ts";
+import {
+  MCP_COORDINATOR_PROTOCOL_VERSION,
   startCoordinatorHttpFixture,
   startMcpHttpFixture,
 } from "../fixtures/sdk-request.ts";
@@ -41,10 +45,6 @@ import {
   syntheticSharedEnvironment,
 } from "../support/access-store.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
-import {
-  fixtureMcpHttpAccess,
-  startMcpAuthenticatedStreamableHttp,
-} from "../fixtures/mcp-http.ts";
 
 const TOKEN = "local-development-token-0123456789abcdef";
 const revision = "a".repeat(40);
@@ -58,13 +58,13 @@ const META = Object.freeze({
  * @responsibility SDKのHeader対応・discover・一覧・結果と非公開Tool拒否を照合する。
  * @trace EST-ST-003
  * @precondition 合成Portfolioと専用localhost Portだけを使用する。
- * @stimulus modern固定Clientで一覧・実行・旧名拒否を確認する。
+ * @stimulus modern固定Clientで一覧・実行・未登録名の拒否を確認する。
  * @observation 読取り回数とSDKの型付き結果を確認する。
- * @oracle 正常一回、旧名では追加Owner呼出し0。
+ * @oracle 正常一回、未登録名では追加Owner呼出し0。
  * @cleanup ClientとServerを閉じて専用Socketを回収する。
  * @boundary 公式SDK Client→HTTP→Factory→合成Owner。
  */
-test("公式SDK ClientはHTTPのdiscover・一覧・実行と旧名拒否を維持する", async () => {
+test("公式SDK ClientはHTTPのdiscover・一覧・実行と未登録Toolの拒否を維持する", async () => {
   let reads = 0;
   const server = await startMcpHttpFixture(
     createMcpServerFactory({
@@ -100,7 +100,7 @@ test("公式SDK ClientはHTTPのdiscover・一覧・実行と旧名拒否を維�
     assert.notEqual(result.isError, true);
     assert.equal(reads, 1);
     await assert.rejects(
-      client.callTool({ name: "crdd.get_runtime_activity", arguments: {} }),
+      client.callTool({ name: "crdd.not_registered", arguments: {} }),
     );
     assert.equal(reads, 1);
     const invalidArguments = await client.callTool({
@@ -360,12 +360,26 @@ test("共有MCPはHTTPS Origin以外の構成を拒否する", () => {
             calls++;
             return null;
           }),
-          { publicOrigin },
+          {
+            publicOrigin,
+            reserveBody: () => assert.fail("配置拒否では受信枠を取得しない"),
+          },
         ),
       { message: "mcp_http_configuration_invalid" },
     );
   }
   assert.equal(calls, 0);
+});
+
+/** 受信枠が接続されない構成では共有HTTPの入口を作らない。 @trace EST-ST-003 */
+test("共有MCPは本文受信枠を接続せずに起動できない", () => {
+  const access = fixtureMcpHttpAccess(() =>
+    assert.fail("構成不備で認証しない"),
+  );
+  assert.throws(
+    () => Reflect.apply(createMcpHttpRequestHandler, undefined, [access, {}]),
+    { message: "mcp_http_configuration_invalid" },
+  );
 });
 
 /**
@@ -668,11 +682,13 @@ test("単体の公開入口はHTTP APIを開始し、HTTPではMCPを公開し�
   );
   try {
     const port = await waitForListeningPort(child);
-    const health = await fetch(
-      `http://127.0.0.1:${port}/.well-known/crdd-workbench-health`,
-    );
+    const health = await fetch(`http://127.0.0.1:${port}/health`);
     assert.equal(health.status, 200);
-    await health.text();
+    assert.deepEqual(await health.json(), {
+      contract: "crdd/server/health/v1",
+      status: "ready",
+      mode: "repository",
+    });
     const body = {
       jsonrpc: "2.0",
       id: "discover-http-process",
@@ -925,7 +941,7 @@ test("HTTP終了は受信途中のbodyとidle socketを回収して冪等に完�
       "Content-Type: application/json",
       `MCP-Protocol-Version: ${MCP_COORDINATOR_PROTOCOL_VERSION}`,
       "MCP-Method: tools/call",
-      "MCP-Name: crdd.start_objective",
+      "MCP-Name: crdd.start_run",
       "Content-Length: 1000",
       "Connection: keep-alive",
       "",
@@ -1215,6 +1231,11 @@ test("HTTPは不正UTF-8・重複key・容量超過を意味処理前に拒否�
       "utf8",
     );
     assert.equal(await sendRaw(url, requestHeaders, duplicate), 400);
+    const overDepth = Buffer.from(
+      `${"[".repeat(129)}null${"]".repeat(129)}`,
+      "utf8",
+    );
+    assert.equal(await sendRaw(url, requestHeaders, overDepth), 400);
     assert.equal(
       await sendRaw(url, requestHeaders, Buffer.alloc(128 * 1024 + 1, 0x20)),
       400,
@@ -1292,7 +1313,7 @@ test("HTTP response切断は進行中Objectiveへ取消を伝播して終了時�
     method: "tools/call",
     params: {
       _meta: META,
-      name: "crdd.start_objective",
+      name: "crdd.start_run",
       arguments: withCallerPlan({
         requestId: "objective-a",
         projectId: "project-a",
@@ -1305,7 +1326,6 @@ test("HTTP response切断は進行中Objectiveへ取消を伝播して終了時�
         maximumConcurrency: 1,
         maximumReplans: 0,
         originLane: "interactive",
-        adoptResult: false,
       }),
     },
   };

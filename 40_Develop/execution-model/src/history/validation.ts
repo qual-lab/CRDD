@@ -171,9 +171,7 @@ export function decodeHistoryRows(bytes: unknown) {
           ]) ||
           summary.schema !== "crdd-execution-model/operation-summary/v7" ||
           typeof summary.recoveryCorrelationId !== "string" ||
-          !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(
-            summary.recoveryCorrelationId,
-          ) ||
+          !ID.test(summary.recoveryCorrelationId) ||
           (Object.hasOwn(summary, "dockerRestart") &&
             (summary.dockerRestart === null ||
               !isDockerRestartCheckpointSettled(summary.dockerRestart))) ||

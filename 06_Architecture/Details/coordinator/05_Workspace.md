@@ -9,7 +9,7 @@
 
 ## 1. 目的と適用範囲
 
-作業領域（Workspace）は、一つのRepositoryに所属し、人間とAIが複数Taskを継続する論理的な作業場所である。本書はその意味、寿命、Taskとの関係とPackage間の引渡しを所有する。Git操作の技術詳細はVersion Control、RepositoryとContextはDomain Model、認可はAccess Management、隔離・Container資源はDocker Isolationが所有する。Orchestratorを新しい技術共通層にしない。
+作業領域（Workspace）は、一つのRepositoryに所属し、人間とAIが作業する論理的な場所の総称である。通常作業（Direct）と独立作業（Isolated）を含む。作業領域の種類、実行を受け付けるキュー（Queue）、AIを動かす環境の隔離は、それぞれ異なる概念とする。本書は作業領域の意味、寿命、Taskとの関係とPackage間の引渡しを所有する。Git操作の技術詳細はVersion Control、RepositoryとContextはDomain Model、認可はAccess Management、実行環境の隔離・Container資源はDocker Isolationが所有する。Orchestratorを新しい技術共通層にしない。
 
 入力はCHG-000082で人間が提示・採用したWorkspace再編方針と、[現物の棚卸し](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md)。旧方式を削除可能とする根拠ではなく、旧能力から本目標へ切り替えるための契約とする。新操作に必要な上流UI／SPECの具体化、API・保存Schemaと実行許可が未確定の間は、Architecture Ready・実装Ready・公開能力完成を主張しない。
 
@@ -35,7 +35,9 @@
 
 対象はRepository識別とそのRepositoryに所属するWorkspace識別で結合する。ID文字列やCWDだけでPath・権限を確定しない。DirectのID表現・具体APIは未決であり、仮の値を永続契約として発行しない。
 
-Isolatedでは上位発行の小文字UUIDを使い、CRDD Serverが専用Branchを`crdd/workspace/<uuid>`、配置を所属Repository直下の`.crdd/workspaces/<uuid>/worktree/`へ導き、確定した相対PathとBranchをVersion Controlへ渡す。UUIDは操作許可ではない。採否・保留・非使用はCRDD Serverが既存の排他・利用調停で処置期間を通じ維持し、削除時は期待HEADと変更破棄の明示有無を渡す。Workspace専用親の再利用禁止と明示回収も上位が所有し、VCは指定Worktree／Branchの技術処置と観測に集中する。新しい台帳・Lockは追加せず、既存の保存Path／Ref名・DTOは変更しない。
+通常作業は既存の作業ツリーを使う。実行の受付が通常作業のツリーやブランチを所有したり、終了時に削除したりするものではない。独立作業はCRDDが用意した専用ブランチとWorktreeを使う。現行の保存記録、Workspace UUIDおよび作成・破棄の操作はこの専用資源に対応し、通常作業へそのまま適用しない。Queueの所属と借用を見直す場合も、所有先の一意化を検討する対象は独立作業の管理記録であり、通常作業を一つのQueueの専有物にしない。対象の借用、実行競合の防止、取消・回復の保証は両方式に共通する。
+
+Isolatedでは上位発行の小文字UUIDを使い、CRDD Serverが専用Branchを`crdd/workspace/<uuid>`、配置を所属Repository直下の`.crdd/workspaces/<uuid>/worktree/`へ導き、確定した相対PathとBranchをVersion Controlへ渡す。UUIDは操作許可ではない。採否・保留・非使用はCRDD Serverが既存の排他・利用調停で処置期間を通じ維持し、利用者は破棄する対象だけを指定する。Serverは操作Lock内で専用作業ツリーの現在HEADを確認し、未コミット変更も含めた破棄を既存の意図記録へ保存してから、固定HEADと破棄条件をVersion Controlへ渡す。再入場は保存済みの意図をそのまま使う。Workspace専用親の再利用禁止と明示回収も上位が所有し、VCは指定Worktree／Branchの技術処置と観測に集中する。新しい台帳・Lockは追加せず、既存の保存Path／Ref名・DTOは変更しない。
 
 CRDD Serverは指定されたWorkspaceの通常コミットを、操作開始時に確認した正本へのマージへ接続する。通常のGitマージを一度実行する。事前の意図は保存せず、結果未確定時はGitの履歴と途中状態を確認する。専用の候補Refは作成しない。旧候補の保存形式は扱わず、既存Refを自動で整理しない。技術契約と実体照合は[Version Control](../version-control/01_Architecture.md#31-現行公開symbol)を正本とする。
 
@@ -164,7 +166,7 @@ Tool Runtimeのインストール先、Clone先、CWDを製品データの暗黙
 | Failure／Recovery | Applicable: §5。元失敗・同対象参照・参照中成果を保持 |
 | Variation／Common Contract | Applicable: Direct／Isolatedは同じTask対象、方式差はVCと対象解決に限定 |
 | Creation／Selection・Lifecycle | Applicable: Orchestratorが要求、VCが技術操作、DIは借用資源だけを回収 |
-| State-dependent Behavior | Applicable: 採用にはレビュー・取込条件を要求し、明示破棄には対象・非使用・期待HEADを要求する。dirtyは破棄範囲に含められる。実行中・対象不一致・観測不能では削除しない |
+| State-dependent Behavior | Applicable: 採用にはレビュー・取込条件を要求し、明示破棄には対象と非使用を要求し、Serverが対象のHEADを確認する。未コミットの変更は破棄範囲に含む。実行中・対象不一致・観測不能では削除しない |
 | Composition／Recursion | N/A: 再帰WorkspaceやWorkspace内Workspaceを今回の管理能力として導入しない |
 | Security／Concurrency／Timing | Applicable: §2／4／5。時刻・期限だけで安全や不存在を推定しない |
 | Visual／利用者理解 | OPEN: 新規作成・選択・Merge・破棄の表示と誤認防止はUI／SPEC具体化とUATが必要 |
@@ -307,17 +309,17 @@ field省略は今回応答に観測がないことを表し、再入場で初回
 | 実行形態 | Task完了後 | 明示的な次操作 |
 |---|---|---|
 | Direct | 変更を現在Treeへ残し、既存dirty／stageも保全する | 必要な品質検証・受入判断。別Worktreeからのマージを必須にしない |
-| Isolated | 変更を同じ独立Treeへ蓄積する。共有Treeは変更しない | 差分確認→対象をステージして通常のコミット→別操作で正本へ明示マージ→品質検証・受入判断 |
+| Isolated | 変更を同じ独立Treeへ蓄積する。共有Treeは変更しない | この作業領域で検証し、根拠に基づき受入判断する。正本へ取り込む場合は対象をステージし、通常のコミットを明示マージする |
 
-Task完了、結果配送、再入場又は旧`adoptResult`指定を、自動Commit・Merge・Bundle適用へ結合しない。旧自動採用要求は黙って無視せず、Effect前に拒否して明示操作へ案内する。既存の品質受入Decisionと根拠参照は維持し、Git採用の成功を品質受入へ変換しない。Directの受入とIsolatedのGit採用待ちを、同じ「Git統合待ち」として表示しない。
+Task完了、結果配送、再入場は、コミット・マージ・Bundle適用を自動で行わない。Direct・Isolatedともに、人間の判断を待つ状態は `coordinator_quality_acceptance_required` で示す。品質を受け入れてもGitは変更せず、マージが成功しても品質受入済みにはしない。
 
 計画の再入場は元Queue・Workspace・結果参照と現在状態を照合し、Task再送・自動候補固定・二重Mergeを発行しない。初回応答だけに存在する`workspaceResults`の有無を新旧経路の選択条件にしない。旧Bundle生成・保存・自動統合・採用の本番Consumerを同じ単位で切り替えてから専用Store・保護・回復入口を撤去する。歴史的Evidenceと別用途のDomain候補処理は変更しない。
 
-Isolatedの品質受入入口は、耐久結果から元計画・Queue・Workspace・取込元コミット・取込結果の相関を確認する。現在HEADが取込結果に一致することを照合し、無関係なHEADへの移動又は結果欠測では停止する。計画の元Revisionを現在HEADへ無条件に書き換えない。表示上の待ち状態だけに依存せず、公開判断Ownerが取込前の品質受入を拒否する。通常マージの確定記録だけを照合し、DirectにはGit採用条件を追加しない。
+品質受入は、対象の実行・計画改訂・世代・判断主体・根拠参照を照合し、Taskの進行が終わって実行の所有権が解放された結果に適用する。現在のGit HEADとマージ記録は受入条件にしない。計画改訂と現在のHEADの照合は、改訂を指定する状態照会・実行の再入場で従来どおり行う。
 
-本番接続は、Dispatcherの予約対象を一件に限定し、開始・結果保存・回復・Lease終了後にだけ次Taskへ進む既存経路を使う。公開Compositionは初回と再入場の保存済みQueueを照合し、旧Bundle統合Adapterを生成しない。旧`adoptResult:true`は受付Effect前に拒否する。
+本番接続は、Dispatcherの予約対象を一件に限定し、開始・結果保存・回復・Lease終了後にだけ次Taskへ進む既存経路を使う。公開Compositionは初回と再入場の保存済みQueueを照合し、旧Bundle統合Adapterを生成しない。Workspaceのマージは実行要求と別の操作で行う。
 
-品質受入の相関確認は既存Snapshotの計画・Queue・採用結果だけを読み、Store・Registry・Lockを追加しない。採用結果の過去の一次失敗は保持し、正常な同操作再入場による現在の採用成立と区別する。保留・差戻しは採用前でも既存の判断契約で扱い、受入だけにIsolatedの採用確認を要求する。
+品質受入の相関確認は判断を保存する際の同じSnapshotで行い、保存先・台帳・排他を追加しない。保留・差戻しも引き続き既存の判断契約で扱う。Gitのマージ結果は、受入とは別に、履歴と途中状態から確認する。
 
 上記はSource接続済みだが、外部AIを伴う計画実行の成立、旧Bundle／Store全面撤去、移行及びRelease完了を表さない。外部AIなしの結合確認、現在の成立範囲と残件は[変更記録](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md)で区別する。
 

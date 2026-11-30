@@ -53,7 +53,6 @@ import {
   validIdentity,
   validRevision,
 } from "./validation.ts";
-import { workspacePlanReadyForAcceptance } from "./workspace.ts";
 
 /** 認証済み入口が同じ対象へ搬送する判断操作。Bearerや自由入力の主体を含まない。 */
 export type CoordinatorDecisionRequest = Readonly<{
@@ -61,12 +60,12 @@ export type CoordinatorDecisionRequest = Readonly<{
   decisionId: string;
   projectId: string;
   milestoneId: string;
-  generation: number;
-  repositoryRevision: string;
 }> &
   (
     | Readonly<{
         operation: "request";
+        generation: number;
+        repositoryRevision: string;
         blockerId: string;
         queueId: string;
         question: string;
@@ -152,32 +151,24 @@ export function inspectCoordinatorDecisionRequest(
   value: unknown,
 ): CoordinatorDecisionRequest | null {
   const v = captureDecisionRequestRecord(value);
-  const common = [
-    "operation",
-    "decisionId",
-    "projectId",
-    "milestoneId",
-    "generation",
-    "repositoryRevision",
-  ];
-  if (
-    !v ||
-    ![v.decisionId, v.projectId, v.milestoneId].every(validIdentity) ||
-    !Number.isSafeInteger(v.generation) ||
-    Number(v.generation) < 1 ||
-    typeof v.repositoryRevision !== "string" ||
-    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(v.repositoryRevision)
-  )
+  const common = ["operation", "decisionId", "projectId", "milestoneId"];
+  if (!v || ![v.decisionId, v.projectId, v.milestoneId].every(validIdentity))
     return null;
   if (v.operation === "request") {
     if (
       !keys(v, [
         ...common,
+        "generation",
+        "repositoryRevision",
         "blockerId",
         "queueId",
         "question",
         "allowedOptions",
       ]) ||
+      !Number.isSafeInteger(v.generation) ||
+      Number(v.generation) < 1 ||
+      typeof v.repositoryRevision !== "string" ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(v.repositoryRevision) ||
       !validIdentity(v.blockerId) ||
       !validIdentity(v.queueId) ||
       !validDecisionRequestText(v.question) ||
@@ -501,8 +492,9 @@ function executeDecision(
         existing.respondentPrincipalId !== authenticationContext.principalId ||
         existing.target.projectId !== input.projectId ||
         existing.target.milestoneId !== input.milestoneId ||
-        existing.target.generation !== input.generation ||
-        existing.target.repositoryRevision !== input.repositoryRevision)
+        (input.operation === "request" &&
+          (existing.target.generation !== input.generation ||
+            existing.target.repositoryRevision !== input.repositoryRevision)))
     )
       return knownContinuationBlocked(
         "coordinator_decision_target_or_principal_mismatch",
@@ -721,9 +713,6 @@ export function acceptResult(
         effectState: "no_effect" as const,
       });
     }
-    const identity = readRepositorySnapshot(
-      getRepository(repositoryRoot).capability,
-    );
     const candidate = rawRequest;
     if (candidate.principalId !== authenticationContext.principalId)
       return Object.freeze({
@@ -749,33 +738,8 @@ export function acceptResult(
         observed.manualRecoveryRequired,
       );
     const existing = observed.value;
-    // 適用済みの再送は新たな受入を行わない。Writerで元要求・回答の全文一致を確認する。
+    // 計画の改訂と世代の照合は判断Writerが所有する。現在HEADやマージは受入の条件にしない。
     const alreadyApplied = existing?.status === "applied";
-    if (
-      !identity ||
-      (!alreadyApplied &&
-        !(
-          (candidate.decision !== "accept" &&
-            identity.revisionIdentity === candidate.repositoryRevision) ||
-          workspacePlanReadyForAcceptance(
-            repositoryRoot,
-            repositoryBindingId,
-            candidate.projectId,
-            candidate.milestoneId,
-            candidate.repositoryRevision,
-            identity.revisionIdentity,
-            candidate.queueId,
-          )
-        ))
-    )
-      return Object.freeze({
-        contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-        status: "blocked" as const,
-        reason: "coordinator_acceptance_revision_mismatch",
-        cleanupConfirmed: true,
-        manualRecoveryRequired: false,
-        effectState: "no_effect" as const,
-      });
     const now = new Date().toISOString();
     // 既存commandの意味を記録する質問。画面で事前提示済みという主張ではない。
     const request: DecisionRequest = {

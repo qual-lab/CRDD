@@ -15,8 +15,8 @@ import * as publicApi from "../../../src/index.ts";
 import {
   type AccessRole,
   evaluateManagementPermission,
-  type ManagementRequest,
 } from "../../../src/index.ts";
+import type { ManagementRequest } from "../../../src/permission/types.ts";
 
 const ROLES: readonly AccessRole[] = ["developer", "manager", "administrator"];
 
@@ -87,12 +87,10 @@ test("三Roleと現行管理操作の固定分担", () => {
     "CurrentAccessOutcome",
     "FilesystemStoreRoot",
     "GitHostRepositoryReference",
-    "HostInitializationStateResult",
     "ManagementOperationOutcome",
     "ManagementPermission",
     "ManagementReadKind",
     "ManagementReadOutcome",
-    "ManagementRequest",
     "RepositoryAccessCollectionResult",
     "SharedRepositoryCandidate",
   ]);

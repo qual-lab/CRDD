@@ -13,25 +13,27 @@ import {
   type SharedRepositoryAccess,
 } from "../service/access.ts";
 import {
+  type CoordinatorExecutionConfiguration,
   type CoordinatorExecutionOperation,
   executeCoordinatorOperation,
   type ObjectiveRuns,
 } from "../service/execution.ts";
 import {
   canPublishDefinitionResult,
-  type DefinitionAccess,
   executeDefinitionOperation,
-  executionDefinitionResources,
+  type ResolvedDefinitionAccess,
+  observeLocalDefinitionAccess,
   resolveSharedDefinitionAccess,
-  resolveLocalDefinitionAccess,
   validateExecutionDefinitionCommand,
 } from "../service/execution-definition.ts";
+import { readLocalManifestBinding } from "../service/repository-scope.ts";
 import {
   closeRejectedSharedBody,
   createApiError,
   createJsonReply,
   createSharedBodyAdmission,
   hasContentType,
+  hasRequestBody,
   matchesActionToken,
   matchesRequestHost,
   matchesRequestOrigin,
@@ -40,58 +42,16 @@ import {
   readRouteMethod,
   resourcePathPattern,
 } from "./api-http.ts";
-import { classifyExecutionWriteFailure } from "./api-outcome.ts";
+import {
+  classifyDefinitionFailure,
+  classifyExecutionWriteFailure,
+} from "./api-outcome.ts";
 import type { ApiErrorResponse } from "./api-types.ts";
-
-const executionRepository = "/api/repositories/:repositoryId";
-const executionMilestone = `${executionRepository}/projects/:projectId/milestones/:milestoneId`;
-export const executionStateRoute = `${executionRepository}/runs/:requestId`;
-const decisionCollection = `${executionMilestone}/decisions`;
-const decisionResource = `${decisionCollection}/:decisionId`;
-export const executionWriteRoutes = [
-  {
-    action: "start",
-    operation: "objective",
-    path: `${executionMilestone}/runs`,
-    summary: "Objectiveを開始する",
-  },
-  {
-    action: "resume",
-    operation: "objective",
-    path: `${executionStateRoute}/resumption`,
-    summary: "既存のObjectiveを再開する",
-  },
-  {
-    action: undefined,
-    operation: "cancel",
-    path: `${executionStateRoute}/cancellation`,
-    summary: "現在のObjectiveに取消を要求する",
-  },
-  {
-    action: "request",
-    operation: "decision",
-    path: decisionCollection,
-    summary: "判断を要求する",
-  },
-  {
-    action: "answer",
-    operation: "decision",
-    path: `${decisionResource}/answers`,
-    summary: "判断に回答する",
-  },
-  {
-    action: "apply",
-    operation: "decision",
-    path: `${decisionResource}/application`,
-    summary: "判断を明示的に適用する",
-  },
-  {
-    action: "close",
-    operation: "decision",
-    path: `${decisionResource}/closure`,
-    summary: "判断を閉鎖する",
-  },
-] as const;
+import {
+  executionDefinitionResources,
+  executionStateRoute,
+  executionWriteRoutes,
+} from "./operation-catalog.ts";
 
 const executionStatePath = resourcePathPattern(executionStateRoute);
 const executionWritePaths = executionWriteRoutes.map((route) => ({
@@ -156,7 +116,10 @@ export function createExecutionDefinitionHandler({
     response: ServerResponse,
     signal: AbortSignal,
   ) => {
-    const send = createJsonReply(response);
+    const send = createJsonReply(response, {
+      head: incoming.method === "HEAD",
+      signal,
+    });
     const reply: typeof send = (status, payload) => {
       if (accessRoot && status >= 400)
         closeRejectedSharedBody(incoming, response);
@@ -179,31 +142,33 @@ export function createExecutionDefinitionHandler({
         pattern.test(url.pathname),
     );
     const ids = route?.pattern.exec(url.pathname)?.groups;
-    if (!route || !ids?.repositoryId || !ids.projectId || !ids.milestoneId)
+    if (!route || !ids?.repositoryId || !ids.milestoneId)
       return reply(400, createApiError("invalid_request"));
     const { repositoryId, ...target } = ids;
     const write = route.method !== "get";
+    const bodyless = route.method === "delete";
     const hosted = accessRoot ? readSharedSession?.(incoming) : null;
     if (accessRoot && !hosted)
-      return reply(403, createApiError("execution_definition_unavailable"));
-    let access: DefinitionAccess | null = null;
+      return reply(401, createApiError("login_required"));
+    let access: ResolvedDefinitionAccess | null = null;
     let input: Record<string, unknown>;
     if (write) {
-      if (url.search || !matchesRequestOrigin(incoming, origin.origin))
+      if (!matchesRequestOrigin(incoming, origin.origin))
         return reply(403, createApiError("request_rejected"));
-      if (!hasContentType(incoming, "application/json"))
+      if (url.search) return reply(400, createApiError("invalid_request"));
+      if (!bodyless && !hasContentType(incoming, "application/json"))
         return reply(415, createApiError("invalid_content_type"));
-      const release = hosted
-        ? reserveSharedBody(hosted.principal.userId)
-        : undefined;
-      if (hosted && !release) {
+      const release =
+        hosted && !bodyless
+          ? reserveSharedBody(hosted.principal.userId)
+          : undefined;
+      if (hosted && !bodyless && !release) {
         response.setHeader("Connection", "close");
         return reply(503, createApiError("execution_definition_unavailable"));
       }
       try {
-        if (accessRoot && hosted) {
-          let authorized: boolean;
-          try {
+        try {
+          if (accessRoot && hosted)
             access = await resolveSharedDefinitionAccess(
               accessRoot,
               hosted,
@@ -211,37 +176,51 @@ export function createExecutionDefinitionHandler({
               true,
               signal,
             );
-            if (!alive()) return;
-            authorized =
-              access?.revalidate("definition.write", {
-                projectId: ids.projectId,
-                milestoneId: ids.milestoneId,
-              }) === true;
-          } catch {
-            if (!alive()) return;
-            response.setHeader("Connection", "close");
-            return reply(
-              503,
-              createApiError("execution_definition_unavailable"),
+          else {
+            const observed = observeLocalDefinitionAccess(
+              capability,
+              repositoryId,
+              signal,
             );
+            if (observed.status === "unavailable")
+              return reply(
+                503,
+                createApiError("execution_definition_unavailable"),
+              );
+            if (observed.status === "ready") access = observed.access;
           }
-          if (!authorized) {
-            response.setHeader("Connection", "close");
+          if (!alive()) return;
+          if (
+            !access?.revalidate("definition.write", {
+              projectId: access.projectId,
+              milestoneId: ids.milestoneId,
+            })
+          )
             return reply(
               403,
               createApiError("execution_definition_unavailable"),
             );
-          }
+        } catch {
+          if (!alive()) return;
+          return reply(503, createApiError("execution_definition_unavailable"));
         }
-        const body = await readJsonRequestBody(
-          incoming,
-          accessRoot
-            ? maximumSharedExecutionBytes
-            : MAXIMUM_EXECUTION_REQUEST_BYTES,
-        );
-        if (!body || typeof body !== "object" || Array.isArray(body))
-          return reply(400, createApiError("invalid_request"));
-        input = { ...body };
+        if (bodyless) {
+          if (hasRequestBody(incoming)) {
+            closeRejectedSharedBody(incoming, response);
+            return reply(400, createApiError("invalid_request"));
+          }
+          input = {};
+        } else {
+          const body = await readJsonRequestBody(
+            incoming,
+            accessRoot
+              ? maximumSharedExecutionBytes
+              : MAXIMUM_EXECUTION_REQUEST_BYTES,
+          );
+          if (!body || typeof body !== "object" || Array.isArray(body))
+            return reply(400, createApiError("invalid_request"));
+          input = { ...body };
+        }
       } catch (error) {
         if (alive()) {
           if (error instanceof RequestBodyTooLarge) {
@@ -277,11 +256,6 @@ export function createExecutionDefinitionHandler({
       ].some((name) => Object.hasOwn(input, name))
     )
       return reply(400, createApiError("invalid_request"));
-    const command = validateExecutionDefinitionCommand(
-      { ...input, ...target, operation: route.operation },
-      write ? "write" : "read",
-    );
-    if (!command) return reply(400, createApiError("invalid_request"));
     let dispatched = false;
     try {
       if (accessRoot) {
@@ -294,53 +268,46 @@ export function createExecutionDefinitionHandler({
             signal,
           );
         }
-      } else {
-        access = resolveLocalDefinitionAccess(capability, repositoryId, signal);
+      } else if (!write) {
+        const observed = observeLocalDefinitionAccess(
+          capability,
+          repositoryId,
+          signal,
+        );
+        if (observed.status === "unavailable")
+          return reply(503, createApiError("execution_definition_unavailable"));
+        if (observed.status === "ready") access = observed.access;
       }
       if (!alive()) return;
       if (!access)
         return reply(403, createApiError("execution_definition_unavailable"));
+      const command = validateExecutionDefinitionCommand(
+        {
+          ...input,
+          ...target,
+          projectId: access.projectId,
+          operation: route.operation,
+        },
+        write ? "write" : "read",
+      );
+      if (!command) return reply(400, createApiError("invalid_request"));
       dispatched = true;
       const result = executeDefinitionOperation(access, command);
       if (!alive()) return;
       if (!canPublishDefinitionResult(access, command))
         return reply(503, createApiError("execution_definition_unavailable"));
       if (typeof result === "object" && result !== null && "status" in result) {
-        if (result.status === "conflict")
+        const failure = classifyDefinitionFailure(
+          result.status,
+          "reason" in result ? result.reason : undefined,
+        );
+        if (failure)
           return reply(
-            409,
-            createApiError("execution_definition_conflict", result),
-          );
-        if ("reason" in result && result.status === "blocked") {
-          if (result.reason === "input_invalid")
-            return reply(
-              400,
-              createApiError("execution_definition_unavailable"),
-            );
-          if (result.reason === "not_authorized")
-            return reply(
-              403,
-              createApiError("execution_definition_unavailable"),
-            );
-          if (result.reason === "target_missing")
-            return reply(
-              404,
-              createApiError("execution_definition_unavailable"),
-            );
-          if (
-            result.reason === "target_exists" ||
-            result.reason === "target_referenced"
-          )
-            return reply(
-              409,
-              createApiError("execution_definition_conflict", result),
-            );
-          return reply(503, createApiError("execution_definition_unavailable"));
-        }
-        if (result.status === "unknown")
-          return reply(
-            503,
-            createApiError("execution_definition_unavailable", result),
+            failure.status,
+            createApiError(
+              failure.error,
+              failure.includeDetails ? result : undefined,
+            ),
           );
         if (result.status === "saved" && route.method === "post")
           return reply(201, result);
@@ -400,9 +367,13 @@ export async function handleExecution({
         )
       : undefined;
   const operation: CoordinatorExecutionOperation = write?.operation ?? "state";
-  let repositoryId: string | null;
+  let repositoryId: string;
   let args: Readonly<Record<string, unknown>>;
   let admittedRepository: SharedRepositoryAccess | undefined;
+  let admittedManifest: Extract<
+    CoordinatorExecutionConfiguration,
+    { scope: "local" }
+  >["admittedManifest"];
   let releaseBody: (() => void) | undefined;
   const reply = createJsonReply(response, {
     head: incoming.method === "HEAD",
@@ -431,9 +402,41 @@ export async function handleExecution({
   }
   const hosted = shared ? readSharedSession?.(incoming) : undefined;
   if (shared && !hosted) {
-    fail(403, "execution_access_unavailable");
+    fail(401, "login_required");
     return;
   }
+  const resolveProjectId = async (selectedRepository: string) => {
+    if (sharedAccessRoot && hosted) {
+      const access = await resolveSharedRepositories(
+        sharedAccessRoot,
+        hosted,
+        requestSignal,
+        selectedRepository,
+        write ? "write" : "read",
+        write?.operation === "objective"
+          ? { allowUnrelatedRevision: true }
+          : undefined,
+      );
+      const selected = access?.repositories[0];
+      if (
+        !access ||
+        selected?.repositoryId !== selectedRepository ||
+        (write && !access.canWrite(selectedRepository))
+      )
+        return null;
+      if (write) access.assertCurrent([selected]);
+      admittedRepository = access;
+      return selected.manifest.projectId;
+    }
+    const binding = readLocalManifestBinding(
+      repositoryRoot,
+      selectedRepository,
+    );
+    if (binding.status !== "ready") return null;
+    const { projectId } = binding.manifest;
+    admittedManifest = { projectId, isCurrent: binding.isCurrent };
+    return projectId;
+  };
   try {
     if (write) {
       const target = write.pattern.exec(requestUrl.pathname)?.groups;
@@ -457,35 +460,12 @@ export async function handleExecution({
           response.setHeader("Connection", "close");
           return fail(503, "execution_owner_unavailable");
         }
-        try {
-          const access = await resolveSharedRepositories(
-            sharedAccessRoot,
-            hosted,
-            requestSignal,
-            target.repositoryId,
-            "write",
-            write.operation === "objective"
-              ? { allowUnrelatedRevision: true }
-              : undefined,
-          );
-          const selected = access?.repositories[0];
-          if (requestSignal.aborted || response.destroyed) return;
-          if (
-            !access ||
-            !selected ||
-            !access.canWrite(target.repositoryId) ||
-            (target.projectId !== undefined &&
-              selected.manifest.projectId !== target.projectId)
-          )
-            throw new Error("execution_access_unavailable");
-          access.assertCurrent([selected]);
-          admittedRepository = access;
-        } catch {
-          if (requestSignal.aborted || response.destroyed) return;
-          response.setHeader("Connection", "close");
-          return fail(403, "execution_access_unavailable");
-        }
       }
+      const projectId = await resolveProjectId(target.repositoryId).catch(
+        () => null,
+      );
+      if (requestSignal.aborted || response.destroyed) return;
+      if (projectId === null) return fail(403, "execution_access_unavailable");
       const body = await readJsonRequestBody(
         incoming,
         shared ? maximumSharedExecutionBytes : MAXIMUM_EXECUTION_REQUEST_BYTES,
@@ -494,33 +474,36 @@ export async function handleExecution({
         !body ||
         typeof body !== "object" ||
         Array.isArray(body) ||
-        ["operation", ...Object.keys(target)].some((key) =>
+        ["operation", "projectId", ...Object.keys(target)].some((key) =>
           Object.hasOwn(body, key),
         )
       )
         throw new Error("execution_input_invalid");
       const { repositoryId: targetRepository, ...fields } = target;
       repositoryId = targetRepository;
-      args = { ...body, ...fields };
+      args = { ...body, ...fields, projectId };
     } else {
       const query = requestUrl.searchParams;
       const target = executionStatePath.exec(requestUrl.pathname)?.groups;
-      const fields = ["projectId", "repositoryRevision"];
       if (
         readRouteMethod(incoming.method) !== "GET" ||
         !target?.repositoryId ||
         !target.requestId ||
         [...query.keys()].some(
-          (key) => key !== "queueId" && !fields.includes(key),
+          (key) => key !== "queueId" && key !== "repositoryRevision",
         ) ||
-        fields.some((key) => query.getAll(key).length !== 1) ||
+        query.getAll("repositoryRevision").length !== 1 ||
         query.getAll("queueId").length > 1
       )
         throw new Error("execution_input_invalid");
       repositoryId = target.repositoryId;
+      const projectId = await resolveProjectId(repositoryId).catch(() => null);
+      if (requestSignal.aborted || response.destroyed) return;
+      if (projectId === null) return fail(403, "execution_access_unavailable");
       args = {
         requestId: target.requestId,
-        ...Object.fromEntries(fields.map((key) => [key, query.get(key)])),
+        projectId,
+        repositoryRevision: query.get("repositoryRevision"),
       };
       const queueId = query.get("queueId");
       if (queueId !== null) args = { ...args, queueId };
@@ -552,7 +535,8 @@ export async function handleExecution({
           scope: "local",
           ...(objectiveRuns && { objectiveRuns }),
           repositoryRoot,
-          ...(repositoryId !== null && { repositoryId }),
+          repositoryId,
+          ...(admittedManifest && { admittedManifest }),
         },
     requestSignal,
     write?.action,
@@ -567,17 +551,35 @@ export async function handleExecution({
     reply(202, { status: "cancellation_requested" });
   } else if (outcome.kind === "result") {
     const result = outcome.value;
-    if (write && result.manualRecoveryRequired === true) {
+    if (
+      write &&
+      (result.manualRecoveryRequired === true ||
+        result.effectState === "unknown")
+    ) {
       const failure = classifyExecutionWriteFailure(result);
       return fail(failure.status, failure.error, result);
     }
     if (
-      write?.action === "start" &&
+      (write?.action === "start" || write?.action === "resume") &&
       result.manualRecoveryRequired === false &&
-      "effectState" in result &&
-      result.effectState === "settled"
-    )
+      "runAccepted" in outcome &&
+      outcome.runAccepted
+    ) {
+      const { requestId, repositoryRevision } = args;
+      if (
+        typeof requestId !== "string" ||
+        typeof repositoryRevision !== "string"
+      )
+        return fail(503, "execution_result_unconfirmed");
+      const query = new URLSearchParams({ repositoryRevision });
+      if ("queueId" in result && typeof result.queueId === "string")
+        query.set("queueId", result.queueId);
+      const pathname = executionStateRoute
+        .replace(":repositoryId", encodeURIComponent(repositoryId))
+        .replace(":requestId", encodeURIComponent(requestId));
+      response.setHeader("Location", `${pathname}?${query}`);
       return reply(202, result);
+    }
     if (result.status !== "completed") {
       const reason: unknown = "reason" in result ? result.reason : undefined;
       if (!write) {
@@ -603,7 +605,7 @@ export async function handleExecution({
       );
     }
     const created = write?.action === "request" || write?.action === "answer";
-    reply(write?.action === "start" ? 202 : created ? 201 : 200, result);
+    reply(created ? 201 : 200, result);
   } else if (outcome.kind === "invalid") fail(400, "execution_input_invalid");
   else if (outcome.kind === "access_denied")
     fail(403, "execution_access_unavailable");

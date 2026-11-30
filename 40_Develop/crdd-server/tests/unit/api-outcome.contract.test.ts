@@ -8,9 +8,114 @@ import { test } from "node:test";
 import type { ExecutionWriteReason } from "../../src/service/execution.ts";
 import type { WorkspaceWriteReason } from "../../src/service/workspace.ts";
 import {
+  classifyAiSelectionFailure,
+  classifyDefinitionFailure,
   classifyExecutionWriteFailure,
+  classifyManagementWriteFailure,
+  classifyRepositoryActionFailure,
   classifyWorkspaceWriteFailure,
 } from "../../src/transport/api-outcome.ts";
+
+test("実行定義とAI選定は同じ失敗理由でも公開可能な詳細を区別する", () => {
+  assert.deepEqual(classifyDefinitionFailure("blocked", "target_missing"), {
+    status: 404,
+    error: "execution_definition_unavailable",
+    includeDetails: false,
+  });
+  assert.equal(
+    classifyDefinitionFailure("blocked", "target_referenced")?.status,
+    409,
+  );
+  assert.equal(classifyDefinitionFailure("blocked", "unlisted")?.status, 503);
+  assert.equal(
+    classifyDefinitionFailure("unknown", undefined)?.includeDetails,
+    true,
+  );
+  assert.equal(
+    classifyAiSelectionFailure(
+      "blocked",
+      "ai_selection_config_invalid",
+      false,
+      false,
+    ),
+    undefined,
+  );
+  assert.equal(
+    classifyAiSelectionFailure(
+      "blocked",
+      "ai_selection_config_invalid",
+      true,
+      false,
+    )?.status,
+    400,
+  );
+  assert.equal(
+    classifyAiSelectionFailure(
+      "blocked",
+      "ai_selection_boundary_unconfirmed",
+      false,
+      false,
+    )?.status,
+    503,
+  );
+  assert.equal(
+    classifyAiSelectionFailure(
+      "blocked",
+      "ai_selection_access_unconfirmed",
+      true,
+      true,
+    )?.includeDetails,
+    false,
+  );
+});
+
+test("Gitの確認済み拒否・競合・観測不明を認可拒否と区別する", () => {
+  for (const reason of [
+    "prepare_rejected",
+    "unprepare_rejected",
+    "revision_creation_rejected",
+    "publication_rejected",
+  ])
+    assert.equal(
+      classifyRepositoryActionFailure({ status: "blocked", reason }).status,
+      422,
+    );
+  assert.equal(
+    classifyRepositoryActionFailure({
+      status: "blocked",
+      reason: "publication_revision_changed",
+    }).status,
+    409,
+  );
+  assert.equal(
+    classifyRepositoryActionFailure({
+      status: "unknown",
+      reason: "publication_result_unknown",
+    }).status,
+    503,
+  );
+  assert.equal(
+    classifyRepositoryActionFailure({
+      status: "blocked",
+      reason: "prepare_external_filter_unavailable",
+    }).status,
+    503,
+  );
+  assert.equal(
+    classifyManagementWriteFailure({
+      status: "rejected",
+      reason: "management_revision_conflict",
+    }).status,
+    409,
+  );
+  assert.equal(
+    classifyManagementWriteFailure({
+      status: "rejected",
+      reason: "management_request_rejected",
+    }).status,
+    403,
+  );
+});
 
 const workspaceExpected = {
   commit_merge_input_invalid: 400,
@@ -33,7 +138,7 @@ const workspaceExpected = {
   commit_merge_target_mismatch: 409,
   coordinator_workspace_merge_identity_mismatch: 409,
   coordinator_workspace_already_recorded: 409,
-  coordinator_workspace_discard_mismatch: 409,
+
   coordinator_workspace_held: 409,
   coordinator_workspace_materials_retained: 409,
   coordinator_workspace_not_ready: 409,
@@ -59,7 +164,7 @@ const workspaceExpected = {
   commit_merge_target_unavailable: 503,
   commit_merge_unconfirmed: 503,
   coordinator_workspace_merge_record_unconfirmed: 503,
-  coordinator_lease_unavailable: 503,
+  coordinator_lease_unavailable: 409,
   coordinator_snapshot_binding_invalid: 503,
   coordinator_snapshot_invalid_or_unconfirmed: 503,
   coordinator_snapshot_lock_contended: 503,
@@ -120,13 +225,11 @@ const executionExpected = {
   ai_selection_not_configured: 409,
   coordinator_acceptance_decision_duplicate: 409,
   coordinator_acceptance_decision_not_applied: 409,
-  coordinator_acceptance_revision_mismatch: 409,
   coordinator_cancelled_before_task_effect: 409,
   coordinator_decision_not_observed: 409,
   coordinator_decision_revision_mismatch: 409,
   coordinator_execution_identity_mismatch: 409,
   coordinator_existing_state_identity_mismatch: 409,
-  coordinator_explicit_workspace_adoption_required: 409,
   coordinator_objective_already_cancelled: 409,
   coordinator_objective_already_running: 409,
   coordinator_objective_cancelled_before_start: 409,
@@ -151,7 +254,6 @@ const executionExpected = {
   coordinator_task_execution_set_invalid: 409,
   coordinator_tasks_already_integration_pending: 409,
   coordinator_tasks_completed_integration_pending: 409,
-  coordinator_workspace_adoption_required: 409,
   coordinator_workspace_target_changed: 409,
   coordinator_workspace_target_mismatch: 409,
   decision_answer_conflict: 409,

@@ -47,7 +47,6 @@ const parse = (value: unknown) =>
 test("現行の管理保存形式は未知の項目と不正な初回状態を拒否する", () => {
   const value = fresh();
   assert.deepEqual(parse(value), { status: "parsed", state: value });
-  assert.equal(parse({ ...value, schemaRevision: 4 }).status, "invalid");
   assert.equal(parse({ ...value, unknownField: [] }).status, "invalid");
   for (const initialization of [
     { ...value.initialization, stage: "unknown" },

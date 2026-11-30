@@ -137,7 +137,7 @@ export interface RepositorySubmission {
   readonly request: Readonly<{
     path: string;
     method: "POST" | "DELETE";
-    body: string;
+    body?: string;
     token: string;
   }>;
 }
@@ -156,9 +156,9 @@ export function readRepositorySubmission(
   const fields =
     operation === "prepare" || operation === "unprepare"
       ? ["path"]
-      : operation === "create_revision"
+      : operation === "create_commit"
         ? ["message"]
-        : operation === "publish_revision"
+        : operation === "push_commit"
           ? ["destination", "branch", "revisionIdentity", "humanConfirmed"]
           : null;
   if (fields === null) throw new Error("repository_form_selection_invalid");
@@ -169,26 +169,22 @@ export function readRepositorySubmission(
     !RESOURCE_ID.test(repositoryId) ||
     form.get("repositoryId") !== repositoryId ||
     form.get("actionToken") !== actionToken ||
-    (operation === "publish_revision" && form.get("humanConfirmed") !== "true")
+    (operation === "push_commit" && form.get("humanConfirmed") !== "true")
   )
     throw new Error("repository_form_selection_invalid");
-  const publication = operation === "publish_revision";
+  const publication = operation === "push_commit";
   const revision = publication ? form.get("revisionIdentity") : null;
   if (publication && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(revision ?? ""))
     throw new Error("repository_form_selection_invalid");
   const route = publication
     ? workbenchRequest(
-        [
-          "POST",
-          "/api/repositories/:repositoryId/revisions/:revision/publication",
-        ],
-        { repositoryId, revision: revision ?? "" },
+        ["POST", "/api/repositories/:repositoryId/commits/:commitId/push"],
+        { repositoryId, commitId: revision ?? "" },
       )
-    : operation === "create_revision"
-      ? workbenchRequest(
-          ["POST", "/api/repositories/:repositoryId/revisions"],
-          { repositoryId },
-        )
+    : operation === "create_commit"
+      ? workbenchRequest(["POST", "/api/repositories/:repositoryId/commits"], {
+          repositoryId,
+        })
       : workbenchRequest(
           [
             operation === "unprepare" ? "DELETE" : "POST",
@@ -199,25 +195,31 @@ export function readRepositorySubmission(
   return {
     publicationRevision: revision,
     completedReason:
-      operation === "publish_revision"
+      operation === "push_commit"
         ? "publication_confirmed"
-        : operation === "create_revision"
+        : operation === "create_commit"
           ? "revision_created"
           : `${operation}_completed`,
     completionHasRevision:
-      operation === "publish_revision" || operation === "create_revision",
+      operation === "push_commit" || operation === "create_commit",
     request: {
       ...route,
-      body: JSON.stringify(
-        Object.fromEntries(
-          fields
-            .filter((name) => name !== "revisionIdentity")
-            .map((name) => [
-              name,
-              name === "humanConfirmed" ? true : form.get(name),
-            ]),
-        ),
-      ),
+      ...(operation === "unprepare"
+        ? {
+            path: `${route.path}?${new URLSearchParams({ path: form.get("path") ?? "" })}`,
+          }
+        : {
+            body: JSON.stringify(
+              Object.fromEntries(
+                fields
+                  .filter((name) => name !== "revisionIdentity")
+                  .map((name) => [
+                    name,
+                    name === "humanConfirmed" ? true : form.get(name),
+                  ]),
+              ),
+            ),
+          }),
       token: actionToken,
     },
   };

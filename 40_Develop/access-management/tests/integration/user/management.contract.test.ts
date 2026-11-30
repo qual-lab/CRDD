@@ -241,9 +241,6 @@ test("管理read拒否は材料保持と不正kindの観測0を守る", (t) => {
   for (const kind of [
     null,
     undefined,
-    "credentials",
-    "roleContentAccess",
-    "exposure",
     "",
     1,
     {},

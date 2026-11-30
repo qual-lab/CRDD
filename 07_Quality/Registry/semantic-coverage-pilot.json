@@ -116,12 +116,12 @@
         {
           "semanticKey": "orchestrator.candidate-adoption",
           "kind": "authority",
-          "statement": "Workspaceの現在状態とVersion Controlの固定Ref／Commitから同一候補を再観測し、明示採用Authority、Workspace／Candidate Identity、取込先HEAD、現在Revision／dirty Scopeを確認して二親Mergeと既存結果Writerへ接続する。処置前の拒否だけ正本Effect 0とし、発行後失敗は元Effect・HEAD／Indexの観測・結果・回復参照を保持する。settlement不明時は同じRecovery義務を保持し、候補固定と採用を同じ成功へ畳まず、Pushを伴わない。",
+          "statement": "明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定は同じ操作の回復義務を保持し、Git処置なしとはみなさない。マージはPushを伴わない。",
           "archIds": [
             "ARCH-000004"
           ],
           "verification": "required",
-          "sourceSection": "### 2.1. 既存候補の採用境界",
+          "sourceSection": "### 2.1. Workspaceのマージと品質受入",
           "notApplicableReason": null
         },
         {

@@ -6,6 +6,48 @@
 import { validateManagementResponse } from "./response.ts";
 import { workbenchPath, workbenchRequest } from "./path.ts";
 
+/** 同一Originでログインを開始し、満杯なら外部提供元へ遷移しない。 */
+export async function beginExternalLogin(
+  provider: string,
+  invitation?: string,
+  signal?: AbortSignal,
+): Promise<{ location: URL } | "capacity" | "unavailable"> {
+  const { path, method } = workbenchRequest(
+    invitation
+      ? ["POST", "/api/session/login/:provider/invitation"]
+      : ["POST", "/api/session/login/:provider"],
+    { provider },
+  );
+  try {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      redirect: "error",
+      ...(signal && { signal }),
+      headers: { accept: "application/json" },
+      ...(invitation && { body: new URLSearchParams({ invitation }) }),
+    });
+    const result = object(await response.json());
+    if (
+      response.status === 503 &&
+      result.error === "shared_session_capacity_reached"
+    )
+      return "capacity";
+    if (!response.ok || typeof result.location !== "string")
+      return "unavailable";
+    const location = new URL(result.location);
+    if (
+      location.protocol !== "https:" ||
+      location.username ||
+      location.password
+    )
+      return "unavailable";
+    return { location };
+  } catch {
+    return "unavailable";
+  }
+}
+
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("management_permissions_unavailable");
@@ -186,8 +228,7 @@ type AccessRegistration =
 /** 管理画面の選択を操作別のJSON要求にする。 @trace ARCH-000013 */
 export function registerAccess(
   action: AccessRegistration,
-  revision: {
-    expectedRevision: number;
+  envelope: {
     operationId: string;
     formToken: string;
   },
@@ -212,7 +253,7 @@ export function registerAccess(
     cache: "no-store",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...data, ...revision }),
+    body: JSON.stringify({ ...data, ...envelope }),
   });
 }
 

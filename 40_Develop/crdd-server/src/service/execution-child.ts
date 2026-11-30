@@ -38,6 +38,7 @@ export function runObjectiveInChild(
   signal: AbortSignal,
   authorize: Authorize,
   confirm: (purpose?: "task") => boolean | Promise<boolean>,
+  onRunAccepted?: () => void,
 ): Promise<unknown> {
   if (signal.aborted) return Promise.resolve(undefined);
   return new Promise((resolve) => {
@@ -64,6 +65,7 @@ export function runObjectiveInChild(
     let everAllowed = false;
     let confirmationPending = false;
     let result: unknown;
+    let runAccepted = false;
     let failed = false;
     let settled = false;
     let forcedClose: ReturnType<typeof setTimeout> | undefined;
@@ -208,6 +210,17 @@ export function runObjectiveInChild(
             return terminate();
         }
         clearTimeout(startup);
+        if (Object.hasOwn(message, "acceptedQueueId")) {
+          if (
+            !everAllowed ||
+            typeof message.acceptedQueueId !== "string" ||
+            !isMessage(message.value) ||
+            (message.value.queueId != null &&
+              message.value.queueId !== message.acceptedQueueId)
+          )
+            return terminate();
+          runAccepted = message.value.queueId === message.acceptedQueueId;
+        }
         phase = "result";
         result = message.value;
         closeAfterResult = setTimeout(terminate, startTimeoutMs);
@@ -216,7 +229,10 @@ export function runObjectiveInChild(
       terminate();
     });
     child.once("close", (code) => {
-      finish(!failed && code === 0 && phase === "result" ? result : undefined);
+      if (!failed && code === 0 && phase === "result") {
+        if (runAccepted) onRunAccepted?.();
+        finish(result);
+      } else finish(undefined);
     });
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) cancel();

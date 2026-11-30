@@ -153,14 +153,20 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
     const model = await readViewResponse(page, signal);
     assert.equal(model.view, "project-detail");
     assert.deepEqual(paths, ["/api/projects/project.example"]);
+    page.searchParams.set("repositoryId", "visible");
+    assert.equal((await readViewResponse(page, signal)).view, "project-detail");
+    assert.equal(paths.at(-1), "/api/repositories/visible/context");
+    page.searchParams.set("id", "project.other");
+    await assert.rejects(readViewResponse(page, signal), {
+      message: "workbench_query_unavailable",
+    });
+    assert.equal(paths.at(-1), "/api/repositories/visible/context");
+    page.searchParams.set("id", "project.example");
     page.searchParams.set("repositoryId", "wrong");
     await assert.rejects(readViewResponse(page, signal), {
       message: "workbench_query_unavailable",
     });
-    assert.equal(
-      paths.at(-1),
-      "/api/repositories/wrong/projects/project.example/context",
-    );
+    assert.equal(paths.at(-1), "/api/repositories/wrong/context");
     page.searchParams.delete("repositoryId");
     const pending = new AbortController();
     let cancel = false;
@@ -408,12 +414,12 @@ test("Workbenchの経路型はメソッドと対象を保ち、値を別のパ�
   assert.equal(
     workbenchPath(
       [
-        "PUT",
-        "/api/repositories/:repositoryId/meetings/:meetingId/outcomes/:outcomeId/treatment",
+        "POST",
+        "/api/repositories/:repositoryId/meetings/:meetingId/outcomes/:outcomeId/treat",
       ],
       { repositoryId: "repo.a", meetingId: "MTG-000001", outcomeId: "OUT-001" },
     ),
-    "/api/repositories/repo.a/meetings/MTG-000001/outcomes/OUT-001/treatment",
+    "/api/repositories/repo.a/meetings/MTG-000001/outcomes/OUT-001/treat",
   );
 });
 
@@ -453,7 +459,11 @@ test("Workspaceの選択と改名は経路と本文で対象を混ぜない", as
     workspaceId,
     name: "改名",
   });
-  await requestWorkspace("repo.a", { operation: "select", workspaceId });
+  await requestWorkspace("repo.a", {
+    operation: "select",
+    workspaceId,
+    queueId: "queue.target",
+  });
   assert.deepEqual(calls, [
     {
       path: `/api/repositories/repo.a/workspaces/${workspaceId}`,
@@ -468,7 +478,7 @@ test("Workspaceの選択と改名は経路と本文で対象を混ぜない", as
     {
       path: "/api/repositories/repo.a/selected-workspace",
       method: "PUT",
-      body: { workspaceId },
+      body: { workspaceId, queueId: "queue.target" },
     },
   ]);
 });

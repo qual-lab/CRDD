@@ -873,7 +873,7 @@ test("HTTP試験器は期限超過と本文清掃のabortを区別する", async
     "reader-cleanup-failed",
   ];
   for (const { route, scenario } of [
-    "/api/repositories/fixture/workspaces?projectId=project&limit=20",
+    "/api/repositories/fixture/workspaces?limit=20",
     "/api/repositories/fixture/ai-requests",
     "/api/workbench/overview",
     "/api/repositories/fixture/workspaces/",
@@ -2703,7 +2703,7 @@ for (const transport of ["tool-child-process"] as const) {
       if (dropResponse) {
         const end = response.end;
         t.mock.method(response, "end", (...args: unknown[]) => {
-          if (response.statusCode === 201 && args[0] != null)
+          if (response.statusCode === 202 && args[0] != null)
             droppedSuccessBodies++;
           return Reflect.apply(end, response, args);
         });

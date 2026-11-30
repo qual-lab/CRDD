@@ -49,6 +49,7 @@ import { workspaceMergeReceiptFixture } from "../fixtures/stored-execution.ts";
 import {
   encodeStateValue,
   hashExecutionStateContent,
+  ID,
   isPlainRecord,
   isSha256Hex,
   leaseAcquisitionRecoveryId,
@@ -1288,6 +1289,7 @@ test("終了観測は同じReaderで相関と排他終了を共同確認する",
     "readStateSnapshot",
     "observeExecutionRecoveryRepository",
     "parseDockerTaskRecoveryId",
+    "ID",
     `${body}; return readRecoveryState;`,
   )(
     snapshotStateRecord,
@@ -1319,6 +1321,7 @@ test("終了観測は同じReaderで相関と排他終了を共同確認する",
       return repository;
     },
     (id: unknown) => id === "exact",
+    ID,
   );
   const request = {
     kind: "completion",

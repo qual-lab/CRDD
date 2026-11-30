@@ -8,9 +8,8 @@
  */
 
 export { stagePaths, unstagePaths } from "./repository/working-directory.ts";
-export { commitChanges, createCommit } from "./repository/commit.ts";
+export { commitChanges } from "./repository/commit.ts";
 export {
-  createReference,
   readWorktreeCreationSource,
   removeReference,
 } from "./repository/reference.ts";
@@ -23,15 +22,12 @@ export type {
   PathsRequest,
   ChangesCommitRequest,
   RepositoryPushRequest,
-  ReferenceCreateRequest,
   ReferenceRemoveRequest,
   ReferenceResult,
   Repository,
   RepositoryResult,
   CommitFileReadRequest,
   CommitFile,
-  CommitCreateRequest,
-  CommitCreateResult,
   WorkspaceCommitMergeRequest,
   CommitMergeResult,
   FileReadRequest,

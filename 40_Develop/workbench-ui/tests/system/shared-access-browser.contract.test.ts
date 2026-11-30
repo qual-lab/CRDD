@@ -961,7 +961,7 @@ function managementBrowserExpression(): string {
           const body=JSON.parse(init.body);
           const result=scenario==='rejected'||scenario==='conflict'
             ? {status:'rejected',reason:scenario==='conflict'?'management_revision_conflict':'management_request_rejected'}
-            : {status:'unavailable',reason:'management_operation_unavailable',operationId:body.operationId,expectedRevision:body.expectedRevision,observedRevision:scenario==='cleanup'?body.expectedRevision+1:null,publication:scenario==='cleanup'?'confirmed':'unconfirmed',cleanupConfirmed:false,primaryFailure:scenario==='cleanup'?'cleanup_failed':'publication_failed'};
+            : {status:'unavailable',reason:'management_operation_unavailable',operationId:body.operationId,expectedRevision:1,observedRevision:scenario==='cleanup'?2:null,publication:scenario==='cleanup'?'confirmed':'unconfirmed',cleanupConfirmed:false,primaryFailure:scenario==='cleanup'?'cleanup_failed':'publication_failed'};
           const statusCode=scenario==='rejected'?403:scenario==='conflict'?409:503;
           const error=scenario==='rejected'?'management_write_rejected':scenario==='conflict'?'management_revision_conflict':'management_result_unavailable';
           return Promise.resolve(new Response(JSON.stringify({error,details:result}),{status:statusCode,headers:{'content-type':'application/json'}}));
@@ -1470,6 +1470,31 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               access.loginProviders[0].displayName,
             ),
           );
+          const capacity = await requestBrowser(pageUrl, "Runtime.evaluate", {
+            expression: `(async()=>{const original=window.fetch;
+              let calls=0, json=false;
+              window.fetch=(path, init)=>{
+                if(path!=="/api/session/login/google")return original.call(window,path,init);
+                calls++;json=new Headers(init.headers).get("accept")==="application/json";
+                return Promise.resolve(new Response(JSON.stringify({error:"shared_session_capacity_reached"}),{status:503,headers:{"Retry-After":"30"}}));
+              };
+              try {
+                document.querySelector('form[action="/api/session/login/google"]').requestSubmit();
+                const deadline=Date.now()+3000;
+                while(!document.querySelector('[role="alert"]')&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
+                return {calls,json,path:location.pathname,message:document.querySelector('[role="alert"]')?.textContent};
+              } finally {window.fetch=original;}
+            })()`,
+            awaitPromise: true,
+            returnByValue: true,
+          });
+          assert.deepEqual(capacity, {
+            calls: 1,
+            json: true,
+            path: "/",
+            message:
+              "利用者が上限に達しています。しばらくしてから再度ログインしてください。",
+          });
         }
         const cookie = await browserLogin.createSession(handle.baseUrl);
         if (usesGitHost)
@@ -1589,7 +1614,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           await waitForBrowserCondition(pageUrl, `Boolean(${form("prepare")})`);
           assert.equal(
             await requestBrowser(pageUrl, "Runtime.evaluate", {
-              expression: `!([${form("create_revision")},${form("publish_revision")}].some(Boolean))`,
+              expression: `!([${form("create_commit")},${form("push_commit")}].some(Boolean))`,
               returnByValue: true,
             }),
             true,
@@ -1833,7 +1858,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         await writeFile(path.join(tree, "work.txt"), "browser-unstaged-only\n");
         await writeFile(path.join(tree, "unstaged.txt"), "not for merge\n");
         const stateUrl = new URL(
-          `/api/repositories/repository.next/workspaces/${workspaceId}?projectId=project.fixture&queueId=queue-a`,
+          `/api/repositories/repository.next/workspaces/${workspaceId}`,
           handle.baseUrl,
         );
         const control = await fetch(stateUrl);
@@ -1911,7 +1936,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           const route=new URL(String(input),location.href).pathname;
           const method=options?.method;
           if(/^\/api\/repositories\/[^/]+\/staging$/.test(route))return method==='POST'||method==='DELETE';
-          return method==='POST'&&/^\/api\/repositories\/[^/]+\/revisions(?:\/(?:[a-f0-9]{40}|[a-f0-9]{64})\/publication)?$/.test(route);
+          return method==='POST'&&/^\/api\/repositories\/[^/]+\/commits(?:\/(?:[a-f0-9]{40}|[a-f0-9]{64})\/push)?$/.test(route);
         }`;
         const otherHead = spawnSync("git", ["rev-parse", "HEAD"], {
           cwd: path.join(directory, "latest"),
@@ -2000,9 +2025,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const singleStage=posts===1&&!!form('unprepare');
               await submitAndObserve('unstage',()=>form('unprepare').requestSubmit(),200,'unprepare_completed','prepare');
               await submitAndObserve('restage',()=>form('prepare').requestSubmit(),200,'prepare_completed','unprepare');
-              operation=form('create_revision');operation.querySelector('[name=message]').value='Browser Git確認';
-              await submitAndObserve('commit',()=>operation.requestSubmit(),201,'revision_created','publish_revision');
-              const publication=form('publish_revision'), revision=publication.querySelector('[name=revisionIdentity]').value;
+              operation=form('create_commit');operation.querySelector('[name=message]').value='Browser Git確認';
+              await submitAndObserve('commit',()=>operation.requestSubmit(),201,'revision_created','push_commit');
+              const publication=form('push_commit'), revision=publication.querySelector('[name=revisionIdentity]').value;
               const beforeConfirmation=posts;publication.requestSubmit();await new Promise(resolve=>setTimeout(resolve,100));const confirmationRequired=posts===beforeConfirmation;
               publication.querySelector('[name=humanConfirmed]').checked=true;
               await submitAndObserve('push',()=>{publication.requestSubmit();publication.requestSubmit();},200,'publication_confirmed');
@@ -2114,7 +2139,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 const noExtra=renames===count;corrupt=false;button('状態・変更一覧を再取得').click();await wait(()=>notice()?.includes('現在の作業領域と変更を取得'));
                 invalidResults.push(unchanged&&noExtra);
               }
-              stage='end';const endStarted=performance.now();const check=[...panel().querySelectorAll('input[type=checkbox]')].find(input=>input.closest('label')?.textContent.includes('未採用変更'));check.click();await new Promise(resolve=>requestAnimationFrame(resolve));button('この独立作業領域を終了・破棄').click();await wait(()=>notice()?.includes('操作完了')&&!!button('独立した作業領域を作成'),30000);
+              stage='end';const endStarted=performance.now();const check=[...panel().querySelectorAll('input[type=checkbox]')].find(input=>input.closest('label')?.textContent.includes('未コミットの変更も消えます'));check.click();await new Promise(resolve=>requestAnimationFrame(resolve));button('この独立作業領域を終了・破棄').click();await wait(()=>notice()?.includes('操作完了')&&!!button('独立した作業領域を作成'),30000);
               return {createMilliseconds,endMilliseconds:Math.round(performance.now()-endStarted),singleCreate,confirmedBeforeCreation,noResend,fresh,invalidResults,ended:!button('状態・変更一覧を再取得')};
             }catch(error){return {failedStage:stage,creates,renames,lastResult,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
           })()`,
@@ -2172,9 +2197,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-            const originalFetch=window.fetch;let posts=0,failRead=false,corrupt=false,hold=false,release=null,signal=null,stage='saved-read-failure',detailStatus=null;
+            const originalFetch=window.fetch;let posts=0,failRead=false,corrupt=false,hold=false,release=null,signal=null,stage='saved-read-failure',detailStatus=null,lastWriteStatus=null,lastWriteReason=null;
             const isGitWrite=${identifyGitWrite};
-            window.fetch=async(input,options)=>{const url=new URL(String(input),location.href);const write=isGitWrite(input,options);if(url.pathname==='/api/workbench/overview'&&failRead)throw new Error('fixture_read_failure');if(write)posts++;const response=await originalFetch(input,options);if(url.pathname.endsWith('/changes/CHG-000901'))detailStatus=response.status;if(write&&corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(write&&hold){signal=options.signal;return new Promise(resolve=>{release=()=>resolve(response);});}return response;};
+            window.fetch=async(input,options)=>{const url=new URL(String(input),location.href);const write=isGitWrite(input,options);if(url.pathname==='/api/workbench/overview'&&failRead)throw new Error('fixture_read_failure');if(write)posts++;const response=await originalFetch(input,options);if(url.pathname.endsWith('/changes/CHG-000901'))detailStatus=response.status;if(write){lastWriteStatus=response.status;const payload=await response.clone().json().catch(()=>null);const reason=payload?.details?.reason??payload?.reason??payload?.error;lastWriteReason=['revision_created','revision_creation_rejected','revision_creation_unknown','repository_action_outcome_unconfirmed','repository_action_rejected','prepare_completed','unprepare_completed'].includes(reason)?reason:'other';}if(write&&corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(write&&hold){signal=options.signal;return new Promise(resolve=>{release=()=>resolve(response);});}return response;};
             /**
              * Git応答故障後の拒否・不明表示を待つ。
              * @responsibility Git応答故障後の拒否・不明表示を待つ。
@@ -2229,7 +2254,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               stage='invalid-response';corrupt=true;form('unprepare').requestSubmit();await wait(()=>notice()?.includes('未処置と判断せず')&&!document.querySelector('#repository'));
               const unknownNotUnsaved=!document.querySelector('.repository-operation-surface .operation-result')&&posts===2;
               stage='unknown-retry';corrupt=false;document.querySelector('.repository-operation-surface button').click();await wait(()=>!!form('prepare')&&notice()?.includes('操作結果は引き続き未確認'));const unknownRetryNoPost=posts===2;
-              stage='blocked-read-failure';failRead=true;const commit=form('create_revision');commit.querySelector('[name=message]').value='拒否の確認';commit.requestSubmit();await wait(()=>notice()?.includes('操作は拒否されました')&&!document.querySelector('#repository'));
+              stage='blocked-read-failure';failRead=true;const commit=form('create_commit');commit.querySelector('[name=message]').value='拒否の確認';commit.requestSubmit();await wait(()=>notice()?.includes('操作は拒否されました')&&!document.querySelector('#repository'));
               const blockedSeparate=posts===3&&document.querySelector('.repository-operation-surface .operation-result')?.innerText.includes('revision_creation_rejected');
               stage='blocked-retry';failRead=false;document.querySelector('.repository-operation-surface button').click();await wait(()=>!!form('prepare'));const blockedRetryNoPost=posts===3;
               stage='pending';hold=true;form('prepare').requestSubmit();await wait(()=>typeof release==='function');
@@ -2237,7 +2262,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const aborted=signal?.aborted===true;release();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
               const lateRejected=posts===4&&detailStatus===200&&!document.querySelector('.repository-operation-surface .operation-result')&&location.pathname==='/change'&&document.querySelector('#artifact-detail .canonical-markdown')?.textContent.includes('単体の試験用成果物');
               return{knownSaved,retryNoPost,unknownNotUnsaved,unknownRetryNoPost,blockedSeparate,blockedRetryNoPost,aborted,lateRejected,posts};
-            }catch(error){return{failedStage:stage,posts,detailStatus,atDetail:location.pathname==='/change',blocked:document.querySelector('[data-workbench-react-root]')?.dataset.workbenchClient==='blocked',errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{if(release)release();window.fetch=originalFetch;}
+            }catch(error){return{failedStage:stage,posts,detailStatus,lastWriteStatus,lastWriteReason,repositoryVisible:!!document.querySelector('#repository'),atDetail:location.pathname==='/change',blocked:document.querySelector('[data-workbench-react-root]')?.dataset.workbenchClient==='blocked',errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{if(release)release();window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
             returnByValue: true,
@@ -2637,7 +2662,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             expression: `(async()=>{
             const originalFetch=window.fetch;
             let posts=0, reads=0, portfolioReads=0, failRead=false, corruptResponse=false, lastBody=null, stage='connect', createSurface=null, lastPostStatus=null, lastTopicListStatus=null;
-            let releasePortfolio;
+            let releasePortfolio, deleteBodyless=false;
             const portfolioGate=new Promise(resolve=>{releasePortfolio=resolve;});
             window.fetch=async(input, options)=>{
               const url=new URL(String(input),location.href);
@@ -2649,7 +2674,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               if(isTopicCollectionRead) reads++;
               if(isTopicCollectionRead && failRead) throw new Error('fixture_read_failure');
               const isRecordWrite=/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(url.pathname) && ['POST','PATCH','DELETE','PUT'].includes(options?.method);
-              if(isRecordWrite) { posts++; lastBody=String(options.body); }
+              if(isRecordWrite) { posts++; lastBody=String(options.body); if(options.method==='DELETE')deleteBodyless=options.body===undefined; }
               const response=await originalFetch(input, options);
               if(isRecordWrite) lastPostStatus=response.status;
               if(isTopicCollectionRead) lastTopicListStatus=response.status;
@@ -2742,7 +2767,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               stage='delete-back';history.back();await wait(()=>reads===afterDeleteReads+1 && !!document.querySelector('#topics') && !document.querySelector('#topics .operation-result')?.innerText.includes('record_deleted'));
               stage='delete-forward';history.forward();await wait(()=>location.hash==='#topics' && !!document.querySelector('#topics'));
               const deleteHistoryConsistent=reads===afterDeleteReads+1 && !document.querySelector('#topics .operation-result')?.innerText.includes('record_deleted');
-              return {singleCreate,selectedAfterCreate,portfolioRefreshed,detailUpdated,confirmationRequired,deletedToSameRepository,singleDeleteRead,deleteHistoryConsistent,posts};
+              return {singleCreate,selectedAfterCreate,portfolioRefreshed,detailUpdated,confirmationRequired,deleteBodyless,deletedToSameRepository,singleDeleteRead,deleteHistoryConsistent,posts};
             } catch {const notice=document.querySelector('.record-operation-surface [role=status]');return {failedStage:stage,posts,portfolioReads,lastPostStatus,lastTopicListStatus,sameSurface:document.querySelector('.record-operation-surface')===createSurface,notice:notice?.innerText?.includes('未確認')?'unconfirmed':notice?.innerText?.includes('保存')?'saved':notice?'other':'absent'};} finally {releasePortfolio();window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
@@ -2757,6 +2782,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           selectedAfterCreate: true,
           detailUpdated: true,
           confirmationRequired: true,
+          deleteBodyless: true,
           deletedToSameRepository: true,
           singleDeleteRead: true,
           deleteHistoryConsistent: true,
@@ -2951,12 +2977,13 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-            const originalFetch=window.fetch; let posts=0, failedReads=0, failRead=false, holdPost=false, releaseLate=null, lateSignal=null, stage='detail-select';
+            const originalFetch=window.fetch; let posts=0, failedReads=0, failRead=false, holdPost=false, rejectNextWrite=false, releaseLate=null, lateSignal=null, stage='detail-select';
             window.fetch=async(input,options)=>{
               const route=new URL(String(input),location.href).pathname;
               if(route==='/api/repositories/repository.next/topics/TOPIC-000103' && (options?.method??'GET')==='GET' && failRead){failedReads++;throw new Error('fixture_read_failure');}
               const isRecordWrite=/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(route) && ['POST','PATCH','DELETE','PUT'].includes(options?.method);
               if(isRecordWrite) posts++;
+              if(isRecordWrite && rejectNextWrite) {rejectNextWrite=false; return new Response(JSON.stringify({error:'record_write_conflict',details:{status:'blocked',reason:'record_revision_conflict',record:{topicId:'TOPIC-000103'},relationPaths:[],filesystemEffectCount:0}}),{status:409,headers:{'content-type':'application/json'}});}
               const response=await originalFetch(input,options);
               if(isRecordWrite && holdPost) {lateSignal=options.signal;return new Promise(resolve=>{releaseLate=()=>resolve(response);});}
               return response;
@@ -3004,8 +3031,8 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               stage='detail-read-failure';failRead=true;update.requestSubmit();await wait(()=>document.querySelector('.record-operation-surface [role=status]')?.innerText.includes('保存は確認済み'));
               const detailHidden=!document.querySelector('.canonical-markdown') && !form('update') && document.querySelector('.record-operation-surface .operation-result')?.innerText.includes('record_updated');
               const beforeRetry=posts;stage='detail-retry';failRead=false;document.querySelector('.record-operation-surface button').click();await wait(()=>!!form('update') && !form('update').closest('fieldset').disabled);
-              const detailFreshSame=posts===beforeRetry && new URL(location.href).searchParams.get('id')==='TOPIC-000103' && form('update').querySelector('[name=expectedRevision]').value==='2';
-              const conflict=form('update');conflict.closest('details').open=true;conflict.querySelector('[name=expectedRevision]').value='9';
+              const detailFreshSame=posts===beforeRetry && new URL(location.href).searchParams.get('id')==='TOPIC-000103' && !form('update').querySelector('[name=expectedRevision]');
+              const conflict=form('update');conflict.closest('details').open=true;rejectNextWrite=true;
               stage='blocked-read-failure';failRead=true;conflict.requestSubmit();await wait(()=>document.querySelector('.record-operation-surface [role=status]')?.innerText.includes('変更は拒否されました'));
               const blockedSeparated=!document.querySelector('.canonical-markdown') && document.querySelector('.record-operation-surface .operation-result')?.innerText.includes('record_revision_conflict') && !document.querySelector('.record-operation-surface [role=status]')?.innerText.includes('保存は確認済み');
               stage='blocked-retry';failRead=false;document.querySelector('.record-operation-surface button').click();await wait(()=>!!form('update') && !form('update').closest('fieldset').disabled);

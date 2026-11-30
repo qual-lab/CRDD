@@ -492,17 +492,15 @@
       ]
     },
     {
-      "id": "version-control:fixed-snapshot-candidate",
+      "id": "version-control:fixed-snapshot-read",
       "owner": "version-control",
       "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#3-目的別port",
       "responsibilities": [
         "fixed_snapshot_identity",
-        "candidate_output_capability",
-        "candidate_materialization"
+        "fixed_file_read"
       ],
       "externalBoundaries": [
-        "git_object_store",
-        "candidate_filesystem"
+        "git_object_store"
       ],
       "lifecycleProfile": "durable_operation",
       "testIds": [
@@ -510,8 +508,7 @@
       ],
       "postconditions": [
         "fixed_snapshot_identity_preserved",
-        "raw_output_path_rejected",
-        "partial_candidate_absent_or_unknown_explicit"
+        "repository_content_unchanged"
       ]
     },
     {
@@ -714,15 +711,13 @@
         "project_context_read_model",
         "unconfigured_capability_classification",
         "standalone_shell_without_shared_sign_in",
-        "candidate_review_and_disposition",
         "route_allowlist",
         "listener_cleanup"
       ],
       "externalBoundaries": [
         "repository_filesystem",
         "localhost_http",
-        "browser_consumer",
-        "candidate_application"
+        "browser_consumer"
       ],
       "lifecycleProfile": "read_only_boundary",
       "testIds": [
@@ -730,14 +725,11 @@
         "workbench:integration:project-surface"
       ],
       "postconditions": [
-        "repository_content_unchanged_without_explicit_candidate_adoption",
+        "repository_content_unchanged_without_explicit_write",
         "official_logo_exact",
         "project_context_five_scenes_exact",
         "unconfigured_capability_not_zero",
         "standalone_shell_served_without_shared_sign_in",
-        "candidate_identity_reverified",
-        "candidate_confirmation_required",
-        "candidate_commit_and_push_absent",
         "listener_absent",
         "connection_absent"
       ]
@@ -864,7 +856,7 @@
       "architectureAnchor": "06_Architecture/Details/coordinator/01_Architecture.md#10-provider実行と候補",
       "responsibilities": [
         "borrowed_workspace_execution",
-        "fixed_commit_candidate_review",
+        "borrowed_worktree_review_projection",
         "upper_owned_git_lifecycle"
       ],
       "externalBoundaries": [
@@ -1131,7 +1123,7 @@
       "architectureAnchor": "06_Architecture/Details/version-control/01_Architecture.md#6-段階移行",
       "blockPath": [
         "version-control:fixed-revision-and-ignore",
-        "version-control:fixed-snapshot-candidate"
+        "version-control:fixed-snapshot-read"
       ],
       "testIds": [
         "version-control:integration:fixed-revision-and-ignore",
@@ -1139,7 +1131,7 @@
       ],
       "postconditions": [
         "fixed_revision_identity_preserved",
-        "candidate_output_capability_preserved"
+        "fixed_file_read_preserved"
       ]
     },
     {
@@ -1405,7 +1397,7 @@
       "postconditions": [
         "authority_narrowing_preserved",
         "attempt_identity_preserved",
-        "candidate_not_published_before_settlement"
+        "workspace_observation_not_published_before_settlement"
       ]
     },
     {
@@ -3467,10 +3459,9 @@
         "record_form_closed_and_required",
         "record_boolean_invalid_effect_zero",
         "record_revision_conflict_preserved",
-        "record_confirmation_preserved",
+        "record_delete_body_rejected",
         "servers_closed",
         "test_root_removed",
-        "legacy_content_fixture_registration_uses_am_without_publication",
         "local_portfolio_uses_current_access",
         "unknown_context_not_partial_success",
         "explicit_repository_selection_no_fallback",
@@ -3536,13 +3527,11 @@
         "unknown_state_and_pending_materials_preserved_without_publication",
         "current_snapshot_read_back",
         "access_publication_notifies_after_lock_attempt_even_if_result_unknown",
-        "retired_scope_publication_rejected_and_pending_retained",
         "pending_materials_settled",
         "unknown_materials_retained",
         "primary_failure_preserved",
         "owned_process_joined",
-        "test_root_removed",
-        "retired_credential_and_initialization_pending_preserved_without_reentry"
+        "test_root_removed"
       ],
       "mandatoryByDefault": true
     },
@@ -3568,7 +3557,6 @@
         "first_publication_not_confirmed_when_read_back_bytes_differ",
         "lock_cleanup_unknown_does_not_report_initialization_completed",
         "google_bootstrap_never_replaces_existing_or_incomplete_state",
-        "retired_scope_schema_never_replaced_by_bootstrap_or_relink",
         "current_slots_preserved_under_initialization_lock",
         "initialization_lock_rejects_inconsistent_root_identity",
         "missing_root_not_created",
@@ -3599,7 +3587,7 @@
         "invalid_state_rejected",
         "retired_raw_byte_limit_not_applied",
         "first_revision_requires_one_linked_administrator",
-        "retired_schema_and_fields_rejected",
+        "unknown_fields_rejected",
         "state_parse_no_io"
       ],
       "mandatoryByDefault": true
@@ -4687,7 +4675,7 @@
         "canonical_path_exact",
         "revision_conflict_effect_zero",
         "related_delete_effect_zero",
-        "confirmed_target_only_delete",
+        "unreferenced_target_only_delete",
         "primary_failure_identity_preserved",
         "cleanup_failures_ordered",
         "published_revision_not_relabelled_no_effect",
@@ -4855,12 +4843,9 @@
         "other_workspaces_preserved",
         "partial_failure_reentry",
         "selected_base_only",
-        "candidate_ref_lifecycle",
+        "recorded_ref_and_temporary_index_cleanup",
         "two_parent_merge",
-        "no_duplicate_commit_merge",
-        "commit_diff_all_paths",
-        "tracked_ancestor_deletion",
-        "ancestor_recheck_failure_rejected"
+        "no_duplicate_commit_merge"
       ],
       "mandatoryByDefault": true
     },
@@ -4939,17 +4924,14 @@
       "semanticTags": [
         "version-control",
         "fixed-snapshot",
-        "candidate",
-        "cleanup"
+        "fixed-file-read"
       ],
       "environment": "node_process",
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
         "snapshot_identity_preserved",
-        "candidate_output_capability_required",
-        "packed_cross_repository_copy_preserves_selected_content",
-        "partial_candidate_absent_or_unknown_explicit"
+        "repository_content_unchanged"
       ],
       "mandatoryByDefault": true
     },
@@ -6997,9 +6979,7 @@
         "workspace_survives_task_completion",
         "explicit_discard_converges",
         "no_provider_request",
-        "selected_candidate_only",
         "two_parent_merge",
-        "saved_adoption_before_ref_removal",
         "same_operation_reentry_no_duplicate_merge"
       ],
       "mandatoryByDefault": true
@@ -7926,8 +7906,6 @@
         "activity-direct-orchestrator-owner",
         "activity-fixed-repository-identity",
         "activity-cursor-no-legacy-fallback",
-        "candidate-review-and-disposition",
-        "candidate-confirmation",
         "repository-ai-selection-management",
         "runtime-activity-application-port",
         "runtime-activity-repository-composition",
@@ -9185,7 +9163,6 @@
       "externalProviderEffect": false,
       "humanInput": false,
       "postconditions": [
-        "legacy_management_read_kinds_rejected_before_io",
         "current_snapshot_read_back",
         "pending_materials_settled",
         "unknown_materials_retained",
@@ -10323,7 +10300,6 @@
         "task_recovery_replay_preserves_bytes",
         "owner_loss_absence_and_stale_request_preserved",
         "invalid_snapshot_bytes_preserved",
-        "legacy_state_and_external_facts_rejected",
         "referenced_adoption_evidence_retained"
       ],
       "mandatoryByDefault": true

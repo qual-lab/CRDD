@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { compileFunction } from "node:vm";
 import { planExecution, type Provider } from "@qual-lab/crdd-ai-adapter";
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import type { TestAttemptPlan } from "../../../executor/tests/support/executor-test.ts";
 import { prepareAttempt } from "../../../executor/tests/support/executor-test.ts";
@@ -66,6 +67,7 @@ const compilePreparation = compileFunction(
     "borrowOwnedDockerExecutionPaths",
     "getIsolationSettings",
     "randomBytes",
+    "isResourceId",
   ],
 );
 
@@ -161,6 +163,7 @@ export function createAttemptPreparation<P extends Provider>(
     () => undefined,
     () => undefined,
     dependencies.randomBytes,
+    isResourceId,
   ) as (provider: P, input: PreparationInput) => PreparationResult<P>;
   return Object.freeze({
     productionAuthority: false as const,

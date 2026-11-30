@@ -29,15 +29,16 @@ import {
   setResponseHeaders,
 } from "./api-http.ts";
 import {
+  createMcpOAuthStore,
+  mcpConsentedSessionLifetimeSeconds,
+  type McpOAuthStore,
+  maximumPending,
+} from "./mcp-oauth-store.ts";
+import {
   type EmbeddedMcpOAuthOptions,
   type McpTokenVerifier,
   readMcpAccountSubject,
 } from "./mcp-types.ts";
-import {
-  createMcpOAuthStore,
-  maximumPending,
-  type McpOAuthStore,
-} from "./mcp-oauth-store.ts";
 
 export const mcpScope = "mcp:access";
 
@@ -153,7 +154,8 @@ export function createMcpOAuthProvider(
     responseTypes: ["code"],
     ttl: {
       Interaction: interactionLifetimeSeconds,
-      Session: 1800,
+      // 同意前のSessionだけはOAuth保存層で5分に制限する。
+      Session: mcpConsentedSessionLifetimeSeconds,
       Grant: 1800,
       AuthorizationCode: 90,
       AccessToken: accessTokenSeconds,
@@ -335,7 +337,7 @@ export function createMcpOAuthInteraction(
     sendResponseBody(
       response,
       "text/plain; charset=utf-8",
-      "oauth_interaction_unavailable\n",
+      "oauth_interaction_unavailable\n接続を最初からやり直してください。\n",
       false,
       status,
     );
@@ -343,6 +345,7 @@ export function createMcpOAuthInteraction(
   const displayed = new Map<
     string,
     {
+      userId: string;
       subject: string;
       confirmation: string;
       references: ReadonlyMap<string, string>;
@@ -365,11 +368,7 @@ export function createMcpOAuthInteraction(
     const method = request.method;
     if (!matched || (method !== "GET" && method !== "POST"))
       return unavailable(response, 400);
-    if (
-      method === "POST" &&
-      (request.headersDistinct.origin?.length !== 1 ||
-        request.headers.origin !== origin)
-    )
+    if (method === "POST" && !matchesRequestOrigin(request, origin))
       return unavailable(response, 403);
     let action: string | null = null;
     let confirmation: string | null = null;
@@ -402,7 +401,8 @@ export function createMcpOAuthInteraction(
     if (
       details.uid !== matched[1] ||
       details.result ||
-      typeof details.params.client_id !== "string"
+      typeof details.params.client_id !== "string" ||
+      state?.hasPendingInteraction(details.uid) === false
     )
       return unavailable(response, 403);
 
@@ -426,6 +426,25 @@ export function createMcpOAuthInteraction(
       `<form method="post" action="${escaped(path)}">${buttons}</form>`;
     const button = (value: string, label: string) =>
       `<button name="action" value="${escaped(value)}">${escaped(label)}</button>`;
+    const finish = async (
+      result: Parameters<Provider["interactionFinished"]>[2],
+      abandon?: () => Promise<unknown>,
+    ) => {
+      try {
+        await provider.interactionFinished(request, response, result);
+      } catch (error) {
+        if (
+          !(error instanceof errors.SessionNotFound) &&
+          !(
+            error instanceof Error &&
+            error.message === "mcp_oauth_interaction_unavailable"
+          )
+        )
+          throw error;
+        await abandon?.();
+        if (!signal.aborted && !response.destroyed) unavailable(response, 403);
+      }
+    };
 
     if (details.prompt.name === "login") {
       const selected = action && loginActions.get(action);
@@ -441,7 +460,7 @@ export function createMcpOAuthInteraction(
           ),
         );
       }
-      await provider.interactionFinished(request, response, {
+      await finish({
         login: { accountId: subject, remember: false },
       });
       return;
@@ -458,12 +477,19 @@ export function createMcpOAuthInteraction(
     if (method === "GET") {
       const now = Date.now();
       for (const [uid, pending] of displayed)
-        if (pending.expiresAt <= now) displayed.delete(uid);
-      if (!displayed.has(details.uid) && displayed.size >= maximumPending) {
+        if (
+          pending.expiresAt <= now ||
+          state?.hasPendingInteraction(uid) === false
+        )
+          displayed.delete(uid);
+      const previous = displayed.get(details.uid);
+      if (previous && previous.userId !== current.userId)
+        return unavailable(response, 403);
+      if (!previous && displayed.size >= maximumPending)
         return unavailable(response, 503);
-      }
       const proof = randomBytes(32).toString("base64url");
       displayed.set(details.uid, {
+        userId: current.userId,
         subject,
         confirmation: proof,
         references: new Map(references),
@@ -487,7 +513,7 @@ export function createMcpOAuthInteraction(
       return unavailable(response, 403);
     displayed.delete(details.uid);
     if (action === "deny") {
-      await provider.interactionFinished(request, response, {
+      await finish({
         error: "access_denied",
       });
       return;
@@ -518,12 +544,7 @@ export function createMcpOAuthInteraction(
         unavailable(response, fresh.status === "unavailable" ? 503 : 403);
       return;
     }
-    await provider.interactionFinished(
-      request,
-      response,
-      { consent: { grantId } },
-      { mergeWithLastSubmission: true },
-    );
+    await finish({ consent: { grantId } }, () => grant.destroy());
   };
   return async (
     request: IncomingMessage,

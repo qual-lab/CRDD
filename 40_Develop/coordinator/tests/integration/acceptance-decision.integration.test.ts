@@ -8,6 +8,7 @@
  * @boundary PRL-IT-008=Adjacent Blocks: 公開受入→State Writer→History
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -91,7 +92,7 @@ test("公開受入の不正要求はRootの取得前に入力拒否する", (t) 
  * 現在の対象への明示回答だけが一度適用されることを確認する。
  * @trace PRL-IT-008
  * @precondition 自己生成RepositoryにTask完了状態を保存済み。
- * @stimulus 対象・主体・世代・根拠の負例と正例を公開入口へ渡す。
+ * @stimulus 対象・主体・世代・根拠の負例と正例を公開入口へ渡し、正例の前にGit HEADを進める。
  * @observation State bytes、判断結果、同一再送を確認する。
  * @oracle 負例Effect 0、正例一回適用、異なる回答を拒否する。
  * @cleanup 自己生成RepositoryをTest hookで回収する。
@@ -99,21 +100,15 @@ test("公開受入の不正要求はRootの取得前に入力拒否する", (t) 
 test("公開受入は対象・世代・主体・根拠を検査し同一回答を一回だけ適用する", (t) => {
   const { root, revision } = createRepository(t);
   const binding = deriveCoordinatorRepositoryBindingId(root);
-  const state = persistAcceptancePendingState(
-    root,
-    binding,
-    "acceptance",
-    revision,
-  );
   const input = {
     contract: COORDINATOR_ACCEPTANCE_DECISION_CONTRACT,
     decisionId: "acceptance-objective",
     blockerId: "blocker-acceptance-objective",
     sourceSpecId: "SPEC-000002",
-    projectId: state.projectId,
-    milestoneId: state.milestoneId,
+    projectId: "acceptance",
+    milestoneId: "milestone-acceptance",
     repositoryRevision: revision,
-    expectedGeneration: state.generation,
+    expectedGeneration: 0,
     target: "objective",
     targetId: "objective-acceptance",
     decision: "accept",
@@ -131,6 +126,25 @@ test("公開受入は対象・世代・主体・根拠を検査し同一回答�
       throw error;
     }
   };
+  const state = persistAcceptancePendingState(
+    root,
+    binding,
+    "acceptance",
+    revision,
+    "completed",
+    (expectedGeneration) => {
+      const before = fs.readFileSync(file, "utf8");
+      const history = readHistory();
+      const rejected = acceptResult({ ...input, expectedGeneration }, root, {
+        principalId: "operator-a",
+      });
+      assert.equal(rejected.status, "blocked");
+      assert.equal(rejected.reason, "decision_queue_changed");
+      assert.equal(fs.readFileSync(file, "utf8"), before);
+      assert.deepEqual(readHistory(), history);
+    },
+  );
+  input.expectedGeneration = state.generation;
   const before = fs.readFileSync(file, "utf8");
   const beforeHistory = readHistory();
   for (const changes of [
@@ -159,10 +173,22 @@ test("公開受入は対象・世代・主体・根拠を検査し同一回答�
   const heldSnapshot = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.equal(heldSnapshot.blockers[0].status, "active");
   const heldRecord = JSON.stringify(heldSnapshot.decisions[0]);
+  execFileSync("git", ["commit", "--allow-empty", "-m", "Advance HEAD"], {
+    cwd: root,
+    stdio: "ignore",
+  });
+  const readHead = () =>
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim();
+  const advancedHead = readHead();
+  assert.notEqual(advancedHead, revision);
   const accepted = acceptResult(input, root, {
     principalId: "operator-a",
   });
   assert.equal(accepted.status, "completed", accepted.reason);
+  assert.equal(readHead(), advancedHead);
   const after = fs.readFileSync(file, "utf8");
   const snapshot = JSON.parse(after);
   assert.equal(snapshot.blockers.length, 1);

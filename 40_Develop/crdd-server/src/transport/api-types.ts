@@ -8,8 +8,8 @@ import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
 import type { Repository } from "@qual-lab/crdd-version-control";
 import type { AccessViewResponse } from "../service/access.ts";
-import type { AiSelectionView } from "../service/configuration.ts";
 import type { AiRequestSnapshot, AiRequests } from "../service/ai-request.ts";
+import type { AiSelectionView } from "../service/configuration.ts";
 import type { GitHostConfiguration } from "../service/git-host.ts";
 import type { LoginProviderConfiguration } from "../service/login-providers.ts";
 import type {
@@ -18,8 +18,11 @@ import type {
   ProjectViewData,
 } from "../service/project-context.ts";
 import type { RepositoryActionRequest } from "../service/repository.ts";
-import type { RecordDetailResponse } from "../service/topic.ts";
+import type { RecordDetailResponse } from "../service/records.ts";
 import type { EmbeddedMcpOAuthOptions } from "./mcp-types.ts";
+
+export const SERVER_HEALTH_PATH = "/health";
+export const SERVER_HEALTH_CONTRACT = "crdd/server/health/v1";
 
 /** REST受付が返す固定エラーコード。下位の例外本文や処置結果とは別契約。 */
 type ApiErrorCode =
@@ -27,7 +30,7 @@ type ApiErrorCode =
   | "ai_request_rejected"
   | "ai_selection_outcome_unconfirmed"
   | "ai_selection_request_rejected"
-  | "ai_selection_revision_conflict"
+  | "ai_selection_state_changed"
   | "artifact_access_unavailable"
   | "artifact_input_invalid"
   | "artifact_unavailable"
@@ -40,6 +43,7 @@ type ApiErrorCode =
   | "execution_result_unconfirmed"
   | "repository_files_unavailable"
   | "repository_action_outcome_unconfirmed"
+  | "request_body_capacity_unavailable"
   | "repository_action_rejected"
   | "execution_definition_unavailable"
   | "execution_definition_conflict"
@@ -64,6 +68,7 @@ type ApiErrorCode =
   | "request_failed"
   | "request_rejected"
   | "session_unavailable"
+  | "shared_session_capacity_reached"
   | "workbench_context_unavailable"
   | "workspace_outcome_unconfirmed"
   | "workspace_conflict"
@@ -88,6 +93,7 @@ export type WorkbenchStartRequest = Readonly<{
   loginProviders?: LoginProviderConfiguration;
   gitHosts?: readonly GitHostConfiguration[];
   sharedRepositoryRoots?: readonly string[];
+  sharedSessionLimits?: import("../service/session.ts").SharedSessionLimits;
   aiRequests?: AiRequests;
   sharedAiRequestsFactory?: (
     root: Repository,

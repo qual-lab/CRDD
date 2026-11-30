@@ -34,6 +34,12 @@ import {
   startMcpHttpFixture,
 } from "../fixtures/sdk-request.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
+import {
+  createApiServer,
+  createSharedBodyAdmission,
+} from "../../src/transport/api-http.ts";
+import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
+import { fixtureMcpHttpAccess } from "../fixtures/mcp-http.ts";
 
 const SDK_META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -309,7 +315,7 @@ test("SDK stdioはFactory生成中の取消を保持し次IDへ流用しない",
     );
     await entering;
     input.write(
-      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1, _meta: SDK_META } })}\n`,
+      `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1, _meta: { ...SDK_META, "example.test/future": { accepted: true } } } })}\n`,
     );
     releaseFactory();
     await cancellation;
@@ -575,7 +581,7 @@ test("SDK stdioは実行中取消を伝播してOwner joinと意味結果を保�
 test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復結果まで待つ", {
   timeout: 10_000,
 }, async () => {
-  const tool = "crdd.start_objective";
+  const tool = "crdd.start_run";
   const inputSchema = fromJsonSchema({
     type: "object",
     properties: {},
@@ -755,7 +761,12 @@ test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復�
         await nextTurn();
         assert.equal(cancellationSourceObserved, false);
         for (const extra of [
-          { _meta: { ...SDK_META, unexpectedMetadata: true } },
+          {
+            _meta: {
+              ...SDK_META,
+              "io.modelcontextprotocol/protocolVersion": 1,
+            },
+          },
           { _meta: SDK_META, unexpectedParameter: true },
         ]) {
           input.write(
@@ -772,7 +783,10 @@ test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復�
           `${JSON.stringify({
             jsonrpc: "2.0",
             method: "notifications/cancelled",
-            params: { requestId: call.id, _meta: SDK_META },
+            params: {
+              requestId: call.id,
+              _meta: { ...SDK_META, unexpectedMetadata: true },
+            },
           })}\n`,
         );
         await waitFor("取消通知が実行側へ届かない", cancelled.promise);
@@ -987,7 +1001,7 @@ test("stdio blockはparent EOFで進行要求を取消してjoin後に終了す�
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientCapabilities": {},
         },
-        name: "crdd.start_objective",
+        name: "crdd.start_run",
         arguments: withCallerPlan({
           requestId: "integration-request",
           projectId: "integration-project",
@@ -1000,7 +1014,6 @@ test("stdio blockはparent EOFで進行要求を取消してjoin後に終了す�
           maximumConcurrency: 1,
           maximumReplans: 0,
           originLane: "interactive",
-          adoptResult: false,
         }),
       },
     })}\n`,
@@ -1149,6 +1162,88 @@ test("HTTPのSDK Factory生成中に終了するとToolを開始せずServerの�
     finishClose.resolve();
     await listener.close();
     await disconnected;
+  }
+});
+
+test("MCP HTTPは同じ本人の本文受信2枠が満杯なら503でToolを開始しない", {
+  timeout: 10_000,
+}, async (t) => {
+  const transport = createApiServer();
+  const reserve = createSharedBodyAdmission();
+  const admitted = [executionGate(), executionGate()];
+  let arrivals = 0;
+  const { handle } = createMcpHttpRequestHandler(
+    fixtureMcpHttpAccess((token) =>
+      token === TOKEN
+        ? { createServer: () => assert.fail("不完全な本文からToolを開始した") }
+        : null,
+    ),
+    {
+      reserveBody: () => {
+        const release = reserve("fixture-user");
+        if (release) admitted[arrivals++]?.resolve();
+        return release;
+      },
+    },
+  );
+  const { server } = transport;
+  t.after(() => {
+    server.closeAllConnections();
+    return transport.close();
+  });
+  server.on("request", transport.handleRequest(handle));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const endpoint = `http://127.0.0.1:${address.port}/mcp`;
+  const headers = {
+    authorization: `Bearer ${TOKEN}`,
+    accept: "application/json, text/event-stream",
+    "content-type": "application/json",
+  };
+  const active = [];
+  try {
+    for (const ready of admitted) {
+      const req = httpRequest(endpoint, { method: "POST", headers });
+      const status = new Promise<number | undefined>((resolve, reject) => {
+        req.once("response", (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        });
+        req.once("error", reject);
+      });
+      void status.catch(() => {});
+      active.push({ req, status });
+      req.write("{");
+      await Promise.race([
+        ready.promise,
+        status.then((code) => assert.fail(`本文受信前にHTTP ${code}が返った`)),
+      ]);
+    }
+    const rejected = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: "{}",
+      signal: AbortSignal.timeout(3_000),
+    });
+    assert.equal(rejected.status, 503);
+    assert.deepEqual(await rejected.json(), {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32603, message: "Request body capacity unavailable" },
+    });
+    for (const { req, status } of active) {
+      req.end();
+      assert.equal(await status, 400);
+    }
+    const release = reserve("fixture-user");
+    assert.ok(release);
+    release();
+  } finally {
+    for (const { req } of active) req.destroy();
   }
 });
 

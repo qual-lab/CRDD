@@ -8,7 +8,7 @@ import type {
   AccountBinding,
   GitHostRepositoryReference,
 } from "@qual-lab/crdd-access-management";
-import { gitHostConfigurationFailure } from "./git-host-configuration.ts";
+import { gitHostConfigurationFailure } from "./git-host-configuration-error.ts";
 import { gitHubProvider } from "./git-host-github.ts";
 
 /** ブラウザーのセッション所有者が使う、Gitホストへの本人連携。 */
@@ -70,7 +70,7 @@ type GitHostMonitor = (input: {
 type GitHostIdentity = Omit<GitHostConfiguration, "providerData">;
 type ReadGitHostSecret = (name: unknown) => string | undefined;
 type GitHostProviderMetadata = Readonly<{
-  kind: string;
+  id: string;
   displayName: string;
   defaultHost?: string;
   credentialEnvironmentPrefix?: string;
@@ -105,7 +105,7 @@ type RegisteredGitHostProvider = GitHostProviderMetadata &
       readSecret?: ReadGitHostSecret,
     ) => () => GitHostOperations;
   }>;
-export function registerGitHostProvider<C>(
+export function defineGitHostProvider<C>(
   provider: GitHostProvider<C>,
 ): RegisteredGitHostProvider {
   const { parseConfiguration, bind, ...metadata } = provider;
@@ -119,7 +119,7 @@ export function registerGitHostProvider<C>(
 }
 
 const providers: ReadonlyMap<string, RegisteredGitHostProvider> = new Map([
-  [gitHubProvider.kind, registerGitHostProvider(gitHubProvider)],
+  [gitHubProvider.id, defineGitHostProvider(gitHubProvider)],
 ]);
 type ConfiguredGitHost = Readonly<{
   provider: RegisteredGitHostProvider;
@@ -163,12 +163,12 @@ export function configuredGitHosts(
       throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     const {
       host,
-      provider: kind,
+      provider: providerId,
       apiBase,
       providerData,
     } = entry as Partial<GitHostConfiguration>;
     const provider =
-      typeof kind === "string" ? registered.get(kind) : undefined;
+      typeof providerId === "string" ? registered.get(providerId) : undefined;
     if (
       typeof host !== "string" ||
       host.length > 253 ||
@@ -176,8 +176,8 @@ export function configuredGitHosts(
         host,
       ) ||
       !provider ||
-      provider.kind !== kind ||
-      !/^[a-z0-9][a-z0-9-]{0,31}$/u.test(kind) ||
+      provider.id !== providerId ||
+      !/^[a-z0-9][a-z0-9-]{0,31}$/u.test(providerId) ||
       !provider.acceptsHost(host) ||
       hosts.has(host) ||
       (apiBase !== undefined &&
@@ -187,7 +187,7 @@ export function configuredGitHosts(
       throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     const identity: GitHostIdentity = {
       host,
-      provider: provider.kind,
+      provider: provider.id,
       ...(apiBase !== undefined && { apiBase }),
     };
     hosts.add(host);
@@ -209,7 +209,7 @@ export function configuredGitHosts(
 }
 
 /** 起動時に選んだ提供元・ホストの組だけに操作を結合する。 */
-export interface BoundGitHost {
+export interface GitHostRuntime {
   readonly id: string;
   readonly host: string;
   readonly displayName: string;
@@ -228,15 +228,15 @@ export interface BoundGitHost {
 }
 
 /** ホストを越えないように提供元の操作へ対象を結合する。 */
-export function bindGitHost({
+export function createGitHostRuntime({
   provider,
   configuration,
   operations: createOperations,
-}: ConfiguredGitHost): BoundGitHost {
+}: ConfiguredGitHost): GitHostRuntime {
   const { host } = configuration;
   const operations = createOperations();
   const acceptsReference = (reference: GitHostRepositoryReference) =>
-    reference.host === host && reference.provider === provider.kind;
+    reference.host === host && reference.provider === provider.id;
   const acceptsRemote = (remote: string) => {
     const url = URL.parse(remote);
     return (
@@ -249,10 +249,7 @@ export function bindGitHost({
   const observe = operations.observePermission;
   const accessObservation = operations.createAccessObservation;
   return Object.freeze({
-    id:
-      host === provider.defaultHost
-        ? provider.kind
-        : `${provider.kind}.${host}`,
+    id: host === provider.defaultHost ? provider.id : `${provider.id}.${host}`,
     host,
     displayName: provider.displayName,
     acceptsReference,
@@ -293,7 +290,7 @@ export function bindGitHost({
   });
 }
 
-export type ReadGitHost = (host: string) => BoundGitHost | undefined;
+export type ReadGitHost = (host: string) => GitHostRuntime | undefined;
 
 /** 対話資格の読取り、実行監視参照、明示失効を分離する。 */
 export interface GitHostConnections {

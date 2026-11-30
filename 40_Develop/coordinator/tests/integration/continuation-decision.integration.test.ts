@@ -51,12 +51,12 @@ test("継続要求から再計画待ち又は取消へ一回適用し履歴だ�
       decisionId: `decision-${projectId}`,
       projectId,
       milestoneId: state.milestoneId,
-      generation: state.generation,
-      repositoryRevision: revision,
     };
     const request = {
       ...common,
       operation: "request",
+      generation: state.generation,
+      repositoryRevision: revision,
       blockerId: `blocker-${projectId}`,
       queueId: `queue-${projectId}`,
       question: "この作業を継続しますか",
@@ -222,8 +222,6 @@ test("明示無効化は判断を閉じるだけでBlockerとQueueを保持す�
     decisionId: "closing",
     projectId: "closing",
     milestoneId: state.milestoneId,
-    generation: state.generation,
-    repositoryRevision: revision,
   };
   const auth = { principalId: "operator-a" };
   const withHistoryFailure = (input: unknown) => {
@@ -244,6 +242,8 @@ test("明示無効化は判断を閉じるだけでBlockerとQueueを保持す�
   const request = {
     ...common,
     operation: "request",
+    generation: state.generation,
+    repositoryRevision: revision,
     blockerId: "blocker-closing",
     queueId: "queue-closing",
     question: "継続しますか",
@@ -380,14 +380,14 @@ test("Lease競合で保持した回答を解放後に明示適用し履歴だけ
     decisionId: "later",
     projectId: "later",
     milestoneId: state.milestoneId,
-    generation: state.generation,
-    repositoryRevision: revision,
   };
   const auth = { principalId: "operator-a" };
   const requested = submitDecision(
     {
       ...common,
       operation: "request",
+      generation: state.generation,
+      repositoryRevision: revision,
       blockerId: "blocker-later",
       queueId: "queue-later",
       question: "継続しますか",

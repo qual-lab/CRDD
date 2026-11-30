@@ -5,7 +5,11 @@
  */
 
 import type { ProjectExecutionState } from "../composition/types.ts";
-import { encodeStateValue, isPrincipalId } from "../composition/validation.ts";
+import {
+  encodeStateValue,
+  ID,
+  isPrincipalId,
+} from "../composition/validation.ts";
 import type {
   Blocker,
   Decision,
@@ -902,9 +906,38 @@ export function prepareDecisionRecording<T extends DecisionSnapshot>(
   request: DecisionRequest,
   answer: DecisionAnswer,
   observedAt: string,
+  requireFinishedQueue = false,
 ) {
   const created = prepareDecisionCreation(current, request);
   if (created.status !== "completed") return created;
+  if (
+    requireFinishedQueue &&
+    request.kind === "acceptance" &&
+    answer.selectedOption === "accept" &&
+    created.value.value.status !== "applied"
+  ) {
+    const plan = decisionProject(current, request);
+    const queues = current.queueEntries.filter(
+      (queue) =>
+        queue.projectId === request.target.projectId &&
+        queue.milestoneId === request.target.milestoneId &&
+        (request.target.queueId === undefined ||
+          queue.queueId === request.target.queueId) &&
+        queue.state === "integration_pending",
+    );
+    const queue = queues[0];
+    // 受入は実行の終了を確認する。Gitの取込結果は判断に使わない。
+    if (
+      queues.length !== 1 ||
+      !queue ||
+      !plan ||
+      (plan.queueId !== undefined && plan.queueId !== queue.queueId) ||
+      queue.ownerGeneration !== null ||
+      current.leaseIntents.some((intent) => intent.queueId === queue.queueId) ||
+      queue.repositoryRevision !== request.target.repositoryRevision
+    )
+      return storeBlocked("decision_queue_changed");
+  }
   return prepareDecisionSubmission(
     created.value.next ?? current,
     created.value.value.decisionId,
@@ -1111,8 +1144,6 @@ function storeBlocked(reason: string) {
     recoveryId: null,
   });
 }
-
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 /** 通常データだけを捕捉し、呼出し後の入力変更を候補から切り離す。 */
 function capture<T>(value: T): T | null {

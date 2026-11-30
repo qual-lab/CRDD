@@ -205,7 +205,6 @@ export function AiSelectionManagementPanel({
           repositoryId,
           actionToken,
           {
-            expectedIdentity: read?.snapshot?.identity ?? null,
             configText: draft,
           },
           controller.signal,

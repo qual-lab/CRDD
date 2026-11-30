@@ -42,14 +42,14 @@ import {
   readRepositoryProjectContext,
 } from "@qual-lab/crdd-document-model";
 import { getRepository } from "@qual-lab/crdd-version-control";
-import { prepareAccessStore } from "../support/access-store.ts";
 import { deriveRepositoryBindingId } from "../../../access-management/src/repository/binding.ts";
 import type { AccessManagementState } from "../../../access-management/src/storage/types.ts";
 import { hostedContentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
 import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import { storeFixtureExecution } from "../../../coordinator/tests/fixtures/execution-intelligence.ts";
 import { startWorkbench } from "../../src/app.ts";
-import { resolveTopicMeetingAccess } from "../../src/service/topic.ts";
+import { resolveTopicMeetingAccess } from "../../src/service/records.ts";
+import { prepareAccessStore } from "../support/access-store.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
 import { observeRegistrationDirectory } from "../support/repository-registration.ts";
 import {
@@ -346,11 +346,11 @@ for (const mode of ["local", "shared"] as const) {
           "/workbench.css",
           "/assets/crdd-brand-icon.jpg",
           "/assets/workbench-client.js",
-          "/.well-known/crdd-workbench-health",
+          "/health",
         ]) {
           const reply = await fetch(`${local.baseUrl}${route}`);
           assert.equal(reply.status, 200);
-          if (route === "/.well-known/crdd-workbench-health")
+          if (route === "/health")
             assert.equal((await reply.clone().json()).mode, "shared");
           if (route !== "/assets/crdd-brand-icon.jpg")
             assert.equal((await reply.text()).includes(forbiddenBody), false);
@@ -568,7 +568,6 @@ for (const mode of ["local", "shared"] as const) {
                 method: "PUT",
                 headers,
                 body: JSON.stringify({
-                  expectedIdentity: null,
                   config: selectionConfig(),
                 }),
               })
@@ -643,20 +642,21 @@ for (const mode of ["local", "shared"] as const) {
       const managementFields = () => ({
         formToken: managementServer.formToken,
         operationId: randomUUID(),
-        expectedRevision: currentRevision(),
       });
       const sendManagement = (
         method: string,
         route: string,
-        json: string,
+        json: string | undefined,
         overrides: Record<string, string> = {},
       ) =>
         fetch(`${managementServer.baseUrl}${route}`, {
           method,
-          body: json,
+          ...(json === undefined ? {} : { body: json }),
           headers: {
             cookie: managementServer.cookie,
-            "content-type": "application/json",
+            ...(json === undefined
+              ? {}
+              : { "content-type": "application/json" }),
             origin: managementServer.baseUrl,
             ...overrides,
           },
@@ -833,7 +833,7 @@ for (const mode of ["local", "shared"] as const) {
             origin: recordBase,
             "content-type": "application/json",
           };
-          const writeRecord = (target: string, method: string, body: object) =>
+          const writeRecord = (target: string, method: string, body?: object) =>
             fetch(`${recordBase}${target}`, {
               method,
               headers: actionHeaders,
@@ -889,60 +889,26 @@ for (const mode of ["local", "shared"] as const) {
               expectedRevision: 9,
               markdown: revised,
             });
-            assert.equal(conflict.status, 409);
-            assert.equal(
-              (await conflict.json()).details.reason,
-              "record_revision_conflict",
-            );
+            assert.equal(conflict.status, 400);
             assert.equal(
               records[kind].getDocument(id)?.markdown,
               savedMarkdown,
             );
             const updated = await writeRecord(item, "PATCH", {
-              expectedRevision: 1,
               markdown: revised,
             });
             assert.equal(updated.status, 200);
             assert.equal((await updated.json()).filesystemEffectCount, 1);
             assert.equal(records[kind].getDocument(id)?.markdown, revised);
-            const deletion = {
-              expectedRevision: 2,
-              reason: "mistaken_registration",
-            };
-            const beforeDelete: string | undefined =
-              records[kind].getDocument(id)?.markdown;
-            for (const value of [null, "invalid"] as const) {
-              const denied = await writeRecord(
-                item,
-                "DELETE",
-                value === null ? deletion : { ...deletion, confirmed: value },
-              );
-              assert.equal(denied.status, 400);
-              assert.equal(
-                records[kind].getDocument(id)?.markdown,
-                beforeDelete,
-              );
-            }
-            const unconfirmed = await writeRecord(item, "DELETE", {
-              ...deletion,
-              confirmed: false,
-            });
-            assert.equal(unconfirmed.status, 409);
-            assert.equal(
-              (await unconfirmed.json()).details.reason,
-              "record_delete_confirmation_required",
-            );
-            assert.ok(records[kind].getDocument(id));
-            const deleted = await writeRecord(item, "DELETE", {
-              ...deletion,
-              confirmed: true,
-            });
+            const denied = await writeRecord(item, "DELETE", {});
+            assert.equal(denied.status, 400);
+            assert.equal(records[kind].getDocument(id)?.markdown, revised);
+            const deleted = await writeRecord(item, "DELETE");
             assert.equal(deleted.status, 200);
             assert.equal((await deleted.json()).filesystemEffectCount, 1);
             assert.equal(records[kind].getDocument(id), null);
           }
           const outcomeInput = {
-            expectedRevision: 1,
             disposition: "completed",
             owner: "試験担当",
             reviewTrigger: "試験終了",
@@ -989,8 +955,8 @@ for (const mode of ["local", "shared"] as const) {
                 else if (missing) delete invalid[field];
                 else invalid[field] = "invalid";
                 const response = await writeRecord(
-                  `${repositoryPath}/meetings/MTG-000088/outcomes${outcomeTarget}/treatment`,
-                  "PUT",
+                  `${repositoryPath}/meetings/MTG-000088/outcomes${outcomeTarget}/treat`,
+                  "POST",
                   invalid,
                 );
                 const missingPath = field === "outcomeId" && missing;
@@ -1198,22 +1164,20 @@ for (const mode of ["local", "shared"] as const) {
             "completed",
           );
           const promote = {
-            expectedRevision: 1,
             changeId: "CHG-000099",
             reason: "具体変更として扱う",
             remainingResponsibility: "CHG終了時に再確認",
           };
-          const promotionTarget = `${topicPath}/TOPIC-000099/promotion`;
+          const promotionTarget = `${topicPath}/TOPIC-000099/promote`;
           const missingChange = await writeRecord(
             promotionTarget,
             "POST",
             promote,
           );
-          assert.equal(missingChange.status, 409);
-          assert.equal(
-            (await missingChange.json()).details.reason,
-            "topic_promotion_target_not_found",
-          );
+          assert.equal(missingChange.status, 404);
+          assert.deepEqual(await missingChange.json(), {
+            error: "record_unavailable",
+          });
           assert.equal(
             records.topic.getDocument("TOPIC-000099")?.markdown,
             promotionMarkdown,
@@ -1244,7 +1208,7 @@ for (const mode of ["local", "shared"] as const) {
           assert.equal(promotionConflict.status, 409);
           assert.equal(
             (await promotionConflict.json()).details.reason,
-            "record_revision_conflict",
+            "topic_promotion_invalid",
           );
           const meetingMarkdown =
             "# Outcome試験\n\n成果物種別: Meeting\nMeeting ID: `MTG-000099`\nProject ID: `project.fixture`\n状態: `recorded`\n開催日時: `2026-10-13 09:00 JST`\n改訂: `1`\n維持責任者: `試験担当`\n\n## 1. 目的と要約\n\n### 結論\n\n二件のOutcomeを処置する。\n\n## 4. Outcome\n\n| Local ID | 種別 | 内容 | 状態 | Owner | 期限／再評価契機 | 追跡先 |\n|---|---|---|---|---|---|---|\n| `OUT-001` | Action | 一件目 | `pending` | 試験担当 | 次回 | N/A: 未移管 |\n| `OUT-002` | Action | 二件目 | `pending` | 試験担当 | 次回 | N/A: 未移管 |\n\n## 5. Actionと移管\n\n| Outcome | 処置 | 追跡先 | 完了条件 | 結果 |\n|---|---|---|---|---|\n| `OUT-001` | | | | |\n| `OUT-002` | | | | |\n\n## 6. Close・訂正\n\n| 項目 | 内容 |\n|---|---|\n| Close判定 | OPEN: 未処置 |\n| 未処置Outcome | OUT-001、OUT-002 |\n| 訂正元／訂正先 | N/A: 訂正ではない |\n| 残る影響 | 未処置 |\n";
@@ -1258,8 +1222,8 @@ for (const mode of ["local", "shared"] as const) {
           };
           const outcomes = `${repositoryPath}/meetings/MTG-000099/outcomes`;
           const pendingClose = await writeRecord(
-            `${outcomes}/OUT-001/treatment`,
-            "PUT",
+            `${outcomes}/OUT-001/treat`,
+            "POST",
             { ...treatment, closeMeeting: true },
           );
           assert.equal(pendingClose.status, 409);
@@ -1272,8 +1236,8 @@ for (const mode of ["local", "shared"] as const) {
             meetingMarkdown,
           );
           const firstOutcome = await writeRecord(
-            `${outcomes}/OUT-001/treatment`,
-            "PUT",
+            `${outcomes}/OUT-001/treat`,
+            "POST",
             treatment,
           );
           assert.equal(firstOutcome.status, 200);
@@ -1283,9 +1247,9 @@ for (const mode of ["local", "shared"] as const) {
             "recorded",
           );
           const closedMeeting = await writeRecord(
-            `${outcomes}/OUT-002/treatment`,
-            "PUT",
-            { ...treatment, expectedRevision: 2, closeMeeting: true },
+            `${outcomes}/OUT-002/treat`,
+            "POST",
+            { ...treatment, closeMeeting: true },
           );
           assert.equal(closedMeeting.status, 200);
           assert.equal(
@@ -2040,10 +2004,15 @@ for (const mode of ["local", "shared"] as const) {
             }),
           ]);
         }
+        const removal = managementFields();
         const removed = await sendManagement(
           "DELETE",
           "/api/repositories/repository.fixture",
-          JSON.stringify(managementFields()),
+          undefined,
+          {
+            "X-CRDD-Operation-Id": removal.operationId,
+            "X-CRDD-Action-Token": removal.formToken,
+          },
         );
         assert.equal(removed.status, 200);
         assert.equal(
@@ -2080,7 +2049,6 @@ for (const mode of ["local", "shared"] as const) {
         fs.readFileSync(current, "utf8"),
       ) as AccessManagementState;
       assert.equal(final.registeredRepositories.length, 0);
-      assert.equal(Object.hasOwn(final, "exposure"), false);
       assert.equal(
         final.users.find((user) => user.userId === newUser)?.username,
         "改名",

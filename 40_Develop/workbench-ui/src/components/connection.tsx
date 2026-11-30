@@ -8,6 +8,7 @@
  */
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import {
+  beginExternalLogin,
   disconnectGitHost,
   isGitHostLinkAbsent,
   isGitHostRevocationUnconfirmed,
@@ -29,25 +30,63 @@ export function ExternalLoginOptions({
   providers: NonNullable<AccessViewResponse["loginProviders"]>;
   invitation?: string | undefined;
 }) {
-  return providers.map(({ id, displayName }) => (
-    <form
-      key={id}
-      {...workbenchPostForm(
-        invitation
-          ? ["POST", "/api/session/login/:provider/invitation"]
-          : ["POST", "/api/session/login/:provider"],
-        { provider: id },
+  const flight = useRef<AbortController | null>(null);
+  useEffect(() => () => flight.current?.abort(), []);
+  const [state, setState] = useState<
+    "ready" | "pending" | "capacity" | "unavailable"
+  >("ready");
+  return (
+    <>
+      {state === "capacity" && (
+        <p role="alert">
+          利用者が上限に達しています。しばらくしてから再度ログインしてください。
+        </p>
       )}
-    >
-      {invitation && (
-        <input type="hidden" name="invitation" value={invitation} />
+      {state === "unavailable" && (
+        <p role="alert">
+          ログインを開始できません。しばらくしてから再試行してください。
+        </p>
       )}
-      <button type="submit">
-        {invitation ? "招待を使って" : ""}
-        {displayName}でログイン
-      </button>
-    </form>
-  ));
+      {providers.map(({ id, displayName }) => (
+        <form
+          key={id}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (flight.current) return;
+            const controller = new AbortController();
+            flight.current = controller;
+            setState("pending");
+            const result = await beginExternalLogin(
+              id,
+              invitation,
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            if (typeof result !== "string") {
+              window.location.assign(result.location.href);
+              return;
+            }
+            flight.current = null;
+            setState(result);
+          }}
+          {...workbenchPostForm(
+            invitation
+              ? ["POST", "/api/session/login/:provider/invitation"]
+              : ["POST", "/api/session/login/:provider"],
+            { provider: id },
+          )}
+        >
+          {invitation && (
+            <input type="hidden" name="invitation" value={invitation} />
+          )}
+          <button type="submit" disabled={state === "pending"}>
+            {invitation ? "招待を使って" : ""}
+            {displayName}でログイン
+          </button>
+        </form>
+      ))}
+    </>
+  );
 }
 
 type GitHostRow = GitHostConnectionView & {

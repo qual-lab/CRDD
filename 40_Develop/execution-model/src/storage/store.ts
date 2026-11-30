@@ -3,6 +3,7 @@
  * @responsibility 実体照合、CAS、短命証拠、pending、読戻しと失敗・回復情報を同じ保存Ownerへ結合する。
  * @trace ARCH-000008
  */
+import { ID } from "../composition/validation.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { STORAGE_CONTRACT } from "../composition/types.ts";
@@ -976,11 +977,7 @@ export function readDecisionHistoryOwned(
   const key = "decisionId" in identity ? "decisionId" : "blockerId";
   const id =
     "decisionId" in identity ? identity.decisionId : identity.blockerId;
-  if (
-    !isLiveStorageOwner(owner) ||
-    typeof id !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id)
-  )
+  if (!isLiveStorageOwner(owner) || typeof id !== "string" || !ID.test(id))
     return null;
   try {
     const area = observePhysicalExecutionDataArea(

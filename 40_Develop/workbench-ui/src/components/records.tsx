@@ -29,7 +29,7 @@ import type {
  * @invariant Recordの本文やAuthorityを付加しない。
  * @boundary Browser FormとTopic／Meeting Applicationの境界。
  * @security Server確定済みIdentityだけを運ぶ。
- * @concurrency 表示時のexpectedRevisionを保持する。
+ * @concurrency 表示時の改訂を送らず、保存側が現在の記録を読む。
  */
 function RecordOperationFields({
   repositoryId,
@@ -48,11 +48,6 @@ function RecordOperationFields({
       <input type="hidden" name="kind" value={document.kind} />
       <input type="hidden" name="operation" value={operation} />
       <input type="hidden" name="id" value={document.id} />
-      <input
-        type="hidden"
-        name="expectedRevision"
-        value={document.document.record.revision}
-      />
     </>
   );
 }
@@ -70,7 +65,7 @@ function RecordOperationFields({
  * @invariant Authority判定はServerに残す。
  * @boundary Browser操作とTopic／Meeting Commandの境界。
  * @security 対象との相関と破棄時の明示確認を使用する。
- * @concurrency expectedRevisionで表示後競合を検出できる。
+ * @concurrency 保存側が現在の対象と競合を検査する。
  */
 export function RecordActions({
   repositoryId,

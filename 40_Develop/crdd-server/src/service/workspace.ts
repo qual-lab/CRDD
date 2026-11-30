@@ -5,11 +5,18 @@
  * @boundary 確認済みの要求、既存の実行・採用排他、Worktreeの操作。
  */
 
-import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
+import {
+  containsRecognizedSecretText,
+  deriveCoordinatorRepositoryBindingId,
+  type PreparedWorkspaceTarget,
+  resolveRepositoryExecutionDataPaths,
+  snapshotPlainRecord,
+  validIdentity,
+} from "@qual-lab/crdd-coordinator";
 import {
   beginWorkspaceOperation,
   type RepositoryWorktreeResult,
@@ -25,31 +32,25 @@ import {
   getRepository,
   getWorktree,
   mergeWorkspaceCommit,
-  readPrimaryMergeTarget,
   readCommitDiff,
   readFile,
+  readPrimaryMergeTarget,
   readRepositoryLocation,
   readWorkingChanges,
   readWorktreeCreationSource,
   removeWorktree,
-  resolveVerifiedRepositoryRoot,
   type WorktreeResult,
   type WorktreeTarget,
 } from "@qual-lab/crdd-version-control";
-import {
-  resolveRepositoryExecutionDataPaths,
-  type PreparedWorkspaceTarget,
-  deriveCoordinatorRepositoryBindingId,
-  validIdentity,
-  containsRecognizedSecretText,
-  snapshotPlainRecord,
-} from "@qual-lab/crdd-coordinator";
+import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "./identity.ts";
 import {
   isWorkspaceRead,
+  readWorkspaceOperationFields,
+  type WorkspaceCommand,
+  isWorkspaceOperation,
   WORKSPACE_SURFACE_CONTRACT,
-  WorkspaceReadFailure,
+  WorkspaceObservationFailure,
 } from "./workspace-request.ts";
-import { readLocalManifestBinding } from "./repository-scope.ts";
 
 /** 認可済みProjectのWorkspace記録から実行候補を渡す。実Worktreeは実行側が排他内で確認する。 @trace ARCH-000005 */
 export function prepareWorkspaceExecutionTarget(
@@ -150,36 +151,6 @@ export function observeWorkspaceExecutionTarget(
       value: null,
     };
   }
-}
-
-/**
- * 単体接続を起動時のRepositoryと現在のManifestへ結合する。
- * @responsibility 指定IDが起動対象と一致し、処置前後に同じ実体を認識できる場合だけ許可する。
- * @trace ARCH-000012
- * @trace ARCH-000017
- * @boundary 単体の起動構成とCoordinatorのWorkspace操作。
- */
-export function resolveLocalWorkspaceAccess(
-  repositoryRoot: string,
-  repositoryId: string,
-  signal: AbortSignal,
-) {
-  const verified = getRepository(repositoryRoot);
-  if (verified.status !== "completed") return null;
-  const initial = readLocalManifestBinding(repositoryRoot, repositoryId);
-  if (initial.status !== "ready") return null;
-  return {
-    ownerRoot: repositoryRoot,
-    projectId: initial.manifest.projectId,
-    authorize: () => {
-      if (
-        signal.aborted ||
-        resolveVerifiedRepositoryRoot(verified.capability) !== repositoryRoot
-      )
-        return false;
-      return initial.isCurrent();
-    },
-  };
 }
 
 /**
@@ -291,8 +262,9 @@ export function executeWorkspace(
   raw: unknown,
   authorize: () => boolean,
   signal: AbortSignal = new AbortController().signal,
+  surface: "mcp" | "rest" = "mcp",
 ) {
-  const command = inspectWorkspaceCommand(raw);
+  const command = inspectWorkspaceCommand(raw, surface);
   if (!command || command.projectId !== projectId)
     throw new Error("workspace_input_invalid");
   if (containsWorkspaceOutputSecret(command))
@@ -313,8 +285,7 @@ export function executeWorkspace(
         : null;
   if (directory !== ownerRoot) {
     if (read)
-      throw new WorkspaceReadFailure(
-        503,
+      throw new WorkspaceObservationFailure(
         "coordinator_workspace_git_unavailable",
       );
     throw new Error("workspace_access_unavailable");
@@ -323,42 +294,19 @@ export function executeWorkspace(
   const snapshot = readWorkspaceState({ directory: ownerRoot }, binding);
   if (snapshot.status !== "completed" || !snapshot.value) {
     if (read)
-      throw new WorkspaceReadFailure(
-        503,
+      throw new WorkspaceObservationFailure(
         "coordinator_workspace_state_unavailable",
       );
     throw new Error("workspace_state_unavailable");
   }
   const current = snapshot.value;
-  const queues = current.queueEntries
-    .filter((q) => q.projectId === projectId)
-    .sort((a, b) =>
-      a.queueId < b.queueId ? -1 : a.queueId > b.queueId ? 1 : 0,
-    );
+  const queues = current.queueEntries.filter((q) => q.projectId === projectId);
   const record =
     command.operation === "list"
       ? null
       : (current.workspaces.find(
           (w) => w.workspaceId === command.workspaceId,
         ) ?? null);
-  const queue =
-    command.operation === "list"
-      ? null
-      : queues.find((q) => q.queueId === command.queueId);
-  if (command.operation !== "list") {
-    if (
-      !queue ||
-      (command.operation !== "create" && !record) ||
-      (record && !queues.some((q) => q.workspaceId === record.workspaceId)) ||
-      (command.operation !== "create" &&
-        command.operation !== "select" &&
-        queue.workspaceId !== command.workspaceId)
-    ) {
-      if (read)
-        throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
-      throw new Error("workspace_target_unavailable");
-    }
-  }
   let data: unknown;
   if (command.operation === "list") {
     let after = "";
@@ -369,7 +317,7 @@ export function executeWorkspace(
           Buffer.from(command.cursor, "base64url").toString("utf8"),
         );
       } catch {
-        throw new WorkspaceReadFailure(400, "workspace_cursor_invalid");
+        throw new WorkspaceObservationFailure("workspace_cursor_invalid");
       }
       if (
         !Array.isArray(cursor) ||
@@ -378,10 +326,14 @@ export function executeWorkspace(
         cursor[1] !== current.snapshotRevision ||
         !validIdentity(cursor[2])
       )
-        throw new WorkspaceReadFailure(409, "workspace_cursor_stale");
+        throw new WorkspaceObservationFailure("workspace_cursor_stale");
       after = cursor[2];
     }
-    const remaining = queues.filter((q) => q.queueId > after);
+    const remaining = queues
+      .filter((q) => q.queueId > after)
+      .sort((a, b) =>
+        a.queueId < b.queueId ? -1 : a.queueId > b.queueId ? 1 : 0,
+      );
     const page = remaining.slice(0, command.limit);
     data = {
       entries: page.map((q) => ({
@@ -407,13 +359,15 @@ export function executeWorkspace(
           : null,
     };
   } else if (command.operation === "get" || command.operation === "inspect") {
-    if (!record)
-      throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
+    if (
+      !record ||
+      !queues.some((entry) => entry.workspaceId === record.workspaceId)
+    )
+      throw new WorkspaceObservationFailure("coordinator_workspace_not_found");
     if (contentRepository?.status !== "completed")
       throw new Error("workspace_access_unavailable");
     if (record.phase !== "ready")
-      throw new WorkspaceReadFailure(
-        503,
+      throw new WorkspaceObservationFailure(
         "coordinator_workspace_target_unconfirmed",
       );
     const worktree = workspaceWorktreeTarget(record.workspaceId);
@@ -432,8 +386,7 @@ export function executeWorkspace(
             result.observation.prunable ||
             result.observation.branchHead !== result.observation.head))
       )
-        throw new WorkspaceReadFailure(
-          409,
+        throw new WorkspaceObservationFailure(
           "coordinator_workspace_target_mismatch",
         );
       if (
@@ -441,8 +394,7 @@ export function executeWorkspace(
         !result.relativePath ||
         !result.observation?.head
       )
-        throw new WorkspaceReadFailure(
-          503,
+        throw new WorkspaceObservationFailure(
           "coordinator_workspace_git_unavailable",
         );
       return {
@@ -467,8 +419,7 @@ export function executeWorkspace(
           error instanceof Error &&
           error.message === "commit_diff_ancestor_mismatch"
         )
-          throw new WorkspaceReadFailure(
-            409,
+          throw new WorkspaceObservationFailure(
             "coordinator_workspace_target_changed",
           );
         throw error;
@@ -480,7 +431,9 @@ export function executeWorkspace(
         diff.changedPaths.length !== 1 ||
         diff.changedPaths[0] !== command.path
       )
-        throw new WorkspaceReadFailure(404, "coordinator_workspace_not_found");
+        throw new WorkspaceObservationFailure(
+          "coordinator_workspace_not_found",
+        );
       data = {
         committed: true,
         baseCommit: diff.baseCommit,
@@ -511,16 +464,14 @@ export function executeWorkspace(
             "worktree_branch_not_direct",
           ].includes(error.message)
         )
-          throw new WorkspaceReadFailure(
-            409,
+          throw new WorkspaceObservationFailure(
             "coordinator_workspace_target_mismatch",
           );
         if (
           error instanceof Error &&
           error.message === "repository_file_not_found"
         )
-          throw new WorkspaceReadFailure(
-            404,
+          throw new WorkspaceObservationFailure(
             "coordinator_workspace_not_found",
           );
         throw error;
@@ -534,8 +485,7 @@ export function executeWorkspace(
     } else {
       const target = getRepository(path.join(ownerRoot, observed.relativePath));
       if (target.status !== "completed")
-        throw new WorkspaceReadFailure(
-          503,
+        throw new WorkspaceObservationFailure(
           "coordinator_workspace_git_unavailable",
         );
       const changes = readWorkingChanges(target.capability, record.baseCommit);
@@ -551,14 +501,40 @@ export function executeWorkspace(
       after.head !== observed.head ||
       after.relativePath !== observed.relativePath
     )
-      throw new WorkspaceReadFailure(
-        409,
+      throw new WorkspaceObservationFailure(
         "coordinator_workspace_target_changed",
       );
   } else {
+    const linked = queues.filter((q) => q.workspaceId === command.workspaceId);
+    const inferQueue = command.queueId === undefined;
+    const existingItem =
+      command.operation !== "create" && command.operation !== "select";
+    if (inferQueue && record && linked.length > 1)
+      throw new WorkspaceObservationFailure(
+        "coordinator_workspace_target_mismatch",
+      );
+    const queue = inferQueue
+      ? linked[0]
+      : queues.find((q) => q.queueId === command.queueId);
+    if (
+      !queue ||
+      (command.operation !== "create" && !record) ||
+      (record && linked.length === 0) ||
+      (existingItem && queue.workspaceId !== command.workspaceId)
+    ) {
+      if (surface === "rest" && existingItem)
+        throw new WorkspaceObservationFailure(
+          record && linked.length > 0
+            ? "coordinator_workspace_target_mismatch"
+            : "coordinator_workspace_not_found",
+        );
+      throw new Error("workspace_target_unavailable");
+    }
     const { operation, ...input } = command;
     const result = manageWorkspace({
       ...input,
+      queueId: queue.queueId,
+      requireUniqueQueue: inferQueue,
       operation,
       ...(operation === "create" && command.name === null
         ? { name: undefined }
@@ -592,48 +568,6 @@ export function executeWorkspace(
     data,
   };
 }
-
-/**
- * 公開入力の閉じた操作集合。
- * @responsibility 読取り・固定・採用・終了を別要求にする。
- * @trace ARCH-000004
- * @shape Project／Queue／Workspace IDと確認済み操作値。
- * @invariant Root・Binding・認可関数を含めない。
- * @boundary JSON入力。
- * @security 参照解放の自己申告を受けない。
- * @compatibility 新Workspace専用、旧Bundleの採用契約とは別。
- */
-export type WorkspaceCommand =
-  | Readonly<{
-      operation: "list";
-      projectId: string;
-      cursor: string | null;
-      limit: number;
-    }>
-  | (Readonly<{ projectId: string; queueId: string; workspaceId: string }> &
-      (
-        | { operation: "get" }
-        | { operation: "inspect"; path: string }
-        | { operation: "merge"; sourceCommit: string }
-        | (Readonly<{ expectedGeneration: number }> &
-            (
-              | {
-                  operation: "create";
-                  baseBranch: string;
-                  baseCommit: string;
-                  name: string | null;
-                  acceptUncommittedChangesExcluded?: boolean;
-                }
-              | { operation: "select" }
-              | { operation: "rename"; name: string | null }
-              | { operation: "hold"; until: string | null }
-              | {
-                  operation: "discard";
-                  expectedHead: string;
-                  discardChanges: boolean;
-                }
-            ))
-      ));
 
 /**
  * 公開入力の既存安定ID形式を検査する。
@@ -713,17 +647,6 @@ const validFilePath = (value: unknown): value is string =>
         /[\\:\x00-\x1f\x7f*?[\]]/u.test(segment),
     );
 
-const fields: Readonly<Record<string, readonly string[]>> = {
-  get: [],
-  inspect: ["path"],
-  create: ["baseBranch", "baseCommit", "name"],
-  select: [],
-  rename: ["name"],
-  hold: ["until"],
-  discard: ["expectedHead", "discardChanges"],
-  merge: ["sourceCommit"],
-};
-
 /**
  * 公開操作を認可・Root観測より前に閉検査する。
  * @responsibility 未知field、callback、Host指定と不正選択を拒否する。
@@ -741,6 +664,7 @@ const fields: Readonly<Record<string, readonly string[]>> = {
  */
 export function inspectWorkspaceCommand(
   value: unknown,
+  surface: "mcp" | "rest" = "mcp",
 ): WorkspaceCommand | null {
   if (!value || typeof value !== "object" || types.isProxy(value)) return null;
   const operation = Object.getOwnPropertyDescriptor(value, "operation")?.value;
@@ -759,19 +683,22 @@ export function inspectWorkspaceCommand(
       ? (r as WorkspaceCommand)
       : null;
   }
-  if (typeof operation !== "string" || !Object.hasOwn(fields, operation))
-    return null;
-  const read = operation === "get" || operation === "inspect";
-  const generationRequired = !read && operation !== "merge";
+  if (!isWorkspaceOperation(operation)) return null;
+  const fields = readWorkspaceOperationFields(operation);
+  const queueRequired =
+    !isWorkspaceRead(operation) &&
+    (surface === "mcp" || operation === "create" || operation === "select");
   const r = snapshotPlainRecord(
     value,
     new Set([
       "operation",
       "projectId",
-      "queueId",
+      ...(!isWorkspaceRead(operation) &&
+      (queueRequired || Object.hasOwn(value, "queueId"))
+        ? ["queueId"]
+        : []),
       "workspaceId",
-      ...(generationRequired ? ["expectedGeneration"] : []),
-      ...(fields[operation] ?? []),
+      ...fields,
       ...(operation === "create" &&
       Object.hasOwn(value, "acceptUncommittedChangesExcluded")
         ? ["acceptUncommittedChangesExcluded"]
@@ -781,11 +708,9 @@ export function inspectWorkspaceCommand(
   if (
     !r ||
     !isStableId(r.projectId) ||
-    !isStableId(r.queueId) ||
-    !isWorkspaceId(r.workspaceId) ||
-    (generationRequired &&
-      (!Number.isSafeInteger(r.expectedGeneration) ||
-        Number(r.expectedGeneration) < 0))
+    ((queueRequired || Object.hasOwn(r, "queueId")) &&
+      !isStableId(r.queueId)) ||
+    !isWorkspaceId(r.workspaceId)
   )
     return null;
   if (
@@ -800,8 +725,7 @@ export function inspectWorkspaceCommand(
       !r.baseBranch ||
       /[\u0000-\u0020\u007f]/u.test(r.baseBranch) ||
       (Object.hasOwn(r, "acceptUncommittedChangesExcluded") &&
-        typeof r.acceptUncommittedChangesExcluded !== "boolean") ||
-      r.expectedGeneration !== 0)
+        typeof r.acceptUncommittedChangesExcluded !== "boolean"))
   )
     return null;
   if (
@@ -810,11 +734,6 @@ export function inspectWorkspaceCommand(
       r.until === null ||
       (typeof r.until === "string" && Number.isFinite(Date.parse(r.until)))
     )
-  )
-    return null;
-  if (
-    operation === "discard" &&
-    (!isGitObjectId(r.expectedHead) || typeof r.discardChanges !== "boolean")
   )
     return null;
   if (operation === "merge" && !isGitObjectId(r.sourceCommit)) return null;
@@ -837,8 +756,8 @@ export type WorkspaceManagementRequest = Readonly<{
   repositoryBindingId: string;
   projectId: string;
   queueId: string;
+  requireUniqueQueue?: boolean;
   workspaceId: string;
-  expectedGeneration?: number;
   authorize?: () => boolean;
 }> &
   (
@@ -856,7 +775,7 @@ export type WorkspaceManagementRequest = Readonly<{
         authorize: () => boolean;
       }
     | { operation: "observe" | "select" }
-    | { operation: "discard"; expectedHead: string; discardChanges?: boolean }
+    | { operation: "discard" }
     | { operation: "hold"; until: string | null }
   );
 
@@ -895,7 +814,6 @@ export type WorkspaceWriteReason =
   | "coordinator_snapshot_lock_unavailable"
   | "coordinator_workspace_already_recorded"
   | "coordinator_workspace_creation_unconfirmed"
-  | "coordinator_workspace_discard_mismatch"
   | "coordinator_workspace_generation_conflict"
   | "coordinator_workspace_git_unavailable"
   | "coordinator_workspace_held"
@@ -988,10 +906,10 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
         request.projectId,
         request.queueId,
         request.workspaceId,
-        request.expectedGeneration,
         request.operation === "rename"
           ? { kind: "rename", value: request.name }
           : { kind: "hold", value: request.until },
+        request.requireUniqueQueue,
       );
       return saved.status === "completed"
         ? {
@@ -1045,6 +963,7 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
     request.operation,
     mergeOperationId,
     request.operation === "merge" ? request.sourceCommit : undefined,
+    request.requireUniqueQueue,
   );
   if (lease.status !== "completed")
     return {
@@ -1056,11 +975,6 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
   try {
     const worktreeChange = lease.value;
     let record = worktreeChange.record;
-    if (
-      request.expectedGeneration !== undefined &&
-      request.expectedGeneration !== (worktreeChange.generation ?? 0)
-    )
-      throw knownWorkspaceFailure("coordinator_workspace_generation_conflict");
     if (request.authorize && !request.authorize())
       throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
     const consumeSave = (saved: ReturnType<typeof worktreeChange.save>) => {
@@ -1242,26 +1156,54 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
       if (request.operation === "discard") {
         if (record.holdUntil !== null)
           throw knownWorkspaceFailure("coordinator_workspace_held");
-        if (
-          record.head !== request.expectedHead ||
-          (record.pending?.kind === "discard" &&
-            record.pending.discardChanges !== (request.discardChanges === true))
-        )
-          throw knownWorkspaceFailure("coordinator_workspace_discard_mismatch");
         beginGitRegistration();
+        let pending =
+          record.pending?.kind === "discard" ? record.pending : null;
+        if (!pending) {
+          const observed = getWorktree(
+            verified.capability,
+            workspaceWorktreeTarget(request.workspaceId),
+            "target",
+          );
+          if (observed.status !== "completed" || !observed.observation) {
+            result.gitResult = workspaceWorktreeResult(
+              request.ownerRepositoryRoot,
+              request.workspaceId,
+              observed,
+            );
+            throw new WorkspaceOperationFailure(observed.reason);
+          }
+          const {
+            branchHead,
+            head,
+            registered,
+            directoryPresent,
+            locked,
+            prunable,
+          } = observed.observation;
+          if (
+            registered !== directoryPresent ||
+            locked ||
+            prunable ||
+            (registered
+              ? head === null || head !== branchHead
+              : branchHead !== null && branchHead !== record.head)
+          )
+            throw knownWorkspaceFailure("worktree_target_mismatch");
+          pending = {
+            operationId: randomUUID(),
+            kind: "discard",
+            expectedHead: observed.observation.branchHead ?? record.head,
+            discardChanges: true,
+          };
+        }
+        if (request.authorize && !request.authorize())
+          throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
         save({
           ...record,
           generation: record.generation + 1,
           phase: "discarding",
-          pending:
-            record.pending?.kind === "discard"
-              ? record.pending
-              : {
-                  operationId: randomUUID(),
-                  kind: "discard",
-                  expectedHead: request.expectedHead,
-                  discardChanges: request.discardChanges === true,
-                },
+          pending,
         });
         if (request.authorize && !request.authorize())
           throw knownWorkspaceFailure("coordinator_workspace_not_authorized");
@@ -1276,8 +1218,8 @@ export function manageWorkspace(request: WorkspaceManagementRequest) {
           request.workspaceId,
           removeWorktree(verified.capability, {
             ...workspaceWorktreeTarget(request.workspaceId),
-            expectedHead: request.expectedHead,
-            discardChanges: request.discardChanges === true,
+            expectedHead: pending.expectedHead,
+            discardChanges: pending.discardChanges,
           }),
           true,
         );

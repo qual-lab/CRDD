@@ -34,7 +34,6 @@ import { saveUserName } from "../../../src/user/crud.ts";
 import type { UserRoleManagementResult } from "../../../src/user/types.ts";
 import {
   bytes,
-  contentFixture,
   fixture,
   hostedContentFixture,
   managementFixture,
@@ -866,44 +865,6 @@ test("不正JSON・不正候補・対象外変更は出版しない", (t) => {
   }
 });
 
-/** 旧範囲の更新は通常出版・保存途中からの再入場のどちらでも採用しない。 */
-test("退役した内容・公開範囲の変更と旧保存材料を採用しない", (t) => {
-  for (const change of ["role", "exposure"] as const) {
-    const f = contentFixture(t);
-    const base = readCurrent(f.root).state;
-    const next = structuredClone(base);
-    next.revision++;
-    next.operationId = crypto.randomUUID();
-    if (change === "role") {
-      Object.assign(next, { roleContentAccess: [] });
-    } else {
-      Object.assign(next, { exposure: [] });
-    }
-    assert.equal(parseAccessManagementState(bytes(next)).status, "invalid");
-    const leaf = [
-      "access-management.json",
-      "access-management.pending.json",
-      "access-management.replace.json",
-    ].map((name) => path.join(f.directory, name));
-    renameWithInvalidCandidate(t, f, next, base.revision);
-    assert.deepEqual(fs.readdirSync(f.directory), ["access-management.json"]);
-    assert.deepEqual(readCurrent(f.root).bytes, bytes(base));
-
-    prepare({ ...f, state: base }, next);
-    const before = leaf.map((file) => fs.readFileSync(file));
-    const result = renameAdministrator(f, base.revision);
-    assert.equal(result.status, "unavailable");
-    if (result.reason !== "management_operation_unavailable")
-      assert.fail("旧保存材料という判定が欠落した");
-    assert.equal(result.primaryFailure, "state_store_pending_failed");
-    assert.equal(result.publication, "not_attempted");
-    assert.deepEqual(
-      leaf.map((file) => fs.readFileSync(file)),
-      before,
-    );
-  }
-});
-
 /**
  * 未出版材料の再入場を確認する。
  * @responsibility 通常更新だけを破棄し、新更新を同時に実行しない。
@@ -964,39 +925,6 @@ test("next一致は既知出版を保持して清掃する", (t) => {
       .equals(bytes(next)),
   );
 });
-
-for (const kind of ["credential", "initialization"] as const) {
-  test(`退役した保存材料（${kind}）は現在値との一致にかかわらず保持して停止する`, (t) => {
-    for (const stage of ["base", "published"]) {
-      const f = fixture(t);
-      const next = structuredClone(f.state);
-      next.revision++;
-      next.operationId = crypto.randomUUID();
-      prepare(f, next, kind);
-      const current = path.join(f.directory, "access-management.json");
-      if (stage === "published") fs.writeFileSync(current, bytes(next));
-      const filenames = fs.readdirSync(f.directory);
-      const snapshots = filenames.map((file) =>
-        fs.readFileSync(path.join(f.directory, file)),
-      );
-      assert.equal(readHostInitializationState(f.root).status, "unknown");
-      const update = renameAdministrator(
-        f,
-        stage === "published" ? next.revision : f.state.revision,
-      );
-      assert.equal(update.status, "unavailable");
-      if (update.reason !== "management_operation_unavailable")
-        assert.fail("退役材料の拒否理由が欠落した");
-      assert.equal(update.primaryFailure, "state_store_pending_failed");
-      assert.equal(update.publication, "not_attempted");
-      assert.deepEqual(fs.readdirSync(f.directory), filenames);
-      assert.deepEqual(
-        filenames.map((file) => fs.readFileSync(path.join(f.directory, file))),
-        snapshots,
-      );
-    }
-  });
-}
 
 /**
  * 破損・孤立材料・current欠測を停止する。

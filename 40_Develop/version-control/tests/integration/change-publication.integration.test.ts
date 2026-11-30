@@ -320,7 +320,7 @@ test("選択差分だけをRevision化し確認済みRemoteへ通常公開する
  * @responsibility 確認対象Revisionと現在HEADの競合を公開前に拒否する。
  * @trace RFD-IT-014
  * @precondition 実Git Repositoryを持つが存在しないRevision Identityを確認値として使う。
- * @stimulus publish_revisionを一度要求する。
+ * @stimulus push_commitを一度要求する。
  * @observation status、reason、Effect発行および再送／Force fieldを観測する。
  * @oracle blockedかつEffect 0、自動再送0、Force公開0となる。
  * @cleanup N/A: Effect前拒否でRepositoryを変更しない。
@@ -361,7 +361,7 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
   if (verified.status !== "completed") return;
   const revisionIdentity = "1".repeat(40);
   const request = {
-    operation: "publish_revision" as const,
+    operation: "push_commit" as const,
     destination: "origin",
     branch: "main",
     revisionIdentity,
@@ -393,7 +393,7 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
       argv: readonly string[],
       options: { cwd?: string },
     ) => {
-      assert.equal(file, "git");
+      assert.match(path.basename(file), /^git(?:\.exe)?$/iu);
       assert.equal(options.cwd, repositoryRoot);
       const index = argv.findIndex((arg) =>
         ["rev-parse", "push", "ls-remote"].includes(arg),

@@ -112,7 +112,19 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
     childProcess,
     "spawnSync",
     (...args: Parameters<typeof spawn>) => {
-      if (args[0] === "git" && Array.isArray(args[1])) calls.push(args[1]);
+      if (
+        /^git(?:\.exe)?$/iu.test(path.basename(args[0])) &&
+        Array.isArray(args[1])
+      ) {
+        if (process.platform === "win32") {
+          assert.ok(path.isAbsolute(args[0]));
+          const relative = path.relative(root, args[0]);
+          assert.ok(
+            path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`),
+          );
+        }
+        calls.push(args[1]);
+      }
       const result = Reflect.apply(spawn, childProcess, args);
       if (replaceConfig && args[1]?.includes("--is-ancestor"))
         fs.unlinkSync(config);

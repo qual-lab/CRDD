@@ -238,12 +238,18 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
   assert.ok(address && typeof address !== "string");
   const origin = new URL(`http://127.0.0.1:${address.port}`);
   const invalidated: string[] = [];
+  let begins = 0;
+  let acceptedInvitations = 0;
   const browser = createClientSessionHandler(
     origin,
     {
       google: {
         async start() {
-          throw new Error("not_used");
+          begins++;
+          return {
+            location: new URL("https://fixture.example/authorize"),
+            browserBinding: "s".repeat(43),
+          };
         },
         async complete(search) {
           const subject = search.get("code");
@@ -251,6 +257,13 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
           return {
             identity: { issuer: "https://fixture.example", subject },
             returnTo: "/",
+            ...(search.has("invite") && {
+              invitation: {
+                digest: "d".repeat(64),
+                email: "person@example.test",
+                emailVerified: true as const,
+              },
+            }),
           };
         },
       },
@@ -265,15 +278,25 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
       },
     }),
     undefined,
-    undefined,
+    () => {
+      acceptedInvitations++;
+      return { status: "rejected" };
+    },
     (userId) => invalidated.push(userId),
+    undefined,
+    undefined,
+    undefined,
+    { total: 6, perAccount: 4 },
   );
   server.on("request", transport.handleRequest(browser.handle));
   server.once("close", browser.close);
-  const signIn = async (subject: string) => {
+  const signIn = async (subject: string, previous?: string) => {
     const response = await fetch(
       new URL(`${googlePaths.callback}?code=${subject}`, origin),
-      { redirect: "manual" },
+      {
+        redirect: "manual",
+        ...(previous && { headers: { cookie: previous } }),
+      },
     );
     assert.equal(response.status, 303);
     const cookie = response.headers
@@ -285,6 +308,22 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
   };
   const session = (cookie: string) =>
     fetch(new URL(clientSessionPaths.session, origin), { headers: { cookie } });
+  const begin = (path: string, cookie?: string, invitation?: string) =>
+    fetch(new URL(path, origin), {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        origin: origin.origin,
+        accept: "application/json",
+        ...(cookie && { cookie }),
+      },
+      ...(invitation && { body: new URLSearchParams({ invitation }) }),
+    });
+  const pending = await begin(googlePaths.login);
+  assert.equal(pending.status, 200);
+  assert.deepEqual(await pending.json(), {
+    location: "https://fixture.example/authorize",
+  });
   const other = await signIn("B");
   const sessions = [];
   for (let index = 0; index < 5; index++) sessions.push(await signIn("A"));
@@ -305,15 +344,60 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
     role: "developer",
     management: developerManagement,
   });
-  // Aの4件とBの1件を残したまま、別の本人で全体を128件にする。
-  for (let index = 0; index < 123; index++) await signIn(`test-${index}`);
+  // OAuthが進行している間に、Aの4件・Bともう1人で全体の6枠を埋める。
+  await signIn("test-0");
+  for (const response of [
+    await begin(googlePaths.login),
+    await begin(googlePaths.invitation, undefined, "i".repeat(43)),
+  ]) {
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("retry-after"), "30");
+    assert.equal(response.headers.has("location"), false);
+    assert.equal(
+      (await response.json()).error,
+      "shared_session_capacity_reached",
+    );
+  }
+  assert.equal(begins, 1);
+  assert.equal(acceptedInvitations, 0);
   const atCapacity = await session(other);
   assert.equal(atCapacity.status, 200);
   await atCapacity.arrayBuffer();
-  const newest = await signIn("test-123");
-  const evicted = await session(other);
-  assert.equal(evicted.status, 401);
-  await evicted.arrayBuffer();
+  const refused = await fetch(
+    new URL(`${googlePaths.callback}?code=test-123`, origin),
+    { redirect: "manual", headers: { cookie: other } },
+  );
+  assert.equal(refused.status, 503);
+  assert.equal(refused.headers.get("retry-after"), "30");
+  assert.equal(refused.headers.has("location"), false);
+  assert.equal(
+    refused.headers
+      .getSetCookie()
+      .some((value) => value.startsWith("crdd-client-session=")),
+    false,
+  );
+  assert.equal((await refused.json()).error, "shared_session_capacity_reached");
+  const refusedInvite = await fetch(
+    new URL(`${googlePaths.callback}?code=test-124&invite=1`, origin),
+    { redirect: "manual" },
+  );
+  assert.equal(refusedInvite.status, 503);
+  assert.equal(refusedInvite.headers.get("retry-after"), "30");
+  assert.equal(
+    (await refusedInvite.json()).error,
+    "shared_session_capacity_reached",
+  );
+  assert.equal(acceptedInvitations, 0);
+  const retained = await session(other);
+  assert.equal(retained.status, 200);
+  await retained.arrayBuffer();
+  const replacement = await begin(googlePaths.login, other);
+  assert.equal(replacement.status, 200);
+  await replacement.arrayBuffer();
+  const newest = await signIn("B", other);
+  const replaced = await session(other);
+  assert.equal(replaced.status, 401);
+  await replaced.arrayBuffer();
   assert.ok(sessions[1]);
   for (const kept of [sessions[1], newest]) {
     const response = await session(kept);

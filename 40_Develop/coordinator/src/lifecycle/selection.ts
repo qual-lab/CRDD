@@ -7,6 +7,7 @@
  * @effect 設定と許可されたReviewer領域の読取り、計画のための乱数取得・Hash計算、Process内の一回使用記録。
  * @security 新規の実行権限を発行せず、Docker要求・Provider送信・永続保存を開始しない。
  */
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 import { createHash, randomBytes } from "node:crypto";
 import { types } from "node:util";
 import {
@@ -2123,8 +2124,7 @@ export function prepareProviderAttempt<P extends "codex" | "claude">(
       );
     if (
       recovery !== null &&
-      (typeof recovery !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(recovery))
+      (typeof recovery !== "string" || !isResourceId(recovery))
     )
       return createPreparationFailure(
         `${provider}_docker_runtime_recovery_correlation_invalid`,

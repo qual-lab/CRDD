@@ -4,7 +4,10 @@ import {
   OAuthError,
   OAuthErrorCode,
 } from "@modelcontextprotocol/server";
-import { createApiServer } from "../../src/transport/api-http.ts";
+import {
+  createApiServer,
+  createSharedBodyAdmission,
+} from "../../src/transport/api-http.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 import { mcpScope, verifyMcpBearer } from "../../src/transport/mcp-oauth.ts";
 import { createOAuthMcpAccess } from "../../src/transport/mcp-server.ts";
@@ -115,9 +118,18 @@ export async function startMcpAuthenticatedStreamableHttp(
     throw new Error("mcp_http_configuration_invalid");
   const transport = createApiServer();
   const { server } = transport;
+  const reserve = createSharedBodyAdmission();
   const { handle } = createMcpHttpRequestHandler(
     fixtureMcpHttpAccess(resolver),
-    options,
+    {
+      ...options,
+      reserveBody: (auth) =>
+        reserve(
+          typeof auth.extra?.subject === "string"
+            ? auth.extra.subject
+            : auth.clientId,
+        ),
+    },
   );
   server.on("request", transport.handleRequest(handle));
   await new Promise<void>((resolve, reject) => {

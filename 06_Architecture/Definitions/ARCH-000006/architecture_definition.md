@@ -37,7 +37,7 @@ Topicの現在状態とMeetingの時点記録を分け、CRUD・終了・訂正�
 | 入力 | 観点 | State Owner | Authority | Effect／非該当 | Failure Boundary | Lifecycle |
 |---|---|---|---|---|---|---|
 | UI-000009 | UI | Project Operation Context | UI契約はAuthorityを発行しない。利用者操作: 登録／編集／一覧・取得／終了・訂正／候補化／採否／誤登録削除。 | UI契約はEffectを定義しない | 正当な履歴、関連対象またはRelation整合性を失う | 継続／終了／撤回／訂正、削除候補／確認待ち／削除済み、完了／部分成功／競合／不明 |
-| SPEC-000013 | SPEC | Project Operation Context | 通常更新、候補採否、物理削除を分け、削除は影響表示後の人間による明示確認を必要とする | Topic／Meeting本文、Relation、候補処置、Action状態を更新し得る。物理削除では対象以外を連鎖削除しない | 競合改訂版、権限不足、部分更新、Relation不整合、削除結果不明を成功へ畳まない | Topic／Meeting→CRUD／Outcome処置／Action移管→終了後状態。正当な履歴は終了・撤回・訂正、誤登録だけ影響確認後に削除 |
+| SPEC-000013 | SPEC | Project Operation Context | 通常更新、候補採否、物理削除を分ける。利用者側で影響を確認し、Serverは確認フラグではなく現在の参照を検査する | Topic／Meeting本文、Relation、候補処置、Action状態を更新し得る。物理削除では対象以外を連鎖削除しない | 競合改訂版、権限不足、部分更新、Relation不整合、削除結果不明を成功へ畳まない | Topic／Meeting→CRUD／Outcome処置／Action移管→終了後状態。正当な履歴は終了・撤回・訂正、誤登録だけ影響確認後に削除 |
 
 ## 5. 構造と依存方向
 
@@ -113,7 +113,7 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 - 実装はTopic／Meeting本文、改訂版、Relation、Outcome処置および削除結果を一つの整合境界で扱うCoreと、Repository I/Oや外部入口を扱うPort／Adapterを分ける。
 - 観測→候補→判断→採用時だけ所有正本へ引渡しを段階的な結合試験で確認する。
-- Meeting本文のコピー、出所喪失、自動採用、未処置OutcomeのままのClose、確認なし削除、暗黙の連鎖削除、dangling relationを理由別に反証する。
+- Meeting本文のコピー、出所喪失、自動採用、未処置OutcomeのままのClose、参照中の削除、暗黙の連鎖削除、dangling relationを理由別に反証する。
 - Process Recoveryは非該当。引渡し失敗は候補状態を保持して再判断可能にする。
 
 ## 11. 情報源と現行照合

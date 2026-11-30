@@ -7,8 +7,8 @@
  * @security 資格・物理Root・本文を結果へ追加しない。
  */
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
-import type { RecordActionView } from "./response.ts";
 import { RESOURCE_ID, workbenchRequest } from "./path.ts";
+import type { RecordActionView } from "./response.ts";
 
 /**
  * 削除済みDetailから一覧への一回遷移をRouterへ渡す。
@@ -73,7 +73,7 @@ export function createTopicMeetingActionBody(
 export interface RecordSubmission {
   readonly path: string;
   readonly method: "POST" | "PATCH" | "PUT" | "DELETE";
-  readonly body: Readonly<Record<string, string | number | boolean | null>>;
+  readonly body?: Readonly<Record<string, string | number | boolean | null>>;
   readonly success: 200 | 201;
 }
 
@@ -91,8 +91,7 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
     throw new Error(invalid);
   if (operation === "create") {
     const markdown = form.get("markdown");
-    if (markdown === null || form.has("id") || form.has("expectedRevision"))
-      throw new Error(invalid);
+    if (markdown === null || form.has("id")) throw new Error(invalid);
     return {
       ...workbenchRequest(
         [
@@ -108,29 +107,22 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
     } as const;
   }
   if (!recordIdPatterns[kind].test(id)) throw new Error(invalid);
-  const revision = form.get("expectedRevision") ?? "";
-  const expectedRevision = Number(revision);
-  if (!/^[1-9]\d*$/u.test(revision) || !Number.isSafeInteger(expectedRevision))
-    throw new Error(invalid);
   const item =
     kind === "topic"
       ? "/api/repositories/:repositoryId/topics/:topicId"
       : "/api/repositories/:repositoryId/meetings/:meetingId";
   const parameters = { repositoryId, topicId: id, meetingId: id };
+  if (operation === "delete") {
+    if (form.get("confirmed") !== "true") throw new Error(invalid);
+    return {
+      ...workbenchRequest(["DELETE", item], parameters),
+      success: 200,
+    } as const;
+  }
   if (operation === "update" && form.has("markdown"))
     return {
       ...workbenchRequest(["PATCH", item], parameters),
-      body: { expectedRevision, markdown: form.get("markdown") },
-      success: 200,
-    } as const;
-  if (operation === "delete")
-    return {
-      ...workbenchRequest(["DELETE", item], parameters),
-      body: {
-        expectedRevision,
-        confirmed: form.get("confirmed") === "true",
-        reason: "mistaken_registration",
-      },
+      body: { markdown: form.get("markdown") },
       success: 200,
     } as const;
   if (operation === "promote-topic" && kind === "topic") {
@@ -138,11 +130,10 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
     if (!recordIdPatterns.change.test(changeId)) throw new Error(invalid);
     return {
       ...workbenchRequest(
-        ["POST", "/api/repositories/:repositoryId/topics/:topicId/promotion"],
+        ["POST", "/api/repositories/:repositoryId/topics/:topicId/promote"],
         { repositoryId, topicId: id },
       ),
       body: {
-        expectedRevision,
         changeId,
         reason: form.get("reason"),
         remainingResponsibility: form.get("remainingResponsibility"),
@@ -166,13 +157,12 @@ export function createRecordRequest(form: URLSearchParams): RecordSubmission {
     return {
       ...workbenchRequest(
         [
-          "PUT",
-          "/api/repositories/:repositoryId/meetings/:meetingId/outcomes/:outcomeId/treatment",
+          "POST",
+          "/api/repositories/:repositoryId/meetings/:meetingId/outcomes/:outcomeId/treat",
         ],
         { repositoryId, meetingId: id, outcomeId },
       ),
       body: {
-        expectedRevision,
         ...Object.fromEntries(fields.map((field) => [field, form.get(field)])),
         closeMeeting: form.get("closeMeeting") === "true",
       },
@@ -311,8 +301,6 @@ export function inspectTopicMeetingActionResult(
             ? [
                 "record_not_found",
                 "record_revision_conflict",
-                "record_delete_confirmation_required",
-                "record_delete_reason_invalid",
                 "record_relations_require_resolution",
               ]
             : operation === "promote-topic"

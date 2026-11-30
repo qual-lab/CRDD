@@ -326,7 +326,6 @@ async function verify(
       const created = await workspace({
         ...common,
         operation: "create",
-        expectedGeneration: 0,
         baseBranch: "main",
         baseCommit: base,
         acceptUncommittedChangesExcluded: true,
@@ -515,7 +514,11 @@ async function verify(
       );
       evidence.existingChangesPreserved = true;
     } else {
-      const observed = await workspace({ ...common, operation: "get" });
+      const observed = await workspace({
+        projectId,
+        workspaceId,
+        operation: "get",
+      });
       view = observed.data.workspace ?? null;
       assert.ok(view);
       git(tree, ["add", "--", "source.txt"]);
@@ -566,9 +569,6 @@ async function verify(
       const discarded = await workspace({
         ...common,
         operation: "discard",
-        expectedGeneration: view.generation,
-        expectedHead: view.head,
-        discardChanges: true,
       });
       assert.equal(
         discarded.data.status,

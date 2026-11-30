@@ -17,15 +17,15 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { createReadonlyVerificationTiming } from "../support/readonly-request-timing.ts";
 import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts";
 import {
-  type VerificationHttpTiming,
+  isVerificationAiWrite,
+  isVerificationWorkspaceRead,
   projectVerificationTransportFailure,
   requestInChild,
-  isVerificationWorkspaceRead,
-  isVerificationAiWrite,
+  type VerificationHttpTiming,
 } from "../support/ai-verification-http.ts";
+import { createReadonlyVerificationTiming } from "../support/readonly-request-timing.ts";
 
 /**
  * 正式子へ不正IPC入力を一件送り、HTTP未発行・自然終了を確認する。
@@ -39,6 +39,13 @@ import {
  * @boundary 有限Process代役と実HTTP子。Provider・Docker・Repository操作なし。
  */
 test("IPC子は不正入力でもchannelを残さず終了する", async () => {
+  const repo = "/api/repositories/repository.fixture";
+  const workspace = `${repo}/workspaces/84accd64-9b4a-4c35-9b0e-c21a662c5912`;
+  assert.equal(isVerificationWorkspaceRead(`${workspace}/inspection`), true);
+  assert.equal(
+    isVerificationAiWrite(`${repo}/ai-requests/request.fixture/cancel`),
+    true,
+  );
   let requests = 0;
   const server = createServer((_request, response) => {
     requests++;
@@ -453,7 +460,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
     "response-before-send",
   ] as const;
   for (const { route, scenario } of [
-    "/api/repositories/fixture/workspaces?projectId=project&limit=20",
+    "/api/repositories/fixture/workspaces?limit=20",
     "/api/repositories/fixture/ai-requests",
     "/api/workbench/overview",
   ].flatMap((route) => scenarios.map((scenario) => ({ route, scenario })))) {
@@ -503,7 +510,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
     };
     const frame = {
       version: 1,
-      status: 201 as number | null,
+      status: 202 as number | null,
       location: null as string | null,
       body: "" as string | null,
       failure: null as unknown,
@@ -726,7 +733,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
         "late-callback-error",
       ].includes(scenario)
     )
-      assert.equal((await operation).status, 201);
+      assert.equal((await operation).status, 202);
     else
       await assert.rejects(operation, (error: unknown) => {
         assert.ok(error instanceof Error);
@@ -857,7 +864,7 @@ test("実HTTP子は通常・切断・15秒期限を区別して終了する", as
       (
         await requestInChild(
           url,
-          "/api/repositories/fixture/workspaces?projectId=project&limit=20",
+          "/api/repositories/fixture/workspaces?limit=20",
           undefined,
           (timing) => {
             timings.push(timing.completedAt - timing.startedAt);

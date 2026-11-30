@@ -130,52 +130,59 @@ export function checkSharedRepositoryRegistration(
   request: Readonly<{
     repositoryId: string;
     directory: string;
-    expectedRevision: number;
+    expectedRevision?: number;
     operationId: string;
   }>,
-): "ready" | "rejected" | "conflict" {
+): { revision: number } | "rejected" | "conflict" | "unavailable" {
   const { repositoryId, directory, expectedRevision, operationId } = request;
   if (
     !isUnexpiredAccountPrincipal(principal) ||
-    !Number.isSafeInteger(expectedRevision) ||
-    expectedRevision < 1 ||
+    (expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) ||
     typeof operationId !== "string" ||
     !UUID_V4.test(operationId) ||
     !acceptsRepositoryId(repositoryId) ||
     !acceptsRegistrationDirectory(directory)
   )
     return "rejected";
-  const observed = locked<"ready" | "rejected" | "conflict">(root, () => {
-    const current = readCurrent(root);
-    const { state } = current;
-    const actor = resolveAccessPrincipal(principal, state);
-    let value: "ready" | "rejected" | "conflict" = "rejected";
-    if (
-      actor &&
-      state.initialization.stage === "completed" &&
-      state.operationId !== operationId &&
-      evaluateManagementPermission(actor.role, {
-        operation: "registerRepository",
-      }) === "allowed" &&
-      !state.registeredRepositories.some(
-        (entry) => entry.repositoryId === repositoryId,
-      )
-    ) {
-      if (expectedRevision < state.revision) value = "conflict";
-      if (expectedRevision === state.revision) {
-        settlePending(root, current, () => {});
-        value = "ready";
+  const observed = locked<{ revision: number } | "rejected" | "conflict">(
+    root,
+    () => {
+      const current = readCurrent(root);
+      const { state } = current;
+      const actor = resolveAccessPrincipal(principal, state);
+      let value: { revision: number } | "rejected" | "conflict" = "rejected";
+      if (
+        actor &&
+        state.initialization.stage === "completed" &&
+        state.operationId !== operationId &&
+        evaluateManagementPermission(actor.role, {
+          operation: "registerRepository",
+        }) === "allowed" &&
+        !state.registeredRepositories.some(
+          (entry) => entry.repositoryId === repositoryId,
+        )
+      ) {
+        if (expectedRevision !== undefined && expectedRevision < state.revision)
+          value = "conflict";
+        if (
+          expectedRevision === undefined ||
+          expectedRevision === state.revision
+        ) {
+          settlePending(root, current, () => {});
+          value = { revision: state.revision };
+        }
       }
-    }
-    return {
-      status: "completed",
-      value,
-      publication: "not_attempted",
-      revision: state.revision,
-      cleanupConfirmed: true,
-    };
-  });
-  return observed.status === "completed" ? observed.value : "rejected";
+      return {
+        status: "completed",
+        value,
+        publication: "not_attempted",
+        revision: state.revision,
+        cleanupConfirmed: true,
+      };
+    },
+  );
+  return observed.status === "completed" ? observed.value : "unavailable";
 }
 
 /**
@@ -301,19 +308,20 @@ function prepareRepositoryRegistrationChange(
 function executeRepositoryRegistration(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   change: RepositoryRegistrationChange,
 ): RepositoryManagementResult {
   if (
     !isUnexpiredAccountPrincipal(principal) ||
-    !Number.isSafeInteger(expectedRevision) ||
-    expectedRevision < 1 ||
+    (expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) ||
     typeof operationId !== "string" ||
     !UUID_V4.test(operationId)
   )
     return { status: "unavailable", reason: "management_operation_rejected" };
   let admitted = false;
+  let baseline = expectedRevision;
   let currentPublication: "not_attempted" | "unconfirmed" | "confirmed" =
     "not_attempted";
   const result = locked(root, () => {
@@ -323,12 +331,13 @@ function executeRepositoryRegistration(
     try {
       const current = readCurrent(root);
       revision = current.state.revision;
+      baseline ??= revision;
       stage = "authorization";
       const actor = resolveAccessPrincipal(principal, current.state);
       if (
         !actor ||
         current.state.initialization.stage !== "completed" ||
-        revision < expectedRevision ||
+        revision < baseline ||
         current.state.operationId === operationId ||
         evaluateManagementPermission(actor.role, {
           operation: change.operation,
@@ -343,7 +352,7 @@ function executeRepositoryRegistration(
           cleanupConfirmed: true,
         };
       admitted = true;
-      if (revision !== expectedRevision)
+      if (revision !== baseline)
         return {
           status: "unavailable" as const,
           reason: "state_store_revision_conflict",
@@ -389,13 +398,13 @@ function executeRepositoryRegistration(
       };
     }
   });
-  if (!admitted)
+  if (!admitted || baseline === undefined)
     return { status: "unavailable", reason: "management_operation_rejected" };
   if (result.status === "completed")
     return {
       status: "completed",
       operationId,
-      expectedRevision,
+      expectedRevision: baseline,
       revision: result.value.revision,
       repositoryId: change.repositoryId as string,
       publication: "confirmed",
@@ -406,7 +415,7 @@ function executeRepositoryRegistration(
     reason: "management_operation_unavailable",
     primaryFailure: result.reason,
     operationId,
-    expectedRevision,
+    expectedRevision: baseline,
     observedRevision: result.revision,
     publication: currentPublication,
     cleanupConfirmed: result.cleanupConfirmed,
@@ -469,7 +478,7 @@ export function saveRepositoryRegistration(
 export function saveRepositoryRemoval(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   repositoryId: unknown,
 ): RepositoryManagementResult {
@@ -537,7 +546,7 @@ export function registerRepository(
 export function unregisterRepository(
   root: FilesystemStoreRoot,
   principal: AccountAccessPrincipal,
-  expectedRevision: number,
+  expectedRevision: number | undefined,
   operationId: string,
   repositoryId: unknown,
 ): ManagementOperationOutcome {

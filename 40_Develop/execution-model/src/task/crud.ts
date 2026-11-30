@@ -459,10 +459,10 @@ export function createTask(
 export function updateTask(
   access: ExecutionModelAccess,
   request: Readonly<
-    { projectId: string; milestoneId: string; expected: StateVersion } & {
+    { projectId: string; milestoneId: string; expected?: StateVersion } & {
       taskId: string;
-      definition: ProjectTaskDefinition;
-      expectedDefinitionHash: string;
+      definition: Partial<ProjectTaskDefinition>;
+      expectedDefinitionHash?: string;
     }
   >,
 ) {
@@ -487,9 +487,9 @@ export function updateTask(
 export function deleteTask(
   access: ExecutionModelAccess,
   request: Readonly<
-    { projectId: string; milestoneId: string; expected: StateVersion } & {
+    { projectId: string; milestoneId: string; expected?: StateVersion } & {
       taskId: string;
-      expectedDefinitionHash: string;
+      expectedDefinitionHash?: string;
     }
   >,
 ) {

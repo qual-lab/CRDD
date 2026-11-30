@@ -383,7 +383,8 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         else break;
       }
       const mutation =
-        command === "git" &&
+        typeof command === "string" &&
+        /^git(?:\.exe)?$/iu.test(path.basename(command)) &&
         ["add", "reset", "commit", "push"].includes(args[commandIndex] ?? "") &&
         roots.includes(String(options.cwd));
       if (mutation) mutationCalls++;
@@ -448,13 +449,15 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       const operation = body.get("operation");
       const base = `${handle.baseUrl}/api/repositories/${body.get("repositoryId")}`;
       const url =
-        operation === "create_revision"
-          ? `${base}/revisions`
-          : operation === "publish_revision"
-            ? `${base}/revisions/${body.get("revisionIdentity")}/publication`
-            : `${base}/staging`;
+        operation === "create_commit"
+          ? `${base}/commits`
+          : operation === "push_commit"
+            ? `${base}/commits/${body.get("revisionIdentity")}/push`
+            : operation === "unprepare"
+              ? `${base}/staging?${new URLSearchParams({ path: body.get("path") ?? "" })}`
+              : `${base}/staging`;
       const metadata = new Set(["operation", "actionToken", "repositoryId"]);
-      if (operation === "publish_revision") metadata.add("revisionIdentity");
+      if (operation === "push_commit") metadata.add("revisionIdentity");
       const fields = [...body]
         .filter(([name]) => !metadata.has(name))
         .map(
@@ -469,7 +472,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
           "x-crdd-action-token": body.get("actionToken") ?? "",
           ...headers,
         },
-        body: `{${fields.join(",")}}`,
+        ...(operation === "unprepare" ? {} : { body: `{${fields.join(",")}}` }),
       });
     };
     for (const bad of [
@@ -527,7 +530,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal((await response.json()).reason, "unprepare_completed");
     assert.equal(run(b, ["diff", "--cached", "--name-only"]), "");
     await (await send(form("prepare", { path: "work.txt" }))).arrayBuffer();
-    response = await send(form("create_revision", { message: "b-only" }));
+    response = await send(form("create_commit", { message: "b-only" }));
     assert.equal(response.status, 201);
     const committed = await response.json();
     assert.equal(committed.reason, "revision_created");
@@ -556,7 +559,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       },
     ])
       assert.equal(
-        (await send(form("publish_revision", fields))).status,
+        (await send(form("push_commit", fields))).status,
         fields.humanConfirmed === "false"
           ? 400
           : fields.revisionIdentity === oldHeadB
@@ -566,7 +569,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(mutationCalls, beforePush);
     run(b, ["config", "branch.main.merge", "refs/heads/changed"]);
     response = await send(
-      form("publish_revision", {
+      form("push_commit", {
         destination: "origin",
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
@@ -577,7 +580,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(mutationCalls, beforePush);
     run(b, ["config", "branch.main.merge", "refs/heads/main"]);
     response = await send(
-      form("publish_revision", {
+      form("push_commit", {
         destination: "origin",
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
@@ -591,8 +594,8 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       committed.revisionIdentity,
     );
     assert.equal(mutationCalls, beforePush + 1);
-    response = await send(form("create_revision", { message: "empty" }));
-    assert.equal(response.status, 403);
+    response = await send(form("create_commit", { message: "empty" }));
+    assert.equal(response.status, 422);
     const { error: blockedError, details: blocked } = await response.json();
     assert.equal(blockedError, "repository_action_rejected");
     assert.equal(blocked.status, "blocked");
@@ -682,7 +685,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       {
         eval: true,
         workerData: {
-          url: `${handle.baseUrl}/api/repositories/repo.1/revisions`,
+          url: `${handle.baseUrl}/api/repositories/repo.1/commits`,
           marker,
           body: JSON.stringify({ message: "closed-client-commit" }),
           headers: {

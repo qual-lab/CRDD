@@ -10,8 +10,11 @@ import {
   consumeOAuthEnvironment,
   readSharedOAuthConfiguration,
 } from "../../src/cli/environment.ts";
-import { bindGitHost, configuredGitHosts } from "../../src/service/git-host.ts";
-import { readGitHostConfigurationFailure } from "../../src/service/git-host-configuration.ts";
+import {
+  configuredGitHosts,
+  createGitHostRuntime,
+} from "../../src/service/git-host.ts";
+import { readGitHostConfigurationFailure } from "../../src/service/git-host-configuration-error.ts";
 
 test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に戻らない", () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -53,6 +56,40 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
     CRDD_GIT_HOST_SAMPLE_CLIENT_SECRET: "synthetic-github-secret",
   };
   const implicit: NodeJS.ProcessEnv = { ...github };
+  assert.deepEqual(readSharedOAuthConfiguration(github)?.sharedSessionLimits, {
+    total: 128,
+    perAccount: 4,
+  });
+  assert.deepEqual(
+    readSharedOAuthConfiguration({
+      ...github,
+      CRDD_SHARED_SESSION_LIMIT: "10000",
+      CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT: "5",
+    })?.sharedSessionLimits,
+    { total: 10000, perAccount: 5 },
+  );
+  for (const invalid of ["0", "-1", "1.5", " 10", "10001", "Infinity", ""]) {
+    for (const key of [
+      "CRDD_SHARED_SESSION_LIMIT",
+      "CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT",
+    ]) {
+      assert.throws(
+        () => readSharedOAuthConfiguration({ ...github, [key]: invalid }),
+        {
+          message: "shared_session_limits_invalid",
+        },
+      );
+    }
+  }
+  assert.throws(
+    () =>
+      readSharedOAuthConfiguration({
+        ...github,
+        CRDD_SHARED_SESSION_LIMIT: "3",
+        CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT: "4",
+      }),
+    { message: "shared_session_limits_invalid" },
+  );
   delete implicit.CRDD_LOGIN_PROVIDERS;
   assert.throws(() => consumeOAuthEnvironment(implicit, true), {
     message: "mcp_oauth_configuration_invalid",
@@ -98,7 +135,7 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
   const sharedGitHub = { ...github };
   const configured = consumeOAuthEnvironment(sharedGitHub, true)?.gitHosts;
   assert.equal(configured?.[0]?.providerData, undefined);
-  const [host] = configuredGitHosts(configured).map(bindGitHost);
+  const [host] = configuredGitHosts(configured).map(createGitHostRuntime);
   assert.equal(host?.host, "github.com");
   assert.equal(host?.observePermission, undefined);
   assert.deepEqual(sharedGitHub, {});
@@ -117,7 +154,7 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
   };
   const [monitored] = configuredGitHosts(
     consumeOAuthEnvironment(withMonitor, true)?.gitHosts,
-  ).map(bindGitHost);
+  ).map(createGitHostRuntime);
   assert.equal(typeof monitored?.observePermission, "function");
   assert.deepEqual(withMonitor, {});
   const localGitHub = { ...github };

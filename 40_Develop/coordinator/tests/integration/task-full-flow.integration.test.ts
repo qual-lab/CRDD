@@ -10,8 +10,6 @@
  * @boundary PPR-IT-001=Adjacent 1 Block: 複数Source Reader→Projector
  */
 
-import { updateTestTaskAndQueue } from "../fixtures/task-persistence-fixture.ts";
-
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -19,14 +17,19 @@ import {
   readProjectExecutionState,
 } from "@qual-lab/crdd-execution-model";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-
-import { acceptResult, submitDecision } from "../../src/lifecycle/decision.ts";
-import { COORDINATOR_ACCEPTANCE_DECISION_CONTRACT } from "../../src/lifecycle/decision.ts";
+import {
+  acceptResult,
+  COORDINATOR_ACCEPTANCE_DECISION_CONTRACT,
+  submitDecision,
+} from "../../src/lifecycle/decision.ts";
 import { resolveExecutionStorageDirectory } from "../../src/lifecycle/host.ts";
-import { runTestCoordinatorObjective } from "../fixtures/task-persistence-fixture.ts";
 import { deriveCoordinatorRepositoryBindingId } from "../../src/lifecycle/validation.ts";
 import { taskExecutionSelections } from "../fixtures/ai-selection.ts";
 import { createRepository } from "../fixtures/decision-state.ts";
+import {
+  runTestCoordinatorObjective,
+  updateTestTaskAndQueue,
+} from "../fixtures/task-persistence-fixture.ts";
 
 /**
  * 統合済み結果をObjective、Milestoneの順で明示受入する。
@@ -127,7 +130,6 @@ function fixture(t: test.TestContext) {
         maximumConcurrency: 1,
         maximumReplans: 2,
         originLane: "interactive" as const,
-        adoptResult: false,
       },
       {
         milestoneAcceptanceCriteria: ["milestone accepted"],
@@ -316,7 +318,6 @@ test("同じWorkspaceの二Taskを順番に実行し明示品質受入へ接続�
         maximumConcurrency: 2,
         maximumReplans: 0,
         originLane: "interactive" as const,
-        adoptResult: false,
       },
       {
         milestoneAcceptanceCriteria: ["both results accepted"],
@@ -475,13 +476,13 @@ test("human decision is one-time and resumes only through a fresh bounded plan",
     decisionId: "decision-full",
     projectId: input.projectId,
     milestoneId: input.milestoneId,
-    generation: state.value.generation,
-    repositoryRevision: state.value.repositoryRevision,
   };
   const issued = submitDecision(
     {
       ...common,
       operation: "request",
+      generation: state.value.generation,
+      repositoryRevision: state.value.repositoryRevision,
       blockerId: "blocker-full",
       queueId: input.queueId,
       question: "継続しますか",

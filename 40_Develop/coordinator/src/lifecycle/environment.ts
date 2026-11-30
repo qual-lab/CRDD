@@ -4,6 +4,7 @@
  * @responsibility DIの起動設定、Provider Homeの観測、通常試行・隔離Probe・復旧の技術資源を元の操作記録へ結び付ける。処置はExecutor、保存は実行モデルに委譲する。
  * @trace ARCH-000004, ARCH-000008, ARCH-000010
  */
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -5250,7 +5251,7 @@ export function resolveDockerTaskCurrentCorrelations(
         !descriptor ||
         !("value" in descriptor) ||
         typeof descriptor.value !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(descriptor.value) ||
+        !isResourceId(descriptor.value) ||
         requested.includes(descriptor.value)
       )
         return refused("docker_task_recovery_correlation_input_invalid");
@@ -5277,7 +5278,7 @@ export function resolveDockerTaskCurrentCorrelations(
       if (correlation === undefined && identity.consumer !== consumer) continue;
       if (
         typeof correlation !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(correlation) ||
+        !isResourceId(correlation) ||
         matches.has(correlation) ||
         recoveries.has(operation.recoveryId) ||
         (requested.includes(correlation) && identity.consumer !== consumer)

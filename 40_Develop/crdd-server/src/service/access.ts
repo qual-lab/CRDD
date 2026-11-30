@@ -15,7 +15,6 @@ import {
   type CurrentAccessOutcome,
   checkSharedRepositoryRegistration,
   type FilesystemStoreRoot,
-  type SharedRepositoryCandidate,
   type ManagementOperationOutcome,
   type ManagementReadOutcome,
   observeSharedExecutionBinding,
@@ -25,6 +24,7 @@ import {
   renewInvitation,
   resolveSharedAccessCollection,
   resolveSharedAccessDirectories,
+  type SharedRepositoryCandidate,
   unregisterRepository,
   updateUserName,
   updateUserRole,
@@ -34,7 +34,7 @@ import {
   getRepository,
   readOriginHttpsRemote,
 } from "@qual-lab/crdd-version-control";
-import type { BoundGitHost, ReadGitHost } from "./git-host.ts";
+import type { GitHostRuntime, ReadGitHost } from "./git-host.ts";
 import { identifyDirectory } from "./identity.ts";
 import type { PublicLoginProvider } from "./login-providers.ts";
 import type { RepositoryScope } from "./repository-scope.ts";
@@ -56,7 +56,7 @@ export type SharedAccessSession = Readonly<{
 
 export type SharedExecutionClientAccess = Readonly<{
   accountId: string;
-  observePermission: NonNullable<BoundGitHost["observePermission"]>;
+  observePermission: NonNullable<GitHostRuntime["observePermission"]>;
   close?: () => void;
   revocationSignal?: AbortSignal;
 }>;
@@ -119,7 +119,7 @@ export function observeAuthorizedManifest(
 
 function observeSharedRepositoryDirectory(
   root: string,
-  host: BoundGitHost,
+  host: GitHostRuntime,
   expectedName: string,
   repositoryScope: RepositoryScope,
   captureOriginConfiguration: boolean,
@@ -233,7 +233,7 @@ export async function resolveSharedRepositories(
   const withinDeadline = () =>
     !deadline.aborted && performance.now() < expiresAt;
   const credentials = new Map<string, string>();
-  const observations = new Map<string, BoundGitHost["observeAccess"]>();
+  const observations = new Map<string, GitHostRuntime["observeAccess"]>();
   const hostCredentialIsCurrent = (host: string) => {
     const token = credentials.get(host);
     return (
@@ -291,7 +291,7 @@ export async function resolveSharedRepositories(
   const checked: SharedRepositoryCandidate[] = [];
   const remoteIdentities = new Map<
     string,
-    { host: BoundGitHost; name: string }
+    { host: GitHostRuntime; name: string }
   >();
   const writable = new Set<string>();
   for (const candidate of before.candidates) {
@@ -542,6 +542,28 @@ export interface SharedExecutionAccess {
   readonly revocationSignal: AbortSignal | undefined;
 }
 
+/** 本文の受信と配送の間で別の登録先や実体へ読み替えないための結び付け。 */
+export type SharedRepositoryTarget = Pick<
+  SharedExecutionAccess,
+  | "ownerRoot"
+  | "projectId"
+  | "repositoryBindingId"
+  | "gitHostRepositoryIdentity"
+>;
+
+/** 今回選択した共有対象を、同じ登録・外部参照・ローカル実体・Projectに限定する。 */
+export function matchesSharedRepositoryTarget(
+  expected: SharedRepositoryTarget,
+  observed: SharedRepositoryTarget,
+): boolean {
+  return (
+    expected.ownerRoot === observed.ownerRoot &&
+    expected.projectId === observed.projectId &&
+    expected.repositoryBindingId === observed.repositoryBindingId &&
+    expected.gitHostRepositoryIdentity === observed.gitHostRepositoryIdentity
+  );
+}
+
 /** 開始済みの実行へ、本人の対話資格とは別の監視を渡す。 @trace ARCH-000012 */
 export async function openSharedExecutionAccess(
   root: FilesystemStoreRoot,
@@ -694,7 +716,6 @@ export async function registerSharedRepository(
   request: {
     repositoryId: string;
     directory: string;
-    expectedRevision: number;
     operationId: string;
   },
   readGitHost: ReadGitHost,
@@ -702,18 +723,19 @@ export async function registerSharedRepository(
   isCurrent: () => boolean,
   signal: AbortSignal,
   repositoryScope: RepositoryScope,
-): Promise<ManagementOperationOutcome> {
+): Promise<ManagementOperationOutcome | null> {
   const rejected = {
     status: "rejected" as const,
     reason: "management_request_rejected" as const,
   };
   if (signal.aborted || !isCurrent()) return rejected;
   const current = checkSharedRepositoryRegistration(root, principal, request);
+  if (current === "unavailable" && !signal.aborted && isCurrent()) return null;
   if (current === "conflict")
     return !signal.aborted && isCurrent()
       ? { status: "rejected", reason: "management_revision_conflict" }
       : rejected;
-  if (current !== "ready" || !repositoryScope(request.directory))
+  if (typeof current !== "object" || !repositoryScope(request.directory))
     return rejected;
   const repository = getRepository(request.directory, "placement");
   if (repository.status !== "completed") return rejected;
@@ -749,7 +771,7 @@ export async function registerSharedRepository(
   return registerRepository(
     root,
     principal,
-    request.expectedRevision,
+    current.revision,
     request.operationId,
     request.repositoryId,
     request.directory,
@@ -778,7 +800,6 @@ export function issueUserInvitation(
   principal: AccountAccessPrincipal,
   request: {
     email: string;
-    expectedRevision: number;
     operationId: string;
   } & ({ username: string; role: string } | { userId: string }),
 ) {
@@ -794,7 +815,7 @@ export function issueUserInvitation(
       ? renewInvitation(
           root,
           principal,
-          request.expectedRevision,
+          undefined,
           request.operationId,
           request.userId,
           material,
@@ -802,7 +823,7 @@ export function issueUserInvitation(
       : registerUser(
           root,
           principal,
-          request.expectedRevision,
+          undefined,
           request.operationId,
           request.username,
           request.role,
@@ -864,7 +885,6 @@ export function executeManagementOperation(
   }>,
   operation: ManagementWriteOperation,
   args: Readonly<Record<string, unknown>>,
-  expectedRevision: number,
   operationId: string,
 ): ManagementOperationOutcome {
   switch (operation) {
@@ -872,7 +892,7 @@ export function executeManagementOperation(
       return updateUserName(
         root,
         principal,
-        expectedRevision,
+        undefined,
         operationId,
         args.userId as string,
         args.username as string,
@@ -881,7 +901,7 @@ export function executeManagementOperation(
       return updateUserRole(
         root,
         principal,
-        expectedRevision,
+        undefined,
         operationId,
         args.userId as string,
         args.currentRole,
@@ -891,7 +911,7 @@ export function executeManagementOperation(
       return unregisterRepository(
         root,
         principal,
-        expectedRevision,
+        undefined,
         operationId,
         args.repositoryId,
       );

@@ -3,7 +3,7 @@
  * @trace ARCH-000012
  * @security 秘密は起動プロセスへ渡し、Repository設定・診断へ複製しない。
  */
-import { gitHostConfigurationFailure } from "../service/git-host-configuration.ts";
+import { gitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import {
   configuredGitHosts,
@@ -17,6 +17,10 @@ import {
   loginProviderRegistry,
 } from "../service/login-providers.ts";
 import { parseUnambiguousJsonDocument } from "../transport/parse-json.ts";
+import {
+  defaultSharedSessionLimits,
+  type SharedSessionLimits,
+} from "../service/session.ts";
 
 const oauthEnvironment = [
   "CRDD_LOGIN_PROVIDERS",
@@ -25,6 +29,8 @@ const oauthEnvironment = [
   ),
   "CRDD_GIT_HOSTS",
   "CRDD_SHARED_REPOSITORY_ROOTS",
+  "CRDD_SHARED_SESSION_LIMIT",
+  "CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT",
   "CRDD_MCP_OAUTH_CLIENTS",
   "CRDD_MCP_OAUTH_SIGNING_KEY",
 ] as const;
@@ -140,12 +146,35 @@ export interface SharedOAuthConfiguration {
   readonly mcpOAuth: EmbeddedMcpOAuthOptions;
   readonly gitHosts: readonly GitHostConfiguration[];
   readonly sharedRepositoryRoots: readonly string[];
+  readonly sharedSessionLimits: SharedSessionLimits;
+}
+
+function readSharedSessionLimits(
+  environment: NodeJS.ProcessEnv,
+): SharedSessionLimits {
+  const limit = (input: string | undefined, fallback: number) => {
+    if (input === undefined) return fallback;
+    if (!/^[1-9][0-9]{0,4}$/u.test(input) || Number(input) > 10_000)
+      throw new Error("shared_session_limits_invalid");
+    return Number(input);
+  };
+  const total = limit(
+    environment.CRDD_SHARED_SESSION_LIMIT,
+    defaultSharedSessionLimits.total,
+  );
+  const perAccount = limit(
+    environment.CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT,
+    defaultSharedSessionLimits.perAccount,
+  );
+  if (perAccount > total) throw new Error("shared_session_limits_invalid");
+  return { total, perAccount };
 }
 
 /** 全設定が揃った場合だけOAuthを選ぶ。一部設定を旧方式へ読み替えない。 @trace ARCH-000012 */
 export function readSharedOAuthConfiguration(
   environment: NodeJS.ProcessEnv,
 ): SharedOAuthConfiguration | undefined {
+  const sharedSessionLimits = readSharedSessionLimits(environment);
   const rawProviders = environment.CRDD_LOGIN_PROVIDERS;
   const hasLoginConfiguration = Object.values(loginProviderRegistry).some(
     ({ environmentNames }) =>
@@ -219,6 +248,7 @@ export function readSharedOAuthConfiguration(
     mcpOAuth,
     gitHosts,
     sharedRepositoryRoots: readSharedRepositoryRoots(environment),
+    sharedSessionLimits,
   };
 }
 

@@ -26,7 +26,8 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 項目 | 対象 |
 |---|---|
-| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0` |
+| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
+| D-61の削除契約の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0`。変更はSPEC-000013のみ。UI-000009の影響確認・対象限定削除と、Serverが現在の参照を検査する条件を照合した。 |
 | v0.22差分確認前の集合（履歴） | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |
 | 管理入口の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f25586612b21f4e3a733c4e2319f58ba27cf464d6406d3e9aab77c47648d285d` |
 | 対象改訂版（旧32組レビュー） | UI／SPEC Definition集合 SHA-256: `e11a86a6b7f439e08f088c468e54fdf59eafc43d4cd21459dcf0f0efb068f0cb` |
@@ -327,7 +328,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | Result | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#操作とfeedback) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000009）「参照元・参照先、失われる内容、Relation処置、復旧可能性を示す」／SPEC事実（SPEC-000013）「Meeting候補を全件処置し、未完了Actionは担当・期限・完了条件・追跡先を確定してMeetingを閉じられる。」／対応: 処置先と削除影響を結果から追跡できる。 |
 | Failure | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#操作とfeedback) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000009）「正当な履歴、関連対象またはRelation整合性を失う」／SPEC事実（SPEC-000013）「競合改訂版、権限不足、部分更新、Relation不整合、削除結果不明を成功へ畳まない。」／対応: 履歴とRelationを保ち、部分成功を隠さない。 |
 | Recovery | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#状態と表示差) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000009）「削除時は影響→確認→結果→回復」／SPEC事実（SPEC-000013）「部分成功では本文・Relation・処置結果の既知状態を返し、同じ対象を再観測する。」／対応: 同じ対象とRelationを再観測して次の処置へ戻す。 |
-| Authority | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#制約) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000009）「確認なしの連鎖削除またはDangling Relationを許さない。」／SPEC事実（SPEC-000013）「通常更新、候補採否、物理削除を分ける。削除は影響表示後の人間による明示確認を必要とする」／対応: 更新、採否、削除のAuthorityを分離する。 |
+| Authority | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#制約) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000009）「確認なしの連鎖削除またはDangling Relationを許さない。」／SPEC事実（SPEC-000013）「通常更新、候補採否、物理削除を分ける。利用者は影響を確認して削除を指示する。確認は利用者側で行い、Serverは確認フラグを要求せず現在の参照を検査する」／対応: 利用者が削除を確認し、Serverは現在の参照を検査する。 |
 | Visibility | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#表示面と情報の優先順位) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000009）「削除影響: 失われる内容、Relation処置、復旧可能性」／SPEC事実（SPEC-000013）「境界: Topic／Meeting、時点記録／現在状態、終了／撤回／訂正／削除、未完了Action／未処置Outcomeを分ける」／対応: 対象種別、時間、Lifecycle、処置状態を独立表示する。 |
 | Constraint | [UI-000009](../04_UI/Definitions/UI-000009/ui_definition.md#制約) | [SPEC-000013](Definitions/SPEC-000013/spec_definition.md#制約) | 一致 | UI事実（UI-000009）「正当な履歴の終了・撤回・訂正と誤登録の物理削除を区別し」／SPEC事実（SPEC-000013）「物理削除では対象以外を連鎖削除しない。」／対応: 終了と削除を混同せず、対象外へEffectを広げない。 |
 

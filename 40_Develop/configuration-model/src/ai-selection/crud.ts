@@ -231,15 +231,24 @@ export function saveRepositoryAiSelection(
 ): AiSelectionSaveResult {
   const blocked = (reason: string): AiSelectionSaveResult =>
     Object.freeze({ status: "blocked", reason, snapshot: null });
-  const request = snapshotConfigurationRecord(
+  const unconditioned = snapshotConfigurationRecord(
     candidate,
-    new Set(["expectedIdentity", "config"]),
+    new Set(["config"]),
   );
+  const conditioned =
+    unconditioned === null
+      ? snapshotConfigurationRecord(
+          candidate,
+          new Set(["expectedIdentity", "config"]),
+        )
+      : null;
+  const request = unconditioned ?? conditioned;
   if (
     !request ||
-    (request.expectedIdentity !== null &&
-      (typeof request.expectedIdentity !== "string" ||
-        !/^[a-f0-9]{64}$/u.test(request.expectedIdentity)))
+    (conditioned !== null &&
+      conditioned.expectedIdentity !== null &&
+      (typeof conditioned.expectedIdentity !== "string" ||
+        !/^[a-f0-9]{64}$/u.test(conditioned.expectedIdentity)))
   )
     return blocked("ai_selection_save_request_invalid");
   const checked = validateAiSelectionConfig(request.config, catalog);
@@ -269,7 +278,9 @@ export function saveRepositoryAiSelection(
     const outcome = withConfigurationLock(root, (): AiSelectionSaveResult => {
       const current = readRepositoryAiSelection(repositoryRoot, catalog);
       if (current.status === "blocked") return blocked(current.reason);
-      if (!matchesExpected(current, request.expectedIdentity))
+      const baseline =
+        current.status === "available" ? current.snapshot.identity : null;
+      if (conditioned !== null && conditioned.expectedIdentity !== baseline)
         return Object.freeze({
           status: "conflict",
           reason: "ai_selection_identity_conflict",
@@ -325,7 +336,7 @@ export function saveRepositoryAiSelection(
         );
         if (beforePublication.status === "blocked")
           result = blocked(beforePublication.reason);
-        else if (!matchesExpected(beforePublication, request.expectedIdentity))
+        else if (!matchesExpected(beforePublication, baseline))
           result = Object.freeze({
             status: "conflict",
             reason: "ai_selection_identity_conflict",

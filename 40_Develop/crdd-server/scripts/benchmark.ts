@@ -215,12 +215,12 @@ async function runSample(
     const call = async (operation: "initialize" | "read") => {
       const write = operation === "initialize";
       if (transport === "api") {
-        const route = `/api/repositories/${repositoryId}/projects/${target.projectId}/milestones/${target.milestoneId}/${write ? "definition" : "plan"}`;
+        const route = `/api/repositories/${repositoryId}/milestones/${target.milestoneId}/${write ? "definition" : "plan"}`;
         const response = await fetch(new URL(route, base), {
           ...((write && {
             method: "POST",
             headers: { origin: base, "content-type": "application/json" },
-            body: JSON.stringify({ expectedAbsence: true }),
+            body: "{}",
           }) ||
             {}),
           signal: AbortSignal.timeout(timeoutMs),
@@ -244,7 +244,6 @@ async function runSample(
             arguments: {
               repositoryId,
               ...target,
-              ...(write && { expectedAbsence: true }),
             },
             _meta: {
               "io.modelcontextprotocol/protocolVersion":

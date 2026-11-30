@@ -22,8 +22,10 @@ import {
   resolveSharedAccessCollection,
   resolveSharedAccessDirectories,
   readHostInitializationState,
+  unregisterRepository,
 } from "../../../src/index.ts";
 import {
+  checkSharedRepositoryRegistration,
   saveRepositoryRegistration,
   saveRepositoryRemoval,
 } from "../../../src/repository/register.ts";
@@ -32,7 +34,7 @@ import { parseAccessManagementState } from "../../../src/storage/parse.ts";
 import { readCurrent } from "../../../src/storage/store.ts";
 import {
   bytes,
-  attachGitHostLinkedContentFixture,
+  attachGitHostConnectedContentFixture,
   contentFixture,
   hostedContentFixture,
   managementFixture,
@@ -42,8 +44,49 @@ import {
   repositoryFixture,
 } from "../storage/fixture.ts";
 
-/** 連携登録は旧公開範囲・ロールの内容範囲とは別に照合する。 @trace RFD-IT-013 */
-test("Gitホスト結合の確定は現在の本人と登録だけを照合し旧内容範囲を返さない", (t) => {
+/** 実保存ロックの競合を、本人の権限不足や改訂差に変換しない。 @trace RFD-IT-013 */
+test("登録の事前確認は権限拒否・改訂差・保存状態の観測不能を区別する", (t) => {
+  const f = managementFixture(t);
+  const target = repositoryFixture(t);
+  const request = {
+    repositoryId: target.manifest.repositoryId,
+    directory: target.directory,
+    expectedRevision: f.state.revision,
+    operationId: crypto.randomUUID(),
+  };
+  const stateFile = path.join(f.directory, "access-management.json");
+  const before = fs.readFileSync(stateFile);
+  assert.deepEqual(
+    checkSharedRepositoryRegistration(f.root, f.principals.manager, request),
+    { revision: request.expectedRevision },
+  );
+  assert.equal(
+    checkSharedRepositoryRegistration(f.root, f.principals.developer, request),
+    "rejected",
+  );
+  assert.equal(
+    checkSharedRepositoryRegistration(f.root, f.principals.manager, {
+      ...request,
+      expectedRevision: request.expectedRevision - 1,
+    }),
+    "conflict",
+  );
+  const held = path.join(f.directory, "access-management.state.lock");
+  fs.writeFileSync(held, "fixture held", { flag: "wx" });
+  try {
+    assert.equal(
+      checkSharedRepositoryRegistration(f.root, f.principals.manager, request),
+      "unavailable",
+    );
+    assert.equal(fs.readFileSync(held, "utf8"), "fixture held");
+    assert.deepEqual(fs.readFileSync(stateFile), before);
+  } finally {
+    fs.unlinkSync(held);
+  }
+});
+
+/** 連携登録は現在の本人と対象の登録を照合する。 @trace RFD-IT-013 */
+test("Gitホスト結合の確定は現在の本人と対象の登録を照合する", (t) => {
   const f = contentFixture(t);
   const state = readCurrent(f.root).state;
   const user = state.users.find(({ role }) => role === "developer");
@@ -270,17 +313,17 @@ test("Gitホスト認可の観測不能は空・部分成功にせず、期限�
 });
 
 /**
- * 三Roleの本人表示と内容・公開範囲の交差を確認する。
+ * 三Roleの本人表示と管理操作の候補を確認する。
  * @responsibility 固定管理候補を内容閲覧・現在実行許可へ転用しないことを検証する。
  * @trace RFD-IT-013
- * @precondition 三Role資格と複数登録・公開範囲を自己生成Rootに保存する。
- * @stimulus 各資格で本人読取り後、Role内容範囲を変更して再読取りする。
+ * @precondition 三Roleの本人情報と複数登録を自己生成Rootに保存する。
+ * @stimulus 各Roleで本人情報と管理操作の候補を取得する。
  * @observation DTO全field、対象制約、凍結状態、current byte。
- * @oracle 本人以外・旧公開範囲・内部Path・資格材料0、改訂一致、保存不変更。
+ * @oracle 本人情報・管理操作が一致し、内部Pathや資格材料を公開せず保存状態も変えない。
  * @cleanup Fixtureが自己生成Rootを回収する。
  * @boundary 公開本人読取り→現在認証・保存Lock→非秘密DTO。
  */
-test("本人権限は旧公開範囲を投影せず、現在の管理候補を返す", (t) => {
+test("本人権限は現在のRoleに対応する管理候補を返す", (t) => {
   const f = managementFixture(t);
   for (const id of ["dev", "mgmt", "both", "empty"] as const) {
     const root = path.resolve(f.directory, id);
@@ -565,7 +608,6 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
   );
   let current = readCurrent(f.root).state;
   assert.equal(current.registeredRepositories.length, 1);
-  assert.equal(Object.hasOwn(current, "exposure"), false);
   assert.deepEqual(current.users, before.users);
   const contextBefore = fs.readFileSync(
     path.join(target.directory, "PROJECT_CONTEXT.md"),
@@ -589,7 +631,6 @@ test("Repository登録と公開は独立し旧Root不成立でも解除できる
   }
   current = readCurrent(f.root).state;
   assert.deepEqual(current.registeredRepositories, []);
-  assert.equal(Object.hasOwn(current, "exposure"), false);
   assert.deepEqual(current.users, before.users);
   assert.deepEqual(current.initialization, before.initialization);
   assert.deepEqual(
@@ -823,7 +864,7 @@ test("登録固定Fileは旧1MiB超も内容を検査し開閉の一致を守る
     );
     assert.ok(opened > 0);
     const { principal, candidate, state } =
-      attachGitHostLinkedContentFixture(f);
+      attachGitHostConnectedContentFixture(f);
     const collection = resolveSharedAccessCollection(f.root, principal, {
       managementRevision: state.revision,
       candidates: [candidate],
@@ -907,9 +948,15 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
       throw new Error("injected");
     return originalRemove(p, options);
   };
-  let result: ReturnType<typeof saveRepositoryRemoval>;
+  let result: ReturnType<typeof unregisterRepository>;
   try {
-    result = saveRepositoryRemoval(f.root, f.principals.manager, 3, nextOp, id);
+    result = unregisterRepository(
+      f.root,
+      f.principals.manager,
+      undefined,
+      nextOp,
+      id,
+    );
   } finally {
     fs.rmSync = originalRemove;
   }
@@ -919,6 +966,7 @@ test("登録解除の拒否と出版後清掃不明を区別する", (t) => {
     result.reason === "management_operation_unavailable"
   ) {
     assert.equal(result.publication, "confirmed");
+    assert.equal(result.expectedRevision, 3);
     assert.equal(result.observedRevision, 4);
     assert.equal(result.cleanupConfirmed, false);
   } else assert.fail("出版後失敗が欠測");

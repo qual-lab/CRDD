@@ -30,7 +30,7 @@ import type { ReplaceDeletedRecord } from "../api/record.ts";
  * @invariant BrowserでMarkdownまたはRelationを書き換えない。
  * @boundary Canonical RecordとBrowser Detailの境界。
  * @security MarkdownをHTMLとして解釈せずpre Textで表示する。
- * @concurrency expectedRevisionで競合検出可能にする。
+ * @concurrency 画面の改訂を保存条件として送らない。
  */
 export function RecordDetail({
   model: initialModel,

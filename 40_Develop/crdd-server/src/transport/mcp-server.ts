@@ -30,11 +30,10 @@ import type {
 } from "@qual-lab/crdd-document-model";
 import {
   createSharedAccessSession,
-  type SharedAccessSession,
   resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
 } from "../service/access.ts";
 import { readServerTransportConfiguration } from "../service/configuration.ts";
-import type { DefinitionAccess } from "../service/execution-definition.ts";
 import {
   type CoordinatorExecutionConfiguration,
   type CoordinatorExecutionDependencies,
@@ -47,17 +46,17 @@ import {
   objectiveRequestSchema,
 } from "../service/execution.ts";
 import {
+  type RepositoryExecutionActivityConfiguration,
+  readRepositoryExecutionActivity,
+} from "../service/execution-activity.ts";
+import type { DefinitionAccess } from "../service/execution-definition.ts";
+import {
   canPublishDefinitionResult,
   definitionReadFields,
   definitionWriteFields,
   executeDefinitionOperation,
-  executionDefinitionResources,
   resolveSharedDefinitionAccess,
 } from "../service/execution-definition.ts";
-import {
-  readRepositoryExecutionActivity,
-  type RepositoryExecutionActivityConfiguration,
-} from "../service/execution-activity.ts";
 import { RESOURCE_ID } from "../service/identity.ts";
 import {
   type ProjectContextTarget,
@@ -67,7 +66,7 @@ import {
 import {
   createSharedRecords,
   type RecordOperations,
-} from "../service/topic.ts";
+} from "../service/records.ts";
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
@@ -87,6 +86,12 @@ import type {
   McpToolCall,
 } from "./mcp-types.ts";
 import {
+  type JsonRpcId,
+  type McpResponse,
+  objectiveRunTools,
+  readMcpAccountSubject,
+} from "./mcp-types.ts";
+import {
   dispatchWorkspaceTool,
   getWorkspaceToolDefinitions,
   type WorkspaceAccessResolver,
@@ -96,13 +101,8 @@ import {
   getTopicMeetingToolDefinitions,
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
+  executionDefinitionResources,
 } from "./operation-catalog.ts";
-import {
-  type JsonRpcId,
-  type McpResponse,
-  objectiveRunTools,
-  readMcpAccountSubject,
-} from "./mcp-types.ts";
 
 /**
  * Toolの専門Owner依存を構成する。
@@ -655,7 +655,7 @@ async function dispatchExecutionTool(
 ): Promise<McpResponse> {
   const shared = "scope" in dependencies && dependencies.scope === "shared";
   const objectiveAction =
-    params.name === MCP_START_OBJECTIVE_TOOL
+    params.name === MCP_START_RUN_TOOL
       ? "start"
       : params.name === MCP_RESUME_OBJECTIVE_TOOL
         ? "resume"
@@ -737,7 +737,7 @@ async function dispatchExecutionTool(
   });
 }
 
-const MCP_START_OBJECTIVE_TOOL = objectiveRunTools.start;
+const MCP_START_RUN_TOOL = objectiveRunTools.start;
 const MCP_RESUME_OBJECTIVE_TOOL = objectiveRunTools.resume;
 const MCP_CANCEL_OBJECTIVE_TOOL = objectiveRunTools.cancel;
 const decisionToolActions = Object.keys(
@@ -773,11 +773,13 @@ function tool(
   description: string,
   properties: object,
   requiredItems: readonly string[],
+  readOnly: boolean,
 ) {
   return Object.freeze({
     name,
     title,
     description,
+    annotations: Object.freeze({ readOnlyHint: readOnly }),
     inputSchema: Object.freeze({
       type: "object",
       additionalProperties: false,
@@ -805,15 +807,14 @@ function getExecutionToolDefinitions(
   return Object.freeze([
     ...(["start", "resume"] as const).map((action) =>
       tool(
-        action === "start"
-          ? MCP_START_OBJECTIVE_TOOL
-          : MCP_RESUME_OBJECTIVE_TOOL,
-        action === "start" ? "CRDD Objectiveを開始" : "CRDD Objectiveを再開",
+        action === "start" ? MCP_START_RUN_TOOL : MCP_RESUME_OBJECTIVE_TOOL,
+        action === "start" ? "実行を開始" : "実行を再開",
         action === "start"
           ? "検証済みProjectへObjectiveを登録し、Coordinatorで実行します。"
           : "既存の実行IDと元の要求を照合し、再開条件を満たした場合だけ再開します。",
         { ...targetFields, ...objective.properties },
         [...Object.keys(targetFields), ...objective.required],
+        false,
       ),
     ),
     ...decisionToolActions.map((action) => {
@@ -832,22 +833,24 @@ function getExecutionToolDefinitions(
           : `対象の実行について${labels[action]}します。`,
         { ...targetFields, ...schema.properties },
         [...Object.keys(targetFields), ...schema.required],
+        false,
       );
     }),
     ...(includeCancel
       ? [
           tool(
             MCP_CANCEL_OBJECTIVE_TOOL,
-            "CRDD Objectiveの取消を要求",
+            "実行の取消を要求",
             "実行状態から取得した今回の起動識別子で取消を要求します。終了を保証しません。",
             { ...targetFields, ...cancellation.properties },
             [...Object.keys(targetFields), ...cancellation.required],
+            false,
           ),
         ]
       : []),
     tool(
       MCP_COORDINATOR_STATE_TOOL,
-      "CRDDのTask実行状態を取得",
+      "タスクの実行状態の取得",
       "Taskの実行状態を、Project Contextとは別の読取り専用投影として取得します。",
       {
         ...targetFields,
@@ -857,6 +860,7 @@ function getExecutionToolDefinitions(
         queueId: id,
       },
       [...Object.keys(targetFields), ...stateQueryKeys],
+      true,
     ),
   ]);
 }
@@ -893,6 +897,19 @@ type RuntimeContentAccessResolver = (
  * @concurrency N/A: 共有可変状態なし。
  */
 function getExecutionDefinitionToolDefinitions() {
+  const titles = {
+    plan: "実行計画の取得",
+    objectives: "目標の一覧",
+    tasks: "タスクの一覧",
+    initialize: "実行定義の初期化",
+    "plan.save": "実行計画の保存",
+    "objective.create": "目標の作成",
+    "objective.update": "目標の更新",
+    "objective.delete": "目標の削除",
+    "task.create": "タスクの作成",
+    "task.update": "タスクの更新",
+    "task.delete": "タスクの削除",
+  } satisfies Record<keyof typeof executionDefinitionResources, string>;
   const id = { type: "string", pattern: RESOURCE_ID.source };
   const properties: Record<string, unknown> = {
     projectId: id,
@@ -900,7 +917,6 @@ function getExecutionDefinitionToolDefinitions() {
     objectiveId: id,
     taskId: id,
     queueId: id,
-    expectedAbsence: { const: true },
     expected: {
       type: "object",
       additionalProperties: false,
@@ -909,9 +925,6 @@ function getExecutionDefinitionToolDefinitions() {
         revision: { type: "integer", minimum: 0 },
         payloadSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
       },
-    },
-    expectedDefinitionHash: {
-      anyOf: [{ type: "string", pattern: "^[a-f0-9]{64}$" }, { type: "null" }],
     },
     definition: {
       type: "object",
@@ -931,7 +944,7 @@ function getExecutionDefinitionToolDefinitions() {
     const readOnly = resource.method === "get";
     return {
       name: resource.tool,
-      title: resource.tool,
+      title: titles[operation],
       description:
         "実行定義だけを扱います。保存不明・競合時は自動再送しません。",
       annotations: {
@@ -946,11 +959,7 @@ function getExecutionDefinitionToolDefinitions() {
         properties: Object.fromEntries(
           keys.map((field) => [
             field,
-            field === "repositoryId"
-              ? id
-              : field === "expectedDefinitionHash" && operation !== "plan.save"
-                ? { type: "string", pattern: "^[a-f0-9]{64}$" }
-                : properties[field],
+            field === "repositoryId" ? id : properties[field],
           ]),
         ),
       },
@@ -1159,7 +1168,8 @@ function getProjectToolDefinitions(requireRepository = false) {
   return Object.freeze([
     Object.freeze({
       name: MCP_PROJECT_CONTEXT_LIST_TOOL,
-      title: "参照できるProjectの一覧を取得",
+      title: "参照可能なプロジェクトの一覧",
+      annotations: { readOnlyHint: true },
       description:
         "現在の接続から参照できるProject Contextだけを一覧として取得します。",
       inputSchema: Object.freeze({
@@ -1171,7 +1181,8 @@ function getProjectToolDefinitions(requireRepository = false) {
     }),
     Object.freeze({
       name: MCP_PROJECT_CONTEXT_GET_TOOL,
-      title: "Project Contextを取得",
+      title: "プロジェクト情報の取得",
+      annotations: { readOnlyHint: true },
       description:
         "指定Projectの五場面とSource Coverageを、保存済み投影から取得します。",
       inputSchema: Object.freeze({
@@ -1239,7 +1250,8 @@ export function getExecutionActivityToolDefinitions(requireRepository = false) {
   return Object.freeze([
     Object.freeze({
       name: EXECUTION_ACTIVITY_TOOL,
-      title: "実行状況と履歴を取得",
+      title: "実行状況と履歴の取得",
+      annotations: { readOnlyHint: true },
       description:
         "指定したリポジトリの保存済み実行状況とページ単位の履歴を取得します。単体では指定を省略すると起動リポジトリを使います。改訂と次の手順は現在の実行許可ではありません。",
       inputSchema: Object.freeze({
@@ -1462,11 +1474,11 @@ export const MCP_ACCESS_MANAGEMENT_READ_TOOLS = Object.freeze({
 const managementReads = {
   [MCP_ACCESS_MANAGEMENT_READ_TOOLS.listUsers]: {
     kind: "users",
-    title: "ユーザー一覧",
+    title: "ユーザーの一覧",
   },
   [MCP_ACCESS_MANAGEMENT_READ_TOOLS.listRepositories]: {
     kind: "registeredRepositories",
-    title: "登録リポジトリ一覧",
+    title: "登録リポジトリの一覧",
   },
 } as const;
 
@@ -1486,6 +1498,7 @@ export const MCP_CURRENT_ACCESS_TOOL = "crdd.get_current_access" as const;
 const MCP_CURRENT_ACCESS_TOOL_DEFINITION = Object.freeze({
   name: MCP_CURRENT_ACCESS_TOOL,
   title: "接続している本人",
+  annotations: { readOnlyHint: true },
   description:
     "現在の本人とロールを返します。リポジトリ内容の許可やToolの提供可否を示すものではありません。",
   inputSchema: {

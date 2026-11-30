@@ -29,8 +29,8 @@ import {
   unstagePaths,
 } from "@qual-lab/crdd-version-control";
 import {
-  type SharedAccessSession,
   resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
 } from "./access.ts";
 import type { ProjectViewData } from "./project-context.ts";
 import { readLocalManifestBinding } from "./repository-scope.ts";
@@ -45,9 +45,10 @@ import { readLocalManifestBinding } from "./repository-scope.ts";
 export function checkRepositoryActionTarget(
   repository: Repository,
   request: RepositoryActionRequest,
-): "current" | "rejected" | "revision_changed" {
-  if (request.operation !== "publish_revision") return "current";
+): "current" | "rejected" | "unavailable" | "revision_changed" {
+  if (request.operation !== "push_commit") return "current";
   const target = readRemoteTarget(repository);
+  if (target.status === "unknown") return "unavailable";
   if (
     target.status !== "available" ||
     target.destination !== request.destination ||
@@ -82,7 +83,7 @@ export function executeRepositoryAction(
     return stagePaths(repository, { paths: request.paths });
   if (request.operation === "unprepare")
     return unstagePaths(repository, { paths: request.paths });
-  if (request.operation === "create_revision")
+  if (request.operation === "create_commit")
     return commitChanges(repository, { message: request.message });
   return pushRepositoryRevision(repository, {
     destination: request.destination,
@@ -329,104 +330,33 @@ export function withUnknownRepositoryObservation(
 export type RepositoryActionRequest =
   | Readonly<{ operation: "prepare"; paths: readonly string[] }>
   | Readonly<{ operation: "unprepare"; paths: readonly string[] }>
-  | Readonly<{ operation: "create_revision"; message: string }>
+  | Readonly<{ operation: "create_commit"; message: string }>
   | Readonly<{
-      operation: "publish_revision";
+      operation: "push_commit";
       destination: string;
       branch: string;
       revisionIdentity: string;
       humanConfirmed: true;
     }>;
 
-/**
- * 操作に相関したVersion Control結果だけを公開可能にする。
- * @responsibility 状態・理由・Effect・Revisionの組合せを閉検査する。
- * @trace ARCH-000009
- * @trace ARCH-000012
- * @input 今回の操作要求と未知のOwner結果。
- * @returns 相関を確認した既存結果。
- * @precondition Ownerへ同じ要求を最大一回配送済みである。
- * @postcondition blockedでも発行済みEffectを消さない。
- * @effect N/A: 結果だけを検査する。
- * @failure 未知field・理由・相関を固定理由で拒否する。
- * @invariant 結果不明を成功または未処置へ補完しない。
- * @boundary Version Control OwnerとWorkbench表示の境界。
- * @security 生出力・Remote URL・秘密を結果へ追加しない。
- * @concurrency 他要求の結果を相関に使用しない。
- */
-export function inspectRepositoryActionResult(
+/** Gitが保証した結果から公開項目を取り出し、push先に渡したコミットと相関する。 @trace ARCH-000009 */
+export function projectRepositoryActionResult(
   request: RepositoryActionRequest,
-  value: unknown,
+  result: ChangesResult,
 ): ChangesResult {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    throw new Error("repository_action_result_invalid");
-  const result = value as Record<string, unknown>;
   if (
-    Object.keys(result).sort().join(",") !==
-      "automaticRetryIssued,effectConfirmed,effectIssued,forcePublicationIssued,reason,revisionIdentity,status" ||
-    result.automaticRetryIssued !== false ||
-    result.forcePublicationIssued !== false ||
-    typeof result.effectIssued !== "boolean" ||
-    typeof result.effectConfirmed !== "boolean" ||
-    typeof result.reason !== "string" ||
-    (result.revisionIdentity !== null &&
-      (typeof result.revisionIdentity !== "string" ||
-        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(result.revisionIdentity)))
+    request.operation === "push_commit" &&
+    (result.status === "completed" || result.revisionIdentity !== null) &&
+    result.revisionIdentity !== request.revisionIdentity
   )
-    throw new Error("repository_action_result_invalid");
-  let expected: readonly [string, boolean, boolean, boolean] | undefined;
-  if (request.operation === "prepare" || request.operation === "unprepare") {
-    if (
-      request.operation === "prepare" &&
-      result.reason === "prepare_external_filter_unavailable"
-    )
-      expected = ["blocked", false, false, false];
-    else if (result.reason === `${request.operation}_completed`)
-      expected = ["completed", true, true, false];
-    else if (result.reason === `${request.operation}_rejected`)
-      expected = ["blocked", true, false, false];
-    else if (result.reason === "repository_effect_unknown")
-      expected = ["unknown", true, false, false];
-  } else if (request.operation === "create_revision") {
-    if (result.reason === "revision_created")
-      expected = ["completed", true, true, true];
-    else if (result.reason === "revision_creation_rejected")
-      expected = ["blocked", true, false, false];
-    else if (
-      result.reason === "revision_creation_unknown" ||
-      result.reason === "revision_identity_unknown"
-    )
-      expected = ["unknown", true, false, false];
-  } else {
-    if (result.reason === "publication_revision_changed")
-      expected = ["blocked", false, false, false];
-    else if (result.reason === "publication_rejected")
-      expected = ["blocked", true, false, true];
-    else if (
-      result.reason === "publication_result_unknown" ||
-      result.reason === "publication_observation_unknown"
-    )
-      expected = ["unknown", true, false, true];
-    else if (result.reason === "publication_confirmed")
-      expected = ["completed", true, true, true];
-    if (expected?.[3] && result.revisionIdentity !== request.revisionIdentity)
-      throw new Error("repository_action_result_invalid");
-  }
-  if (
-    expected === undefined ||
-    result.status !== expected[0] ||
-    result.effectIssued !== expected[1] ||
-    result.effectConfirmed !== expected[2] ||
-    (result.revisionIdentity !== null) !== expected[3]
-  )
-    throw new Error("repository_action_result_invalid");
-  return Object.freeze({
-    status: expected[0] as ChangesResult["status"],
+    throw new Error("repository_action_result_mismatch");
+  return {
+    status: result.status,
     reason: result.reason,
-    effectIssued: expected[1],
-    effectConfirmed: expected[2],
-    revisionIdentity: result.revisionIdentity as string | null,
-    automaticRetryIssued: false,
-    forcePublicationIssued: false,
-  });
+    effectIssued: result.effectIssued,
+    effectConfirmed: result.effectConfirmed,
+    revisionIdentity: result.revisionIdentity,
+    automaticRetryIssued: result.automaticRetryIssued,
+    forcePublicationIssued: result.forcePublicationIssued,
+  };
 }

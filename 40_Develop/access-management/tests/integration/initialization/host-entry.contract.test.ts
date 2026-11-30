@@ -17,7 +17,6 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   initializeAdministratorFromHost,
-  linkAccountFromHost,
   readExistingHostRoot,
   readFilesystemStoreDirectory,
   readAccount,
@@ -250,11 +249,7 @@ test("Googleで初回管理者を設定すると鍵を作らず、同じ本人�
   const saved = readCurrent(root);
   assert.equal(saved.state.revision, 1);
   assert.equal(saved.state.schemaRevision, 5);
-  assert.equal(Object.hasOwn(saved.state, "roleContentAccess"), false);
-  assert.equal(Object.hasOwn(saved.state, "exposure"), false);
   assert.equal(saved.state.users.length, 1);
-  assert.equal(Object.hasOwn(saved.state, "credentials"), false);
-  assert.equal(Object.hasOwn(saved.state, "unresolvedKeyExchanges"), false);
   assert.deepEqual(saved.state.initialization, {
     stage: "completed",
     connection: "account_confirmed",
@@ -297,102 +292,6 @@ test("Googleで初回管理者を設定すると鍵を作らず、同じ本人�
     saved.state.initialization,
   );
   assert.deepEqual(readCurrent(root).bytes, saved.bytes);
-});
-
-test("旧版の範囲設定を含む管理状態を初期化や再紐付けで置き換えない", (t) => {
-  const f = fixture(t);
-  const identity = {
-    issuer: "https://accounts.google.com",
-    subject: "first-google-administrator",
-  };
-  const signal = new AbortController().signal;
-  assert.equal(
-    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
-    "completed",
-  );
-  const root = readExistingHostRoot(f.input);
-  assert.ok(root);
-  const { state } = readCurrent(root);
-  const userId = state.users[0]?.userId;
-  assert.ok(userId);
-  const marker = path.join(f.state, "access-management.json");
-  const before = JSON.stringify({
-    ...state,
-    schemaRevision: 3,
-    credentials: [],
-    unresolvedKeyExchanges: [],
-    roleContentAccess: [
-      { role: "administrator", workspaceIds: [] },
-      { role: "manager", workspaceIds: [] },
-      { role: "developer", workspaceIds: [] },
-    ],
-    exposure: [],
-  });
-  fs.writeFileSync(marker, before);
-  const entries = fs.readdirSync(f.state);
-  assert.equal(
-    readHostInitializationState(root, { settlePending: false }).status,
-    "unknown",
-  );
-  assert.equal(
-    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
-    "unavailable",
-  );
-  const linked = linkAccountFromHost(
-    root,
-    userId,
-    { ...identity, subject: "replacement-administrator" },
-    state.revision,
-  );
-  assert.equal(linked.status, "unavailable");
-  assert.equal(linked.publication, "not_attempted");
-  assert.equal(fs.readFileSync(marker, "utf8"), before);
-  assert.deepEqual(fs.readdirSync(f.state), entries);
-});
-
-test("改訂4の管理状態を初期化や再紐付けで上書きしない", (t) => {
-  const f = fixture(t);
-  const identity = {
-    issuer: "https://accounts.google.com",
-    subject: "first-administrator",
-  };
-  const signal = new AbortController().signal;
-  assert.equal(
-    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
-    "completed",
-  );
-  const root = readExistingHostRoot(f.input);
-  assert.ok(root);
-  const { state } = readCurrent(root);
-  const user = state.users[0];
-  const link = user?.accountLinks?.[0];
-  assert.ok(user && link);
-  const { accountBindingId: bindingId, ...identityFields } = link;
-  const bytes = Buffer.from(
-    JSON.stringify({
-      ...state,
-      schemaRevision: 4,
-      users: [{ ...user, accountLinks: [{ ...identityFields, bindingId }] }],
-    }),
-  );
-  const current = path.join(f.state, "access-management.json");
-  fs.writeFileSync(current, bytes);
-  const entries = fs.readdirSync(f.state);
-  assert.equal(readHostInitializationState(root).status, "unknown");
-  assert.equal(
-    initializeAdministratorFromHost(f.input, "管理者", identity, signal).status,
-    "unavailable",
-  );
-  const recovered = linkAccountFromHost(
-    root,
-    user.userId,
-    { ...identity, subject: "replacement-administrator" },
-    state.revision,
-  );
-  assert.equal(recovered.status, "unavailable");
-  assert.equal(recovered.publication, "not_attempted");
-  assert.deepEqual(fs.readFileSync(current), bytes);
-  assert.deepEqual(fs.readdirSync(f.state), entries);
 });
 
 test("現行初回設定の別プロセス競合は管理者一人だけを保存する", async (t) => {

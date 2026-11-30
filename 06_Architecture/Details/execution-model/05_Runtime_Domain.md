@@ -149,15 +149,15 @@ Contextは認証済み主体・同じRootへ結合する。入口と、短期排
 | API | 入力（Contextに続くrequest） | 成功値／拒否・競合 |
 |---|---|---|
 | `initializeExecutionState` | `Target & {expectedAbsence:true}` | 空の共通状態と初回版。現在のstate／pending、未解決参照、旧領域の存在・移行不明があれば拒否。既存初期化の一回出版を再利用し、固定AI選定・Provider認証を要求しない |
-| `savePlan` | `Target & { expected:Expected; definition:PlanDefinition; expectedDefinitionHash:DefinitionHash|null }` | 実行依頼の定義集合とHash。初回nullは対象の明示不存在だけ。DAG不正・参照中・改訂差を拒否。CRDD文書を更新しない |
+| `savePlan` | `Target & { definition:PlanDefinition }` | 実行依頼の定義集合とHash。現在の定義をWriterが取得する。DAG不正・参照中を拒否。CRDD文書を更新しない |
 | `queryPlan` | `Target` | `ExecutionModelReadResult<PlanView>`。同じ実行依頼定義からの投影で、文書のRoadmap／WBSを読んだ結果ではない |
 | `createObjective` | `Target & {expected:Expected; definition:ObjectiveDefinition}` | 定義とHash。重複ID・参照不正を拒否 |
-| `updateObjective` | `Target & {expected:Expected; objectiveId:string; expectedDefinitionHash:DefinitionHash; definition:ObjectiveDefinition}` | 同じIDの編集可能な完全定義。参照中・ID差・基準差を拒否 |
-| `deleteObjective` | `Target & {expected:Expected; objectiveId:string; expectedDefinitionHash:DefinitionHash}` | 削除したID。依存Task・判断・Attempt等の参照があれば拒否。Cascadeなし |
+| `updateObjective` | `Target & {objectiveId:string; definition:Partial<ObjectiveDefinition>}` | 指定した項目だけを更新する。参照中・ID差を拒否 |
+| `deleteObjective` | `Target & {objectiveId:string}` | 削除したID。依存Task・判断・Attempt等の参照があれば拒否。Cascadeなし |
 | `queryObjectives` | `Target` | 同じSnapshotからのObjective値・定義Hash集合 |
 | `createTask` | `Target & {expected:Expected; definition:TaskDefinition}` | 定義とHash。Objective不存在、重複、循環・不正Path値を拒否 |
-| `updateTask` | `Target & {expected:Expected; taskId:string; expectedDefinitionHash:DefinitionHash; definition:TaskDefinition}` | 同じIDの編集可能な完全定義。参照中・依存不正・基準差を拒否 |
-| `deleteTask` | `Target & {expected:Expected; taskId:string; expectedDefinitionHash:DefinitionHash}` | 削除したID。逆依存、受付、Attempt、受領・判断・Candidate参照があれば拒否 |
+| `updateTask` | `Target & {taskId:string; definition:Partial<TaskDefinition>}` | 指定した項目だけを更新する。参照中・依存不正を拒否 |
+| `deleteTask` | `Target & {taskId:string}` | 削除したID。逆依存、受付、Attempt、受領・判断・Candidate参照があれば拒否 |
 | `queryTasks` | `Target` | 定義・Hashと管理実行の読取り専用投影。技術fieldは編集要求へ含めない |
 | `recordDecision` | `Target & {expected:Expected; decisionId:string; blockerId:string; target:{kind:"objective"|"milestone"; id:string; definitionHash:DefinitionHash}; decision:"accept"|"return"|"wait"; criterionEvidenceIds:readonly string[]}` | 設計候補。既存の判断記録と適用結果。提案とBlockerは1:Nとして同じ問題を明示し、対象・現在認可・根拠相関・受入可能状態を照合する。実行再開をせず、同IDは既存記録と照合し、別内容で再適用しない |
 | `queryDecisions` | `Target` | 認可対象の`{blockers, decisions}`を同一改訂で取得。Capability秘密値は返さない |
@@ -264,7 +264,7 @@ TaskのallowedPathsはglobal書込み範囲、readPathsはglobal読取り範囲�
 | 同関数のObjective集約 | superseded以外の対象Taskがすべてcompletedならintegration_pendingへ進める。自動acceptはしない | 値の集約規則はDomainへ。元の技術終端条件を緩和しない |
 | Domain `decision/crud.ts`・`decision/validation.ts` | 受入対象はObjective／Milestone。accept／return／wait、対象世代・状態、根拠IDを照合する。Milestoneは全Objective受入を要求 | 要求・回答・適用を同じState候補へ導出する。新しい手動Task完了遷移なし |
 | Domain `decision/types.ts`・`decision/crud.ts`とCoordinator判断入口 | 対象・回答先・元世代・質問・選択肢・理由・根拠・適用を一つのStateへ記録し、同一回答の再入場と異内容拒否を保つ | 元本文と対象状態を同じWriterで照合し、独立した判断台帳や二段階記録を作らない |
-| 同公開受入経路と`lifecycle/workspace.ts: workspacePlanReadyForAcceptance` | 現在Principal／Repository相関、integration_pendingのQueueとOwner解放、DirectのHEAD一致又はIsolatedの同計画採用・Merge記録を再観測する | 実行・Queue／Gitの横断条件はCoordinator／VCの既存Owner。純粋受入関数を公開してこの検査を迂回しない |
+| 同公開受入経路と判断の保存 | 現在Principal／Repositoryの相関と、同じ計画に属する `integration_pending` のQueueとその実行所有権の解放を確認する | 品質受入の判定に現在のGit HEADやマージ記録は使わない。計画改訂と現在HEADの関係は、改訂を指定した状態照会・再入場で別に確認する |
 
 `criterionEvidenceIds`は既に判断RecordとObjective／Milestoneへ保存される。確認した経路では識別子の形式・重複・必要件数・対象／再入場相関を検査するが、Evidence本文・Fileの実在、根拠が受入基準を満たす内容か、試験品質の成立までは読み取って検証しない。「根拠IDの結合」と「Evidence検証済み」は異なる。この限界を維持し、自動Evidence評価器・本文の複製・新しい根拠Registryは追加しない。他の文書検査や品質工程の保証まで否定するものではない。
 
@@ -402,7 +402,7 @@ Host Contextは元の借用から明示的に渡し、HTTP／MCP入力、保存J
 
 ## 6. 配置・移行と利用側
 
-Core定義のMCP公開は、計画・Objective・Taskの読取り3件と、明示初期化・計画保存・Objective／Taskの作成／更新／削除8件を操作別のツールに分ける。`repositoryId`、`projectId`、`milestoneId` と操作固有の入力をツールへ直接渡す。初期化は既存の不存在条件、それ以外の変更は全体CASを要求し、既存定義の更新・削除では対象定義Hashも照合する。Plan新規保存時の対象定義Hashは既存契約どおりnullであり、作成操作へ架空の旧Hashを要求しない。自動再取得・再適用・実行開始を行わない。判断の承認・Queue投入・Managed Executionの更新は含めない。Domainの結果を`structuredContent`へ搬送し、保存不明とexact回復参照を失敗メッセージへ潰さない。
+Core定義のMCP公開は、計画・Objective・Taskの読取り3件と、明示初期化・計画保存・Objective／Taskの作成／更新／削除8件を操作別のツールに分ける。`repositoryId`、`projectId`、`milestoneId` と操作固有の入力をツールへ直接渡す。初期化はサーバーが不存在を確認する。計画保存とObjective／Taskの更新・削除は、利用者の全体改訂や定義Hashを受け付けない。個別の作成では引き続き元版を指定する。内部の短期排他・CASと参照確認を維持し、直接ライブラリからの明示CASも公開HTTP／MCPの入力とは区別する。自動再取得・再適用・実行開始を行わない。判断の承認・Queue投入・Managed Executionの更新は含めない。Domainの結果を`structuredContent`へ搬送し、保存不明とexact回復参照を失敗メッセージへ潰さない。
 
 共有の定義操作はServerが、現在の本人、登録済み対象、Gitホスト上の本人の実効権限、Manifestと保存Rootに結び付ける。実行モデルは処置前に `ExecutionModelAccess.revalidate` を使い、Serverは結果公開前に同じ境界を再確認する。認可の情報は要求内に閉じ、実行モデルの保存や公開結果に資格を含めない。
 

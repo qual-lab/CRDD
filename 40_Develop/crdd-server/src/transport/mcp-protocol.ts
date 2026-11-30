@@ -72,15 +72,6 @@ export function acceptMcpRequest(
     throw new ProtocolError(-32602, "Invalid params");
   return { id, method, params };
 }
-const requestEnvelopeKeys = new Set<string>([
-  PROTOCOL_VERSION_META_KEY,
-  "io.modelcontextprotocol/clientCapabilities",
-  "io.modelcontextprotocol/clientInfo",
-  // 標準の進捗要求は受け取るが、CRDDは進捗通知を送らない。
-  "progressToken",
-  // 旧クライアントが送るログ水準は受け流す。CRDDはログ通知を提供しない。
-  "io.modelcontextprotocol/logLevel",
-]);
 
 /** バージョンの宣言を取り出す。対応版の判定はSDKが行う。 */
 export function readMcpProtocolVersion(params: unknown): string | undefined {
@@ -158,12 +149,7 @@ export function inspectMcpEnvelope(
   kind: "request" | "cancellation" = "request",
 ) {
   const envelope = readRequestRecord(value);
-  if (
-    !envelope ||
-    (kind === "cancellation" &&
-      Object.keys(envelope).some((key) => !requestEnvelopeKeys.has(key)))
-  )
-    return false;
+  if (!envelope) return false;
   const progressToken = envelope.progressToken;
   return (
     typeof envelope[PROTOCOL_VERSION_META_KEY] === "string" &&

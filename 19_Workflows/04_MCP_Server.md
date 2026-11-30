@@ -42,6 +42,8 @@ MCPとWorkbenchは独立した公開契約であり、一つの待受でも資�
 2. [共有OAuthの起動設定](#shared-oauth-startup)を揃え、起動リポジトリで、初回設定と同じOSユーザー・同じOS標準の保存領域を使い、`node 00_CRDD/template/tools/crdd-server.ts --shared --port <port>` を実行する。公式Repository内の確認ではコマンドの `00_CRDD/` を省く。初期設定済みのHostを再起動するときは、この手順から始める。
 
 共有Serverの状態はOSユーザーの領域に固定する。Windowsは `%LOCALAPPDATA%/qual-lab/crdd-server`、Linuxは `${XDG_STATE_HOME:-$HOME/.local/state}/qual-lab/crdd-server` を使う。保存先の識別子を指定する必要はない。同じ保存領域では、ポートを替えても二重起動できない。本番と検証を分ける場合は、それぞれ専用のOSユーザーとそのユーザー領域を使う。旧保存領域は読み込まず、自動移行もしない。旧領域しかない場合は、新しい領域で初回設定から行う。
+
+WindowsでGit操作を行うには、Git for WindowsをホストのProgram Filesの標準位置へインストールする。作業ツリーやPATHに置いたGit、ポータブル版へは代替しない。この条件は単体でも共有でも同じ。
 3. 初回管理者は起動URLをブラウザーで開き、「Googleでログイン」から紐付けたアカウントでログインする。初期設定の状態が不明なら、表示された状態を確認し、保存物を消す・上書きする・初期化し直す操作は行わない。
 
 Gitホストへの参照が欠けたリポジトリ登録が保存されている場合は、保存形式が改訂5でも共有Serverは起動しない。欠けた登録を読み飛ばしたり自動補完したりしない。管理者の紐付け直しでは修復できないため、保存物を保全して運用担当者に確認する。単体モードはこの登録を使わない。
@@ -55,6 +57,10 @@ Gitホストへの参照が欠けたリポジトリ登録が保存されてい�
 同じアクセス管理の保存領域では、ポート番号を変えても共有Serverを二重起動できない。`shared_server_lock_occupied` なら先に起動した共有Serverを正常終了させる。異常終了後などにロックが残った場合は自動回収しない。稼働中のServerや終了処理が残っていないことを運用担当者が確認するまで、再起動や手動削除を進めない。
 
 共有の公開入口では、リバースプロキシで `/oauth/authorize`、`/oauth/token`、Provider別のログイン・招待開始（v0.22では `POST /api/session/login/google` と `POST /api/session/login/google/invitation`）、MCP同意画面からのログイン開始（`POST /api/session/mcp/:interactionId`）の要求頻度を制限する。たとえば nginx の `limit_req` を使い、通常のログインやトークン更新を妨げない上限を利用状況に合わせる。接続元で制限する場合は、クライアントが自由に指定できる転送ヘッダーを接続元の根拠にしない。CRDD Server自体にはIP別のレート制限がないため、プロキシで制限しなければ、大量の未認証要求でログインや接続許可のやり直しが起き得る。
+
+監視には `GET /health` を使う。ヘルス応答はServerの疎通だけを示し、MCP接続・実行・Repositoryの正常性を保証しない。上記のログイン・OAuth用のレート制限対象は変更しない。
+
+MCPの認可途中の保存枠は全体で256件です。本人を確認した後は、同じ本人・MCPクライアントの同意待ちは最後に保存した1件に置き換わります。古い同意画面が無効になったら、最新の画面を使うか接続を最初からやり直してください。置き換えで既存のセッションや確定済みの同意を消すことはありません。本人確認前に枠が満杯なら新規受付は503になります。5分の期限は放置された記録の整理に使います。別々のクライアントの確認画面を、本人ごとの件数で制限しません。
 
 GitHub Appは、組織が所有する非公開AppをServerごとに一つ登録する。本番用と試験用は分け、対象リポジトリに限ってインストールする。Callback URLには、利用するServerの公開Originと `/api/session/git/github/callback` を組み合わせたURLを登録する。Webhookは無効でよく、その受信のためにServerを外部公開する必要はない。[GitHub Appの登録手順](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)を参照する。
 
@@ -71,6 +77,8 @@ GitHub Appは、組織が所有する非公開AppをServerごとに一つ登録�
 共有起動には、上記のログイン・OAuth設定に加え、`CRDD_GIT_HOSTS` にホストごとの設定をJSON配列で渡す。v0.22で指定できるのは `github.com`／`github` の組だけ。資格は配列に値ではなく環境変数名を記載する。
 
 運用者は `CRDD_SHARED_REPOSITORY_ROOTS` に、共有してよい作業ツリーを置く既存ディレクトリの絶対パスをJSON配列で設定する（例: `["C:/CRDD/shared-repositories"]`）。Windowsではドライブ名を含む絶対パスかUNCパスを指定する。共有するリポジトリはこのディレクトリの配下に置く。未設定または不正な場合は共有Serverを起動せず、`shared_repository_roots_invalid` を表示する。既存登録でも、パスの実体が許可外なら内容は利用できない。登録やファイルは自動で移動・削除しない。単体モードではこの設定を使わない。
+
+共有Workbenchのブラウザーセッション上限は、`CRDD_SHARED_SESSION_LIMIT`（全体、既定128）と `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT`（本人ごと、既定4）で設定する。いずれも1〜10,000の整数で、本人ごとの値は全体を超えないようにする。不正な設定では共有Serverは `shared_session_limits_invalid` で停止する。満杯なら他の利用者を追い出さず、ログイン開始または認証の戻りで503と `Retry-After` を返す。後者では案内に従ってWorkbenchに戻り、しばらくして再試行する。セッションは発行から30分で失効し、操作を続けても延長されない。ログイン途中とMCP同意前の記録上限は、この設定では変わらない。
 
 ```json
 [
@@ -115,13 +123,13 @@ v0.22の開発中に作成した改訂4の共有アクセス管理状態は読�
 
 表示名・管理ロールの変更、リポジトリの登録・登録解除はWorkbenchの「管理セッションを開始」から操作する。administratorの表示名変更と既存利用者の招待再発行はadministratorだけが行う。リポジトリの内容に対する権限は、CRDDの管理ロールではなくGitホストでの本人の実効権限で決まる。登録解除はCRDDからの利用を止め、リポジトリ本体は削除しない。保存結果が不明なら再送せず現在の一覧を取り直す。
 
-一覧の取得後に管理状態が更新されていた場合、Workbenchは改訂競合（HTTP `409`）を表示して最新の一覧を取得する。その操作は保存されていない。内容を確認したうえで必要なら利用者が操作し直す。権限不足・対象不成立や保存結果不明は、改訂競合とは区別する。
+通常の書き込みは保存時の状態に基づく。Gitホスト照会中に管理状態が変わった場合など、内部の照合が一致しなければ409を返す。その操作は保存されていない。内容を確認したうえで必要なら利用者が操作し直す。権限不足・対象不成立や保存結果不明は、改訂競合とは区別する。
 
 GitHub連携を有効にした場合、Googleでログイン後にWorkbenchの「GitHubを連携」から、組織が発行済みのアカウントを選ぶ。CRDDはGitホスト側のアカウントを作らない。連携後は許可されたProjectの一覧からリポジトリを選ぶ。本人のGitホスト権限が読取りだけの場合、作業領域は照会できるが変更できない。画面の「このセッションのGitHub連携を解除」はCRDD内の切断で、GitHub上のアプリ許可全体を取り消さない。MCPからGitHub連携の対象を読む場合は、連携した同じブラウザーでMCP接続を許可する。同じGitHubアカウントで連携し直す場合は、既に許可したMCP接続を使い続けられる。別アカウントへ切り替えても既存のMCP接続はそのアカウントには移らない。新しいアカウントで使うにはMCP接続を許可し直す。明示的に連携解除した参照は、同じアカウントをつなぎ直しても復活しない。
 
 共有モードでリポジトリを登録するには、管理担当者本人がGoogleでログインしてGitHubを連携し、「管理セッションを開始」から「共有リポジトリを登録」を使う。起動元ではなく、登録対象のServer上の絶対パスと、対象の設定にあるリポジトリIDを入力する。対象のローカルGit設定に単一のHTTPS `origin` が必要で、本人とGitHub Appの両方に登録先を読める権限がなければ登録しない。登録時にGitHubを照会するが、クローンや内容のアップロードは行わない。
 
-Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Contextの詳細は `GET /api/repositories/{repositoryId}/projects/{projectId}/context` または `crdd.get_project_context` から取得する。一覧の `repositoryIds` から、現在許可されている詳細の対象を選ぶ。単体の対象は起動リポジトリだけで、Manifestに対象を照合してから本文を読む。共有の詳細ツールには `repositoryId` と `projectId` の両方を渡す。同一Projectでも、詳細には指定リポジトリの情報だけを返す。共有モードでは対象への本人の読み取り権限と、GitHub固有の追加条件であるAppの権限を確認する。
+Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Contextの詳細は `GET /api/repositories/{repositoryId}/context` または `crdd.get_project_context` から取得する。一覧の `repositoryIds` から、現在許可されている詳細の対象を選ぶ。単体の対象は起動リポジトリだけで、Manifestに対象を照合してから本文を読む。共有の詳細ツールには `repositoryId` と `projectId` の両方を渡す。同一Projectでも、詳細には指定リポジトリの情報だけを返す。共有モードでは対象への本人の読み取り権限と、GitHub固有の追加条件であるAppの権限を確認する。
 
 Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/topics`、`GET …/topics/{topicId}`、`GET …/meetings`、`GET …/meetings/{meetingId}`、または対応する `crdd.list_topics`、`crdd.get_topic`、`crdd.list_meetings`、`crdd.get_meeting` を使う。共有MCPでは `repositoryId`、詳細には記録の `id` を指定する。単体MCPは起動リポジトリを使う。詳細に `relationScope: "repository"` がある場合、関連情報はそのリポジトリ内に限られ、同じProjectの別リポジトリを探索していない。
 
@@ -129,23 +137,27 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 共有では両方の通信入口で、登録されたリポジトリに対する本人の現在の実効権限（読み取り／書き込み）をGitホストで確認する。GitHub Appの権限確認はGitHub固有の条件である。ローカルのHTTPS接続先も認可済みの外部リポジトリと一致させ、CRDDの管理ロールを内容の権限として扱わない。
 
-共有の書き込みには、登録済みの対象に対する本人のGitホストでの実効的な書き込み権限が必要。GitHubの場合はAppの書き込み許可も確認する。HTTPでは一覧URLへの `POST` で作成、詳細URLへの `PATCH` で更新、`DELETE` で削除する。昇格は Topic詳細URLの `/promotion` に `POST`、Outcome処置は Meeting詳細URLの `/outcomes/{outcomeId}/treatment` に `PUT` を送る。HTTPでの書き込みは同一OriginからJSONで受け付ける。MCPは対応する `create`・`update`・`delete`・`promote_topic`・`treat_meeting_outcome` の各ツールを使う。
+共有の書き込みには、登録済みの対象に対する本人のGitホストでの実効的な書き込み権限が必要。GitHubの場合はAppの書き込み許可も確認する。HTTPでは一覧URLへの `POST` で作成、詳細URLへの `PATCH` で更新、本文なしの `DELETE` で削除する。昇格は Topic詳細URLの `/promote` に `POST`、Outcome処置は Meeting詳細URLの `/outcomes/{outcomeId}/treat` に `POST` を送る。HTTPの書き込みは同一Originから受け付け、`DELETE` 以外はJSONを送る。MCPは対応する `create`・`update`・`delete`・`promote_topic`・`treat_meeting_outcome` の各ツールを使う。削除のMCP入力は対象の指定だけで、他の記録から参照されている対象は削除できない。更新・昇格・Outcome処置で利用者が改訂を送る必要はない。
 
 保存先は指定されたリポジトリの作業ツリー。削除時の参照確認もそのリポジトリ内に限り、Gitのコミットやpushは行わない。結果を確認できない場合は、権限を回復して現在の記録を取り直し、未保存と決めつけて再送しない。Gitホスト連携を必須とする登録先について、本人資格でのGitリモート操作はまだ接続していない。
 
-作業領域（Workspace）のHTTP操作は `/api/repositories/{repositoryId}/workspaces` とその下位リソースを使う。MCPでは `crdd.list_workspaces`、`crdd.get_workspace`、`crdd.create_workspace`、`crdd.rename_workspace` など、操作名のツールへ対象と必要な入力だけを渡す。共有での照会には、登録済みの対象に対する本人の実効的な読取り権限が必要。名前変更や選択も含め、変更には書き込み権限が必要。GitHubの場合はAppにも対応する権限が必要。失効・切断後に結果が不明な場合は、同じ要求を自動再送せず、作業領域の状態と回復案内を確認する。
+作業領域（Workspace）には、現在の作業ツリーを使う通常作業（Direct）と、専用ブランチとWorktreeを使う独立作業（Isolated）がある。以下のHTTP・MCP管理操作の対象は独立作業。HTTPでは `/api/repositories/{repositoryId}/workspaces` とその下位リソースを使い、MCPでは `crdd.list_workspaces`、`crdd.get_workspace`、`crdd.create_workspace`、`crdd.rename_workspace` などへ対象と必要な入力だけを渡す。共有での照会には、登録済みの対象に対する本人の実効的な読取り権限が必要。名前変更や選択も含め、変更には書き込み権限が必要。破棄はHTTPでは本文なしで要求し、未コミットの変更も消える。現在の作業ツリーと実行中でないことはサーバーが検査する。GitHubの場合はAppにも対応する権限が必要。失効・切断後に結果が不明な場合は、同じ要求を自動再送せず、作業領域の状態と回復案内を確認する。
 
-実行定義は、HTTPでは `/api/repositories/{repositoryId}/projects/{projectId}/milestones/{milestoneId}` 配下の計画・Objective・Taskを使う。MCPでは `crdd.get_execution_plan`、`crdd.list_objectives`、`crdd.list_tasks` と、初期化・保存・対象別の変更ツールを使う。Task一覧だけ任意の `queueId` を指定できる。定義の保存だけではAI実行を開始しない。結果が不明なときは現在の定義を確認し、自動再送しない。
+既存の作業領域の取得・差分確認は、HTTP・MCPともWorkspace IDを指定し、`queueId` は送らない。HTTPで更新先のキューが複数あり一意に決まらない場合は、409を返すので、所属するキューを `queueId` で明示する。新規作成と別のキューへの割当では、行き先を決めるため `queueId` が必要。
+
+実行定義は、HTTPでは `/api/repositories/{repositoryId}/milestones/{milestoneId}` 配下の計画・Objective・Taskを使う。MCPでは `crdd.get_execution_plan`、`crdd.list_objectives`、`crdd.list_tasks` と、初期化・保存・対象別の変更ツールを使う。Task一覧だけ任意の `queueId` を指定できる。定義の保存だけではAI実行を開始しない。結果が不明なときは現在の定義を確認し、自動再送しない。
 
 Gitホストを有効にしない構成では、Googleが設定済みでも共有サーバーは起動しない。[共有OAuthの起動設定](#shared-oauth-startup)に従って対応ホストを有効にし、リポジトリを登録する担当者本人がアカウントを連携する。
 
 `GET /api/workbench/overview` はWorkbenchの概要画面専用。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、コミットIDを指定して正本へマージする。旧候補の保存形式や専用操作は提供しない。
 
-実行状態は、対応するリポジトリで `GET /api/repositories/{repositoryId}/runs/{requestId}` または `crdd.get_execution_state` から照会する。HTTPでは `projectId` と `repositoryRevision` をクエリに指定し、特定のキューを照会する場合だけ `queueId` を追加する。この照会で新しい実行は始まらない。
+Gitの通常コミットとpushのHTTP入口は、リポジトリ配下の `POST /commits` と `POST /commits/{commitId}/push`。単体起動時だけ使用でき、pushには送信先とブランチの明示確認が必要。WorkbenchのAI依頼を取り消すには、リポジトリ配下の `POST /ai-requests/{requestId}/cancel` を使う。これらの操作をMCPのToolとしては公開しない。
 
-Objectiveを開始するときは `crdd.start_objective`、既存の実行IDを指定して再開するときは `crdd.resume_objective` を使う。HTTPの対応入口は、開始がリポジトリ・プロジェクト・マイルストーン配下の `/runs`、再開が実行状態URL配下の `/resumption` への `POST`。HTTPは同一Originで `X-CRDD-Action-Token` を添えてJSONを送る。どちらの通信入口でも、本文の `operation` で開始と再開を切り替えない。結果が不明なときは実行状態を確認してから判断し、自動再送しない。
+実行状態は、対応するリポジトリで `GET /api/repositories/{repositoryId}/runs/{requestId}` または `crdd.get_execution_state` から照会する。HTTPのクエリは `repositoryRevision` を必須とし、特定のキューを照会する場合だけ `queueId` を追加する。Projectは対象リポジトリのManifestから決める。この照会で新しい実行は始まらない。
 
-判断は `crdd.request_decision`（要求）、`crdd.answer_decision`（回答）、`crdd.apply_decision`（適用）、`crdd.close_decision`（閉鎖）のいずれかを使う。HTTPではリポジトリ・プロジェクト・マイルストーン配下の `/decisions`、または判断ID配下の `/answers`、`/application`、`/closure` へ、開始・再開と同じ条件で `POST` する。回答だけでは実行は再開されない。すべての判断操作で、対象の世代と改訂を指定する。
+Objectiveを開始するときは `crdd.start_run`、既存の実行IDを指定して再開するときは `crdd.resume_run` を使う。HTTPの対応入口は、開始がリポジトリの `/milestones/{milestoneId}` 配下の `/runs`、再開が実行状態URL配下の `/resume` への `POST`。HTTPは同一Originで `X-CRDD-Action-Token` を添えてJSONを送る。どちらの通信入口でも、本文の `operation` で開始と再開を切り替えない。結果が不明なときは実行状態を確認してから判断し、自動再送しない。
+
+判断は `crdd.request_decision`（要求）、`crdd.answer_decision`（回答）、`crdd.apply_decision`（適用）、`crdd.close_decision`（閉鎖）のいずれかを使う。HTTPではリポジトリの `/milestones/{milestoneId}` 配下の `/decisions`、または判断ID配下の `/answers`、`/apply`、`/close` へ、開始・再開と同じ条件で `POST` する。回答だけでは実行は再開されない。対象の世代と改訂を指定するのは提案を作るときだけで、回答・適用・閉鎖では保存済みの判断を使う。
 
 共有モードでも、実行状態の照会と判断操作を使える。WorkbenchではGoogleでログインしてGitHubを連携し、MCPでは連携済みのブラウザーから接続を許可する。照会には登録済みの対象に対する本人の読み取り権限、判断の変更には書き込み権限が必要。GitHubの場合はAppの権限も確認する。利用できるセッションまたはMCPのOAuthトークンがなければ拒否する。判断後に応答を確認できないときは保存されていないと決めつけず、認可を回復して現在状態を確認する。
 
@@ -176,7 +188,11 @@ Workbenchで開始済みの共有AI依頼を監視中に同じ選択のまま画
 
 共有でObjectiveを開始・再開するには、登録済みの対象に対する本人の実効的な書き込み権限が必要。GitHubの場合はAppの書き込み権限も確認する。Serverは実行中にも資格と対象を見直し、失効や接続先の変更を確認したら同じ実行に取消を要求する。一時的な観測不能だけでは実行中のTaskを即時取消ししないが、次のTaskを始める前や結果を返す前に確認できなければ許可しない。
 
-本人が実行に取消を要求する場合は、実行状態に表示された今回の `launchId` を使う。HTTPは実行状態URL配下の `/cancellation` に `projectId` と `launchId` を、開始・再開と同じ受付条件で `POST` する。MCPは `crdd.cancel_objective` に `projectId`、`requestId`、`launchId` を渡し、共有では `repositoryId` も指定する。HTTP `202` とMCPの `cancellation_requested` は取消要求を受理したことだけを表す。実行終了・回収は元の実行結果か状態照会で確認する。標準入出力では、同じ接続でObjectiveが実行中でも `crdd.get_execution_state` と `crdd.cancel_objective` を一件ずつ先に処理できる。開始要求そのものを取り消す既存のMCP要求取消通知も引き続き使える。
+HTTPの開始・再開で `202` が返るのは、今回の要求をCoordinatorが受け付けた場合である。`Location` に状態照会先を返す。確定した過去の結果を返した場合は `200`、処置結果を確認できない場合は `503` とする。回復情報が返った場合は、同じ要求を繰り返す前に結果を確認する。
+
+AI依頼の開始・取消も `202` は受付だけを表す。処理や取消の完了は `Location` が示す依頼の状態照会先で確かめる。
+
+本人が実行に取消を要求する場合は、実行状態に表示された今回の `launchId` を使う。HTTPは実行状態URL配下の `/cancel` に `launchId` だけを、開始・再開と同じ受付条件で `POST` する。MCPは `crdd.cancel_run` に `projectId`、`requestId`、`launchId` を渡し、共有では `repositoryId` も指定する。HTTP `202` とMCPの `cancellation_requested` は取消要求を受理したことだけを表す。実行終了・回収は元の実行結果か状態照会で確認する。標準入出力では、同じ接続でObjectiveが実行中でも `crdd.get_execution_state` と `crdd.cancel_run` を一件ずつ先に処理できる。開始要求そのものを取り消す既存のMCP要求取消通知も引き続き使える。
 
 ## 開発確認
 
@@ -185,6 +201,8 @@ MCPの型、Lint、Formatおよび試験は`40_Develop/crdd-server`の`package.j
 ### 開発用HTTP API参照
 
 `crdd-server` の開発依存と `workbench-ui` の依存を導入し、公式Repositoryで `npm --prefix 40_Develop/crdd-server start -- --docs --port <port>` を実行する。起動が案内したlocalhost URLの `/docs` でSwagger UI、`/openapi.json` でOpenAPIを取得する。共有モード・AI有効化とは併用しない。Swagger UIからの操作送信、外部バリデーターへの送信、資格の保存は無効にしている。MCP Toolは次のInspectorで確認し、OpenAPIにJSON-RPCを重ねて定義しない。
+
+OpenAPIからクライアントを生成している場合、操作IDの統一後は再生成でメソッド名が変わることがある。HTTPのURLを直接使う呼び出しやMCPのツール名に変更はない。
 
 ### HTTP APIとMCP stdioの性能計測
 

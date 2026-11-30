@@ -26,8 +26,6 @@ test("四操作は閉形式であり旧Bearer・再発行・主体fieldを受け
     decisionId: "decision-a",
     projectId: "project-a",
     milestoneId: "milestone-a",
-    generation: 1,
-    repositoryRevision: "a".repeat(40),
   };
   for (const [length, accepted] of [
     [39, false],
@@ -40,14 +38,21 @@ test("四操作は閉形式であり旧Bearer・再発行・主体fieldを受け
     assert.equal(
       inspectCoordinatorDecisionRequest({
         ...common,
-        operation: "apply",
+        operation: "request",
+        generation: 1,
         repositoryRevision: "a".repeat(length),
+        blockerId: "blocker-a",
+        queueId: "queue-a",
+        question: "継続しますか",
+        allowedOptions: ["resume"],
       }) !== null,
       accepted,
     );
   for (const op of [
     {
       operation: "request",
+      generation: 1,
+      repositoryRevision: "a".repeat(40),
       blockerId: "blocker-a",
       queueId: "queue-a",
       question: "継続しますか",
@@ -59,6 +64,19 @@ test("四操作は閉形式であり旧Bearer・再発行・主体fieldを受け
   ]) {
     const value = { ...common, ...op };
     assert.ok(inspectCoordinatorDecisionRequest(value));
+    if (op.operation !== "request") {
+      assert.equal(
+        inspectCoordinatorDecisionRequest({ ...value, generation: 1 }),
+        null,
+      );
+      assert.equal(
+        inspectCoordinatorDecisionRequest({
+          ...value,
+          repositoryRevision: "a".repeat(40),
+        }),
+        null,
+      );
+    }
     if (op.operation === "request") {
       const { blockerId: _blockerId, ...missing } = value as Record<
         string,
@@ -117,8 +135,6 @@ test("回答コメントは旧上限を超えても選択肢を検査する", ()
     decisionId: "decision-a",
     projectId: "project-a",
     milestoneId: "milestone-a",
-    generation: 2,
-    repositoryRevision: "b".repeat(40),
   };
   const accepted = inspectCoordinatorDecisionRequest({
     ...base,

@@ -122,12 +122,12 @@ test("実Provider検証HTTPの受付後故障は再送せず不明結果と同�
             request.headers["x-crdd-action-token"],
             initial.actionToken,
           );
-          if (request.url === `${root}/AIREQ-FAULT-001/cancellation`) {
+          if (request.url === `${root}/AIREQ-FAULT-001/cancel`) {
             assert.deepEqual(data, {});
             cancels += 1;
             cancelled = true;
             response
-              .writeHead(200, { "Content-Type": "application/json" })
+              .writeHead(202, { "Content-Type": "application/json" })
               .end(JSON.stringify(currentSnapshot()));
             return;
           }
@@ -157,7 +157,7 @@ test("実Provider検証HTTPの受付後故障は再送せず不明結果と同�
             response.writeHead(303, { Location: "/unexpected" }).end();
             return;
           }
-          response.writeHead(201, { "Content-Type": "application/json" });
+          response.writeHead(202, { "Content-Type": "application/json" });
           if (fault === "body-limit") {
             response.end(Buffer.alloc(1024 * 1024 + 1, 65));
             return;
@@ -352,7 +352,7 @@ test("実Provider検証のHTTP接続部は認可済み依頼Identityを公開境
         "X-CRDD-Action-Token": "wrong",
       },
     );
-    assert.equal(wrongToken.status, 400);
+    assert.equal(wrongToken.status, 403);
     assert.equal(starts, 0);
     const accepted = await transport.start({
       ...command,
@@ -367,7 +367,7 @@ test("実Provider検証のHTTP接続部は認可済み依頼Identityを公開境
     assert.equal(observed.facts[0]?.text, "公開結果");
     const wrongId = await requestTransport(
       handle.baseUrl,
-      `${projectsAiRequests}/AIREQ-OTHER/cancellation`,
+      `${projectsAiRequests}/AIREQ-OTHER/cancel`,
       "POST",
       "{}",
       {
@@ -390,7 +390,5 @@ test("実Provider検証のHTTP接続部は認可済み依頼Identityを公開境
   } finally {
     await handle.close();
   }
-  await assert.rejects(
-    requestRaw(handle.baseUrl, "/.well-known/crdd-workbench-health"),
-  );
+  await assert.rejects(requestRaw(handle.baseUrl, "/health"));
 });

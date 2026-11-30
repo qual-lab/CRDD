@@ -11,6 +11,10 @@
 import type { ExecutionResult, Provider } from "@qual-lab/crdd-ai-adapter";
 import type { AiSelectionChoice } from "@qual-lab/crdd-configuration-model";
 import type {
+  Observation,
+  StoreOptions,
+} from "@qual-lab/crdd-execution-intelligence";
+import type {
   ExecutionSelection,
   LeaseKind,
   ObjectivePlan,
@@ -20,8 +24,8 @@ import type {
   ProjectTaskRecoveryKind,
   ProjectTaskState,
   SingleTaskRecord,
-  TaskExecutionSelections,
   saveProjectExecutionState,
+  TaskExecutionSelections,
 } from "@qual-lab/crdd-execution-model";
 import type {
   AttemptTerminalObservation,
@@ -36,10 +40,6 @@ import type {
   WorktreeTarget,
 } from "@qual-lab/crdd-version-control";
 import type { COORDINATOR_STATE_QUERY_CONTRACT } from "./validation.ts";
-import type {
-  Observation,
-  StoreOptions,
-} from "@qual-lab/crdd-execution-intelligence";
 
 /**
  * 回復開始診断の許容段階を検証Ownerで固定する。
@@ -373,6 +373,7 @@ export type CoordinatorExecutionDependencies = Readonly<{
   workspaceTarget?: PreparedWorkspaceTarget | null;
   leaseWait?: Readonly<{ revalidate?: () => Promise<boolean> }>;
   beforeTask?: () => Promise<boolean>;
+  onRunAccepted?: (queueId: string) => void;
 }>;
 
 /**
@@ -495,7 +496,6 @@ export type CoordinatorObjectiveRequest = Readonly<{
   maximumConcurrency: number;
   maximumReplans: number;
   originLane: "interactive" | "scheduled";
-  adoptResult: boolean;
   workType?: string;
   choice?: Readonly<{
     provider: "codex" | "claude";

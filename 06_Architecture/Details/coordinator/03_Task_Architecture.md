@@ -296,7 +296,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | 導出キー | 設計項目種別 | 対象 | 正常条件 | 反証する失敗 | 主な試験段階 | 外部境界の段階 | 観測 | 終了後条件 | 未確認 |
 |---|---|---|---|---|---|---|---|---|---|
 | `orchestrator.task-lifecycle` | State Transition／Failure-Recovery | ObjectiveとTask identity | 許可された状態遷移 | 競合、親喪失、取消、Effect不明 | UT／IT | UT: Direct Boundary<br>IT: Adjacent 1 Block | state、owner、recovery ID | lease／resource 0または義務 | なし |
-| `orchestrator.candidate-adoption` | Interface／State Transition／Failure-Recovery | Workspace・取込元コミット・現在の取込先・明示認可 | 通常のGitマージはServer／Version Controlが行い、Coordinatorの品質受入は確定マージ記録を照合する。Task完了・マージ・品質受入は別の結果とする | 対象違い、無認可、Git競合、結果の保存不明 | UT／IT | Related 2 Blocks | Workspace ID、取込元・確定コミット、現在認可、Git結果、保存結果 | 競合はGitに残す。結果不明はGitから再観測し、Task完了だけでCommit・マージ・Pushしない | 実Provider編集E2E②は未完了・保持中。旧Evidenceを新版の成立根拠へ流用しない |
+| `orchestrator.candidate-adoption` | Interface／State Transition／Failure-Recovery | Workspace・取込元コミット・現在の取込先・明示認可 | 通常のGitマージはServer／Version Controlが行い、Coordinatorの品質受入はTaskの結果と判断の根拠に基づき、確定マージ記録を要求しない。Task完了・マージ・品質受入は別の結果とする | 対象違い、無認可、Git競合、結果の保存不明 | UT／IT | Related 2 Blocks | Workspace ID、取込元・確定コミット、現在認可、Git結果、保存結果 | 競合はGitに残す。結果不明はGitから再観測し、Task完了だけでCommit・マージ・Pushしない | 実Provider編集E2E②は未完了・保持中。旧Evidenceを新版の成立根拠へ流用しない |
 | `orchestrator.acceptance-decision` | Interface／State Transition | 対象Identity、根拠Revision、Project運営者の明示判断 | 受入・差戻し・判断待ちを別状態で一度記録し、Objective受入済みだけがMilestone判断へ進む | ProjectionからのAuthority生成、SPEC-000006／000007からの到達、Task作成、Provider Effect、下位完了からの上位受入推定、Objective差戻し／判断待ちからのMilestone判断開始 | UT／IT | Direct Boundary | decision type、owner、source revision、effect count | 対象Decision Record一件またはEffect 0。Objective差戻し／判断待ちではMilestone判断Effect 0 | 物理StoreはDevelopmentで選択 |
 | `orchestrator.public-application` | Interface／Data Flow | 公開DTOとPort | Transport間で同じ意味 | Schemaずれ、内部Path依存 | UT／IT | Adjacent 1 Block | exact result contract | 内部Effectは所有Portだけ | なし |
 
@@ -399,7 +399,7 @@ CLI / MCP Server / Workbench Server
 | State Port | expected generation付きProject State／Queueの読取り・更新 | Coordinatorの保存接続、EMの状態・履歴保存 |
 | Objective／Milestone Acceptance Decision Port | 対象Identity、根拠Revision、Project運営者の明示Authorityを検証し、受入・差戻し・判断待ちだけを一度記録する。読取りProjection、Task作成およびProvider Effectとは分離する | Coordinatorの判断操作・EMへの保存接続 |
 | Leaseの取得・終結 | Project Operation、State、Adoptionの取得・settlementを観測する | CoordinatorのHost処理、共通Lock、EM |
-| Workspace操作 | 上位が作業領域を解決し、VCへ明示固定・二親Merge・不要Ref回収を依頼する | 管理と判断はCoordinatorのworkspace Owner、Git操作はVC。単一実行Ownerは解決済み実行対象だけを受け取る |
+| Workspace操作 | 作業領域を解決し、通常コミットは明示マージへ渡す。不要Refの回収は記録済みの実体と期待OIDを確認する | 管理と判断はCoordinatorのworkspace Owner、Git操作はVC。単一実行Ownerは解決済み実行対象だけを受け取る |
 | Decision Port | 一回限りCapabilityの発行、prepare、finalize、失効およびRecovery | Coordinatorの判断の意味、EM保存と既存OwnerのNode.js実体検査 |
 | 実行環境の観測 | Repository Root、principal、owner、Process、cleanup、Recoveryの必要観測 | VC、Coordinatorの用途別処理、Executor／DI |
 | Execution Intelligence Query Port | 許可された実行記録を読取り、observed／not_observed／unknown、時間的出所、事実と非Authority評価候補を分けて返す | 実行知Reader Adapter |
@@ -409,7 +409,7 @@ CLI / MCP Server / Workbench Server
 
 下位APIは要求、受理、Effect、完了、観測および耐久的確定を区別した結果を返す。未知fieldまたは不明状態を成功・不存在・空集合へ畳まない。必要な実時刻は各Ownerが既存Node.js APIを使い、相関ID・内容Hashは同じ純粋関数へ直接接続する。Clock／ProcessのPort・Factory又は時刻だけのためのHost抽象Frameworkは設けない。
 
-Workspace ID、固定Candidate Commit、取込先HEADは既存SnapshotとGit結果へexactに結合する。旧Bundle／Storeの公開採用APIは撤去し、Workspaceの固定・採用操作だけを利用する。保存済みの結果契約Identityは改名せず維持する。
+Workspace IDと通常コミットを、取込先の現在のブランチおよびGitのマージ結果に結び付ける。Coordinatorの品質受入はマージとは別に行う。候補専用のコミット固定・採否は行わない。保存済みの結果契約Identityは改名せず維持する。
 
 ## 5. 許可する依存
 
@@ -525,7 +525,7 @@ unknown   Store、Identityまたは改訂版を現在値として確認不能
 | `runCoordinatorOperation` | 用途を明示した単発またはGraphの受付済み操作 → 単発の終結またはGraphのTask結果と未解決義務 | 単発受付・Objective操作 | 待機前のIntent保存、待機後の再検査、下位実行だけ。Provider差を実装しない。 |
 | CRDD Server内部の`executeWorkspace` | Workspace、Base、選択差分、固定Commit、取込先HEADと現在認可 → Git結果と保存結果 | Workbench、許可済みMCP操作 | 固定と採用は別。採用は原則二親Merge。自動Commit／採用なし。 |
 | `acceptResult` | 対象Objective／Milestone、根拠Revision、人間判断 → 一回の判断記録 | API直接利用（CLI／MCPは未接続） | 受入・差戻し・判断待ちのみ。Task作成0、Provider Effect 0。 |
-| `submitDecision` | request／answer／apply／close、exact対象・世代、認証済み回答先 → 判断・適用・履歴結果 | CLI、MCP Server | 回答先を照合し、判断・Blocker・必要な適用Stateを同じCASへ保存する。履歴確定は別結果で返し、回答からAIを再送しない。旧Capability・別Store・再発行は使わない。 |
+| `submitDecision` | request／answer／apply／close、対象の判断ID、認証済み回答先 → 判断・適用・履歴結果。提案作成時だけ対象世代・改訂を指定する。 | CLI、MCP Server | 回答先と保存済みの対象を照合し、判断・Blocker・必要な適用Stateを同じCASへ保存する。履歴確定は別結果で返し、回答からAIを再送しない。旧Capability・別Store・再発行は使わない。 |
 | `queryState`／内部`queryCoordinatorState` | request・project・Revision → observed／absent／unknown | CLI、MCP Server、Workbench Server | 読取りのみ。不存在を未開始・成功へ読み替えない。 |
 
 公開入口は上位操作と検査関数を公開し、保存部品やOS補助の内部関数全数をexportしない。開発用依存注入・Fixtureはtestsへ閉じ、本番入口に任意Adapterを差し込むAPIを新設しない。

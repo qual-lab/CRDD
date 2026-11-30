@@ -45,8 +45,19 @@ export function closeRejectedSharedBody(
     response.setHeader("Connection", "close");
 }
 
-/** 共有Server一つの定義・Workspace・実行受付で、本人単位に本文の処理枠を共有する。 */
-export function createSharedBodyAdmission() {
+export type ReserveSharedBody = (userId: string) => (() => void) | undefined;
+
+/** 本文を持たない経路で、受信前にHTTPの本文フレーミングを検査する。 */
+export function hasRequestBody(incoming: IncomingMessage): boolean {
+  const length = incoming.headers["content-length"];
+  return (
+    incoming.headers["transfer-encoding"] !== undefined ||
+    (length !== undefined && length !== "0")
+  );
+}
+
+/** 共有Server一つの本文受付で、通信方式をまたいで本人単位の処理枠を共有する。 */
+export function createSharedBodyAdmission(): ReserveSharedBody {
   const receivingByUser = new Map<string, number>();
   return (userId: string): (() => void) | undefined => {
     const count = receivingByUser.get(userId) ?? 0;
@@ -425,6 +436,8 @@ export class RequestBodyTooLarge extends Error {
   }
 }
 
+export class SharedBodyAdmissionUnavailable extends Error {}
+
 /** 上限超過で読取りを打ち切った接続は次の要求へ再利用しない。 */
 export function requestFailureStatus(
   error: unknown,
@@ -474,4 +487,21 @@ export async function readJsonRequestBody(
   return parseUnambiguousJsonDocument(
     new TextDecoder("utf-8", { fatal: true }).decode(bytes),
   );
+}
+
+/** 確認済みの本人の枠を本文の解析が終わるまでだけ保持する。 */
+export async function readAdmittedJsonRequestBody(
+  incoming: IncomingMessage,
+  maxBytes: number,
+  userId: string | undefined,
+  reserve: ReserveSharedBody,
+) {
+  const release = userId === undefined ? undefined : reserve(userId);
+  if (userId !== undefined && !release)
+    throw new SharedBodyAdmissionUnavailable();
+  try {
+    return await readJsonRequestBody(incoming, maxBytes);
+  } finally {
+    release?.();
+  }
 }

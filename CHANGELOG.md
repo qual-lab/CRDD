@@ -11,11 +11,47 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
+- Repository unstage now uses `DELETE /api/repositories/{repositoryId}/staging?path=…` without a body. AI selection saves accept only `{config}`; the server still detects changes during publication.
+- HTTP and MCP execution-definition initialization no longer accept `expectedAbsence`. The server rejects initialization if state already exists.
+- Breaking Topic and Meeting deletion change: HTTP DELETE requests have no body; MCP no longer takes a revision, reason, or confirmation flag. Deletion still refuses records referenced by other records.
+- Workspace creation and selection no longer accept `expectedGeneration` in HTTP or MCP. The server still checks for an existing Workspace and verifies state before saving.
+- Workspace discard removes uncommitted changes without client-supplied HEAD, generation, or confirmation fields. Topic and Meeting edits and management writes no longer take an expected revision. Plan saves and Objective/Task edits or deletions no longer take caller-supplied version checks; PATCH changes only supplied definition fields. The affected REST DELETE routes accept no body.
+- Breaking HTTP and MCP input change: answering, applying, and closing a decision no longer accept `generation` or `repositoryRevision`. The server uses the stored decision. Creating a decision still requires both fields.
+
+- Quality acceptance no longer requires a Git merge for Direct or Isolated workspaces. Completed runs awaiting a human decision report `coordinator_quality_acceptance_required`; accepting results does not change Git.
+
+- Existing Workspace REST operations no longer require a queue ID when it can be inferred. Ambiguous writes require an explicit linked queue; creation and assignment still require a destination queue.
+- Shared sign-in now checks browser session capacity before and after external authentication. At capacity, new sign-ins receive 503 and `Retry-After` instead of evicting another user's session. Configure the total and per-account limits with `CRDD_SHARED_SESSION_LIMIT` and `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT` (defaults: 128 and 4). MCP OAuth sessions without consent expire after five minutes.
+
+- AI request cancellation now returns 202 when acknowledged. AI request start/cancel and run start/resume return the status URL in `Location`. The Workbench context and overview operation IDs now use `get_`; their URLs are unchanged.
+
+- OpenAPI operation IDs now use snake_case (for example, `run.resume` → `resume_run`). Shared operations match MCP tool names without `crdd.`, and HEAD uses `head_` plus the GET operation ID. Regenerated clients may expose different method names; REST requests and MCP tool names are unchanged.
+
+- Starting an AI request returns 202 Accepted, not 201 Created; the request URL and response body are unchanged.
+
+- Run start and resume return 202 only for execution accepted by the Coordinator; replay of a completed result returns 200. Confirmed Git refusals after authorization return 422, and unavailable management state returns 503. Removed the retired candidate Git creation and export APIs; exact recovery of recorded resources is unchanged.
+
+- Breaking REST route changes (D-51; no aliases; `{r}` is `/api/repositories/{repositoryId}`):
+  - `/.well-known/crdd-workbench-health` → `/health`
+  - `{r}/projects/{projectId}/context` → `{r}/context`
+  - `{r}/projects/{projectId}/milestones/{milestoneId}/…` → `{r}/milestones/{milestoneId}/…`
+  - `{r}/revisions` → `{r}/commits`
+  - `{r}/revisions/{revision}/publication` → `{r}/commits/{commitId}/push`
+  - `{r}/runs/{requestId}/resumption` → `{r}/runs/{requestId}/resume`
+  - `{r}/runs/{requestId}/cancellation` → `{r}/runs/{requestId}/cancel`
+  - `{r}/ai-requests/{requestId}/cancellation` → `{r}/ai-requests/{requestId}/cancel`
+  - `…/decisions/{decisionId}/application` → `…/decisions/{decisionId}/apply`
+  - `…/decisions/{decisionId}/closure` → `…/decisions/{decisionId}/close`
+  - `{r}/topics/{topicId}/promotion` → `{r}/topics/{topicId}/promote`
+  - `{r}/meetings/{meetingId}/outcomes/{outcomeId}/treatment` → `POST {r}/meetings/{meetingId}/outcomes/{outcomeId}/treat`
+  - HTTP repository context and execution derive the Project from the repository Manifest; run-state and Workspace HTTP requests no longer take `projectId`. MCP run-state requests still require it. Objective execution no longer accepts `adoptResult`. The cross-repository `/api/projects/{projectId}` is unchanged. Retired Workspace adoption and candidate closure are not restored.
+  - MCP: `crdd.start_objective` → `crdd.start_run`, `crdd.resume_objective` → `crdd.resume_run`, `crdd.cancel_objective` → `crdd.cancel_run`. Read-only tools declare their hint and Workspace and execution-definition tools have readable titles.
+
 - Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. For a selected Workspace, merge an ordinary commit by specifying its ID only. Requests merge into the primary worktree's current branch and reject conflicts without queuing or retrying. Workspace storage is now `state/v12`. Old candidate data and pending merge records are unsupported. Versions through `state/v11` are not read, migrated, or overwritten; existing Git refs are not automatically removed.
 - Workspace merges now use one standard Git merge. Content conflicts remain in the primary worktree for manual resolution or abort. CRDD uses Git history to check an interrupted request and no longer writes a pre-merge recovery record.
 - Workspace responses use `crdd-server/workspace-surface/v2`. Update the Server and Workbench together. Single Task snapshots use schema version 2; candidate IDs and candidate-specific recovery kinds are no longer part of the Task contract. Only confirmed Workspace merges are stored in the execution result area.
 - The unused candidate storage area, empty `candidate` field in AI request responses, and unused executor diagnostic fields are removed. Confirmed merges use a dedicated receipt format.
-- External-send policy now requires revision 3 and removes the obsolete candidate persistence, retention, and deletion fields. Revision 2 is rejected; an authorized maintainer must review and commit a revision 3 policy. New Git temporary indexes use `commit-index-`; recovery can still clean up an exact previously recorded index under its old name.
+- External-send policy now requires revision 3 and removes the obsolete candidate persistence, retention, and deletion fields. Revision 2 is rejected; an authorized maintainer must review and commit a revision 3 policy. Cleanup accepts either previously recorded temporary-index name only after verifying the exact resource.
 
 - Shared MCP accepts exact preregistered HTTP callback URLs on `localhost` as well as `127.0.0.1`. This does not change the server's listener or OAuth issuer URL.
 
@@ -999,11 +1035,47 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 ### 未リリース
 
+- ステージ解除は本文なしの `DELETE /api/repositories/{repositoryId}/staging?path=…` に変更しました。AI選定の保存は `{config}` だけを受け付け、保存中の競合は引き続きServer側で検出します。
+- HTTPとMCPの実行定義初期化は `expectedAbsence` を受け付けません。既に状態があればServerが初期化を拒否します。
+- Topic・Meeting削除の破壊的変更: HTTPのDELETEは本文なしになり、MCPは改訂・理由・確認フラグを受け付けません。他の記録から参照されている対象は引き続き削除できません。
+- Workspaceの作成と選択はHTTP・MCPで `expectedGeneration` を受け付けません。既存のWorkspaceの確認と保存時の状態照合はServer側で引き続き行います。
+- Workspaceの破棄は利用者からHEAD・世代・確認フラグを受け取らず、未コミットの変更も破棄します。Topic／Meetingの編集と管理書込みでは期待改訂が不要です。計画の保存とObjective／Taskの更新・削除でも利用者による版指定を撤去し、PATCHは指定された定義項目だけを更新します。対象のREST DELETEは本文を受け付けません。
+- HTTP・MCPの入力の破壊的変更: 判断の回答・適用・閉鎖は `generation` と `repositoryRevision` を受け付けません。Serverは保存済みの判断を使います。提案の作成では引き続き両項目が必要です。
+
+- Direct・Isolatedともに、品質受入にGitマージは不要になりました。実行が終わり人間の判断を待つ場合は `coordinator_quality_acceptance_required` を返します。品質受入はGitを変更しません。
+
+- 既存の作業領域を対象とするREST操作は、特定できる場合にキューIDを省略できる。複数の所属先がある更新と、新規作成・割当の行き先は明示する。
+- 共有Workbenchは外部認証の前後に空き枠を確認し、満杯なら他の利用者を追い出さず503と `Retry-After` を返す。全体と本人ごとの上限は `CRDD_SHARED_SESSION_LIMIT`（既定128）と `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT`（既定4）で設定する。MCP OAuthの同意前セッションは5分で失効する。
+
+- AI依頼の取消受付を202に変更し、AI依頼の開始・取消と実行の開始・再開の202に、状態照会先を示す `Location` を追加した。Workbenchの接続情報・概要の操作IDは `get_` に統一した。URLは変更しない。
+
+- OpenAPIの操作IDを `snake_case` に統一した（例: `run.resume` → `resume_run`）。共通操作はMCPツール名から `crdd.` を除いた名前とし、HEADにはGETの操作IDに `head_` を付ける。生成クライアントのメソッド名は変わり得るが、HTTPのURL・メソッド・本文とMCPのツール名は変えない。
+
+- AI依頼の開始は201から202（受付済み）に変更。要求URLと応答本文は変更しない。
+
+- 実行の開始・再開はCoordinatorで新たに受け付けた場合だけ202とし、確定結果の再取得は200とする。認可後に確認できたGit拒否は422、管理状態の観測不能は503に統一した。旧候補のGit作成・展開APIを廃止し、記録済み資源の厳密な回収は維持した。
+
+- REST経路の互換性を壊す変更（D-51、旧経路なし、`{r}` は `/api/repositories/{repositoryId}`）:
+  - `/.well-known/crdd-workbench-health` → `/health`
+  - `{r}/projects/{projectId}/context` → `{r}/context`
+  - `{r}/projects/{projectId}/milestones/{milestoneId}/…` → `{r}/milestones/{milestoneId}/…`
+  - `{r}/revisions` → `{r}/commits`
+  - `{r}/revisions/{revision}/publication` → `{r}/commits/{commitId}/push`
+  - `{r}/runs/{requestId}/resumption` → `{r}/runs/{requestId}/resume`
+  - `{r}/runs/{requestId}/cancellation` → `{r}/runs/{requestId}/cancel`
+  - `{r}/ai-requests/{requestId}/cancellation` → `{r}/ai-requests/{requestId}/cancel`
+  - `…/decisions/{decisionId}/application` → `…/decisions/{decisionId}/apply`
+  - `…/decisions/{decisionId}/closure` → `…/decisions/{decisionId}/close`
+  - `{r}/topics/{topicId}/promotion` → `{r}/topics/{topicId}/promote`
+  - `{r}/meetings/{meetingId}/outcomes/{outcomeId}/treatment` → `POST {r}/meetings/{meetingId}/outcomes/{outcomeId}/treat`
+  - リポジトリのコンテキスト・実行対象のProjectはManifestから決め、実行状態とWorkspaceのHTTP要求から `projectId` を外す。Objective実行の `adoptResult` は廃止する。横断取得 `/api/projects/{projectId}` は変更しない。退役済みのWorkspace採用・候補終了は復活させない。
+  - MCP: `crdd.start_objective` → `crdd.start_run`、`crdd.resume_objective` → `crdd.resume_run`、`crdd.cancel_objective` → `crdd.cancel_run`。読取り専用Toolのヒントと、Workspace・実行定義Toolの表示名を揃えた。
+
 - Workspace APIの互換性を壊す変更: 旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去した。対象Workspaceの通常コミットはIDだけで指定し、主作業ツリーの現在ブランチへ取り込む。競合した要求は待機や自動再送をせず停止する。物理保存は `state/v12` に切り替え、旧候補と未確定マージの保存互換を撤去する。旧 `state/v11` 以前は読込み・移行・上書きせず、既存のGit Refも自動削除しない。
 - Workspaceの取り込みは通常のGitマージを一度実行する。内容競合は正本の作業ツリーに残し、利用者が解消または中止する。応答が途切れた場合はGit履歴で確認し、マージ前の回復用記録は保存しない。
 - Workspace応答は `crdd-server/workspace-surface/v2` に切り替える。ServerとWorkbenchを同時に更新する。Single Taskの状態応答も改訂2に切り替え、旧候補IDと候補専用の回復種別を撤去する。実行結果の保存は通常マージの確定結果に限定する。
 - 旧候補の保存先、AI依頼の応答で常に空だった `candidate`、Executor診断の未使用項目を撤去する。確定マージ記録は専用形式で保存する。
-- 外部送信Policyを改訂3に切り替え、旧候補の保存・保持・削除の3項目を廃止する。改訂2は拒否し、決定権限者が改訂3を確認して対象コミットへ固定する。新しいGit一時Indexは `commit-index-` とし、回復では記録済みの旧名も同一実体を確認した場合だけ処置できる。
+- 外部送信Policyを改訂3に切り替え、旧候補の保存・保持・削除の3項目を廃止する。改訂2は拒否し、決定権限者が改訂3を確認して対象コミットへ固定する。一時Indexは新規発行せず、従来のどちらの名称でも記録済み資源の同一実体を確認できる場合だけ回収する。
 
 - 共有MCPのHTTPコールバックには `127.0.0.1` に加え `localhost` の事前登録済みURLを使える。Serverの待受およびOAuth発行者URLは変更しない。
 

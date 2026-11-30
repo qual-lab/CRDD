@@ -12,7 +12,7 @@ import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { assertWorkspaceDirectoryAvailable } from "../../../src/service/workspace.ts";
-import { prepareWorkspaceOperation } from "../../../src/service/workspace-request.ts";
+import { prepareWorkspaceOperation } from "../../../src/service/workspace-dispatch.ts";
 
 /** マージを待機列に積まず、取消済み要求は処置を開始しない。 @trace CPR-UT-009 */
 test("マージは要求を待機列に積まず、開始前の取消を区別する", async () => {
@@ -71,7 +71,7 @@ test("採用記録はexactなCommit長と計画相関を要求する", () => {
     "utf8",
   );
   const start = source.indexOf(
-    "export function workspacePlanReadyForAcceptance(",
+    "export function matchesWorkspaceIntegrationRevision(",
   );
   const end = source.indexOf("\n/**", start);
   assert.ok(start >= 0 && end > start);
@@ -83,7 +83,7 @@ test("採用記録はexactなCommit長と計画相関を要求する", () => {
   const ready = new Function(
     "readWorkspaceState",
     "resolveExecutionStorageDirectory",
-    `${code}; return workspacePlanReadyForAcceptance;`,
+    `${code}; return matchesWorkspaceIntegrationRevision;`,
   )(
     (root: unknown, binding: unknown) => {
       assert.equal(root, verifiedRoot);
@@ -228,12 +228,12 @@ test("Workspace入力は型変換せず不正なマージ入力とPathを拒否�
   );
   const common = {
     projectId: "project",
-    queueId: "queue",
     workspaceId: "11111111-1111-4111-8111-111111111111",
   };
   const command = {
     ...common,
     operation: "merge",
+    queueId: "queue",
     sourceCommit: "a".repeat(40),
   };
   const captured = inspectWorkspaceCommand(command);
@@ -276,8 +276,8 @@ test("Workspace入力は型変換せず不正なマージ入力とPathを拒否�
     );
 });
 
-import { inspectWorkspaceCommand } from "../../../src/service/workspace.ts";
 import { inspectCoordinatorWorkspaceResults } from "../../../../coordinator/src/lifecycle/validation.ts";
+import { inspectWorkspaceCommand } from "../../../src/service/workspace.ts";
 
 /**
  * Task別Workspace観測の旧1024件上限を超える集合を検査する。

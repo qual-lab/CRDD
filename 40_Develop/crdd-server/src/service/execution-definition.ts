@@ -8,7 +8,6 @@
 
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import {
-  createLocalPrincipalId,
   createObjective,
   createTask,
   deleteObjective,
@@ -26,16 +25,18 @@ import {
 import {
   getRepository,
   type Repository,
-  readGitUser,
   readRepositoryRevision,
   registerRepositoryLocalIgnore,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
-  type SharedAccessSession,
   resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
 } from "./access.ts";
-import { readLocalManifestBinding } from "./repository-scope.ts";
+import {
+  readLocalGitPrincipal,
+  readLocalManifestBinding,
+} from "./repository-scope.ts";
 
 /** サーバーが許可した定義操作と、その初回保存の準備。 @trace ARCH-000012 */
 export type DefinitionAccess = ExecutionModelAccess &
@@ -43,6 +44,10 @@ export type DefinitionAccess = ExecutionModelAccess &
     readInitialPlanRevision: () => string | null;
     prepareDirectory: () => boolean;
   }>;
+
+/** HTTPのURLにないプロジェクトを、照合済みManifestから搬送する。 @trace ARCH-000012 */
+export type ResolvedDefinitionAccess = DefinitionAccess &
+  Readonly<{ projectId: string }>;
 
 /**
  * 確定した保存先とサーバー所有の初回準備を定義操作へ渡す。
@@ -78,33 +83,46 @@ export function resolveLocalDefinitionAccess(
   repository: Repository,
   repositoryId: string,
   signal: AbortSignal,
-): DefinitionAccess | null {
-  if (signal.aborted) return null;
+): ResolvedDefinitionAccess | null {
+  const result = observeLocalDefinitionAccess(repository, repositoryId, signal);
+  return result.status === "ready" ? result.access : null;
+}
+
+/** 観測不能と、別の対象または認証できない本人をHTTPで区別する。 */
+export function observeLocalDefinitionAccess(
+  repository: Repository,
+  repositoryId: string,
+  signal: AbortSignal,
+):
+  | { status: "ready"; access: ResolvedDefinitionAccess }
+  | { status: "denied" | "unavailable" } {
+  if (signal.aborted) return { status: "denied" };
   const root = resolveVerifiedRepositoryRoot(repository);
-  if (!root) return null;
+  if (!root) return { status: "unavailable" };
   const initial = readLocalManifestBinding(root, repositoryId);
-  if (initial.status !== "ready") return null;
-  const gitUser = readGitUser(repository);
-  const principalId =
-    gitUser.status === "completed"
-      ? createLocalPrincipalId(gitUser.email)
-      : null;
-  if (!principalId) return null;
-  return createDefinitionAccess(
-    repository,
-    root,
-    principalId,
-    (operation, target) => {
-      if (
-        signal.aborted ||
-        (operation !== "definition.read" && operation !== "definition.write") ||
-        target.projectId !== initial.manifest.projectId ||
-        resolveVerifiedRepositoryRoot(repository) !== root
-      )
-        return false;
-      return initial.isCurrent();
+  if (initial.status !== "ready")
+    return { status: initial.status === "blocked" ? "unavailable" : "denied" };
+  const principalId = readLocalGitPrincipal(repository);
+  if (!principalId) return { status: "denied" };
+  const { projectId } = initial.manifest;
+  return {
+    status: "ready",
+    access: {
+      ...createDefinitionAccess(
+        repository,
+        root,
+        principalId,
+        (operation, target) =>
+          !signal.aborted &&
+          (operation === "definition.read" ||
+            operation === "definition.write") &&
+          target.projectId === projectId &&
+          resolveVerifiedRepositoryRoot(repository) === root &&
+          initial.isCurrent(),
+      ),
+      projectId,
     },
-  );
+  };
 }
 
 /** 外部権限の照会は保存ロックの前に完了する。 @trace ARCH-000012 */
@@ -114,7 +132,7 @@ export async function resolveSharedDefinitionAccess(
   repositoryId: string,
   write: boolean,
   signal: AbortSignal,
-): Promise<DefinitionAccess | null> {
+): Promise<ResolvedDefinitionAccess | null> {
   const access = await resolveSharedDevelopmentAccess(
     root,
     session,
@@ -132,12 +150,15 @@ export async function resolveSharedDefinitionAccess(
     target.projectId === access.projectId &&
     resolveVerifiedRepositoryRoot(repository.capability) === access.ownerRoot &&
     access.authorize();
-  return createDefinitionAccess(
-    repository.capability,
-    access.ownerRoot,
-    session.principal.userId,
-    revalidate,
-  );
+  return {
+    ...createDefinitionAccess(
+      repository.capability,
+      access.ownerRoot,
+      session.principal.userId,
+      revalidate,
+    ),
+    projectId: access.projectId,
+  };
 }
 
 export const definitionReadFields = {
@@ -147,93 +168,19 @@ export const definitionReadFields = {
 } as const;
 
 export const definitionWriteFields = {
-  initialize: ["expectedAbsence"],
-  "plan.save": ["expected", "definition", "expectedDefinitionHash"],
+  initialize: [],
+  "plan.save": ["definition"],
   "objective.create": ["expected", "definition"],
-  "objective.update": [
-    "expected",
-    "objectiveId",
-    "definition",
-    "expectedDefinitionHash",
-  ],
-  "objective.delete": ["expected", "objectiveId", "expectedDefinitionHash"],
+  "objective.update": ["objectiveId", "definition"],
+  "objective.delete": ["objectiveId"],
   "task.create": ["expected", "definition"],
-  "task.update": ["expected", "taskId", "definition", "expectedDefinitionHash"],
-  "task.delete": ["expected", "taskId", "expectedDefinitionHash"],
+  "task.update": ["taskId", "definition"],
+  "task.delete": ["taskId"],
 } as const;
 
-type ExecutionDefinitionOperation =
+export type ExecutionDefinitionOperation =
   | keyof typeof definitionReadFields
   | keyof typeof definitionWriteFields;
-
-const definitionBase =
-  "/api/repositories/:repositoryId/projects/:projectId/milestones/:milestoneId";
-
-// 一つの定義操作に一つずつHTTPリソースとMCPツールを対応させる。
-export const executionDefinitionResources = {
-  plan: {
-    method: "get",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.get_execution_plan",
-  },
-  objectives: {
-    method: "get",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.list_objectives",
-  },
-  tasks: {
-    method: "get",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.list_tasks",
-  },
-  initialize: {
-    method: "post",
-    path: `${definitionBase}/definition`,
-    tool: "crdd.initialize_execution_definition",
-  },
-  "plan.save": {
-    method: "put",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.save_execution_plan",
-  },
-  "objective.create": {
-    method: "post",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.create_objective",
-  },
-  "objective.update": {
-    method: "patch",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.update_objective",
-  },
-  "objective.delete": {
-    method: "delete",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.delete_objective",
-  },
-  "task.create": {
-    method: "post",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.create_task",
-  },
-  "task.update": {
-    method: "patch",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.update_task",
-  },
-  "task.delete": {
-    method: "delete",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.delete_task",
-  },
-} as const satisfies Record<
-  ExecutionDefinitionOperation,
-  {
-    method: "get" | "post" | "put" | "patch" | "delete";
-    path: string;
-    tool: `crdd.${string}`;
-  }
->;
 
 type ExecutionDefinitionInput = Readonly<
   Record<string, unknown> & { projectId: unknown; milestoneId: unknown }
@@ -293,7 +240,7 @@ export function canPublishDefinitionResult(
   command: ExecutionDefinitionCommand,
 ): boolean {
   return access.revalidate(
-    executionDefinitionResources[command.operation].method === "get"
+    Object.hasOwn(definitionReadFields, command.operation)
       ? "definition.read"
       : "definition.write",
     command.input as Parameters<DefinitionAccess["revalidate"]>[1],
@@ -316,19 +263,21 @@ export function executeDefinitionOperation(
     case "initialize":
       return initializeExecutionState(
         access,
-        input as Parameters<typeof initializeExecutionState>[1],
+        { ...input, expectedAbsence: true } as Parameters<
+          typeof initializeExecutionState
+        >[1],
         access.prepareDirectory,
       );
     case "plan.save": {
       const plan = input as Parameters<typeof savePlan>[1];
+      const target = {
+        projectId: plan.projectId,
+        milestoneId: plan.milestoneId,
+      };
       const initialSourceRevision =
-        plan.expectedDefinitionHash === null &&
-        typeof plan.projectId === "string" &&
-        typeof plan.milestoneId === "string" &&
-        access.revalidate("definition.write", {
-          projectId: plan.projectId,
-          milestoneId: plan.milestoneId,
-        })
+        typeof target.projectId === "string" &&
+        typeof target.milestoneId === "string" &&
+        access.revalidate("definition.write", target)
           ? access.readInitialPlanRevision()
           : null;
       return savePlan({ ...access, initialSourceRevision }, plan);

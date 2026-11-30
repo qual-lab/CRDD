@@ -14,7 +14,6 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
-  copyGitCommitTree,
   inspectGitCommitTree,
   readGitCommitFile,
 } from "../../../version-control/src/git/objects.ts";
@@ -39,42 +38,26 @@ import {
   createOwnedOperationManagementCapability,
   verifyOwnedOperationManagementMountBinding,
 } from "../../src/lifecycle/host.ts";
-import { containsRecognizedSecretMaterial } from "../../src/lifecycle/validation.ts";
 import {
   createGitPackedObjectFixture,
   mutateGitPackedObjectFixture,
 } from "../fixtures/git-packed-object-fixture.ts";
-
-/**
- * materializeProtectedGitCommitTreeCandidateのTest準備責務を実行する。
- *
- * @responsibility materializeProtectedGitCommitTreeCandidateがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-012
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus materializeProtectedGitCommitTreeCandidateを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-function materializeProtectedGitCommitTreeCandidate(candidate: unknown) {
-  return copyGitCommitTree(candidate, containsRecognizedSecretMaterial);
-}
+import { containsRecognizedSecretMaterial } from "../../src/lifecycle/validation.ts";
 
 for (const kind of ["base", "ofs", "ref"] as const) {
   /**
-   * Git生成pack-only ${kind}は公開3APIで完全bytesを復元するを検証する。
+   * Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するを検証する。
    *
-   * @responsibility Git生成pack-only ${kind}は公開3APIで完全bytesを復元するの合否判定を所有する。
+   * @responsibility Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するの合否判定を所有する。
    * @trace RFD-IT-012
    * @precondition Test Fileが構築するfixtureと入力を使用する。
-   * @stimulus Git生成pack-only ${kind}は公開3APIで完全bytesを復元するの対象操作を実行する。
+   * @stimulus Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元するの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
    * @oracle Test本文のassertionが期待条件を満たす。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
    */
-  test(`Git生成pack-only ${kind}は公開3APIで完全bytesを復元する`, {
+  test(`Git生成pack-only ${kind}はCommitとFileの読取りで完全bytesを復元する`, {
     skip: process.platform !== "win32",
   }, (t) => {
     const fixture = createGitPackedObjectFixture(kind);
@@ -109,26 +92,6 @@ for (const kind of ["base", "ofs", "ref"] as const) {
         file.id,
       );
     }
-    const workspace = path.join(fixture.root, "workspace");
-    fs.mkdirSync(workspace);
-    const result = materializeProtectedGitCommitTreeCandidate({
-      commonDirectory,
-      revision,
-      workspace,
-      readPaths: [fixture.selected.name],
-    });
-    assert.equal(result?.status, "materialized");
-    if (result?.status !== "materialized")
-      assert.fail("pack materialization failed");
-    assert.equal(result.baseCommit, revision);
-    assert.equal(result.baseTree, tree);
-    assert.equal(result.fileCount, 1);
-    assert.equal(result.byteLength, fixture.selected.bytes.length);
-    assert.deepEqual(fs.readdirSync(workspace), [fixture.selected.name]);
-    assert.deepEqual(
-      fs.readFileSync(path.join(workspace, fixture.selected.name)),
-      fixture.selected.bytes,
-    );
   });
 }
 
@@ -144,18 +107,18 @@ for (const mutation of [
   "object-id",
 ] as const) {
   /**
-   * Git pack破損 ${mutation}は公開読取り・投影で拒否するを検証する。
+   * Git pack破損 ${mutation}はObject読取りで拒否するを検証する。
    *
-   * @responsibility Git pack破損 ${mutation}は公開読取り・投影で拒否するの合否判定を所有する。
+   * @responsibility Git pack破損 ${mutation}はObject読取りで拒否するの合否判定を所有する。
    * @trace RFD-IT-012
    * @precondition Test Fileが構築するfixtureと入力を使用する。
-   * @stimulus Git pack破損 ${mutation}は公開読取り・投影で拒否するの対象操作を実行する。
+   * @stimulus Git pack破損 ${mutation}はObject読取りで拒否するの対象操作を実行する。
    * @observation 結果、状態、Effectおよび終了後条件を観測する。
    * @oracle Test本文のassertionが期待条件を満たす。
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary RFD-IT-012=Direct Boundary: coordinator Test Source→対象契約
    */
-  test(`Git pack破損 ${mutation}は公開読取り・投影で拒否する`, {
+  test(`Git pack破損 ${mutation}はObject読取りで拒否する`, {
     skip: process.platform !== "win32",
   }, (t) => {
     const fixture = createGitPackedObjectFixture(
@@ -181,18 +144,6 @@ for (const mutation of [
       assert.equal(inspection?.tree, fixture.tree);
     }
     assert.equal(readGitCommitFile(request), null);
-    const workspace = path.join(fixture.root, "workspace");
-    fs.mkdirSync(workspace);
-    assert.equal(
-      materializeProtectedGitCommitTreeCandidate({
-        commonDirectory,
-        revision,
-        workspace,
-        readPaths: [fixture.selected.name],
-      }),
-      null,
-    );
-    assert.deepEqual(fs.readdirSync(workspace), []);
   });
 }
 

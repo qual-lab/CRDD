@@ -9,19 +9,21 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import {
+  type ChangesResult,
   getRepository,
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
-  type SharedAccessSession,
   resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
 } from "../service/access.ts";
+import { GIT_OBJECT_ID } from "../service/identity.ts";
 import { readProjectViewData } from "../service/project-context.ts";
 import {
   checkRepositoryActionTarget,
   executeRepositoryAction,
-  inspectRepositoryActionResult,
+  projectRepositoryActionResult,
   type LocalRepositoryFilesTarget,
   type RepositoryActionRequest,
   type RepositoryFilesRequest,
@@ -29,61 +31,41 @@ import {
   withUnknownRepositoryObservation,
 } from "../service/repository.ts";
 import {
+  closeRejectedSharedBody,
   createApiError,
   createJsonReply,
+  createSharedBodyAdmission,
   hasContentType,
+  hasRequestBody,
   matchesActionToken,
   matchesRequestHost,
   matchesRequestOrigin,
   RequestBodyTooLarge,
-  readJsonRequestBody,
+  type ReserveSharedBody,
+  readAdmittedJsonRequestBody,
   readRouteMethod,
   requestFailureStatus,
   resourcePathPattern,
+  SharedBodyAdmissionUnavailable,
 } from "./api-http.ts";
 import type { WorkbenchPresentationState } from "./api-types.ts";
-import { repositoryResourcePath } from "./operation-catalog.ts";
-
-export const repositoryFilesRoutes = {
-  tree: `${repositoryResourcePath}/worktree/tree`,
-  diff: `${repositoryResourcePath}/worktree/diff`,
-} as const;
-
+import { classifyRepositoryActionFailure } from "./api-outcome.ts";
+import {
+  repositoryFilesRoutes,
+  repositoryWriteRoutes,
+} from "./operation-catalog.ts";
 const repositoryTreePath = resourcePathPattern(repositoryFilesRoutes.tree);
 const repositoryDiffPath = resourcePathPattern(repositoryFilesRoutes.diff);
 
 /** Git操作はHTTPのみ。操作の選択はメソッドとリソースに固定する。 */
-export const repositoryWriteRoutes = [
-  {
-    method: "post",
-    path: `${repositoryResourcePath}/staging`,
-    operation: "prepare",
-  },
-  {
-    method: "delete",
-    path: `${repositoryResourcePath}/staging`,
-    operation: "unprepare",
-  },
-  {
-    method: "post",
-    path: `${repositoryResourcePath}/revisions`,
-    operation: "create_revision",
-  },
-  {
-    method: "post",
-    path: `${repositoryResourcePath}/revisions/:revision/publication`,
-    operation: "publish_revision",
-  },
-] as const;
-
 const repositoryWritePaths = repositoryWriteRoutes.map((route) => ({
   ...route,
   pattern:
-    route.operation === "publish_revision"
+    route.operation === "push_commit"
       ? resourcePathPattern(
           route.path.replace(
-            ":revision",
-            "(?<revision>[0-9a-f]{40}|[0-9a-f]{64})",
+            ":commitId",
+            `(?<commitId>${GIT_OBJECT_ID.source.slice(1, -1)})`,
           ),
         )
       : resourcePathPattern(route.path),
@@ -97,7 +79,7 @@ function matchRepositoryWrite(method: string, path: string) {
       return {
         operation: route.operation,
         repositoryId: groups.repositoryId,
-        revision: groups.revision,
+        revision: groups.commitId,
       };
   }
   return null;
@@ -197,7 +179,7 @@ export function readRepositoryWrite(
   const fields: readonly string[] =
     operation === "prepare" || operation === "unprepare"
       ? ["path"]
-      : operation === "create_revision"
+      : operation === "create_commit"
         ? ["message"]
         : ["destination", "branch", "humanConfirmed"];
   const body = value as Record<string, unknown>;
@@ -235,7 +217,7 @@ export function readRepositoryWrite(
       operation,
       paths: Object.freeze([selectedPath]),
     });
-  } else if (operation === "create_revision") {
+  } else if (operation === "create_commit") {
     const message = body.message;
     if (
       typeof message !== "string" ||
@@ -300,6 +282,7 @@ export async function handleRepositoryAction({
   repositoryRoot,
   capability,
   presentation,
+  reserveSharedBody = createSharedBodyAdmission(),
 }: Readonly<{
   incoming: IncomingMessage;
   response: ServerResponse;
@@ -315,46 +298,92 @@ export async function handleRepositoryAction({
   repositoryRoot: string;
   capability: Repository;
   presentation: Pick<WorkbenchPresentationState, "projectSurface">;
+  reserveSharedBody?: ReserveSharedBody;
 }>): Promise<void> {
   const reply = createJsonReply(response, { signal: requestSignal });
   let input: ReturnType<typeof readRepositoryWrite>;
+  let admitted: Awaited<ReturnType<typeof resolveSharedDevelopmentAccess>> =
+    null;
   const replyResult = (
     operation: RepositoryActionRequest["operation"],
-    result: ReturnType<typeof inspectRepositoryActionResult>,
+    result: ChangesResult,
   ) => {
     if (result.status === "completed")
-      return reply(operation === "create_revision" ? 201 : 200, result);
-    if (result.reason === "publication_revision_changed")
-      return reply(409, createApiError("publication_revision_changed", result));
-    if (
-      result.status === "unknown" ||
-      result.reason === "prepare_external_filter_unavailable"
-    )
-      return reply(
-        503,
-        createApiError("repository_action_outcome_unconfirmed", result),
-      );
-    return reply(403, createApiError("repository_action_rejected", result));
+      return reply(operation === "create_commit" ? 201 : 200, result);
+    const failure = classifyRepositoryActionFailure(result);
+    return reply(failure.status, createApiError(failure.error, result));
   };
   try {
+    const method = incoming.method ?? "";
+    const route = matchRepositoryWrite(method, requestUrl.pathname);
+    const unstage = route?.operation === "unprepare";
     if (
       !origin ||
-      requestUrl.search ||
+      (!unstage && requestUrl.search) ||
       !matchesRequestHost(incoming, new URL(origin).host) ||
       !matchesRequestOrigin(incoming, origin) ||
       !matchesActionToken(incoming, actionToken)
     )
       return reply(403, createApiError("repository_action_rejected"));
-    if (!hasContentType(incoming, "application/json"))
+    if (!unstage && !hasContentType(incoming, "application/json"))
       return reply(415, createApiError("invalid_content_type"));
-    input = readRepositoryWrite(
-      incoming.method ?? "",
-      requestUrl.pathname,
-      await readJsonRequestBody(incoming, 16 * 1024),
-    );
+    const session = sharedAccessRoot ? readSharedSession?.(incoming) : null;
+    if (sharedAccessRoot) {
+      if (
+        !route ||
+        (route.operation !== "prepare" && route.operation !== "unprepare")
+      ) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(403, createApiError("repository_action_rejected"));
+      }
+      if (!session) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(401, createApiError("login_required"));
+      }
+      try {
+        admitted = await resolveSharedDevelopmentAccess(
+          sharedAccessRoot,
+          session,
+          route.repositoryId,
+          true,
+          requestSignal,
+        );
+        if (!admitted?.authorize())
+          throw new Error("workbench_repository_access_unavailable");
+      } catch {
+        closeRejectedSharedBody(incoming, response);
+        return reply(403, createApiError("repository_action_rejected"));
+      }
+      if (requestSignal.aborted || response.destroyed) return;
+    }
+    if (unstage) {
+      if (hasRequestBody(incoming)) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(400, createApiError("repository_action_rejected"));
+      }
+      const path = requestUrl.searchParams.get("path");
+      if (path === null || requestUrl.searchParams.size !== 1)
+        return reply(400, createApiError("repository_action_rejected"));
+      input = readRepositoryWrite(method, requestUrl.pathname, { path });
+    } else {
+      input = readRepositoryWrite(
+        method,
+        requestUrl.pathname,
+        await readAdmittedJsonRequestBody(
+          incoming,
+          16 * 1024,
+          session?.principal.userId,
+          reserveSharedBody,
+        ),
+      );
+    }
     if (requestSignal.aborted || response.destroyed) return;
   } catch (error) {
     if (!requestSignal.aborted && !response.destroyed) {
+      if (error instanceof SharedBodyAdmissionUnavailable) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(503, createApiError("request_body_capacity_unavailable"));
+      }
       reply(
         requestFailureStatus(error, response),
         createApiError(
@@ -369,21 +398,7 @@ export async function handleRepositoryAction({
   if (sharedAccessRoot !== undefined) {
     let dispatched = false;
     try {
-      const session = readSharedSession?.(incoming);
-      // 共有のインデックス変更はCookieで確認した本人の現在書込み権限に限る。
-      if (
-        !session ||
-        (input.request.operation !== "prepare" &&
-          input.request.operation !== "unprepare")
-      )
-        throw new Error("workbench_repository_access_unavailable");
-      const access = await resolveSharedDevelopmentAccess(
-        sharedAccessRoot,
-        session,
-        input.repositoryId,
-        true,
-        requestSignal,
-      );
+      const access = admitted;
       if (!access) throw new Error("workbench_repository_access_unavailable");
       await setTimeout(0);
       if (requestSignal.aborted || response.destroyed) return;
@@ -392,7 +407,7 @@ export async function handleRepositoryAction({
         throw new Error("workbench_repository_access_unavailable");
       if (requestSignal.aborted || response.destroyed) return;
       dispatched = true;
-      const result = inspectRepositoryActionResult(
+      const result = projectRepositoryActionResult(
         input.request,
         executeRepositoryAction(verification.capability, input.request),
       );
@@ -427,6 +442,11 @@ export async function handleRepositoryAction({
       throw new Error("workbench_repository_access_unavailable");
     const { request } = input;
     const target = checkRepositoryActionTarget(capability, request);
+    if (target === "unavailable")
+      return reply(
+        503,
+        createApiError("repository_action_outcome_unconfirmed"),
+      );
     if (target === "rejected")
       return reply(403, createApiError("repository_action_rejected"));
     if (target === "revision_changed")
@@ -453,7 +473,7 @@ export async function handleRepositoryAction({
       );
     }
     if (requestSignal.aborted || response.destroyed) return;
-    const result = inspectRepositoryActionResult(request, rawResult);
+    const result = projectRepositoryActionResult(request, rawResult);
     replyResult(request.operation, result);
   } catch {
     if (requestSignal.aborted || response.destroyed) return;

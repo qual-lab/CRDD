@@ -131,13 +131,17 @@ function scanNumber(raw: string, startIndex: number) {
  * @security 生本文、認証情報やAuthorityを外部へ公開しない。
  * @concurrency N/A: 呼出しごとの同期走査で共有状態と資源を持たない。
  */
-function scanArray(raw: string, startIndex: number): ScanResult | null {
+function scanArray(
+  raw: string,
+  startIndex: number,
+  depth: number,
+): ScanResult | null {
   let nextIndex = skipWhitespace(raw, startIndex + 1);
   let hasDuplicateKey = false;
   if (raw[nextIndex] === "]")
     return Object.freeze({ nextIndex: nextIndex + 1, hasDuplicateKey });
   while (nextIndex < raw.length) {
-    const scanned = scanValue(raw, nextIndex);
+    const scanned = scanValue(raw, nextIndex, depth + 1);
     if (!scanned) return null;
     hasDuplicateKey ||= scanned.hasDuplicateKey;
     nextIndex = skipWhitespace(raw, scanned.nextIndex);
@@ -165,7 +169,11 @@ function scanArray(raw: string, startIndex: number): ScanResult | null {
  * @security 生本文、認証情報やAuthorityを外部へ公開しない。
  * @concurrency N/A: 呼出しごとの同期走査で共有状態と資源を持たない。
  */
-function scanObject(raw: string, startIndex: number): ScanResult | null {
+function scanObject(
+  raw: string,
+  startIndex: number,
+  depth: number,
+): ScanResult | null {
   const keys = new Set<string>();
   let nextIndex = skipWhitespace(raw, startIndex + 1);
   let hasDuplicateKey = false;
@@ -184,7 +192,11 @@ function scanObject(raw: string, startIndex: number): ScanResult | null {
     keys.add(key);
     nextIndex = skipWhitespace(raw, keyEnd);
     if (raw[nextIndex] !== ":") return null;
-    const scanned = scanValue(raw, skipWhitespace(raw, nextIndex + 1));
+    const scanned = scanValue(
+      raw,
+      skipWhitespace(raw, nextIndex + 1),
+      depth + 1,
+    );
     if (!scanned) return null;
     hasDuplicateKey ||= scanned.hasDuplicateKey;
     nextIndex = skipWhitespace(raw, scanned.nextIndex);
@@ -212,11 +224,20 @@ function scanObject(raw: string, startIndex: number): ScanResult | null {
  * @security 生本文、認証情報やAuthorityを外部へ公開しない。
  * @concurrency N/A: 呼出しごとの同期走査で共有状態と資源を持たない。
  */
-function scanValue(raw: string, startIndex: number): ScanResult | null {
+function scanValue(
+  raw: string,
+  startIndex: number,
+  depth: number,
+): ScanResult | null {
   const nextIndex = skipWhitespace(raw, startIndex);
   const character = raw[nextIndex];
-  if (character === "{") return scanObject(raw, nextIndex);
-  if (character === "[") return scanArray(raw, nextIndex);
+  // 容量制限とは別に、解析で使うスタックを有界にする。
+  if (character === "{" || character === "[") {
+    if (depth >= 128) return null;
+    return character === "{"
+      ? scanObject(raw, nextIndex, depth)
+      : scanArray(raw, nextIndex, depth);
+  }
   if (character === '"') {
     const stringEnd = scanString(raw, nextIndex);
     return stringEnd === null
@@ -254,7 +275,7 @@ function scanValue(raw: string, startIndex: number): ScanResult | null {
  */
 export function parseUnambiguousJsonDocument(raw: string) {
   if (raw.length === 0 || raw.charCodeAt(0) === 0xfeff) return null;
-  const scanned = scanValue(raw, 0);
+  const scanned = scanValue(raw, 0, 0);
   if (
     !scanned ||
     scanned.hasDuplicateKey ||

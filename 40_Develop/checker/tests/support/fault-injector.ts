@@ -7,6 +7,7 @@
  */
 
 import { createRequire, syncBuiltinESMExports } from "node:module";
+import { basename, isAbsolute, sep } from "node:path";
 
 type StatLike = Readonly<{
   dev?: number | bigint;
@@ -45,6 +46,7 @@ const fs: MutableFs = require("node:fs");
 const path: MutablePath = require("node:path");
 
 const fault = process.env.CRDD_CHECK_FAULT;
+const gitUnavailable = process.env.CRDD_CHECK_FAULT_GIT_UNAVAILABLE === "1";
 const target = process.env.CRDD_CHECK_FAULT_TARGET
   ? path.resolve(process.env.CRDD_CHECK_FAULT_TARGET)
   : null;
@@ -221,29 +223,17 @@ if (fault === "relative-outside") {
   };
 }
 
-if (fault === "git-root-failed" || fault === "git-root-failed-no-stderr") {
-  childProcess.spawnSync = function injectedGitFailure(command: unknown) {
-    if (command === "git") {
-      return {
-        status: 2,
-        stdout: "",
-        stderr:
-          fault === "git-root-failed"
-            ? "injected permission failure"
-            : undefined,
-      };
-    }
-    throw new Error(`Unexpected command during injected failure: ${command}`);
-  };
-}
-
 /** 現行の固定Git起動形式からRootと実subcommandを読み、未対応形式は注入しない。 */
 function gitInvocation(
   command: unknown,
   args: readonly unknown[],
   options: unknown,
 ): { root: string; subcommand: string; args: readonly unknown[] } | null {
-  if (command !== "git") return null;
+  if (
+    typeof command !== "string" ||
+    !/^git(?:\.exe)?$/iu.test(basename(command))
+  )
+    return null;
   let commandRoot =
     typeof options === "object" &&
     options !== null &&
@@ -281,7 +271,12 @@ function gitInvocation(
   return null;
 }
 
+const failRootProbe =
+  fault === "git-root-failed" || fault === "git-root-failed-no-stderr";
+
 if (
+  gitUnavailable ||
+  failRootProbe ||
   fault === "git-not-repository" ||
   fault === "git-list-custom" ||
   fault === "git-stage-failed"
@@ -292,7 +287,52 @@ if (
     options?: unknown,
   ) {
     const invocation = gitInvocation(command, args, options);
+    if (
+      invocation &&
+      root !== null &&
+      (gitUnavailable || failRootProbe) &&
+      invocation.subcommand === "rev-parse" &&
+      invocation.args.includes("--show-toplevel")
+    ) {
+      // Repository内の一時試験領域では、探索が確認済みの親RootでGitを起動する。
+      const relativeRoot = originalRelative(invocation.root, root);
+      if (
+        !isAbsolute(relativeRoot) &&
+        relativeRoot !== ".." &&
+        !relativeRoot.startsWith(`..${sep}`)
+      ) {
+        gitFaultInjections += 1;
+        return gitUnavailable
+          ? {
+              status: null,
+              stdout: "",
+              stderr: "",
+              error: Object.assign(new Error("Git unavailable"), {
+                code: "ENOENT",
+              }),
+            }
+          : {
+              status: 2,
+              stdout: "",
+              stderr:
+                fault === "git-root-failed"
+                  ? "injected permission failure"
+                  : undefined,
+            };
+      }
+    }
     if (invocation?.root === root) {
+      if (gitUnavailable) {
+        gitFaultInjections += 1;
+        return {
+          status: null,
+          stdout: "",
+          stderr: "",
+          error: Object.assign(new Error("Git unavailable"), {
+            code: "ENOENT",
+          }),
+        };
+      }
       if (
         fault === "git-not-repository" &&
         invocation.subcommand === "rev-parse" &&
@@ -382,6 +422,8 @@ if (fault === "baseline-head-failed" && target !== null) {
 }
 
 if (
+  gitUnavailable ||
+  failRootProbe ||
   [
     "git-not-repository",
     "git-list-custom",

@@ -4,243 +4,243 @@
  * @trace ARCH-000004
  * @trace ARCH-000015
  */
-
 import { createHash, randomUUID } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
+import { isDeepStrictEqual, types } from "node:util";
+import { createFilesystemRepositoryObservationPort } from "@qual-lab/crdd-document-model";
+import {
+  completeGroup,
+  createGroup,
+} from "@qual-lab/crdd-execution-intelligence";
+import {
+  createQueue,
+  type ExecutionSelection,
+  ExecutionStorageBlockedError,
+  initializeExecutionStore,
+  isPrincipalId,
+  isResourceId,
+  leaseAcquisitionRecoveryId,
+  type ProjectExecutionInitialization,
+  type ProjectExecutionState,
+  type ProjectQueueEntry,
+  type ProjectTaskRecoveryKind,
+  type ProjectTaskRecoveryObligation,
+  parseDockerTaskRecoveryId,
+  prepareFirstTask,
+  prepareNextTask,
+  readExecutionState,
+  readObjectiveAdmission,
+  readProjectExecutionState,
+  readQueueEntry,
+  readQueueState,
+  readState,
+  readWorkspaceState,
+  retireStateRecords,
+  type SingleTaskRecord,
+  saveProjectExecutionState,
+  selectAndClaimQueue,
+  selectNextQueueEntry,
+  type TaskExecutionSelections,
+  type TaskStartCandidates,
+  updateQueue,
+} from "@qual-lab/crdd-execution-model";
+import type {
+  AttemptTerminalObservation,
+  CompletionResult,
+  ExecutorCallbacks,
+  ProcessStartedNotice,
+  StartResult,
+} from "@qual-lab/crdd-executor";
 import {
   getRepository,
-  readRepositoryRevision,
   type Repository,
-  resolveVerifiedRepositoryRoot,
+  readRepositoryRevision,
   readRepositorySnapshot,
+  resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
 import {
-  createGroup,
-  completeGroup,
-} from "@qual-lab/crdd-execution-intelligence";
+  readRepositoryNetworkHosts,
+  resolveExternalSendPolicy,
+} from "./decision.ts";
 import {
-  type SingleTaskRecord,
-  type TaskExecutionSelections,
-  createQueue,
-  prepareFirstTask,
-  prepareNextTask,
-  initializeExecutionStore,
-  isPrincipalId,
-  leaseAcquisitionRecoveryId,
-  readState,
-  readExecutionState,
-  readQueueState,
-  readWorkspaceState,
-  saveProjectExecutionState,
-  selectNextQueueEntry,
-  selectAndClaimQueue,
-  readObjectiveAdmission,
-  updateQueue,
-  type ProjectQueueEntry,
-  type ProjectExecutionState,
-  type ProjectTaskRecoveryKind,
-  ExecutionStorageBlockedError,
-  readProjectExecutionState,
-  readQueueEntry,
-  type ProjectExecutionInitialization,
-  type ProjectTaskRecoveryObligation,
-  retireStateRecords,
-  parseDockerTaskRecoveryId,
-  type TaskStartCandidates,
-  type ExecutionSelection,
-} from "@qual-lab/crdd-execution-model";
+  abandonDockerRecovery,
+  beginDockerRecovery,
+  beginProviderExecutionRecording,
+  bindDockerInitializationFailure,
+  bindExecutorAttempt,
+  cancelExecutorAttempt,
+  captureProviderExecutionCompletion,
+  completeHostOperation,
+  createLifecycleNoticeReporter,
+  executeDockerRepair,
+  finishProviderExecutionRecordings,
+  inspectDockerTaskAdmission,
+  inspectWindowsProviderHomeCandidate,
+  observeExecutionCompletion,
+  openExecutionHost,
+  projectDockerRepairObservation,
+  recordAttemptCleanup,
+  recordDockerProviderSubmission,
+  recordDockerResourceEvent,
+  recordDockerResourceNotIssued,
+  recordDockerTerminalObservation,
+  recordUnstartedAttempt,
+  recoverDockerIsolationProbe,
+  recoverDockerTaskForCurrentConsumer,
+  registerReviewFindings,
+  reportExecutionRecording,
+  reportExecutionRecordingUnavailable,
+  resolveDockerTaskCurrentCorrelations,
+  retainHostOperation,
+  verifyDockerRecoveryBinding,
+  writeCoordinatorRecoveryDiagnostic,
+} from "./environment.ts";
 import {
-  snapshotPlainRecord,
-  snapshotSingleTaskOutcome,
-  createCoordinatorStableId,
-  createProjectRecoveryApplicationId,
-  isCoordinatorRecoveryIdentity,
-  validIdentity,
-  validRevision,
-  inspectStartedTask,
-  inspectCompletionRecord,
-  evaluateManagedDockerCleanupEligibility,
-  inspectWorkspaceResult,
-  inspectTaskStartCandidates,
-  captureTaskStartCandidates,
-  inspectSingleTaskCommand,
-  readExecutionCancellation,
-  deriveCoordinatorRepositoryBindingId,
-  objectiveQueueId,
-  buildObjectiveTaskExecutions,
-  COORDINATOR_OBJECTIVE_INTAKE_CONTRACT,
-  COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-  hashCoordinatorContent,
-  inspectCoordinatorWorkspaceResults,
-  inspectCoordinatorObjectiveRequest,
-  projectCoordinatorState,
-  snapshotPlainArray,
-  COORDINATOR_TASK_PROVIDER_PREPARATION_REASONS,
-  createTaskStageDiagnostic,
-  projectExecutorResultDiagnostics,
-  projectProviderTurnObservation,
-  projectReviewerProjectionEvidence,
-  projectReviewerResultDiagnostics,
-  type ProviderBoundaryDiagnosticNotice,
-  projectCoordinatorTaskPublicReason,
-  projectCurrentDockerAdmission,
-  type CoordinatorTaskPublicReason,
-  resolveRecoveryReference,
-  inspectRecoveryStartFailureDiagnostic,
-  ownDataValue,
-  resolveRecoveryStartReason,
-  snapshotBlockedRecoveryWithExactId,
-  snapshotReadyRecovery,
-  snapshotCoordinatorTaskRequest,
-} from "./validation.ts";
-import {
-  COORDINATOR_EXECUTION_CONTRACT,
-  COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT,
-  type CoordinatorSingleTaskAttemptInput,
-  type CoordinatorLease,
-  type CoordinatorExecutionDependencies,
-  type CoordinatorExecutionResult,
-  type CoordinatorSingleTaskResult,
-  type CoordinatorStateContext,
-  type CoordinatorTaskExecution,
-  type ExecutionInput,
-  type ObjectiveExecutionRecording,
-  type SingleTaskCommand,
-  type SingleTaskExecution,
-  type SingleTaskOutcome,
-  type WorkspaceResult,
-  type CoordinatorObjectiveExecutionDependencies,
-  type CoordinatorObjectiveRequest,
-  type HostCompletionTarget,
-  type ProviderAdviceRuntimeResult,
-  type ProviderAdviceExecutionInput,
-  type ProviderExecutionRecording,
-  type CoordinatorAiRequestInput,
-  type CoordinatorAiRequestResult,
-  type BorrowedExecutionTarget,
-  type PreparedWorkspaceTarget,
-  type PreparationInput,
-  type PreparedAttemptPlan,
-  type RecoveryStartFailureNotice,
-  type RecoveryStartFailureDiagnostic,
-  type RecordedStartResult,
-  type RecordedAttemptResult,
-  type ResourceCleanupResult,
-  type Recovery,
-} from "./types.ts";
-import type {
-  ProcessStartedNotice,
-  CompletionResult,
-  ExecutorCallbacks,
-  StartResult,
-  AttemptTerminalObservation,
-} from "@qual-lab/crdd-executor";
-import {
-  getExecutionIntelligenceStore,
-  type HostOperationRecording,
-  inspectBorrowedExecutionTarget,
-  acquireHostOperationRecoveryGeneration,
-  borrowCoordinatorRecoveryRepository,
-  recoveryStorageInput,
-  borrowCoordinatorStateRepository,
-  verifyRepositoryOperation,
-  recoverOwnedOperationDirectories,
-  releaseHostOperationRecoveryGeneration,
-  resolveExecutionStorageDirectory,
   acquireCoordinatorSnapshotLease,
-  createExecutionProcessRecoveryIdentity,
-  poisonExecutionProcessAfterCleanupUnknown,
-  settleCoordinatorSnapshotQueueLeaseRelease,
-  updateCoordinatorQueue,
-  writerLeaseAccess,
-  updateCoordinatorSingleTask,
-  observeLeaseOwner,
-  reconcileCoordinatorSnapshotLeaseOwnerLoss,
-  coordinatorDataBoundaryBlocked,
-  RepositoryDataBlockedError,
-  historyRepositoryInput,
-  getExecutionProcessInstanceIdentity,
-  inspectCoordinatorSnapshotLeaseAcquisitionOwner,
-  waitForStateContention,
-  type StateContentionResult,
-  isCleanStateContention,
-  confirmStorageContinuation,
-  inspectExecutionProcessRecoveryIdentity,
-  observeObjectiveLeaseOwner,
-  prepareExecutionStorageIgnore,
-  isExecutionProcessPoisoned,
-  bindRepositoryOperation,
-  classifyOwnedCoordinatorOperationCreationFailure,
+  acquireHostOperationRecoveryGeneration,
   bindExecutionWorkspace,
+  bindRepositoryOperation,
+  borrowCoordinatorRecoveryRepository,
+  borrowCoordinatorStateRepository,
+  classifyOwnedCoordinatorOperationCreationFailure,
+  confirmStorageContinuation,
+  coordinatorDataBoundaryBlocked,
+  createExecutionProcessRecoveryIdentity,
+  getExecutionIntelligenceStore,
+  getExecutionProcessInstanceIdentity,
+  type HostOperationRecording,
+  historyRepositoryInput,
+  inspectBorrowedExecutionTarget,
+  inspectCoordinatorSnapshotLeaseAcquisitionOwner,
+  inspectExecutionProcessRecoveryIdentity,
   inspectRepositoryObjectFormatCandidate,
+  isCleanStateContention,
+  isExecutionProcessPoisoned,
+  matchDockerHandoff,
+  observeLeaseOwner,
+  observeObjectiveLeaseOwner,
+  poisonExecutionProcessAfterCleanupUnknown,
+  prepareExecutionStorageIgnore,
+  prepareReviewerWorkspace,
   productionOperationFailure,
   projectBorrowedExecutionResult,
-  prepareReviewerWorkspace,
-  throwProductionOperationFailure,
-  matchDockerHandoff,
+  RepositoryDataBlockedError,
+  reconcileCoordinatorSnapshotLeaseOwnerLoss,
   recordDockerHandoffCompletion,
+  recoverOwnedOperationDirectories,
+  recoveryStorageInput,
   registerDockerHandoff,
+  releaseHostOperationRecoveryGeneration,
+  resolveExecutionStorageDirectory,
+  type StateContentionResult,
+  settleCoordinatorSnapshotQueueLeaseRelease,
+  throwProductionOperationFailure,
+  updateCoordinatorQueue,
+  updateCoordinatorSingleTask,
+  verifyRepositoryOperation,
+  waitForStateContention,
+  writerLeaseAccess,
 } from "./host.ts";
 import {
-  resolveSingleTaskSelection,
-  resolveObjectiveTaskSelections,
-  preflightDelegationSelections,
   type AdviceTaskPacket,
   capturePreparationInput,
   createPreparationFailure,
   issueProviderAdvicePacket,
   issueProviderTaskPacket,
+  preflightDelegationSelections,
   prepareAdviceTask,
   prepareProviderAdviceInput,
   prepareProviderAttempt,
+  resolveObjectiveTaskSelections,
+  resolveSingleTaskSelection,
   revokeProviderAdvicePacket,
   revokeProviderTaskPacket,
 } from "./selection.ts";
 import {
-  finishProviderExecutionRecordings,
-  beginProviderExecutionRecording,
-  captureProviderExecutionCompletion,
-  reportExecutionRecording,
-  reportExecutionRecordingUnavailable,
-  writeCoordinatorRecoveryDiagnostic,
-  inspectWindowsProviderHomeCandidate,
-  observeExecutionCompletion,
-  openExecutionHost,
-  projectDockerRepairObservation,
-  recoverDockerIsolationProbe,
-  executeDockerRepair,
-  createLifecycleNoticeReporter,
-  recoverDockerTaskForCurrentConsumer,
-  resolveDockerTaskCurrentCorrelations,
-  cancelExecutorAttempt,
-  completeHostOperation,
-  retainHostOperation,
-  abandonDockerRecovery,
-  beginDockerRecovery,
-  bindDockerInitializationFailure,
-  bindExecutorAttempt,
-  recordAttemptCleanup,
-  recordDockerProviderSubmission,
-  recordDockerResourceNotIssued,
-  recordDockerResourceEvent,
-  recordDockerTerminalObservation,
-  recordUnstartedAttempt,
-  verifyDockerRecoveryBinding,
-  inspectDockerTaskAdmission,
-  registerReviewFindings,
-} from "./environment.ts";
-import { types, isDeepStrictEqual } from "node:util";
+  type BorrowedExecutionTarget,
+  COORDINATOR_EXECUTION_CONTRACT,
+  COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT,
+  type CoordinatorAiRequestInput,
+  type CoordinatorAiRequestResult,
+  type CoordinatorExecutionDependencies,
+  type CoordinatorExecutionResult,
+  type CoordinatorLease,
+  type CoordinatorObjectiveExecutionDependencies,
+  type CoordinatorObjectiveRequest,
+  type CoordinatorSingleTaskAttemptInput,
+  type CoordinatorSingleTaskResult,
+  type CoordinatorStateContext,
+  type CoordinatorTaskExecution,
+  type ExecutionInput,
+  type HostCompletionTarget,
+  type ObjectiveExecutionRecording,
+  type PreparationInput,
+  type PreparedAttemptPlan,
+  type PreparedWorkspaceTarget,
+  type ProviderAdviceExecutionInput,
+  type ProviderAdviceRuntimeResult,
+  type ProviderExecutionRecording,
+  type RecordedAttemptResult,
+  type RecordedStartResult,
+  type Recovery,
+  type RecoveryStartFailureDiagnostic,
+  type RecoveryStartFailureNotice,
+  type ResourceCleanupResult,
+  type SingleTaskCommand,
+  type SingleTaskExecution,
+  type SingleTaskOutcome,
+  type WorkspaceResult,
+} from "./types.ts";
+import {
+  buildObjectiveTaskExecutions,
+  COORDINATOR_OBJECTIVE_INTAKE_CONTRACT,
+  COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
+  COORDINATOR_TASK_PROVIDER_PREPARATION_REASONS,
+  type CoordinatorTaskPublicReason,
+  captureTaskStartCandidates,
+  createCoordinatorStableId,
+  createProjectRecoveryApplicationId,
+  createTaskStageDiagnostic,
+  deriveCoordinatorRepositoryBindingId,
+  evaluateManagedDockerCleanupEligibility,
+  hashCoordinatorContent,
+  inspectCompletionRecord,
+  inspectCoordinatorObjectiveRequest,
+  inspectCoordinatorWorkspaceResults,
+  inspectRecoveryStartFailureDiagnostic,
+  inspectSingleTaskCommand,
+  inspectStartedTask,
+  inspectTaskStartCandidates,
+  inspectWorkspaceResult,
+  isCoordinatorRecoveryIdentity,
+  objectiveQueueId,
+  ownDataValue,
+  type ProviderBoundaryDiagnosticNotice,
+  projectCoordinatorState,
+  projectCoordinatorTaskPublicReason,
+  projectCurrentDockerAdmission,
+  projectExecutorResultDiagnostics,
+  projectProviderTurnObservation,
+  projectReviewerProjectionEvidence,
+  projectReviewerResultDiagnostics,
+  readExecutionCancellation,
+  resolveRecoveryReference,
+  resolveRecoveryStartReason,
+  snapshotBlockedRecoveryWithExactId,
+  snapshotCoordinatorTaskRequest,
+  snapshotPlainArray,
+  snapshotPlainRecord,
+  snapshotReadyRecovery,
+  snapshotSingleTaskOutcome,
+  validIdentity,
+  validRevision,
+} from "./validation.ts";
 import {
   capturePreparedWorkspaceTarget,
   confirmPreparedWorkspaceTarget,
-  workspacePlanReadyForAcceptance,
+  matchesWorkspaceIntegrationRevision,
 } from "./workspace.ts";
-import { createFilesystemRepositoryObservationPort } from "@qual-lab/crdd-document-model";
-import {
-  readRepositoryNetworkHosts,
-  resolveExternalSendPolicy,
-} from "./decision.ts";
 
 /** 受付時の試行相関。操作IDは実行に使うコピーから返す。 @trace ARCH-000004 */
 type TaskAttemptIdentity = Pick<
@@ -1791,6 +1791,8 @@ export async function runCoordinatorOperation(
     queue = runningQueue.value;
   }
 
+  if (input.cancellationSignal.aborted) return cancelBeforeTask([]);
+  if (operation.kind === "scheduled") operation.onRunAccepted?.(input.queueId);
   const completedTaskIds: string[] = [];
   let processRestartRequired = false;
   while (true) {
@@ -2852,7 +2854,7 @@ async function executeSingleOperation(
         if (
           !captured ||
           typeof captured.operationId !== "string" ||
-          !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(captured.operationId) ||
+          !isResourceId(captured.operationId) ||
           typeof captured.hostRecoveryId !== "string" ||
           !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,1023}$/u.test(captured.hostRecoveryId)
         )
@@ -4441,8 +4443,6 @@ async function executeCoordinatorObjective(
   expectedTerminalState?: ObjectiveReleaseState,
   alreadyAdmitted?: ObjectiveAdmissionRead,
 ) {
-  if (request.adoptResult)
-    return blocked(request, "coordinator_explicit_workspace_adoption_required");
   if (
     !(cancellationSignal instanceof AbortSignal) ||
     !isPrincipalId(dependencies.authenticatedPrincipalId)
@@ -5975,6 +5975,7 @@ export function serveObjectiveChild(
       });
     });
   const run = async (request: CoordinatorObjectiveRequest) => {
+    let acceptedQueueId: string | undefined;
     const result = await runObjectiveAfterCapture(
       () => request,
       cancellation.signal,
@@ -6028,10 +6029,20 @@ export function serveObjectiveChild(
       },
       undefined,
       undefined,
+      (queueId) => {
+        acceptedQueueId = queueId;
+      },
     );
     if (process.connected)
       await new Promise<void>((resolve) =>
-        send({ kind: "result", value: result }, () => resolve()),
+        send(
+          {
+            kind: "result",
+            value: result,
+            ...(acceptedQueueId && { acceptedQueueId }),
+          },
+          () => resolve(),
+        ),
       );
   };
   const onDisconnect = () => {
@@ -6115,6 +6126,7 @@ function runObjectiveAfterCapture(
   directoryOrAccess: ObjectiveAccessSource,
   authenticationContext: Readonly<{ principalId: string }> | undefined,
   workspaceTarget: PreparedWorkspaceTarget | null | undefined,
+  onRunAccepted?: (queueId: string) => void,
 ) {
   return (async () => {
     const request = capture();
@@ -6154,14 +6166,6 @@ function runObjectiveAfterCapture(
       directory = directoryOrAccess;
       principalId = authenticationContext?.principalId;
     }
-    if (
-      request.adoptResult &&
-      (typeof directoryOrAccess !== "function" || isPrincipalId(principalId))
-    )
-      return createCoordinatorObjectiveResult(request, {
-        status: "blocked",
-        reason: "coordinator_explicit_workspace_adoption_required",
-      });
     if (!isPrincipalId(principalId))
       return Object.freeze({
         contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
@@ -6325,7 +6329,7 @@ function runObjectiveAfterCapture(
       revisionConfirmed ||=
         identity?.status === "observed" &&
         (identity.revisionIdentity === request.repositoryRevision ||
-          workspacePlanReadyForAcceptance(
+          matchesWorkspaceIntegrationRevision(
             repositoryRoot,
             repositoryBindingId,
             request.projectId,
@@ -6364,6 +6368,8 @@ function runObjectiveAfterCapture(
         intake,
         execution: {
           recording: groupState,
+          ...(onRunAccepted &&
+            expectedTerminalState === undefined && { onRunAccepted }),
           workspaceTarget: preparedWorkspace,
           ...(beforeTask && { beforeTask }),
           ...(typeof directoryOrAccess === "string" || revalidate
@@ -6467,23 +6473,10 @@ function runObjectiveAfterCapture(
         status: "blocked" as const,
         reason: "coordinator_workspace_target_unconfirmed",
       });
-    const ready = workspacePlanReadyForAcceptance(
-      repositoryRoot,
-      repositoryBindingId,
-      request.projectId,
-      request.milestoneId,
-      request.repositoryRevision,
-      identity?.revisionIdentity ?? "",
-      queue.queueId,
-      current,
-    );
     return Object.freeze({
       ...execution,
       status: "blocked" as const,
-      reason:
-        queue.workspaceId != null && !ready
-          ? "coordinator_workspace_adoption_required"
-          : "coordinator_quality_acceptance_required",
+      reason: "coordinator_quality_acceptance_required",
     });
   })().catch((error: unknown) => {
     if (
@@ -9392,7 +9385,7 @@ function startTask(
   if (
     recoveryCorrelationId !== null &&
     (typeof recoveryCorrelationId !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(recoveryCorrelationId))
+      !isResourceId(recoveryCorrelationId))
   )
     throw new Error("coordinator_task_recovery_correlation_invalid");
   const controlCapability = Object.freeze({});

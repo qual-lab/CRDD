@@ -117,35 +117,26 @@ test("WorkspaceのCodecは未定義の保存項目を拒否する", () => {
   assert.equal(validWorkspace({ ...workspace, unknownField: null }), false);
 });
 
-/** 名前更新は操作Leaseの全段階・残存排他・世代差を拒否する。 @trace PRL-UT-007 */
+/** 名前更新は使用中・残存排他を拒否し、保存済み世代を進める。 @trace PRL-UT-007 */
 test("Workspace改名は長期Leaseなしで名前と世代だけを更新する", () => {
   const { id, workspace, current } = fixture();
-  const plan = (
-    snapshot: Snapshot,
-    generation: number,
-    absent: () => boolean,
-  ) =>
+  const plan = (snapshot: Snapshot, absent: () => boolean) =>
     prepareWorkspaceMetadataUpdate(
       snapshot,
       "project-a",
       "queue-a",
       id,
-      generation,
       { kind: "rename", value: "改名" },
       absent,
     );
   assert.equal(
-    plan(current, 1, () => assert.fail("active Lease")).reason,
+    plan(current, () => assert.fail("active Lease")).reason,
     "coordinator_lease_unavailable",
   );
   const free = { ...current, leaseIntents: [] };
   assert.equal(
-    plan(free, 1, () => false).reason,
+    plan(free, () => false).reason,
     "coordinator_lease_preexisting_resource",
-  );
-  assert.equal(
-    plan(free, 0, () => true).reason,
-    "coordinator_workspace_generation_conflict",
   );
   const target = free.queueEntries[0];
   assert.ok(target);
@@ -158,12 +149,11 @@ test("Workspace改名は長期Leaseなしで名前と世代だけを更新する
           { ...target, queueId: "queue-b" },
         ],
       },
-      1,
       () => true,
     ).reason,
     "coordinator_workspace_target_mismatch",
   );
-  const result = plan(free, 1, () => true);
+  const result = plan(free, () => true);
   assert.equal(result.status, "completed");
   if (result.status !== "completed") throw Error("rename");
   assert.deepEqual(result.value.next, {

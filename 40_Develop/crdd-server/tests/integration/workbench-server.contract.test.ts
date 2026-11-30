@@ -436,16 +436,11 @@ test("Direction A Shellと公式ロゴをloopback限定で配信する", async (
     );
     assert.equal(retired.view, "main");
 
-    const health = await requestRaw(
-      handle.baseUrl,
-      "/.well-known/crdd-workbench-health",
-    );
+    const health = await requestRaw(handle.baseUrl, "/health");
     assert.deepEqual(JSON.parse(health.body.toString("utf8")), {
-      contract: "crdd/workbench/v1",
+      contract: "crdd/server/health/v1",
       status: "ready",
-      host: "127.0.0.1",
       mode: "repository",
-      readOnly: false,
     });
 
     const head = await requestRaw(handle.baseUrl, "/index.html", "HEAD");
@@ -513,11 +508,7 @@ test("Route分割はraw URLを正規化し、未登録APIと既知経路の非�
     );
     assert.equal(candidate.status, 404);
     assert.equal(candidate.body.toString("utf8"), "not_found\n");
-    for (const path of [
-      ".well-known/crdd-workbench-health",
-      "api/workbench/view",
-      "api/access",
-    ]) {
+    for (const path of ["health", "api/workbench/view", "api/access"]) {
       const result = await requestRaw(
         handle.baseUrl,
         `http://synthetic.invalid//shadow/${path}`,
@@ -813,9 +804,9 @@ test("共有の未認証要求はリポジトリ操作とAI依頼で管理状態
               "X-CRDD-Action-Token": model.actionToken,
             },
           );
-          assert.equal(stage.status, 403);
+          assert.equal(stage.status, 401);
           assert.deepEqual(JSON.parse(stage.body.toString()), {
-            error: "repository_action_rejected",
+            error: "login_required",
           });
           const aiCollection =
             "/api/repositories/repository.fixture/ai-requests";
@@ -826,9 +817,9 @@ test("共有の未認証要求はリポジトリ操作とAI依頼で管理状態
             undefined,
             headers,
           );
-          assert.equal(observation.status, 403);
+          assert.equal(observation.status, 401);
           assert.deepEqual(JSON.parse(observation.body.toString()), {
-            error: "ai_request_rejected",
+            error: "login_required",
           });
           const start = await requestTransport(
             handle.baseUrl,
@@ -845,9 +836,9 @@ test("共有の未認証要求はリポジトリ操作とAI依頼で管理状態
               "X-CRDD-Action-Token": model.actionToken,
             },
           );
-          assert.equal(start.status, 403);
+          assert.equal(start.status, 401);
           assert.deepEqual(JSON.parse(start.body.toString()), {
-            error: "ai_request_rejected",
+            error: "login_required",
           });
         }
       } finally {
@@ -1127,7 +1118,25 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
       ["work.txt"],
     );
 
-    const committed = await writeGit(`${repositoryPath}/revisions`, {
+    const unstage = (query: string, body?: string) =>
+      fetch(`${handle?.baseUrl}${stagePath}${query}`, {
+        method: "DELETE",
+        headers: {
+          origin: handle?.baseUrl ?? "",
+          "x-crdd-action-token": token,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body }),
+      });
+    assert.equal((await unstage("")).status, 400);
+    assert.equal((await unstage("?path=work.txt&path=other.txt")).status, 400);
+    assert.equal((await unstage("?path=work.txt", stageBody)).status, 400);
+    const unstaged = await unstage("?path=work.txt");
+    assert.equal(unstaged.status, 200);
+    assert.equal((await unstaged.json()).reason, "unprepare_completed");
+    assert.equal((await writeGit(stagePath, { path: "work.txt" })).status, 200);
+
+    const committed = await writeGit(`${repositoryPath}/commits`, {
       message: "workbench commit",
     });
     assert.equal(committed.status, 201);
@@ -1136,7 +1145,7 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
     assert.equal(Object.hasOwn(afterCommit, "repositoryResult"), false);
     const revisionIdentity = git(fixture, "rev-parse", "HEAD");
     const published = await writeGit(
-      `${repositoryPath}/revisions/${revisionIdentity}/publication`,
+      `${repositoryPath}/commits/${revisionIdentity}/push`,
       {
         destination: "origin",
         branch: "main",
@@ -1151,7 +1160,7 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
 
     const staleRevision = git(fixture, "rev-parse", "HEAD^");
     const stalePublication = await writeGit(
-      `${repositoryPath}/revisions/${staleRevision}/publication`,
+      `${repositoryPath}/commits/${staleRevision}/push`,
       { destination: "origin", branch: "main", humanConfirmed: true },
     );
     assert.equal(stalePublication.status, 409);
@@ -1287,7 +1296,7 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
     const writeRecord = (
       target: string,
       method: string,
-      body: object,
+      body?: object,
       origin = base,
     ) =>
       requestTransport(base, target, method, JSON.stringify(body), {
@@ -1385,8 +1394,7 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
     );
     assert.equal(missingDetail.status, 404);
     const update = await writeRecord(topicPath, "PATCH", {
-      expectedRevision: 1,
-      markdown: topic(2, "waiting"),
+      markdown: topic(1, "waiting"),
     });
     assert.equal(update.status, 200);
     const updated = await requestResource<TopicMeetingPage>(base, topics);
@@ -1395,15 +1403,10 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
       expectedRevision: 1,
       markdown: topic(3),
     });
-    assert.equal(conflict.status, 409);
-    assert.equal(
-      JSON.parse(conflict.body.toString("utf8")).details.reason,
-      "record_revision_conflict",
-    );
+    assert.equal(conflict.status, 400);
     const conflicted = await requestResource<TopicMeetingPage>(base, topics);
     assert.equal(conflicted.records[0]?.revision, 2);
-    const promote = await writeRecord(`${topicPath}/promotion`, "POST", {
-      expectedRevision: 2,
+    const promote = await writeRecord(`${topicPath}/promote`, "POST", {
       changeId: "CHG-000010",
       reason: "具体的な変更を採用した",
       remainingResponsibility: "CHG完了後にCloseを判断する",
@@ -1418,22 +1421,48 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
         (relation: { id: string }) => relation.id === "CHG-000010",
       ),
     );
-    const removal = { expectedRevision: 3, reason: "mistaken_registration" };
-    const unconfirmedDelete = await writeRecord(topicPath, "DELETE", {
-      ...removal,
-      confirmed: false,
-    });
-    assert.equal(unconfirmedDelete.status, 409);
-    assert.equal(
-      JSON.parse(unconfirmedDelete.body.toString("utf8")).details.reason,
-      "record_delete_confirmation_required",
-    );
+    const unconfirmedDelete = await writeRecord(topicPath, "DELETE", {});
+    assert.equal(unconfirmedDelete.status, 400);
     const unconfirmed = await requestResource<TopicMeetingPage>(base, topics);
     assert.equal(unconfirmed.records[0]?.revision, 3);
-    const remove = await writeRecord(topicPath, "DELETE", {
-      ...removal,
-      confirmed: true,
-    });
+    const meetings = `${repository}/meetings`;
+    const referringMeeting = `# 参照する会議
+
+成果物種別: Meeting
+Meeting ID: \`MTG-000042\`
+Project ID: \`qual-lab.crdd\`
+状態: \`recorded\`
+開催日時: \`2026-09-27 10:00 JST\`
+改訂: \`1\`
+維持責任者: \`PM\`
+
+## 1. 目的と要約
+
+### 結論
+
+Topicの参照を確認する。
+
+## 4. Outcome
+
+| Local ID | 種別 | 内容 | 状態 | Owner | 期限／再評価契機 | 追跡先 |
+|---|---|---|---|---|---|---|
+| \`OUT-001\` | Action | 確認する | \`transferred\` | PM | 次回 | \`TOPIC-000042\` |
+`;
+    assert.equal(
+      (await writeRecord(meetings, "POST", { markdown: referringMeeting }))
+        .status,
+      201,
+    );
+    const referenced = await writeRecord(topicPath, "DELETE");
+    assert.equal(referenced.status, 409);
+    const blocked = JSON.parse(referenced.body.toString("utf8"));
+    assert.equal(blocked.details.reason, "record_relations_require_resolution");
+    assert.equal(blocked.details.filesystemEffectCount, 0);
+    assert.equal(
+      (await writeRecord(`${meetings}/MTG-000042`, "DELETE")).status,
+      200,
+    );
+    const remove = await writeRecord(topicPath, "DELETE");
     assert.equal(remove.status, 200);
     const deleted = await requestResource<TopicMeetingPage>(base, topics);
     assert.ok(
@@ -1468,15 +1497,14 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
       [`${topics}/bad`, "PATCH", { expectedRevision: 1, markdown: topic(2) }],
       [topicPath, "PATCH", { expectedRevision: 0, markdown: topic(2) }],
       [
-        `${topicPath}/promotion`,
+        `${topicPath}/promote`,
         "POST",
         { expectedRevision: 1, changeId: "bad" },
       ],
       [
-        `${repository}/meetings/MTG-000042/outcomes/OUT-001/treatment`,
-        "PUT",
+        `${repository}/meetings/MTG-000042/outcomes/OUT-001/treat`,
+        "POST",
         {
-          expectedRevision: 1,
           targetKind: "topic",
           targetReference: "bad",
         },
@@ -1594,10 +1622,9 @@ test("WorkbenchからMeeting Outcomeを処置してCloseする", async () => {
     assert.equal(create.status, 201);
     const treat = await requestTransport(
       handle.baseUrl,
-      `${meetings}/MTG-000042/outcomes/OUT-001/treatment`,
-      "PUT",
+      `${meetings}/MTG-000042/outcomes/OUT-001/treat`,
+      "POST",
       JSON.stringify({
-        expectedRevision: 1,
         disposition: "completed",
         owner: "PM",
         reviewTrigger: "処置済み",
@@ -1735,11 +1762,11 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
     };
     const rawStart =
       '{"requestId":"fixture-rejected","mode":"read_only_advice","prompt":"fixture"}';
-    for (const [body, requestHeaders] of [
-      [rawStart, { ...headers, "X-CRDD-Action-Token": "wrong" }],
-      [rawStart, { ...headers, Origin: "http://127.0.0.1:1" }],
-      [`${rawStart.slice(0, -1)},"repositoryId":"elsewhere"}`, headers],
-      [`${rawStart.slice(0, -1)},"prompt":"duplicate"}`, headers],
+    for (const [body, requestHeaders, expectedStatus] of [
+      [rawStart, { ...headers, "X-CRDD-Action-Token": "wrong" }, 403],
+      [rawStart, { ...headers, Origin: "http://127.0.0.1:1" }, 403],
+      [`${rawStart.slice(0, -1)},"repositoryId":"elsewhere"}`, headers, 400],
+      [`${rawStart.slice(0, -1)},"prompt":"duplicate"}`, headers, 400],
     ] as const) {
       const rejected = await requestTransport(
         handle.baseUrl,
@@ -1748,7 +1775,7 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
         body,
         requestHeaders,
       );
-      assert.equal(rejected.status, 400);
+      assert.equal(rejected.status, expectedStatus);
       assert.equal(calls, 0);
     }
     for (const mode of ["read_only_advice", "workspace_edit"]) {
@@ -1766,7 +1793,7 @@ test("Workbenchの単発依頼は助言四分類とWorkspace編集を分け旧Bu
         }),
         headers,
       );
-      assert.equal(started.status, 201);
+      assert.equal(started.status, 202);
       const result = await requestMainModel(handle.baseUrl);
       assert.equal(result.aiRequest.snapshot?.mode, mode);
       assert.equal(result.aiRequest.snapshot?.facts[0]?.text, "<fact>");
@@ -2176,7 +2203,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
 
     const initial = await requestMainModel(handle.baseUrl);
     assert.equal(initial.aiSelectionManagement.allowed, true);
-    const input = { expectedIdentity: null, config: selectionConfig() };
+    const input = { config: selectionConfig() };
     const baseUrl = handle.baseUrl;
     /**
      * 自己生成設定のPUTを同Originへ送る。
@@ -2211,7 +2238,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
           "X-CRDD-Action-Token": token,
         },
       );
-    assert.equal((await put(input, "wrong")).status, 400);
+    assert.equal((await put(input, "wrong")).status, 403);
     assert.equal(
       (
         await put(
@@ -2223,6 +2250,20 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       400,
     );
     assert.equal((await requestRaw(baseUrl, "/api/ai-selection")).status, 404);
+    assert.equal(
+      (await requestRaw(baseUrl, `${selectionPath}?unknown=1`)).status,
+      400,
+    );
+    assert.equal(
+      (
+        await requestTransport(baseUrl, selectionPath, "PUT", "{}", {
+          Origin: baseUrl,
+          "Content-Type": "text/plain",
+          "X-CRDD-Action-Token": initial.actionToken,
+        })
+      ).status,
+      415,
+    );
     const selectionHead = await requestTransport(
       baseUrl,
       selectionPath,
@@ -2231,11 +2272,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
     assert.equal(selectionHead.status, 200);
     assert.equal(selectionHead.body.length, 0);
     assert.equal(
-      (
-        await put(
-          '{"expectedIdentity":null,"config":{"revision":1,"revision":1}}',
-        )
-      ).status,
+      (await put('{"config":{"revision":1,"revision":1}}')).status,
       400,
     );
     const info = path.join(fixture, ".git", "info");
@@ -2380,11 +2417,12 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       "lock",
     ]);
     assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
-    const conflict = await put(input);
-    assert.equal(conflict.status, 409);
-    const conflictBody = JSON.parse(conflict.body.toString("utf8"));
-    assert.equal(conflictBody.error, "ai_selection_revision_conflict");
-    assert.equal(conflictBody.details.status, "conflict");
+    const writtenAgain = await put(input);
+    assert.equal(writtenAgain.status, 200);
+    assert.equal(
+      JSON.parse(writtenAgain.body.toString("utf8")).status,
+      "saved",
+    );
     const afterCreate = await requestResource<AiSelectionReadResult>(
       baseUrl,
       selectionPath,
@@ -2407,7 +2445,6 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       },
     };
     const next = {
-      expectedIdentity: first.snapshot.identity,
       config,
     };
     let publications = 0;
@@ -2461,7 +2498,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       large.workTypes.coding = { label: "設定" };
       const baseline = Buffer.byteLength(`${JSON.stringify(large, null, 2)}\n`);
       large.workTypes.coding.label += "x".repeat(bytes - baseline);
-      const reply = await put({ expectedIdentity: identity, config: large });
+      const reply = await put({ config: large });
       assert.equal(reply.status, 200);
       const value = JSON.parse(reply.body.toString("utf8"));
       assert.equal(value.status, "saved");
@@ -2518,7 +2555,7 @@ test("WorkbenchはRepository別AI設定をCAS保存し不明な出版を再送�
       changedId,
     );
     const refused = await put(
-      { expectedIdentity: identity, config },
+      { config },
       initial.actionToken,
       `/api/repositories/${changedId}/ai-selection`,
     );

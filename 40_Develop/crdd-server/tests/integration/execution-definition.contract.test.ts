@@ -13,14 +13,14 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { taskExecutionSelections } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   invokeMcpRequest,
   isMcpInvalidArguments,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
 } from "../fixtures/sdk-request.ts";
-import { taskExecutionSelections } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 
 const META = {
   "io.modelcontextprotocol/protocolVersion": MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -150,7 +150,7 @@ test("Core定義Toolは不正・未許可操作・開始前取消を配送しな
     { ...command, repositoryId: "invalid/id" },
     { ...command, repositoryId: 123 },
     { ...command, operation: "queue.enqueue" },
-    { ...command, operation: "initialize", expectedAbsence: true },
+    { ...command, operation: "initialize" },
     { ...command, authority: true },
     { ...command, queueId: "queue-a" },
     { ...command, operation: "objectives", queueId: "queue-a" },
@@ -167,7 +167,10 @@ test("Core定義Toolは不正・未許可操作・開始前取消を配送しな
   assert.ok(
     isMcpInvalidArguments(
       await invokeMcpRequest(
-        packet("crdd.initialize_execution_definition", command),
+        packet("crdd.initialize_execution_definition", {
+          ...command,
+          unknown: true,
+        }),
         { runtimeDefinition: resolve },
         new AbortController().signal,
       ),
@@ -218,6 +221,10 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
   );
   const modules = {
     runtime: new URL("../../src/transport/mcp-server.ts", import.meta.url).href,
+    catalog: new URL(
+      "../../src/transport/operation-catalog.ts",
+      import.meta.url,
+    ).href,
     sdk: new URL("../fixtures/sdk-request.ts", import.meta.url).href,
     definition: new URL(
       "../../src/service/execution-definition.ts",
@@ -248,7 +255,7 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
       runObjective:async()=>{automationCalls++;},getProjectState:async()=>{automationCalls++;}
     }});
     const list = await sdk.invokeMcpSource(execution,{jsonrpc:"2.0",id:0,method:"tools/list",params:{_meta:${JSON.stringify(META)}}},new AbortController().signal);
-    assert.deepEqual(list.result.tools.map(tool=>tool.name),["crdd.start_objective","crdd.resume_objective","crdd.request_decision","crdd.answer_decision","crdd.apply_decision","crdd.close_decision","crdd.get_execution_state"]);
+    assert.deepEqual(list.result.tools.map(tool=>tool.name),["crdd.start_run","crdd.resume_run","crdd.request_decision","crdd.answer_decision","crdd.apply_decision","crdd.close_decision","crdd.get_execution_state"]);
     const unavailable = await sdk.invokeMcpSource(execution,{jsonrpc:"2.0",id:1,method:"tools/call",params:{_meta:${JSON.stringify(META)},name:"crdd.get_execution_state",arguments:{requestId:"request-a",projectId:"project",repositoryRevision:"a".repeat(40)}}},new AbortController().signal);
     assert.equal(sdk.mcpToolErrorText(unavailable),"Tool execution failed");
     assert.equal(automationCalls,0);
@@ -256,7 +263,8 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     const verified = vc.getRepository(${JSON.stringify(root)});
     assert.equal(verified.status, "completed");
     let authorized = true;
-    const { createDefinitionAccess, executionDefinitionResources } = await import(${JSON.stringify(modules.definition)});
+    const { createDefinitionAccess } = await import(${JSON.stringify(modules.definition)});
+    const { executionDefinitionResources } = await import(${JSON.stringify(modules.catalog)});
     const access = createDefinitionAccess(verified.capability, ${JSON.stringify(root)}, "host-test", () => authorized);
     const target = {projectId:"project",milestoneId:"milestone"};
     let id = 0;
@@ -270,25 +278,25 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
     const call = async (command) => (await responseFor(command)).result.structuredContent;
     const write = (command) => call(command);
     const read = (operation) => call({operation});
-    const initial = await write({operation:"initialize",expectedAbsence:true});
+    const initial = await write({operation:"initialize"});
     assert.equal(initial.status,"saved",JSON.stringify(initial));
     const plan = {milestoneAcceptanceCriteria:["確認"],objectives:[{id:"objective",acceptanceCriteria:["確認"]}],tasks:[{id:"task",objectiveId:"objective",dependencies:[],allowedPaths:["src/code.ts"],conflictKeys:[]}]};
-    const saved = await write({operation:"plan.save",expected:initial.version,expectedDefinitionHash:null,definition:plan});
+    const saved = await write({operation:"plan.save",definition:plan});
     assert.equal(saved.status,"saved",JSON.stringify(saved));
     const conflict = await responseFor({operation:"plan.save",expected:initial.version,expectedDefinitionHash:null,definition:plan});
     assert.equal(conflict.result.isError,true);
-    assert.equal(conflict.result.structuredContent.status,"conflict");
+    assert.equal(conflict.result.content[0].text,"Invalid arguments");
     const created = await write({operation:"objective.create",expected:saved.version,definition:{id:"extra",acceptanceCriteria:["first"]}});
     assert.equal(created.status,"saved",JSON.stringify(created));
-    const updated = await write({operation:"objective.update",expected:created.version,objectiveId:"extra",expectedDefinitionHash:created.value.definitionHash,definition:{id:"extra",acceptanceCriteria:["updated"]}});
+    const updated = await write({operation:"objective.update",objectiveId:"extra",definition:{id:"extra",acceptanceCriteria:["updated"]}});
     assert.equal(updated.status,"saved",JSON.stringify(updated));
-    const deleted = await write({operation:"objective.delete",expected:updated.version,objectiveId:"extra",expectedDefinitionHash:updated.value.definitionHash});
+    const deleted = await write({operation:"objective.delete",objectiveId:"extra"});
     assert.equal(deleted.status,"saved",JSON.stringify(deleted));
     const taskCreated = await write({operation:"task.create",expected:deleted.version,definition:{id:"extra-task",objectiveId:"objective",dependencies:[],allowedPaths:["src/extra.ts"],conflictKeys:[]}});
     assert.equal(taskCreated.status,"saved",JSON.stringify(taskCreated));
-    const taskUpdated = await write({operation:"task.update",expected:taskCreated.version,taskId:"extra-task",expectedDefinitionHash:taskCreated.value.definitionHash,definition:{...taskCreated.value.definition,allowedPaths:["src/updated.ts"]}});
+    const taskUpdated = await write({operation:"task.update",taskId:"extra-task",definition:{...taskCreated.value.definition,allowedPaths:["src/updated.ts"]}});
     assert.equal(taskUpdated.status,"saved",JSON.stringify(taskUpdated));
-    const taskDeleted = await write({operation:"task.delete",expected:taskUpdated.version,taskId:"extra-task",expectedDefinitionHash:taskUpdated.value.definitionHash});
+    const taskDeleted = await write({operation:"task.delete",taskId:"extra-task"});
     assert.equal(taskDeleted.status,"saved",JSON.stringify(taskDeleted));
     const observed = await read("objectives");
     assert.equal(observed.status,"available"); assert.equal(observed.value.length,1);
@@ -411,8 +419,8 @@ test("MCP RootはCoordinatorなしで保存・再読取り・CASを維持する"
   const names = listed.result.tools.map((tool: { name: string }) => tool.name);
   assert.ok(names.includes("crdd.get_execution_plan"));
   assert.ok(names.includes("crdd.create_task"));
-  assert.ok(names.includes("crdd.start_objective"));
-  assert.ok(names.includes("crdd.resume_objective"));
+  assert.ok(names.includes("crdd.start_run"));
+  assert.ok(names.includes("crdd.resume_run"));
   for (const name of [
     "crdd.request_decision",
     "crdd.answer_decision",

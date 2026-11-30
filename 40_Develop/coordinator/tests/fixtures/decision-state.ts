@@ -106,6 +106,7 @@ export function persistAcceptancePendingState(
   projectId: string,
   revision: string,
   outcome: "completed" | "failed" = "completed",
+  whileQueueRunning?: (generation: number) => void,
 ) {
   const state = projectExecutionFixture({
     taskExecutionSelections: taskExecutionSelections(),
@@ -264,6 +265,7 @@ export function persistAcceptancePendingState(
     assert.equal(updated.status, "completed", updated.reason);
     assert.ok(updated.value);
     queue = updated.value;
+    if (state === "running") whileQueueRunning?.(current.generation);
   }
   assert.equal(acquired.value.release().status, "completed");
   assert.ok(queue.ownerGeneration);

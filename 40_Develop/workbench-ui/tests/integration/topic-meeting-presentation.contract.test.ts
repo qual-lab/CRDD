@@ -29,12 +29,12 @@ test("内容操作は対象をURLに置き、確認値をJSONのbooleanとして
     ["create", "topic", "/topics", "POST"],
     ["update", "meeting", "/meetings/MTG-000001", "PATCH"],
     ["delete", "topic", "/topics/TOPIC-000001", "DELETE"],
-    ["promote-topic", "topic", "/topics/TOPIC-000001/promotion", "POST"],
+    ["promote-topic", "topic", "/topics/TOPIC-000001/promote", "POST"],
     [
       "treat-outcome",
       "meeting",
-      "/meetings/MTG-000001/outcomes/OUT-001/treatment",
-      "PUT",
+      "/meetings/MTG-000001/outcomes/OUT-001/treat",
+      "POST",
     ],
   ] as const) {
     const form = new URLSearchParams({
@@ -46,7 +46,7 @@ test("内容操作は対象をURLに置き、確認値をJSONのbooleanとして
     });
     if (action !== "create") {
       form.set("id", kind === "topic" ? "TOPIC-000001" : "MTG-000001");
-      form.set("expectedRevision", "2");
+      if (action === "delete") form.set("confirmed", "true");
     }
     if (action === "promote-topic") form.set("changeId", "CHG-000001");
     if (action === "treat-outcome") form.set("outcomeId", "OUT-001");
@@ -54,6 +54,11 @@ test("内容操作は対象をURLに置き、確認値をJSONのbooleanとして
     assert.equal(request.path, `${prefix}${suffix}`);
     assert.equal(request.method, method);
     assert.equal(request.success, action === "create" ? 201 : 200);
+    if (action === "delete") {
+      assert.equal(request.body, undefined);
+      continue;
+    }
+    assert.ok(request.body);
     for (const key of [
       "operation",
       "kind",
@@ -63,10 +68,7 @@ test("内容操作は対象をURLに置き、確認値をJSONのbooleanとして
       "outcomeId",
     ])
       assert.equal(Object.hasOwn(request.body, key), false);
-    if (action !== "create")
-      assert.equal(Reflect.get(request.body, "expectedRevision"), 2);
-    if (action === "delete")
-      assert.equal(Reflect.get(request.body, "confirmed"), false);
+    assert.equal(Object.hasOwn(request.body, "expectedRevision"), false);
     if (action === "treat-outcome")
       assert.equal(Reflect.get(request.body, "closeMeeting"), false);
   }

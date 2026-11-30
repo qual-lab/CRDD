@@ -56,7 +56,7 @@ export function isPrincipalId(value: unknown): value is string {
     return (
       createLocalPrincipalId(value.slice(LOCAL_EMAIL_PREFIX.length)) === value
     );
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value);
+  return ID.test(value);
 }
 
 /**

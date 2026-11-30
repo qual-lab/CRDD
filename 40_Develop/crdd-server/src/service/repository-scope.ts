@@ -6,9 +6,44 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
+import { createLocalPrincipalId } from "@qual-lab/crdd-execution-model";
+import {
+  type Repository,
+  getRepository,
+  readGitUser,
+  resolveVerifiedRepositoryRoot,
+} from "@qual-lab/crdd-version-control";
 import { identifyDirectory } from "./identity.ts";
 
 export type RepositoryScope = (directory: string) => boolean;
+
+/** 検証済みリポジトリのGitメールを同じローカル主体へ変換する。 */
+export function readLocalGitPrincipal(repository: Repository): string | null {
+  const user = readGitUser(repository);
+  return user.status === "completed"
+    ? createLocalPrincipalId(user.email)
+    : null;
+}
+
+/** 単体のWorkspace操作を起動対象と現在のManifestへ結び付ける。 @trace ARCH-000012 ARCH-000017 */
+export function resolveLocalWorkspaceAccess(
+  repositoryRoot: string,
+  repositoryId: string,
+  signal: AbortSignal,
+) {
+  const verified = getRepository(repositoryRoot);
+  if (verified.status !== "completed") return null;
+  const binding = readLocalManifestBinding(repositoryRoot, repositoryId);
+  if (binding.status !== "ready") return null;
+  return {
+    ownerRoot: repositoryRoot,
+    projectId: binding.manifest.projectId,
+    authorize: () =>
+      !signal.aborted &&
+      resolveVerifiedRepositoryRoot(verified.capability) === repositoryRoot &&
+      binding.isCurrent(),
+  };
+}
 
 /** 起動先の対象を確定し、後段が同じManifestかを再確認できるようにする。 */
 export function readLocalManifestBinding(

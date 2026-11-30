@@ -58,7 +58,7 @@ Runtime・OSのメモリ／Buffer／Stack限界は残り、致命的OOMやOSに�
 
 B4の借用Tree読取りはVCの`workspace/observation.ts`へ移管する。`RFD-IT-029`でdirty・未追跡・削除・容量境界とHEAD／Index不変、既存`RFD-IT-013`／`PRL-IT-013`の上位結合でPath・case・link／hardlink・深さ・File数・容量・途中差とレビュー投影を維持する。採否・許可Path・Secret・Task Capabilityは上位に残し、Git Snapshotへの置換や既存dirty破棄を行わない。正式結果と歴史Evidenceは配置変更だけでは更新しない。
 
-## 固定Candidate・二親Mergeの追加検証条件（2026-10-18）
+## Workspaceの内容観測と通常マージの検証条件
 
 公開Workspace操作は、単体では起動時に確定したリポジトリ、共有では明示対象への本人のGitホスト実効権限を使う。`RFD-IT-009`／013とSTで、別対象・権限不足・紐付け喪失・実体差の処置前拒否、待機後の認可、内部パスや秘密を返さないことを確認する。
 
@@ -69,23 +69,8 @@ VCの単件ファイル読取りでは、全体の`status`を使わず、差分�
 同じ段階で親の配置を直接Branch照会に再利用する場合でも、その応答直後に子のGit管理領域が差し替われば、ファイル差分を発行せず停止する。
 親指定の単件読取りでは、子の直接読取りと結果が一致し、子の相対Path・Branch・期待HEADが別、子が同じ親の別Worktreeの管理領域を指す、または読取りの途中でHEADが移動した場合は結果を返さないことを実Gitで確認する。
 
-`RFD-IT-029`の実Git断面に、[Version Controlの追加契約](../../../06_Architecture/Details/version-control/01_Architecture.md#固定candidate二親mergeの追加契約2026-10-18実装未完了)を追加する。
-
-同じ項目のMain／Linked対照で、親Directoryごとの削除、固定Commit全体／File指定の差分と変更Path、基準Blobのない削除要求の拒否を確認する。読取り後の祖先Link化・観測例外は内容変更として拒否し、通常Index・HEADの非更新と今回の一時Indexの回収を確認する。CoordinatorのGit固定接続全体や実AIの成立とは分ける。
-
-RFD-IT-029では空選択の既定拒否と明示`allowEmpty:true`を対照し、同じTreeの独立Commit・実Blob OID・一時Index回収と通常Index／HEAD／Refの不変をMain／Linkedで確認する。RFD-IT-013のCoordinator結合は同じHostの基準・候補・Reviewer固定コピーとRefの保存／回収条件を扱い、VC単体の成功だけから上位全体の成立を主張しない。
-
-- 明示Base＋選択内容だけの固定Commitを確認し、利用者indexの前後同一性、未選択dirty／未追跡の保全、未選択過去Commit非混入を観測する。
-- Fast-forward可能時も新Mergeが二親を持つことと、分岐時の通常Mergeの両方を実Gitで確認する。親一覧は順序を含め取込前HEAD・固定Candidateと完全一致させる。
-- MERGE_HEADの先頭が候補OIDでも、複数行・別親・通常file以外・観測不能ではCommitしない。一時index回収失敗は同じ限定Pathと実体照合値を保持し、既存Refを再利用する場合も元一時物の不存在確認を省略しない。
-- 通常Mergeの確認済み配置を再利用する区間で初回の設定・HEAD制御ファイルが変化、または未存在だった共通管理領域指定・除外ファイルが出現した場合に、次のGit起動を拒否する。Linkedの宛先、正常採用・中断継続・採用済み再入場、Git発行と結果の境界は別途照合する。
-- 固定Candidate Commitが取込先履歴の祖先である既取込では、新Commit／Mergeを発行しない。同Tree／Message一致だけの判定を拒否し、祖先観測不能では停止する。Merge前競合は発行0とし、実発行後の競合／応答喪失／読戻し不能を別結果として保持する。
-- 非衝突dirtyを保全し、既存staged混入・dirty衝突・未追跡上書き・確認後HEAD変更・候補範囲不一致では停止する。自動Rebase／Cherry-pick／Stash／Reset／Cleanは0。
-- Messageの名前・ID・Commit・許可済みCHGが一致し、名前なしでも正確な対象を追跡できる。Messageだけを認可・品質・操作終了の証拠にしない。
-- Git成功後の保存失敗・別Process再入場・不要Branch／Worktree回収はQA-000005の上位断面とも接続する。新Registry・Lock・一般Recoveryは追加しない。
-- Candidate RefとWorkspace Branchを別資源として、採用後／不採用後の必要参照・保持・非使用確認後だけ対象Refを回収する。参照中・Ref変更で削除0、途中失敗の同期待Commit再入場、Workspace継続中のCandidate Refのみの回収、他Candidate／Workspace Ref不変を確認する。Ref削除をObject即時消去へ換算しない。
-
-この追加断面の実Git・部分実装結果は[変更計画](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#採用git統合のsource接続と実git確認)へ接続する。既存の作成・観測・除去の部分実測を引き継いでPassにせず、未確認の公開入口・利用者判断・実データ移行を残す。Local Item全体の成立は別に判定する。
+`RFD-IT-029`では通常コミットを入力に、二親マージ、マージ済みの再観測、別Worktreeの拒否、競合をGitに残すことを検証する。未ステージの内容は取り込まない。固定コミット間の差分は現在の作業内容と混ぜない。
+記録済みGit資源の回収は、期待OID、実体、使用中のブランチを照合する。Refの除去をGit Objectの抹消と同一視しない。外部実行を含む上位の成立は別に評価する。
 
 ## 保存Identity観測の検証条件
 

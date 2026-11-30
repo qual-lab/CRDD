@@ -9,6 +9,7 @@ import {
   repositoryPathWithin,
   snapshotPlainArray,
   snapshotStateRecord,
+  validId,
 } from "../composition/validation.ts";
 import type { ProjectDefinition } from "../composition/types.ts";
 import type { ProjectTaskDefinition } from "../task/types.ts";
@@ -19,31 +20,6 @@ import type {
   ProjectObjectiveDefinition,
   ProjectObjectiveRecord,
 } from "./types.ts";
-
-/**
- * Idが有効か判定する。
- *
- * @responsibility Idの有効条件、拒否条件、判定結果境界を所有する。
- * @trace ARCH-000004
- * @input value: unknown
- * @returns value is stringを返す。
- * @precondition 「value: unknown」がvalidIdの入力契約を満たす。
- * @postcondition validIdの責務を完了した結果だけを返す。
- * @effect N/A: validIdは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: validIdは独自の失敗分岐を所有しない。
- * @invariant validIdは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: validIdはProcess内の同一Subsystemで完結する。
- * @security N/A: validIdはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: validIdは共有非同期状態を持たない同期処理である。
- */
-function validObjectiveId(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 128 &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value)
-  );
-}
 
 /**
  * Textが有効か判定する。
@@ -238,7 +214,7 @@ export function inspectPlanDefinition(raw: unknown): ObjectivePlan | null {
       rawObjective,
       new Set(["id", "acceptanceCriteria"] as const),
     );
-    if (!objective || !validObjectiveId(objective.id)) return null;
+    if (!objective || !validId(objective.id)) return null;
     const acceptanceCriteria = inspectStrings(objective.acceptanceCriteria);
     if (!acceptanceCriteria) return null;
     objectives.push(Object.freeze({ id: objective.id, acceptanceCriteria }));
@@ -255,12 +231,7 @@ export function inspectPlanDefinition(raw: unknown): ObjectivePlan | null {
         "conflictKeys",
       ] as const),
     );
-    if (
-      !task ||
-      !validObjectiveId(task.id) ||
-      !validObjectiveId(task.objectiveId)
-    )
-      return null;
+    if (!task || !validId(task.id) || !validId(task.objectiveId)) return null;
     const dependencies = inspectStrings(task.dependencies, true);
     const allowedPaths = inspectStrings(task.allowedPaths);
     const conflictKeys = inspectStrings(task.conflictKeys, true);
@@ -337,14 +308,14 @@ export function inspectExecutionProjectDefinition(
   );
   if (
     project?.contract !== "crdd-domain/project-state/v1" ||
-    !validObjectiveId(project.projectId) ||
-    !validObjectiveId(project.milestoneId) ||
+    !validId(project.projectId) ||
+    !validId(project.milestoneId) ||
     typeof project.repositoryRevision !== "string" ||
     !/^[a-f0-9]{40,64}$/u.test(project.repositoryRevision) ||
     !Number.isSafeInteger(project.generation) ||
     Number(project.generation) < 1 ||
     (project.decisionApplicationId !== null &&
-      !validObjectiveId(project.decisionApplicationId))
+      !validId(project.decisionApplicationId))
   )
     return null;
   const milestone = snapshotStateRecord(

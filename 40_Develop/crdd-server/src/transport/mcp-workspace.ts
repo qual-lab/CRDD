@@ -5,9 +5,10 @@
  * @trace ARCH-000013
  * @boundary 認証済み要求とWorkspaceの対象・操作。自動再送や追加権限は持たない。
  */
+
+import { prepareWorkspaceOperation } from "../service/workspace-dispatch.ts";
 import {
   isWorkspaceRead,
-  prepareWorkspaceOperation,
   workspaceInputSchema,
 } from "../service/workspace-request.ts";
 import { protocolComplete, protocolError } from "./mcp-protocol.ts";
@@ -51,8 +52,22 @@ export type WorkspaceAccessResolver = (
  * @concurrency N/A: 局所値。
  */
 export function getWorkspaceToolDefinitions() {
-  return Object.entries(MCP_WORKSPACE_TOOLS).map(([operation, name]) => ({
-    name,
+  const titles = {
+    list: "作業領域の一覧",
+    get: "作業領域の取得",
+    inspect: "作業領域の検査",
+    create: "作業領域の作成",
+    select: "作業領域の選択",
+    rename: "作業領域の名前変更",
+    hold: "作業領域の保留",
+    merge: "作業領域のコミットのマージ",
+    discard: "作業領域の破棄",
+  } satisfies Record<keyof typeof MCP_WORKSPACE_TOOLS, string>;
+  return (
+    Object.keys(MCP_WORKSPACE_TOOLS) as (keyof typeof MCP_WORKSPACE_TOOLS)[]
+  ).map((operation) => ({
+    name: MCP_WORKSPACE_TOOLS[operation],
+    title: titles[operation],
     description:
       operation === "merge"
         ? "人間が確認したWorkspaceのコミットを現在の正本ブランチへ取り込みます。操作が競合している場合は待機・自動再送せず停止します。"

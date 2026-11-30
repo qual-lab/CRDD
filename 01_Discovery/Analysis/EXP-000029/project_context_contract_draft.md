@@ -5,6 +5,7 @@
 状態: 採用済み。正式契約へ移行
 
 > 本書はREQ-000038の成立可能性を確認した試行記録である。正式契約は[進捗管理](../../../15_Progress.md#repository-project-context)、正式ひな型は[`template/PROJECT_CONTEXT.md`](../../../template/PROJECT_CONTEXT.md)を参照する。本書を現在投影または第二の正本として更新しない。
+> 当時の名称「CROS」は、現在の共有Serverを指す。
 
 ## 1. 最小Format
 

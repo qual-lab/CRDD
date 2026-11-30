@@ -16,10 +16,8 @@ import type {
   TaskSession,
   TaskSessionContext,
 } from "@qual-lab/crdd-coordinator";
-import { createLocalPrincipalId } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
-  readGitUser,
   resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
@@ -32,7 +30,7 @@ import {
 import type { AiRequests } from "../service/ai-request.ts";
 import { resolveLocalDefinitionAccess } from "../service/execution-definition.ts";
 import { UUID_V4 } from "../service/identity.ts";
-import { readGitHostConfigurationFailure } from "../service/git-host-configuration.ts";
+import { readGitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
 import { loginFailure, readLoginFailure } from "../service/login-error.ts";
 import {
   configuredLoginProviders,
@@ -44,8 +42,11 @@ import {
   readLocalProjectPortfolio,
   readProjectViewData,
 } from "../service/project-context.ts";
-import { createLocalRecords } from "../service/topic.ts";
-import { readLocalManifestBinding } from "../service/repository-scope.ts";
+import { createLocalRecords } from "../service/records.ts";
+import {
+  readLocalGitPrincipal,
+  readLocalManifestBinding,
+} from "../service/repository-scope.ts";
 import type { WorkbenchHandle } from "../transport/api-types.ts";
 import {
   createMcpServerFactory,
@@ -297,12 +298,7 @@ async function resolveLocalAiContext(
 ): Promise<TaskSessionContext | null> {
   const verified = getRepository(repositoryRoot);
   if (verified.status !== "completed") return null;
-  const readPrincipal = () => {
-    const user = readGitUser(verified.capability);
-    return user.status === "completed"
-      ? createLocalPrincipalId(user.email)
-      : null;
-  };
+  const readPrincipal = () => readLocalGitPrincipal(verified.capability);
   const principalId = readPrincipal();
   if (!principalId) return null;
   const project = await readProjectViewData(repositoryRoot);
@@ -402,7 +398,7 @@ async function startShared(
   const loginProviders = configuredLoginProviders(oauth.loginProviders);
   const initialization = readHostInitializationState(root, {
     acceptsAdministratorIssuer: (issuer) =>
-      loginProviders.some((profile) => profile.acceptsIssuer(issuer)),
+      loginProviders.some((provider) => provider.acceptsIssuer(issuer)),
   });
   if (initialization.status === "fresh" || initialization.status === "unknown")
     throw new Error("workbench_host_initialization_unavailable");
@@ -592,6 +588,7 @@ export async function runCrddServerCommand(): Promise<void> {
         "shared_server_lock_cleanup_unconfirmed",
         "shared_server_startup_cleanup_unconfirmed",
         "shared_repository_roots_invalid",
+        "shared_session_limits_invalid",
         "workbench_official_logo_unavailable",
         "workbench_client_asset_unavailable",
         "workbench_repository_root_invalid",

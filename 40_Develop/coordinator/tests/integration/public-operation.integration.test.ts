@@ -22,40 +22,43 @@ import test from "node:test";
 import { compileFunction } from "node:vm";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import { saveRepositoryAiSelection } from "@qual-lab/crdd-configuration-model";
+import { getGroup } from "@qual-lab/crdd-execution-intelligence";
 import {
   ExecutionStorageBlockedError,
   initializeExecutionStore,
 } from "@qual-lab/crdd-execution-model";
+import { getRepository } from "@qual-lab/crdd-version-control";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { getRepository } from "@qual-lab/crdd-version-control";
-import { getGroup } from "@qual-lab/crdd-execution-intelligence";
-import { capturePreparedWorkspaceTarget } from "../../src/lifecycle/workspace.ts";
+import { queryState } from "../../src/index.ts";
 import {
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
-  getExecutionIntelligenceStore,
-  RepositoryDataBlockedError,
-  requireReadyRepositoryExecutionDataArea,
-  resolveExecutionStorageDirectory,
-} from "../../src/lifecycle/host.ts";
-import { acceptResult, submitDecision } from "../../src/lifecycle/decision.ts";
-import { COORDINATOR_HUMAN_DECISION_CONTRACT } from "../../src/lifecycle/decision.ts";
-import {
-  snapshotJsonValue,
-  validIdentity,
-} from "../../src/lifecycle/validation.ts";
+  acceptResult,
+  COORDINATOR_HUMAN_DECISION_CONTRACT,
+  submitDecision,
+} from "../../src/lifecycle/decision.ts";
 import {
   COORDINATOR_EXECUTION_INTELLIGENCE_PREFIX,
   createCoordinatorDiagnosticReporter,
 } from "../../src/lifecycle/environment.ts";
 import type { runObjective } from "../../src/lifecycle/execution.ts";
 import {
-  type TestTaskAttemptDependencies,
-  runTestSingleTaskAttempt,
-} from "../support/task-requests.ts";
-import { queryState } from "../../src/index.ts";
-import { coordinatorDataBoundaryBlocked } from "../../src/lifecycle/host.ts";
+  coordinatorDataBoundaryBlocked,
+  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
+  getExecutionIntelligenceStore,
+  RepositoryDataBlockedError,
+  requireReadyRepositoryExecutionDataArea,
+  resolveExecutionStorageDirectory,
+} from "../../src/lifecycle/host.ts";
+import {
+  snapshotJsonValue,
+  validIdentity,
+} from "../../src/lifecycle/validation.ts";
+import { capturePreparedWorkspaceTarget } from "../../src/lifecycle/workspace.ts";
 import { withTestAttempt } from "../fixtures/task-persistence-fixture.ts";
+import {
+  runTestSingleTaskAttempt,
+  type TestTaskAttemptDependencies,
+} from "../support/task-requests.ts";
 
 /**
  * 公開Objective入口が既定値・受付・非同期実行の失敗境界を維持する。
@@ -393,8 +396,6 @@ test("Runtime Data失敗を公開Orchestrator結果まで意味変更せず投�
         decisionId: "decision-a",
         projectId: "project-a",
         milestoneId: "milestone-a",
-        generation: 1,
-        repositoryRevision: "a".repeat(40),
       },
       path.resolve(import.meta.dirname, "../../../.."),
       { principalId: "operator-a" },
@@ -606,8 +607,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
         decisionId: "decision-no-principal",
         projectId: "project-public-runtime",
         milestoneId: "milestone-public-runtime",
-        generation: 1,
-        repositoryRevision: revision,
         selectedOption: "cancel",
       },
       root,
@@ -652,7 +651,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     new AbortController().signal,
     root,
@@ -689,7 +687,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     new AbortController().signal,
     root,
@@ -820,36 +817,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
   assert.equal(result.projection?.milestoneState, "executing");
   assert.equal(result.effectState, "settled");
   assert.equal(taskStarts, 1);
-  const cleanupBlocked = await executeObjective(
-    withCallerPlan({
-      operation: "start" as const,
-      requestId: "request-candidate-cleanup-blocked",
-      projectId: "project-candidate-cleanup-blocked",
-      milestoneId: "milestone-candidate-cleanup-blocked",
-      repositoryRevision: revision,
-      objective: "Confirm cleanup failure projection.",
-      acceptanceCriteria: ["cleanup failure is preserved"],
-      allowedPaths: ["result.txt"],
-      readPaths: ["result.txt"],
-      maximumConcurrency: 1,
-      maximumReplans: 0,
-      originLane: "interactive",
-      choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: true,
-    }),
-    new AbortController().signal,
-    root,
-    Object.freeze({ principalId: "local.email.fixture@example.invalid" }),
-  );
-  assert.equal(
-    cleanupBlocked.reason,
-    "coordinator_explicit_workspace_adoption_required",
-  );
-  assert.equal(cleanupBlocked.cleanupConfirmed, true);
-  assert.equal(cleanupBlocked.manualRecoveryRequired, false);
-  assert.equal(cleanupBlocked.effectState, "no_effect");
-  assert.deepEqual(cleanupBlocked.recoveryIds, []);
-  assert.equal(taskStarts, 1);
   // Mock Taskの終了をAI実行済みのEI記録へ変換しない。
   const replay = await executeObjective(
     withCallerPlan({
@@ -867,7 +834,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     new AbortController().signal,
     root,
@@ -892,7 +858,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     new AbortController().signal,
     root,
@@ -921,7 +886,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     new AbortController().signal,
     root,
@@ -948,7 +912,6 @@ test("直接受付はTask終了後に明示品質受入を要求し再入場で�
       maximumReplans: 0,
       originLane: "interactive",
       choice: { provider: "codex", model: "gpt-5.5", effort: "medium" },
-      adoptResult: false,
     }),
     plan: {
       milestoneAcceptanceCriteria: ["both caller Tasks completed"],

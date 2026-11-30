@@ -226,8 +226,7 @@ export function ManagementPanel({
         throw new Error("management_unavailable");
       if (
         "operationId" in result &&
-        (result.operationId !== body.get("operationId") ||
-          result.expectedRevision !== Number(body.get("expectedRevision")))
+        result.operationId !== body.get("operationId")
       )
         throw new Error("management_unavailable");
       resultNotice =
@@ -235,7 +234,7 @@ export function ManagementPanel({
           ? `変更を保存しました。改訂 ${result.revision}。内容へのアクセスや開始済み処理の終了を保証するものではありません。`
           : result.status === "rejected"
             ? conflict
-              ? "一覧の取得後に管理状態が更新されたため、保存しませんでした。最新の一覧を確認してください。"
+              ? "処理中に管理状態が更新されたため、保存しませんでした。最新の一覧を確認してください。"
               : "現在の権限・対象では受理されませんでした。現在投影を確認してください。"
             : "publication" in result && result.publication === "confirmed"
               ? "保存は確認済みですが、清掃または終了を確認できません。再実行しません。"
@@ -327,11 +326,6 @@ export function ManagementPanel({
                             />
                             <input
                               type="hidden"
-                              name="expectedRevision"
-                              value={usersResult.revision}
-                            />
-                            <input
-                              type="hidden"
                               name="userId"
                               value={user.userId}
                             />
@@ -360,11 +354,6 @@ export function ManagementPanel({
                               type="hidden"
                               name="operation"
                               value="updateUserRole"
-                            />
-                            <input
-                              type="hidden"
-                              name="expectedRevision"
-                              value={usersResult.revision}
                             />
                             <input
                               type="hidden"
@@ -442,11 +431,6 @@ export function ManagementPanel({
                             type="hidden"
                             name="operation"
                             value="unregisterRepository"
-                          />
-                          <input
-                            type="hidden"
-                            name="expectedRevision"
-                            value={repositoriesResult.revision}
                           />
                           <input
                             type="hidden"

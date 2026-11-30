@@ -9,7 +9,7 @@ import {
   describeManagementPermissions,
 } from "@qual-lab/crdd-access-management";
 import type { SharedAccessSession } from "../service/access.ts";
-import { gitHostConfigurationFailure } from "../service/git-host-configuration.ts";
+import { gitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
 import type { GitHostLinkFlow, ReadGitHost } from "../service/git-host.ts";
 import {
   type AccountObservation,
@@ -23,7 +23,9 @@ import {
   type VerifiedIdentity,
 } from "../service/session.ts";
 import {
+  closeRejectedSharedBody,
   createJsonReply,
+  hasRequestBody,
   matchesRequestHost,
   matchesRequestOrigin,
   readActionForm,
@@ -122,6 +124,7 @@ export function createClientSessionHandler(
   repositoryScope: import("../service/repository-scope.ts").RepositoryScope = () =>
     false,
   isAdditionalReturnPath: (path: string) => boolean = () => false,
+  sessionLimits?: import("../service/session.ts").SharedSessionLimits,
 ) {
   const providers = new Map(Object.entries(logins));
   const gitHosts = new Map(gitHostOptions?.map((host) => [host.host, host]));
@@ -140,6 +143,7 @@ export function createClientSessionHandler(
     invalidateMcpAccount,
     readGitHost,
     repositoryScope,
+    ...(sessionLimits && { limits: sessionLimits }),
     gitHosts: new Map(
       [...gitHosts].map(([name, { linkFlow, ...host }]) => [
         name,
@@ -181,11 +185,22 @@ export function createClientSessionHandler(
     status: number,
     reason:
       | "session_unavailable"
+      | "invalid_request"
       | "git_host_revocation_unconfirmed" = "session_unavailable",
   ) =>
     createJsonReply(response)(status, {
       error: reason,
     } satisfies ApiErrorResponse);
+  const rejectCapacity = (response: ServerResponse) => {
+    response.setHeader("Retry-After", "30");
+    return createJsonReply(response)(503, {
+      error: "shared_session_capacity_reached",
+      details: {
+        message:
+          "利用者が上限に達しています。Workbenchに戻り、しばらくしてから再度ログインしてください。",
+      },
+    } satisfies ApiErrorResponse);
+  };
   const redirect = (response: ServerResponse, location: string) => {
     setResponseHeaders(response);
     response.statusCode = 303;
@@ -213,6 +228,13 @@ export function createClientSessionHandler(
       return reject(response, 403);
     const login = provider === undefined ? undefined : providers.get(provider);
     if (!login || provider === undefined) return reject(response, 404);
+    if (
+      !browser.canBeginLogin(
+        sessionToken(request),
+        invitationDigest !== undefined,
+      )
+    )
+      return rejectCapacity(response);
     const { callback } = clientLoginPaths(provider);
     let started: LoginStart;
     try {
@@ -231,6 +253,12 @@ export function createClientSessionHandler(
         300,
       ),
     );
+    if (returnTo === "/") response.setHeader("Vary", "Accept");
+    if (returnTo === "/" && request.headers.accept === "application/json") {
+      return createJsonReply(response)(200, {
+        location: started.location.href,
+      });
+    }
     redirect(response, started.location.href);
   };
   const sessionToken = (request: IncomingMessage) =>
@@ -273,6 +301,10 @@ export function createClientSessionHandler(
       !matchesRequestOrigin(request, origin.origin)
     )
       return reject(response, 403);
+    if (method === "DELETE" && hasRequestBody(request)) {
+      closeRejectedSharedBody(request, response);
+      return reject(response, 400, "invalid_request");
+    }
     clearInvalidCookies(request, response);
     const account = browser.readGitAccount(sessionToken(request));
     if (account.status !== "completed")
@@ -368,6 +400,10 @@ export function createClientSessionHandler(
       !matchesRequestOrigin(request, origin.origin)
     )
       return reject(response, 403);
+    if (method === "DELETE" && hasRequestBody(request)) {
+      closeRejectedSharedBody(request, response);
+      return reject(response, 400, "invalid_request");
+    }
     clearInvalidCookies(
       request,
       response,
@@ -413,6 +449,8 @@ export function createClientSessionHandler(
         return reject(response, 403);
       const { identity, returnTo, invitation } = loggedIn;
       const completed = browser.completeLogin(identity, invitation, token);
+      if (completed.status === "capacity_unavailable")
+        return rejectCapacity(response);
       if (completed.status !== "started")
         return reject(response, completed.status === "unavailable" ? 503 : 403);
       response.setHeader("Set-Cookie", [

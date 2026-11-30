@@ -6,7 +6,7 @@
     {
       "symbolId": "crdd-server.git-host-configuration-failure",
       "kind": "file",
-      "path": "src/service/git-host-configuration.ts",
+      "path": "src/service/git-host-configuration-error.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -517,7 +517,7 @@
     {
       "symbolId": "crdd-server.operations.topic-meeting",
       "kind": "file",
-      "path": "src/service/topic.ts",
+      "path": "src/service/records.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012",
@@ -527,13 +527,13 @@
     {
       "symbolId": "crdd-server.operations.topic",
       "kind": "file",
-      "path": "src/service/topic.ts",
+      "path": "src/service/records.ts",
       "archIds": ["ARCH-000006", "ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.operations.meeting",
       "kind": "file",
-      "path": "src/service/topic.ts",
+      "path": "src/service/records.ts",
       "archIds": ["ARCH-000006", "ARCH-000012"]
     },
     {
@@ -1175,6 +1175,12 @@
       "archIds": ["ARCH-000012"]
     },
     {
+      "symbolId": "crdd-server.workspace.dispatch",
+      "kind": "file",
+      "path": "src/service/workspace-dispatch.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "crdd-server.execution.operations",
       "kind": "file",
       "path": "src/service/execution.ts",
@@ -1224,7 +1230,7 @@
     {
       "symbolId": "workbench.presentation.record",
       "kind": "file",
-      "path": "src/service/topic.ts",
+      "path": "src/service/records.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"

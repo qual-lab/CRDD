@@ -84,6 +84,7 @@ export {
 export {
   createLocalPrincipalId,
   isPrincipalId,
+  validId as isResourceId,
   leaseAcquisitionRecoveryId,
 } from "./composition/validation.ts";
 export type {

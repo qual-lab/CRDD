@@ -62,17 +62,17 @@ export function capturePreparedWorkspaceTarget(
 }
 
 /**
- * 計画の品質受入に必要な既存Git採用記録を再観測する。
- * @responsibility 元計画・Queue・Workspace・固定候補・取込HEADを結合する。
+ * 照会・再入場で、指定された計画の改訂と現在のGit改訂の対応を確かめる。
+ * @responsibility 元計画・Queue・Workspace・既存のマージ記録・取込HEADを結合する。
  * @trace ARCH-000005
  * @trace ARCH-000004
  * @input 所属Root、Repository結合、Project／Milestone、元計画Revision、現在HEAD。
  * @returns Direct又は同じ計画の明示採用を確認できた場合だけtrue。
  * @effect 同じ断面が渡された場合は読取りなし。そうでなければ既存Snapshotの読取りのみ。
  * @failure 欠測・別対象・採用前・別HEADはfalse。
- * @invariant 候補Refの現存を要求せず、Git採用を品質受入へ昇格しない。
+ * @invariant 品質受入の可否には使用しない。
  */
-export function workspacePlanReadyForAcceptance(
+export function matchesWorkspaceIntegrationRevision(
   root: string,
   binding: string,
   projectId: string,

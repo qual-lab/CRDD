@@ -187,7 +187,7 @@ Taskの候補・回復・結果参照の文法はTask、計画定義HashはObjec
 <a id="public-api"></a>
 ## 3. 公開契約
 
-Rootは95項目（60値・35型）。完成した読取り・更新・終了・回復・履歴操作、独立した入力受付とモデル語彙を明示公開する。正確な集合は`src/index.ts`と固定期待値の公開契約試験で確認する。件数を目標にunknownや巨大Unionへ置換しない。
+Rootは完成した読取り・更新・終了・回復・履歴操作、独立した入力受付とモデル語彙を明示公開する。正確な集合は`src/index.ts`と固定期待値の公開契約試験で確認する。件数を目標にunknownや巨大Unionへ置換しない。
 
 管理Projectの読取り・保存成功結果は、同じProject・世代から導出した`taskStartCandidates`を非永続の観測として返す。並列枠・未回収資源の予約・Path／Conflict Key・定義順の規則はTaskが所有する。観測はAuthorityではなく、予約・引渡し・開始観測は既存の`saveProjectExecutionState`が有限の`task_start`／`task_handoff`／`task_started`要求を受け、同じ短期保存Ownerのfresh Stateで再検査する。保存形式・一般Task定義CRUD・他の更新の保存境界は変更しない。
 
@@ -211,7 +211,9 @@ Task照会は `queueId` の明示時、認可済みProject・Milestoneに所属�
 
 ### 独立した入力受付
 
-残る独立受付は`inspectExecutionPlan`、`isPrincipalId`、`parseDockerTaskRecoveryId`、`validateResourceBook`である。単体選定と二役割の選定組はEMの保存操作・Readerで内部検査する。Coordinatorは新規選定で相関を確定し、既存状態ではReaderの同版の組を再選定せず、Task本文とは別に搬送する。開始と完了は同じPacket由来の選定を使い、完了時は保存済みの全選定と照合する。判断の完全なモデル値はDecisionの保存操作が検査・捕捉して返す。旧Host TokenのParserは撤去し、Host参照は同じStateの`host_operation`と元operationIdへ結合する。
+残る独立受付は`inspectExecutionPlan`、`isPrincipalId`、`isResourceId`、`parseDockerTaskRecoveryId`、`validateResourceBook`である。単体選定と二役割の選定組はEMの保存操作・Readerで内部検査する。Coordinatorは新規選定で相関を確定し、既存状態ではReaderの同版の組を再選定せず、Task本文とは別に搬送する。開始と完了は同じPacket由来の選定を使い、完了時は保存済みの全選定と照合する。判断の完全なモデル値はDecisionの保存操作が検査・捕捉して返す。旧Host TokenのParserは撤去し、Host参照は同じStateの`host_operation`と元operationIdへ結合する。
+
+リソースIDの判定はCoordinatorと共有し、最大128文字とする。Dockerなどの複合回復参照は別の値契約で照合する。
 
 `inspectExecutionPlan` は、新規・再開の両方で、認可・保存観測より前に未信頼の計画を検査する独立した受付として維持する。`savePlan` は現在認可と保存版を要求する一般定義の変更操作であり、この受付を代替しない。
 
@@ -375,7 +377,7 @@ Runtime import graphは実行時参照と型のみ参照を分けて確認する
 
 | 導出キー | 設計項目種別 | 対象 | 正常条件 | 反証する失敗 | 主な試験段階 | 外部境界の段階 | 観測 | 終了後条件 | 未確認 |
 |---|---|---|---|---|---|---|---|---|---|
-| `execution-model.package-boundary` | Interface／State／Failure | 公開95項目・独立ロード・モデル間依存0 | 既存の完成操作・Owner・結果相関を保持 | 内部補助の公開、上位Consumer知識、逆依存 | UT | N/A | RCM-UT-014の入力・結果・現在値と必要な終了確認 | 純粋受付はEffect 0、保存は元対象の確定または未確認を保持 | 全体回帰・実AI・Docker・旧保持物の移行は未実施。上位義務の完了とは別 |
+| `execution-model.package-boundary` | Interface／State／Failure | 固定の公開契約・独立ロード・モデル間依存0 | 既存の完成操作・Owner・結果相関を保持 | 内部補助の公開、上位Consumer知識、逆依存 | UT | N/A | RCM-UT-014の入力・結果・現在値と必要な終了確認 | 純粋受付はEffect 0、保存は元対象の確定または未確認を保持 | 全体回帰・実AI・Docker・旧保持物の移行は未実施。上位義務の完了とは別 |
 | `execution-model.execution-state` | Interface／State／Failure | Task・Attempt・Blocker・Leaseと全Stateの相関 | 既存の完成操作・Owner・結果相関を保持 | 不正遷移・資源未確認の成功化・古い世代 | UT／IT | Direct Boundary | PRL-UT-006／ERB-IT-014の入力・結果・現在値と必要な終了確認 | 純粋受付はEffect 0、保存は元対象の確定または未確認を保持 | 全体回帰・実AI・Docker・旧保持物の移行は未実施。上位義務の完了とは別 |
 | `execution-model.state-publication` | Interface／State／Failure | Lock・CAS・pending・保存証拠の寿命 | 既存の完成操作・Owner・結果相関を保持 | 途中保存・別世代証拠・未知残存・終了不明 | IT | Direct Boundary | RDL-IT-001は配置、PRL-IT-013はState I/O・失効、ERB-IT-014はpending・出版不明・同ID再入場。PRL-IT-012の上位Transportとは分ける | 元版・同対象・一次失敗と未解決義務を保持し、未知・途中出版は保全する | 全体回帰・実AI・Docker・旧保持物の移行は未実施。上位義務の完了とは別 |
 

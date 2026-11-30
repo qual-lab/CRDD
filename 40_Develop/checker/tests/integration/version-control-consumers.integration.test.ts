@@ -507,12 +507,6 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
     "40_Develop/coordinator/src/lifecycle/decision.ts",
   ]);
   assert.deepEqual(
-    externalConsumers(
-      /\b(?:readBranchHead|readRepositoryFilePaths|readWorkingSelections|copyCommitFiles)\b/u,
-    ),
-    [],
-  );
-  assert.deepEqual(
     externalConsumers(/\b(?:readRepositorySnapshot|readRepositoryRevision)\b/u),
     [
       "40_Develop/checker/src/repository/discover.ts",
@@ -530,9 +524,7 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
     .filter(({ source }) =>
       importedVersionControlNames(source).some((name) =>
         [
-          "createCommit",
           "mergeWorkspaceCommit",
-          "createReference",
           "removeReference",
           "CommitSelection",
           "CommitTemporary",
@@ -629,6 +621,7 @@ test("Repository LocationとRepository-local Ignoreの既知Consumer集合が宣
       "40_Develop/crdd-server/src/service/workspace.ts",
       "40_Develop/crdd-server/src/service/execution.ts",
       "40_Develop/crdd-server/src/service/project-context.ts",
+      "40_Develop/crdd-server/src/service/repository-scope.ts",
       "40_Develop/crdd-server/src/service/repository.ts",
       "40_Develop/crdd-server/src/app.ts",
     ].sort(),
@@ -804,6 +797,7 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/crdd-server/src/service/execution-definition.ts",
       "40_Develop/crdd-server/src/service/execution.ts",
       "40_Develop/crdd-server/src/service/project-context.ts",
+      "40_Develop/crdd-server/src/service/repository-scope.ts",
       "40_Develop/crdd-server/src/service/repository.ts",
       "40_Develop/crdd-server/src/transport/api-execution.ts",
       "40_Develop/crdd-server/src/transport/api-repository.ts",

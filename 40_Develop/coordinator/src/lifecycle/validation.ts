@@ -5,32 +5,33 @@
  * @trace ARCH-000014
  * @trace ARCH-000015
  */
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { inspectAiSelectionChoice } from "@qual-lab/crdd-configuration-model";
-import type {
-  AttemptDiagnosticNotice,
-  CompletionResult,
-} from "@qual-lab/crdd-executor";
 import {
   dockerProcessControllerPublicCompletionReasons,
   inspectExecutionPlan,
   leaseAcquisitionRecoveryId,
   OBJECTIVE_STATES,
   type ObjectivePlan,
-  parseDockerTaskRecoveryId,
   type ProjectExecutionState,
   type ProjectTaskState,
+  parseDockerTaskRecoveryId,
   TASK_STATES,
   type TaskStartCandidates,
 } from "@qual-lab/crdd-execution-model";
 import type {
+  AttemptDiagnosticNotice,
+  CompletionResult,
+} from "@qual-lab/crdd-executor";
+import type {
   CallerTaskInput,
   CoordinatorObjectiveRequest,
   CoordinatorProjection,
+  CoordinatorSingleTaskRecoveryObligation,
   CoordinatorStateQuery,
   CoordinatorStateQueryResult,
-  CoordinatorSingleTaskRecoveryObligation,
   Recovery,
   RecoveryStartFailureDiagnostic,
   RecoveryStartFailureNotice,
@@ -1265,14 +1266,8 @@ export function hashCoordinatorContent(content: string): string {
  * @security N/A: validIdentityはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: validIdentityは共有非同期状態を持たない同期処理である。
  */
-export function validIdentity(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 128 &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value)
-  );
-}
+const validIdentity = isResourceId;
+export { validIdentity };
 
 /**
  * Revisionが有効か判定する。
@@ -3645,7 +3640,6 @@ const REQUIRED_REQUEST_KEYS = Object.freeze([
   "maximumConcurrency",
   "maximumReplans",
   "originLane",
-  "adoptResult",
 ] as const);
 
 const OPTIONAL_REQUEST_KEYS = Object.freeze([
@@ -3728,7 +3722,6 @@ export function inspectCoordinatorObjectiveRequest(
     (request.maximumReplans as number) > 32 ||
     (request.originLane !== "interactive" &&
       request.originLane !== "scheduled") ||
-    typeof request.adoptResult !== "boolean" ||
     (Object.hasOwn(request, "workType") &&
       (typeof request.workType !== "string" ||
         !/^[a-z0-9][a-z0-9._-]*$/u.test(request.workType))) ||
@@ -3770,7 +3763,6 @@ export function inspectCoordinatorObjectiveRequest(
     maximumConcurrency: request.maximumConcurrency as number,
     maximumReplans: request.maximumReplans as number,
     originLane: request.originLane,
-    adoptResult: request.adoptResult,
     ...(typeof request.workType === "string"
       ? { workType: request.workType }
       : {}),
@@ -4651,11 +4643,7 @@ function recoverySnapshot(
   if (ids.status !== "ok" || obligations.status !== "ok") return null;
   const copiedIds: string[] = [];
   for (const id of ids.value) {
-    if (
-      !objectiveResultText(id, 512) ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(id)
-    )
-      return null;
+    if (!isCoordinatorRecoveryIdentity(id)) return null;
     copiedIds.push(id);
   }
   const copiedObligations: Readonly<{ kind: string; recoveryId: string }>[] =
@@ -4666,8 +4654,7 @@ function recoverySnapshot(
       !entry ||
       typeof entry.kind !== "string" ||
       !["host", "docker", "execution_process"].includes(entry.kind) ||
-      !objectiveResultText(entry.recoveryId, 512) ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(entry.recoveryId)
+      !isCoordinatorRecoveryIdentity(entry.recoveryId)
     )
       return null;
     copiedObligations.push(
@@ -4743,11 +4730,7 @@ function publicBlockedSnapshot(
     );
     if (
       ids.status !== "ok" ||
-      ids.value.some(
-        (id) =>
-          !objectiveResultText(id, 512) ||
-          !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(id),
-      ) ||
+      ids.value.some((id) => !isCoordinatorRecoveryIdentity(id)) ||
       new Set(ids.value).size !== ids.value.length ||
       (ids.value.length > 0 && record.effectState !== "unknown")
     )

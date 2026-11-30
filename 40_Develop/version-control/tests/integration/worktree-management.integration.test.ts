@@ -25,23 +25,16 @@ import {
 import { createVirtualFileSystem } from "typescript/unstable/fs";
 import { API } from "typescript/unstable/sync";
 import {
-  createCommit,
-  createReference,
   createWorktree,
   getRepository,
   getWorktree,
   mergeWorkspaceCommit,
-  readCommitDiff,
-  readCommitFile,
-  readFile,
   readPrimaryMergeTarget,
   readRepositoryRevision,
   readWorktreeCreationSource,
   removeReference,
   removeWorktree,
 } from "../../src/index.ts";
-import { readBranchHead } from "../../src/repository/reference.ts";
-
 const declarations = new Map<string, ReadonlyMap<string, string>>();
 
 /**
@@ -193,156 +186,19 @@ test("Worktree安全走査は100001項目を量だけで拒否しない", () => 
   );
 });
 
-/**
- * Commit選択の旧件数・Path・message制限だけを撤去し形式拒否を維持する。
- * @trace RFD-IT-029
- * @precondition 実Sourceの私有入力検査だけを既存構文解析補助で抽出する。
- * @stimulus 1001選択・長Path・4097文字messageと重複／管理Path／制御文字を渡す。
- * @observation 入力検査のtrue／false。
- * @oracle 量だけで拒否せず、Git内容の実測・Root・Effect確認は別の実Git試験へ残す。
- * @cleanup N/A: VMと合成値だけ。4000件相当のGit Process発行はしない。
- * @boundary 私有入力検査の局所境界。1001選択の実Git出版成功は主張しない。
- */
-test("Commit選択は1001件・長Path・4097文字を受理し形式不正を拒否する", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/repository/commit.ts", import.meta.url),
-    "utf8",
-  );
-  const validate = runInNewContext(
-    `${["isCommitId", "isCommitPath", "validCommitCreateRequest"]
-      .map((name) => sourceDeclaration(source, name))
-      .join("\n")};validCommitCreateRequest`,
-  ) as (value: unknown) => boolean;
-  const commit = "a".repeat(40);
-  const selection = [
-    ...Array.from({ length: 1000 }, (_, index) => ({
-      path: `src/${index}.txt`,
-      blobId: commit,
-      mode: "100644",
-    })),
-    {
-      path: `${"segment/".repeat(150)}source.txt`,
-      blobId: commit,
-      mode: "100644",
-    },
-  ];
-  const request = {
-    baseCommit: commit,
-    expectedHead: commit,
-    selection,
-    message: "m".repeat(4097),
-    temporaryDirectory: ".crdd/commit-area",
-  };
-  assert.equal(validate(request), true);
-  assert.equal(
-    validate({ ...request, selection: [...selection, selection[0]] }),
-    false,
-  );
-  assert.equal(
-    validate({
-      ...request,
-      selection: [{ ...selection[0], path: "../outside" }],
-    }),
-    false,
-  );
-  assert.equal(validate({ ...request, message: "bad\0message" }), false);
-  assert.equal(validate({ ...request, message: "bad\x7fmessage" }), false);
-});
-
-/**
- * 旧64MiBを超える実Fileの選択Commitを作り通常IndexとHEADを保全する。
- * @trace RFD-IT-029
- * @precondition 自己生成Repositoryの未追跡Fileと専用一時領域だけを使用する。
- * @stimulus 64MiB+1の内容Hashと4097文字messageを公開createCommitへ渡す。
- * @observation Commit成功、Blobの内容長と通常Index／HEAD不変、清掃確認。
- * @oracle 容量だけで拒否せず、元Hash・固定Base・一時物回収を維持する。
- * @cleanup fixtureのexact所有Rootを回収する。
- * @boundary Repository-local実Git。AI・Docker・通信なし。
- */
-test("createCommitは64MiB超の実FileをHash照合して固定し通常Indexを保全する", (t) => {
-  const f = fixture(t);
-  const bytes = Buffer.alloc(64 * 1024 * 1024 + 1, 0x61);
-  fs.writeFileSync(path.join(f.root, "large.txt"), bytes);
-  const blobId = createHash("sha1")
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest("hex");
-  const index = fs.readFileSync(path.join(f.root, ".git", "index"));
-  const temporaryDirectory = ".crdd/large-commit";
-  fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-  const result = createCommit(f.capability, {
-    baseCommit: f.base,
-    expectedHead: f.base,
-    selection: [{ path: "large.txt", blobId, mode: "100644" }],
-    message: "m".repeat(4097),
-    temporaryDirectory,
-  });
-  assert.equal(result.status, "completed", result.reason);
-  assert.equal(result.cleanupConfirmed, true);
-  assert.ok(result.commitId);
-  assert.equal(
-    git(f.root, ["cat-file", "-s", `${result.commitId}:large.txt`]),
-    String(bytes.length),
-  );
-  assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-  assert.deepEqual(fs.readFileSync(path.join(f.root, ".git", "index")), index);
-  assert.deepEqual(fs.readdirSync(path.join(f.root, temporaryDirectory)), []);
-});
-
-/** 新規一時Indexの名称と旧記録のexact回収を実GitとFilesystemで確認する。 @trace RFD-IT-029 */
-test("一時Indexは新名だけを発行し旧記録は同じ実体だけを回収する", (t) => {
+/** 記録済みの一時Indexは同じ実体だけを回収する。 @trace RFD-IT-029 */
+test("記録済み一時Indexは同じ実体だけを回収する", (t) => {
   const f = fixture(t);
   const temporaryDirectory = ".crdd/commit-area";
   const directory = path.join(f.root, temporaryDirectory);
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(f.root, "source.txt"), "selected\n");
-  const blobId = git(f.root, ["hash-object", "--no-filters", "source.txt"]);
-  const remove = fs.rmSync;
-  const cleanup = t.mock.method(
-    fs,
-    "rmSync",
-    (...args: Parameters<typeof remove>) => {
-      if (typeof args[0] === "string" && path.dirname(args[0]) === directory)
-        throw Error("synthetic_cleanup_failure");
-      return Reflect.apply(remove, fs, args);
-    },
-  );
-  let pending: ReturnType<typeof createCommit>;
-  try {
-    pending = createCommit(f.capability, {
-      baseCommit: f.base,
-      expectedHead: f.base,
-      selection: [{ path: "source.txt", blobId, mode: "100644" }],
-      message: "selected commit",
-      temporaryDirectory,
-    });
-  } finally {
-    cleanup.mock.restore();
-  }
-  assert.equal(pending.status, "blocked");
-  assert.equal(pending.reason, "commit_temporary_cleanup_unconfirmed");
-  assert.ok(pending.temporary?.identity);
-  assert.ok(pending.commitId);
-  const temporary = pending.temporary;
-  assert.match(
-    temporary.relativePath,
-    /^\.crdd\/commit-area\/commit-index-[A-Za-z0-9]{6}$/u,
-  );
-  assert.deepEqual(fs.readdirSync(directory), [
-    path.posix.basename(temporary.relativePath),
-  ]);
   const name = "refs/heads/commit-index-test";
-  const retry = (value: typeof temporary) =>
+  const retry = (value: { relativePath: string; identity: string }) =>
     removeReference(f.capability, {
       name,
       expectedCommitId: f.base,
       temporaryIndex: { directory: temporaryDirectory, value },
     });
-  const currentResult = retry(temporary);
-  assert.equal(currentResult.status, "completed", currentResult.reason);
-  assert.equal(currentResult.cleanupConfirmed, true);
-  assert.deepEqual(fs.readdirSync(directory), []);
-
   const recorded = (basename: string) => {
     const child = path.join(directory, basename);
     fs.mkdirSync(child);
@@ -356,12 +212,28 @@ test("一時Indexは新名だけを発行し旧記録は同じ実体だけを回
     };
   };
   const old = recorded("candidate-index-Ab12cD");
+  const previous = recorded("commit-index-Ab12cD");
   const sibling = recorded("candidate-index-1234567");
   const newLookalike = recorded("commit-index-Ab12");
-  assert.equal(
-    createReference(f.capability, { name, commitId: f.base }).status,
-    "completed",
-  );
+  git(f.root, ["update-ref", name, f.base]);
+  const previousResult = retry(previous);
+  assert.equal(previousResult.status, "completed", previousResult.reason);
+  assert.equal(previousResult.cleanupConfirmed, true);
+  assert.equal(fs.existsSync(path.join(f.root, previous.relativePath)), false);
+  git(f.root, ["update-ref", name, f.base]);
+  for (const invalidOid of [null, "not-an-oid"]) {
+    assert.throws(
+      () =>
+        removeReference(f.capability, {
+          name,
+          expectedCommitId: invalidOid as string,
+          temporaryIndex: { directory: temporaryDirectory, value: old },
+        }),
+      /reference_input_invalid/u,
+    );
+    assert.ok(fs.existsSync(path.join(f.root, old.relativePath)));
+    assert.equal(git(f.root, ["rev-parse", name]), f.base);
+  }
   for (const invalid of [
     sibling,
     newLookalike,
@@ -401,14 +273,7 @@ test("一時Indexは新名だけを発行し旧記録は同じ実体だけを回
 test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Branchを処置しない", (t) => {
   const f = fixture(t);
   const name = `refs/heads/synthetic-held/${randomUUID()}`;
-  const created = createReference(f.capability, { name, commitId: f.base });
-  assert.equal(created.status, "completed", created.reason);
-  assert.equal(created.present, true);
-  assert.equal(created.effectConfirmed, true);
-  assert.equal(git(f.root, ["rev-parse", name]), f.base);
-  const repeated = createReference(f.capability, { name, commitId: f.base });
-  assert.equal(repeated.status, "completed");
-  assert.equal(repeated.effectIssued, false);
+  git(f.root, ["update-ref", name, f.base]);
   const changed = removeReference(f.capability, {
     name,
     expectedCommitId: "0".repeat(f.base.length),
@@ -426,9 +291,9 @@ test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Br
   const dangling = readRepositoryRevision(f.capability, { reference: alias });
   assert.equal(dangling.status, "blocked");
   assert.equal(dangling.reason, "reference_not_direct");
-  const refused = createReference(f.capability, {
+  const refused = removeReference(f.capability, {
     name: alias,
-    commitId: f.base,
+    expectedCommitId: f.base,
   });
   assert.equal(refused.reason, "reference_not_direct");
   assert.equal(refused.effectIssued, false);
@@ -465,7 +330,10 @@ test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Br
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
   assert.throws(
     () =>
-      createReference(f.capability, { name: "../outside", commitId: f.base }),
+      removeReference(f.capability, {
+        name: "../outside",
+        expectedCommitId: f.base,
+      }),
     /reference_input_invalid/u,
   );
   const linked = path.join(f.root, "linked-ref-observation");
@@ -487,14 +355,6 @@ test("Referenceは上位指定名と期待OIDを保持し別対象と使用中Br
       "refs/bisect/held",
       "refs/rewritten/held",
     ]) {
-      assert.throws(
-        () =>
-          createReference(verifiedLinked.capability, {
-            name: privateName,
-            commitId: f.base,
-          }),
-        /reference_input_invalid/u,
-      );
       assert.throws(
         () =>
           removeReference(verifiedLinked.capability, {
@@ -1244,19 +1104,9 @@ test("作成前の同名Refは間接参照も衝突とし観測不能も停止�
 test("Worktree作成は別OIDや別Repositoryの確認済み基準を使わない", (t) => {
   const f = fixture(t);
   const target = workspaceWorktreeTarget(randomUUID());
-  const observedBase = readBranchHead(f.capability, "main");
-  assert.equal(observedBase?.commitId, f.base);
-  assert.ok(observedBase);
   const checked = readWorktreeCreationSource(f.capability, "main").observedBase;
   assert.ok(checked);
   git(f.root, ["config", "filter.fixture.smudge", "unused-fixture-filter"]);
-  const unchecked = createWorktree(f.capability, {
-    ...target,
-    baseCommit: f.base,
-    observedBase,
-  });
-  assert.equal(unchecked.reason, "worktree_external_filter_unsupported");
-  assert.equal(unchecked.effectIssued, false);
   const stale = createWorktree(f.capability, {
     ...target,
     baseCommit: f.base,
@@ -1300,12 +1150,12 @@ test("Worktree作成は別OIDや別Repositoryの確認済み基準を使わな�
     createWorktree(f.capability, {
       ...target,
       baseCommit: otherCommit,
-      observedBase,
+      observedBase: checked,
     }),
     createWorktree(another.capability, {
       ...target,
       baseCommit: f.base,
-      observedBase,
+      observedBase: checked,
     }),
   ]) {
     assert.equal(result.reason, "worktree_commit_invalid");
@@ -1314,7 +1164,10 @@ test("Worktree作成は別OIDや別Repositoryの確認済み基準を使わな�
   git(f.root, ["update-ref", "refs/heads/bad-target", f.base]);
   const refFile = path.join(f.root, ".git", "refs", "heads", "bad-target");
   fs.writeFileSync(refFile, `${tree}\n`);
-  assert.equal(readBranchHead(f.capability, "bad-target"), null);
+  assert.equal(
+    readWorktreeCreationSource(f.capability, "bad-target").observedBase,
+    null,
+  );
 });
 
 /**
@@ -1653,603 +1506,6 @@ test("getWorktreeはMain外の正規Linkedと未Commitを原本から観測す�
   assert.equal(empty.observation?.branchHead, null);
 });
 
-/**
- * 選択Treeの区切り・全応答をexactに確認する。
- * @responsibility 一括化で不正応答を正規化せず、元の拒否条件を維持する。
- * @trace RFD-IT-029
- * @precondition 実私有宣言と有限のGit応答を使用する。
- * @stimulus 正規複数行、空応答、NUL欠測・重複・要求外・失敗を渡す。
- * @observation exactなレコードと拒否例外。
- * @oracle 不明応答を空値や正規NULへ補完しない。
- * @cleanup N/A: メモリ内の評価だけ。
- * @boundary Gitの物理実行は行わない値契約。
- */
-test("選択Treeの一括読取りは不正NUL・重複・要求外・失敗を補完しない", () => {
-  const source = fs.readFileSync(
-    new URL("../../src/repository/commit.ts", import.meta.url),
-    "utf8",
-  );
-  const read = runInNewContext(
-    `${sourceDeclaration(source, "readSelectedTreeEntries")};readSelectedTreeEntries`,
-  ) as (
-    ctx: { owner: string; run: () => { status: number; stdout: string } },
-    commit: string,
-    paths: readonly string[],
-  ) => Map<string, string>;
-  const a = `100644 blob ${"a".repeat(40)}\ta.txt`;
-  const b = `100755 blob ${"b".repeat(40)}\tb.txt`;
-  const ctx = (stdout: string, status = 0) => ({
-    owner: "owner",
-    run: () => ({ status, stdout }),
-  });
-  const positive = read(ctx(`${a}\0${b}\0`), "c".repeat(40), [
-    "a.txt",
-    "b.txt",
-  ]);
-  assert.equal(positive.get("a.txt"), `${a}\0`);
-  assert.equal(positive.get("b.txt"), `${b}\0`);
-  assert.equal(read(ctx(""), "c".repeat(40), ["a.txt"]).size, 0);
-  for (const response of [`${a}`, `${a}\0\0`, `${a}\0${a}\0`, `${b}\0`])
-    assert.throws(
-      () => read(ctx(response), "c".repeat(40), ["a.txt"]),
-      /commit_create_content_mismatch/u,
-    );
-  assert.throws(
-    () => read(ctx("", 1), "c".repeat(40), ["a.txt"]),
-    /commit_create_content_mismatch/u,
-  );
-});
-
-/**
- * 削除元Treeの観測失敗を確認する。
- * @responsibility 既存のGit失敗理由と一時物回収を維持する。
- * @trace RFD-IT-029
- * @precondition 新品Repositoryと専用一時Index領域だけ。
- * @stimulus 削除対象の基準Tree観測へ非0終了を注入する。
- * @observation 拒否理由、元IndexとRef、一時物回収。
- * @oracle Git失敗として拒否し、通常Index・HEAD・Refを変更しない。
- * @cleanup fixtureが今回Rootだけ回収する。
- * @boundary ローカル実Git。AI・Docker・送信なし。
- */
-test("削除元Tree観測の非0は元のGit失敗理由と一時物回収を保持する", (t) => {
-  const f = fixture(t);
-  const temporaryDirectory = ".crdd/delete-failure";
-  fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-  const index = fs.readFileSync(path.join(f.root, ".git", "index"));
-  const refs = git(f.root, [
-    "for-each-ref",
-    "--format=%(refname) %(objectname)",
-  ]);
-  fs.unlinkSync(path.join(f.root, "source.txt"));
-  const original = childProcess.spawnSync;
-  let injected = 0;
-  childProcess.spawnSync = new Proxy(original, {
-    apply(fn, receiver, args) {
-      const result = Reflect.apply(fn, receiver, args);
-      const argv = args[1] as string[];
-      if (
-        argv.includes("ls-tree") &&
-        argv.includes(f.base) &&
-        argv.includes("source.txt")
-      ) {
-        injected++;
-        return { ...result, status: 1 };
-      }
-      return result;
-    },
-  });
-  syncBuiltinESMExports();
-  try {
-    const result = createCommit(f.capability, {
-      baseCommit: f.base,
-      expectedHead: f.base,
-      selection: [{ path: "source.txt", mode: null, blobId: null }],
-      temporaryDirectory,
-      message: "delete observation failure",
-    });
-    assert.equal(injected, 1);
-    assert.equal(result.status, "blocked");
-    assert.equal(result.reason, "commit_create_git_failed");
-    assert.equal(result.cleanupConfirmed, true);
-    assert.equal(result.temporary, null);
-    assert.deepEqual(
-      fs.readFileSync(path.join(f.root, ".git", "index")),
-      index,
-    );
-    assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-    assert.equal(
-      git(f.root, ["for-each-ref", "--format=%(refname) %(objectname)"]),
-      refs,
-    );
-  } finally {
-    childProcess.spawnSync = original;
-    syncBuiltinESMExports();
-  }
-});
-
-/**
- * 大集合と同OID再利用の実Gitを確認する。
- * @responsibility 各File検査を省略せず、Index・HEAD・Refの非変更を維持する。
- * @trace RFD-IT-029
- * @precondition 新品Repositoryと専用一時Index領域だけ。
- * @stimulus 1001同Blob・特殊表記Pathと、二件目だけ内容差を与える。
- * @observation 固定Tree、Object書込み・Index更新回数、元IndexとRef、一時物回収。
- * @oracle 全件固定は成立し、同OIDでも後続の改変はEffect保持で拒否する。
- * @cleanup fixtureが今回Rootだけ回収する。
- * @boundary ローカル実Git。AI・Docker・送信なし。
- */
-test("createCommitは1001選択を一括Index更新し捕捉byteと通常Indexを保持する", (t) => {
-  const f = fixture(t);
-  const temporaryDirectory = ".crdd/large-selection";
-  fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-  const index = path.join(f.root, ".git", "index");
-  const before = fs.readFileSync(index);
-  const refs = git(f.root, [
-    "for-each-ref",
-    "--format=%(refname) %(objectname)",
-  ]);
-  const bytes = Buffer.from("a");
-  const blobId = createHash("sha1")
-    .update("blob 1\0")
-    .update(bytes)
-    .digest("hex");
-  fs.mkdirSync(path.join(f.root, "selected"));
-  const selection = Array.from({ length: 1001 }, (_, at) => {
-    const relative = `selected/path ${at} '日本語'.txt`;
-    fs.writeFileSync(path.join(f.root, relative), bytes);
-    return { path: relative, mode: "100644" as const, blobId };
-  });
-  const original = childProcess.spawnSync;
-  let blobWrites = 0,
-    indexUpdates = 0;
-  childProcess.spawnSync = new Proxy(original, {
-    apply(fn, receiver, args) {
-      const argv = args[1] as string[];
-      if (argv.includes("hash-object") && argv.includes("-w")) blobWrites++;
-      if (argv.includes("--index-info")) indexUpdates++;
-      return Reflect.apply(fn, receiver, args);
-    },
-  });
-  syncBuiltinESMExports();
-  try {
-    const result = createCommit(f.capability, {
-      baseCommit: f.base,
-      expectedHead: f.base,
-      selection,
-      temporaryDirectory,
-      message: "batched captured bytes",
-    });
-    assert.equal(result.status, "completed", result.reason);
-    assert.equal(result.cleanupConfirmed, true);
-    assert.equal(result.temporary, null);
-    assert.ok(result.commitId);
-    assert.equal(blobWrites, 1);
-    assert.equal(indexUpdates, 1);
-    assert.deepEqual(
-      [...result.changedPaths].sort(),
-      selection.map((item) => item.path).sort(),
-    );
-    assert.deepEqual(fs.readFileSync(index), before);
-    assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-    assert.equal(
-      git(f.root, ["for-each-ref", "--format=%(refname) %(objectname)"]),
-      refs,
-    );
-    const first = selection[0],
-      second = selection[1];
-    assert.ok(first && second);
-    fs.writeFileSync(path.join(f.root, second.path), "changed");
-    const rejected = createCommit(f.capability, {
-      baseCommit: f.base,
-      expectedHead: f.base,
-      selection: [first, second],
-      temporaryDirectory,
-      message: "reused oid must not skip bytes",
-    });
-    assert.equal(rejected.status, "blocked");
-    assert.equal(rejected.reason, "commit_create_content_changed");
-    assert.equal(rejected.effectIssued, true);
-    assert.equal(rejected.cleanupConfirmed, true);
-    assert.equal(rejected.temporary, null);
-    assert.deepEqual(fs.readFileSync(index), before);
-    assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-    assert.equal(
-      git(f.root, ["for-each-ref", "--format=%(refname) %(objectname)"]),
-      refs,
-    );
-  } finally {
-    childProcess.spawnSync = original;
-    syncBuiltinESMExports();
-  }
-});
-
-/**
- * Main／Linkedの完成Commit・Ref・削除操作を照合する。
- * @responsibility 技術対象と上位保持Refを分離する。
- * @trace RFD-IT-029
- * @precondition 新品MainとLinked及び専用一時領域。
- * @stimulus 空Tree固定・選択・削除・祖先観測失敗を与える。
- * @observation 元Index・HEAD・Refと固定Blob・Cleanup。
- * @oracle 対象照合と選択だけを確定し、通常作業内容は変更しない。
- * @cleanup fixtureが今回Rootだけ回収する。
- * @boundary ローカル実Git。外部Providerなし。
- */
-test("createCommitはMain／Linkedで通常IndexとHEADとRefを更新しない", (t) => {
-  for (const mode of ["main", "linked"]) {
-    const f = fixture(t);
-    fs.mkdirSync(path.join(f.root, "nested", "child"), { recursive: true });
-    fs.writeFileSync(
-      path.join(f.root, "nested", "child", "tracked.txt"),
-      "base\n",
-    );
-    git(f.root, ["add", "--", "nested/child/tracked.txt"]);
-    git(f.root, ["commit", "-m", "nested baseline"]);
-    const base = git(f.root, ["rev-parse", "HEAD"]);
-    const id = randomUUID();
-    const target = {
-      relativePath: `.crdd/technical/${id}/tree`,
-      branch: `synthetic/${id}`,
-    };
-    let directory = f.root;
-    let repository = f.capability;
-    if (mode === "linked") {
-      const created = createWorktree(f.capability, {
-        ...target,
-        baseCommit: base,
-      });
-      assert.equal(created.status, "completed", created.reason);
-      directory = path.join(f.root, target.relativePath);
-      const acquired = getRepository(directory);
-      assert.equal(acquired.status, "completed");
-      if (acquired.status !== "completed") throw Error("linked_missing");
-      repository = acquired.capability;
-    }
-    const temporaryDirectory = `.crdd/commit-area/${id}`;
-    fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-    const indexName = git(directory, ["rev-parse", "--git-path", "index"]);
-    const index = path.resolve(directory, indexName);
-    const before = fs.readFileSync(index);
-    const refs = git(f.root, [
-      "for-each-ref",
-      "--format=%(refname) %(objectname)",
-    ]);
-    const cleanRequest = {
-      baseCommit: base,
-      expectedHead: base,
-      selection: [],
-      message: "fixed unchanged baseline",
-      temporaryDirectory,
-    };
-    const emptyRejected = createCommit(repository, cleanRequest);
-    assert.equal(emptyRejected.status, "blocked");
-    assert.equal(emptyRejected.effectIssued, false);
-    const clean = createCommit(repository, {
-      ...cleanRequest,
-      allowEmpty: true,
-    });
-    assert.equal(clean.status, "completed", clean.reason);
-    assert.equal(clean.cleanupConfirmed, true);
-    assert.ok(clean.commitId);
-    assert.notEqual(clean.commitId, base);
-    assert.equal(
-      git(directory, ["rev-parse", `${clean.commitId}^{tree}`]),
-      git(directory, ["rev-parse", `${base}^{tree}`]),
-    );
-    const fixedFile = readCommitFile(repository, {
-      commit: clean.commitId,
-      path: "source.txt",
-    });
-    assert.ok(fixedFile);
-    assert.equal(
-      fixedFile.blobId,
-      git(directory, ["rev-parse", `${base}:source.txt`]),
-    );
-    assert.equal(fixedFile.bytes.toString("utf8"), "base\n");
-    assert.deepEqual(fs.readFileSync(index), before);
-    assert.equal(git(directory, ["rev-parse", "HEAD"]), base);
-    assert.equal(
-      git(f.root, ["for-each-ref", "--format=%(refname) %(objectname)"]),
-      refs,
-    );
-    fs.writeFileSync(path.join(directory, "source.txt"), "selected\n");
-    const blob = git(directory, ["hash-object", "--no-filters", "source.txt"]);
-    const result = createCommit(repository, {
-      baseCommit: base,
-      expectedHead: base,
-      selection: [{ path: "source.txt", mode: "100644", blobId: blob }],
-      message: "synthetic selected commit",
-      temporaryDirectory,
-    });
-    assert.equal(result.status, "completed", result.reason);
-    assert.equal(result.cleanupConfirmed, true);
-    assert.ok(result.commitId);
-    assert.equal(git(directory, ["rev-parse", "HEAD"]), base);
-    assert.deepEqual(fs.readFileSync(index), before);
-    assert.equal(
-      git(f.root, ["for-each-ref", "--format=%(refname) %(objectname)"]),
-      refs,
-    );
-    const reference = `refs/heads/held/${id}`;
-    const absent = readRepositoryRevision(f.capability, { reference });
-    assert.equal(absent.status, "completed");
-    assert.equal(absent.present, false);
-    assert.equal(absent.commitId, null);
-    const original = childProcess.spawnSync;
-    childProcess.spawnSync = ((command, args, options) => {
-      const value = Reflect.apply(original, childProcess, [
-        command,
-        args,
-        options,
-      ]);
-      return Array.isArray(args) &&
-        args.includes("show-ref") &&
-        args.includes("--exists") &&
-        args.includes(reference)
-        ? { ...value, status: 1 }
-        : value;
-    }) as typeof childProcess.spawnSync;
-    syncBuiltinESMExports();
-    try {
-      const unknown = readRepositoryRevision(f.capability, { reference });
-      assert.notEqual(unknown.status, "completed");
-      assert.equal(unknown.present, null);
-    } finally {
-      childProcess.spawnSync = original;
-      syncBuiltinESMExports();
-    }
-    assert.equal(
-      createReference(f.capability, {
-        name: reference,
-        commitId: result.commitId,
-      }).status,
-      "completed",
-    );
-    assert.equal(git(f.root, ["rev-parse", reference]), result.commitId);
-    const tracked = "nested/child/tracked.txt";
-    const ancestor = path.join(directory, "nested");
-    for (const mutation of ["error", "link"] as const) {
-      const original = fs.lstatSync;
-      let observations = 0;
-      const observe = ((...args: Parameters<typeof fs.lstatSync>) => {
-        if (args[0] === ancestor && ++observations === 2) {
-          if (mutation === "error")
-            throw Object.assign(Error("injected"), { code: "EACCES" });
-          return { isDirectory: () => true, isSymbolicLink: () => true };
-        }
-        return Reflect.apply(original, fs, args);
-      }) as typeof fs.lstatSync;
-      assert.equal(Reflect.set(fs, "lstatSync", observe), true);
-      syncBuiltinESMExports();
-      try {
-        assert.throws(
-          () => readFile(repository, { path: tracked }),
-          /repository_file_content_changed/u,
-        );
-        assert.equal(observations, 2);
-      } finally {
-        assert.equal(Reflect.set(fs, "lstatSync", original), true);
-        syncBuiltinESMExports();
-      }
-    }
-    fs.rmSync(path.join(directory, "nested"), { recursive: true });
-    const deletion = readFile(repository, { path: tracked });
-    assert.equal(deletion.selection.blobId, null);
-    assert.equal(deletion.content, null);
-    const removed = createCommit(repository, {
-      baseCommit: base,
-      expectedHead: base,
-      selection: [deletion.selection],
-      message: "directory deletion",
-      temporaryDirectory,
-    });
-    assert.equal(removed.status, "completed", removed.reason);
-    assert.equal(removed.cleanupConfirmed, true);
-    assert.ok(removed.commitId);
-    const whole = readCommitDiff(repository, {
-      baseCommit: base,
-      commitId: removed.commitId,
-    });
-    assert.equal(whole.path, null);
-    assert.deepEqual(whole.changedPaths, [tracked]);
-    assert.match(whole.patch, /deleted file mode/u);
-    const one = readCommitDiff(repository, {
-      baseCommit: base,
-      commitId: removed.commitId,
-      path: tracked,
-    });
-    assert.deepEqual(one.changedPaths, [tracked]);
-    assert.equal(one.patch, whole.patch);
-    const unchanged = readCommitDiff(repository, {
-      baseCommit: base,
-      commitId: base,
-    });
-    assert.deepEqual(unchanged.changedPaths, []);
-    assert.equal(unchanged.patch, "");
-    assert.throws(
-      () =>
-        readCommitDiff(repository, {
-          baseCommit: base,
-          commitId: base,
-          path: "../outside",
-        }),
-      /commit_diff_input_invalid/u,
-    );
-    assert.throws(
-      () => readFile(repository, { path: "missing/never.txt" }),
-      /repository_file_not_found/u,
-    );
-    const unrelated = createCommit(repository, {
-      baseCommit: base,
-      expectedHead: base,
-      selection: [{ path: "missing/never.txt", blobId: null, mode: null }],
-      message: "not a tracked deletion",
-      temporaryDirectory,
-    });
-    assert.equal(unrelated.status, "blocked");
-    assert.equal(unrelated.reason, "commit_create_deletion_mismatch");
-    assert.equal(unrelated.cleanupConfirmed, true);
-    assert.equal(git(directory, ["rev-parse", "HEAD"]), base);
-    assert.deepEqual(fs.readFileSync(index), before);
-  }
-});
-
-/**
- * 固定候補の読取りに可変Worktreeの準備が入らないことを検証する。
- * @trace RFD-IT-029
- * @boundary 自己生成Repositoryと実Git。固定親・差分・Blob照合と無変更を検証する。
- */
-test("既存の固定CommitはWorktree準備なしで親・差分・Blobを照合する", (t) => {
-  const f = fixture(t);
-  const temporaryDirectory = ".crdd/fixed-commit-check";
-  fs.mkdirSync(path.join(f.root, temporaryDirectory), { recursive: true });
-  fs.writeFileSync(path.join(f.root, "source.txt"), "selected\n");
-  const blob = git(f.root, ["hash-object", "--no-filters", "source.txt"]);
-  const selection = [
-    { path: "source.txt", blobId: blob, mode: "100644" },
-  ] as const;
-  const request = {
-    baseCommit: f.base,
-    expectedHead: f.base,
-    selection,
-    message: "fixed selection",
-    temporaryDirectory,
-  };
-  const fixed = createCommit(f.capability, request);
-  assert.equal(fixed.status, "completed", fixed.reason);
-  assert.ok(fixed.commitId);
-  git(f.root, ["config", "filter.audit.process", "must-not-run"]);
-  git(f.root, ["config", "diff.external", "must-not-run"]);
-  const index = path.join(f.root, ".git", "index");
-  const originalIndex = fs.readFileSync(index);
-  fs.writeFileSync(
-    path.join(f.root, "source.txt"),
-    "working tree has since changed\n",
-  );
-  const commandNames = [
-    "rev-list",
-    "diff-tree",
-    "ls-tree",
-    "worktree",
-    "config",
-    "check-ref-format",
-    "symbolic-ref",
-    "show",
-    "merge-base",
-  ];
-  const commands: string[] = [];
-  const config = path.join(f.root, ".git", "config");
-  const common = path.join(f.root, ".git", "commondir");
-  const configBytes = fs.readFileSync(config);
-  let fault: "config" | "commondir" | null = null;
-  let mutateAfter: "rev-list" | "ls-tree" = "rev-list";
-  let configReads = 0;
-  const open = fs.openSync;
-  const configProbe = t.mock.method(
-    fs,
-    "openSync",
-    (...args: Parameters<typeof open>) => {
-      if (
-        String(args[0]) === config &&
-        (args[1] === "r" || args[1] === fs.constants.O_RDONLY)
-      )
-        configReads++;
-      return Reflect.apply(open, fs, args);
-    },
-  );
-  const spawn = childProcess.spawnSync;
-  const probe = t.mock.method(
-    childProcess,
-    "spawnSync",
-    (...args: Parameters<typeof spawn>) => {
-      const name =
-        args[0] === "git" && Array.isArray(args[1])
-          ? args[1].find((item) => commandNames.includes(item))
-          : undefined;
-      if (name) commands.push(name);
-      const result = Reflect.apply(spawn, childProcess, args);
-      if (name === mutateAfter && fault !== null) {
-        if (fault === "config")
-          fs.appendFileSync(config, "\n# observed change\n");
-        else fs.writeFileSync(common, ".\n", { flag: "wx" });
-      }
-      return result;
-    },
-  );
-  syncBuiltinESMExports();
-  try {
-    const verified = createCommit(f.capability, {
-      ...request,
-      previousCommit: fixed.commitId,
-    });
-    assert.equal(verified.status, "completed", verified.reason);
-    assert.equal(verified.commitId, fixed.commitId);
-    assert.equal(verified.effectIssued, false);
-    assert.deepEqual(verified.changedPaths, ["source.txt"]);
-    assert.deepEqual(commands.splice(0), ["rev-list", "diff-tree", "ls-tree"]);
-    assert.equal(configReads, 2);
-    for (const [modify, reason] of [
-      [{ baseCommit: fixed.commitId }, "commit_create_parent_mismatch"],
-      [
-        { selection: [{ ...selection[0], path: "not-selected.txt" }] },
-        "commit_create_selection_mismatch",
-      ],
-      [
-        { selection: [{ ...selection[0], blobId: "d".repeat(40) }] },
-        "commit_create_content_mismatch",
-      ],
-      [
-        { selection: [{ ...selection[0], mode: "100755" as const }] },
-        "commit_create_content_mismatch",
-      ],
-    ] as const) {
-      const rejected = createCommit(f.capability, {
-        ...request,
-        previousCommit: fixed.commitId,
-        ...modify,
-      });
-      assert.equal(rejected.status, "blocked");
-      assert.equal(rejected.reason, reason);
-      assert.equal(rejected.effectIssued, false);
-      assert.equal(rejected.commitId, null);
-    }
-    for (const [target, phase, expected] of [
-      ["config", "rev-list", ["rev-list"]],
-      ["commondir", "rev-list", ["rev-list"]],
-      ["config", "ls-tree", ["rev-list", "diff-tree", "ls-tree"]],
-    ] as const) {
-      commands.length = 0;
-      fault = target;
-      mutateAfter = phase;
-      try {
-        const stopped = createCommit(f.capability, {
-          ...request,
-          previousCommit: fixed.commitId,
-        });
-        assert.equal(stopped.status, "blocked", target);
-        assert.equal(stopped.commitId, null);
-        assert.equal(stopped.effectIssued, false);
-        assert.deepEqual(stopped.changedPaths, []);
-        assert.deepEqual(commands, expected);
-      } finally {
-        fault = null;
-        if (target === "config") fs.writeFileSync(config, configBytes);
-        else if (fs.existsSync(common)) fs.unlinkSync(common);
-      }
-    }
-  } finally {
-    probe.mock.restore();
-    configProbe.mock.restore();
-    syncBuiltinESMExports();
-  }
-  assert.equal(git(f.root, ["rev-parse", "HEAD"]), f.base);
-  assert.deepEqual(fs.readFileSync(index), originalIndex);
-  assert.equal(
-    fs.readFileSync(path.join(f.root, "source.txt"), "utf8"),
-    "working tree has since changed\n",
-  );
-  assert.deepEqual(fs.readdirSync(path.join(f.root, temporaryDirectory)), []);
-});
-
 /** 対象Workspaceの通常Commitだけをマージし、他の操作を再入場で取り違えない。 @trace RFD-IT-029 */
 test("通常のWorkspaceコミットを候補Refなしでマージし同じ操作だけ再観測する", (t) => {
   const f = fixture(t);
@@ -2314,7 +1570,7 @@ test("通常のWorkspaceコミットを候補Refなしでマージし同じ操�
     (...args: Parameters<typeof spawn>) => {
       if (
         !changedBranch &&
-        args[0] === "git" &&
+        /^git(?:\.exe)?$/iu.test(path.basename(args[0])) &&
         args[1]?.includes("--is-ancestor")
       ) {
         changedBranch = true;

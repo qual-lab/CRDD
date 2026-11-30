@@ -9,15 +9,44 @@
  * @boundary PRL-UT-014=N/A: Coordinator Application Portは外部実行境界を持たない。
  */
 import assert from "node:assert/strict";
+import { isResourceId } from "@qual-lab/crdd-execution-model";
 import test from "node:test";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-
-import { COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT } from "../../src/lifecycle/types.ts";
-import { snapshotSingleTaskResult } from "../../src/lifecycle/execution.ts";
 import { runObjective } from "../../src/index.ts";
-import { runObjective as runObjectiveImplementation } from "../../src/lifecycle/execution.ts";
+import {
+  runObjective as runObjectiveImplementation,
+  snapshotSingleTaskResult,
+} from "../../src/lifecycle/execution.ts";
+import { COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT } from "../../src/lifecycle/types.ts";
+import {
+  COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
+  inspectCoordinatorObjectiveResult,
+  validIdentity,
+} from "../../src/lifecycle/validation.ts";
 
 const repositoryRevision = "a".repeat(40);
+
+/** 両パッケージのリソースID境界を同じ判定で守る。 @trace PRL-UT-014 */
+test("リソースIDは128文字を受理し129文字を拒否する", () => {
+  assert.strictEqual(validIdentity, isResourceId);
+  for (const validate of [isResourceId, validIdentity]) {
+    assert.equal(validate(`r${"a".repeat(127)}`), true);
+    assert.equal(validate(`r${"a".repeat(128)}`), false);
+    assert.equal(validate("-resource"), false);
+  }
+  const recoveryId = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+  assert.equal(isResourceId(recoveryId), false);
+  const result = {
+    contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
+    status: "blocked",
+    reason: "coordinator_execution_recovery_required",
+    effectState: "unknown",
+    cleanupConfirmed: false,
+    manualRecoveryRequired: true,
+    recoveryIds: [recoveryId],
+  };
+  assert.deepEqual(inspectCoordinatorObjectiveResult(result), result);
+});
 
 /**
  * Package Rootから統合後の受付本体へ直接つなぐ。
@@ -270,7 +299,6 @@ function objectiveRequest() {
     maximumConcurrency: 2,
     maximumReplans: 1,
     originLane: "interactive",
-    adoptResult: false,
   } as const);
 }
 
@@ -292,8 +320,6 @@ function decisionRequest() {
     decisionId: "decision-1",
     projectId: "project-1",
     milestoneId: "milestone-1",
-    generation: 2,
-    repositoryRevision,
     selectedOption: "resume",
     comment: "再開する",
   } as const;
@@ -485,14 +511,11 @@ test("Objectiveの明示選択は不正形式・Accessor・Proxyを実行せず�
   );
 });
 
+import { inspectCoordinatorObjectiveRequest } from "../../src/index.ts";
 import {
   COORDINATOR_HUMAN_DECISION_CONTRACT,
   inspectCoordinatorDecisionRequest,
 } from "../../src/lifecycle/decision.ts";
-
-import { inspectCoordinatorObjectiveRequest } from "../../src/index.ts";
-
-import { COORDINATOR_PUBLIC_RUNTIME_CONTRACT } from "../../src/lifecycle/validation.ts";
 
 /**
  * Objective要求は未知field・accessor・ProxyをEffect前に拒否するを検証する。

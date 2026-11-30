@@ -199,7 +199,7 @@ test("同Project Relationは集合整合と一意Ownerを保つ", () => {
  * @responsibility 共通実体の保存結果を保ち、別種別の専用操作と種別選択を公開しないことを検証する。
  * @trace CPR-IT-010
  * @precondition 空の試験Repositoryに両種別の公開Applicationを生成する。
- * @stimulus 両公開面の登録・一覧・取得・更新・改訂競合・削除確認と誤種別入力を確認する。
+ * @stimulus 両公開面の登録・一覧・取得・更新・改訂競合・削除と誤種別入力を確認する。
  * @observation 正本の種別、結果、一覧と公開操作名を確認する。
  * @oracle 両登録が完了し、専用操作は相互非公開、誤種別登録は拒否される。
  * @cleanup 作成した試験Rootをfinallyで削除する。
@@ -302,17 +302,7 @@ test("公開CRUDは生成した種別だけを操作する", () => {
       const deletion = operations.inspectDeletion(id);
       assert.equal(deletion.record?.revision, 2);
       assert.deepEqual(deletion.relationPaths, []);
-      const request = {
-        id,
-        expectedRevision: 2,
-        reason: "mistaken_registration" as const,
-      };
-      const unconfirmed = operations.delete({ ...request, confirmed: false });
-      assert.equal(unconfirmed.status, "blocked");
-      assert.equal(unconfirmed.reason, "record_delete_confirmation_required");
-      assert.equal(unconfirmed.filesystemEffectCount, 0);
-      assert.equal(readFileSync(file, "utf8"), next);
-      const deleted = operations.delete({ ...request, confirmed: true });
+      const deleted = operations.delete({ id });
       assert.equal(deleted.status, "completed");
       assert.equal(deleted.reason, "record_deleted");
       assert.equal(deleted.filesystemEffectCount, 1);
@@ -804,13 +794,27 @@ test("Topic／Meetingの更新前・更新後例外を入力不正やEffect 0へ
       let updateCalls = 0;
       const faultRepository = {
         ...repository,
-        update: (...args: Parameters<typeof repository.update>) => {
-          updateCalls += 1;
-          if (failureStage === "after") {
-            const result = repository.update(...args);
-            assert.equal(result.status, "completed");
-          }
-          throw failure;
+        updateCurrent: (
+          ...[kind, id, mutate, revise]: Parameters<
+            typeof repository.updateCurrent
+          >
+        ) => {
+          const result = repository.updateCurrent(
+            kind,
+            id,
+            (document) => {
+              const update = mutate(document);
+              if ("markdown" in update) {
+                updateCalls++;
+                if (failureStage === "before") throw failure;
+              }
+              return update;
+            },
+            revise,
+          );
+          if (result.status === "completed" && failureStage === "after")
+            throw failure;
+          return result;
         },
       };
       const topics = createTopicMeetingOperations(faultRepository);

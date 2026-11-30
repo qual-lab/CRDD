@@ -3,12 +3,12 @@
  * @responsibility 所有Browserの実行物解決・世代観測・終了確認を所有する。
  * @trace ARCH-000003
  */
-import { execFile, type ChildProcess } from "node:child_process";
+import { type ChildProcess, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { setTimeout as wait } from "node:timers/promises";
+import { promisify } from "node:util";
 import type { BrowserCloseMode } from "./types.ts";
 
 const BROWSER_PROCESS_TREE_GRACE_MILLISECONDS = 5_000;
@@ -104,8 +104,17 @@ type ProcessTreeExitObservation = Readonly<{
  */
 async function readProcessPairs(): Promise<readonly ProcessPair[]> {
   if (process.platform === "win32") {
+    const root = process.env.SystemRoot;
+    if (!root || !/^[A-Za-z]:[\\/]/u.test(root))
+      throw new Error("Windows process observation unavailable");
     const { stdout } = await execFileAsync(
-      "powershell.exe",
+      path.win32.resolve(
+        root,
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      ),
       [
         "-NoProfile",
         "-NonInteractive",

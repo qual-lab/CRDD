@@ -192,7 +192,6 @@ export function prepareWorkspaceDiscardUpdate(
   } else if (
     next.phase !== "discarding" ||
     next.pending?.kind !== "discard" ||
-    next.pending.expectedHead !== previous.head ||
     (previous.pending?.kind === "discard" &&
       encodeStateValue(next.pending) !== encodeStateValue(previous.pending)) ||
     encodeStateValue(next) !==
@@ -230,7 +229,6 @@ export function prepareWorkspaceMetadataUpdate(
   projectId: string,
   queueId: string,
   workspaceId: string,
-  expectedGeneration: number | undefined,
   update: Readonly<{ kind: "rename" | "hold"; value: string | null }>,
   resourcesAbsent: () => boolean,
 ) {
@@ -245,11 +243,6 @@ export function prepareWorkspaceMetadataUpdate(
   const previous = current.workspaces.find(
     (entry) => entry.workspaceId === workspaceId,
   );
-  if (
-    expectedGeneration !== undefined &&
-    expectedGeneration !== (previous?.generation ?? 0)
-  )
-    return blocked("coordinator_workspace_generation_conflict");
   if (!previous) return blocked("coordinator_workspace_not_found");
   if (queue.workspaceId !== workspaceId)
     return blocked("coordinator_workspace_target_mismatch");
@@ -596,7 +589,10 @@ export function validWorkspace(value: unknown): value is WorkspaceRecord {
       typeof pending.operationId !== "string" ||
       !/^[a-f0-9-]{36}$/u.test(pending.operationId) ||
       pending.kind !== (record.phase === "creating" ? "create" : "discard") ||
-      pending.expectedHead !== record.head ||
+      (pending.kind === "create"
+        ? pending.expectedHead !== record.head
+        : typeof pending.expectedHead !== "string" ||
+          !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(pending.expectedHead)) ||
       typeof pending.discardChanges !== "boolean"
     )
       return false;

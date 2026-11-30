@@ -8,7 +8,6 @@
  * @boundary PRL-UT-006=Direct Boundary: メモリ内の保存本文。
  */
 
-import { hashExecutionStateContent } from "../../../src/composition/validation.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -19,7 +18,11 @@ import {
   decodeStateSnapshot,
   prepareHistoryRetention,
 } from "../../../src/composition/transition.ts";
-import { encodeStateValue } from "../../../src/composition/validation.ts";
+import {
+  encodeStateValue,
+  hashExecutionStateContent,
+  ID,
+} from "../../../src/composition/validation.ts";
 import { validState } from "../../../src/task/validation.ts";
 import {
   captureTaskExecutionUpdate,
@@ -44,13 +47,14 @@ test("終端準備はReaderの拒否理由とLock解放不明を保持する", (
   // 未束縛コードだけを一回準備し、依存値と内部Mapは各条件で生成する。
   const createExecution = runInThisContext(`(dependencies) => {
       const liveSettlements = new WeakMap();
-      const { getConsumerCompletionPolicy, observeExecutionSettlementStorageAccess,
+      const { ID, getConsumerCompletionPolicy, observeExecutionSettlementStorageAccess,
         captureExecutionCleanupVerification, readOperationStateStage } = dependencies;
       ${sourceDeclaration(source, "prepareOperationCompletion")}
       return prepareOperationCompletion;
     }`);
   for (const scenario of ["ready", "rejected", "unlock_unknown"]) {
     const execute = createExecution({
+      ID,
       getConsumerCompletionPolicy: () => "durable",
       observeExecutionSettlementStorageAccess: () => ({
         operationId: "operation",

@@ -160,9 +160,6 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
       const deleted = repository.delete({
         kind,
         id,
-        expectedRevision: 2,
-        confirmed: true,
-        reason: "mistaken_registration",
       });
       assert.equal(deleted.status, "completed");
       assert.equal(deleted.filesystemEffectCount, 1);
@@ -183,9 +180,6 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
           repository.delete({
             kind,
             id,
-            expectedRevision: 2,
-            confirmed: true,
-            reason: "mistaken_registration",
           }),
         () => topics.hasRelationTarget(kind, id),
         () =>
@@ -224,9 +218,6 @@ test("期待Projectを両種別の保存・読取り・Relationへ拘束する",
       const closed = repository.delete({
         kind,
         id,
-        expectedRevision: 2,
-        confirmed: true,
-        reason: "mistaken_registration",
       });
       assert.equal(closed.status, "completed");
       assert.equal(closed.filesystemEffectCount, 1);
@@ -311,9 +302,6 @@ test("保存先の親linkと観測不能を全操作で拒否する", (t) => {
                 repository.delete({
                   kind,
                   id,
-                  expectedRevision: 1,
-                  confirmed: true,
-                  reason: "mistaken_registration",
                 }),
             ])
               assert.throws(
@@ -1048,7 +1036,7 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
  * @responsibility CRUD結果、RevisionおよびCanonical Pathを検証する。
  * @trace CPR-IT-010
  * @precondition 空の検証用Repository Rootを作る。
- * @stimulus 両種別の登録・一覧・取得・更新・改訂競合・確認なし／確認付き削除を実行する。
+ * @stimulus 両種別の登録・一覧・取得・更新・改訂競合・削除を実行する。
  * @observation 結果、改訂およびFilesystem Effect件数を観測する。
  * @oracle 各正本は固定Pathへ一件だけ存在し、競合更新はEffect 0となる。
  * @cleanup 検証用Rootを削除する。
@@ -1103,17 +1091,7 @@ test("TopicとMeetingの登録・編集・削除・一覧・取得を同じ契�
       assert.equal(conflicted.filesystemEffectCount, 0);
       assert.equal(fs.readFileSync(file, "utf8"), next);
       assert.equal(repository.get(kind, id)?.revision, 2);
-      const request = {
-        kind,
-        id,
-        expectedRevision: 2,
-        reason: "mistaken_registration" as const,
-      };
-      const unconfirmed = repository.delete({ ...request, confirmed: false });
-      assert.equal(unconfirmed.reason, "record_delete_confirmation_required");
-      assert.equal(unconfirmed.filesystemEffectCount, 0);
-      assert.equal(fs.readFileSync(file, "utf8"), next);
-      const deleted = repository.delete({ ...request, confirmed: true });
+      const deleted = repository.delete({ kind, id });
       assert.equal(deleted.reason, "record_deleted");
       assert.equal(deleted.filesystemEffectCount, 1);
       assert.equal(repository.get(kind, id), null);
@@ -1139,18 +1117,18 @@ test("TopicとMeetingの登録・編集・削除・一覧・取得を同じ契�
 });
 
 /**
- * Relation付きRecordを確認なしで物理削除しない。
+ * 他の記録から参照されている間は対象を物理削除しない。
  *
- * @responsibility 影響表示、Relation解消、明示確認および対象限定削除を検証する。
+ * @responsibility 影響表示、Relation解消および対象限定削除を検証する。
  * @trace CPR-IT-010
  * @precondition Topicと、そのIDを参照するMeetingを作成する。
- * @stimulus 未確認削除、Relation付き削除、Relation解消後の確認済み削除を順に要求する。
+ * @stimulus Relation付きのときと、参照が解消した後に同じ対象を削除する。
  * @observation 拒否理由、Relation Path、Effect件数および残存Recordを観測する。
- * @oracle Relation中はEffect 0で、解消後の誤登録理由＋明示確認だけが対象Topicを削除する。
+ * @oracle Relation中はEffect 0で、解消後は対象Topicだけを削除する。
  * @cleanup 検証用Rootを削除する。
  * @boundary CPR-IT-010=Direct Boundary: Repository Test Source→CRUD契約
  */
-test("Relation解消と明示確認なしに物理削除しない", () => {
+test("他の記録からの参照が解消するまで物理削除しない", () => {
   const ownedRoot = createRepositoryTestDirectory("crdd-topic-delete-");
   const root = ownedRoot.path;
   try {
@@ -1164,31 +1142,14 @@ test("Relation解消と明示確認なしに物理削除しない", () => {
     const blocked = repository.delete({
       kind: "topic",
       id: "TOPIC-000042",
-      expectedRevision: 1,
-      confirmed: true,
-      reason: "mistaken_registration",
     });
     assert.equal(blocked.reason, "record_relations_require_resolution");
     assert.equal(blocked.filesystemEffectCount, 0);
 
     rmSync(path.join(root, "23_Meetings"), { recursive: true });
-    const confirmationRequired = repository.delete({
-      kind: "topic",
-      id: "TOPIC-000042",
-      expectedRevision: 1,
-      confirmed: false,
-      reason: "mistaken_registration",
-    });
-    assert.equal(
-      confirmationRequired.reason,
-      "record_delete_confirmation_required",
-    );
     const deleted = repository.delete({
       kind: "topic",
       id: "TOPIC-000042",
-      expectedRevision: 1,
-      confirmed: true,
-      reason: "mistaken_registration",
     });
     assert.equal(deleted.reason, "record_deleted");
     assert.equal(repository.get("topic", "TOPIC-000042"), null);

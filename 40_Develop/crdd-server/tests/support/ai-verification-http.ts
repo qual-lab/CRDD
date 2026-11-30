@@ -36,14 +36,14 @@ const CLIENT_OUTPUT_MAX_BYTES = 6 * 1024 * 1024 + 4096;
 
 /** 検証で許すWorkspaceの読取りURL。旧フォームやPath別名は対象外。 */
 export function isVerificationWorkspaceRead(route: string): boolean {
-  return /^\/api\/repositories\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/workspaces(?:\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\/inspection|\/candidate\/diff)?)?(?:\?[^#\r\n]*)?$/u.test(
+  return /^\/api\/repositories\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/workspaces(?:\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\/inspection)?)?(?:\?[^#\r\n]*)?$/u.test(
     route,
   );
 }
 
 /** 検証の書込み先は、依頼開始または既存IDの取消に限定する。 */
 export function isVerificationAiWrite(route: string): boolean {
-  return /^\/api\/repositories\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/ai-requests(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/cancellation)?$/u.test(
+  return /^\/api\/repositories\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/ai-requests(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/cancel)?$/u.test(
     route,
   );
 }

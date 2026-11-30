@@ -113,11 +113,11 @@ export function Repository({
           )}
         </section>
       ))}
-      {model.repositoryActions.includes("create_revision") ? (
+      {model.repositoryActions.includes("create_commit") ? (
         <form method="post" data-repository-action>
           <ActionTokenInput value={model.actionToken} />
           <input type="hidden" name="repositoryId" value={repositoryId} />
-          <input type="hidden" name="operation" value="create_revision" />
+          <input type="hidden" name="operation" value="create_commit" />
           <label>
             Commit message
             <input required maxLength={4096} name="message" />
@@ -126,7 +126,7 @@ export function Repository({
         </form>
       ) : null}
       {!model.repositoryActions.includes(
-        "publish_revision",
+        "push_commit",
       ) ? null : target?.status === "available" &&
         target.destination !== null &&
         target.branch !== null &&
@@ -134,7 +134,7 @@ export function Repository({
         <form method="post" data-repository-action>
           <ActionTokenInput value={model.actionToken} />
           <input type="hidden" name="repositoryId" value={repositoryId} />
-          <input type="hidden" name="operation" value="publish_revision" />
+          <input type="hidden" name="operation" value="push_commit" />
           <input type="hidden" name="destination" value={target.destination} />
           <input type="hidden" name="branch" value={target.branch} />
           <input

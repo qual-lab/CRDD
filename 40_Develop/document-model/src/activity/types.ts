@@ -225,7 +225,7 @@ export type TopicMeetingOperations = Readonly<{
   update(input: {
     kind: ProjectOperationRecordKind;
     id: string;
-    expectedRevision: number;
+    expectedRevision?: number;
     markdown: string;
   }): ReturnType<TopicMeetingRepository["update"]>;
   inspectDeletion(
@@ -237,14 +237,14 @@ export type TopicMeetingOperations = Readonly<{
   ): ReturnType<TopicMeetingRepository["delete"]>;
   promoteTopic(input: {
     topicId: string;
-    expectedRevision: number;
+    expectedRevision?: number;
     changeId: string;
     reason: string;
     remainingResponsibility: string;
   }): TopicPromotionCommandResult;
   treatMeetingOutcome(input: {
     meetingId: string;
-    expectedRevision: number;
+    expectedRevision?: number;
     outcomeId: string;
     disposition: MeetingOutcomeDisposition;
     owner: string;
@@ -345,8 +345,6 @@ export type TopicMeetingWriteResult = Readonly<{
     | "record_not_found"
     | "record_revision_conflict"
     | "record_identity_changed"
-    | "record_delete_confirmation_required"
-    | "record_delete_reason_invalid"
     | "record_relations_require_resolution";
   record: ProjectOperationRecord | null;
   relationPaths: readonly string[];
@@ -389,6 +387,14 @@ export type TopicMeetingRepository = Readonly<{
     expectedRevision: number,
     markdown: string,
   ): TopicMeetingWriteResult;
+  updateCurrent(
+    kind: ProjectOperationRecordKind,
+    id: string,
+    change: (
+      current: TopicMeetingDocument,
+    ) => { markdown: string } | { reason: TopicMeetingWriteResult["reason"] },
+    replaceRevision?: boolean,
+  ): TopicMeetingWriteResult;
   inspectDeletion(
     kind: ProjectOperationRecordKind,
     id: string,
@@ -399,8 +405,5 @@ export type TopicMeetingRepository = Readonly<{
   delete(input: {
     kind: ProjectOperationRecordKind;
     id: string;
-    expectedRevision: number;
-    confirmed: boolean;
-    reason: "mistaken_registration";
   }): TopicMeetingWriteResult;
 }>;

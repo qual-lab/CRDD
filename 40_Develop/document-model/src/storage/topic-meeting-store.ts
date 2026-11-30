@@ -538,19 +538,46 @@ export function createTopicMeetingRepository(
       });
       return result ?? blocked("record_revision_conflict", read(kind, id));
     },
+    updateCurrent: (kind, id, change, replaceRevision = false) => {
+      const result = withRecordLock(kind, id, () => {
+        const current = readDocument(kind, id);
+        if (!current) return blocked("record_not_found", null);
+        const candidate = change(current);
+        if ("reason" in candidate)
+          return blocked(candidate.reason, current.record);
+        const markdown = replaceRevision
+          ? candidate.markdown.replace(
+              /^改訂:[^\r\n]*/mu,
+              `改訂: \`${current.record.revision + 1}\``,
+            )
+          : candidate.markdown;
+        const next = parseRecord(kind, markdown, expectedProjectId);
+        if (
+          recordId(next) !== id ||
+          next.projectId !== current.record.projectId ||
+          next.revision !== current.record.revision + 1
+        )
+          return blocked("record_identity_changed", current.record);
+        publish(kind, next, markdown);
+        return Object.freeze({
+          status: "completed" as const,
+          reason: "record_updated" as const,
+          record: next,
+          relationPaths: Object.freeze([]),
+          filesystemEffectCount: 1 as const,
+        });
+      });
+      return result ?? blocked("record_revision_conflict", read(kind, id));
+    },
     inspectDeletion: (kind, id) =>
       Object.freeze({
         record: read(kind, id),
         relationPaths: relations(kind, id),
       }),
-    delete: ({ kind, id, expectedRevision, confirmed, reason }) => {
+    delete: ({ kind, id }) => {
       const result = withRecordLock(kind, id, () => {
         const current = read(kind, id);
         if (current === null) return blocked("record_not_found", null);
-        if (current.revision !== expectedRevision)
-          return blocked("record_revision_conflict", current);
-        if (reason !== "mistaken_registration")
-          return blocked("record_delete_reason_invalid", current);
         const relationPaths = relations(kind, id);
         if (relationPaths.length > 0)
           return blocked(
@@ -558,8 +585,6 @@ export function createTopicMeetingRepository(
             current,
             relationPaths,
           );
-        if (!confirmed)
-          return blocked("record_delete_confirmation_required", current);
         const target = location(kind, id);
         if (!observeDirectoryChain(target.directory))
           throw new Error("project_operation_record_directory_invalid");

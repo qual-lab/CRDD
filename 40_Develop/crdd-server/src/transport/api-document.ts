@@ -18,38 +18,36 @@ import {
 import {
   definitionReadFields,
   definitionWriteFields,
-  executionDefinitionResources,
 } from "../service/execution-definition.ts";
 import { GIT_OBJECT_ID, RESOURCE_ID } from "../service/identity.ts";
 import {
   WORKSPACE_SURFACE_CONTRACT,
   workspaceInputSchema,
 } from "../service/workspace-request.ts";
-import { executionStateRoute, executionWriteRoutes } from "./api-execution.ts";
 import { matchesRequestHost, setResponseHeaders } from "./api-http.ts";
+import { SERVER_HEALTH_CONTRACT, SERVER_HEALTH_PATH } from "./api-types.ts";
+import { objectiveRunTools } from "./mcp-types.ts";
 import {
   aiRequestReadRoutes,
   aiRequestWriteRoutes,
   aiSelectionRoute,
   artifactResources,
-  executionActivityRoute,
-  projectContextRoutes,
-  topicMeetingResources,
-  workbenchContextPath,
-  workspaceResources,
-} from "./api-server.ts";
-import {
-  repositoryFilesRoutes,
-  repositoryWriteRoutes,
-} from "./api-repository.ts";
-import {
   EXECUTION_ACTIVITY_TOOL,
+  executionActivityRoute,
+  executionDefinitionResources,
+  executionStateRoute,
+  executionWriteRoutes,
   getTopicMeetingToolDefinitions,
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
   MCP_WORKSPACE_TOOLS,
+  projectContextRoutes,
+  repositoryFilesRoutes,
+  repositoryWriteRoutes,
+  topicMeetingResources,
+  workbenchContextPath,
+  workspaceResources,
 } from "./operation-catalog.ts";
-import { objectiveRunTools } from "./mcp-types.ts";
 
 const string = { type: "string" } as const;
 const boolean = { type: "boolean" } as const;
@@ -57,6 +55,7 @@ const integer = { type: "integer", minimum: 0 } as const;
 const nullValue = { type: "null" } as const;
 const reason = { ...string, pattern: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$" };
 const gitObjectId = { ...string, pattern: GIT_OBJECT_ID.source };
+const resourceId = { ...string, pattern: RESOURCE_ID.source };
 const values = (...options: string[]) => ({ type: "string", enum: options });
 const nullable = (schema: object) => ({ anyOf: [schema, nullValue] });
 const arrayOf = (schema: object) => ({ type: "array", items: schema });
@@ -73,7 +72,18 @@ const schemaReference = (name: string) => ({
   $ref: `#/components/schemas/${name}`,
 });
 const operationForTool = (tool: `crdd.${string}`) => tool.slice("crdd.".length);
+const headOperation = (getOperationId: string) => `head_${getOperationId}`;
+const repositoryTreeOperation = "read_repository_tree";
+const repositoryFileDiffOperation = "read_repository_file_diff";
+const aiSelectionReadOperation = "read_ai_selection";
 const localAccess = [] as const;
+const statusLocation = {
+  Location: {
+    required: true,
+    description: "この要求の状態をGETで確認する同一Server内の相対URL。",
+    schema: { type: "string", format: "uri-reference" },
+  },
+} as const;
 const json = {
   description:
     "要求を処理した結果。照会対象の状態と受付後の進行結果は本文で区別する。",
@@ -263,7 +273,11 @@ const managementFailure = {
       reason: { const: "management_operation_unavailable" },
       primaryFailure: reason,
       operationId: string,
-      expectedRevision: integer,
+      expectedRevision: {
+        ...integer,
+        description:
+          "サーバーが今回の保存の基準に採用した改訂。利用者の入力ではない。",
+      },
       observedRevision: nullable(integer),
       publication: values("not_attempted", "unconfirmed", "confirmed"),
       cleanupConfirmed: boolean,
@@ -274,7 +288,7 @@ const managementFailure = {
 const definitionConflict = fields({
   status: { const: "conflict" },
   value: nullValue,
-  reason: values("state_changed", "definition_changed"),
+  reason: { const: "state_changed" },
 });
 const definitionBlocked = fields({
   status: { const: "blocked" },
@@ -501,6 +515,7 @@ const headResponses = {
   ...withoutResponseContent(readResponses),
   "200": { description: "取得可能。本文なし。" },
 };
+const loginRequiredResponse = errorResponse("共有Serverではログインが必要。");
 const writeErrors = {
   "400": {
     description: "入力又は要求の受理条件が不成立。",
@@ -521,10 +536,12 @@ const writeErrors = {
     content: apiErrorContent,
   },
 };
-const writeResponses = { "200": json, ...writeErrors };
+const sharedWriteErrors = { ...writeErrors, "401": loginRequiredResponse };
+const writeResponses = { "200": json, ...sharedWriteErrors };
 const executionReadResponses = {
   "200": json,
   "400": writeErrors["400"],
+  "401": loginRequiredResponse,
   "403": writeErrors["403"],
   "503": writeErrors["503"],
 };
@@ -547,12 +564,13 @@ const runStateResponses = {
 const workspaceReadResponses = {
   ...readResponses,
   "400": writeErrors["400"],
+  "401": loginRequiredResponse,
   "403": writeErrors["403"],
   "409": errorResponse("対象又は照会の期待値が現在と一致しない。"),
   "503": errorResponse("Workspaceの状態又は対象を確認できない。"),
 };
 const workspaceWriteResponses = {
-  ...writeErrors,
+  ...sharedWriteErrors,
   "400": errorResponse(
     writeErrors["400"].description,
     schemaReference("WorkspaceWriteFailure"),
@@ -578,27 +596,27 @@ const aiSelectionReadResponses = {
     description:
       "設定の検証済み状態を取得した。未設定や設定内容の不正も取得した状態として返す。",
   },
+  "400": writeErrors["400"],
+  "401": loginRequiredResponse,
   "403": writeErrors["403"],
   "503": errorResponse("設定の現在状態を確認できない。"),
 };
 const definitionWriteErrors = {
-  ...writeErrors,
+  ...sharedWriteErrors,
   "404": errorResponse("操作の対象を利用できない。"),
-  "409": errorResponse("期待した定義改訂と現在の値が一致しない。", {
-    oneOf: [definitionConflict, definitionBlocked],
-  }),
   "503": errorResponse(writeErrors["503"].description, definitionUnknown),
 };
 const definitionReadResponses = {
   ...readResponses,
   "400": writeErrors["400"],
+  "401": loginRequiredResponse,
   "403": writeErrors["403"],
   "503": errorResponse(writeErrors["503"].description, definitionReadUnknown),
 };
 
 function executionWriteErrors(details: object, unconfirmed: object = details) {
   return {
-    ...writeErrors,
+    ...sharedWriteErrors,
     "404": errorResponse("現在の対象が見つからない。"),
     "409": errorResponse("現在の改訂や実行条件と一致しない。", details),
     "503": errorResponse(writeErrors["503"].description, unconfirmed),
@@ -631,7 +649,7 @@ function documentGetAndHead<
     get,
     head: {
       ...get,
-      operationId: `head_${get.operationId}`,
+      operationId: headOperation(get.operationId),
       summary: `${get.summary}（本文なし）`,
       responses: withoutResponseContent({
         ...get.responses,
@@ -648,7 +666,7 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
   const fields =
     operation === "prepare" || operation === "unprepare"
       ? { path: string }
-      : operation === "create_revision"
+      : operation === "create_commit"
         ? { message: string }
         : {
             destination: string,
@@ -656,16 +674,16 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
             humanConfirmed: { const: true },
           };
   const ids = {
-    prepare: "stageRepositoryPath",
-    unprepare: "unstageRepositoryPath",
-    create_revision: "createRepositoryRevision",
-    publish_revision: "publishRepositoryRevision",
+    prepare: "stage_repository_path",
+    unprepare: "unstage_repository_path",
+    create_commit: "create_commit",
+    push_commit: "push_commit",
   };
   const summaries = {
     prepare: "指定ファイルをステージ",
     unprepare: "指定ファイルのステージを解除",
-    create_revision: "ステージ済み変更をコミット",
-    publish_revision: "確認済みのコミットを送信",
+    create_commit: "ステージ済み変更をコミット",
+    push_commit: "確認済みのコミットを送信",
   };
   const key = path.replace(/:(\w+)/gu, "{$1}");
   paths[key] ??= {};
@@ -674,6 +692,9 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
     summary: summaries[operation],
     security: localAccess,
     parameters: [
+      ...(operation === "unprepare"
+        ? [{ name: "path", in: "query", required: true, schema: string }]
+        : []),
       ...[...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
         name,
         in: "path",
@@ -681,7 +702,7 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
         schema: {
           type: "string",
           pattern:
-            name === "revision" ? GIT_OBJECT_ID.source : RESOURCE_ID.source,
+            name === "commitId" ? GIT_OBJECT_ID.source : RESOURCE_ID.source,
         },
       })),
       {
@@ -691,24 +712,31 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
         schema: string,
       },
     ],
-    requestBody: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            required: Object.keys(fields),
-            properties: fields,
+    ...(operation === "unprepare"
+      ? {}
+      : {
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: Object.keys(fields),
+                  properties: fields,
+                },
+              },
+            },
           },
-        },
-      },
-    },
+        }),
     responses: {
       ...writeErrors,
-      [operation === "create_revision" ? "201" : "200"]: json,
-      "403": errorResponse(
-        "操作を拒否した。",
+      ...(operation === "prepare" || operation === "unprepare"
+        ? { "401": loginRequiredResponse }
+        : {}),
+      [operation === "create_commit" ? "201" : "200"]: json,
+      "422": errorResponse(
+        "認可は成立したが、Gitが要求された操作を拒否した。",
         repositoryActionResult("blocked"),
       ),
       "503": errorResponse("Git操作の結果を確認できない。", {
@@ -717,7 +745,7 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
           repositoryActionResult("blocked"),
         ],
       }),
-      ...(operation === "publish_revision" && {
+      ...(operation === "push_commit" && {
         "409": errorResponse(
           "確認した改訂と現在の改訂が一致しない。",
           repositoryActionResult("blocked"),
@@ -739,10 +767,10 @@ function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
   const nullableString = { anyOf: [string, { type: "null" }] };
   return {
     operationId: start
-      ? "startAiRequest"
+      ? "start_ai_request"
       : operation === "select"
-        ? "selectAiRequest"
-        : "cancelAiRequest",
+        ? "select_ai_request"
+        : "cancel_ai_request",
     summary: start
       ? "AI依頼を開始"
       : operation === "select"
@@ -794,7 +822,12 @@ function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
     },
     responses: start
       ? {
-          "201": json,
+          "202": {
+            ...json,
+            headers: statusLocation,
+            description:
+              "AI依頼を受け付けた。依頼の実行結果は状態照会で確認する。",
+          },
           "409": errorResponse(
             "開始は受理されなかった。",
             fields({
@@ -803,9 +836,19 @@ function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
               reason,
             }),
           ),
-          ...writeErrors,
+          ...sharedWriteErrors,
         }
-      : writeResponses,
+      : operation === "cancel"
+        ? {
+            ...sharedWriteErrors,
+            "202": {
+              ...json,
+              headers: statusLocation,
+              description:
+                "AI依頼の取消を受け付けた。終了は状態照会で確認する。",
+            },
+          }
+        : writeResponses,
   };
 }
 
@@ -865,7 +908,7 @@ for (const { method, path, kind, operation } of topicMeetingResources) {
         : definition.description,
     security: localAccess,
     parameters,
-    ...(method === "get"
+    ...(method === "get" || method === "delete"
       ? {}
       : {
           requestBody: {
@@ -911,7 +954,7 @@ for (const { method, path, kind, operation } of topicMeetingResources) {
   };
   if (method === "get")
     recordPaths[pathname].head = {
-      operationId: `head_${operationForTool(toolName)}`,
+      operationId: headOperation(operationForTool(toolName)),
       summary: `${definition.title}（本文なし）`,
       security: localAccess,
       parameters,
@@ -925,20 +968,21 @@ for (const { method, path, kind, operation } of topicMeetingResources) {
 const workspacePaths: Record<string, Record<string, unknown>> = {};
 for (const { method, path, operation } of workspaceResources) {
   const pathname = path.replace(/:(\w+)/gu, "{$1}");
-  const schema = workspaceInputSchema(operation);
+  const schema = workspaceInputSchema(operation, "rest");
   const parameters: object[] = [];
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
   for (const [name, field] of Object.entries(schema.properties)) {
+    if (name === "projectId") continue;
     if (pathname.includes(`{${name}}`)) {
       parameters.push({ name, in: "path", required: true, schema: field });
       continue;
     }
-    if (method === "get") {
+    if (method === "get" || method === "delete") {
       parameters.push(
         query(
           name,
-          !["cursor", "limit"].includes(name),
+          !["cursor", "limit"].includes(name) && schema.required.includes(name),
           name === "cursor"
             ? string
             : name === "limit"
@@ -957,7 +1001,7 @@ for (const { method, path, operation } of workspaceResources) {
     summary: `Workspace: ${operation}`,
     security: localAccess,
     parameters,
-    ...(method === "get"
+    ...(method === "get" || method === "delete"
       ? {}
       : {
           description:
@@ -986,7 +1030,9 @@ for (const { method, path, operation } of workspaceResources) {
   };
   if (method === "get")
     workspacePaths[pathname].head = {
-      operationId: `head_${operationForTool(MCP_WORKSPACE_TOOLS[operation])}`,
+      operationId: headOperation(
+        operationForTool(MCP_WORKSPACE_TOOLS[operation]),
+      ),
       summary: `Workspace: ${operation}（本文なし）`,
       security: localAccess,
       parameters,
@@ -1000,7 +1046,6 @@ const definitionId = {
   type: "string",
   pattern: RESOURCE_ID.source,
 };
-const definitionHash = { type: "string", pattern: "^[a-f0-9]{64}$" };
 for (const [key, route] of Object.entries(executionDefinitionResources)) {
   const operation = key as keyof typeof definitionFields;
   const pathname = route.path.replace(/:(\w+)/gu, "{$1}");
@@ -1015,20 +1060,15 @@ for (const [key, route] of Object.entries(executionDefinitionResources)) {
     (field) => !pathname.includes(`{${field}}`),
   );
   const properties: Record<string, object> = {
-    expectedAbsence: { const: true },
     expected: {
       type: "object",
       additionalProperties: false,
       required: ["revision", "payloadSha256"],
       properties: {
         revision: { type: "integer", minimum: 0 },
-        payloadSha256: definitionHash,
+        payloadSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
       },
     },
-    expectedDefinitionHash:
-      operation === "plan.save"
-        ? { anyOf: [definitionHash, { type: "null" }] }
-        : definitionHash,
     definition: { type: "object" },
   };
   definitionPaths[pathname] ??= {};
@@ -1040,35 +1080,44 @@ for (const [key, route] of Object.entries(executionDefinitionResources)) {
       operation === "tasks"
         ? [...parameters, query("queueId", false, definitionId)]
         : parameters,
-    ...(!read && {
-      description: "同一オリジンのJSONを受け付ける。要求は実行を開始しない。",
-      requestBody: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: {
-              type: "object",
-              additionalProperties: false,
-              required: bodyFields,
-              properties: Object.fromEntries(
-                bodyFields.map((name) => [name, properties[name]]),
-              ),
+    ...(!read &&
+      route.method !== "delete" && {
+        description: "同一オリジンのJSONを受け付ける。要求は実行を開始しない。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: bodyFields,
+                properties: Object.fromEntries(
+                  bodyFields.map((name) => [name, properties[name]]),
+                ),
+              },
             },
           },
         },
-      },
-    }),
+      }),
     responses: read
       ? definitionReadResponses
       : {
           ...definitionWriteErrors,
+          "409": errorResponse(
+            route.method === "post" && operation !== "initialize"
+              ? "対象が既にあるか、作成要求の状態改訂が現在と一致しない。"
+              : "既に初期化済み、対象を使用中など、現在の状態では操作を適用できない。",
+            route.method === "post" && operation !== "initialize"
+              ? { oneOf: [definitionConflict, definitionBlocked] }
+              : definitionBlocked,
+          ),
           [route.method === "post" ? "201" : "200"]: json,
         },
   };
   // 定義のGETはExpressで同じhandlerのHEADも登録される。書込みは対象外。
   if (read) {
     definitionPaths[pathname].head = {
-      operationId: `${operationForTool(route.tool)}Head`,
+      operationId: headOperation(operationForTool(route.tool)),
       summary: `実行定義を本文なしで確認: ${operation}`,
       security: localAccess,
       parameters:
@@ -1141,14 +1190,28 @@ const openApiDocument = {
     },
   },
   paths: {
-    "/.well-known/crdd-workbench-health": {
+    [SERVER_HEALTH_PATH]: {
       ...documentGetAndHead({
-        operationId: "readWorkbenchHealth",
+        operationId: "get_server_health",
         summary: "HTTP入口の稼働状態を取得",
         description:
           "疎通結果であり、AI・Repository・復旧状態の正常性を証明しない。",
         security: [],
-        responses: readResponses,
+        responses: {
+          ...readResponses,
+          "200": {
+            description: "HTTPサーバーは応答可能。",
+            content: {
+              "application/json": {
+                schema: fields({
+                  contract: { const: SERVER_HEALTH_CONTRACT },
+                  status: { const: "ready" },
+                  mode: values("repository", "shared"),
+                }),
+              },
+            },
+          },
+        },
       }),
     },
     [projectContextRoutes.list]: {
@@ -1162,7 +1225,9 @@ const openApiDocument = {
         responses: readResponses,
       },
       head: {
-        operationId: "headProjectList",
+        operationId: headOperation(
+          operationForTool(MCP_PROJECT_CONTEXT_LIST_TOOL),
+        ),
         summary: "認可されたProjectの一覧を本文なしで確認",
         security: localAccess,
         parameters: projectListParameters,
@@ -1185,12 +1250,14 @@ const openApiDocument = {
         operationId: operationForTool(MCP_PROJECT_CONTEXT_GET_TOOL),
         summary: "指定リポジトリのProject Contextを取得",
         security: localAccess,
-        parameters: ["repositoryId", "projectId"].map((name) => ({
-          name,
-          in: "path",
-          required: true,
-          schema: string,
-        })),
+        parameters: [
+          {
+            name: "repositoryId",
+            in: "path",
+            required: true,
+            schema: resourceId,
+          },
+        ],
         responses: readResponses,
       }),
     },
@@ -1222,7 +1289,7 @@ const openApiDocument = {
     },
     [workbenchContextPath]: {
       ...documentGetAndHead({
-        operationId: "readWorkbenchContext",
+        operationId: "get_workbench_context",
         summary: "Workbench共通の起動先またはログイン案内を取得",
         description: "概要・リポジトリ一覧・文書本文は含まない。",
         security: localAccess,
@@ -1231,7 +1298,7 @@ const openApiDocument = {
     },
     "/api/workbench/overview": {
       ...documentGetAndHead({
-        operationId: "readWorkbenchOverview",
+        operationId: "get_workbench_overview",
         summary: "現在表示可能なWorkbench投影を取得",
         description:
           "指定リポジトリの概要を取得する。共有モードでは repositoryId が必須。",
@@ -1256,7 +1323,7 @@ const openApiDocument = {
           path.replace(/:(\w+)/gu, "{$1}"),
           documentGetAndHead({
             operationId:
-              kind === "current" ? "readCurrentAiRequest" : "getAiRequest",
+              kind === "current" ? "read_current_ai_request" : "get_ai_request",
             summary:
               kind === "current"
                 ? "指定リポジトリの現在のAI依頼を取得"
@@ -1272,6 +1339,7 @@ const openApiDocument = {
             })),
             responses: {
               ...readResponses,
+              "401": loginRequiredResponse,
               "403": writeErrors["403"],
             },
           }),
@@ -1299,22 +1367,22 @@ const openApiDocument = {
         { name: "repositoryId", in: "path", required: true, schema: string },
       ],
       get: {
-        operationId: "readAiSelection",
+        operationId: aiSelectionReadOperation,
         summary: "RepositoryのAI選定設定を取得",
         security: localAccess,
         responses: aiSelectionReadResponses,
       },
       head: {
-        operationId: "probeAiSelection",
+        operationId: headOperation(aiSelectionReadOperation),
         summary: "RepositoryのAI選定設定を本文なしで照会",
         security: localAccess,
         responses: withoutResponseContent(aiSelectionReadResponses),
       },
       put: {
-        operationId: "saveAiSelection",
+        operationId: "save_ai_selection",
         summary: "RepositoryのAI選定設定を保存",
         description:
-          "期待値と現在認可を検査する。初回はexpectedIdentityにnullを指定する。本文に対象リポジトリを指定しない。",
+          "保存側で現在値と認可を確認する。本文に対象リポジトリ・改訂を指定しない。",
         security: localAccess,
         parameters: [
           {
@@ -1331,14 +1399,8 @@ const openApiDocument = {
               schema: {
                 type: "object",
                 additionalProperties: false,
-                required: ["expectedIdentity", "config"],
+                required: ["config"],
                 properties: {
-                  expectedIdentity: {
-                    anyOf: [
-                      { type: "null" },
-                      { type: "string", pattern: "^[a-f0-9]{64}$" },
-                    ],
-                  },
                   config: { type: "object", description: "CRDDのAI選定設定。" },
                 },
               },
@@ -1349,7 +1411,7 @@ const openApiDocument = {
           ...writeResponses,
           "400": errorResponse("入力を受理できない。", aiSelectionSaveFailure),
           "409": errorResponse(
-            "期待したAI選定の改訂と現在値が一致しない。",
+            "保存処理の途中でAI選定の現在値が変わった。",
             fields({
               status: { const: "conflict" },
               reason: { const: "ai_selection_identity_conflict" },
@@ -1371,7 +1433,7 @@ const openApiDocument = {
         responses: activityResponses,
       },
       head: {
-        operationId: "headExecutionActivity",
+        operationId: headOperation(operationForTool(EXECUTION_ACTIVITY_TOOL)),
         summary: "対象リポジトリの実行活動を本文なしで確認",
         security: localAccess,
         parameters: activityParameters,
@@ -1389,14 +1451,15 @@ const openApiDocument = {
           "認可済みProjectの実行状態を照会する。分離WorkspaceのQueueを明示した場合は、そのQueueの受付時改訂を指定する。Queueを省略して複数Graphが該当する場合は一つを推定しない。取消済みQueueを実行可能とは表示しない。同じサーバーが所有する実行の場合は、所有者にだけ現在の起動識別子 launchId を返す。",
         security: localAccess,
         parameters: [
-          { name: "repositoryId", in: "path", required: true, schema: string },
-          { name: "requestId", in: "path", required: true, schema: string },
-          query("projectId", true),
-          query("repositoryRevision", true),
-          query("queueId", false, {
-            type: "string",
-            pattern: RESOURCE_ID.source,
-          }),
+          {
+            name: "repositoryId",
+            in: "path",
+            required: true,
+            schema: resourceId,
+          },
+          { name: "requestId", in: "path", required: true, schema: resourceId },
+          query("repositoryRevision", true, gitObjectId),
+          query("queueId", false, resourceId),
         ],
         responses: runStateResponses,
       }),
@@ -1404,12 +1467,13 @@ const openApiDocument = {
     ...Object.fromEntries(
       executionWriteRoutes.map((route) => {
         const { path, summary } = route;
-        const tool =
+        const operationId = operationForTool(
           route.operation === "decision"
             ? executionDecisionTools[route.action]
             : route.operation === "cancel"
               ? objectiveRunTools.cancel
-              : objectiveRunTools[route.action];
+              : objectiveRunTools[route.action],
+        );
         const pathFields = [...path.matchAll(/:(\w+)/gu)].map(
           (match) => match[1] as string,
         );
@@ -1417,7 +1481,7 @@ const openApiDocument = {
           path.replace(/:(\w+)/gu, "{$1}"),
           {
             post: {
-              operationId: operationForTool(tool),
+              operationId,
               summary,
               description:
                 "同一OriginのJSON受付。URLに含む識別子とoperationは本文に指定しない。",
@@ -1427,7 +1491,7 @@ const openApiDocument = {
                   name,
                   in: "path",
                   required: true,
-                  schema: string,
+                  schema: resourceId,
                 })),
                 {
                   name: "X-CRDD-Action-Token",
@@ -1442,10 +1506,16 @@ const openApiDocument = {
                   "application/json": {
                     schema:
                       route.operation === "objective"
-                        ? objectiveRequestSchema(pathFields)
+                        ? objectiveRequestSchema([...pathFields, "projectId"])
                         : route.operation === "cancel"
-                          ? objectiveCancellationSchema(pathFields)
-                          : decisionRequestSchema(route.action, pathFields),
+                          ? objectiveCancellationSchema([
+                              ...pathFields,
+                              "projectId",
+                            ])
+                          : decisionRequestSchema(route.action, [
+                              ...pathFields,
+                              "projectId",
+                            ]),
                   },
                 },
               },
@@ -1468,17 +1538,22 @@ const openApiDocument = {
                           },
                         },
                       },
-                      ...writeErrors,
+                      ...sharedWriteErrors,
                     }
-                  : route.action === "start"
+                  : route.action === "start" || route.action === "resume"
                     ? {
+                        "200": {
+                          ...json,
+                          description: "同じ要求の確定済み結果を返した。",
+                        },
                         ...executionWriteErrors(
                           schemaReference("ObjectiveOperationFailure"),
                         ),
                         "202": {
                           ...json,
+                          headers: statusLocation,
                           description:
-                            "開始要求を受理した。後続の進行や回復の完了は保証しない。",
+                            "開始または再開の実行所有権を確定した。後続の進行や回復の完了は保証しない。",
                         },
                       }
                     : {
@@ -1509,12 +1584,12 @@ const openApiDocument = {
         query("cursor"),
       ],
       get: {
-        operationId: "readRepositoryTree",
+        operationId: repositoryTreeOperation,
         summary: "対象リポジトリの作業ツリーを取得",
         responses: readResponses,
       },
       head: {
-        operationId: "headRepositoryTree",
+        operationId: headOperation(repositoryTreeOperation),
         summary: "対象リポジトリの作業ツリーを本文なしで確認",
         responses: headResponses,
       },
@@ -1525,12 +1600,12 @@ const openApiDocument = {
         query("path", true),
       ],
       get: {
-        operationId: "readRepositoryFileDiff",
+        operationId: repositoryFileDiffOperation,
         summary: "対象リポジトリのファイル差分を取得",
         responses: readResponses,
       },
       head: {
-        operationId: "headRepositoryFileDiff",
+        operationId: headOperation(repositoryFileDiffOperation),
         summary: "対象リポジトリのファイル差分を本文なしで確認",
         responses: headResponses,
       },

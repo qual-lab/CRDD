@@ -15,7 +15,7 @@ import {
 } from "@qual-lab/crdd-access-management";
 import type { ObjectiveRuns } from "../service/execution.ts";
 import {
-  type BoundGitHost,
+  type GitHostRuntime,
   createGitHostConnections,
   openGitHostExecutionAccess,
   type ReadGitHost,
@@ -25,31 +25,34 @@ import type {
   PublicLoginProvider,
 } from "../service/login-providers.ts";
 import type { RepositoryScope } from "../service/repository-scope.ts";
-import type { ApiServer } from "./api-http.ts";
+import type { ApiServer, ReserveSharedBody } from "./api-http.ts";
 import {
   createManagementSessionHandler,
   createManagementSessionLifecycleHandler,
 } from "./api-server.ts";
 import {
-  clientLoginPaths,
   type ClientSessionAccess,
+  clientLoginPaths,
   createClientSessionHandler,
   gitHostConnectionPaths,
 } from "./api-session.ts";
 import { createLogin } from "./login.ts";
 import {
+  createMcpIntrospection,
   createMcpOAuthEndpoint,
   createMcpOAuthInteraction,
   createMcpOAuthProvider,
-  createMcpIntrospection,
-  type InspectMcpToken,
   createMcpTokenObserver,
+  type InspectMcpToken,
+  isMcpBrowserReturnPath,
   mcpScope,
   verifyMcpBearer,
-  isMcpBrowserReturnPath,
 } from "./mcp-oauth.ts";
 import { createMcpOAuthStore } from "./mcp-oauth-store.ts";
-import type { EmbeddedMcpOAuthOptions } from "./mcp-types.ts";
+import {
+  type EmbeddedMcpOAuthOptions,
+  readMcpAccountSubject,
+} from "./mcp-types.ts";
 
 interface SharedTransport {
   readonly session: ClientSessionAccess;
@@ -75,6 +78,8 @@ export async function createSharedTransport({
   repositoryScope,
   mcpOAuth,
   objectiveRuns,
+  reserveSharedBody,
+  sessionLimits,
 }: Readonly<{
   transport: ApiServer;
   accessRoot: FilesystemStoreRoot;
@@ -82,22 +87,26 @@ export async function createSharedTransport({
   publicOrigin: URL | null;
   loginProviders: readonly ConfiguredLoginProvider[];
   publicLoginProviders: readonly PublicLoginProvider[];
-  gitRuntimes: readonly BoundGitHost[];
+  gitRuntimes: readonly GitHostRuntime[];
   readGitHost: ReadGitHost;
   repositoryScope: RepositoryScope;
   mcpOAuth: EmbeddedMcpOAuthOptions;
   objectiveRuns: ObjectiveRuns;
+  reserveSharedBody: ReserveSharedBody;
+  sessionLimits?:
+    | import("../service/session.ts").SharedSessionLimits
+    | undefined;
 }>): Promise<SharedTransport> {
   const gitHostingEnabled = gitRuntimes.length > 0;
   const oauthState = createMcpOAuthStore();
   const logins = Object.fromEntries(
     await Promise.all(
       loginProviders.map(
-        async (profile) =>
+        async (provider) =>
           [
-            profile.id,
-            await createLogin(profile, {
-              callback: new URL(clientLoginPaths(profile.id).callback, origin),
+            provider.id,
+            await createLogin(provider, {
+              callback: new URL(clientLoginPaths(provider.id).callback, origin),
             }),
           ] as const,
       ),
@@ -143,6 +152,7 @@ export async function createSharedTransport({
     readGitHost,
     repositoryScope,
     isMcpBrowserReturnPath,
+    sessionLimits,
   );
   const routes = {
     clientSession: transport.handleRequest(browser.handle),
@@ -243,6 +253,12 @@ export async function createSharedTransport({
       ...(publicOrigin ? { publicOrigin: publicOrigin.origin } : {}),
       resourceMetadataUrl: oauthEndpoint.metadata,
       requiredScopes: [mcpScope],
+      reserveBody: (auth) => {
+        const subject = auth.extra?.subject;
+        const account =
+          typeof subject === "string" ? readMcpAccountSubject(subject) : null;
+        return account ? reserveSharedBody(account.userId) : undefined;
+      },
     },
   );
   const handleMcp = transport.handleRequest(mcp.handle);

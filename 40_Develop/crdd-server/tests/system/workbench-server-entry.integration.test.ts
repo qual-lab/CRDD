@@ -143,7 +143,8 @@ async function verifyUnifiedMcpJoin(
       export * from ${JSON.stringify(realOAuth.href)};
       export const createMcpIntrospection = async ({ resource }) => async (token) => ({
         token, resource, clientId: "fixture", scopes: ["mcp:access"],
-        expiresAt: Math.floor(Date.now() / 1000) + 60
+        expiresAt: Math.floor(Date.now() / 1000) + 60,
+        extra: { subject: "00000000-0000-4000-8000-000000000003:00000000-0000-4000-8000-000000000004" }
       });
     `);
   Reflect.set(globalThis, key, factory);

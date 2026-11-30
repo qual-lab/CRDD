@@ -37,7 +37,6 @@ const objectiveRequest = Object.freeze(
     maximumConcurrency: 2,
     maximumReplans: 1,
     originLane: "interactive" as const,
-    adoptResult: false,
   }),
 );
 
@@ -169,7 +168,7 @@ test("Objectiveの要求・主体・Signal拒否は内部実行への接続前�
 test("Objectiveは開始・再開とも完全受付後に対象選択を一度だけ呼ぶ", async () => {
   const signal = new AbortController().signal;
   for (const operation of ["start", "resume"] as const) {
-    const raw = { ...objectiveRequest, operation, adoptResult: true };
+    const raw = { ...objectiveRequest, operation };
     const corrupt = { ...raw, plan: { ...raw.plan, tasks: [] } };
     const invalid = await runObjective(corrupt, signal, () =>
       assert.fail("invalid plan must not select a target"),
@@ -187,15 +186,6 @@ test("Objectiveは開始・再開とも完全受付後に対象選択を一度�
       "coordinator_authenticated_principal_not_verified",
     );
     assert.equal(calls, 1);
-    const adopted = await runObjective(raw, signal, async () => () => ({
-      directory: "must-not-be-read",
-      principalId: "principal-a",
-    }));
-    assert.equal(
-      adopted.reason,
-      "coordinator_explicit_workspace_adoption_required",
-    );
-    assert.equal(adopted.effectState, "no_effect");
   }
 });
 
@@ -410,14 +400,12 @@ test("ObjectiveはWorkspace観測をsnapshotし一次失敗を上書きしない
 
 import { inspectExecutionPlan } from "@qual-lab/crdd-execution-model";
 import {
-  normalizeRepositoryRelativePath,
-  inspectCoordinatorWorkspaceResults,
-} from "../../../src/lifecycle/validation.ts";
-import {
   COORDINATOR_OBJECTIVE_INTAKE_CONTRACT,
   inspectCoordinatorObjectiveRequest,
+  inspectCoordinatorProjection,
+  inspectCoordinatorWorkspaceResults,
+  normalizeRepositoryRelativePath,
 } from "../../../src/lifecycle/validation.ts";
-import { inspectCoordinatorProjection } from "../../../src/lifecycle/validation.ts";
 
 /**
  * 旧容量を超える計画を入力・保存定義・公開投影へ接続する。
@@ -476,7 +464,6 @@ test("計画と公開投影は旧件数と本文容量を超えても相関を�
     maximumConcurrency: 5,
     maximumReplans: 32,
     originLane: "interactive",
-    adoptResult: false,
   };
   const accepted = inspectCoordinatorObjectiveRequest(request);
   assert.equal(accepted?.objective, request.objective);

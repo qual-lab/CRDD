@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { request as requestHttp } from "node:http";
+import { createServer, request as requestHttp } from "node:http";
 import test from "node:test";
 import {
   Client,
@@ -15,7 +15,10 @@ import {
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import * as oidc from "openid-client";
 import { createGitHostConnections } from "../../src/service/git-host.ts";
-import { createApiServer } from "../../src/transport/api-http.ts";
+import {
+  createApiServer,
+  createSharedBodyAdmission,
+} from "../../src/transport/api-http.ts";
 import {
   clientLoginPaths,
   clientSessionPaths,
@@ -55,6 +58,7 @@ test("SDKのBearer受付は拒否を分類し、認証済み主体だけをTool�
   );
   let inspected = 0;
   const observed: unknown[] = [];
+  const reserve = createSharedBodyAdmission();
   const handler = createMcpHttpRequestHandler(
     {
       admit: () => true,
@@ -101,7 +105,11 @@ test("SDKのBearer受付は拒否を分類し、認証済み主体だけをTool�
           metadata.href,
         ),
     },
-    { resourceMetadataUrl: metadata, requiredScopes: [mcpScope] },
+    {
+      resourceMetadataUrl: metadata,
+      requiredScopes: [mcpScope],
+      reserveBody: (auth) => reserve(auth.clientId),
+    },
   );
   server.on("request", transport.handleRequest(handler.handle));
   const headers = {
@@ -263,6 +271,36 @@ test("OAuth状態はプロセスをまたがず、再利用と期限切れを拒
   await assert.rejects(code.upsert("too-long", {}, 1801), /lifetime_invalid/u);
 });
 
+test("MCPの同意前セッションだけ5分で失効し、読み直しや保存で期限を延長しない", async (t) => {
+  const state = createMcpOAuthStore();
+  const session = state("Session");
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now);
+  await session.upsert("pending-session", { uid: "pending" }, 1800);
+  await state("Grant").upsert(
+    "existing-grant",
+    { accountId: "user", clientId: "client" },
+    1800,
+  );
+  const consented = {
+    uid: "consented",
+    accountId: "user",
+    authorizations: { client: { grantId: "existing-grant" } },
+  };
+  await session.upsert("consented-session", consented, 1800);
+  clock.mock.mockImplementation(() => now + 299_000);
+  assert.ok(await session.find("pending-session"));
+  await session.upsert("pending-session", { uid: "pending" }, 1800);
+  await state.runRequest(async () => {
+    assert.ok(await session.find("pending-session"));
+    await session.destroy("pending-session");
+    await session.upsert("rotated-session", { uid: "pending" }, 1800);
+  });
+  clock.mock.mockImplementation(() => now + 300_000);
+  assert.equal(await session.find("rotated-session"), undefined);
+  assert.deepEqual(await session.find("consented-session"), consented);
+});
+
 test("MCP発行側は重複を拒否し、容量上限で既存の認可状態を追い出さない", async () => {
   const state = createMcpOAuthStore();
   const replay = state("ReplayDetection");
@@ -330,6 +368,203 @@ test("認可途中の枠が満杯なら503を返し、保留中と発行済み�
   state.invalidateUser(accountId.split(":")[0] ?? "");
   assert.equal(await session.find("retained"), undefined);
   assert.equal(await pending.find("identified"), undefined);
+});
+
+test("同意前Interactionは本人とクライアントの組ごとに一件だけ保持する", async () => {
+  const state = createMcpOAuthStore();
+  const pending = state("Interaction");
+  const session = state("Session");
+  const first =
+    "00000000-0000-4000-8000-000000000011:00000000-0000-4000-8000-000000000013";
+  const second =
+    "00000000-0000-4000-8000-000000000012:00000000-0000-4000-8000-000000000013";
+  const start = (uid: string, accountId: string, clientId = "client") =>
+    pending.upsert(
+      uid,
+      { uid, session: { accountId }, params: { client_id: clientId } },
+      60,
+    );
+  await session.upsert("session", { accountId: first }, 60);
+  await start("other-client", first, "other-client");
+  await start("other-user", second);
+  await start("first", first);
+  for (let index = 0; index < 252; index++)
+    await pending.upsert(
+      `anonymous-${index}`,
+      { params: { client_id: "client" } },
+      60,
+    );
+  assert.equal(state.canStart(), false);
+  for (const [oldId, newId] of [
+    ["first", "second"],
+    ["second", "third"],
+  ] as const) {
+    await state.runRequest(async () => {
+      const old = await pending.find(oldId);
+      assert.ok(old);
+      await state.runRequest(() => start(newId, first));
+      assert.equal(await pending.find(oldId), undefined);
+      await assert.rejects(
+        pending.upsert(oldId, old, 60),
+        /interaction_unavailable/u,
+      );
+    });
+    assert.ok(await pending.find(newId));
+    assert.equal(state.canStart(), false);
+  }
+  assert.ok(await pending.find("other-client"));
+  assert.ok(await pending.find("other-user"));
+  assert.ok(await session.find("session"));
+  await assert.rejects(pending.upsert("anonymous-overflow", {}, 60), {
+    statusCode: 503,
+  });
+});
+
+test("同意画面は単一の同一Originだけを許可し、差し替え済みの画面では同意できない", async (t) => {
+  const state = createMcpOAuthStore();
+  const pending = state("Interaction");
+  const userId = "00000000-0000-4000-8000-000000000011";
+  const accountBindingId = "00000000-0000-4000-8000-000000000013";
+  const subject = `${userId}:${accountBindingId}`;
+  const start = (uid: string, clientId = "client") =>
+    pending.upsert(
+      uid,
+      {
+        uid,
+        session: { accountId: subject },
+        params: { client_id: clientId },
+      },
+      60,
+    );
+  let handler: ReturnType<typeof createMcpOAuthInteraction>;
+  const server = createServer((request, response) => {
+    void state
+      .runRequest(() =>
+        handler(request, response, new AbortController().signal),
+      )
+      .catch(() => {
+        response.statusCode = 500;
+        response.end();
+      });
+  });
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const issuer = `http://127.0.0.1:${address.port}`;
+  let finished = 0;
+  const provider = {
+    issuer,
+    async interactionDetails(request: { url: string }) {
+      const uid = request.url.split("/").at(-1) ?? "";
+      const record = await pending.find(uid);
+      if (!record) throw new Error("interaction_not_found");
+      return { ...record, prompt: { name: "consent" } };
+    },
+    async interactionFinished(
+      _request: unknown,
+      response: { statusCode: number; end(): void },
+    ) {
+      finished++;
+      response.statusCode = 303;
+      response.end();
+    },
+    Grant: class {
+      addResourceScope() {}
+      async save() {
+        await state("Grant").upsert(
+          "approved",
+          { accountId: subject, clientId: "client" },
+          60,
+        );
+        return "approved";
+      }
+    },
+  } as unknown as Parameters<typeof createMcpOAuthInteraction>[0];
+  handler = createMcpOAuthInteraction(
+    provider,
+    new URL("/mcp", issuer),
+    {
+      readCurrent: () => ({
+        status: "completed",
+        account: { userId, accountBindingId, username: "fixture" },
+      }),
+      begin: async () => {
+        assert.fail("認証は済んでいる");
+      },
+    },
+    [],
+    undefined,
+    state,
+  );
+  const url = (uid: string) => new URL(`/api/session/mcp/${uid}`, issuer);
+  const confirmation = async (uid: string) => {
+    const page = await fetch(url(uid));
+    assert.equal(page.status, 200);
+    const proof = /name="confirmation" value="([^"]+)"/u.exec(
+      await page.text(),
+    )?.[1];
+    assert.ok(proof);
+    return proof;
+  };
+  const post = (uid: string, proof: string, origin?: string | string[]) =>
+    new Promise<{ status: number | undefined; text: string }>(
+      (resolve, reject) => {
+        const body = new URLSearchParams({
+          action: "allow",
+          confirmation: proof,
+        }).toString();
+        const request = requestHttp(
+          url(uid),
+          {
+            method: "POST",
+            headers: [
+              "host",
+              new URL(issuer).host,
+              "content-type",
+              "application/x-www-form-urlencoded",
+              "content-length",
+              String(body.length),
+              ...[origin]
+                .flat()
+                .flatMap((value) =>
+                  value === undefined ? [] : ["origin", value],
+                ),
+            ],
+          },
+          (response) => {
+            const chunks: string[] = [];
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => chunks.push(chunk));
+            response.on("end", () =>
+              resolve({ status: response.statusCode, text: chunks.join("") }),
+            );
+          },
+        );
+        request.once("error", reject);
+        request.end(body);
+      },
+    );
+  await start("old");
+  const old = await confirmation("old");
+  // 同一の本人でもクライアントが違えば、5画面目を表示できる。
+  for (let index = 1; index <= 4; index++) {
+    await start(`other-${index}`, `client-${index}`);
+    await confirmation(`other-${index}`);
+  }
+  await start("new");
+  const latest = await confirmation("new");
+  const stale = await post("old", old, issuer);
+  assert.equal(stale.status, 403);
+  assert.match(stale.text, /最初からやり直してください/u);
+  for (const origin of [undefined, `${issuer}.invalid`, [issuer, issuer]])
+    assert.equal((await post("new", latest, origin)).status, 403);
+  assert.equal(finished, 0);
+  assert.equal((await post("new", latest, issuer)).status, 303);
+  assert.equal(finished, 1);
 });
 
 test("発行記録は同じ利用者だけで上限を適用し、別の利用者と同意を保持する", async () => {
@@ -720,6 +955,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
   let introspect:
     | Awaited<ReturnType<typeof createMcpIntrospection>>
     | undefined;
+  const reserveBody = createSharedBodyAdmission();
   const mcp = createMcpHttpRequestHandler(
     {
       admit: (auth) => {
@@ -742,7 +978,11 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
           endpoint.metadata.href,
         ),
     },
-    { resourceMetadataUrl: endpoint.metadata, requiredScopes: [mcpScope] },
+    {
+      resourceMetadataUrl: endpoint.metadata,
+      requiredScopes: [mcpScope],
+      reserveBody: () => reserveBody(account.userId),
+    },
   );
   const handleOAuth = transport.handleRequest(endpoint.handle);
   let activeOAuth = handleOAuth;

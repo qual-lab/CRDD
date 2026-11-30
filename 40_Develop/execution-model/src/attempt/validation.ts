@@ -3,6 +3,7 @@
  * @responsibility I/Oや新しい権限を発行せず、モデル固有の受入条件を判定する。
  * @trace ARCH-000008
  */
+import { ID } from "../composition/validation.ts";
 
 import { createHash } from "node:crypto";
 import { types } from "node:util";
@@ -907,7 +908,7 @@ export function validRepairOperation(
       typeof identity.operationId !== "string" ||
       !/^OP-[0-9]{6,}$/u.test(identity.operationId) ||
       typeof identity.consumer !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(identity.consumer) ||
+      !ID.test(identity.consumer) ||
       `${JSON.stringify(identity)}\n` !== operation.identityJson
     )
       return false;
@@ -1402,7 +1403,7 @@ export function validateOperationIdentity(
   return (
     identity.schema === OPERATION_IDENTITY_SCHEMA &&
     typeof identity.consumer === "string" &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(identity.consumer) &&
+    ID.test(identity.consumer) &&
     identity.operationNonce === nonce &&
     identity.repositoryBinding === repositoryBinding &&
     isSha256Hex(identity.repositoryBinding) &&
@@ -1441,9 +1442,7 @@ export function validateOperationIdentity(
       identity.workspaceProtected === true) &&
     (!hasCorrelation ||
       (typeof identity.recoveryCorrelationId === "string" &&
-        /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(
-          identity.recoveryCorrelationId,
-        )))
+        ID.test(identity.recoveryCorrelationId)))
   );
 }
 

@@ -28,7 +28,7 @@ import {
   readOwnerArtifactCatalog,
   readProjectViewData,
 } from "../../src/service/project-context.ts";
-import { createLocalRecords } from "../../src/service/topic.ts";
+import { createLocalRecords } from "../../src/service/records.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,

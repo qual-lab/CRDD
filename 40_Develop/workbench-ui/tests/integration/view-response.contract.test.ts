@@ -67,10 +67,7 @@ import {
 test("管理の応答は操作別の閉形式と改訂の相関を守る", () => {
   const userId = "a0000000-0000-4000-8000-000000000001";
   const user = { userId, role: "administrator", username: "Fixture" };
-  const exposure = {
-    repositoryId: "repository.fixture",
-    workspaceIds: ["development"],
-  };
+  const repositoryId = "repository.fixture";
   const complete = { status: "completed", revision: 2 };
   const mutation = {
     ...complete,
@@ -89,7 +86,7 @@ test("管理の応答は操作別の閉形式と改訂の相関を守る", () =>
     ["users", { ...complete, users: [user] }],
     [
       "repositories",
-      { ...complete, repositories: [{ repositoryId: exposure.repositoryId }] },
+      { ...complete, repositories: [{ repositoryId: repositoryId }] },
     ],
     ["mutation", mutation],
     ["mutation", { status: "rejected", reason: "management_request_rejected" }],
@@ -110,18 +107,7 @@ test("管理の応答は操作別の閉形式と改訂の相関を守る", () =>
       "current",
       { ...current, user: { ...user, tokenVerifier: "never-display" } },
     ],
-    ["current", { ...current, permittedRepositories: [exposure] }],
-    ["current", { ...current, contentAccess: { workspaceIds: [] } }],
     ["users", { ...complete, users: [{ ...user, role: "unknown" }] }],
-    [
-      "repositories",
-      {
-        ...complete,
-        repositories: [
-          { ...exposure, workspaceIds: ["development", "development"] },
-        ],
-      },
-    ],
     ["mutation", { ...mutation, expectedRevision: 2 }],
     ["mutation", { ...mutation, cleanupConfirmed: false }],
     [
@@ -522,7 +508,7 @@ test("Google共有画面の作業領域権限を、単体や通常Gitの書込�
     {
       ...hosted,
       workspaceAccess: "write",
-      repositoryActions: ["create_revision", "publish_revision"],
+      repositoryActions: ["create_commit", "push_commit"],
     },
     {
       ...hosted,

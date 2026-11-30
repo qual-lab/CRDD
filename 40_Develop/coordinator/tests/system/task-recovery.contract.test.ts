@@ -25,10 +25,12 @@ import {
   requireReadyRepositoryExecutionDataArea,
   resolveExecutionStorageDirectory,
 } from "../../src/lifecycle/host.ts";
-import { runTestCoordinatorObjective } from "../fixtures/task-persistence-fixture.ts";
 import type { CoordinatorSingleTaskResult } from "../../src/lifecycle/types.ts";
 import { taskExecutionSelections } from "../fixtures/ai-selection.ts";
-import { readCoordinatorState } from "../fixtures/task-persistence-fixture.ts";
+import {
+  readCoordinatorState,
+  runTestCoordinatorObjective,
+} from "../fixtures/task-persistence-fixture.ts";
 import {
   registerSyntheticOperations,
   settleSyntheticOperation,
@@ -153,7 +155,6 @@ function request(overrides: Record<string, unknown> = {}) {
     maximumConcurrency: 1,
     maximumReplans: 0,
     originLane: "interactive",
-    adoptResult: false,
     ...overrides,
   });
 }

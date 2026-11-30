@@ -18,6 +18,8 @@ const maximumActivePerUser = 64;
 const maximumIssuedPerUser = 32;
 export const maximumPending = 256;
 const maximumLifetimeSeconds = 30 * 60;
+export const mcpConsentedSessionLifetimeSeconds = maximumLifetimeSeconds;
+const pendingSessionLifetimeSeconds = 5 * 60;
 const maximumRecordBytes = 32 * 1_024;
 
 /** 組込み認可サーバーの保存部品と、現在の同意を扱う接続。 @trace ARCH-000012 */
@@ -36,6 +38,7 @@ export interface McpOAuthStore {
   ) => string | null;
   readonly collectGrantHostReferences: (host: string) => Set<string>;
   readonly observeSubject: (subject: string) => boolean;
+  readonly hasPendingInteraction: (id: string) => boolean;
   readonly canStart: () => boolean;
   readonly runRequest: <T>(handle: () => Promise<T>) => Promise<T>;
   readonly invalidateUser: (userId: string) => void;
@@ -89,6 +92,7 @@ export function createMcpOAuthStore(): McpOAuthStore {
     revoked: Set<string>;
     pendingRecords: Set<string>;
     pendingSessionKeys: Map<string, string>;
+    pendingSessionDeadlines: Map<string, number>;
   };
   const requestSubjects = new AsyncLocalStorage<RequestSubjects>();
   const active = new Set<RequestSubjects>();
@@ -146,8 +150,12 @@ export function createMcpOAuthStore(): McpOAuthStore {
     const remember = (recordKey: string, payload: AdapterPayload) => {
       const request = requestSubjects.getStore();
       request?.pendingRecords.add(recordKey);
-      if (kind === "Session" && payload.uid)
-        request?.pendingSessionKeys.set(payload.uid, recordKey);
+      if (kind === "Session" && payload.uid && request) {
+        request.pendingSessionKeys.set(payload.uid, recordKey);
+        const deadline = pending.get(recordKey)?.expiresAt;
+        if (deadline !== undefined)
+          request.pendingSessionDeadlines.set(payload.uid, deadline);
+      }
     };
     const lookup = (id: string) => {
       const record = stored(key(id));
@@ -191,8 +199,13 @@ export function createMcpOAuthStore(): McpOAuthStore {
           kind === "Session" && payload.uid
             ? request?.pendingSessionKeys.get(payload.uid)
             : undefined;
+        const priorSessionDeadline =
+          kind === "Session" && payload.uid
+            ? request?.pendingSessionDeadlines.get(payload.uid)
+            : undefined;
         if (
           (request?.pendingRecords.has(recordKey) && !previous) ||
+          (priorSessionDeadline !== undefined && priorSessionDeadline <= now) ||
           (priorSessionKey &&
             priorSessionKey !== recordKey &&
             (stored(priorSessionKey)?.expiresAt ?? 0) <= now)
@@ -212,6 +225,25 @@ export function createMcpOAuthStore(): McpOAuthStore {
         )
           throw new Error("mcp_oauth_state_owner_invalid");
         let replace: string | undefined;
+        const pendingClient =
+          kind === "Interaction" ? payload.params?.client_id : undefined;
+        const superseded: string[] = [];
+        if (
+          beforeConsent &&
+          resolvedOwner &&
+          typeof pendingClient === "string" &&
+          pendingClient
+        ) {
+          for (const [entry, record] of pending)
+            if (
+              entry !== recordKey &&
+              record.kind === "Interaction" &&
+              !record.payload.result?.consent &&
+              record.owner === resolvedOwner &&
+              record.payload.params?.client_id === pendingClient
+            )
+              superseded.push(entry);
+        }
         if (!beforeConsent && owner && !state.has(recordKey)) {
           let count = 0;
           let issuedCount = 0;
@@ -232,7 +264,12 @@ export function createMcpOAuthStore(): McpOAuthStore {
             replace = oldestIssued;
           }
         }
-        if (beforeConsent && !bucket.has(recordKey) && !canStart(now)) {
+        if (
+          beforeConsent &&
+          !bucket.has(recordKey) &&
+          !canStart(now) &&
+          !superseded.some((entry) => pending.has(entry))
+        ) {
           const error = new errors.OIDCProviderError(
             503,
             "temporarily_unavailable",
@@ -254,11 +291,19 @@ export function createMcpOAuthStore(): McpOAuthStore {
         if (previous?.payload.consumed)
           owned.consumed = previous.payload.consumed;
         if (replace !== undefined) state.delete(replace);
+        for (const entry of superseded) pending.delete(entry);
         (beforeConsent ? state : pending).delete(recordKey);
         bucket.set(recordKey, {
           kind,
           payload: owned,
-          expiresAt: now + ttl * 1_000,
+          expiresAt:
+            kind === "Session" && beforeConsent
+              ? Math.min(
+                  now + Math.min(ttl, pendingSessionLifetimeSeconds) * 1_000,
+                  pending.get(recordKey)?.expiresAt ?? Infinity,
+                  priorSessionDeadline ?? Infinity,
+                )
+              : now + ttl * 1_000,
           ...(owner === undefined ? {} : { owner }),
           ...(kind === "Grant" &&
           previous?.payload.accountId === owned.accountId &&
@@ -330,6 +375,10 @@ export function createMcpOAuthStore(): McpOAuthStore {
   };
   return Object.assign(adapter, {
     canStart,
+    hasPendingInteraction(id: string) {
+      const record = pending.get(`Interaction:${id}`);
+      return record !== undefined && record.expiresAt > Date.now();
+    },
     /** 照会済みのトークンと同意が、受付時点でまだ有効か確認する。 */
     hasCurrentToken(token: string, subject: string) {
       return currentGrant(token, subject) !== undefined;
@@ -375,6 +424,7 @@ export function createMcpOAuthStore(): McpOAuthStore {
         revoked: new Set<string>(),
         pendingRecords: new Set<string>(),
         pendingSessionKeys: new Map<string, string>(),
+        pendingSessionDeadlines: new Map<string, number>(),
       };
       active.add(request);
       try {

@@ -8,7 +8,7 @@
 
 配信・Process世代と終了・DevTools通信・一測定の資源lifecycle・二種検証の編成・CLI受付へ分離する。入力条件、待機時間、三値観測、正常終了callback、全段cleanupと一次失敗／cleanup失敗の保持は変更しない。新しいSession・Registry・Lock・Recoveryは追加しない。実Chromeの現在改訂版確認は未実施であり、局所Process試験を実Visual成立へ換算しない。
 
-既存四操作に加え、利用者承認で`closeOwnedBrowserProcessTree`をBrowser検証の組立て側向けにRootから公開する。引数は自身が起動したChildProcessと正常終了要求callbackに限定し、世代・所有子孫の確認と現在の結果を維持する。依存注入用の内部型・ヘルパーはRootへ追加しない。WorkbenchのBrowser試験はRoot APIへ接続する。
+既存四操作に加え、利用者承認で`closeOwnedBrowserProcessTree`をBrowser検証の組立て側向けにRootから公開する。引数は自身が起動したChildProcessと正常終了要求callbackに限定し、世代・所有子孫の確認と現在の結果を維持する。Windowsで世代観測に使うPowerShellはOSの`SystemRoot`配下の絶対パスで起動し、作業ディレクトリやPATHへ代替検索しない。依存注入用の内部型・ヘルパーはRootへ追加しない。WorkbenchのBrowser試験はRoot APIへ接続する。
 
 CLIは`bin/visual-preview.ts`から自Packageの`src/cli/command.ts`だけへ接続する。受付は引数解析・用途選択・serve時のsignal収束を実装し、単なる転送ではない。Programmatic ConsumerがないためRoot公開へ追加せず、bin限定の内部接続として検証する。通常の公開五操作はRootからのみ利用する。
 

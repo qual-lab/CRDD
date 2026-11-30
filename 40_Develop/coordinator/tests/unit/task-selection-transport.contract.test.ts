@@ -11,11 +11,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
+import { resolveTaskExecutionSelections } from "../../src/lifecycle/selection.ts";
 import {
   buildObjectiveTaskRequest,
   snapshotCoordinatorTaskRequest,
 } from "../../src/lifecycle/validation.ts";
-import { resolveTaskExecutionSelections } from "../../src/lifecycle/selection.ts";
 import { selectionConfig } from "../fixtures/ai-selection.ts";
 
 const objective = Object.freeze(
@@ -32,7 +32,6 @@ const objective = Object.freeze(
     maximumConcurrency: 1,
     maximumReplans: 0,
     originLane: "interactive" as const,
-    adoptResult: false,
   }),
 );
 

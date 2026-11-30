@@ -8,13 +8,14 @@
 import {
   readTopicMeetingList,
   type TopicMeetingAccess,
+  type TopicMeetingListQuery,
 } from "@qual-lab/crdd-document-model";
 import {
   executeRecordWrite,
   type RecordActionName,
   type RecordOperations,
   readRecordWrite,
-} from "../service/topic.ts";
+} from "../service/records.ts";
 import { protocolComplete, protocolError } from "./mcp-protocol.ts";
 import type { McpResponse, McpToolCall } from "./mcp-types.ts";
 import {
@@ -128,9 +129,8 @@ export async function dispatchTopicMeetingCall(
       });
     }
     if (
-      [MCP_TOPIC_LIST_TOOL, MCP_MEETING_LIST_TOOL].includes(
-        params.name as never,
-      )
+      params.name === MCP_TOPIC_LIST_TOOL ||
+      params.name === MCP_MEETING_LIST_TOOL
     ) {
       // 形・上限は公開スキーマで検査済み。検索・ページ指定の意味は記録サービスが検査する。
       const query = {
@@ -151,7 +151,11 @@ export async function dispatchTopicMeetingCall(
         ...(args.pendingOnly === undefined
           ? {}
           : { pendingOnly: args.pendingOnly as boolean }),
-        ...(args.sort === undefined ? {} : { sort: args.sort as never }),
+        ...(args.sort === undefined
+          ? {}
+          : {
+              sort: args.sort as NonNullable<TopicMeetingListQuery["sort"]>,
+            }),
       };
       const listInput = {
         ...(args.cursor === undefined ? {} : { cursor: args.cursor as string }),
@@ -180,7 +184,8 @@ export async function dispatchTopicMeetingCall(
       });
     }
     if (
-      [MCP_TOPIC_GET_TOOL, MCP_MEETING_GET_TOOL].includes(params.name as never)
+      params.name === MCP_TOPIC_GET_TOOL ||
+      params.name === MCP_MEETING_GET_TOOL
     ) {
       const id = args.id as string;
       if (signal.aborted)

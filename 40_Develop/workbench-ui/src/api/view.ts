@@ -55,8 +55,8 @@ export function createSelectedWorkbenchViewUrl(
     : `${workbenchViewPath}?${new URLSearchParams({ repositoryId })}`;
 }
 
-import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type { TopicMeetingListQuery } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import { requestAiSelection } from "./ai-selection.ts";
 import { requestWorkbench } from "./connection.ts";
 import { workbenchPath } from "./path.ts";
@@ -406,13 +406,9 @@ export async function readViewResponse(
       )
         throw new Error("workbench_client_model_unavailable");
       const endpoint = repositoryId
-        ? workbenchPath(
-            [
-              "GET",
-              "/api/repositories/:repositoryId/projects/:projectId/context",
-            ],
-            { repositoryId, projectId },
-          )
+        ? workbenchPath(["GET", "/api/repositories/:repositoryId/context"], {
+            repositoryId,
+          })
         : workbenchPath(["GET", "/api/projects/:projectId"], { projectId });
       const response = await requestWorkbench(endpoint, { signal }, true);
       if (response.status === 401) {
