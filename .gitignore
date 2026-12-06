@@ -1,3 +1,20 @@
+# ---- user ----
+# Configuration examples are distribution artifacts, not runtime state.
+!/template/.crdd/
+!/template/.crdd/config/
+!/template/.crdd/config/*.example.json
+
+# Tool package dependencies are restored from their lockfiles.
+**/node_modules/
+
+# Retired PA build cache is not a product artifact; existing cache is not removed here.
+/40_Develop/platform-access/target/
+
+# The fixed Workbench HTML, CSS, and browser bundle are tracked distribution
+# artifacts so the server can start without restoring the UI build toolchain.
+# ---- end user ----
+
+# ---- CRDD standard (managed by CRDD; do not edit) ----
 # Repository-local CRDD runtime state is untracked by default.
 !/.crdd/
 /.crdd/*
@@ -18,17 +35,4 @@
 !/.crdd/config/network-policy.json
 
 # Network policy uses the current working file; execution binds its effective snapshot to consent.
-
-# Configuration examples are distribution artifacts, not runtime state.
-!/template/.crdd/
-!/template/.crdd/config/
-!/template/.crdd/config/*.example.json
-
-# Tool package dependencies are restored from their lockfiles.
-**/node_modules/
-
-# Retired PA build cache is not a product artifact; existing cache is not removed here.
-/40_Develop/platform-access/target/
-
-# The fixed Workbench HTML, CSS, and browser bundle are tracked distribution
-# artifacts so the server can start without restoring the UI build toolchain.
+# ---- end CRDD standard ----

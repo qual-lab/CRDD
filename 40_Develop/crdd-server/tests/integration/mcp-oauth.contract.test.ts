@@ -926,6 +926,10 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
       },
     },
     () => ({ status: "completed", account }),
+    {
+      actionToken: "a".repeat(43),
+      loginProviders: [{ id: "google", displayName: "Google" }],
+    },
     undefined,
     undefined,
     oauthState.invalidateUser,

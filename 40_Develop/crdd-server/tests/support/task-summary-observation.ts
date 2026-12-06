@@ -20,43 +20,55 @@ type Dependencies = Readonly<{
   parse: typeof extractProviderResult;
   secret: (relativePath: string | null, value: string | Uint8Array) => boolean;
 }>;
-type Trace = {
+type SettledStage = Readonly<{
   provider: unknown;
   taskRole: unknown;
-  taskAttempt: unknown;
-  operationId: unknown;
-  recoveryCorrelationId: unknown;
+  round: unknown;
   recoveryId: unknown;
-  cleanupConfirmed: unknown;
-  processTreeTerminationObserved: unknown;
-  containersAbsentObserved: unknown;
-  networksAbsentObserved: unknown;
-};
+}>;
+type BoundaryMatch = ReturnType<
+  typeof import("../../../coordinator/tests/support/work-attempt-boundary-observation.ts").createWorkAttemptBoundaryObservation
+>["matches"];
 type TrialReport = {
   instrumentedDiagnostic?: unknown;
   sourceUnchanged?: unknown;
   resources?: { status?: unknown };
   resultWriteFailure?: unknown;
+  cancellationRequested?: unknown;
+  signalListenerCleanupUnconfirmed?: unknown;
   fixtureRootsRemoved?: unknown;
   fixtureCleanupFailures?: unknown;
   fixtureRemovalGates?: {
     mode?: unknown;
     eligible?: unknown;
     reason?: unknown;
+    terminalVerified?: unknown;
+    recoveryId?: unknown;
   }[];
   results?: {
     mode: unknown;
     closeConfirmed: unknown;
     runtimeClean: unknown;
     workspaceClean: unknown;
-    requestId: unknown;
-    task?: {
-      requestId: unknown;
-      cleanupConfirmed: unknown;
-      recoveryIds: unknown;
+    attemptStatus: unknown;
+    attemptOutcome: unknown;
+    recoveryId?: unknown;
+    splitAttempt?: {
+      taskId?: unknown;
+      attemptId?: unknown;
+      workspaceId?: unknown;
     };
-    stageDiagnostic?: { events?: Trace[] };
-    boundaryDiagnostic?: { events?: Trace[] };
+    completion?: {
+      status?: unknown;
+      taskId?: unknown;
+      attemptId?: unknown;
+      workspaceId?: unknown;
+      outcome?: unknown;
+      launchGeneration?: unknown;
+      operationId?: unknown;
+      stageCount?: unknown;
+      settlements?: SettledStage[];
+    };
   }[];
 };
 
@@ -143,7 +155,11 @@ export function createTaskSummaryObservation(dependencies: Dependencies) {
      * @trace ERB-IT-002
      * @effect 許可したdisplay一回だけ。結果・Fileには本文を含めない。
      */
-    finish(report: unknown, display: (text: string) => void) {
+    finish(
+      report: unknown,
+      display: (text: string) => void,
+      matchesBoundary: BoundaryMatch,
+    ) {
       if (finished)
         return { displayed: false, reason: "summary_already_finished" };
       finished = true;
@@ -157,7 +173,9 @@ export function createTaskSummaryObservation(dependencies: Dependencies) {
           value.instrumentedDiagnostic !== true ||
           value.sourceUnchanged !== true ||
           value.resources?.status !== "verified" ||
-          value.resultWriteFailure !== undefined
+          value.resultWriteFailure !== undefined ||
+          value.cancellationRequested !== undefined ||
+          value.signalListenerCleanupUnconfirmed !== undefined
         )
           throw Error("summary_outer_result_invalid");
         const gates = value.fixtureRemovalGates;
@@ -166,6 +184,8 @@ export function createTaskSummaryObservation(dependencies: Dependencies) {
           !Array.isArray(gates) ||
           gates.length !== 1 ||
           gates[0]?.mode !== "direct" ||
+          gates[0].terminalVerified !== true ||
+          gates[0].recoveryId !== undefined ||
           typeof gates[0].eligible !== "boolean" ||
           gates[0].reason !==
             (gates[0].eligible
@@ -180,25 +200,38 @@ export function createTaskSummaryObservation(dependencies: Dependencies) {
         )
           throw Error("summary_fixture_disposition_unconfirmed");
         const row = rows[0];
+        const attempt = row?.splitAttempt;
+        const completion = row?.completion;
         if (
           row?.mode !== "direct" ||
           row.closeConfirmed !== true ||
           row.runtimeClean !== true ||
           row.workspaceClean !== true ||
-          !row.requestId ||
-          row.task?.requestId !== row.requestId ||
-          row.task.cleanupConfirmed !== true ||
-          !Array.isArray(row.task.recoveryIds) ||
-          row.task.recoveryIds.length !== 0
+          row.attemptStatus !== "terminal" ||
+          (row.attemptOutcome !== "completed" &&
+            row.attemptOutcome !== "failed") ||
+          row.recoveryId !== undefined ||
+          !attempt ||
+          typeof attempt.taskId !== "string" ||
+          !attempt.taskId ||
+          typeof attempt.attemptId !== "string" ||
+          !attempt.attemptId ||
+          attempt.workspaceId !== "direct" ||
+          completion?.status !== "settled" ||
+          completion.taskId !== attempt.taskId ||
+          completion.attemptId !== attempt.attemptId ||
+          completion.workspaceId !== attempt.workspaceId ||
+          completion.outcome !== row.attemptOutcome ||
+          typeof completion.launchGeneration !== "string" ||
+          !completion.launchGeneration
         )
           throw Error("summary_task_unsettled");
-        const stages = row.stageDiagnostic?.events;
-        const boundaries = row.boundaryDiagnostic?.events;
+        const stages = completion.settlements;
         if (
           !Array.isArray(stages) ||
           ![2, 4].includes(stages.length) ||
-          !Array.isArray(boundaries) ||
-          boundaries.length !== stages.length
+          stages.length !== completion.stageCount ||
+          typeof completion.operationId !== "string"
         )
           throw Error("summary_stages_unconfirmed");
         const expected = stages.map((_, i) =>
@@ -206,33 +239,23 @@ export function createTaskSummaryObservation(dependencies: Dependencies) {
         );
         if (JSON.stringify(calls) !== JSON.stringify(expected))
           throw Error("summary_sequence_mismatch");
-        const operation = stages[0]?.operationId,
-          correlation = stages[0]?.recoveryCorrelationId;
-        if (typeof operation !== "string" || typeof correlation !== "string")
-          throw Error("summary_identity_missing");
-        for (let i = 0; i < stages.length; i++) {
-          const stage = stages[i],
-            boundary = boundaries[i];
-          if (
-            !stage ||
-            !boundary ||
-            `${stage.provider}:${stage.taskRole}` !== expected[i] ||
-            stage.taskAttempt !== Math.floor(i / 2) ||
-            stage.operationId !== operation ||
-            stage.recoveryCorrelationId !== correlation ||
-            boundary.operationId !== operation ||
-            boundary.recoveryCorrelationId !== correlation ||
-            boundary.provider !== stage.provider ||
-            boundary.taskRole !== stage.taskRole ||
-            boundary.taskAttempt !== stage.taskAttempt ||
-            typeof boundary.recoveryId !== "string" ||
-            boundary.cleanupConfirmed !== true ||
-            boundary.processTreeTerminationObserved !== true ||
-            boundary.containersAbsentObserved !== true ||
-            boundary.networksAbsentObserved !== true
-          )
-            throw Error("summary_identity_or_cleanup_invalid");
-        }
+        const required = stages.map<Parameters<BoundaryMatch>[1][number]>(
+          (stage, i) => {
+            const provider = i % 2 === 0 ? "codex" : "claude";
+            const taskRole = i % 2 === 0 ? "executor" : "reviewer";
+            if (
+              !stage ||
+              stage.provider !== provider ||
+              stage.taskRole !== taskRole ||
+              stage.round !== Math.floor(i / 2) ||
+              typeof stage.recoveryId !== "string"
+            )
+              throw Error("summary_identity_or_cleanup_invalid");
+            return { provider, taskRole, recoveryId: stage.recoveryId };
+          },
+        );
+        if (!matchesBoundary(completion.operationId, required))
+          throw Error("summary_identity_or_cleanup_invalid");
         display(candidate);
         return {
           displayed: true,

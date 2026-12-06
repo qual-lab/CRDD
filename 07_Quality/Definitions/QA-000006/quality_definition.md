@@ -1,5 +1,17 @@
 # QA-000006 外部実行境界の検証定義
 
+## ClaudeのBash隔離（D11）の検証 — 2026-12-04
+
+ClaudeのExecutorのBashは、固定の隔離シェルを通してCRDDの隔離の中でだけ実行する（[D11](../../../06_Architecture/Details/docker-isolation/01_Architecture.md#claudeのbash隔離d11)）。検証義務と所有項目は次のとおり。
+
+| 検証義務 | 所有項目 | 確認の方法 |
+|---|---|---|
+| 実行計画が隔離シェル・背景実行無効の環境変数を両役割に渡し、Bashを事前許可せず、レビュー役はBashを持たない | 既存`ERB-IT-001` | 実行計画と設定Fileの契約試験（`claude-execution-plan`、Provider境界Matrix） |
+| Imageが隔離シェル・hook・Codex公式と同じ`bwrap`を照合済みHashと固定Pathで含み、組織管理設定がhookを指す | 既存`ERB-IT-004` | `isolation-assets.contract.test.ts` |
+| 実Imageで、隔離内からダミー資格・環境変数・ローカル待受へ到達できず、作業領域だけに書け、`.crdd`が見えない。hookが失敗しても隔離外で動かず、隔離シェル欠落では実行されない。Timeout・本体の強制終了・隔離シェルの停止・コンテナ削除で隔離内の子が残らない。作業Directoryは`/work`配下の正規化済みの実体パスに限りコマンド間で持ち越され、それ以外の記録は捨てる。作業領域にFIFO・デバイスFileを作れない | 新規`ERB-ST-042` | 実Dockerと代役APIの手動起動試験 |
+
+2026-12-04の結果は[検証記録](../../../99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md)を参照する。`ERB-ST-042`の全確認がPassしたが、検証義務は実モデル・固定改訂・特殊Fileの残存リスクにより一部確認（OPEN）とした。`ERB-ST-042`は代役APIだけを使い、外部通信・実モデル・実資格を使わない。合格は実モデルでの成立、実取消Lifecycle全体、上位Task E2Eを意味しない。実モデルでの確認は別の承認と結果を要する。
+
 ## 検証HTTPの時計前提とclose待機
 
 ERB-IT-021では、親のclosedAtと子のcompletedAtを別の壁時計による表示値として扱う。固定Schema・正整数・子Process内の時刻相関を維持し、逆転値を補正せず計測snapshotとsummary受付まで保持する。親子の大小比較を終了順序の証明にはしない。
@@ -10,17 +22,13 @@ ERB-IT-021では、親のclosedAtと子のcompletedAtを別の壁時計による
 
 Owner観測の直接接続はPRL-UT-006で、Lease回復へ渡す関数の同一参照、記録欠測時の観測0、不明結果の元ID保持を確認する。五つのModule代役を登録した後の構築失敗を注入し、全登録の逆順解除と、未指定Owner観測へ到達した場合の明示例外・property取得数・実代役呼出し数を照合する。PRL-UT-014の既存PID試験で不正入力のOS要求0、正常値のSignal 0、ESRCHだけのabsentと他失敗のunknownを維持する。実保存・HTTPの確認は既存Caseを維持し、これらの有限代役を実OS観測や実Docker回復の証明へ拡大しない。
 
-単発の回復直接接続では、PRL-UT-006で元OperationとRoot・consumer・現在認可の参照、相関観測不能時の元ID、Docker回復未完了、EM完了照合、Host回収拒否及び未開始状態を確認する。Host世代の取得不能・清掃拒否・解放拒否・各段の例外は移管元と同じ順序で処置し、例外時の既存解放処置も変更しない。PRL-IT-013の既存実保存では再入場・同じOwnerの回復・取消待機と終了後回収を維持する。実技術回復は有限代役へ限定し、Owner観測未設定又は回復代役未設定を空成功で補完しない。実Docker回復の成立へ拡大しない。
-
-単発の選定・改訂版Readerへの直接接続では、PRL-UT-006で助言／編集の用途分岐、同じRoot・Catalog・設定・明示選択の搬送、一回読取り、欠測と例外を確認する。受付の選定→primary／pair検査→改訂版観測の順序を固定し、PRL-IT-013では再送時に両Readerを呼ばない反証を維持する。Module代役は所有者別に全exportを保ち、構築失敗又は同じpending終了後に全登録を逆順解除する。accepted直後終了の子fixtureは自己生成Rootへ正式CM APIで設定を保存し、実VC改訂版が親の期待版と一致することを確認してから、実選定・実Readerで耐久受付を行う。同期exitまで実行延期を越えず、AI／Dockerは開始しない。
-
-単発用途実行の直接接続は、PRL-UT-006で元の選定参照・現在認可・Root再確認・開始前取消を確認する。PRL-IT-013の実受付・Writer・Leaseと、Workbenchの既存「実保存付きHTTPは受付と実行を分離し応答喪失でも同じTaskを継続する」1 Caseは選定・改訂版観測・用途実行・回復・Owner観測の五境界を所有者別の固有Moduleへ差し替え、実受付・Writer・Leaseは維持し、元pendingの終了後に解除する。不変の受付・Dispatch Sourceだけを一回取得し、Map・Owner・保存領域・故障注入は共有しない。WorkbenchからCoordinatorの非公開試験接続への参照は既存ITの未移行差分であり、Package公開境界の成立とは扱わない。正式API又は恒久allowlistを増やさず、当該既存Caseの移行時に試験接続を撤去する。
+単発の受付・実行は分割保存で確認する。`task-cli-cancellation.contract.test.ts` は、同じ試行の完了結果の再送と取消を検査する。`work-attempt-execution.contract.test.ts` は、引渡し前の配置変化による停止、引渡し後の取消と認可失効、終端の保存競合、同じ回復参照の保持を検査する。Gitと保存の観測は実処理で、ProviderとDockerは代役であり、実AI・実Dockerでの成立とは区別する。
 
 Clock／Process接続層の撤去はPRL-UT-014で、旧公式から固定した空配列・空文字・入力順・区切り・日本語のvector、prefixの保持、ID40桁と内容Hash64桁を照合する。Process世代と回復IDは既存実関数、停止通知の一回搬送は実宣言と有限Ownerで確認する。PRL-IT-012では別Node Processを正常終了まで待ち、同じ世代でsticky停止が解除されないことを確認する。実保存では委譲前後のthrowと停止通知回数、Task／Attempt／Operationへの回復相関を維持し、対象関数だけのModule代役を完了・解放後に解除する。実回復再入場とMCP搬送も限定Caseへ接続し、試験用Portを製品へ残さない。
 
-回復Adapter撤去はPRL-UT-014で、実受付から元のcallback所有者を同一参照で搬送し、不要な三propertyのgetter評価0を確認する。Owner喪失の相関解決では元receiver・入力配列・exact参照と保存拒否／候補不正を維持する。任意診断は同期throw・即時／後着reject・未完了・欠測・getter例外を差分にし、通知の凍結コピー、元receiver、一回呼出し、回復継続と拒否結果の不変を確認する。PRL-IT-005の実保存を使う回復再入場と、MCPへの結果搬送は限定Caseで確認し、局所成功を実AI・Dockerや全体回帰へ拡大しない。
+回復Adapter撤去時はPRL-UT-014で、実受付から元のcallback所有者を同一参照で搬送し、不要な三propertyのgetter評価0を確認した。旧Objectiveの任意回復診断と、旧上位相関の配列探索は専用の検査とともに撤去した。現行の回復は、記録された回復IDで元リポジトリと対象を確かめる。実保存を使う回復再入場やMCPへの結果搬送の限定確認を、実AI・Dockerや全体回帰へ拡大しない。
 
-単発／Graphの共通取得・終結はPRL-UT-006の実宣言とPRL-IT-012／013の既存実保存で確認する。単発は受付前の取得を禁止し、同じpendingへの即時取消・待機、開始・Operation・結果保存とOwner喪失を維持する。共通終結では単発の解放拒否・例外、running、解放後Root例外、確定拒否・例外を独立に反証し、解放一回、Rootと保存の呼出し順・元Queue／Owner世代を確認する。Graphは従来の取得前観測、取得後fresh選択、保存不明とnull／欠測の区別を維持する。実処理を包むだけの助言Factoryは試験からも使用せず、ERB-UT-023／RCM-IT-005で既存実処理への依存値搬送、取消、Context観測、元回復参照と旧量上限超過の全量保持を確認する。
+単発／Graphの共通取得・終結はPRL-UT-006の実宣言とPRL-IT-012／013の既存実保存で確認する。単発は受付前の取得を禁止し、同じpendingへの即時取消・待機、開始・Operation・結果保存とOwner喪失を維持する。共通終結では単発の解放拒否・例外、running、解放後Root例外、確定拒否・例外を独立に反証し、解放一回、Rootと保存の呼出し順・元Queue／Owner世代を確認する。Graphは従来の取得前観測、取得後fresh選択、保存不明とnull／欠測の区別を維持する。
 
 Queue終結の一正本化はPRL-UT-006で、所有前後と物理解放／保存確定の成功・拒否・例外を交差して確認する。解放一回、成功かつ対象Queueありだけの確定、元のRepository・Queue／Owner世代、例外非吸収、回復群・完了Task・再起動要求・Workspace結果の保全を照合する。未所有の明示nullと対象欠測は区別する。PRL-IT-012の既存保存故障及び実Lease解放の反証、PRL-IT-013の耐久受付→即時取消→同じpendingへのjoin／Owner喪失回復は維持する。単発の同じ取得断面を二重判定しない変更を、reconcile後のfresh観測省略へ広げない。
 
@@ -30,13 +38,13 @@ Queue更新の直接接続はPRL-UT-014で具体操作の実宣言を一度捕�
 
 Workspace対象観測の直接接続はPRL-UT-014の実Dispatch断面で、元Directory・binding・Queue ID、Direct／Isolatedの一致、別ID・欠測・不明・拒否と事前取消を確認する。PRL-IT-012／013の既存実Git・実Writer試験は保留、別HEAD、対象消失、Reader拒否の委譲0・元結果と、Direct二Taskの対象搬送・途中失敗時の既得観測保持を維持する。Reader故障は具体観測関数だけを局所差替えし、実Dispatchの完了・解放後に解除する。本番Portや観測を省略する互換経路は追加しない。
 
-PRL-IT-013の単発受付では、Queue作成・未開始拒否をEMの正式操作へ直接接続し、対象Repository、binding、操作種別、Queue世代及び遅延時刻関数を確認する。Lease解放確定は同じOwner世代へ接続する。保存拒否、別主体への同ID衝突、Lease拒否、開始保存拒否で実行0と元回復参照を維持し、実保存の再送・終端・回復義務を削らない。保存中の実Lease観測は別途維持し、試験専用の旧名転送入口を設けない。
+単発の即時受付では、先客またはObjectiveの所有権があればTaskや待機行列を書き換えずに拒否する。待機中で未引渡しの同じ試行は再受付でき、実行枠の取得・解放が不明な場合は元の回復参照を返す。`work-admission.contract.test.ts` の実保存で確認する。
 
 PRL-UT-014／PRL-IT-005／011／012では、ObjectiveとTaskから正式EM操作への同じRepository参照・binding、再開時の読取り順序、初期化あり／なしのscheduled要求、元Queue世代・回復IDを確認する。未検証の候補・未知の再開は作成・実行へ進まず、回復中の別版・別Owner・不明読取りを拒否する。実保存では同値再送の無書込み、対象外区画、優先順位、Lease境界と終了後の自己生成領域不存在を保持する。局所代役の成功を実Writerや実Dockerの証明へ拡大しない。
 
 Task保存の直接接続では、構築時の受付情報を同じ参照で第5引数へ渡す。故障試験はEMの正式保存だけをModule代役へ置き、代役登録後に読み込んだ実Dispatchを使用する。保存前拒否と実保存後の応答喪失、開始準備後の取消、各保存後の候補metadata不正と元回復IDを区別する。実保存を呼ぶ反証を空の成功代役へ置換せず、Dispatchの完了・解放を待った後に代役を解除する。同じProcess内のCaseで代役を並列共有せず、本番Hookや旧Task保存Portを追加しない。
 
-Queue選択の直接接続では、PRL-IT-011／012の既存試験で現在Ownerの非奪取、interactive優先、scheduledの待機・再開、対象外Queueの保持を確認する。PRL-IT-005／012では通常Task Leaseの回復について、Queue、元の観測、返却Queue・回復ID、周辺Stateと操作Lockを共同照合する。正本採用は操作Lockを共有し、専用Leaseの保存・回復は行わない。生存／不明Owner、観測例外、解放不明、元の保持状態のassertは維持する。投影Wrapperの撤去を技術回復の撤去や実回復の成功証明へ読み替えない。
+現行のQueue・実行枠は、同じ作業領域の二重取得を防ぐ。元の試行の中断回復が、別作業領域の終端・解放や回復再送後の結果を変えないことは、[分割保存の試行・回復](../QA-000003/quality_definition.md#graphの具体task接続)のPRL-IT-011で確認する。生存中や観測不能の実行枠を再利用しない。Gitマージや旧Projectの優先Queueには結び付けない。
 
 Lease取得・解放確定の直接接続では、PRL-IT-005／011／012の既存実Lock試験と故障試験で、元の作業Directory・binding、Queue世代・取得Owner世代を照合する。Repository内のsubdirectoryを起点にした場合も、保持する元Pathと正しいRepository参照を区別する。取得失敗時のEffect 0、物理解放失敗時の確定非発行、解放不明時の元参照と一回解放を維持する。故障代役は具体Lease操作だけを差し替え、元の技術関数を使用し、Dispatchの通知・終了・解放を待って保存代役・Lease代役の逆順で解除する。
 
@@ -54,7 +62,9 @@ Callerの結合試験は一つの完成操作への元record搬送と、取消�
 
 AdviceのProvider未開始・引渡し0件の失敗も同じ完成操作へ接続し、清掃成功・不明・例外で元一次理由と進捗recordを確認する。清掃成功時はHost参照と所有参照を退役し、別の失効不明で停止してもHost回復参照や失効したHostへの放棄を復活させない。不明・例外では元Host参照を保持し、新しいProvider Effectを発行しない。
 
-## Hostの値契約と既存Writer接続
+## 単一保存期のHostの値契約とWriter接続
+
+以下は単一保存期の検証記録であり、現行のWriter・保存形式や合否を示さない。現行の検証義務は[分割保存と技術回復の検証](../QA-000003/quality_definition.md#分割保存と技術回復の検証)および[実行モデルの検証](../QA-000008/quality_definition.md)を参照する。
 
 ERB-IT-003／014の保存結合は、State v7の独立Host、Identity v6、summary v6を使用する。Labelは構築時の値搬送と保存受付を区別し、不正Labelの保存はEffect 0・元State不変で拒否する。初回Docker保存の出版故障は実renameで注入し、元Host本文と同じ回復参照のpendingを保持する。再起動Scopeに属する全Hostの生存Ownerを正規に退役してから回復し、通常CLI終了の8更新と再起動要求・結果を加えた13更新を、各段階の全文比較と併せて確認する。
 
@@ -62,7 +72,7 @@ ERB-IT-003／014の保存結合は、State v7の独立Host、Identity v6、summa
 
 ERB-IT-004の二保存・完了試験は、現在のExecutor FactoryとIntent／Receipt通知へ直接接続する。共用するのは不変のSource読取りだけで、Book・Owner・故障・要求列は各Caseで独立する。資源更新は実EM規則を使用し、旧Host Token・私有Map・文字列判定による互換支援は持たない。Receipt差、実ID差、終了・回収・保存・Host清掃の不明、lifecycle blockedを反証する。取消時は同じExecutorのcompletionを待ち、完了後の追加AbortでListener解放を確認する。故障Profileの技術分類はExecutor／DIが所有し、この上位試験から実Docker・永続保存を主張しない。
 
-PRL-UT-006の開始診断はProvider Homeの直接観測と同じOPのactive Hostに接続する。Hostの読取り不能・例外・別OP・非activeを保存後の同じ段階で反証し、任意診断先の例外・拒否・遅延・未完了が元結果・exact回復参照・Writer回数を変えないことを確認する。
+PRL-UT-006は回復応答の閉形式と、元の回復参照およびHomeの一致を確認する。分割保存の試験では不正な計画がHostの観測・識別子の発行・保存に進まず、保存が不明なら元の回復参照を保全することを確認する。
 
 ERB-UT-023では、同じHostのGit資源について、一件の初回予定からOID・発行不明・確認・回収への単調更新を確認する。予定を飛ばした追加・複数追加・OID差替え・未回収終端・余剰Symbol・非列挙属性・getterを拒否し、getterが実行されないことを観測する。ERB-IT-003／PRL-IT-013／RFD-IT-013の実Git結合では、Main／Linked、開始時dirty・無視外未追跡・削除・Ignore除外、固定Reviewerコピー、コピー差替え、Commit結果保存失敗でRef未発行・領域保持、期待OID不一致の回収拒否を同じHost記録で確認する。祖先case衝突をCommit前に拒否し、正規同表記を肯定対照とする。実AI・Dockerは使わない。
 
@@ -88,13 +98,13 @@ Host内のProbe資源は、既存ERB-IT-014の同じ実保存fixtureで、別Hos
 
 既存ERB-UT-023のProbe試験は、作成前通知のSnapshotが元Preparedの値そのもの、Receipt通知がDIの更新Snapshotそのものであることと、実Plan由来の回収条件・初回不存在集合・`retain`の維持を確認する。通知拒否・誤Promise・取消・終了／回収不明の既存条件は削らない。この搬送の成功をCoordinatorのHost記録切替・実回復成立へ換算しない。
 
-Host技術記録の保存はPrincipalなしで成立し、そのPropertyのgetterも実行しない。一方、元操作の現在認可が拒否された場合は保存しない。一般ExecutionModelAccessの主体条件は変更しない。Coordinatorの既存回復照会は`host-operation.OP-*`も受け付け、保存済みphase／cleanupと、Probe資源のkey・通知保存区分・観測区分だけを公開する。実ID・Mount・元Snapshotは公開しない。欠測・重複・不正参照・読取り不明・取消は従来の結果区分を維持し、Probe照合や実資源の観測・回収へ進まない。この照会接続をHost作成・回復の本番切替完了と扱わない。
+Host技術記録の保存はPrincipalなしで成立し、そのPropertyのgetterも実行しない。一方、元操作の現在認可が拒否された場合は保存しない。定義操作の認証済み主体の条件は別に維持する。Coordinatorの既存回復照会は`host-operation.OP-*`も受け付け、保存済みphase／cleanupと、Probe資源のkey・通知保存区分・観測区分だけを公開する。実ID・Mount・元Snapshotは公開しない。欠測・重複・不正参照・読取り不明・取消は従来の結果区分を維持し、Probe照合や実資源の観測・回収へ進まない。この照会接続をHost作成・回復の本番切替完了と扱わない。
 
 ERB-UT-023の既存Checkpoint試験は、元の六用途の保存義務を維持し、Hostの初回Intent・部分Receipt・全Receipt・回収不明・終端、元IDとReceiptの置換拒否、未信頼入力の補完拒否・getter／Proxy非実行と独立捕捉を確認する。ERB-IT-014の既存Core保存試験で、最初のState本文からHost Intentを一出版すること、同値開始再送、Receipt更新とstale拒否、null版と未開始IDのCheckpoint拒否、現在認可の拒否、rename失敗時の同じ元参照・pending保全と再呼出し停止を確認する。Host保存後の共通Lock解放失敗では、保存事実・Effectありを保持しながら開始不成立・解放不明・元回復参照を返し、残Lock下の再送成功を拒否する。
 
-ERB-IT-003／PRL-IT-013のHost回収では、子資源終結・Home Lease解放・旧Owner無効であっても再起動未終結なら物理Rootを保持する。Rootが既に不存在の場合はpending→confirmedの保存順とRoot削除要求0を確認し、pending保存前拒否・保存後の結果不明・現在許可喪失では同じ回復参照と非終端を保持する。旧Token・Host専用checkpoint・独立absence helperの試験を現役機構として維持せず、生きた義務をこの実保存／実体観測及びEMのCAS・解放試験へ対応付ける。
+ERB-IT-003／PRL-IT-013のHost回収では、子資源終結・Homeの論理解放・元の実行権限停止がそろっても、再起動が未確定なら物理Rootを保全する。作成済みのRootが見つからずHostが未終端の場合、現行では削除要求も終端保存も行わない。着手保存の拒否、保存結果不明、認可失効では元の回復参照と非終端を保つ。Rootがない場合の終端確定を検証した旧単一保存の試験は、現行の保証に数えない。
 
-一般ExecutionModelAccess・AMの用途集合は維持し、Host用の信頼した入口だけを使う。Host作業Directoryをこれらの保存操作が作らないことと、試験Rootの終了清掃を確認する。保存値・Readerの成立だけを実体の現在性・不存在、削除許可又はCoordinator本番のHost統合成立の証拠にしない。Run／Adviceの実体作成・回復は独立Host記録へ接続し、旧markerを撤去した。終了後状態は現在の保存・実体観測試験で確認し、限定確認と全体回帰・実AI／Dockerの未実施範囲を区別する。
+定義操作の認可と分け、Host用の信頼した入口だけを使う。Host作業Directoryをこれらの保存操作が作らないことと、試験Rootの終了清掃を確認する。保存値・Readerの成立だけを実体の現在性・不存在、削除許可又はCoordinator本番のHost統合成立の証拠にしない。Run／Adviceの実体作成・回復は独立Host記録へ接続し、旧markerを撤去した。終了後状態は現在の保存・実体観測試験で確認し、限定確認と全体回帰・実AI／Dockerの未実施範囲を区別する。
 
 ERB-IT-003／014及びPRL-IT-013の認証create試験器は、同じOperation IDのDocker記録と独立Hostを対象として扱い、対象外の全文を保全する。元Hostの実体・子Receipt・Git情報等の相関を維持し、回復後のterminal／cleanup confirmedと専用Root不存在を確認する。旧Host Path／markerは復元せず、最終Reader故障は対象Docker記録の不存在を起点として注入する。これは有限代役による統括検査であり、実Dockerの成立は別Gateである。
 
@@ -104,15 +114,15 @@ ERB-IT-003／014及びPRL-IT-013の認証create試験器は、同じOperation ID
 
 ## 停止しない通常起動の有限確認
 
-手動確認の必要性の保持は内部Runtime結果・失敗分類で確認する。Task公開型にそのfieldがないことをfalseの保証と解釈しない。公開runTaskの有限Session接続は、起動期限の元理由・非成功・cleanup確認・回復ID非捏造・自動再送なしを確認する。Host／Provider生成0の内部試験と、公開搬送の試験を一つの実Docker E2E成立へ合算しない。
+旧単一保存の `runTask` は、起動期限の元理由、非成功、回収確認、回復参照を捏造しないことと自動再送しないことを有限の代役で確認する。現行の分割試行の回復は元の試行と記録に結び付けて確認する。内部の試験結果と公開搬送の結果を合算して、実Dockerでの成立とはみなさない。
 
-ERB-UT-023の既存DI環境試験でEngine三値×Desktop三値、停止時一回start、running／unknown時の追加発行0、未発行／発行不明、取消・境界失効・90秒期限、元Owner終了とcleanup未確認を反証する。Executorの既存環境試験はDI関数との参照同一性を確認する。Coordinatorの既存助言結果試験はTask／Adviceの本番接続を有限代役で実行し、readyと現在境界が成立する前のHost生成0、元失敗のcleanupとHost ID欠測を確認する。新Suite・正式IDは作らない。実Desktop・実AI・全体回帰の成立は別の未実施範囲とする。
+ERB-UT-023の既存DI環境試験でEngine三値×Desktop三値、停止時の一回の起動、稼働中・観測不能時の追加発行なし、未発行と発行不明、取消・境界失効・期限、元の所有者の終了と回収未確認を区別する。Executorの環境試験は同じDI入口への接続を確認する。`coordinator-state-storage.contract.test.ts` は、分割Hostの開始保存中に認可失効や解放不明が起きるとHostを作成せず、確定した同じ回復参照を保全することを確認する。旧経路の起動順序を現行の要件とはしない。実Desktop・実AI・全体回帰は別の検証範囲とする。
 
 ## 現在の回復記録の照会
 
 既存PRL-ST-001／PRL-IT-012の回復CLI・公開Root試験に、Task／修復／Host／Probeのexact参照、未一致・別対象・重複・Reader失敗・Lock解放不明・破損・Probe Token照合失敗・取消を加える。記録の所在とProbe実体は既存Readerで照合し、Docker資源の現在状態は未観測とする。回復・再起動・保存・清掃を発行しない。`dockerResourcesObserved: false`と、保存時点の資源観測を明示する。内部Path・Identity本文・資格情報は公開しない。`not_recorded`を資源不存在又は再実行許可に変えない。新規の正式IDや試験Suiteは作らず、既存Source登録を維持する。
 
-有限Readerの四種反証と、公開Root／実Reader／実binの確認を分ける。自己生成Repositoryで照会前後のSnapshot不変・欠測時の停止・getter未実行を確認し、fixtureの終了hookでexact Rootを回収する。公開Root集合・CLI能力一覧改訂11・型契約も同時に追従する。正常記録の有限代役を四種全ての実保存E2E成立へ一般化せず、全体回帰・実AI・Docker・過去保持物の操作とは区別する。
+有限Readerの四種反証と、公開Root／実Reader／実binの確認を分ける。自己生成Repositoryで照会前後のSnapshot不変・欠測時の停止・getter未実行を確認し、fixtureの終了hookでexact Rootを回収する。公開Root集合・CLI能力一覧・型契約も同時に追従する。正常記録の有限代役を四種全ての実保存E2E成立へ一般化せず、全体回帰・実AI・Docker・過去保持物の操作とは区別する。
 
 ## 回復・保守CLIの操作構文
 
@@ -120,11 +130,13 @@ ERB-UT-023の既存DI環境試験でEngine三値×Desktop三値、停止時一�
 
 ## Objectiveの新規・明示再開の分離
 
+以下は旧単一保存を使っていた時点の検証記録であり、現行の受付・回復・活動履歴の成立根拠には使わない。現行の契約は[分割保存](../../../06_Architecture/Details/execution-model/03_Repository_Storage.md#分割保存)、活動の検証範囲は[QA-000012](../QA-000012/quality_definition.md)を参照する。
+
 受付世代・`intakeBindings`と公開初期化を撤去した契約では、真正不存在の新規startだけが計画・選定後の初回State保存で内部初期化する。未知resume・不正計画・選定不一致は実行Stateを生成しない。Readerが用いる空の排他Directoryと、保存状態・実Lease・Provider Effectを区別する。同時初期化は同じ既存Writerを使い、Queue ID・Hash・Project・Milestoneのfresh照合、CAS・Owner・回復参照を維持する。二Processの受付前観測を揃え、同ID・異Projectでは敗者Projectの追加0、同内容では勝者のProject・内部IdentityとQueueだけが保持されることを確認する。空Snapshotの準備と、Project＋Queueの一回出版を区別する。旧Schema・pending・破損・観測不能を新品へ補完しない。公開Root・CLI・MCPの旧fieldと初期化commandの拒否を確認する。
 
 既存PRL-UT-006／014とPRL-IT-005は、`operation`の必須閉形式、start／resumeで同一の内容Hash、キー順正規化、同IDのScope変更拒否、未知ID再開の非新規化を確認する。start再送と終端resumeは、計画・現在選定・Task実行・回復・EI・履歴保守を再発行しない。事前取消・不正SignalはRoot・保存読取りより前に拒否する。
 
-既存Owner喪失・混在回復・非同期中断・PRL-ST-004のexact回復試験は、継続要求だけを明示resumeへ更新し、元の実保存・Lease・回復ID・技術終端・Task再試行・取消の検証を維持する。保存状態返却では元の回復義務とCleanup不明を保持し、対応Project／Milestoneのない投影を別版で補完しない。ERP-IT-008のGroup試験は実Task経路へ移した開始を一回だけ記録し、保存拒否・診断・元回復参照を維持する。MCPの既存Tool契約試験はoperationの必須性と搬送を確認する。全体回帰・実AI・Dockerは別の検証範囲とする。
+既存Owner喪失・混在回復・非同期中断・PRL-ST-004のexact回復試験は、継続要求だけを明示resumeへ更新し、元の実保存・Lease・回復ID・技術終端・Task再試行・取消の検証を維持する。保存状態返却では元の回復義務とCleanup不明を保持し、対応Project／Milestoneのない投影を別版で補完しない。ERP-IT-008は分割試行の確定済み終端を一回だけ活動へ記録し、保存拒否時の診断に元の回復参照を維持する。活動の記録失敗で試行や技術回復を止めない。MCPの既存Tool契約試験はoperationの必須性と搬送を確認する。全体回帰・実AI・Dockerは別の検証範囲とする。
 
 再送の結果は実MCP捕捉まで通し、通常稼働・終端投影欠測・回復必要の相関を反証する。通常の観測要求の`no_effect`を元実行の終了確認へ拡張しない。保存読取りの元回復IDをkind推測なしで保持し、重複ID・疎配列・不正文法・余剰field・相関不正は拒否する。内部の直接実行でも、未知IDのresumeはState生成・選定・保存・Lease取得・Task実行より前に拒否する。
 
@@ -134,11 +146,11 @@ ERB-UT-023の既存DI環境試験でEngine三値×Desktop三値、停止時一�
 
 既存ERB-IT-021のWorkbench境界試験は、通常POST／共有接続のID搬送、Formの再描画でのID保持と明示新規切替、保存段階と結果本文欠測の分離を確認する。本文喪失・未知IDの観測／待機でProvider再送を行わず、別Sessionのcloseは元Ownerを停止しない。実Writer／Loopback HTTPの合成実行と、実AI／Dockerの試験は区別する。終了後は現行Schema、履歴待ち・技術区画・未解決回復・Leaseの終端と自己生成Rootの不存在を確認する。
 
-## 履歴追記候補と物理保存のOwner分離
+## 履歴と技術回復の保存責務
 
-HST-UT-001は既存の純粋履歴試験内で、Task／Decision混在順序、元byte保全、追加なしの同参照、同ID同内容の再送、異内容衝突、破損／未来の現行行、未来Task／Decision、不正JSON・未知fieldの例外と不正Decisionの拒否を確認する。形が不正な現行行はrecordJsonの解析より前に拒否し、局所移管で例外順を変えない。新品Nodeの既存RCM-IT-005は局所検査にState候補・保存依存が逆流しないことを確認する。
+履歴の現行の契約は[実行知識の設計](../../../06_Architecture/Details/execution-intelligence/01_Architecture.md)に従う。HST-UT-001の保持と追記の検証は維持する。履歴は技術回復や判断処置を確定する正本にせず、回復は[分割保存と技術回復の検証](../QA-000003/quality_definition.md#分割保存と技術回復の検証)の現行記録で確認する。
 
-PRL-IT-012は既存runtime-historyの再搬送／衝突、pending二状態再入場、pending不整合保全、破損・部分行・時計逆行、fsync／rename故障の五親に限定する。今回生成Rootを終了hookで回収し、取得済みOwner・fresh本文・pendingと確定履歴の終了後条件を確認する。Coの継続判断の既存代表一親で、Decisionから実履歴保存・再入場への接続も確認する。値試験やこの限定選択を全体回帰・実AI・Dockerの成立へ拡張しない。
+単一保存期のPRL-IT-012は、当時の履歴の再搬送／衝突、pending二状態再入場、pending不整合保全、破損・部分行・時計逆行、fsync／rename故障の五親に限定する。今回生成Rootを終了hookで回収し、取得済みOwner・fresh本文・pendingと確定履歴の終了後条件を確認する。当時の継続判断と履歴再入場の検証は、現行の技術回復の根拠にしない。値試験やこの限定選択を全体回帰・実AI・Dockerの成立へ拡張しない。
 
 ## Executor検証診断の内部量制約追従 — 2026-11-12
 
@@ -147,6 +159,8 @@ PRL-IT-012は既存runtime-historyの再搬送／衝突、pending二状態再入
 ## Claude作業量と診断の後段量制約追従 — 2026-11-12
 
 既存ERB-UT-023でClaude条件16／17件が9／10Turnの候補となり、旧64件超は入力不正でなく実計算のTurn超過として拒否されることを確認する。負・小数・安全整数逸脱・余分fieldは不正のまま、硬上限16と既存計算式は維持する。AIT-UT-005では実Source宣言を局所評価し、1,001Pathの一致・末尾差・不正配列と65所見を対照する。Path診断型の不正件数と、検証Toolの単一Fixture以外のmetadata_invalidも維持する。実AI・Docker・全体回帰は行わず、前段の実E2Eをこの変更後の再実測へ読み替えない。
+
+Claudeの追加読取り対象0件と1件を既存の計画試験で比較し、増えるのはTurn予算だけで、レビューのCLI権限と環境は変わらないことを確認する。固定Docker実行物の検証（ERB-IT-001）では、固定パスと操作中の同一性の規則を現行の宣言値と照合する。固定Probeの説明値（ERB-IT-004）と実体・内容の差し替え拒否は別の確認であり、どちらもインストール済み実行物の発行元認証や実Dockerでの確認を意味しない。
 
 ## Codex結果Schemaの実配布確認 — 2026-11-12
 
@@ -184,17 +198,19 @@ ERB-UT-023は、Coordinatorの実未開始記録宣言が既存公開保存操�
 
 資源未発行、Host回収、Home／Host Lockの終了、最終結果確定を個別に確認する。Domainの未発行枝は必須条件を一つずつ崩す否定試験を持ち、20利用先の履歴・配送・操作除去・品質表示の独立条件を回帰する。未発行だけから全体Cleanup成功を表示しない。
 
-固定WorkerのHomeの所在は新品試験Root内に限定し、実wxを使用する。子の終端、packet相関・違反要求0、保存／Host実体を確認した後だけ、停止前に捕捉したLockの元Owner・Generation・File Identity・本文とScopeを再照合し、停止下で明示回収する。異なる通知・実体・Scope、重複通知では削除0を局所反証し、残存を自動的に無効と扱わない。詳細な実行結果と保持物は変更トレースへ記録し、実AI／Docker E2Eへ昇格しない。
+現行の固定試験子は新品試験Root内のHomeに実排他を持つ。元の子の終了とOS上の不存在を確認し、名前・元世代・ファイル実体・本文が一致したロックだけを試験が明示処置する。全数照合で後続の対象が違う場合、または最初の削除直前に本文が変わった場合は、削除しない。残存ロックの自動処置や全件の原子的な削除は行わない。旧通知書式の照合例は変更記録に残す。実AI／Docker E2Eは別に評価する。
 
 ## 親Process喪失の故障注入 — 2026-11-09
 
-MCP検証と回復記録の自己生成WorkerはNode.js標準のSIGKILLで元親だけを停止する。taskkillの専用実装・試験は退役し、子孫停止の同等置換とは扱わない。`PRL-ST-001`と`PRL-IT-013`／`ERB-IT-003`の局所反証は、停止要求一回、killのfalse・例外、exit先着／close欠測、stdio欠測、後着通知とListenerの終了責務を確認する。
+MCP検証と回復記録の自己生成WorkerはNode.js標準のSIGKILLで元親だけを停止する。taskkillの専用実装・試験は退役し、子孫停止の同等置換とは扱わない。MCP側の `PRL-ST-001` は停止要求一回、停止拒否・例外、exit先着／close欠測、stdio欠測、後着通知とListenerの終了責務を確認する。回復側の `PRL-IT-013`／`ERB-IT-004` は、IPCで元の所有者が準備できたことを受け取り、停止要求の未受理・例外、終了通知の欠測／遅着、終了種別の不一致を回復成功にしない。通常終了の対照でも、元の排他が残れば回復処置に進まない。
 
 親の終了未確認・観測異常では再入場Processを開始しない。再入場未実施はnullとして報告し、空の成功観測を作らない。親のcloseから子孫不存在・Container清掃・Lock解放を推定せず、再入場側の現行Owner／Lock／Receipt／資源照合の拒否を維持する。元Recovery IDを取得した後の停止失敗は同IDを保持する。実AI・実Dockerの新しい親喪失E2Eは別途許可と実測が必要であり、合成試験や実Node単体の終了だけでは回復完走を成立させない。
 
 ## 通常Docker CLIの停止範囲 — 2026-11-09
 
 通常DIは固定Engine・専用config・組込操作を対象とし、Host元CLIだけをNode.js標準で停止する。`ERB-IT-002`の通常Process試験は、kill一回、true／false／例外後の未close、不正期限、重複停止、自然終了後の追加要求0、errorとcloseの分離、出力超過、実Node単一Workerの終了を確認する。通常CLIを模す旧親子Workerは単一Workerへ変更し、子孫停止の成立根拠として用いない。Container側の停止・削除・不存在、終了未確認時の後続操作拒否は既存試験で確認する。後続の親Process喪失整理でPAのツリー停止は撤去し、公開MCP検証は親だけの停止へ変更した。BrowserとDesktopのJob Objectは別の必要性を持つ現方式として維持する。局所試験成功を実Docker・実AI・他OS成立へ拡大しない。
+
+分割試行の `ERB-IT-004` では、CLIが登録する取消関数を二度呼び、元Executorと共通のProcess停止処理に一度だけ届くことを固定のローカルNode子で確認する。取消応答が保留または拒否されても、元の子の終了、代役Dockerの清掃、同じHost記録と試行の終端保存を順に観測する。停止不明と、停止確認済みでも清掃できなかった場合は区別し、後者でも元の資源・試行・回復参照・実行枠を保持する。Provider Homeの解放不明では、別の作業領域でも新規実行と保存更新を行わないことを確認する。終了後はCLIのSignalリスナーが登録前の数に戻ることを確かめる。OS Signalの配送、実Docker、実AIはこの試験の範囲ではない。
 
 ## 準備値生成のOwner移管
 
@@ -232,7 +248,7 @@ CoordinatorはDomain読取りだけを有限代役にして本番の同意前読
 
 Executorの既存Attempt回収試験はattempt/recovery.tsの実投影・相関とDIの共通観測本文を結合し、VM dataのRealmを搬送してから実Request検査を行う。旧config借用の模擬値も絶対Pathへ追従し、検査省略や旧fallbackは追加しない。Coordinator側の元ID・Checkpoint・通知失敗・取消・回収結果の利用は同じ公開APIで回帰する。Source配置・型Ownerの移管を実Docker・実AI成立へ換算しない。
 
-config終了は通常実行・単独回収の両方で、削除後ENOENTだけが成功する正対照と、再出現・EACCES・EPERM・EIO・削除失敗の負対照を確認する。Docker資源が不存在でもconfig終了未確認を全体回収成功にしない。旧Probe実行・fixture・分類、旧Runtime二型、cleanupResourceSetは試験支援へ分離し、製品Source／Rootへ再流入しないことを配置試験で確認する。実利用の固定Probe記述と観測型は保持し、Image・名前・Label・Engine・profileが移管前と一致することを独立期待値で確認する。旧有限試験の成功は現行共通Ownerや実Dockerの成立証拠にしない。
+config終了は通常実行・単独回収の両方で、削除後ENOENTだけが成功する正対照と、再出現・EACCES・EPERM・EIO・削除失敗の負対照を確認する。Docker資源が不存在でもconfig終了未確認を全体回収成功にしない。旧Probe実行・fixture・分類、旧Runtime二型、cleanupResourceSetは試験支援へ分離し、製品Source／Rootへ再流入しないことを配置試験で確認する。実利用の固定Probe記述は、Image・名前・Label・Engineと現行profileを独立期待値で確認する。profileのDocker CLI説明値は署名検査撤去後の条件を使う。旧有限試験の成功は現行共通Ownerや実Dockerの成立証拠にしない。
 
 通常Attemptの結合では、実Executorの入力構築から実DIのcapture／compile／Ownerまで通し、最下位Filesystem・Processだけを有限化する。両Providerの正常、必要通知拒否、取消を比較し、stdin・Seccomp・保護Mountと元Snapshotを確認する。ポインタFileの元型・内容差は新品のRepository内試験領域で別に確認する。元不存在が反証された後の二番目の資源操作0、単独回収通知の理由保持、単独Recoveryのconfig終了前の資源終了通知、config終了失敗と資源不存在の分離も反例に含める。同期Container単独操作は従来の同期性・三軸不存在と完全構成入力の検査を維持し、明示的な三識別field入力ではfresh ID・名前・Labelを確認する。中途半端な構成・余剰fieldを三識別値へfallbackさせない。SnapshotのHost Path有無とCompletionの表示値を一致させ、外向けDTO／保存Schemaへ技術Snapshotをそのまま転送しない。
 
@@ -343,7 +359,7 @@ Task／Adviceの応答内容正規化はAI Adapterが一実体で所有する。
 | Coordinatorの共通`prepare(PreparationInput)` | 両Providerの上位準備契約、DI接続代役 | 用途別exact field、完全選定・試行・Home四値の保持、別Operation・役割・Provider・Packet不一致の拒否と直接plan返却 |
 | 助言内容 | AI Adapter `tests/unit/provider/advice-result.contract.test.ts` | 四区分・容量・重複JSON Key・許可参照。ExecutorはEnvelope解析との接続を検査 |
 | 共通completion | Executor単独試験・公開境界試験 | Task／Adviceとも清掃後の型付き内容。旧六中間APIがRootへ存在しない |
-| 是正許可のOwner | Executor `review-delivery.contract.test.ts`、Coordinator `docker-recovery-owner-reentry.contract.test.ts`とTask runtime契約 | Executorは正常完了・清掃確認・未取消・是正要求時だけ所見を返し、終端通知故障でも内容完了を改ざんしない。Coordinatorは元CompletionResult・handoff・終端／Home／Mount／Recovery・操作／選定・初回レビューを共同照合して既存の一回使用許可を発行する。コピー・別操作・欠測・取消・approved・空所見・件数差・二回目レビューは発行しない |
+| 是正許可のOwner | Executor `review-delivery.contract.test.ts`、Coordinator `work-attempt-execution.contract.test.ts`と`task-packet.contract.test.ts` | Executorは正常完了・清掃確認・未取消・是正要求時だけ所見を返し、終端通知故障でも内容完了を改ざんしない。Coordinatorは同じ試行の回収確認済みのレビューから、その直後の是正周回だけに一回使用許可を発行する。別操作・欠測・取消・承認・空所見・件数差・周回違いは権限にしない |
 | Command結合 | Coordinatorの既存助言Command／Packet契約 | DIへ移したHashの同一性、同意前Schema固定、Command差替え拒否 |
 
 内容検査失敗は清掃後のblocked結果と固定理由へ接続し、技術清掃を未成立へ改ざんしない。試験台帳とSymbolを各Ownerへ追従する。実AI・実Docker・過去保持物の操作はこの確認に含めず、新しい実境界の成功を主張しない。
@@ -359,10 +375,10 @@ Task／Adviceの応答内容正規化はAI Adapterが一実体で所有する。
 | Codex／Claudeの局所候補Oracle、正常／wait中取消／清掃不明／同期通知例外 | executor/tests/system/manual/verify-provider-attempt.ts（上記公開境界試験から実行） | 候補内の順序・join・一回性・相関と試験領域処置。本番Factory・Home・DI実行の証明には使わない |
 | 製品公開Factory、両Providerの内容・取消と記録 | coordinator/tests/integration/provider-attempt-host.contract.test.ts、provider-real-cli.contract.test.ts | 公開createExecutor→共通DIの有限CLI接続、必須通知、Home生存・解放、Receipt・回収・元Completion、親IPCを確認 |
 | 固定構成の非秘密診断投影 | executor/tests/unit/observation.contract.test.ts | 元操作・Providerの相関を保ち、Command・Home Pathを公開しない |
-| 任意診断の同期例外・Promise拒否、必須通知待機と取消 | executor/tests/unit/notifications.contract.test.ts | 受動通知の故障を実行結果へ伝播させず、必須通知の拒否でも実清掃を一回行い元回復参照を保持する |
+| 任意診断の同期例外・Promise拒否、必須通知待機と取消 | executor/tests/unit/notifications.contract.test.ts | 受動通知の故障を実行結果へ伝播させない。必須通知が拒否されても隔離代役の清掃一回を待ち、元の資源IDと回復参照を清掃終了通知と最終結果へ渡す |
 | 開始基本条件と固定Commandの完全照合 | executor/tests/unit/plan.contract.test.ts | 基本検査の成立を完全計画の検証と混同しない |
 | 技術理由集合と一次故障診断の閉形式 | executor/tests/unit/attempt/validation.contract.test.ts | 発行理由と保存受理集合をexact照合し、未知理由・不正Turn報告値を拒否する |
-| 回復開始診断・回復応答の閉形式・exact参照・Home相関 | coordinator/tests/unit/execution/recovery-start-diagnostic.contract.test.ts、recovery-projection.contract.test.ts | CoordinatorをOwnerとし、Proxy・accessor・余分field・欠測を拒否してunknownを補完しない |
+| 回復応答の元参照と結果不明の区別 | `coordinator/tests/integration/docker-probe-completion.contract.test.ts` と `work-attempt-execution.contract.test.ts` | 別参照を返さず、元の観測不能を不存在へ変換しない |
 | 終端の共同条件 | executor/tests/unit/controller.contract.test.ts | 物理清掃四条件と保存受理の32組合せ×三状態を区別する。保存拒否でも技術解放の観測と元回復参照を維持し、Task成功へは昇格させない |
 | Home技術Leaseの取得・解放・Owner終了 | coordinator/tests/integration/docker-process-controller.contract.test.ts | 取得後の開始拒否はEffect 0とrelease一回。保存拒否でもrelease一回。清掃不明は明示Owner終了まで保持し、別Owner・進行中・二重解放を拒否する |
 | 編集・レビューの両Provider結果、Role、未知Envelope、曖昧JSON、容量、件数、Path、Turn metadata、Cost、限定是正証拠 | executor/tests/unit/attempt/task.contract.test.ts | 閉形式、非秘密診断、生出力非公開。是正証拠は原本一回だけ |
@@ -372,6 +388,8 @@ Task／Adviceの応答内容正規化はAI Adapterが一実体で所有する。
 | 単段検証CLIの非対話実行、IPC、異常close、取消、親切断、診断、保持・清掃 | coordinator/tests/integration/provider-real-cli.contract.test.ts | 事前の人間承認を前提とし、非TTY・確認入力禁止の代役でも同じ有限試験が成立。子closeと技術終了と物理削除を別判定。試験代役以外は起動しない |
 | 単段Taskの編集・投影レビュー・開始後取消 | 同上。入力・物理Oracleはexecutor/scripts/task-trial.ts | TaskのModel・役割・三Mount・単一File・内容Hash・Directory Identityを照合。通常／cancelの終端相互取違え、未知生成物・partial・実体変更は保持。両Providerのreviewerを通常APIへ接続。Tool件数は診断に限定し、正規review結果・物理Oracleが成立する反例では件数だけで拒否しない。全Tool禁止証明は追加の完成条件にしない |
 | 診断表示の元結果保全・参照URL・非表示条件・専用Process終了 | crdd-server/tests/integration/diagnostic/task-summary-observation.contract.test.ts | 本文を保存せず、不成立を非表示にする |
+
+このController故障注入はCoordinator側の専用Session代役に限定し、Executorの共通試験代役へ旧形式を戻さない。Claude委譲とServerの概要診断では現行の隔離手順の順序と、清掃に渡した資源IDを確認する。前者は元のモデル選定と回復参照、後者は新品Nodeで概要本文の表示判断を確認する。いずれも実AI・Dockerは使わない。
 
 全件成功は、この表の非AI境界に対する結果であり、あらゆるOS故障・Docker故障・Provider障害を網羅したとの表明ではない。本番Factory試験は固定Docker Isolation Factoryのみを有限代役へ置き換える。実Engine、実Home排他、認証、実Container回収、Host喪失の実境界は模擬結果から成立としない。既存のCodex／Claude単段実試験とDirect／Isolated実試験はCHGの対象改訂版付き結果を参照し、今回の等価な配置整理で新たに再送しない。
 
@@ -391,7 +409,7 @@ CLI実設定の非AI確認は通信なし・空Home・認証情報なしで行�
 
 認証出力の三値は診断であり実行許可ではない。非0終了では三値すべてを既存拒否とし、終了0でも未認証・不明なら本体開始前に停止する。次Commandへの診断残留、認証用途以外・応答なし・終了値欠測・未知三値の保存や実Provider検証Toolでの受理を反証する。正規の警告付き認証成功では従来の成功条件を維持し、一次失敗なしを確認する。現在状態・操作履歴と検証イベントの閉形式を揃え、欠測を否定へ補完せず、生出力を保存しない。取消・清掃・同じ回復参照の既存保証は変更しない。
 
-Claudeの非0終了分類は既存`ERB-UT-032`と`ERB-IT-002`で確認する。明示的な実行失敗JSONだけを有界に読み、既存三subtype・既知stderrの優先、UTF-8の64KiB／8KiB一致と超過、説明の一〜128件と129件、個別／結合容量、NUL・重複key・深いJSON・未知形・通常回答の拒否を反証する。固定理由以外の本文・秘密値を結果へ出さず、Controllerの一次理由とcleanupを分離したまま搬送する。合成入力の分類成功を過去の実Claude失敗原因の確定、認証有効性、実Provider成功又は再送許可へ換算しない。
+Claudeの非0終了分類は既存`ERB-UT-032`と`ERB-IT-002`で確認する。既存三subtypeと既知stderrの優先を維持し、明示失敗の`errors`配列に加え、`success`ラベルでも`is_error: true`の`result`にある既知の理由を分類する。認証説明・明示HTTP 401は既存の認証失敗理由、未知の説明は一般の非0終了理由になる。非0と終了0で同じ出力を与え、通常回答・不正な型・NUL・重複key・深いJSON・未知形を診断に使わないこと、大きさだけで既知理由を失わないことを確認する。固定理由以外の本文・秘密値を結果へ出さず、Controllerの一次理由とcleanupを分離したまま搬送する。合成入力の分類成功を過去の実Claude失敗原因の確定、認証有効性、実Provider成功又は再送許可へ換算しない。
 
 B3〜B5の旧Docker構成一致検査は、Executorのtests/support/isolation-plan.tsと旧plan試験に有限Oracleとして維持する。これは旧用途・順序・全argv差の履歴上の反証であり、現在のRequest接続の証明にはしない。現行のRequest正本化・DI実Compiler接続の義務は本書の薄型化・Request接続の段落に従う。助言のProvider Adapterと結果中継は一つへ統合し、既存の四つの一回実行／取消／cleanup不明／例外Oracleを統合後の受付から確認する。Profile・Catalog・Task／通信Hash・Repository非共有・元Host参照を維持し、編集Taskや追加Reviewerへ変換しない。局所成功を実AI・実Docker・正式全項目Passへ読み替えない。
 
@@ -414,13 +432,15 @@ B2の排他は、人間が採用した単一Host・協調wx方式へ切り替え
 
 Hostから渡すSeccompはImageの外なので、実行時の実体・容量・Hash照合と変異拒否を維持する。`--pull=never`、固定Image指定・構成読戻し・元ID回収の既存試験を保持し、禁止booleanやDigest文字列だけを実強制の証拠にしない。Build入力の期待値保持は署名検証の実行結果ではなく、通常試験の成功もImage取得・Build・実Provider・追加通信先の成立を証明しない。
 
-## 読取り助言の実試験器（ERB-IT-021への直接接続）
+## WorkbenchのHTTP検証とTask試験器（ERB-IT-021への直接接続）
+
+分割試行で編集・レビューの段階を終えるときの通知を、同じ試行ID・操作ID・提供元・役割・周回に結び付ける。代役の提供元とDockerを使う現行試行では、段階通知とExecutorの境界終了通知を取得器へ渡し、実際の分割保存にある識別情報・回復参照と照合する。複数周回、取消、通知書込みの例外、終端保存の再試行を検証し、段階解放と試行全体の終端を別々に観測する。パスや所見本文を通知せず、診断の失敗が試行の終端・回収を変えないことを確かめる。合成フレームを使う取得器の試験は、欠測・誤帰属・破損などの反例として区別する。
 
 検証HTTP子のIPC入力を`ERB-IT-021`で確認する。旧stdinの書込み例外・pipe故障はsend例外／callback失敗／channel欠測・送信前切断へ意味対応させ、未到達・backpressure・遅延callback・stdout/stderr・frame／close故障の義務を維持する。正式子で非string、256KiB超過、多byteによるbyte超過、曖昧JSON、余分field、非loopbackを拒否し、HTTP零・自然終了・IPC切断を確認する。二件通知、受領前切断、parse／HTTP失敗で最大一HTTP・購読解除を確認する。独立合成Serverへ正式子を接続し、send返却直後の親22秒停止中でもHTTP完了・子close0が進み、期限延長・再送なしで受理できることを反証する。この試験は本番Serverの応答性能や実Provider成功の証明ではない。
 
 読取りToolの`httpTiming`は正式mainの出力で閉じたfield集合・safe integer／null・固定stage／route／method・512件上限・dropped非負・subscriptionsClosedを検査する。実loopbackでServer受信／finishとOwner／Client時計を確認し、別port／address／pathの除外、元結果・例外の同一性、相関不能のnull、通知上限、解除後の記録停止を反証する。Client／Server番号の一致だけで相関を推定しない。Server closeを保留・拒否しても、その待機前に購読が解除され、元のcloseFailure以外を作らないことを確認する。有限代役の成功を前回Claude遅延の原因確定・解消又は再送許可と扱わない。
 
-読取り試験器も同じ終了条件へ接続する。実Tool本文の有限十二例で、受付前／受付不明の取消0、受付後の同ID取消最大一回、取消結果の回復参照保持後のcloseを確認する。HTTP期限とTask期限を分け、取消別ID・取消例外・副次失敗・close失敗で一次通信理由を上書きしない。Task期限のHTTP取消失敗後に追加Owner取消を発行しない。本文や秘密値を診断へ残さず、過去の通信原因の復元や保持中の資源回収成功は主張しない。
+Workbenchの内蔵相談を撤去したため、旧相談の公開HTTPや試験器は現行の検証範囲に含めない。合成HTTPによる搬送・期限・終了の確認はTask試行とセッションの固定経路で継続し、単発Taskの受付と取消の検証とは区別する。
 
 合成編集試験器の終了処置も`ERB-IT-021`の有限反例で確認する。受付前失敗・受付応答不明では別ID取消／Task再送0、受付後の観測失敗では同じIDの取消一回と結果受領後のServer closeを観測する。取消成功・未確認・例外・別ID・実行中返却・close失敗を分け、最初の通信失敗を保持する。通信診断は応答前／本文受信中、期限発火と清掃abort、既知／未知codeを区別し、秘密本文を出さない。有限代役の成功を実Provider再試行、今回残存の回収成立又は公開取消HTTPの実証へ拡張しない。
 
@@ -428,7 +448,7 @@ Hostから渡すSeccompはImageの外なので、実行時の実体・容量・H
 
 ## Workspace方式の追加検証条件（2026-10-17）
 
-検証HTTP Clientの期限は`ERB-IT-021`でRoute別に反証する。作業領域リソースの一覧・取得・検査・候補差分のGETはHTTP60秒・親65秒、リポジトリ別のAI依頼開始・取消と検証用のWorkbench概要取得（`GET /api/workbench/overview`）はHTTP15秒・親20秒、共通の終了確認2秒とする。有限時計で設定値・期限超過・一回abort・Reader回収・子の終了未確認・late frame／close・再送零を確認し、実loopbackでは15秒超かつ60秒内のWorkspace応答と、他Routeの15秒拒否を別々に確認する。時刻observerの例外で一次結果を変更しない。これは検証Toolの有限待機であり、製品性能や任意Repositoryでの完了保証ではない。
+検証HTTPクライアントの期限は`ERB-IT-021`で経路別に反証する。作業領域リソースの一覧・個別取得・差分のGETはHTTP60秒・親65秒、Task試行の取得・開始・取消とセッション取得（`GET /api/session`）はHTTP15秒・親20秒、共通の終了確認は2秒とする。有限時計で設定値・期限超過・一回abort・Reader回収・子の終了未確認・遅延応答・再送なしを確認し、実loopbackでは15秒超かつ60秒内の作業領域応答と別の経路の15秒拒否を確認する。時刻観測の例外で一次結果を変更しない。この確認は検証器の待機上限であり、製品の性能や任意Repositoryでの完了を保証しない。
 
 Coordinator借用接続の追加断面は、`ERB-IT-006`の通常二役割・一回是正・範囲逸脱停止・取消、`RFD-IT-013`／`PRL-IT-013`の実GitでのDirect／Isolated入力搬送・開始dirty基準・二Task継続・元Tree／Branch保全、`ERB-UT-023`の三Mount計画と回収観測照合に割り当てる。旧Bundle準備／保存へ進まないこと、Reader拒否でfallbackしないこと、欠測を変更なしやTree保持済みへ補完しないことを確認する。局所代役の成功を実Provider・公開E2EのPassへ拡張しない。
 
@@ -481,29 +501,31 @@ Probe回復記録の既存Host記録Ownerへの集約は`ERB-IT-003`で確認す
 
 実行loop移管は既存`ERB-IT-002`／`ERB-IT-004`へ接続する。DI Session返却前hook0、固定九purposeの順序、同期保存／受理Gateのfalse・throw・Promiseと再入取消による次要求0、全五CREATEの取消中Receipt先行を確認する。Process開始失敗は通知0、開始保存はReporter→Taskの既存順とし、false／throw、技術completion前後、永久保留中の取消／自然終了／期限でDI清掃一回が確認Promiseに依存しないことを反証する。Provider待機300秒はDI開始観測直後から起算し、旧上位await後起算と区別する。上位の最終成功は確認settle前に公開せず、遅い結果から再発行しない。取消と失敗の競合でHandle終端一回、清掃中／終端後の取消で元技術失敗を上書きしないこと、元清掃結果・元Runtime・元計画・両Owner一致とコピー拒否、終了後のcallback／登録参照0を確認する。既存Windows Process Gateは新Ownerへ接続し、Candidateの非本番表示を実Effect0や実Docker成立へ読み替えない。
 
-保持Callerの`ERB-IT-014`では、初回DI読取りと固定7日receipt、専用保存拒否、取消後の既発生事実保存、履歴未確認／終了途中／除去済みのexact再入場、Reader前後期限差と旧receipt欠測の拒否を確認する。保存済みreceipt再入場で読取り・日時生成0を確認し、実Root試験では一行履歴・対象外本文・pending／marker不存在・操作除去と同一期限を照合する。CLIの`PRL-ST-001`は入力ID一致・閉じた期限field・正規UTC・相関不正・解除不明のexit2を確認し、再観測していない技術flagを補完しない。
+保持の正式な確認は下記の分割保存の契約に従う。CLIの`PRL-ST-001`では、入力ID一致・期限欄の正規UTC・相関不正・解除不明の終了値を確認し、再観測していない技術情報を補完しない。
+
+分割保存の保持Callerの`ERB-IT-014`では、同じ回復参照を保存してから技術観測を開始すること、破棄判断の保存を拒否した場合に清掃を発行せず同じ退避物と判断待ちの記録を保全することを確認する。明示保持で同じ実体と7日後の見直し期限を記録し、確定後の修復・保持の再送で技術処置・資源照会・書込みを繰り返さない。現在の確定は `completedAt` によって確認し、旧修復履歴へ依存しない。退避物と保存は実ファイル、Dockerの外部操作は代役で確認する。7日間の連続保持や実Dockerの成立はこの試験から推定しない。
 
 修復結果の`ERB-IT-014`では、技術実行の終了時、正本置換前、最終読戻し中にHEADを変更しても、元の回復参照で最終観測と結果を確認できることを実保存で確かめる。履歴・終了は確定せず、結果の保存から新しい処置を許可しない。保存先の実体または保存資格の喪失、元版不一致、保存不明の拒否は維持する。Dockerは代役であり、実修復成功の証拠とはしない。
 
-保持引渡しの終了候補は`ERB-UT-036`で、receipt付き第三形だけの除去、未確認履歴と旧receipt欠測の拒否、期限前／同時／後で同じ終了資格を確認する。専用Readerは`ERB-IT-014`で実履歴出版から対象除去前後の同一期限、破損期限・欠測receipt・現在履歴との対象差・履歴欠測の拒否を確認する。blockedおよび通常二形へ期限を補完せず、Path・用途別実体を出力へ追加しない。Caller・CLIの引渡し成功は別の接続条件として維持する。
+保持を含む修復の終端は、分割保存の`PRL-IT-013`で確認する。結果の正常・保持・回収、取消・回収不明の区別、同じ回復参照・元版での再入場と、確定後の再送で記録を変更しないことを確認する。旧履歴確認と旧操作の除去を終端条件にしない。
 
-保持引渡しの専用Writerは`ERB-IT-014`で、通常保存、用途偽装、codec合法なcheckpoint一軸差、rename前切断の同一候補再開、確定後のfresh読取りを確認する。本文・receipt・改訂・previous Hash・戻り値status・排他解放を共同照合し、既保存receiptの同値再保存を拒否する。期限保護は`ERB-UT-036`で、通常1日設定と7日期限の直前／同時／直後、未終了操作の確認済み／未確認行、欠測拒否、操作除去後の通常整理復帰を確認する。期限から物理削除・completionの成立を推定しない。
+明示保持の判断時刻から正確に7日後の見直し期限と元記録の三用途が一致する場合だけ保存する。`PRL-IT-013`で時刻差、別実体、用途交換、判断の再保存、元版の違いを反証する。既に共有履歴にある修復行は、見直し期限前または未解決の参照がある場合に保全する。これは履歴整理の条件であり、実物の破棄や修復完了を許可しない。
 
-専用Writerの検証は、通常／Session用途からの回収候補偽装と、外側だけ／Kernel内だけのguard省略を区別する。三用途の一用途更新、保存前rename拒否と出版後の最終読戻し拒否からの同ID再入場、分類用途・候補bytes・改訂・元結果保全を確認する。同値進捗では既存Readerを使い、物理Writer／Context未生成・変更API 0を確認する。Readerの部分成立、raw由来Hashと本文の差、Owner失効・例外・Promise、pending／marker／未知entryを成功へ補完しない。実体差替え・Kernel解放不明の実境界は、Readerの既存検証と今回の接続検証のどちらが所有するかを分け、VMだけから実Kernel終了を主張しない。
+通常更新で回収済みの状態を巻き戻さず、同じ元版を指定したセッション開始だけで開き直せることを`PRL-IT-013`で確認する。保存途中の再入場では同じ元版と候補を照合し、同じ本文でも別のファイル実体に置き換わっていれば成功としない。
 
-現在状態への純粋な接続も`ERB-UT-036`で検査する。未出版の判断待ちだけからdiscard判断とDI初期値を生成し、明示保持・既出版・不正時刻・別ID・非正規本文を拒否する。以後は一用途進捗のみ許可し、通常遷移からの判断／進捗偽装、元結果／技術checkpoint／判断時刻の変更を拒否する。同値進捗は未出版時だけ元版bytes・改訂・元版Hashを維持する。回収途中の要約・履歴確定を拒否し、全三用途の不存在確認後だけdiscard要約へ判断時刻・checkpointを投影する。要約確定後の進捗変更は同値も拒否し、履歴確認前のcompletionと明示保持のcompletionを拒否する。非discardの要約bytesは維持する。旧形式の回収途中かつ既出版の状態を拒否し、自動移行しない。これは純粋値の根拠であり、専用Writer・保存途中再入場・物理回収の根拠とは分ける。
+分割修復の回収判断と用途別進捗は、正規UTCの判断時刻・三用途の回収状態・元結果を検査する。一用途だけの更新を許し、別用途の進捗変更、判断時刻の改変、一次失敗の上書きを`PRL-IT-013`で反証する。回収の未確認は終端成功と扱わない。
 
 回収進捗の純粋契約は既存`ERB-UT-036`へ接続する。各用途の18tuple候補と合法10形の100前後組を三用途で検査し、独立固定行列によって初回意図飛越し・要求不明消去・不存在確認後の追加発行・他用途変更を拒否する。余剰／欠測／継承／Accessor／Proxy／未知値の拒否、trap 0、全層の凍結・独立コピーと入力不変を確認する。三用途の一つでも確認欠測なら値上未終端とし、unknown要求を残した終端を許す。過去観測unknownからの値上進行と、現在fresh確認不成立なら実要求0というDriver義務を分け、純粋試験から後者の成立を推定しない。旧九処置checkpointへの混入拒否と既存回帰を維持する。
 
-退避物なしの修復終了→fresh Taskの接続は、既存正常Owner1回のHost Caseで`ERB-IT-014`と`ERB-IT-003`へ接続する。Host／Home生成前に実修復API・DI Machine・現在Writer・履歴・completionを通し、同Rootのstateを再初期化せず後続Taskへ引き渡す。DI技術操作／Docker境界だけを代役とする。修復中に捕捉した実state bytesを入力とする純粋Task追加候補がnullとなることを確認し、修復中の実Writer／begin拒否の証明にはしない。終了後は改訂と元版Hashの連続、Task各段階で元修復履歴行のbyte・Hash・時刻不変、既存Taskの実Host／Home回収と対象除去を確認する。修復未終端なら試験Rootを削除せず、Host清掃とmock復元を試行して元失敗を保持する。2回Caseの元の意味は維持し、この結合から保持物回収・保持引渡し・実Docker／Nativeを推定しない。
+修復の確定後に別の処置を受け付けられるかは、分割保存の修復記録とDocker Taskの受付を使って確認する。修復が未完了または回収不明なら受け付けず、元の回復参照を維持する。修復の履歴行は受付の条件にしない。この確認は実Docker・Hostの起動を証明しない。
 
 [限定回収設計](../../../06_Architecture/Details/docker-isolation/01_Architecture.md#修復後の退避物回収採用済み実装未完了)を既存`ERB-IT-001`／`ERB-IT-014`へ接続する。三用途それぞれの正常回収と、別ID・別Scope・同名別実体・親差替え・source同実体・非使用不明・未許可型・観測不能の削除0を確認する。実体型の許可集合とOS削除意味の確認前に実回収を開始しない。通常成功、保持引渡し未成立、境界不一致、部分回収／確定保存失敗の四群を反証し、実対象の不存在と兄弟・現在sourceの保全を別々に観測する。
 
-既存修復Owner試験では、前意図の実保存・読戻し・解放、物理処置後の保存切断とfresh同ID再入場、元checkpoint・一次失敗の全文不変、取消／Owner／Root／CAS失効、一般Writer偽装拒否を確認する。回収済み対象への再削除0と、未観測・観測不能の非成功を要求する。通常discardは既存修復要約・履歴一行だけへ判断時刻と三用途全tupleを正確に投影し、独立期待全文と合法な一軸差の負対照で検査する。回収途中の出版、旧partial既出版状態、同IDの二重追記を拒否する。出版途中の同exact再入場、初回時刻・本文／行Hash固定、未確認行の期間整理からの保護、確認後だけのcompletion、操作除去後Readerの同条件認識を確認する。別種別・別行・別Writerを追加しない。
+現在の分割修復では、保存中断後に同じ回復IDで再入場し、元のチェックポイントと一次失敗を保全する。回収済み対象への再削除0と、未観測・観測不能の非成功を確認する。履歴一行への投影や、旧操作を除去した後の履歴照会は、現行の分割修復の受入条件ではない。
 
 調査用保持の7日は判断時刻から固定し、期限欠測・時計不明／逆行・期限到来から自動削除や完了を導かない。保持判断保存、期限付き責任引渡し、現在操作除去、同Rootでのfresh Task開始は別に確認する。通常回収と期限付き引渡しの両経路が利用側まで成立するまで未完了を維持する。試験件数・合成結果だけから実Docker、実AF_UNIX回収、Package全体完成を主張しない。
 
-上位の純粋引渡し候補は`ERB-UT-036`へ接続する。現保持Callerを維持したまま、未出版の判断待ちだけから条件付きretentionを一改訂で導入する。正規UTC／exact604800000ms、三用途の元checkpoint/action相関、expected非nullの保持不要、present→null・用途交換・別実体・既保持／既出版の拒否を確認する。一般更新からのreceipt導入／変更を拒否し、専用完全再導出だけを受理する。新handoffだけにreceiptを含む要約全bytesを独立期待で照合し、旧非handoff要約bytesは維持する。履歴時刻はdecidedAtに固定し、不一致の状態・行を拒否する。純粋履歴候補からWriter接続・期限前保護・completion・引渡し完了を推定しない。未完了操作・未確認行保護は期限と独立して維持し、引渡し終了後の期限後receiptは通常の履歴整理へ戻す。無期限の再特定保証や追加管理Protocolは導入しない。
+保持対象の選定と保持値の整合は、Docker Isolationと分割保存の境界で確認する。見直し期限を記録しても、無期限の再特定・実体の保全・自動破棄を保証しない。
 
 保持照合の固定読取りも`ERB-IT-001`／`ERB-IT-002`へ接続する。三用途の元retainedとfresh二読取り、対応action tuple、現在の初期設定・対象Root・元Operation相関、各読取り前後の同期Owner・取消を共同確認する。明示保持だけにNode実体の非秘密metadata投影を認め、生Path・処置Authorityを含めない。元presentの消失を用途内nullへ丸めず、観測不成立は結果全体nullとする。expected非null／retained absent／not_requiredの継続世代と、新live sourceが存在する保持先一致は正例とし、過剰拒否の変異も検出する。用途写像差・交換、実体一軸差、二読取り間変化、三用途途中失敗、Promise／例外／失効、凍結・独立コピー・入力不変を反証する。読取りの成立から上位receipt保存・履歴期限前保護・引渡し完了・fresh Taskを推定しない。
 
@@ -549,7 +571,7 @@ Host清掃Ownerの故障反応は、現行のOwner照合とHost回復調停の�
 
 初期Taskの清掃二切断は既存`ERB-IT-003 / PRL-IT-013`で、pending保存の三確認後と、物理Host回収後・confirmed Writer本体呼出前を実子Process強制終了に接続する。各子の終端後に親が元Root／markerの実体または両不存在、同exact ID、Home排他再取得、finally非実行、Writer到達数、非対象本文／Host実体保全を観測する。既存resource-cleanup同値保存による改訂更新を含め、実model候補の全文・改訂・元版Hashを要求し、状態名や固定版数だけで代替しない。pending保存前の要求拒否では実Writer本体とHost処置0、清掃済みからのfresh confirmed保存拒否では実Writer本体0・Host再処置0・元版と両不存在維持を確認する。公開operationRetained=nullから保持を推定せず、親がexact対象の現在本文残存を観測する。最後の正常fresh子だけが履歴一回・対象除去を確定する。同呼出し内の清掃後保存故障、Owner・Root失効、読戻し・排他解放不明と清掃故障は上記の論理反証で別に確認し、実Processの部分拒否から推定しない。
 
-修復の現在状態終了は既存`ERB-IT-014`で、同じ本番呼出しの結果保存→履歴確認→退避物なしの対象だけ除去→履歴を含むfresh不存在までを確認する。pending作成・rename直後・最終Readerの実切断から同IDで再入場し、技術再取得0、対象外操作・回復参照・配送と履歴の全文保全を観測する。履歴行が欠測している場合は再追加せず、終了確認をfalseにして現在操作を保持する。履歴・outcomeの先行確認を、後続の保存・清掃・解放不明で取り消さない。除去済み再確認では技術checkpoint／Native詳細を履歴から復元しない。値候補・物理保存・本番composition・CLI・実Dockerを別の確認範囲として扱う。
+分割修復の完了は、同じ回復IDの技術結果と修復記録の確定から確認する。記録がない場合に履歴から完了を推定しない。途中保存からの再入場と他の記録の保全は分割保存の実ファイル試験で確認し、値検査・物理保存・CLI・実Dockerを別の確認範囲として扱う。
 
 公開CLIの既存`PRL-ST-001`関連試験では、実parserとdoctor分岐が現行の修復／保持／再起動／Task回復と通常doctorをそれぞれのcompositionへ渡すことを確認する。旧close／adopt／after-repairと署名Root引数は、旧仕様で合法だった完全形と順序違いもUsage拒否し、Root・Writer・Process処置0を確認する。分類を無効化する変異を同じ呼出し列Oracleが拒否する。新規取消の下位signal搬送とEffect前停止、取消済みexact metadata再確認の成功を分け、解除失敗で一次理由を上書きしない。公開結果は終了済み・保持済み・保持判断待ち・停止の共同fieldとexitCode、getter／Proxy拒否・内部値非公開を確認する。この限定配線試験を実Dockerの修復・全体E2E成立へ昇格しない。
 
@@ -586,9 +608,15 @@ Docker Desktopの停止・起動はDIの公式CLIへ接続し、正常終了・�
 
 終了保存の追加反証では、解放直後の実Root再出現による拒否、除去後のfresh exact Owner再入場、Writer確認途中のRoot／marker present・unknown・観測例外を確認する。再起動checkpointは要求4値×清掃4値×結果3値を照合し、記録なし・再起動不要・結果確定済みの閉集合以外は候補生成／物理Writer 0とする。`confirmed / confirmed / result=null`の拒否を外す変異が誤成功することを検出し、元結果・一次失敗と再起動記録の保持を確認する。
 
-同じ`ERB-IT-014`で、公開再起動組立ての現在checkpoint確定から、別Processの通常CLI回収へ接続する。DI再起動だけを代役にし、実Root／Host領域／共通wx排他／Writerを使う。発行前保存、受付通知、終端通知、全解放後確定を実modelの全文・改訂・元版Hashへ照合し、同一要求の二度目は下位到達0・保存本文不変とする。子の終了だけを排他解放の根拠にせず全Scopeを再取得・解放する。旧after flagを使わない実CLIが同じIDで履歴一件・対象除去・Host両不存在まで完了し、元一次失敗と結果、兄弟操作・Host実体／本文を保全することを確認する。このCase単独では、auth作成unknownの限定終了、実Native再起動、旧経路全体の置換を証明しない。後続auth接続と既存資源回収の共同根拠による専用入口の退役判断は後述する。
+再起動の現行検証（`ERB-IT-003`／`ERB-IT-014`）は、分割保存の公開入口、実ファイルと排他、代役のExecutorで行う。同一範囲の2操作にはHostとProvider Homeの排他が各2つある。2件目のHomeが使用中なら、発行・印の作成・記録更新は行わず、先に取得した排他を解放する。正常時は、発行前、受付通知、終了通知を同じ要求・範囲で照合し、終端版を確定名へ置換する直前に4つのロックがないことを確認する。処理後と再送後には4つの再取得・解放を実行し、再送では再発行しない。対象外の生存中Hostとは別に、範囲内のもう一方のDocker記録・Host記録とHostディレクトリ・配下についても、本文と実体が変わらないことを確認する。
 
-後続のauth作成unknown接続も同項目へ置く。親が実resource Writerでauthだけ`intent_saved→unknown`を保存し、他四資源未要求・未実行・Owner退役・workspace再利用禁止を保つ。再起動結果だけを代役にした現在checkpointの確定後、別Processが固定Process spyを登録してから旧flagなしの実binを実行する。実DIの発見二要求はnull、名／名＋Labelの二系統×二roundは明示不存在とし、全六読取りのexact argv・全消費、専用config実体／空性／清掃、再起動0・削除0を分離観測する。専用Writerの実委譲一回と返却三確認、直後の実Reader・本文全文を照合し、authの`unknown/null/null`を維持したまま専用absenceだけを保存する。以後の実Host／履歴／終了まで到達し、元失敗・結果と兄弟操作／Host実体を保持する。履歴は既存の最小要約契約を用い、資源配列を新設しない。未確定再起動・各round不明・専用Writer故障は既存反証と共同確認する。このCase単独の接続は模擬Docker観測の本番組立てであり、実Daemon停止・遅延create無害化・実Docker不存在・汎用unknown終了・旧経路全体の置換は証明しない。
+現行では再起動と技術回復を別に検証する。再起動の成功・未発行と判明した失敗・発行後の既知失敗は、別プロセスのCLIで同じ回復参照を使い、どの結果でも確定済みの再起動記録を保って元Hostを回収し、Taskの終端は変更しない。旧単一保存の履歴の行数、改訂数、CLI出力は現行の契約にしない。実Dockerを使った再起動の成立はこれらの試験から主張しない。
+
+認証資源だけが作成結果不明のケースは、ほか4資源を未要求とし、再起動の成功を分割保存の実Writerで固定してから、別プロセスで公開回復を呼ぶ。代役のExecutorが認証資源だけの名前・所有ラベル・管理領域と観測要求を照合する。通常の回収から不存在が通知されても確定せず、専用の二組の確認後に専用の不存在記録だけを一度保存する。不明の発行状態とIDなし、確定済みの再起動記録を変更せず、元Hostだけを回収する。別Hostの配下・記録・排他、試行と実行枠の不変、元HostとHomeの排他の再取得、同じ回復参照での再送が対象記録を再書込みせず対象Hostへ処置しないことも照合する。
+
+下層では、通常回収が同じ未受領の認証資源に対して照会だけを発行し、設定の片付け結果を確認する。この試験ではProcessと設定ディレクトリを代役にする。通常CLI設定の実作成と回収後の再利用は `cli-config.contract.test.ts`、専用観測の名前のみ、名前とラベルの二系統×二組の引数、ラベル側の失敗非確定、専用設定の実体の不存在は `recovery-executor.contract.test.ts` で確認する。実Dockerは起動しない。
+
+Docker技術終端の保存では、置換前に失敗して途中版が残る場合と、置換済みだが読戻しだけが観測不能の場合を別の実保存試験で確認する。後者は確定済みの記録と同じ回復参照を保全し、観測が戻った後の再送で再置換、Hostの再作成・再清掃を行わない。短期の観測用ロックはこの不変条件の対象外とする。
 
 `ERB-IT-014`の通常回収終端では、同じOwnerの全排他を逆順に解放し、false・例外・過去不明では終端Writerを発行しないことを確認する。五資源の既知終了、Host両不存在・清掃confirmed、遷移解消、旧Effect無効と元版一致が揃った場合だけ、既存結果のstatus／reasonを保持し清掃確認を更新する。結果欠測は既存の`blocked / docker_process_controller_execution_failed_closed`へ固定し、一次失敗はnullを含め保持する。成功・取消への変換、一次診断の合成、同Owner再保存、未解放での保存、unknown資源の終端化を反証する。実Host領域／共通wx排他／状態Writerで全文・改訂・他操作保全と短命材料不存在を観測し、模擬本文試験は前提拒否と一回性の確認として区別する。終了保存後のsettlingを履歴・配送完成とみなさず、Orchestratorの耐久ACKとCLI／Workbenchの用途別返却は別に確認する。
 
@@ -687,7 +715,7 @@ Provider差の純粋検証は、`ARCH-000004`／`ARCH-000015`の結果変換と`
 | 条件区分 | 適用 | 対応Local Item | 判断理由 |
 |---|---|---|---|
 | 正常 | Required | ERB-IT-001、ERB-UT-016、ERB-IT-031、ERB-UT-033 | 通常の成立経路と固定課金方針の記述を独立して確認する。 |
-| 境界 | Required | ERB-IT-006、ERB-UAT-007、ERB-IT-008、ERB-IT-010、ERB-ST-015、ERB-IT-018、ERB-ST-019、ERB-IT-020、ERB-IT-021、ERB-ST-022、ERB-UT-023、ERB-UT-034、ERB-UT-036、ERB-UT-038、HST-UT-001、ERB-UT-024、ERB-UT-040、ERB-UT-041 | 値、Authority、情報、責務、localhost配信範囲、Browser lifecycle、Workbench Production Shell、AI依頼種別、公式助言のDocker隔離、実Browser観測、現在設定・処置入力の値境界または利用者判断の境界を確認する。故障注入ERB-IT-002は異常へ分類する。 |
+| 境界 | Required | ERB-ST-042、ERB-IT-006、ERB-UAT-007、ERB-IT-008、ERB-IT-010、ERB-ST-015、ERB-IT-018、ERB-ST-019、ERB-IT-020、ERB-IT-021、ERB-ST-022、ERB-UT-023、ERB-UT-034、ERB-UT-036、ERB-UT-038、HST-UT-001、ERB-UT-024、ERB-UT-040、ERB-UT-041 | 値、Authority、情報、責務、localhost配信範囲、Browser lifecycle、Workbench Production Shell、AI依頼種別、公式助言のDocker隔離、実Browser観測、現在設定・処置入力の値境界または利用者判断の境界を確認する。故障注入ERB-IT-002は異常へ分類する。 |
 | 準正常 | Required | ERB-IT-004、ERB-ST-005 | 継続可能な分岐、保留、観測不能または診断状態を成功へ畳まない。 |
 | 異常 | Required | ERB-IT-002、ERB-UT-032 | 起動・搬送・終了の失敗と不正Provider構造化入力の拒否を区別して確認する。親Process喪失は回復項目ERB-ST-030でも独立scenarioとして処置する。 |
 | 回復 | Required | ERB-IT-003、ERB-ST-009、ERB-ST-011、ERB-IT-012、ERB-ST-013、ERB-IT-014、ERB-IT-017、ERB-ST-030 | 失敗・取消後に同じIdentityと義務で安全に再入場できることを確認する。旧二項目の現在Runtimeへの非適用は上記の区分に従い、分類の保持から再実行を要求しない。 |
@@ -713,8 +741,8 @@ Provider差の純粋検証は、`ARCH-000004`／`ARCH-000015`の結果変換と`
 
 | Local ID | 条件区分 | 試験段階 | 試験種別 | 対象／境界 | 外部境界の段階 | 事前状態／入力 | 操作／刺激 | 観測 | Oracle | Evidence | 終了後条件 | 実行形態 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `HST-UT-001` | 境界 | UT | 履歴の保持・出版条件 | ARCH-000004／ARCH-000008の履歴参照保護・exact出版・不明保持 | N/A | 正規化済み合成行、期限境界、必須行欠測、行／要約Hash差、同ID異本文、pending差とhostile Buffer | 純粋な保持・追記・出版候補処理へ入力する | 行順・本文・Hash・拒否結果・Buffer参照 | 元行順と本文を維持し、必須相関は選別前に全件照合。不正条件を空成功へ畳まず、同じ行の再追記なし。Proxy拒否・own equals非評価・独立コピー | 独立期待値と既存履歴試験のassertion | 保存・実資源はなくメモリだけで終了 | Automated |
-| `ERB-UT-024` | 境界 | UT | 保存証拠の一回接続と失効 | Storage内部の四証拠用途・初期化部分Effect | N/A | 有限依存、不明用途・混在入力・保存故障 | 実Sourceから抽出した保存操作をVM内で実行する | 接続回数・全終了での失効・保持したEffect・後続保存件数 | 四証拠用途を一回接続し全終了で失効する。初期化部分Effectを保持し、不明用途・混在入力はEffect前に拒否する | 有限依存によるassertion。物理保存の成立とは区別する | VM内の処理のみ。実AI・Docker・保持物へのEffectなし | Automated |
+| `HST-UT-001` | 境界 | UT | 履歴の保持・出版条件 | ARCH-000004／ARCH-000008の履歴参照保護・exact出版・不明保持 | N/A | 正規化済み合成行、期限境界、必須行欠測、行／要約Hash差、同ID異本文、pending差とhostile Buffer | 履歴保持と操作ごとの出版候補処理へ入力する | 行順・本文・Hash・拒否結果・Buffer参照 | 元行順と本文を維持し、必須相関は選別前に全件照合。不正条件を空成功へ畳まず、同じ行の再追記なし。Proxy拒否・own equals非評価・独立コピー | 独立期待値と既存履歴試験のassertion | 保存・実資源はなくメモリだけで終了 | Automated |
+| `ERB-UT-024` | 境界 | UT | 保存証拠の一回接続と失効 | 認証終了・履歴・完了の保存 | N/A | 代役の保存成功・例外、不明用途・混在入力 | 実装から抽出した保存操作を隔離した評価環境で実行する | 書込み要求数、発行結果、終了後の証拠と遅い再確認 | 保存を一回だけ要求し、正常・異常の両方で証拠を失効する。不明用途と用途が混在した入力は書込み前に拒否する | 代役での確認。物理保存の成立とは区別する | 実AI・Docker・保持物は操作しない | Automated |
 | `ERB-UT-038` | 境界 | UT | 診断Probe／純粋結果分類 | `ARCH-000008`・作成ID、実ID／名前／Labelの三軸応答、固定完了JSONと実行事実 | N/A | 完全ID、不正・欠測、UTF-8 64KiB境界、各軸の残存・非0・error、完了JSON・Signal・stderr容量・時間境界 | 作成・三軸不存在・完了の分類へ固定観測値を渡す | status、ID、固定reason、byte数、経過時間、終了値、入力不変 | 作成・不存在・完了の各成功条件を独立評価し、欠測を成功へ補完しない。隔離結果の肯定をSignal／計測値のlifecycle肯定へ転用しない。移管前と同じ条件を保持 | 独立期待値と三軸省略変異、理由優先順と完了条件の反証。実起動・回収は別IT／ST | Process／Filesystem／Docker Effect 0 | Automated |
 | `ERB-UT-040` | 境界 | UT | 共通ロック受付 | 取得要求の入力検査と保存先観測の開始条件 | N/A | 相対Directory、不正名、空・空白入りの識別値、正しい要求に対する観測例外 | `acquireLock`へ固定要求を渡す | 拒否理由と観測・open回数 | 不正入力は観測0。正しい要求でも保存先を観測できないときはopenせず拒否する | 固定入力と代役の呼出し記録 | ファイル・記述子を作らない | Automated |
 | `ERB-UT-041` | 境界 | UT | プレビュー倍率の換算 | 指定倍率からChromiumズーム段階への変換 | N/A | 既定倍率、拡大、縮小、0・負値・NaN・正の無限大 | 固定倍率を換算処理へ渡す | ズーム段階と許容誤差、拒否理由 | 既定は0、拡大と縮小は対応する正負の段階。正でない値と非有限値は`visual_zoom_factor_invalid`で拒否する | 固定期待値・拒否理由との比較 | ブラウザー・ファイル・通信は使用しない | Automated |
@@ -732,6 +760,7 @@ Provider差の純粋検証は、`ARCH-000004`／`ARCH-000015`の結果変換と`
 | `ERB-IT-006` | 境界 | IT | Configuration／Selection | AIモデル構成→Schema検証→利用可能性確認→選択結果 | Related 2 Blocks | 許可値、未知値、Schema違反、利用不能モデル、採用前候補、採用済み構成を含む固定入力 | 構成を検証し、選択と採用を別操作として要求する | 構成Revision、Schema判定、Provider利用可能性、実効モデル、選択理由、再選定条件、構成保存回数、Provider Effect回数を入力別に記録する | 未知・不正・利用不能を暗黙fallbackせず、実効モデル、選択理由、再選定条件を返す | ERB-IT-006、構成Revision、Schema判定、Provider利用可能性、実効モデル、選択理由、再選定条件、保存回数、Provider Effect回数およびOracle判定を保存する。Secret、生Provider出力および絶対Pathは保存しない | 採用時だけ構成を一回保存し、選択だけではProvider Effect 0 | Automated |
 | `ERB-UAT-007` | 境界 | UAT | Acceptance／Diagnosis | 外部Runtimeの状態・構成・影響範囲→利用者判断 | User Acceptance | 正常、部分故障、利用不能、未知構成を含む診断結果 | 利用者が継続、再選択、停止または回復を判断する | 表示された状態、選択理由、不完全性および利用者判断を記録する | 故障境界と影響範囲を理解し、未知状態を正常として継続せず、AIモデル構成を根拠付きで選べる | ERB-UAT-007の診断結果、利用者判断、選択根拠および終了後状態 | 判断前に新しいProvider Effect 0 | Manual |
 | `ERB-IT-008` | 境界 | IT | Provider Home／Preflight | Provider Home設定→Directory検証→Process Gate | Direct Boundary | 正常Home、欠落、file、link／reparse、別Repository、権限不足の各fixture | Provider起動前にHomeを検証する | 入力Home分類、解決結果、検証理由、Provider Process Effect回数を記録する | 正常な所有Directoryだけを受理し、不正・不明時は理由付きで停止する | ERB-IT-008、Home分類、検証結果・理由、Provider Process Effect回数およびOracle判定を保存する。絶対Pathは保存しない | 不正・不明時のProvider Process Effect 0 | Automated |
+| `ERB-ST-042` | 境界 | ST | ClaudeのBash隔離／実Image | 固定Claude Task Image→`CLAUDE_CODE_SHELL_PREFIX`の隔離シェル→`bwrap`→作業領域 | Related 2 Blocks | 本番Image、本番Task設定、組織管理設定（代役APIのため`forceLoginMethod`だけを除いた版と、異常終了・Timeout・不正出力・空出力のhook 4版）、空の試験用作業領域・認証領域、ループバック待受、`--network none`・非root・固定seccomp | 対照試験`claude-bash-probe-runner.py`と、代役試験`claude-bash-cli-fixture.py`の`--run`系3モード、`--isolation-only`（hook 5版）、`--isolation-only --missing-shell`、`--reclaim-on-timeout`、`--reclaim-on-cli-kill`、`--cwd-carryover`（別々のBash呼出しで`cd`→`touch`）を実行する。別に、隔離シェルで長時間の子を起こしたコンテナを`container rm --force`で削除する。直接試験`claude-bash-shell-direct.sh`で、作業Directoryの受渡し（返却、`/work`外・symlinkを指す値・正規化されていない値・複数行・受渡し記録Fileのsymlink・受渡し口へ直接置いたsymlink・失敗時の拒否、NUL、終了値、引数の形）と、FIFO・デバイスFileの作成拒否・symlinkの作成可を確認する。停止試験`claude-bash-shell-stop.sh`で、隔離シェルへのTERM・KILL・HUP、親だけのSIGKILLで子が残らないことを確認する | 隔離外と隔離内の到達可否、作業領域の書込み、`.crdd`の目印の可視性、ツール結果のエラー有無、隔離内の前景・別sessionの子の残存、CLI終了、コンテナの不存在 | 隔離内は資格・環境変数・待受に到達せず、作業領域だけに書け、`.crdd`の目印は見えない。hookが失敗しても同じ。隔離シェル欠落ではコマンドが実行されない。BashのTimeoutではCLIの生存中に子が回収され、背景へ移らない。本体の強制終了後、隔離シェルの停止後とコンテナ削除後に子が残らない。作業Directoryは`/work`配下の実在Directoryを指す正規化済みの実体パスだけが本体へ戻り、それ以外は戻らない。別々のBash呼出しで`cd`の効果が持ち越される。FIFO・デバイスFileは作れない。観測不能・期限切れは合格にしない | Image Digest、使用した設定版とモード、各モードの合否と固定理由。生の出力・資格は保存しない | 試験コンテナ・Network・作業領域が残らない | Hybrid |
 | `ERB-ST-009` | 回復 | ST | Docker Repair／Recovery | 同じ修復Identity→上位設定の専用Root→公式CLI→Node退避→Engine観測 | System/E2E | exact Repair ID、`Docker/run`と`docker-secrets-engine`の既知2領域、停止中またはハングしたDocker、初回起動失敗、Engine readiness Observer、単一Probe Timeout、全体起動期限、現在Schemaで開始した操作の再入場 | 同じRepair IDで公式CLI同期stopの正常完了・status停止状態・既存Backend確認を観測し、必要な領域処置・起動・Engine確認へ進む。Timeoutや接続不能を全Process停止とみなさない | 元ID・領域Identity、CLI要求と終了・status、Backend／Engine、意図／結果、一次失敗・回収と操作排他の終了を別々に記録 | 未完了Effectは再発行せず、Nodeの対象・Link・実体確認と退避前後照合を満たす範囲だけ処置する。元Path再出現・部分成功・観測不能・Rollback不能は保全停止。公式CLI停止をOS全Process不存在や全アクセス終了の証明へ拡大しない | exact Repair ID・各段階の観測と失敗・未確認、終了結果、元状態と非対象の保全を記録 | 操作所有のCLI子終了・操作用排他・対象資源の処置を個別確認。不明は同じ回復参照で保持。Host全体のProcess不存在は要求しない | Hybrid |
 | `ERB-IT-010` | 境界 | IT | ランタイム間の引継ぎと再開 | Source Runtime→Handoff記録→Destination Runtime | Related 2 Blocks | 正常Contextに加え、Task／Project Identity不一致、Revision不一致、必須Context欠落、Authority追加、再構成不能Contextの各固定入力 | 各ContextでHandoffを発行し別Runtimeから再入場する | Handoff Identity、Task／Project Identity、Revision、必須Context充足、Authority差分、Effect件数、拒否理由、再入場結果を両Runtimeで相関する | 正常時はIdentityとRevisionを保持する。不完全・不一致・Authority拡大時は推測補完も完了扱いもせず、同じHandoff Identityで不足を返す | ERB-IT-010、両Runtimeの相関Identity、Revision、必須Context判定、Authority差分、Effect件数、拒否理由、再入場結果を保存する | 正常時は送信元の所有資源0・重複Effect 0。拒否時はDestination Effect 0 | Automated |
 | `ERB-ST-011` | 回復 | ST | 旧Docker Session Handoff／Recoveryの比較専用項目 | 旧handoff／chain接続（現Runtime非適用） | System/E2E | 旧入力とOracleは比較専用節で保全 | 現Runtimeで旧Reader・adoption・旧記録追記を実行しない | 旧専用項目と現在適用範囲の区別 | このIDへ別意味の現在回復義務を付けない。現在義務は既存ERB-IT-003／004／014、ERB-ST-030へ接続 | 旧Oracle・旧Evidenceを保持し、新経路の根拠にしない | 旧項目の非適用を旧義務成立やPassへ変換しない | Hybrid |
@@ -861,16 +890,14 @@ Coordinator詳細の[旧方式の処置表](../../../06_Architecture/Details/coo
 
 実行形態、結果とEvidenceは各項目の契約を維持する。履歴の退避だけ、旧Reader削除だけ、新規正常実行だけを移行完了またはRecovery成功としない。現在Sourceに旧方式が残るため、上の二項目を現行集計から除外する処置はSource・全Consumer・実証の対応が固定された後に行う。これは旧互換を新Runtimeへ残す指示ではない。
 
-本節は[Coordinatorの現在状態Snapshot](../../../06_Architecture/Details/coordinator/01_Architecture.md#現在状態snapshotの構造)から既存Local Itemへ導出する。新しい試験IDを目的なく増やさず、以下のscenarioを同じ検証義務の中で個別に判定する。設計の追加を試験合格や本番接続済みと表示しない。
+本節は[Coordinatorの技術記録](../../../06_Architecture/Details/coordinator/01_Architecture.md#現在の技術記録)と[分割保存](../../../06_Architecture/Details/execution-model/03_Repository_Storage.md#分割保存)から既存の検証項目へ導出する。旧単一保存の構造や読取り有無を現行の検証義務にしない。
 
 保存再入場の純粋な分類は、[QA-000003](../QA-000003/quality_definition.md)の`PRL-UT-006`で、元版／次版のexact bytes Hash、Repository結合、初回Root条件、明示不存在／観測不能、previous相関、非安全整数・overflowを確認する。返却は非Authorityの処置候補であり、全Snapshot検証、File保存・回収、Root観測、Docker回復の成立は以下の結合・総合義務で別に確認する。
 
 | Local Item | 入力・反証scenario | 観測・Oracle | 終了後条件 |
 |---|---|---|---|
-| `ERB-IT-003` | Coordinator設定不存在、正の期間指定、0・負数・小数・overflow、不正Schema、読取り不能、期間前後の通常履歴と未解決参照、終了要約の保存失敗・読戻し失敗。 | 不存在だけ既定30日。期間整理は通常履歴に限り、不正設定・観測不能では削除0。必要な要約の保存確認前にstateを除去しない。 | 未解決義務・未受理結果・Candidate・認証情報・正式Evidenceの削除0。要約再確認によるProvider再実行0。 |
-| `ERB-IT-003` | 正常終了、取消中清掃、一次失敗後の清掃失敗、Process終了後の結果未受理。 | 一次失敗が不変で、cleanupと最終結果を別に保持する。結果受理前にoperationを除去しない。 | 未受理なら同じ結果を保持。清掃不明なら同じexact回復義務を保持。 |
-| `ERB-IT-003` | 元版pending、次版exact一致、同版別内容、元内容Hash差、別Owner、置換後のread-back失敗、初回previous null、正規Snapshot不存在かつprevious非null。 | 許可された同一更新だけ再入場し、既成立の更新は追加更新0。不一致・未知は上書き0。 | pending解決または同じ参照で停止。履歴からAuthority／state復元0。 |
-| `ERB-IT-003` | 結果保存後／Consumer受理前、ack保存後／元記録削除前、最終清掃失敗。 | 結果IdentityとConsumerが一致し、重複受理でも旧Task・Provider依頼を再活性化しない。 | 受理済み項目だけ回収。未解決義務はhistory整理から除外。 |
+| `ERB-IT-003` | 正常終了、取消中清掃、一次失敗後の清掃失敗、技術回収後の試行終端保存不明。 | 一次失敗を保持し、資源の回収と試行の終端確定を別に扱う。 | 清掃や保存が不明なら同じ回復参照を保持する。 |
+| `ERB-IT-003` | 元版に結び付く途中版、確定済みの同じ更新、同版別内容、別Owner、置換後の読戻し失敗、初回の元版欠落。 | 許可された同じ更新だけ再入場し、既成立の更新は書き直さない。不一致・観測不能では上書きしない。 | 途中版を確定するか、同じ参照で停止する。履歴から処置権限を復元しない。 |
 | `ERB-IT-003` | 要求前保存拒否、Effect後保存失敗、保存成功／排他解放失敗、外部応答待機中の別Writer、回収観測後のrevision競合、fresh Processでの同一pending再入場。 | 要求前はEffect 0。既発行Effectを未発行へ巻き戻さない。保存排他中にHost／Home排他・通知・上位保存・外部応答を待たない。現在Rootと元版を再照合し、旧Process Capabilityを復元しない。 | 短期排他の解放を独立観測。未確定なら同じ回復参照保持、無条件再送0、別操作の記録更新0。 |
 | `ERB-IT-004` | 回復参照先不存在、別Attempt、Identity差、重複参照、複製Repository、移動Root。 | Snapshotを操作Authorityとして受理せず、現在のRoot／Owner／資源へ再結合できなければ拒否する。 | 外部Effect 0、別対象削除0、既知参照保持。 |
 | `ERB-IT-014` | 清掃済み旧参照＋未解決参照、対象追加・欠落・置換、現在稼働Owner、排他取得不能。 | 終了済み参照と現在の稼働を別に扱う。現在対象の閉集合・非稼働・全排他を確認する前に再起動しない。 | 競合時は再起動Effect 0。未選択Recovery変更0。 |
@@ -878,21 +905,17 @@ Coordinator詳細の[旧方式の処置表](../../../06_Architecture/Details/coo
 | `ERB-ST-030` | 公開Task／Workbench助言の通常終了、取消、親Process喪失と新しい試行。 | 本番同等の保存・結果搬送・資源観測を組み合わせ、正常な新試行が旧Workspaceを利用しないことを確認する。 | 全所有資源不存在またはexact義務保持。再送・採用・Commit・Pushの暗黙発行0。 |
 | `ERB-UAT-007` | 自動回収成功と、再認証／Docker再起動が必要な停止。 | 普段意識しない内部File承認を要求せず、必要な具体操作と影響だけを説明する。 | 人間判断前の新Provider Effect 0。安全な拒否を全体完成へ表示しない。 |
 
-機械確認はSnapshotのshape、参照整合、revision／内容相関と固定purposeを扱う。意味上の限定終了、遅延要求と旧Owner停止の実保証はArchitecture／Qualityの独立確認および実境界の観測で扱う。Mockの返値だけでは実資源不存在や遅延create無害化を証明しない。
+機械確認は現行記録の構造、参照・保存版・本文の相関と固定された用途を扱う。限定終了、遅延要求、元Ownerの停止は独立確認と実境界の観測で扱う。代役の返値だけでは、実資源の不存在や遅延要求の無害化を証明しない。
 
-PT／LT適用判断: 専用の大規模負荷実行はN/A。今回の変更は容量・履歴が増えても現在の受付や回復へ干渉しないことを結合試験で確認する。Snapshot本文の有限上限はArchitectureへ具体化したが、本番受付制限と履歴設定は未接続なので最終容量境界はOPENであり、接続後に再評価する。専用PT／LTの実行は人間指定なしに開始しない。
-
-OPEN: 新SnapshotへのSource接続、限定終了の実境界反証、各scenarioの実行とEvidenceは未実施。本節の追加だけでLocal ItemをPassへ変更しない。
+技術記録の保持と実行知の活動履歴の整理は別の検証対象とする。活動履歴の整理を、未解決の技術記録や保存途中の記録の削除条件にしない。実境界の結果は実行した対象・条件ごとに記録し、この表だけで検証項目を合格にしない。
 
 ### 利用形態別の受領条件と資源回収
 
-失敗・取消の修復履歴は既存`ERB-UT-036`／`ERB-IT-014`で成功履歴と区別する。settling・outcome／checkpointあり・cleanup confirmedまたはunknown・保持判断未決なしの肯定に対し、未確定outcome、checkpoint欠測、回収pending／not_requested、理由／一次失敗の不一致、取消への一次失敗混入、処置順序不正と未決判断を拒否する。九処置の各unknownと全有限失敗理由を実codecで確認し、履歴の読戻し後も元理由・cleanup・Hash・初回時刻を保持する。履歴確認は成功・Native回収・状態除去の根拠にしない。mainでは二段出版の拒否／例外／解放不明／Owner失効／発行後不明、取消済みexact再入場と重複出版0、Native再取得0、completion 0を確認する。実Hostでは履歴五切断形からの再入場、確認済み欠測の再追加0、失敗履歴だけ残った操作欠落を除去済み成功へ補完しないことを確認する。保持判断待ちの失敗は現在状態で保全し、履歴固定前に判断を解決する後続接続をOPENとして保持する。
+失敗・取消と回収不明は、分割修復の確定記録で成功と区別する。再入場しても同じ回復ID・一次失敗を保持し、既に発行した技術処置を重ねない。旧修復専用の履歴を発行したり、その存在から工程の成功を判断したりしない。
 
 修復の保持判断は既存`ERB-UT-036`／`ERB-IT-014`で確認する。exact対象・保持待ち・recoveredと技術共同終端の肯定に対し、別ID、保持待ち以外、blocked／cancelled、一次失敗、cleanup／Host不明、未終端slotを拒否する。保持候補の変更はphase／dispositionだけとし、元版・他操作・参照・配送を全文比較する。Repair phaseの許可辺を全組合せで確認し、保持待ちから配送待ちへの飛越しを拒否する。値候補の成功を物理保存・人間引渡し・履歴保存・操作除去の成立へ流用しない。明示入口接続では処置前取消・Owner失効時の保存0、保存後取消で巻戻し0、Native／Docker再操作0を追加確認する。
 
 phaseとdispositionの反証を分離し、codec合法な「phaseだけsettling・判断はpending」の次版を拒否する。判断条件だけを省略するメモリ変異を同じ拒否Oracleで検出し、通常checkpointからrepairing／settlingへ保持済みを混入させる候補も拒否する。保持保存のrename前切断後は、当該呼出しのexact出版完了と通常Readerの共同終端確認によって保持確認を返し、追加Writer・技術取得0、currentは旧pending全文、短命File不存在を実Windowsで確認する。no_pending既保持、出版拒否・確認不明・解放不明、Reader不明・別ID・Owner失効から保持確認を返さない。
-
-修復履歴は`ERB-UT-036`で、専用summaryの全field・九slotの合法終端と各単独不正、schema／IDのTask交差、未知schema・重複・破損行、Directory／Path／Owner等の余分fieldを反証する。既存`PRL-UT-006`のTask要約・行byte／Hashを固定比較し、混在履歴の30日期間境界、期限外未確認行の保全、確認済み欠測の再追加0を確認する。初回true・時刻再採番・Hash差・飛び版・confirmed巻戻し、非空の他操作／参照／配送の変更を拒否する。純粋候補の成功を物理保存や保持物引渡しの根拠にしない。専用物理接続は`ERB-IT-014`で、通常Writerの外側／排他内の拒否、各保存切断のfresh再入場・設定／実体差・読戻し／解放不明と技術処置0を別途確認する。未接続はOPENを維持する。
 
 再起動結果の一次失敗／片付け失敗分離は既存`ERB-IT-014`で確認する。一次正常・保存拒否・境界拒否・取消・未知例外と、片付け正常・false・throwの直積を観測する。一次成功＋片付け失敗では一次理由null、両失敗では元一次理由不変と片付け理由を別保持し、最終status・reason・再起動完成の既存安全判定を維持する。片付け成功後のsettled保存／境界再確認失敗、外側helper／Lock解放不明・throw、取得時cleanup不明、Context再使用と開始前拒否を含める。未実施cleanupへ失敗を捏造せず、生例外非公開、失敗後の新Effect 0、回収回数と待機完了を確認する。この局所反証は実Docker再起動・旧保存方式・Package全体の成立を証明しない。
 
@@ -937,7 +960,7 @@ phaseとdispositionの反証を分離し、codec合法な「phaseだけsettling�
 | Desktop修復のHost操作移管 | `ERB-IT-001`／`ERB-IT-014`で公式停止の既存session一回・結果分類、固定backend停止の全引数／環境／上限／pid分類、三用途の固定退避先、Proxy／Accessor拒否、元実体・退避先・親の直前／直後観測を確認する。初回とContinuationで退避先既存時の意味を分ける。上位の保存失敗・取消・境界不一致で下位処置0、結果不明後の後続0と二退避の順序を維持する。模擬境界の成功を実停止・実rename・全Machine完成にしない。 |
 | 上位確定の所在設定 | DI初期化の設定とCoordinatorのProvider Home所在をNode処理へ接続する。実行状態はリポジトリ内の実行モデルと短期保存排他の契約で扱い、このAppData設定の対象ではない。未指定・非絶対Path・Link・実体差・観測不能は現在契約で拒否し、Known Folder応答・SID／DACL証明を要求しない。基点変更は未完了記録と旧Process並走を避ける運用条件とする |
 | Orchestratorの現在回復接続 | 同じ必須signalでDocker回復をawaitし、exact IDと固定awaiting_deliveryの共同条件を要求する。旧recovered＋IDなしやtransient結果をDockerへ流用しない。待機中の取消・Queue／状態世代／対象義務差でsettled保存・ACK0。同じ回復参照を保持する。 |
-| 現在Repositoryの回復相関解決 | recoveryCorrelationIdだけを要求集合へ全数対応し、内部Operation IDへfallbackしない。明示不存在と読取／排他不明・重複・別consumer・pendingを区別する。不明からabsenceを返さない。 |
+| 現行の公開回復照会と回復処置 | 保存済みの回復IDと元リポジトリを照合する。偽造Rootと空IDを読取り・処置の前に拒否する。公開照会では、別リポジトリへ複製した記録を採用せず、未記録と観測不能を区別し、元の本文とロックを変えない。 |
 | CLI listener解放不明・表示失敗 | 一次理由と技術事実を保持し、CLI清掃結果を別に返す。終了整理済み操作の復元・再実行0。公開診断へ内部キー・Root・候補・本文・未知fieldを出さない。 |
 | transient終了のexact pending／foreign pending／置換後読取り不明 | exact候補だけfresh技術Ownerで出版し、元本文やforeign pendingは拒否・保全する。対象除去後はfresh current/履歴を照合し、元呼出し成功を推定しない。 |
 | Candidate公開不明、資源終端不明 | transientを理由に保全や回復義務を解除しない。現在不明を同じ相関で保持する。 |
@@ -968,19 +991,13 @@ ERB-IT-010／ERB-ST-013は5CのOrchestrator／Coordinator大改修に依存す�
 
 この節は変更後の検証義務であり、実装・回帰・実AIの通過結果ではない。
 
-## 回復開始失敗の限定診断
+## 回復開始と実行診断の区別
 
-既存のPRL-UT-006、ERB-IT-002、ERB-IT-021、PRL-ST-004の範囲で、次を非AI試験する。実AI・Docker実境界の成立とは分けて評価する。
-
-- 回復開始の各固定段階の失敗と正常開始。通知なし・通常通知・通知例外で元結果、保存・受付・解放の発行を変えない。
-- ID取得前のnull、取得後のexact参照、別Home参照、重複通知、未知段階、余分fieldを照合する。公開Task結果・清掃判定は維持する。
-- 実子Processの通知搬送と、Toolの欠測・分割・連結・超過・不正・別Task拒否を確認する。生出力を保存しない。
-- 耐久操作のProvider・役割・試行・操作ID・Task相関・回復IDの一項目差を拒否し、Task相関だけの場合は `task_only` として限界を明示する。
-- stderrの引数・戻り値・callbackを維持し、終了時に復元する。外部差替え・復元失敗では終了未確認とし、同Processで再設置しない。
+回復開始の停止は固定理由と元の回復参照を結果で確認する。回復参照は取得前の欠測、元の参照、別Homeを区別する。実行中の段階通知・境界終了通知の取得試験では、不正・分割・連結フレーム、重複、別操作・別Taskを拒否し、生出力を保存しない。stderrの元の動作を維持し、終了後に復元できない場合は同Processで取得器を再設置しない。これらは実AI・実Dockerの成立とは区別する。
 
 ## 候補検査拒否の限定診断
 
-各試行の受動段階診断は同じERB-IT-021へ接続する。正常二段階と限定是正を含む四段階で、変更件数・照合・レビュー判定・分類件数が相関し、本文・Path・Hashを含まないことを確認する。通知throw／拒否でも元Task結果・回収・次実行の許可を変えない。取得器の別Task、余分field、重複、件数超過、完了時の欠測・逆順、復元不能を反証し、CLI側では妥当な通知を実行Lifecycle成立証拠へ数えない。
+各試行の受動段階診断は同じERB-IT-021へ接続する。現行の実行・レビューの2段と是正2周を含む6段で、変更件数・照合・レビュー判定・分類件数が同じ試行の実保存と相関し、本文・パス・ファイル内容のハッシュを含まないことを確認する。通知例外・拒否でも元の結果・回収・次実行の許可を変えない。取得器の別試行、余分な項目、重複、件数超過、完了時の欠測・逆順、復元不能を反証し、妥当な通知だけを実行・回収成立の証拠にしない。
 
 認証確認等の境界終了診断も同じ取得器で確認する。要求開始・応答待機・Receipt保存の停止点、清掃不明、一次失敗nullと通知欠測、別Task／試行／回復参照、余分field・生本文・重複・合計上限超過・復元不能を区別する。現在Identityとの完全照合と履歴参照だけの帰属を区別し、既存CLIの厳密な通知検査と利用側を追従させる。安全判定・Timeout・保存Schema・実行数が不変であることを対象回帰で確認し、この非AI診断検証を実AI編集成立へ換算しない。
 
@@ -1010,15 +1027,16 @@ ExecutorのDomain非依存化では、既存ERB-IT-002／004とPRL-IT-012の範�
 - Executorは技術五項目の欠測・余剰・不正用途・Model／Effort／識別種別差と完全選定の混入、技術Planの不一致を拒否する。Coordinatorは元計画の完全選定・役割・試行とPacket相関を準備時に直接照合し、開始時には同じ元記録と技術入力・管理Ownerの結合を再確認する。
 - Proxy・accessor・特殊prototype・symbol key・疎配列を実行せず拒否し、入力・許可参照を独立した不変値へ固定する。
 - 完了理由の発行集合とDomain保存受理集合を双方向に照合し、未知・欠測を受理しない。旧診断の完全形と新診断の部分欠測を混同しない。
-- 上位の完全選定は同じ有効Operation・役割・試行番号・Packetと直接照合し、差替え・別Owner・終了後を拒否する。保存Identityの完全選定を技術五項目へ置換しない。ロールとTask／Adviceの相関は上位準備で検査し、Executorの技術入力へroleを含めた場合は余剰として拒否する。
-- 完全選定／TaskPacket／AdvicePacketの上位化では、Taskの操作ID・本文Hash・試行番号・stdin搬送、およびAdviceの操作ID・本文Hash・Provider・四非共有条件・選定roleの一軸差替えを準備時に拒否する。Executorには管理Packetや上位試行・利用側相関を渡さず、技術五項目・対象・排他的な実行内容を明示投影する。未知metadataのaccessor非評価、別Plan／別Owner callbackのEffect前拒否を反証する。同期prepare自体は物理資源を取得しない。開始受付でRecovery未引渡しと引渡し後を区別し、後者は元Recovery Ownerとexact参照を保持する。既存StandaloneはCoordinator非存在で同じ技術入力を構築できることを確認する。
+- 上位の完全選定は同じ有効Operation、Taskの役割・試行番号・Packetと直接照合し、差替え・別Owner・終了後を拒否する。保存Identityの完全選定を技術五項目へ置換しない。Taskへの役割の相関は上位準備で検査し、Executorの技術選定へroleを含めた場合は余剰として拒否する。
+- Task準備では、操作ID・本文Hash・試行番号の差替えを拒否し、指示をstdinだけで搬送する。Executorには管理Packetや上位試行・利用側相関を渡さず、技術五項目・対象・排他的な実行内容を明示投影する。未知metadataのaccessor非評価、別Plan／別Owner callbackのEffect前拒否を反証する。同期prepare自体は物理資源を取得しない。開始受付でRecovery未引渡しと引渡し後を区別し、後者は元Recovery Ownerとexact参照を保持する。既存StandaloneはCoordinator非存在で同じ技術入力を構築できることを確認する。
 
 ### ExecutorのDI結果直接接続の追加反証
 
 - ERB-UT-023では旧Session変換を使わず、本番Attempt開始と有限DIの元Completionを接続する。五資源・九操作・一次失敗段階・Receipt未到達時の作成実ID・同じ回復IDを確認する。
+- Executorの通知試験は、旧Session結果を変換せず、現行の隔離通知・資源状態・終了結果を返す有限代役に接続する。開始通知を待っている間の回収、取消時の未発行通知、必須通知が失敗した時点までのEffect件数、元の資源ID・回復参照とHome解放を確認する。隔離側の実Process・実Dockerはこの単体試験の対象外である。
 - Process終了不明、回収不明、config終了不明、部分Snapshot、回収観測欠測ではHomeを解放しない。純粋準備拒否は要求0、実行要求時の例外は要求1・再試行0・Snapshot不明・元回復ID保持として区別する。
 - Authenticationも用途別のlifecycle処理の結果構築・終端・受動通知へ接続し、任意通知のthrow／rejectで技術結果を変更しない。Probeの空CleanupとAttemptの技術再回収を置かない。
-- 旧Session型と有限結果の変換は試験用Oracleに限定し、実DI・実AIの成立Evidenceと区別する。既存Control CapabilityとHome排他、上位通知順・保存契約は維持する。
+- レビュー結果の搬送と新品Nodeの単独検証も、現行の隔離通知・資源状態・終了結果を使う。有限代役の初期・発行不明・明示未発行・Receiptを区別する。作成中の取消で元IDが返れば次の要求を発行せず、清掃入力と終了結果へ同じIDを渡す。応答待ちと終了確認がともに失敗した場合は終了未確認を維持する。試験結果を実Docker・実AI・本番の保存成立に換算しない。
 
 ### Executor通知専用化・構造整理の追加反証
 
@@ -1027,7 +1045,7 @@ ERB-IT-002／ERB-IT-004の既存義務に対し、次の観測を追加する。
 - 通常実行の構成入口はcreateExecutorだけとする（資源・環境を含むRoot関数は5つ）。FactoryはExecutorRequestを受け、完全Planを内部に保持する。返却するExecutorにprepareはなく、startへPlanを渡さない。記録投影は資源名・Image・Modeだけとし、Command・本文・Authorityを返さない。Standaloneロード、旧準備Fileの不存在、Coordinator製品Sourceから私有Executor Sourceへのimport零を検査する。
 - 上位の既存記録へのControl aliasは保存・開始成功後だけ結合し、別Owner・コピーControl・別Executor・二重結合を拒否する。回復検索・abandonへControlを渡しても権限へ昇格しない。completion成功／拒否後はalias不存在と取消拒否を確認し、解放未確認の元回復参照は維持する。
 - 診断通知は発生箇所で直接呼び、包装関数を残さない。同期throw／非同期rejectでも、同じ結果object・回復参照・回収結果を維持する。cancel／abandonを隣接させ、createExecutor／prepareAttemptの隣接と非公開境界をSource試験で確認する。
-- 回復開始診断の型・固定段階・失敗通知はCoordinatorに存在し、Executor製品Sourceに残らない。上位Reporterへ直接報告し、Workbench／Coordinator検証ツールは同じCoordinator検査正本で未知値・余分field・別相関を拒否する。
+- 上位の回復開始失敗は開始結果として検査する。実行中と境界終了の通知については、検証ツールが未知値・余分field・別相関を拒否する。
 - 上位で記録確定後にHomeを取得する。競合・未開始記録保存の失敗でも同じ回復参照を保持し、未開始を清掃完了へ変換しない。
 - モデル入力はexact五項目の不変コピーを経てAI Adapterの既存Resolverへ四項目だけを渡し、identifierKindを含む一致とCatalog Identity非搬送を確認する。独自のModel／Effort列挙を持たない。
 - 基本形の一正本をHome取得前と完全構成照合前に使う。三用途・編集／レビューの正規構成、操作・完全選定・Offering・Mount・資源Identity・Home実体情報・九Command順序の負例を確認する。本文128KiB超も受理し、Path禁止文字、Advice本文Hash差、Command argv差は独立の負例とする。不正基本形で下位開始0、構成診断の固定fieldと秘密非搬送、任意通知失敗の非波及を維持する。選定／Mount Grantを条件にしない。
@@ -1044,11 +1062,11 @@ ERB-IT-002／ERB-IT-004の既存義務に対し、次の観測を追加する。
 
 既存PRL-IT-005／CPR-IT-001／ERB-IT-002の下位シナリオとして、開始・Operation生成通知の正常void、保存失敗throw／reject、同時重複、待機中取消、終端後拒否、通知拒否後の元completion joinとexact回復ID・清掃観測の保持を検査する。表示・診断は未登録・同期throw・非同期rejectでも結果を変更せず、別の認可拒否ではProvider起動零を維持する。上位保存を始めただけのreturnを処置完了とみなさず、必要処置の未完了中は公開完了を確定しない。共有通知interfaceと通知返却値、Ownerの通常Query／Operationの非変更をSourceと利用側で照合する。実AI八項目の既存Evidenceは維持し、この限定非AI回帰を新しい実AI成立の根拠にはしない。
 
-任意通知の反例では、結果配送・記録結果の同期throw、即時reject、完了後reject、永続pendingを扱う。配送の同期捕捉、元Task完了・回収・exact参照と、記録のunknown／部分成立を保持し、通知の正常復帰を保存成功へ昇格しない。任意回復診断が永続pendingでも回復APIが一回進み、遅い拒否後に再回復・再保存しないことを確認する。Reporterの既存のwrite／close／error／期限／disposeの終了条件は別に維持する。新たな未完了通知RegistryやTimerを追加せず、注入ハンドラー自体の終了を証明したとは扱わない。
+任意通知の反例では、結果配送・記録結果の同期throw、即時reject、完了後reject、永続pendingを扱う。配送の同期捕捉、元Task完了・回収・exact参照と、記録のunknown／部分成立を保持し、通知の正常復帰を保存成功へ昇格しない。現行の活動診断では `work-attempt-activity.contract.test.ts` が診断を待たずに記録処理を返し、同期例外と即時・後着の拒否を隔離することを確認する。実Writableとの書込み・close・error・期限・disposeの確認は `activity-diagnostic.contract.test.ts` が担う。注入ハンドラー自体の終了を証明したとは扱わない。
 
 Reader受渡しは`bindResultReader`として、記録操作はDependencies直下の`recordTaskAttempt`として確認する。任意の記録結果通知だけを`TaskExecutionCallbacks`へ分離し、保存未設定・保存例外・通知失敗を区別する。同期捕捉の欠測・重複・終了後拒否と、Provider準備操作束の正常・検査拒否・取消は名称整理後も維持する。旧Portや旧Callback型への互換中継を追加しない。
 
-回復開始診断は本番関数本文の8停止点とreadyで、未登録・正常・同期例外・即時拒否・後着拒否・未完了を比較する。開始は同期で返り、readyで通知0、停止で通知一回、元結果・exact参照・保存回数・Host要求回数が不変であることを確認する。メモリ代役の回数比較を実資源の回収証明へ読み替えない。両Providerの準備は同期plan返却と入力拒否を確認し、取消・一回開始・回収は実行Ownerの既存試験へ接続する。
+両Providerの準備は同期plan返却と入力拒否を確認し、取消・一回開始・回収は実行Ownerの既存試験へ接続する。開始が停止した場合も、開始結果の固定理由と元の回復参照、資源の状態が不明な場合の保全を確認する。
 
 stdout観測は同期void以外を既存失敗経路へ接続し、Promise成功・即時拒否・後着拒否・pendingでも完了待ちを追加しない。probeが不正返却を外へ搬送し、そのchunkからreadyを成立させず既知readyは維持することを確認する。模擬Processの終了と自己所有合成子のexit／stdio終了を分け、実Dockerや実Windows資源の全体回収成立は主張しない。退役したPlatform故障購読・Native Protocol・喪失監視を再実装しない。
 
@@ -1114,13 +1132,13 @@ Attempt診断・回収移管では、基準版の現在資源回収・Owner再�
 | 必須通知throw／Reject／非void、Receipt保存拒否 | 同認証試験。Effect前停止、元実ID保持、一次理由保持 |
 | 単独回収・発見IDの保存前削除禁止・通知拒否 | executor/tests/unit/attempt/recovery.contract.test.ts。実DIのSnapshot Cleanupへ直接接続 |
 | 単独回収の取消・config終了不明・終了観測通知失敗 | 同回収試験。物理回収と通知成立を別fieldとして確認 |
-| 現行Identity閉集合・元Snapshotの資源名相関 | Execution Modelのresource-book.contract.test.tsとCoordinatorのunit/execution/provider-execution.contract.test.ts。資源Book欠測、一件欠測・重複・未知key・名前差は保存前に拒否し、観測Image差だけでは拒否しない。 |
-| Host不存在観測のOwner・Lease・資源集合・再起動条件 | Coordinator storage/host-observation.contract.test.ts。新Bookへ追従 |
-| Taskと修復の同居・双方向更新で非対象全文を保持 | Domain attempt/repair-model.contract.test.ts。新Identity／Snapshotイベントへ追従 |
+| 元記録と資源の相関 | Execution Modelの `resource-book.contract.test.ts` と現行Coordinatorの `coordinator-state-storage.contract.test.ts`。共通の資源Bookの閉形式、元Hostと記録の同じ版、途中保存の不明を区別する。分割試行の結合試験では、後段の清掃だけが不明のときも、先行段階の確定版を変えず元の後段回復参照と実行枠を保つ。 |
+| Host不存在観測のOwner・Lease・資源集合・再起動条件 | `docker-probe-completion.contract.test.ts` で元Host・Homeの排他、資源回収、再起動結果とHost回収を確認し、`coordinator-state-storage.contract.test.ts` で元Homeの解放・同じHostの回収・元Executorの終了を終端保存前に照合する。 |
+| 分割修復とDocker Taskの受付、旧履歴の保持境界 | `PRL-IT-013`。未完了・観測不能時の受付拒否、修復の回復参照、既存行の保持と期限後の通常整理を確認する。 |
 
 旧認証・Recovery試験Adapterの二ファイルは撤去し、全Source参照は0件。DomainとCoordinatorの全試験型検査、Coordinator製品strict型検査は成功した。部分回収後の別Owner再入場は既ID追加削除0・証拠Hash保持、最終Completion前のHome Owner喪失は最終記録0・settle0を確認する。同種資源名重複と再起動後の新規Intent禁止は新Book検査で維持する。
 
-保存親の認証unknown反例はsnapshot-recovery-owner.tsへ移し、実Writer・共通DI・有限CLIを接続する。二段不存在、保存前削除禁止、専用閉鎖Writer、内側／外側終了と保存順序の14シナリオをSourceへ維持した。実Host Gateは未実行であり、Source移管を実境界の成功へ換算しない。手動親の有限11件はSnapshotのIntent／ReceiptとImage参照／実IDを分離して確認する。実AI・実Docker・過去保持物の操作は行わない。最新の実施結果・未実施範囲はCHG-000082の継続記録を正本とする。
+分割保存の認証作成の回復では、二組の専用観測、受領の保存前に削除しないこと、認証不存在だけの書込み、処置後の設定の片付けをそれぞれ確認する。観測後に書込み許可を失う場合と設定の片付け確認が得られない場合は、同じ回復参照と元Host・試行を保全し、別資源に影響しない。後者は元Homeの排他も保持する。現行の確認先は `docker-probe-completion` と分割保存の `docker-home` の試験であり、旧Snapshot専用の試験は退役した。手動の認証作成検証は現行の分割保存に接続し、実Dockerでの実施結果と未実施範囲はCHG-000082を正本とする。
 
 
 ### 五系統の追従漏れの追加反証（2026-11-05）
@@ -1132,7 +1150,7 @@ Attempt診断・回収移管では、基準版の現在資源回収・Owner再�
 | 最後の診断中の取消 | attempt-common.contract.test.ts及びprovider-attempt-host.contract.test.tsで終端診断内の取消を受理し、最終cancelled・内容／Hash／所見非公開を確認。先行blocked理由・元回復ID・回収事実は保持。onCompletedの取消は拒否 |
 | Homeの生涯 | 現在HomeのNode実体再確認と共通Lock保持確認、Provider送信前通知中の喪失、assertLive例外、解放拒否を分け、後続Effect0・元回復参照・回収と解放未確認の保持を確認 |
 | Operation Identity v5と資源Bookの正例 | Task結果fixtureはOperation Identity v5とEMのsubmission→receipt→cleanupイベントを経由する。旧v4・grantRefを正例として再受理しない |
-| 子本文の資源Oracle | current-host-transition.integration.test.tsのVM局所試験で完全五key、auth unknown／他資源未要求、元断面の全文保持、実ID・Receipt由来を確認。合法な値の変異と比較省略を負対照にする |
+| 認証資源の限定回収 | `docker-probe-completion.contract.test.ts` で、認証資源だけの作成結果不明、他4資源の未要求、元のIDと受領記録の保全、新しい二組の不存在観測、同じ回復参照での別プロセス再入場を確認する。通常回収の照会と専用観測の固定引数はDocker分離の試験、再起動範囲の排他と非対象記録の保全は `docker-restart-recovery-storage.contract.test.ts` で確認する。 |
 | 管理情報 | Executor公開境界試験でExecutor／DIの全Symbolの現存Sourceと識別子重複を検査。実AI用Toolの旧試験Runtime参照も拒否 |
 
 実Host／Filesystem境界を実行しない本文局所試験と、実Filesystemを用いるTask保存・再入場の代表結合試験は別の根拠とする。回帰での初回不合格・中断を成功へ換算せず、是正後の固定候補の結果をCHG-000082へ記録する。
@@ -1150,9 +1168,9 @@ CoのPRL-IT-013、PRL-IT-005、ERP-IT-008、PPR-UT-006は、Co初期化失敗と
 
 ## 修復49ケースの共有前提と独立状態 — 2026-11-14
 
-残る非変異44条件と切断点Producer経由25条件は、同じ不変準備へ接続した69個別登録として検証する。既存488個の静的assert呼出しを保持し、故障配送・本文保全・追加Effectなしの10assertを加える。元条件・初回→再入場、名前の一意性・単件選択・可変状態の独立・既存終了hookを確認する。前置repair_historyの故障は完成保存内部の故障と区別して1回の配送を確認し、除去済み対象の前置／最終freshは現在のrepair_completionに注入する。前置未観測の期限は補完せず、最終fresh失敗では既知期限だけを保持し、Doctor出力も同じ確認範囲とする。Source変異3群8条件の二fixture比較は専用Rootのまま保持し、準備共有へ無条件に押し込まない。
+単一保存で検証した69条件の構成と結果は、[分離計画](../../../99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)に当時の記録として残す。旧完了読取りの故障注入は、現在の分割修復の検証根拠には使わない。
 
-ERB-IT-014のruntime-repair-resultは、真正な不変Repository／Root／Revision／保存Identityと未束縛Source factoryを一回準備し、49故障組合せを個別名で直列に実行する。元の初回経路・故障点と93静的assert式を保ち、State／History・Owner／Abort・故障設定・counterを各ケースで新規構築する。実EM Reader／Writer・共通Lock・CAS・保存前後の順序確認を維持する。Root等の固定投影は既知のexact要求と真正capabilityに限定し、未知要求と明示Revisionは実処理へ委譲する。Git変更検出は別の実Root試験を担当とする。
+分割修復の`ERB-IT-014`では、回収不明または進捗保存失敗で未処置用途へ進まず、同じ回復IDで未確認の用途から続けることを確かめる。技術実行の完了と回収・記録の完了を分け、途中取消、処置後の取消、回収不明、一次失敗を理由・保存結果と合わせて検証する。失効や終了後に届く通知は記録を変えない。途中の保持記録は、同じID・実体・期限でだけ確定する。旧修復履歴への出版は分割修復の検証対象にしない。
 
 各ケースで実Lock／pendingの不存在、有限Sessionの未joinなし、Owner失効と自己生成保存領域の回収を確認する。旧出版markerは作成せず、注入した不明・失敗を清掃で成功へ変換しない。全49名・基準assert式との対応、個別選択が1件だけを実行すること、case間の状態混入なしを限定回帰と独立レビューで確認する。追加の履歴保存故障20条件・保持済み再入場5条件も同じ不変準備と直列guardへ接続し、元の全assert・初回/再入場経路を維持した25個別登録と単件選択を確認する。旧53分、および追加2群の旧約28分/約10分と新構成の結果を区別し、全体回帰・実AI／Dockerの成立へ拡張しない。
 
@@ -1181,65 +1199,22 @@ RCM-IT-005の新品NodeロードではState検査・CRUD・Storage・履歴Decod
 
 ## 修復記録APIの命名と現行scope反証 — 2026-11-14
 
-公開名はsaveRepairRecord／resumeRepairRecordSaveへ同時変更し、登録済みのERB-IT-014で利用側・Source抽出・VM依存と現行宣言を一致させる。保存形式・処理・一回消費・Lock／CASは変更しない。Symbol／台帳のFileとLocal Itemは同じものを維持する。
+現在の修復の保存と再入場は分割保存の公開操作だけを使う。ERB-IT-014では修復値の2,799入力と八処置・セッションの遷移を維持し、旧単一保存の専用書込みとその試験は現行の検証義務から外す。分割保存の実ファイル試験では回収確定を通常更新で巻き戻せないこと、明示した新セッションだけが開始できること、および古い元版での再送で正本が変わらないことを確認する。
 
 修復Writerの二重scope反証は、対象外Task／別修復／未解決回復の変更・除去、および未解決回復の追加・並べ替えを与える。元guardでは後続0、各guardを除く変異でだけ後続1となり、元本文が不変であることを確認する。撤去済みpendingDeliveriesを復活させず、旧試験の参照ミスを保存Schemaの変更で救済しない。全体回帰・実AI・Docker・過去保持物は対象外。
 ## 4保存操作の意味Ownerと物理Writerの分離 — 2026-11-14
 
 ERB-UT-024の正式な検証項目は4節に定義する。ここでは保存操作と物理Writerの接続だけを補足する。
 
-ERB-IT-014の二重scope・認証相関・初期化Effect・Task保全反証は、新OwnerのSource本文へ追従する。実保存では初版とpending再入場、履歴段階、元Owner失効、同bytes実体差、終了保存の一回証拠、Task／定義の取得済みOwnerを検証する。履歴の段階制御はEMの`saveRecoveryHistory`へ閉じる。実保存で同一Lockの一回取得、二段の保存、最終State本文の再読なし、解放を検証する。中間基準は公開操作の途中停止で作り、各保存前後・履歴の読戻し・Owner／保持設定／実体差・最終解放不明で次段0と累積Effect保全を確認する。Coordinatorは初回に確認した技術結果・保持事実を失敗後も保持し、段階ループや旧一段入口を残さない。有限Writer代役の成功を物理CAS・回収・解放成立へ一般化しない。全体回帰・実AI・Docker・過去保持物は対象外。
+旧単一保存での要約固定、履歴書込み、保持設定と同時に照合する条件は[当時の移管計画](../../../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md)に記録する。現行の分割保存では活動履歴を書けなくても、確定済みの試行の終端や技術回収結果を変えない。
 
-回復履歴の固定ファイル読取りで領域が差し替わった場合、保持日数がState置換直前に変わった場合、保持日数と所有者の確認後にCAS対象の実体が変わった場合を、それぞれ実ファイルで検証する。いずれもStateを置換せず、先行して成立した物理処置と一時ファイルを保全する。妨げを除いた後は同じ回復IDで再開できることを確認する。
+現在の保存と回復では、同じ保存先・回復参照・対象記録の版・排他を照合する。保存先や親の同名差し替えを観測できた場合は、別の実体に書き込まず、元の記録と不確定の書込みを保全する。保存起点の捕捉と、捕捉済みの実体の再確認は別に検証する。
 
-固定ファイルの連続読取り中または最終の保持設定確認中にLockを失った場合、Writerで履歴候補を導出した後に途中ファイルが出現した場合、履歴・Stateの置換直前に履歴正本の存在または実体が変わった場合も反証する。候補を再生成して競合を吸収せず、その段階の新規置換を発行しないこと、先に確定した副作用は保持すること、復旧後に同じ回復IDで続行できることを観測する。
-
-同じ呼出しで途中Stateを確定した場合、二段目のために独立したReaderを呼び直さず、Writerが元の本文と現物を照合する。二段間でStateが変わる、または履歴の途中ファイルが現れる場合は書込み前に拒否する。別呼出しでの再開はReaderを通り、確定した途中状態から続行する。読取り区間中のLock失効は次の書込みを開始させない。
-
-固定ファイルの読取り区間で親の実体が異なる場合は書込みを開始しない。新規途中ファイルの最初の同期が失敗した場合は、現在のStateを置換せず、次の呼出しでその途中ファイルを同期し直す。同じ呼出しで同期と確認が済んだ新規途中ファイルだけが二度目の同期を省くことを、実ファイルに対する同期と置換の順序で検証する。
-
-固定ファイルの名前属性は入口とハンドル終了後の各一回を使う。終了中に同じ本文の別ファイルが置かれても、同じ実体の読取り結果として返さないことを実ファイルで検証する。
-
-保存起点の結合では初回の正規パス確認前後と、再照合での正規パス確認後の属性観測を区別する。再照合中に別の実体を同名で配置しても、確定済みの保存先として受理しないことを実ディレクトリで確認する。
-
-回復履歴で再利用する観測は同一Lock内に限る。履歴正本を同期後に一回だけ読むこと、同期済みの新規途中ファイルを同じ本文の別実体に差し替えると置換を拒否すること、要約固定直前に履歴途中ファイルが出現してもStateを置換しないこと、同一回復参照で再開できることを実ファイルで検証する。故障注入は物理保存境界で行い、本番の所有者・設定コールバックは保存領域を書き換えない観測とする。
-
-Task終端と初回履歴固定を同じ改訂に含める場合は、終端置換失敗時の元State不変、履歴操作単独での確定拒否、終端操作での同一候補の再入場、固定行の時刻・Hashと履歴確認の順序を検証する。別操作の追記における未出版Task行の欠測だけを許し、確認済み欠測・既存行の不一致・通常の期限整理での欠測を拒否する。終端更新を要しないケースの既存履歴固定も維持する。
-
-Task回復の終端Writerでは、置換故障・異なる途中本文での拒否・同一途中本文での再開の各呼出しにつき、保存Lockの取得が一回であることを実ファイルで確認する。途中本文が異なる場合は元Stateと途中ファイルを変更せず、同一の場合だけ同じ候補を確定する。
-
-Task回復履歴の復号結果を引き継ぐ場合、元本文と候補がそれぞれ完全一致したときだけ復号を省き、遷移検査は行う。元版または候補の変更を拒否する反例を混在履歴の候補試験に接続し、実保存では途中ファイルの不一致、保持設定差、置換前後からの再入場を区別する。修復の専用候補はこの引継ぎを使わない。
-
-Task回復終端の新規途中ファイルでは、排他的作成と作成時の本文確認だけで、再同期用のopenを行わないことを観測する。既存途中ファイルからの再入場では再同期を行う。新規同期後、置換直前の所有者確認中に途中本文が変わった場合も、正本の置換を発行しないことを実ファイルで確認する。
-
-新規Task履歴では、最初に不存在と確認したState途中ファイルが後続の所有者確認中に現れた場合、履歴途中ファイルの作成前に停止する。履歴の置換直前に所有者確認の代役が元Stateを書き換えた場合は、履歴正本を置換せず途中履歴の本文を保全する。試験が元Stateを復元した後は、同じ履歴行を再入場で確定する。通常終端と修復履歴はこのI/O削減の対象外。
-
-新規Task履歴の候補導出後に保持設定が変わった場合も、履歴途中ファイルを作成せず、元Stateを保ち、Lockを解放することを確認する。
-
-新規Task履歴の正本を同期した直後に異なる履歴途中ファイルが現れた場合、元Stateと既に確定した履歴正本、異物をそれぞれ保持し、確認済みStateの候補を書き出さず停止する。
-
-新規Task履歴の最初の途中ファイル作成直前は、操作所有者・保存先・設定を各一度確認する。通常の現在性と日数付きの設定を別々に拒否でき、所有者が失効した場合は日数の確認へ進まないことを確認する。
-
-設定を分けて渡す場合は、所有者失効なら保存先・設定を確認せず、保存先の失効なら設定を確認しない。新規履歴で日数を固定した後も、置換直前の所有者・保存先・Lock・CASを確認する。
-
-新規Task履歴のReaderからWriterへ候補を引き継ぐとき、Reader後に元の履歴名が新たに現れていれば、元State・出現したファイルを変更せず、途中ファイルを書き出さずに停止する。候補再利用によって、元本文・実体、保持設定と途中ファイルの照合を省略しない。
-
-保持設定の検査を分けて渡す新規Task履歴では、候補照合のためだけに保持日数を読み直さない。Writerが候補を照合した後、初回の物理処置前に設定変更が判明した場合は、Writer内の設定観測一回で拒否し、元Stateを変更せず、履歴正本も途中ファイルも作らない。
-
-新規履歴の最初の途中ファイルを同期した直後に設定を実ファイルで変更し、その保存では日数を読み直さずに固定行とStateを確定し、次の設定取得では新しい日数を返すことを確認する。既存途中ファイルからの再入場と修復履歴の設定不一致拒否は維持する。
-
-Windowsの履歴とStateの置換直後には、作成時刻だけが変わった場合と、別のファイルまたは異なる本文を観測した場合を区別する。同一実体で本文が一致するときだけ確定へ進み、拒否時は成功を返さない。履歴側の拒否では後続のState置換を発行しない。通常の置換では追加の本文読取りを行わない。
-
-Task回復終端では、置換直前の所有者確認中に同じ名前へ別の保存領域を配置し、RepositoryとLockが維持されていてもStateの置換を発行せず、元領域のStateと途中ファイルを維持することを実ファイルで確認する。
-
-専用Host解放後は、終端保存・履歴確定・回復完了の既存試験で、実体照合後の正規ディレクトリと操作IDをHostの不存在観測へ渡すことを確認する。専用Hostが存在する場合や観測不能の場合は確定しない。Hostの不存在観測自体はGit管理領域のない試験ディレクトリでも成立し、Git配置を再観測しない。
-
-保存起点の捕捉と捕捉済み結合値の再照合を区別する。再照合では正規パスと実体を一回ずつ観測し、結合値の不一致、正規パスの不一致、解決途中の実体差替えを拒否する。回復履歴では保存先の不一致をHost不存在に代えず、Host観測へ進まない。
-
+技術回収と試行終端の確認では、既知の正規ディレクトリと同じ操作IDを使う。対象Hostが残る、別実体に変わる、または現在の所在を確認できない場合は回収済みにしない。同じ回復参照での再入場も含め、[分割保存のHost回復試験](../../../40_Develop/coordinator/tests/integration/docker-probe-completion.contract.test.ts)で実体移動と同じ試行への中断確定を確認する。これを実Docker・実AIの回帰成功には数えない。
 
 ## 特殊照会の退役と通常Queryの保証 — 2026-11-14
 
-RCM-UT-014はRootから三特殊Queryがなく、通常読取りの旧decisions／runtime／workspaces・未知kind／欠測が認可観測0で拒否されることを確認する。PRL-IT-012のCore CRUDではPlan作成後の通常Queue一覧と現在認可を確認する。PRL-IT-005／014の判断保存・継続試験は、単件Decisionと自己生成StateのBlocker内容・対象相関を維持する。認可済みQueryとreadDecisionを同じAuthority契約とは扱わず、失効認可は残る通常Queryで別に確認する。一般CRUDと管理実行の保全はqueryPlanの同版versionへ接続する。保存形式・安全判定・実処置は変更しない。
+RCM-UT-014はRootから三特殊Queryがなく、通常読取りの旧decisions／runtime／workspaces・未知kind／欠測が認可観測0で拒否されることを確認する。PRL-IT-012では、分割保存の定義変更で置換前・置換通知・読戻し・ロック解放・認可の失敗を区別し、同じ定義の回復参照と別定義の不変を確かめる。旧単一保存の定義変更は製品・試験とも使わない。PRL-IT-005／014の判断保存・継続試験は、単件Decisionと自己生成StateのBlocker内容・対象相関を維持する。認可済みQueryとreadDecisionを同じAuthority契約とは扱わず、失効認可は残る通常Queryで別に確認する。
 
 
 ## 既存Readerへの受付・終了観測接続 — 2026-11-14
@@ -1257,15 +1232,15 @@ Coの現在状態／pending再入場の実保存Suiteは、新しい完成保存
 
 ## 同版履歴候補の導出と最終検査 — 2026-11-14
 
-ERB-UT-036の既存Task／Repair混在試験は、不変fixtureを共有し、各用途の履歴Snapshot・出版候補について導出decode一回と最終遷移検査一回を別々に観測する。正規候補のexact本文、元版Hash、対象外保全と既存の変異反証を維持する。意味計算の例外ではTaskのnullとRepairの例外伝播を区別し、途中で元Bufferを変更した場合は最終遷移検査が拒否する。PRL-UT-006の終了要約と既存codec・履歴保持の限定試験も対象とする。
+旧Task／修復の混在候補生成試験は、旧修復候補の撤去とともに退役した。Task履歴の同一排他と元版の再利用は`PRL-UT-006`、修復の分割保存と既存共有履歴の期限・参照保全は`PRL-IT-013`で区別して検証する。
 
-実保存は既存の終了要約二段確定と修復履歴fresh出版の代表二経路を用いる。値試験の計数をWriter・File・Lockの保証へ一般化せず、公開93項目・保存形式・物理保存条件は不変とする。全体回帰・実AI・Docker・過去保持物は対象外。
+現行のTask履歴の実保存は、終了要約の二段確定を用いる。値試験の計数をWriter・File・Lockの保証へ一般化せず、公開93項目・保存形式・物理保存条件は不変とする。全体回帰・実AI・Docker・過去保持物は対象外。
 
 ## 保存試験Sourceの不変準備共有 — 2026-11-14
 
-既存runtime-core-crudの登録にERB-IT-014を接続し、Leaseを含む固定10Source読取り一回・同署名の未束縛factory生成一回、各評価のWeakMap実体とOwnerキーの非共有を観測する。同じ署名でもoverride値は毎回使用し、未知依存名・内部関数override・global名、変異A／通常／変異B／通常、transform・compile・評価・getter失敗と元のgetter評価順を反証する。初回評価に失敗したfactoryは正常準備として保持しない。変異のない試験では不変準備だけを共有し、可変状態の独立を弱めない。
+既存runtime-core-crudの登録にERB-IT-014を接続し、Leaseを含む固定の保存Source読取り一回・同署名の未束縛factory生成一回、各評価のWeakMap実体とOwnerキーの非共有を観測する。同じ署名でもoverride値は毎回使用し、未知依存名・内部関数override・global名、変異A／通常／変異B／通常、transform・compile・評価・getter失敗と元のgetter評価順を反証する。初回評価に失敗したfactoryは正常準備として保持しない。変異のない試験では不変準備だけを共有し、可変状態の独立を弱めない。
 
-既存Checkpoint三親、Reader故障、Core CRUD／CAS、初期化途中、終端保存の一回証拠、修復履歴のfresh出版を限定回帰へ接続する。Source組立て回数の試験は実保存・CAS・清掃成立の証明ではなく、後者は自己生成領域を使う既存の代表結合試験で確認する。旧終了試験のSource参照は実Ownerのattempt/crudへ追従し、Reader五故障の判定内容は維持する。全体回帰・実AI・Docker・過去保持物は操作しない。
+既存Checkpoint三親、Reader故障、Core CRUD／CAS、初期化途中、終端保存の一回証拠を限定回帰へ接続する。Source組立て回数の試験は実保存・CAS・清掃成立の証明ではなく、後者は自己生成領域を使う既存の代表結合試験で確認する。旧終了試験のSource参照は実Ownerのattempt/crudへ追従し、Reader五故障の判定内容は維持する。全体回帰・実AI・Docker・過去保持物は操作しない。
 
 ## 資源更新の次値検査の一意化
 
@@ -1298,6 +1273,8 @@ ERB-UT-023は計画の非共有条件と、計画・選定・通信先が固定�
 ## 開発Source観測の利用側接続
 
 ERB-IT-021の既存Workspace検証試験は、同意なし・不正引数の正式CLIを実Nodeで起動し、現在の計測OwnerへのImport解決後に処置前拒否となることを確認する。合成Sourceは現行v4へ合わせ、前後のScope・内容・実体差の拒否を維持する。読取り試験のID生成は有限代役を明示し、発行した同じ要求IDと取消対象の相関を確認する。製品の取消・期限・回収条件は変更せず、実AI・Dockerを起動しない限定試験として扱う。
+
+分割保存の手動検証入口は、Codexで編集してClaudeで独立レビューする経路と、その逆を、どちらもDirectとIsolationで代役により確認する。指定した役割と提供元が、実際に組み立てた隔離要求、同じ試行の終了記録、片付け前の再照合で一致することを確認する。代役の合格は実Providerや実Dockerの成立の根拠にはしない。
 
 ## Checklist
 

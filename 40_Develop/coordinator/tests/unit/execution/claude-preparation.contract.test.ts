@@ -12,9 +12,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { planExecution } from "@qual-lab/crdd-ai-adapter";
-import { describeDockerProviderExecutionLocations } from "../../../../docker-isolation/src/image/assets.ts";
-import { startDockerProcessController } from "../../../src/lifecycle/execution.ts";
-import { cancelExecutorAttempt } from "../../../src/lifecycle/environment.ts";
+import { prepareProviderAttempt } from "../../../src/lifecycle/selection.ts";
 import { executionSelection } from "../../fixtures/ai-selection.ts";
 import {
   createAttemptPreparation,
@@ -122,103 +120,6 @@ function createFixture(
     }),
   };
 }
-
-/**
- * Workbench助言をRepository非共有のClaude Planへ固定することを検証する。
- *
- * @responsibility 第3実行モードのIdentity、標準入力およびMount境界を判定する。
- * @trace PRL-UT-014
- * @precondition 固定Model Selectionと有効なAdvice Packetを使用する。
- * @stimulus prepareAdvice相当の入力を準備し、返された計画を確認する。
- * @observation operationMode、Packet Identity、CommandおよびWorkspace Mountを観測する。
- * @oracle workbench_adviceでありRepository／Workspaceを共有しない。
- * @cleanup Provider Effectを発行しないため外部資源はない。
- * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Workbench助言をRepository非共有のClaude Planへ固定する", () => {
-  const providerCommand =
-    planExecution(
-      {
-        provider: "claude",
-        purpose: "advice",
-        modelSelection: {
-          provider: "claude",
-          modelIdentifier: "opus",
-          reasoningEffort: "low",
-          identifierKind: "alias",
-        },
-        allowedReferences: ["synthetic-reference"],
-      },
-      describeDockerProviderExecutionLocations("claude", "primary"),
-    ).plan ?? assert.fail("provider_execution_plan_not_ready");
-  const fixture = createFixture({
-    executionSelection: executionSelection("advice", {
-      provider: "claude",
-      model: "opus",
-      effort: "low",
-    }),
-    consumeAdvicePacket: () =>
-      Object.freeze({
-        contract: "crdd-executor/advice-input",
-        contractRevision: 2,
-        executionSelection: executionSelection("advice", {
-          provider: "claude",
-          model: "opus",
-          effort: "low",
-        }),
-        packetRef: "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-        operationId: "OP-123456",
-
-        provider: "claude" as const,
-        taskHash: "2".repeat(64),
-        projectionHash: "3".repeat(64),
-
-        packetHash: "5".repeat(64),
-        additionalHosts: Object.freeze([]),
-        providerPrompt: "Give advice from the supplied projection.",
-        allowedReferences: Object.freeze(["PROJECT_CONTEXT.md"]),
-        repositoryMounted: false as const,
-        workspaceMounted: false as const,
-        toolsAllowed: false as const,
-        sessionPersistenceAllowed: false as const,
-      }),
-  });
-  const prepared = fixture.adapter.prepare({
-    purpose: "advice",
-    managementCapability: fixture.managementCapability,
-    mountCapability: fixture.mountCapability,
-    providerHome: fixture.providerHome,
-    packetRef: "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-    taskAttempt: 0,
-    recoveryCorrelationId: null,
-    consumer: "workbench",
-    packetCapability: Object.freeze({}),
-    packetOwnerCapability: Object.freeze({}),
-  });
-  assert.equal(prepared.status, "prepared");
-  const plan = fixture.getTechnicalPlan();
-  assert.ok(plan);
-  assert.equal(plan.operationMode, "workbench_advice");
-  assert.equal(
-    prepared.plan.advicePacketRef,
-    "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-  );
-  assert.equal(plan.providerInput, "Give advice from the supplied projection.");
-  assert.equal(plan.workspaceSourcePath, null);
-  assert.equal(plan.workspaceMountMode, null);
-  const createProvider = plan.commands.find(
-    (command) => command.purpose === "create_provider",
-  );
-  assert.ok(createProvider);
-  assert.equal(
-    createProvider.argv.includes("C:\\crdd\\operation\\workspace"),
-    false,
-  );
-  assert.deepEqual(
-    createProvider.argv.slice(-providerCommand.argv.length),
-    providerCommand.argv,
-  );
-});
 
 /**
  * 低推論選定を固定計画と元Executorの再開始拒否へ接続するを検証する。
@@ -650,10 +551,11 @@ test("Executor Task PacketをacceptEditsと隔離workspace RW mountへ結合す�
   const toolsIndex = provider.argv.indexOf("--tools");
   const disallowedToolsIndex = provider.argv.indexOf("--disallowedTools");
   assert.equal(provider.argv[permissionModeIndex + 1], "acceptEdits");
-  assert.equal(provider.argv[toolsIndex + 1], "Read,Glob,Grep,Edit,Write");
+  assert.equal(provider.argv[toolsIndex + 1], "Read,Glob,Grep,Edit,Write,Bash");
+  assert.equal(provider.argv.includes("--allowedTools"), false);
   assert.equal(
     provider.argv[disallowedToolsIndex + 1],
-    "Bash,WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
+    "WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
   );
   const workspaceMount = provider.argv.find((value) =>
     value.includes("dst=/work"),
@@ -678,7 +580,7 @@ test("Executor Task PacketをacceptEditsと隔離workspace RW mountへ結合す�
 test("検証済み作業量を固定argvへ接続し、過大・不明ならPlan発行前に計画発行を拒否する", () => {
   let management = Object.freeze({});
   const prepare = createReviewerWorkspaceReader(() => management);
-  for (const readPathCount of [6, 12, 13, 0]) {
+  for (const readPathCount of [0, 6, 12, 13, -1]) {
     let diagnosticCalls = 0;
     const randomSizes: number[] = [];
     const taskWorkload = {
@@ -727,7 +629,7 @@ test("検証済み作業量を固定argvへ接続し、過大・不明ならPlan
       consumer: "coordinator_cli",
       packetCapability: Object.freeze({}),
     });
-    if (readPathCount === 0 || readPathCount === 13) {
+    if (readPathCount < 0 || readPathCount === 13) {
       assert.equal(prepared.status, "blocked");
       assert.equal(diagnosticCalls, 1);
       assert.deepEqual(randomSizes, []);
@@ -740,7 +642,11 @@ test("検証済み作業量を固定argvへ接続し、過大・不明ならPlan
 
       assert.equal(prepared.providerRequestIssued, false);
     } else {
-      assert.equal(prepared.status, "prepared");
+      assert.equal(
+        prepared.status,
+        "prepared",
+        `readPathCount=${readPathCount}`,
+      );
       assert.equal(diagnosticCalls, 0);
       assert.deepEqual(randomSizes, [8, 32]);
       const plan = fixture.getTechnicalPlan();
@@ -762,46 +668,42 @@ test("検証済み作業量を固定argvへ接続し、過大・不明ならPlan
 });
 
 /**
- * production adapterは偽造Operationを実行前に拒否するを検証する。
- *
- * @responsibility production adapterは未発行のCapabilityと未接続Selection 選定入力を拒否するの合否判定を所有する。
+ * 現行のTask準備と取消が、発行元のない参照を受け入れないことを確認する。
  * @trace PRL-UT-014
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus production adapterは未発行のCapabilityと未接続Selection 選定入力を拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-UT-014=Direct Boundary: coordinator Test Source→対象契約
+ * @precondition 発行済みの操作、マウント、制御参照を持たない。
+ * @stimulus Workspace試行と同じ準備関数へ未発行の参照を渡す。
+ * @observation 拒否理由、計画、操作参照および発行の有無。
+ * @oracle 計画・操作参照の生成前に拒否し、処置を発行しない。
+ * @cleanup N/A: 計画も資源も作られない。
+ * @boundary CoordinatorのTask準備。
  */
-test("production adapterは未発行のCapabilityと未接続Selection 選定入力を拒否する", () => {
-  const prepared = startDockerProcessController(
-    "claude",
-    {
-      purpose: "task",
-      packetCapability: {},
-      managementCapability: {},
-      mountCapability: {},
-      providerHome: {
-        provider: "claude",
-        providerHomeSourcePath: "C:\\home",
-        providerHomeIdentityHash: "a".repeat(64),
-        stableLogicalHomeBindingHash: "b".repeat(64),
-      },
-      packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
-      taskAttempt: 0,
-      recoveryCorrelationId: null,
-      consumer: "coordinator_cli",
+test("Task準備は未発行の操作参照を拒否する", () => {
+  const prepared = prepareProviderAttempt("claude", {
+    purpose: "task",
+    packetCapability: {},
+    managementCapability: {},
+    mountCapability: {},
+    providerHome: {
+      provider: "claude",
+      providerHomeSourcePath: "C:\\home",
+      providerHomeIdentityHash: "a".repeat(64),
+      stableLogicalHomeBindingHash: "b".repeat(64),
     },
-    () => true,
-    undefined,
-    {},
-    [],
-  );
+    packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
+    taskAttempt: 0,
+    recoveryCorrelationId: null,
+    consumer: "coordinator_cli",
+  });
   assert.equal(prepared.status, "blocked");
-  assert.equal(prepared.providerRequestStarted, false);
-  void cancelExecutorAttempt({}, {}).then((result) =>
-    assert.equal(result.status, "blocked"),
+  assert.equal(
+    prepared.reason,
+    "claude_docker_runtime_task_preparation_failed_closed",
   );
+  assert.equal(prepared.plan, null);
+  assert.equal(prepared.operationId, null);
+  assert.equal(prepared.dockerEffectIssued, false);
+  assert.equal(prepared.processEffectIssued, false);
+  assert.equal(prepared.providerRequestIssued, false);
 });
 
 /**

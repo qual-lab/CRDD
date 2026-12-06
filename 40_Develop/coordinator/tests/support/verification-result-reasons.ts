@@ -1,7 +1,7 @@
 /**
  * 署名検証Runnerが公開し得る固定診断理由を定義する。
  *
- * @responsibility Route Matrix／General Task ProducerとVerification Recordが共有するexact vocabularyを所有する。
+ * @responsibility General Task ProducerとVerification Recordが共有するexact vocabularyを所有する。
  * @trace ARCH-000003
  * @input N/A: 固定語彙だけを定義するModuleである。
  * @returns N/A: 関数を公開せず、読取り専用の固定値だけを公開する。
@@ -14,15 +14,6 @@
  * @security exactな固定値だけを公開し、prefixまたは正規表現による許可へ拡張しない。
  * @concurrency N/A: 不変の固定値だけを公開する。
  */
-export const SIGNED_ROUTE_MATRIX_REASONS = Object.freeze({
-  completed: "signed_route_matrix_completed",
-  incomplete: "signed_route_matrix_incomplete",
-  failedClosed: "signed_route_matrix_failed_closed",
-  argumentsInvalid: "signed_route_matrix_arguments_invalid",
-  routeRunnerFailedClosed: "signed_route_matrix_route_runner_failed_closed",
-  processRestartRequired: "signed_route_matrix_process_restart_required",
-} as const);
-
 export const SIGNED_GENERAL_TASK_PUBLIC_REASONS = Object.freeze([
   "signed_general_task_route_selection_invalid",
   "signed_general_task_base_content_mismatch",

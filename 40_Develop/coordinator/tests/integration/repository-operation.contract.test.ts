@@ -14,37 +14,34 @@ import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import type { TestContext } from "node:test";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import {
   getRepository,
+  type Repository,
+  readRepositoryRevision,
   resolveVerifiedRepositoryRoot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import {
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
-  requireReadyRepositoryExecutionDataArea,
-} from "../../src/lifecycle/host.ts";
-import {
-  bindRepositoryOperation,
-  borrowOwnedDockerExecutionPaths,
+  bindWorkExternalSendPolicySource,
   borrowCoordinatorRecoveryRepository,
+  borrowOwnedDockerExecutionPaths,
+  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
+  getOwnedHostRecoveryId,
   recoveryStorageInput,
-  borrowCoordinatorSettlementRepository,
-  borrowCoordinatorStateRepository,
-  cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
-  createOwnedOperationDirectories,
-  createOwnedOperationManagementCapability,
-  inspectRepositoryObjectFormatCandidate,
-  resolveRepositoryExecutionDataPaths,
+  requireReadyRepositoryExecutionDataArea,
   resolveExecutionStorageDirectory,
+  resolveRepositoryExecutionDataPaths,
   verifyOwnedMountCapability,
   verifyOwnedOperationManagementMountBinding,
   verifyRepositoryBindingCapability,
-  verifyRepositoryOperation,
 } from "../../src/lifecycle/host.ts";
+import {
+  createRecoveryRepositoryReplacementFixture,
+  writeRepositoryFixture,
+} from "../support/recovery-repository.ts";
+import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
 
 const firstRevision = "1".repeat(40);
 const secondRevision = "2".repeat(40);
@@ -148,7 +145,7 @@ test("現行の実体ID取得点はWindowsだけ符号を補正し他の拒否�
  */
 test("Windowsの上位bit付きIDで操作作成・再検証・回収が成立する", {
   skip: process.platform !== "win32",
-}, (t) => {
+}, async (t) => {
   for (const name of ["lstatSync", "fstatSync"] as const) {
     const original = fs[name];
     t.mock.method(fs, name, (...args: unknown[]) => {
@@ -161,45 +158,34 @@ test("Windowsの上位bit付きIDで操作作成・再検証・回収が成立�
       return metadata;
     });
   }
-  const owned = createFixtureOperation(t);
-  let cleaned = false;
-  t.after(() => {
-    if (!cleaned) cleanupOwnedOperationDirectories(owned);
-  });
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    createOwnedMountCapability(owned),
+  const { reference, managementCapability, finish } = await workOperation(t);
+  assert.ok(
+    verifyRepositoryBindingCapability(
+      reference,
+      managementCapability,
+      "external_send",
+    ),
   );
-  const root = path.resolve(import.meta.dirname, "../../../..");
-  assert.ok(bindRepositoryOperation(management, root));
-  assert.ok(verifyRepositoryOperation(management));
-  cleanupOwnedOperationDirectories(owned);
-  cleaned = true;
-  assert.equal(fs.existsSync(owned.root), false);
+  finish();
 });
 
 /**
- * Coordinator保存先の内部借用を実Repositoryと操作Ownerへ結合する。
- * @responsibility 保存先の一致、公開Path非開示、Owner終了後の失効を確認する。
+ * 現行の試行に対応するマウント先とDocker作業用パスを照合する。
+ * @responsibility 実体照合の重複と、元Host終了後の再利用を防ぐ。
  * @trace PRL-IT-012
  * @precondition 現在Repository内の試験一時領域だけを使用する。
- * @stimulus 保存先を借用し、Mount用Pathを別々の入口から取得して、操作Owner終了後に再検証する。
- * @observation Root、Identity、再検証結果と公開結果を観測する。
- * @oracle 借用は同じRepositoryだけを返し、各入口で子実体を一回ずつ照合する。終了後は拒否される。
- * @cleanup 所有操作の一時領域を終了時に回収する。
- * @boundary PRL-IT-012=Direct Boundary: Repository Operation Owner→Coordinator保存先。
+ * @stimulus 現行の試行を引き渡し、二つの入口からHostの子Directoryを照合し、清掃後に再検証する。
+ * @observation 正規マウント先とDocker用パス、子実体の観測回数、清掃結果。
+ * @oracle 各入口で子実体を一回ずつ照合し、同じHostのものだけを返す。終了後は拒否する。
+ * @cleanup Hostを清掃し、同じ試行の終端と実行枠の不存在を確認する。
+ * @boundary PRL-IT-012=Direct Boundary: 分割試行のHost→マウントとDockerパス。
  */
-test("Coordinator保存先借用は現在Repositoryと有効Ownerだけに結合する", (t) => {
-  const owned = createFixtureOperation(t);
-  let isCleaned = false;
-  t.after(() => {
-    if (!isCleaned) cleanupOwnedOperationDirectories(owned);
-  });
-  const mount = createOwnedMountCapability(owned);
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    mount,
-  );
+test("分割試行のHostは各パスを一回照合し清掃後は使えない", async (t) => {
+  const {
+    managementCapability: management,
+    mountCapability: mount,
+    finish,
+  } = await workOperation(t);
   const mounts = verifyOwnedMountCapability(mount);
   const observeIdentity = t.mock.method(fs, "lstatSync");
   try {
@@ -231,42 +217,12 @@ test("Coordinator保存先借用は現在Repositoryと有効Ownerだけに結合
   } finally {
     observeIdentity.mock.restore();
   }
-  const root = path.resolve(import.meta.dirname, "../../../..");
-  assert.ok(bindRepositoryOperation(management, root));
-  assert.equal(borrowCoordinatorStateRepository({}), null);
-  const borrowed = borrowCoordinatorStateRepository(management);
-  assert.ok(borrowed);
-  assert.equal(borrowed.repositoryRoot, fs.realpathSync.native(root));
-  assert.equal(borrowed.purpose, "execution");
-  assert.equal(
-    resolveVerifiedRepositoryRoot(borrowed.root),
-    borrowed.repositoryRoot,
-  );
-  assert.equal(
-    borrowCoordinatorStateRepository(management)?.root,
-    borrowed.root,
-  );
-  assert.equal(Object.keys(borrowed).includes("root"), false);
-  assert.equal(Object.keys(borrowed).includes("purpose"), false);
-  assert.equal("root" in { ...borrowed }, false);
-  assert.equal(JSON.stringify(borrowed).includes('"root"'), false);
-  assert.ok(borrowed.logicalRepositoryIdentity);
-  assert.ok(borrowed.repositoryInstanceIdentity);
-  assert.equal(Object.isFrozen(borrowed), true);
-  assert.equal(borrowed.revalidate(), true);
-  const publicResult = verifyRepositoryOperation(management);
-  assert.ok(publicResult);
-  assert.equal("repositoryRoot" in publicResult, false);
-  assert.equal("root" in publicResult, false);
-  cleanupOwnedOperationDirectories(owned);
-  isCleaned = true;
+  finish();
   assert.throws(() => verifyOwnedMountCapability(mount));
   assert.throws(() =>
     verifyOwnedOperationManagementMountBinding(management, mount),
   );
   assert.throws(() => borrowOwnedDockerExecutionPaths(management));
-  assert.equal(borrowed.revalidate(), false);
-  assert.equal(borrowCoordinatorStateRepository(management), null);
 });
 
 /**
@@ -297,23 +253,35 @@ function temporaryRepository(
   return root;
 }
 
-/** @trace PRL-IT-012 自己生成済みのDirectoryへ合成Gitだけを配置する。 */
-function writeRepositoryFixture(root: string) {
-  const git = path.join(root, ".git");
-  fs.mkdirSync(path.join(git, "info"), { recursive: true });
-  fs.mkdirSync(path.join(git, "refs", "heads"), { recursive: true });
-  fs.writeFileSync(path.join(git, "HEAD"), "ref: refs/heads/main\n", "utf8");
-  fs.writeFileSync(
-    path.join(git, "config"),
-    "[core]\n\trepositoryformatversion = 0\n\tbare = false\n",
-    "utf8",
+/** 正常な元リポジトリで発行した参照を、改訂の負例にも使う。 @trace PRL-IT-012 */
+function captureFixtureRevision(root: string) {
+  const repo = getRepository(root);
+  assert.equal(repo.status, "completed");
+  assert.equal(
+    readRepositoryRevision(repo.capability)?.revisionIdentity,
+    firstRevision,
   );
-  fs.writeFileSync(path.join(git, "info", "exclude"), "/.crdd/\n");
-  fs.writeFileSync(
-    path.join(git, "refs", "heads", "main"),
-    `${firstRevision}\n`,
-    "utf8",
-  );
+  return repo.capability;
+}
+
+/** 自己生成Repoの現行試行を、改訂を照合する本物の送信方針参照に接続する。 @trace PRL-IT-012 */
+async function workOperation(
+  t: TestContext,
+  configure?: (root: string) => void,
+) {
+  const fixture = createRepositoryTestDirectory("work-operation-repository-");
+  const root = fixture.path;
+  const onExit: (() => void)[] = [];
+  t.after(() => {
+    for (const close of onExit.toReversed()) close();
+    fixture.cleanup();
+  });
+  writeRepositoryFixture(root);
+  configure?.(root);
+  const host = await startFixtureTaskHost(root, "repository-operation", onExit);
+  const reference = bindWorkExternalSendPolicySource(host.managementCapability);
+  assert.ok(reference);
+  return { ...host, root, reference };
 }
 
 /**
@@ -368,249 +336,48 @@ test("保存先と名前付き領域は最寄りGit配置を重ねて観測し�
 });
 
 /**
- * Host保存と実Lockを今回の合成Repositoryだけへ結合する。
- * @responsibility 現在Repositoryの保存物と過去保持物を変更せず、終了時に自己生成物だけを回収する。
+ * 現行回復の保存先はGitの改訂ではなく保存先の実体に結び付く。
  * @trace PRL-IT-012
+ * @stimulus HEADとGit管理Directoryを変え、最後に同名の別実体へ置き換える。
+ * @oracle Git側だけの変化は回復を止めず、保存先の実体変更は拒否する。
+ * @boundary 回復入口とVersion Controlの実観測。保存・Docker・AIは呼ばない。
  */
-function createFixtureOperation(t: TestContext) {
-  let owned: ReturnType<typeof createOwnedOperationDirectories> | null = null;
-  t.after(() => {
-    if (owned && fs.existsSync(owned.root))
-      cleanupOwnedOperationDirectories(owned);
-  });
-  const root = temporaryRepository(t);
-  const repository = getRepository(root);
-  assert.equal(repository.status, "completed");
-  assert.ok(repository.capability);
-  owned = createOwnedOperationDirectories({
-    root: repository.capability,
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  return owned;
-}
-
-/** @trace PRL-IT-012 自己生成した通常Directoryの実体を照合する。 */
-function sameFixtureDirectory(
-  current: fs.BigIntStats | undefined,
-  expected: fs.BigIntStats | undefined,
-) {
-  return (
-    current?.isDirectory() &&
-    !current.isSymbolicLink() &&
-    expected !== undefined &&
-    current.dev === expected.dev &&
-    current.ino === expected.ino &&
-    current.birthtimeNs === expected.birthtimeNs
-  );
-}
-
-/**
- * Windowsの一時的な移動拒否から、同じ自己生成Directoryの移動だけを再試行する。
- * @trace PRL-IT-012
- * @precondition この試験が所有する同じ親の通常Directoryと、未作成の退避先だけを渡す。
- * @failure 対象の変化、移動先の出現、EPERM以外、または再試行上限では試験を失敗させる。
- */
-async function renameFixtureDirectory(from: string, to: string) {
-  assert.equal(path.dirname(from), path.dirname(to));
-  const original = fs.lstatSync(from, { bigint: true });
-  assert.ok(original.isDirectory() && !original.isSymbolicLink());
-  for (let attempt = 0; ; attempt++) {
-    const current = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false });
-    assert.ok(
-      sameFixtureDirectory(current, original),
-      "fixture_rename_source_changed",
-    );
-    assert.equal(
-      fs.lstatSync(to, { throwIfNoEntry: false }),
-      undefined,
-      "fixture_rename_destination_exists",
-    );
-    try {
-      fs.renameSync(from, to);
-      return;
-    } catch (error) {
-      if (
-        process.platform !== "win32" ||
-        (error as NodeJS.ErrnoException).code !== "EPERM" ||
-        attempt === 5
-      )
-        throw error;
-      await delay(50 * (attempt + 1));
-    }
-  }
-}
-
-/**
- * 現役の三用途が異なる現在性を維持し、内部Rootを値搬送しないことを確認する。
- * @responsibility 通常操作、再入場読取り、終端保存の誤同一視を反証する。
- * @trace PRL-IT-012
- * @precondition Repository内の合成Gitと自己生成Operationだけを使用する。
- * @stimulus 同じ実体のHEADを変更し、最後に操作Ownerを終了する。
- * @observation 三借用の用途、Root参照、再検証、JSONとspreadを観測する。
- * @oracle Revisionを要する通常実行だけが失効し、終端は実体確認を維持する。
- * @cleanup 生成したOperationと合成Gitだけを既存hookで回収する。
- * @boundary 操作OwnerとVersion Controlの実観測。保存・Docker・AIは呼ばない。
- */
-test("保存の三用途はRevisionとOwnerの条件を分離しRoot参照を搬送値へ混入させない", async (t) => {
-  const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      import.meta.dirname,
-      "tests",
-    ),
-    "coordinator_state_test_root_invalid",
-  );
-  const fixture = fs.mkdtempSync(
-    path.join(area.directory, "crdd-operation-replacement-"),
-  );
-  const fixtureIdentity = fs.lstatSync(fixture, { bigint: true });
-  const root = path.join(fixture, "repository");
-  const original = path.join(fixture, "original");
-  let initialIdentity: fs.BigIntStats | undefined;
-  let replacementIdentity: fs.BigIntStats | undefined;
-  t.after(() => {
-    assert.ok(
-      sameFixtureDirectory(
-        fs.lstatSync(fixture, { bigint: true }),
-        fixtureIdentity,
-      ),
-      "fixture_parent_changed",
-    );
-    for (const name of fs.readdirSync(fixture)) {
-      const current = fs.lstatSync(path.join(fixture, name), { bigint: true });
-      assert.ok(
-        (name === "original" &&
-          sameFixtureDirectory(current, initialIdentity)) ||
-          (name === "repository" &&
-            (sameFixtureDirectory(current, initialIdentity) ||
-              sameFixtureDirectory(current, replacementIdentity))),
-        "fixture_cleanup_unknown_directory",
-      );
-    }
-    fs.rmSync(fixture, { recursive: true });
-    assert.equal(fs.existsSync(fixture), false);
-  });
-  fs.mkdirSync(root);
-  initialIdentity = fs.lstatSync(root, { bigint: true });
-  writeRepositoryFixture(root);
-  const owned = createFixtureOperation(t);
-  let cleaned = false;
-  t.after(() => {
-    if (!cleaned) cleanupOwnedOperationDirectories(owned);
-  });
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    createOwnedMountCapability(owned),
-  );
-  assert.ok(bindRepositoryOperation(management, root));
-  const verified = getRepository(root);
+test("回復の保存先はHEADやGit管理Directoryの変更で失効せず別実体を拒否する", async (t) => {
+  const fixture = createRecoveryRepositoryReplacementFixture(t);
+  const verified = getRepository(fixture.root);
   assert.equal(verified.status, "completed");
-  if (verified.status !== "completed") throw Error("fixture_root_invalid");
-  const execution = borrowCoordinatorStateRepository(management);
   const recovery = borrowCoordinatorRecoveryRepository(verified.capability);
-  const history = {
-    root: verified.capability,
-    historyRetentionDays: 30,
-    revalidate: (days?: number) => days === 30,
-  };
-  const recoveryInput = recoveryStorageInput(recovery, history);
-  assert.ok(recoveryInput);
-  assert.deepEqual(Object.keys(recoveryInput).sort(), [
-    "historyRetentionDays",
+  const input = recoveryStorageInput(recovery);
+  assert.ok(input);
+  assert.deepEqual(Object.keys(input).sort(), [
     "purpose",
     "revalidate",
     "root",
   ]);
-  assert.deepEqual(recoveryInput.root, {
-    directory: fs.realpathSync.native(root),
-  });
-  assert.equal(recoveryInput.revalidate(30), true);
-  assert.equal(recoveryInput.revalidate(31), false);
-  assert.equal(recoveryStorageInput(recovery, { ...history, root: {} }), null);
-  const settlement = borrowCoordinatorSettlementRepository(management);
-  assert.ok(execution);
+  const canonicalRoot = fs.realpathSync.native(fixture.root);
+  assert.deepEqual(input.root, { directory: canonicalRoot });
   assert.ok(recovery);
-  assert.ok(settlement);
-  assert.equal(settlement.root, execution.root);
   assert.equal(recovery.root, verified.capability);
-  assert.equal(recovery.repositoryBinding, execution.repositoryBinding);
-  assert.equal(settlement.repositoryBinding, execution.repositoryBinding);
-  for (const [purpose, repository] of [
-    ["execution", execution],
-    ["recovery", recovery],
-    ["settlement", settlement],
-  ] as const) {
-    assert.equal(repository.purpose, purpose);
-    assert.equal(
-      resolveVerifiedRepositoryRoot(repository.root),
-      fs.realpathSync.native(root),
-    );
-    assert.equal(repository.revalidate(), true);
-    assert.equal(Object.isFrozen(repository), true);
-    assert.equal("root" in { ...repository }, false);
-    assert.equal("purpose" in { ...repository }, false);
-    assert.equal(JSON.stringify(repository).includes('"root"'), false);
-    assert.equal(JSON.stringify(repository).includes('"purpose"'), false);
-  }
+  assert.equal(recovery.purpose, "recovery");
+  assert.equal(resolveVerifiedRepositoryRoot(recovery.root), canonicalRoot);
+  assert.equal(Object.isFrozen(recovery), true);
+  assert.equal("root" in { ...recovery }, false);
+  assert.equal("purpose" in { ...recovery }, false);
+  assert.equal(JSON.stringify(recovery).includes('"root"'), false);
+  assert.equal(JSON.stringify(recovery).includes('"purpose"'), false);
   assert.equal("operationId" in recovery, false);
-  fs.writeFileSync(
-    path.join(root, ".git", "refs", "heads", "main"),
-    `${secondRevision}\n`,
-    "utf8",
-  );
-  assert.equal(execution.revalidate(), false);
+
   assert.equal(recovery.revalidate(), true);
-  assert.equal(recoveryInput.revalidate(), true);
-  assert.equal(settlement.revalidate(), true);
-  assert.equal(borrowCoordinatorStateRepository(management), null);
-  assert.equal(borrowCoordinatorSettlementRepository(management), null);
-  cleanupOwnedOperationDirectories(owned);
-  cleaned = true;
-  assert.equal(execution.revalidate(), false);
-  assert.equal(settlement.revalidate(), true);
-  const git = path.join(root, ".git");
-  const previousGit = path.join(root, ".git-previous-fixture");
-  await renameFixtureDirectory(git, previousGit);
-  fs.cpSync(previousGit, git, { recursive: true });
-  assert.equal(execution.revalidate(), false);
-  assert.equal(settlement.revalidate(), false);
-  assert.equal(recoveryInput.revalidate(), true);
-  let simulatedDenial = false;
-  const rename = fs.renameSync;
-  const watched = t.mock.method(
-    fs,
-    "renameSync",
-    (...args: Parameters<typeof rename>) => {
-      if (
-        process.platform === "win32" &&
-        args[0] === root &&
-        args[1] === original &&
-        !simulatedDenial
-      ) {
-        simulatedDenial = true;
-        throw Object.assign(new Error("fixture_transient_rename_denial"), {
-          code: "EPERM",
-        });
-      }
-      return rename(...args);
-    },
-  );
-  try {
-    await renameFixtureDirectory(root, original);
-  } finally {
-    watched.mock.restore();
-  }
-  assert.equal(simulatedDenial, process.platform === "win32");
-  assert.ok(
-    sameFixtureDirectory(
-      fs.lstatSync(original, { bigint: true }),
-      initialIdentity,
-    ),
-  );
-  fs.mkdirSync(root);
-  replacementIdentity = fs.lstatSync(root, { bigint: true });
+  assert.equal(input.revalidate(), true);
+  fixture.changeHead();
+  assert.equal(recovery.revalidate(), true);
+  assert.equal(input.revalidate(), true);
+  await fixture.replaceGitDirectory();
+  assert.equal(recovery.revalidate(), true);
+  assert.equal(input.revalidate(), true);
+  await fixture.replaceRoot();
   assert.equal(recovery.revalidate(), false);
-  assert.equal(recoveryInput.revalidate(), false);
+  assert.equal(input.revalidate(), false);
 });
 
 test("確定済み保存先の回復ReaderはGit配置を再観測しない", (t) => {
@@ -692,165 +459,122 @@ function linkedRepository(t: TestContext) {
   return { root, commonGitDirectory };
 }
 
-/**
- * operationのTest準備責務を実行する。
- *
- * @responsibility operationがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace PRL-IT-012
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus operationを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-function operation(t: TestContext) {
-  const owned = createFixtureOperation(t);
-  const context = createOwnedOperationContextCapability(owned);
-  const mount = createOwnedMountCapability(owned);
-  return createOwnedOperationManagementCapability(context, mount);
-}
-
-/**
- * Repository実体と開始Revisionをopaque capabilityへ固定して再照合するを検証する。
- *
- * @responsibility Repository実体と開始Revisionをopaque capabilityへ固定して再照合するの合否判定を所有する。
- * @trace PRL-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Repository実体と開始Revisionをopaque capabilityへ固定して再照合するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Repository実体と開始Revisionをopaque capabilityへ固定して再照合する", (t) => {
-  const repository = temporaryRepository(t);
-  const management = operation(t);
-  const bound = bindRepositoryOperation(management, repository);
+/** 分割試行の送信方針参照は同じ操作と改訂にだけ結び付く。 @trace PRL-IT-012 */
+test("分割試行の送信方針参照は同じ操作と改訂にだけ結び付く", async (t) => {
+  const { root, reference, managementCapability, owned, finish } =
+    await workOperation(t);
+  const bound = verifyRepositoryBindingCapability(
+    reference,
+    managementCapability,
+    "external_send",
+  );
   assert.ok(bound);
-  assert.equal(bound.revision, firstRevision);
-  assert.equal(bound.repositoryBound, true);
-  assert.equal(bound.pathReported, false);
-  assert.deepEqual(Reflect.ownKeys(bound).sort(), [
-    "operationId",
-    "pathReported",
-    "repositoryBindingCapability",
-    "repositoryBound",
-    "revision",
-  ]);
-  assert.deepEqual(Reflect.ownKeys(bound.repositoryBindingCapability), []);
-  assert.equal(JSON.stringify(bound).includes(repository), false);
-  assert.deepEqual(verifyRepositoryOperation(management), {
-    operationId: bound.operationId,
+  assert.deepEqual(bound, {
+    operationId: getOwnedHostRecoveryId(owned).slice("host-operation.".length),
     revision: firstRevision,
     repositoryBound: true,
     revisionCurrent: true,
   });
-  assert.deepEqual(
-    verifyRepositoryOperation(management, "selection_preflight"),
-    {
-      operationId: bound.operationId,
-      revision: firstRevision,
-      repositoryBound: true,
-      revisionCurrent: true,
-    },
+  assert.deepEqual(Reflect.ownKeys(reference), []);
+  assert.equal(JSON.stringify(bound).includes(root), false);
+  assert.equal(
+    bindWorkExternalSendPolicySource(managementCapability),
+    reference,
   );
-  assert.deepEqual(
+  assert.equal(
     verifyRepositoryBindingCapability(
-      bound.repositoryBindingCapability,
-      management,
+      {},
+      managementCapability,
+      "external_send",
     ),
-    {
-      operationId: bound.operationId,
-      revision: firstRevision,
-      repositoryBound: true,
-      revisionCurrent: true,
-    },
-  );
-  assert.equal(bindRepositoryOperation(management, repository), null);
-  assert.equal(
-    verifyRepositoryBindingCapability(Object.freeze({}), management),
     null,
   );
-});
-
-/**
- * 開始後にHEAD参照先が変わればEffectと結果公開の双方で失効するを検証する。
- *
- * @responsibility 開始後にHEAD参照先が変わればEffectと結果公開の双方で失効するの合否判定を所有する。
- * @trace PRL-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 開始後にHEAD参照先が変わればEffectと結果公開の双方で失効するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("開始後にHEAD参照先が変わればEffectと結果公開の双方で失効する", (t) => {
-  const repository = temporaryRepository(t);
-  const management = operation(t);
-  const bound = bindRepositoryOperation(management, repository);
-  assert.ok(bound);
-  assert.ok(verifyRepositoryOperation(management, "selection_preflight"));
-  fs.writeFileSync(
-    path.join(repository, ".git", "refs", "heads", "main"),
-    `${secondRevision}\n`,
-    "utf8",
-  );
-  assert.equal(verifyRepositoryOperation(management), null);
   assert.equal(
-    verifyRepositoryOperation(management, "selection_preflight"),
+    verifyRepositoryBindingCapability(reference, {}, "external_send"),
     null,
   );
+  finish();
   assert.equal(
     verifyRepositoryBindingCapability(
-      bound.repositoryBindingCapability,
-      management,
+      reference,
+      managementCapability,
+      "external_send",
     ),
     null,
   );
 });
 
-/**
- * detached HEADとpacked refを限定形式で解決し不正入力を拒否するを検証する。
- *
- * @responsibility detached HEADとpacked refを限定形式で解決し不正入力を拒否するの合否判定を所有する。
- * @trace PRL-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus detached HEADとpacked refを限定形式で解決し不正入力を拒否するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("detached HEADとpacked refを限定形式で解決し不正入力を拒否する", (t) => {
-  const detached = temporaryRepository(t);
-  fs.writeFileSync(
-    path.join(detached, ".git", "HEAD"),
-    `${firstRevision}\n`,
-    "utf8",
+/** 分割試行の開始後にHEADが変われば元の送信方針参照は失効する。 @trace PRL-IT-012 */
+test("分割試行の開始後にHEADが変われば元の送信方針参照は失効する", async (t) => {
+  const { root, reference, managementCapability, finish } =
+    await workOperation(t);
+  const before = verifyRepositoryBindingCapability(
+    reference,
+    managementCapability,
+    "external_send",
   );
-  const detachedManagement = operation(t);
+  assert.equal(before?.revision, firstRevision);
+  const branch = path.join(root, ".git", "refs", "heads", "main");
+  try {
+    fs.writeFileSync(branch, `${secondRevision}\n`, "utf8");
+    assert.equal(
+      verifyRepositoryBindingCapability(
+        reference,
+        managementCapability,
+        "external_send",
+      ),
+      null,
+    );
+    assert.equal(bindWorkExternalSendPolicySource(managementCapability), null);
+  } finally {
+    fs.writeFileSync(branch, `${firstRevision}\n`, "utf8");
+  }
+  finish();
+});
+
+/** 分割試行はdetached HEADとpacked refでも開始改訂を照合する。 @trace PRL-IT-012 */
+test("分割試行はdetached HEADとpacked refでも開始改訂を照合する", async (t) => {
+  const detached = await workOperation(t, (root) => {
+    fs.writeFileSync(
+      path.join(root, ".git", "HEAD"),
+      `${firstRevision}\n`,
+      "utf8",
+    );
+  });
   assert.equal(
-    bindRepositoryOperation(detachedManagement, detached)?.revision,
+    verifyRepositoryBindingCapability(
+      detached.reference,
+      detached.managementCapability,
+      "external_send",
+    )?.revision,
     firstRevision,
   );
-
-  const packed = temporaryRepository(t);
-  fs.rmSync(path.join(packed, ".git", "refs", "heads", "main"));
-  fs.writeFileSync(
-    path.join(packed, ".git", "packed-refs"),
-    `# pack-refs with: peeled fully-peeled sorted\n${secondRevision} refs/heads/main\n`,
-    "utf8",
-  );
-  const packedManagement = operation(t);
+  const packed = await workOperation(t, (root) => {
+    fs.rmSync(path.join(root, ".git", "refs", "heads", "main"));
+    fs.writeFileSync(
+      path.join(root, ".git", "packed-refs"),
+      `# pack-refs with: peeled fully-peeled sorted\n${secondRevision} refs/heads/main\n`,
+      "utf8",
+    );
+  });
   assert.equal(
-    bindRepositoryOperation(packedManagement, packed)?.revision,
+    verifyRepositoryBindingCapability(
+      packed.reference,
+      packed.managementCapability,
+      "external_send",
+    )?.revision,
     secondRevision,
   );
-
-  assert.equal(bindRepositoryOperation(Object.freeze({}), packed), null);
-  assert.equal(bindRepositoryOperation(packedManagement, "relative"), null);
+  assert.equal(
+    verifyRepositoryBindingCapability(
+      detached.reference,
+      packed.managementCapability,
+      "external_send",
+    ),
+    null,
+  );
+  detached.finish();
+  packed.finish();
 });
 
 /**
@@ -865,7 +589,7 @@ test("detached HEADとpacked refを限定形式で解決し不正入力を拒否
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("SHA-256 RepositoryはOperation capability発行前の専用preflightで拒否する", (t) => {
+test("Git入口はSHA-256 Repositoryに操作用Capabilityを発行しない", (t) => {
   const repository = temporaryRepository(t);
   const prior = getRepository(repository);
   assert.equal(prior.status, "completed");
@@ -885,14 +609,12 @@ test("SHA-256 RepositoryはOperation capability発行前の専用preflightで拒
     "[core]\n\trepositoryformatversion = 1\n\tbare = false\n[extensions]\n\tobjectformat = sha256\n",
     "utf8",
   );
-  assert.deepEqual(inspectRepositoryObjectFormatCandidate(repository), {
-    status: "candidate",
+  assert.deepEqual(getRepository(repository), {
+    status: "blocked",
+    reason: "repository_object_format_unsupported",
     objectFormat: "sha256",
-    runtimeSupported: false,
-    revisionReported: false,
-    repositoryPathReported: false,
+    capability: null,
   });
-  assert.equal(bindRepositoryOperation(operation(t), repository), null);
   assert.equal(priorRecovery.revalidate(), true);
   assert.equal(
     recoveryStorageInput(borrowCoordinatorRecoveryRepository(prior.capability)),
@@ -914,31 +636,35 @@ test("SHA-256 RepositoryはOperation capability発行前の専用preflightで拒
  */
 test("宣言Object Formatとdetached／loose／packed Revision幅の不一致をpreflightで拒否する", (t) => {
   const detached = temporaryRepository(t);
+  const detachedRef = captureFixtureRevision(detached);
   fs.writeFileSync(
     path.join(detached, ".git", "HEAD"),
     `${"a".repeat(64)}\n`,
     "utf8",
   );
-  assert.equal(inspectRepositoryObjectFormatCandidate(detached), null);
+  assert.equal(readRepositoryRevision(detachedRef), null);
 
   const loose = temporaryRepository(t);
+  const looseRef = captureFixtureRevision(loose);
   fs.writeFileSync(
     path.join(loose, ".git", "refs", "heads", "main"),
     `${"b".repeat(64)}\n`,
     "utf8",
   );
-  assert.equal(inspectRepositoryObjectFormatCandidate(loose), null);
+  assert.equal(readRepositoryRevision(looseRef), null);
 
   const packed = temporaryRepository(t);
+  const packedRef = captureFixtureRevision(packed);
   fs.rmSync(path.join(packed, ".git", "refs", "heads", "main"));
   fs.writeFileSync(
     path.join(packed, ".git", "packed-refs"),
     `${"c".repeat(64)} refs/heads/main\n`,
     "utf8",
   );
-  assert.equal(inspectRepositoryObjectFormatCandidate(packed), null);
+  assert.equal(readRepositoryRevision(packedRef), null);
 
   const sha256WithSha1Revision = temporaryRepository(t);
+  const incompatibleRef = captureFixtureRevision(sha256WithSha1Revision);
   fs.writeFileSync(
     path.join(sha256WithSha1Revision, ".git", "HEAD"),
     `${firstRevision}\n`,
@@ -949,14 +675,31 @@ test("宣言Object Formatとdetached／loose／packed Revision幅の不一致を
     "[core]\n\trepositoryformatversion = 1\n\tbare = false\n[extensions]\n\tobjectformat = sha256\n",
     "utf8",
   );
-  assert.equal(
-    inspectRepositoryObjectFormatCandidate(sha256WithSha1Revision),
-    null,
-  );
+  assert.equal(readRepositoryRevision(incompatibleRef), null);
 });
 
+/** 改訂の拒否だけでなく、境界外の読み取りとpackedへの切替がないことを検証する。 @trace PRL-IT-012 */
+function assertRefRejected(
+  t: TestContext,
+  repository: Repository,
+  forbidden: readonly string[],
+) {
+  const watched = t.mock.method(fs, "openSync");
+  try {
+    assert.equal(readRepositoryRevision(repository), null);
+    assert.equal(
+      watched.mock.calls.some(({ arguments: [target] }) =>
+        forbidden.includes(String(target)),
+      ),
+      false,
+    );
+  } finally {
+    watched.mock.restore();
+  }
+}
+
 /**
- * loose refの中間junctionと最終symlinkをRepository境界外としてpreflightで拒否するを検証する。
+ * loose refの中間junctionと最終symlinkをRepository境界外として改訂観測で拒否する。
  *
  * @responsibility loose refの中間junctionと最終symlinkをRepository境界外としてpreflightで拒否するの合否判定を所有する。
  * @trace PRL-IT-012
@@ -967,14 +710,18 @@ test("宣言Object Formatとdetached／loose／packed Revision幅の不一致を
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
-test("loose refの中間junctionと最終symlinkをRepository境界外としてpreflightで拒否する", (t) => {
+test("loose refのリンクを読まずリンク先の欠測でもpackedへ進まない", (t) => {
   for (const linkedSegment of ["refs", "refs/heads"] as const) {
     const repository = temporaryRepository(t);
+    const capability = captureFixtureRevision(repository);
     const external = fs.mkdtempSync(
       path.join(path.dirname(repository), "crdd-operation-external-ref-"),
     );
     t.after(() => fs.rmSync(external, { recursive: true, force: true }));
     const link = path.join(repository, ".git", ...linkedSegment.split("/"));
+    const ref = path.join(repository, ".git", "refs", "heads", "main");
+    const packed = path.join(repository, ".git", "packed-refs");
+    fs.writeFileSync(packed, `${secondRevision} refs/heads/main\n`);
     fs.rmSync(link, { recursive: true, force: true });
     const destination =
       linkedSegment === "refs"
@@ -984,28 +731,105 @@ test("loose refの中間junctionと最終symlinkをRepository境界外としてp
       linkedSegment === "refs" ? path.join(destination, "heads") : destination,
       { recursive: true },
     );
-    fs.writeFileSync(
+    const referent =
       linkedSegment === "refs"
         ? path.join(destination, "heads", "main")
-        : path.join(destination, "main"),
-      `${firstRevision}\n`,
-      "utf8",
-    );
+        : path.join(destination, "main");
+    fs.writeFileSync(referent, `${firstRevision}\n`, "utf8");
     fs.symlinkSync(
       destination,
       link,
       process.platform === "win32" ? "junction" : "dir",
     );
-    assert.equal(inspectRepositoryObjectFormatCandidate(repository), null);
+    assertRefRejected(t, capability, [ref, referent, packed]);
+    fs.unlinkSync(referent);
+    assertRefRejected(t, capability, [ref, referent, packed]);
   }
 
   const repository = temporaryRepository(t);
+  const capability = captureFixtureRevision(repository);
   const externalFile = path.join(repository, "external-main");
   fs.writeFileSync(externalFile, `${firstRevision}\n`, "utf8");
   const ref = path.join(repository, ".git", "refs", "heads", "main");
+  const packed = path.join(repository, ".git", "packed-refs");
+  fs.writeFileSync(packed, `${secondRevision} refs/heads/main\n`);
   fs.rmSync(ref);
+  assert.equal(
+    readRepositoryRevision(capability)?.revisionIdentity,
+    secondRevision,
+  );
   fs.symlinkSync(externalFile, ref, "file");
-  assert.equal(inspectRepositoryObjectFormatCandidate(repository), null);
+  assertRefRejected(t, capability, [ref, externalFile, packed]);
+  fs.unlinkSync(externalFile);
+  assertRefRejected(t, capability, [ref, externalFile, packed]);
+  fs.unlinkSync(ref);
+  assert.equal(
+    readRepositoryRevision(capability)?.revisionIdentity,
+    secondRevision,
+  );
+  fs.renameSync(packed, externalFile);
+  fs.symlinkSync(externalFile, packed, "file");
+  assertRefRejected(t, capability, [externalFile, packed]);
+});
+
+/** 欠落観測中の親の置換を、正規の不存在へ誤変換しない。 @trace PRL-IT-012 */
+test("loose refの欠落確認中に親が変わるとpackedへ進まない", (t) => {
+  const root = temporaryRepository(t);
+  const heads = path.join(root, ".git", "refs", "heads");
+  const held = `${heads}-test-original`;
+  const ref = path.join(heads, "topic", "main");
+  const packed = path.join(root, ".git", "packed-refs");
+  const empty = path.join(root, "empty-ref-fixture");
+  fs.mkdirSync(path.join(heads, "topic"));
+  fs.mkdirSync(path.join(empty, "topic"), { recursive: true });
+  fs.writeFileSync(ref, `${firstRevision}\n`);
+  fs.writeFileSync(
+    path.join(root, ".git", "HEAD"),
+    "ref: refs/heads/topic/main\n",
+  );
+  const capability = captureFixtureRevision(root);
+  fs.unlinkSync(ref);
+  fs.writeFileSync(packed, `${secondRevision} refs/heads/topic/main\n`);
+  assert.equal(
+    readRepositoryRevision(capability)?.revisionIdentity,
+    secondRevision,
+  );
+
+  const original = fs.lstatSync;
+  let renamed = false;
+  let linked = false;
+  const observed = t.mock.method(fs, "lstatSync", ((
+    ...args: Parameters<typeof original>
+  ) => {
+    const info = Reflect.apply(original, fs, args);
+    if (!renamed && args[0] === ref && args[1]?.throwIfNoEntry === false) {
+      fs.renameSync(heads, held);
+      renamed = true;
+      fs.symlinkSync(
+        empty,
+        heads,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      linked = true;
+    }
+    return info;
+  }) as typeof original);
+  try {
+    assertRefRejected(t, capability, [
+      ref,
+      path.join(empty, "topic", "main"),
+      packed,
+    ]);
+    assert.equal(linked, true, "欠落の走査中に親を置き換えた");
+  } finally {
+    observed.mock.restore();
+    if (linked) fs.unlinkSync(heads);
+    if (renamed) fs.renameSync(held, heads);
+  }
+  assert.equal(
+    readRepositoryRevision(capability)?.revisionIdentity,
+    secondRevision,
+  );
 });
 
 /**
@@ -1022,6 +846,7 @@ test("loose refの中間junctionと最終symlinkをRepository境界外としてp
  */
 test("linked worktreeのCommon Git Directoryでもloose ref junctionをpreflightで拒否する", (t) => {
   const repository = linkedRepository(t);
+  const capability = captureFixtureRevision(repository.root);
   const external = fs.mkdtempSync(
     path.join(
       path.dirname(path.dirname(repository.root)),
@@ -1037,5 +862,8 @@ test("linked worktreeのCommon Git Directoryでもloose ref junctionをpreflight
     heads,
     process.platform === "win32" ? "junction" : "dir",
   );
-  assert.equal(inspectRepositoryObjectFormatCandidate(repository.root), null);
+  assertRefRejected(t, capability, [
+    path.join(heads, "main"),
+    path.join(external, "main"),
+  ]);
 });

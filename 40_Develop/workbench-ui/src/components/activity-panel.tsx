@@ -6,10 +6,38 @@
  * @boundary 非秘密の表示ModelとBrowser DOM。
  * @security Reactのtext escapingと既存の資格非永続化を維持する。
  */
-import type { ExecutionActivityObservation } from "@qual-lab/crdd-server";
-import { type ReactElement, useEffect, useState } from "react";
-import { readExecutionActivityPage } from "../api/view.ts";
+import type {
+  ExecutionActivityObservation,
+  WorkObjectivePage,
+  WorkObjectiveProgress,
+} from "@qual-lab/crdd-server";
+import {
+  type ReactElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { readWorkbenchConnectionGeneration } from "../api/connection.ts";
+import {
+  requestWorkExecutionAction,
+  type WorkExecutionAction,
+} from "../api/mutations.ts";
+import {
+  readExecutionActivityPage,
+  readMilestoneIds,
+  readWorkObjectivePage,
+  readWorkObjectiveProgress,
+} from "../api/view.ts";
 import { EmptyState, WorkbenchPanel } from "./elements.ts";
+import {
+  actionMessages,
+  workAttemptStatusLabel,
+  StandaloneTaskActivity,
+  WorkAttemptReviewDisclosure,
+  WorkWorkspaceStart,
+  workAttemptReviewLabel,
+} from "./task-attempt-panel.tsx";
 
 /** 明示の画面更新・対象・履歴ページごとに活動だけを取り直す。 */
 export function RepositoryExecutionActivity({
@@ -18,19 +46,25 @@ export function RepositoryExecutionActivity({
   browserSession,
   cursor,
   refresh,
+  historyRefresh,
+  workspaceRefresh = 0,
+  canWrite = false,
 }: {
   repositoryId: string;
   projectId: string;
   browserSession: boolean;
   cursor: string;
   refresh: string;
+  historyRefresh: string;
+  workspaceRefresh?: number;
+  canWrite?: boolean;
 }): ReactElement {
   const scope = JSON.stringify([
     repositoryId,
     projectId,
     browserSession,
     cursor,
-    refresh,
+    historyRefresh,
   ]);
   const [observed, setObserved] = useState<{
     scope: string;
@@ -51,22 +85,52 @@ export function RepositoryExecutionActivity({
     return () => owner.abort();
   }, [repositoryId, projectId, browserSession, cursor, scope]);
   const current = observed?.scope === scope ? observed : null;
+  const generation = readWorkbenchConnectionGeneration();
   return (
-    <ExecutionActivity
-      observation={current?.value ?? null}
-      waiting={current === null}
-      repositoryId={browserSession ? repositoryId : null}
-    />
+    <WorkbenchPanel
+      id="runtime-activity"
+      eyebrow="Runtime activity"
+      title="現在の実行状況"
+      status={null}
+    >
+      <ObjectiveActivity
+        key={JSON.stringify([repositoryId, browserSession])}
+        repositoryId={repositoryId}
+        browserSession={browserSession}
+        refresh={refresh}
+        canWrite={canWrite}
+        workspaceRefresh={workspaceRefresh}
+      />
+      <StandaloneTaskActivity
+        key={JSON.stringify([
+          repositoryId,
+          browserSession,
+          canWrite,
+          generation,
+        ])}
+        repositoryId={repositoryId}
+        browserSession={browserSession}
+        canWrite={canWrite}
+        refresh={refresh}
+        generation={generation}
+        workspaceRefresh={workspaceRefresh}
+      />
+      <ExecutionHistory
+        observation={current?.value ?? null}
+        waiting={current === null}
+        repositoryId={browserSession ? repositoryId : null}
+      />
+    </WorkbenchPanel>
   );
 }
 
 /**
- * Coordinatorの現在状態とEventを成功・不在・不明の区別付きで表示する。
- * @responsibility Runtime Activityの状態、Eventと回復参照を一貫表示する。
+ * 選択中のリポジトリの実行履歴と単発AI依頼を表示する。
+ * @responsibility Objectiveの現在状態を推定せず、履歴の確認不能と空を区別する。
  * @trace ARCH-000012
  * @input 専用APIから受理した活動データと、取得中かどうか。
  * @returns Runtime Panelを返す。
- * @precondition EventはProject範囲と上限をServerで確定済みである。
+ * @precondition Eventはリポジトリの範囲と上限をServerで確定済みである。
  * @postcondition 観測不能と0件を区別する。
  * @effect N/A: 表示要素の構築だけを行う。
  * @failure unknownをidleまたはcompletedへ畳まない。
@@ -75,7 +139,7 @@ export function RepositoryExecutionActivity({
  * @security Host Path、Credential、生Provider出力を表示しない。
  * @concurrency Serverが確定したSnapshot順序を保つ。
  */
-export function ExecutionActivity({
+function ExecutionHistory({
   observation,
   waiting = false,
   repositoryId = null,
@@ -84,106 +148,18 @@ export function ExecutionActivity({
   waiting?: boolean;
   repositoryId?: string | null;
 }): ReactElement {
-  const graphs = observation?.graphs ?? [];
-  const [selection, setSelection] = useState("");
-  const graphKey = (graph: (typeof graphs)[number]) =>
-    JSON.stringify([graph.repositoryId, graph.queueId]);
-  const selected =
-    graphs.find((graph) => graphKey(graph) === selection) ??
-    (selection === "" && graphs.length === 1 ? graphs[0] : undefined);
-  const choosingGraph = selection !== "" || graphs.length > 0;
-  const progress = choosingGraph ? selected?.progress : observation?.projection;
-  const milestoneId = choosingGraph
-    ? selected?.milestoneId
-    : observation?.projection?.milestoneId;
   return (
-    <WorkbenchPanel
-      id="runtime-activity"
-      eyebrow="Runtime activity"
-      title="現在の実行状況"
-      status={
-        graphs.length > 0
-          ? selected
-            ? (progress?.milestoneState ?? "観測不能")
-            : "実行を選択"
-          : (observation?.state ?? (waiting ? "取得中" : "観測不能"))
-      }
-    >
-      {(observation?.singleTasks ?? []).length ? (
-        <section>
-          <h3>単発のAI依頼</h3>
-          <ul>
-            {observation?.singleTasks?.map((task) => (
-              <li key={`${task.repositoryId}:${task.requestId}`}>
-                {task.mode === "read_only_advice" ? "助言" : "Workspace編集"}:{" "}
-                {task.phase} / {task.status} —{" "}
-                {task.cleanupConfirmed ? "回収確認済み" : "回収未確認"}
-                {task.recoveryRequired ? "（回復待ち）" : ""}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {graphs.length > 0 && (
-        <label>
-          実行
-          <select
-            value={selected ? graphKey(selected) : ""}
-            onChange={(event) => setSelection(event.target.value)}
-          >
-            {(graphs.length > 1 || !selected) && (
-              <option value="">実行を選択</option>
-            )}
-            {graphs.map((graph) => (
-              <option key={graphKey(graph)} value={graphKey(graph)}>
-                {graph.milestoneId} / {graph.workspaceId ?? "Workspace未指定"} /{" "}
-                {graph.repositoryId} / {graph.queueId}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+    <>
       {observation === null ? (
         <EmptyState>
           {waiting
-            ? "実行活動を取得しています。"
-            : "実行活動を確認できません。"}
+            ? "実行履歴を取得しています。"
+            : "実行履歴を確認できません。"}
         </EmptyState>
-      ) : choosingGraph && !selected ? (
-        <EmptyState>
-          {graphs.length > 0
-            ? "状態を表示する実行を選択してください。"
-            : "選択した実行は現在の一覧にありません。"}
-        </EmptyState>
-      ) : !progress ? (
-        <EmptyState>
-          {selected
-            ? "選択した実行の状態を確認できません。"
-            : `実行状態を現在値として観測できません: ${observation.reason}`}
-        </EmptyState>
-      ) : (
-        <dl className="quality-facts">
-          <div>
-            <dt>Milestone</dt>
-            <dd>{milestoneId}</dd>
-          </div>
-          <div>
-            <dt>State</dt>
-            <dd>{progress.milestoneState}</dd>
-          </div>
-          <div>
-            <dt>Work progress</dt>
-            <dd>{progress.workProgress}</dd>
-          </div>
-          <div>
-            <dt>Next action</dt>
-            <dd>{progress.nextAction}</dd>
-          </div>
-        </dl>
-      )}
+      ) : null}
       {observation && (
         <section>
-          <h3>Project全体の実行履歴</h3>
+          <h3>選択リポジトリの実行履歴</h3>
           {observation.eventState !== "observed" ? (
             <EmptyState>
               実行履歴を完全に観測できません: {observation.eventReason}
@@ -194,7 +170,8 @@ export function ExecutionActivity({
                 <li key={event.eventId}>
                   <strong>{event.status}</strong> {event.reason}
                   <small>
-                    {event.occurredAt} / {event.objectiveId} / {event.taskId}
+                    {event.occurredAt} / {event.objectiveId ?? "単発Task"} /{" "}
+                    {event.taskId}
                   </small>
                 </li>
               ))}
@@ -210,6 +187,499 @@ export function ExecutionActivity({
           )}
         </section>
       )}
-    </WorkbenchPanel>
+    </>
+  );
+}
+
+const coordinationLabels = {
+  idle: "未開始",
+  waiting: "待機中",
+  running: "進行中",
+  paused: "一時停止中",
+  ended: "調停終了",
+};
+function ObjectiveActivity({
+  repositoryId,
+  browserSession,
+  refresh,
+  canWrite,
+  workspaceRefresh,
+}: {
+  repositoryId: string;
+  browserSession: boolean;
+  refresh: string;
+  canWrite: boolean;
+  workspaceRefresh: number;
+}) {
+  const [pageSelection, setPageSelection] = useState({
+    cursor: "",
+    revision: 0,
+  });
+  const { cursor } = pageSelection;
+  const [selection, setSelection] = useState({ id: "", revision: 0 });
+  const displayedGeneration = readWorkbenchConnectionGeneration();
+  const actionScope = JSON.stringify([
+    repositoryId,
+    browserSession,
+    canWrite,
+    displayedGeneration,
+    cursor,
+    selection.id,
+    selection.revision,
+  ]);
+  const activeAction = useRef<{
+    scope: string;
+    objectiveId: string;
+    recovery: boolean;
+    controller: AbortController;
+  } | null>(null);
+  const [notice, setNotice] = useState<{
+    scope: string;
+    objectiveId: string;
+    generation: number;
+    status: keyof typeof actionMessages;
+  }>();
+  useLayoutEffect(
+    () => () => {
+      const active = activeAction.current;
+      if (active?.scope === actionScope) {
+        activeAction.current = null;
+        active.controller.abort();
+      }
+    },
+    [actionScope],
+  );
+  const [page, setPage] = useState<{
+    scope: string;
+    value: WorkObjectivePage | null;
+  }>();
+  const [progress, setProgress] = useState<{
+    scope: string;
+    value: WorkObjectiveProgress | null;
+  }>();
+  const scope = JSON.stringify([
+    repositoryId,
+    browserSession,
+    displayedGeneration,
+    cursor,
+    pageSelection.revision,
+    refresh,
+  ]);
+  useEffect(() => {
+    const owner = new AbortController();
+    const publish = (value: WorkObjectivePage | null) => {
+      if (
+        !owner.signal.aborted &&
+        displayedGeneration === readWorkbenchConnectionGeneration()
+      )
+        setPage({ scope, value });
+    };
+    void readWorkObjectivePage(
+      repositoryId,
+      cursor,
+      owner.signal,
+      browserSession,
+    ).then(publish, () => publish(null));
+    return () => owner.abort();
+  }, [repositoryId, browserSession, displayedGeneration, cursor, scope]);
+  const current = page?.scope === scope ? page : undefined;
+  const candidates = current?.value?.objectives ?? [];
+  const [roadmapRevision, setRoadmapRevision] = useState(0);
+  const [roadmap, setRoadmap] = useState<{
+    scope: string;
+    ids: ReadonlySet<string> | null;
+  }>();
+  const roadmapScope = JSON.stringify([
+    repositoryId,
+    browserSession,
+    displayedGeneration,
+    refresh,
+    roadmapRevision,
+  ]);
+  const hasAssignedMilestone = candidates.some(
+    (candidate) => "milestoneId" in candidate,
+  );
+  const roadmapForDisplay =
+    roadmap?.scope === roadmapScope ? roadmap.ids : null;
+  const needsRoadmap = hasAssignedMilestone && roadmap?.scope !== roadmapScope;
+  useEffect(() => {
+    if (!needsRoadmap) return;
+    const owner = new AbortController();
+    const publish = (ids: ReadonlySet<string> | null) => {
+      if (
+        !owner.signal.aborted &&
+        displayedGeneration === readWorkbenchConnectionGeneration()
+      )
+        setRoadmap({ scope: roadmapScope, ids });
+    };
+    void readMilestoneIds(repositoryId, owner.signal, browserSession).then(
+      publish,
+      () => publish(null),
+    );
+    return () => owner.abort();
+  }, [
+    browserSession,
+    displayedGeneration,
+    needsRoadmap,
+    repositoryId,
+    roadmapScope,
+  ]);
+  const chosen =
+    candidates.find(({ objectiveId }) => objectiveId === selection.id) ??
+    (selection.id === "" && candidates.length === 1
+      ? candidates[0]
+      : undefined);
+  const objectiveId = chosen?.objectiveId;
+  const deletion = chosen && "deleting" in chosen ? chosen : undefined;
+  const chosenMilestone =
+    chosen && "milestoneId" in chosen ? chosen.milestoneId : undefined;
+  const isMissingMilestone = (id: string | undefined) =>
+    id !== undefined &&
+    roadmapForDisplay !== null &&
+    !roadmapForDisplay.has(id);
+  useLayoutEffect(() => {
+    const active = activeAction.current;
+    if (
+      current &&
+      active &&
+      !active.recovery &&
+      active.objectiveId !== objectiveId
+    ) {
+      activeAction.current = null;
+      active.controller.abort();
+    }
+  }, [current, objectiveId]);
+  const progressScope = JSON.stringify([
+    scope,
+    objectiveId,
+    selection.revision,
+  ]);
+  useEffect(() => {
+    if (!objectiveId || deletion) return;
+    const owner = new AbortController();
+    const publish = (value: WorkObjectiveProgress | null) => {
+      if (
+        !owner.signal.aborted &&
+        displayedGeneration === readWorkbenchConnectionGeneration()
+      )
+        setProgress({ scope: progressScope, value });
+    };
+    void readWorkObjectiveProgress(
+      repositoryId,
+      objectiveId,
+      owner.signal,
+      browserSession,
+    ).then(publish, () => publish(null));
+    return () => owner.abort();
+  }, [
+    repositoryId,
+    browserSession,
+    displayedGeneration,
+    objectiveId,
+    deletion,
+    progressScope,
+  ]);
+  const observed = progress?.scope === progressScope ? progress : undefined;
+  const currentNotice =
+    notice?.scope === actionScope &&
+    (notice.objectiveId === objectiveId ||
+      (notice.status === "deleted" && !objectiveId)) &&
+    notice.generation === displayedGeneration
+      ? notice
+      : undefined;
+  const busy = currentNotice?.status === "pending";
+  const refreshPage = () =>
+    setPageSelection((previous) => ({
+      ...previous,
+      revision: previous.revision + 1,
+    }));
+  const execute = async (action: WorkExecutionAction) => {
+    const recovery =
+      action.kind === "deleteObjective" &&
+      deletion?.objectiveId === action.objectiveId;
+    if (
+      !canWrite ||
+      activeAction.current ||
+      !objectiveId ||
+      (!recovery && (deletion || !observed?.value))
+    )
+      return;
+    const targetObjective = recovery ? action.objectiveId : objectiveId;
+    if (!targetObjective) return;
+    const generation = readWorkbenchConnectionGeneration();
+    if (generation !== displayedGeneration) return;
+    const entry = {
+      scope: actionScope,
+      objectiveId: targetObjective,
+      recovery,
+      controller: new AbortController(),
+    };
+    activeAction.current = entry;
+    setNotice({
+      scope: actionScope,
+      objectiveId: targetObjective,
+      generation,
+      status: "pending",
+    });
+    let status: keyof typeof actionMessages;
+    try {
+      status = await requestWorkExecutionAction(
+        repositoryId,
+        action,
+        entry.controller.signal,
+        browserSession,
+      );
+    } catch {
+      status = "unknown";
+    }
+    if (activeAction.current !== entry || entry.controller.signal.aborted)
+      return;
+    activeAction.current = null;
+    if (generation !== readWorkbenchConnectionGeneration()) {
+      setNotice((previous) =>
+        previous?.generation === generation ? undefined : previous,
+      );
+      return;
+    }
+    setNotice({
+      scope: actionScope,
+      objectiveId: targetObjective,
+      generation,
+      status,
+    });
+    // 受付・明示拒否・応答不明で共通。操作は再度送らず正本の現在値を読み直す。
+    refreshPage();
+  };
+  const next = current?.value?.continuation;
+  const select = (id: string) => {
+    const active = activeAction.current;
+    activeAction.current = null;
+    active?.controller.abort();
+    setSelection((previous) => ({ id, revision: previous.revision + 1 }));
+  };
+  const openPage = (newCursor: string) => {
+    select("");
+    setPageSelection((previous) => ({
+      cursor: newCursor,
+      revision: previous.revision + 1,
+    }));
+  };
+  const state = observed?.value?.coordinationState;
+  return (
+    <section>
+      <h3>実行目標（Objective）</h3>
+      {!current ? (
+        <EmptyState>実行目標を取得しています。</EmptyState>
+      ) : !current.value ? (
+        <EmptyState>
+          実行目標の保存先が未準備か、現在確認できません。
+        </EmptyState>
+      ) : candidates.length === 0 ? (
+        <EmptyState>
+          {cursor
+            ? "このページに実行目標はありません。"
+            : "登録済みの実行目標はありません。"}
+        </EmptyState>
+      ) : (
+        <label>
+          実行目標
+          <select
+            value={objectiveId ?? ""}
+            onChange={(event) => select(event.target.value)}
+          >
+            <option value="">実行目標を選択</option>
+            {candidates.map((candidate) => (
+              <option key={candidate.objectiveId} value={candidate.objectiveId}>
+                {candidate.objectiveId} /{" "}
+                {"deleting" in candidate
+                  ? "削除中"
+                  : coordinationLabels[candidate.coordinationState]}
+                {"milestoneId" in candidate &&
+                isMissingMilestone(candidate.milestoneId)
+                  ? " / ⚠ ロードマップにない版"
+                  : null}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {isMissingMilestone(chosenMilestone) && (
+        <p>
+          <span aria-hidden="true">⚠ </span>版 {chosenMilestone}{" "}
+          はロードマップの一覧にありません。
+        </p>
+      )}
+      {current?.value && cursor && (
+        <button type="button" onClick={() => openPage("")}>
+          実行目標の一覧の先頭へ
+        </button>
+      )}
+      {next && (
+        <button type="button" onClick={() => openPage(next)}>
+          次の実行目標
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setRoadmapRevision((value) => value + 1);
+          refreshPage();
+        }}
+      >
+        実行目標を更新
+      </button>
+      {currentNotice && (
+        <p role="status">
+          {currentNotice.status === "unknown" && deletion
+            ? "削除が中断しました。一覧の削除中の対象から続行できます。"
+            : actionMessages[currentNotice.status]}
+        </p>
+      )}
+      {canWrite && deletion && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const { objectiveId } = deletion;
+            if (
+              window.confirm(
+                `Objective「${objectiveId}」の削除を続けます。残りの所属Taskも削除されます。同じIDで作り直されている場合は、現在のObjectiveとその所属Taskが削除されます。続けますか？`,
+              )
+            )
+              void execute({
+                kind: "deleteObjective",
+                objectiveId,
+              });
+          }}
+        >
+          中断した削除を再開
+        </button>
+      )}
+      {current?.value && selection.id && !objectiveId ? (
+        <EmptyState>選択した実行目標は現在の一覧にありません。</EmptyState>
+      ) : null}
+      {objectiveId &&
+        !deletion &&
+        (observed?.value ? (
+          <>
+            <p>
+              {coordinationLabels[observed.value.coordinationState]} /{" "}
+              {observed.value.workspaceId ?? "作業領域未指定"}
+            </p>
+            {canWrite && (state === "idle" || state === "ended") && (
+              <WorkWorkspaceStart
+                key={JSON.stringify([progressScope, workspaceRefresh])}
+                repositoryId={repositoryId}
+                browserSession={browserSession}
+                busy={busy}
+                label="Objectiveを開始"
+                onStart={(workspaceId) =>
+                  void execute({ kind: "start", objectiveId, workspaceId })
+                }
+              />
+            )}
+            {canWrite && (state === "idle" || state === "ended") && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Objective「${objectiveId}」と、所属するすべてのTask・試行記録を削除します。元に戻せません。削除してよいですか？`,
+                    )
+                  )
+                    void execute({ kind: "deleteObjective", objectiveId });
+                }}
+              >
+                Objectiveと所属Taskを削除
+              </button>
+            )}
+            {canWrite && observed.value.availableActions?.includes("pause") && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void execute({ kind: "pause", objectiveId })}
+              >
+                調停を一時停止
+              </button>
+            )}
+            {canWrite &&
+              observed.value.availableActions?.includes("resume") && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void execute({ kind: "resume", objectiveId })}
+                >
+                  調停を継続
+                </button>
+              )}
+            {canWrite && observed.value.availableActions?.includes("end") && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void execute({ kind: "end", objectiveId })}
+              >
+                調停を終了
+              </button>
+            )}
+            <ul>
+              {observed.value.tasks.map(({ taskId, attempt }) => (
+                <li key={taskId}>
+                  {taskId}:{" "}
+                  {attempt
+                    ? `${workAttemptStatusLabel(attempt)} / ${attempt.attemptId}`
+                    : "未試行"}
+                  {attempt?.state === "terminal" &&
+                    attempt.review &&
+                    ` / ${workAttemptReviewLabel(attempt.review)}`}
+                  {attempt?.state === "terminal" &&
+                    attempt.reason === "independent_review_not_approved" &&
+                    " / 独立レビューで未承認"}
+                  {attempt?.state === "terminal" && attempt.review && (
+                    <WorkAttemptReviewDisclosure
+                      key={JSON.stringify([
+                        progressScope,
+                        taskId,
+                        attempt.attemptId,
+                      ])}
+                      repositoryId={repositoryId}
+                      taskId={taskId}
+                      attemptId={attempt.attemptId}
+                      browserSession={browserSession}
+                      generation={displayedGeneration}
+                    />
+                  )}
+                  {canWrite &&
+                    (attempt?.state === "dispatching" ||
+                      attempt?.state === "paused") &&
+                    attempt.availableActions?.includes("cancel") && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`${taskId}の試行の取消を要求`}
+                        onClick={() =>
+                          void execute({
+                            kind: "cancel",
+                            taskId,
+                            attemptId: attempt.attemptId,
+                          })
+                        }
+                      >
+                        試行の取消を要求
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <EmptyState>
+            {observed
+              ? "選択した実行目標の進捗を確認できません。"
+              : "進捗を取得しています。"}
+          </EmptyState>
+        ))}
+    </section>
   );
 }

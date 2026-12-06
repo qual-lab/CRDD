@@ -24,6 +24,7 @@ export function applyRecord(
   id: string,
   phase: "create" | "complete",
   data: unknown,
+  completion?: unknown,
 ): "record_already_created" | "record_already_completed" | null {
   const list: (Execution | ExecutionGroup)[] =
     kind === "execution" ? records.executions : records.groups;
@@ -31,15 +32,20 @@ export function applyRecord(
     (v) => ("executionId" in v ? v.executionId : v.groupId) === id,
   );
   let candidate: Execution | ExecutionGroup;
+  const createClosed = completion !== undefined;
+  if (createClosed && (phase !== "create" || kind !== "execution"))
+    throw Error("record_fields_invalid");
   if (phase === "create") {
     if (
       Object.hasOwn(recordObject(data), "state") ||
       Object.hasOwn(recordObject(data), "completion")
     )
       throw Error("record_fields_invalid");
-    candidate = { ...recordObject(data), state: "open", completion: null } as
-      | Execution
-      | ExecutionGroup;
+    candidate = {
+      ...recordObject(data),
+      state: createClosed ? "closed" : "open",
+      completion: createClosed ? completion : null,
+    } as Execution | ExecutionGroup;
     if (
       (kind === "execution" && (candidate as Execution).executionId !== id) ||
       (kind === "group" && (candidate as ExecutionGroup).groupId !== id)
@@ -49,6 +55,13 @@ export function applyRecord(
       const { state: _state, completion: _completion, ...created } = current;
       if (JSON.stringify(snapshot(created)) !== JSON.stringify(data))
         throw Error("record_identity_conflict");
+      if (
+        createClosed &&
+        (current.state !== "closed" ||
+          JSON.stringify(snapshot(current.completion)) !==
+            JSON.stringify(completion))
+      )
+        throw Error("record_completion_conflict");
       return "record_already_created";
     }
   } else {

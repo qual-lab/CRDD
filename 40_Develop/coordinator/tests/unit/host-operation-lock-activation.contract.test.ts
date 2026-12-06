@@ -11,18 +11,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { recoverDockerIsolationProbe } from "../../src/lifecycle/environment.ts";
 
 const createProbeRecovery = new Function(
   "dependencies",
   `
-  const { acquireHostOperationRecoveryGeneration, readHostRecoveryOperation,
+  const { acquireWorkHostRecoveryGeneration, readIsolationProbeRecoveryOperation,
     observeHostRecoveryRoot, borrowHostRecoveryManagementDirectory,
     cleanupResources, getIsolationSettings, applyResourceCleanup,
     recordHostRecoveryResources, recoverOwnedOperationDirectories,
-    releaseHostOperationRecoveryGeneration, normalizeFailure } = dependencies;
+    releaseHostOperationRecoveryGeneration, normalizeFailure, carryWorkHostFailure } = dependencies;
   return (${recoverDockerIsolationProbe.toString()});
 `,
 );
@@ -40,11 +40,15 @@ const createProbeRecovery = new Function(
  */
 function fixture(fault: string) {
   const events: string[] = [];
-  const repository = {} as Parameters<typeof recoverDockerIsolationProbe>[1];
   const generation = {};
   const recoveryId = "host-operation.OP-123456";
   const controller = new AbortController();
   const current = () => true;
+  const rootCapability = Object.freeze({});
+  const repository = {
+    root: rootCapability,
+    revalidate: current,
+  } as Parameters<typeof recoverDockerIsolationProbe>[1];
   const settled = createResourceBookFixture("crdd.probe=fixture", "absent", [
     "probe",
   ]);
@@ -62,19 +66,23 @@ function fixture(fault: string) {
         };
   if (fault === "cancel_before") controller.abort();
   const recover = createProbeRecovery({
-    acquireHostOperationRecoveryGeneration(
+    acquireWorkHostRecoveryGeneration(
       root: unknown,
       id: unknown,
       owner: unknown,
+      purpose: unknown,
+      authorizedRepository: unknown,
     ) {
-      assert.strictEqual(root, repository);
+      assert.strictEqual(root, rootCapability);
       assert.equal(id, recoveryId);
       assert.strictEqual(owner, current);
+      assert.equal(purpose, "isolation_probe");
+      assert.equal(authorizedRepository, repository);
       events.push("acquire");
       if (fault === "acquire_throw") throw Error("fixture");
       return fault === "acquire" ? null : generation;
     },
-    readHostRecoveryOperation(owner: unknown) {
+    readIsolationProbeRecoveryOperation(owner: unknown) {
       assert.strictEqual(owner, generation);
       events.push("read");
       if (fault === "record") return null;
@@ -169,11 +177,12 @@ function fixture(fault: string) {
       return fault !== "release";
     },
     normalizeFailure: (error: Error) => error.message,
+    carryWorkHostFailure: () => {},
   }) as typeof recoverDockerIsolationProbe;
   return {
     events,
     recoveryId,
-    run: () => recover(recoveryId, repository, current, controller.signal),
+    run: () => recover(recoveryId, repository, controller.signal),
   };
 }
 

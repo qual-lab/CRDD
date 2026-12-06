@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import type { WorktreeGitContext } from "../worktree/types.ts";
+import { observeWorkspaceGitTarget } from "../worktree/crud.ts";
 import { executeGit } from "../git/execute.ts";
 import { resolveVerifiedRepositoryRoot, type Repository } from "./location.ts";
 import type {
@@ -24,7 +25,12 @@ export function commitChanges(
   repository: Repository,
   request: ChangesCommitRequest,
 ): ChangesResult {
-  const root = resolveVerifiedRepositoryRoot(repository);
+  const workspace =
+    request.workspaceId === undefined
+      ? null
+      : observeWorkspaceGitTarget(repository, request.workspaceId);
+  const root =
+    workspace?.directory ?? resolveVerifiedRepositoryRoot(repository);
   if (root === null) throw Error("verified_repository_root_required");
   if (
     typeof request.message !== "string" ||
@@ -48,6 +54,10 @@ export function commitChanges(
       ))
   )
     throw Error("change_publication_identity_invalid");
+  const options = {
+    configuration: "repository",
+    ...(workspace && { gitDirectory: workspace.gitDirectory }),
+  } as const;
   const execution = executeGit(
     root,
     [
@@ -58,41 +68,44 @@ export function commitChanges(
       request.message,
     ],
     {
-      maxBuffer: 4 * 1024 * 1024,
-      configuration: "repository",
+      ...options,
       ...(identity && {
         commitIdentity: { name: identity.name, email: identity.email },
       }),
     },
   );
-  let status: ChangesResult["status"] =
-    execution.error || execution.signal
-      ? "unknown"
-      : execution.status === 0
-        ? "completed"
-        : "blocked";
-  let reason =
-    execution.error || execution.signal
-      ? "revision_creation_unknown"
-      : execution.status === 0
-        ? "revision_created"
-        : "revision_creation_rejected";
+  let current = true;
+  try {
+    workspace?.check();
+  } catch {
+    current = false;
+  }
+  const unknown = !current || !!execution.error || !!execution.signal;
+  let status: ChangesResult["status"] = unknown
+    ? "unknown"
+    : execution.status === 0
+      ? "completed"
+      : "blocked";
+  let reason = unknown
+    ? "revision_creation_unknown"
+    : execution.status === 0
+      ? "revision_created"
+      : "revision_creation_rejected";
   let revisionIdentity: string | null = null;
   if (status === "completed") {
-    const observed = executeGit(root, ["rev-parse", "HEAD"], {
-      maxBuffer: 4 * 1024 * 1024,
-      configuration: "repository",
-    });
-    const value = observed?.stdout.toString("utf8").trim();
-    if (
-      observed &&
-      !observed.error &&
-      observed.status === 0 &&
-      value &&
-      /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value)
-    )
+    try {
+      const observed = executeGit(root, ["rev-parse", "HEAD"], options);
+      const value = observed.stdout.toString("utf8").trim();
+      workspace?.check();
+      if (
+        observed.error ||
+        observed.signal ||
+        observed.status !== 0 ||
+        !isCommitId(value)
+      )
+        throw new Error("revision_identity_unknown");
       revisionIdentity = value;
-    else {
+    } catch {
       status = "unknown";
       reason = "revision_identity_unknown";
     }

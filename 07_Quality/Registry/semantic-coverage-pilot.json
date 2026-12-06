@@ -100,12 +100,12 @@
       "stability": "pilot",
       "subsystem": "orchestrator",
       "sourceDocument": "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
-      "sourceSha256": "8ffc726d96e5456530d216c5e3d83a68e31fca1df0ff227f99942fb870269104",
+      "sourceSha256": "5be5e82821313eac6b52bd661fb923c5cade965c287e1feccae204e3a805b5a7",
       "meanings": [
         {
           "semanticKey": "orchestrator.acceptance-decision-authority",
           "kind": "authority",
-          "statement": "Objective／Milestoneの受入、差戻し、判断待ちをProject運営者の明示判断として記録し、下位完了やProjectionから受入Authorityを生成しない。",
+          "statement": "Objectiveの成果受入、差戻し、判断待ちをProject運営者の明示判断として記録し、下位完了やProjectionから受入Authorityを生成しない。",
           "archIds": [
             "ARCH-000005"
           ],
@@ -158,25 +158,14 @@
           "notApplicableReason": null
         },
         {
-          "semanticKey": "orchestrator.project-state-projection",
-          "kind": "projection",
-          "statement": "Task、Queue、Decision、Recovery、ObjectiveおよびMilestoneの状態を、根拠と観測不能を保持したProject Stateへ投影する。",
-          "archIds": [
-            "ARCH-000005"
-          ],
-          "verification": "required",
-          "sourceSection": "## 10. 不変条件",
-          "notApplicableReason": null
-        },
-        {
           "semanticKey": "orchestrator.queue-lease-lifecycle",
           "kind": "resource",
-          "statement": "Queue、Project Operation Lease、Scheduler Slotおよび競合予約のOwnerと終了条件を固定し、cleanup不明の資源を再利用しない。",
+          "statement": "作業領域ごとのQueueと実行枠を元の試行・起動世代に結び付け、回収が不明なら再利用せず、別の作業領域は止めない。",
           "archIds": [
             "ARCH-000004"
           ],
           "verification": "required",
-          "sourceSection": "## 4. 資源と終了条件",
+          "sourceSection": "### 分割保存の実行枠",
           "notApplicableReason": null
         },
         {
@@ -193,7 +182,7 @@
         {
           "semanticKey": "orchestrator.task-authority-narrowing",
           "kind": "authority",
-          "statement": "Project／Milestone／Objective／Task／Attempt／Repository RevisionからTask Authorityを狭め、Coordinatorへ渡した後に拡大させない。",
+          "statement": "リポジトリと作業領域、対象Taskと試行、Objective配下なら所属と調停の関係で実行権限を絞り、引渡し後に範囲を広げない。",
           "archIds": [
             "ARCH-000004"
           ],
@@ -245,9 +234,8 @@
           "ARCH-000008"
         ],
         "implementationSymbolIds": [
-          "coordinator.source.src.security.claude.subscription.authentication",
-          "coordinator.source.src.security.docker.container.init.observation",
-          "coordinator.task-runtime"
+          "coordinator.workspace.execution-target",
+          "execution-model.source.src.work.lifecycle"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -255,7 +243,8 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.signed-general-task-verification"
+          "coordinator.test.integration.work-attempt-execution",
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -265,8 +254,8 @@
           "ARCH-000008"
         ],
         "implementationSymbolIds": [
-          "coordinator.native-runtime-trace",
-          "coordinator.task-runtime"
+          "coordinator.workspace.execution-target",
+          "executor.source.attempt.execute"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -274,7 +263,9 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.signed-general-task-verification"
+          "executor.test.integration.task-summary-observation",
+          "workbench.test.integration.ai-verification",
+          "coordinator.test.integration.work-attempt-execution"
         ],
         "testObservation": "observed"
       },
@@ -284,7 +275,8 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "coordinator.task-runtime"
+          "coordinator.workspace.execution-target",
+          "execution-model.source.src.work.lifecycle"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -292,7 +284,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.signed-general-task-verification"
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -343,9 +335,8 @@
           "ARCH-000015"
         ],
         "implementationSymbolIds": [
-          "coordinator.source.src.security.claude.subscription.authentication",
-          "coordinator.source.src.security.docker.container.init.observation",
-          "coordinator.task-runtime"
+          "coordinator.workspace.execution-target",
+          "execution-model.source.src.work.lifecycle"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -353,7 +344,9 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.signed-general-task-verification"
+          "coordinator.test.integration.work-attempt-execution",
+          "workbench.test.integration.workspace-attempt-run",
+          "coordinator.test.integration.work-attempt-execution"
         ],
         "testObservation": "observed"
       },
@@ -363,10 +356,7 @@
           "ARCH-000005"
         ],
         "implementationSymbolIds": [
-          "coordinator.orchestrator.acceptance-authority-adapter",
-          "coordinator.source.src.security.orchestrator.durable.foundation",
-          "orchestrator.acceptance-decision-application",
-          "orchestrator.state-core"
+          "execution-model.source.src.work.decision"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -376,11 +366,9 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "orchestrator.test.integration.public-operation",
-          "coordinator.test.integration.orchestrator-full-flow",
-          "coordinator.test.system.orchestrator-acceptance-decision",
-          "orchestrator.test.integration.acceptance-decision-application",
-          "orchestrator.test.unit.state"
+          "execution-model.test.integration.work-admission",
+          "workbench.test.integration.runtime-definition",
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -394,13 +382,11 @@
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
-          "QA-000005/CPR-IT-006",
-          "QA-000005/CPR-UT-009"
+          "QA-000005/CPR-IT-006"
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "orchestrator.test.integration.workspace-lifecycle",
-          "orchestrator.test.workspace-acceptance-record"
+          "workbench.test.integration.runtime-definition"
         ],
         "testObservation": "observed"
       },
@@ -410,8 +396,7 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "orchestrator.execution",
-          "orchestrator.objective-application"
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -419,8 +404,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.orchestrator-real-provider-verification-script",
-          "coordinator.test.system.orchestrator-recovery"
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -446,9 +430,7 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "orchestrator.objective-application",
-          "orchestrator.replanning-application",
-          "orchestrator.state-core"
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -456,28 +438,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.orchestrator-real-provider-verification-script"
-        ],
-        "testObservation": "observed"
-      },
-      {
-        "semanticKey": "orchestrator.project-state-projection",
-        "archIds": [
-          "ARCH-000005"
-        ],
-        "implementationSymbolIds": [
-          "coordinator.source.src.security.orchestrator.durable.foundation",
-          "orchestrator.state-core",
-          "orchestrator.state-query-application"
-        ],
-        "implementationObservation": "observed",
-        "qualityLocalIds": [
-          "QA-000004/PPR-IT-001"
-        ],
-        "verificationMode": "automated",
-        "testSymbolIds": [
-          "orchestrator.test.integration.public-operation",
-          "coordinator.test.integration.orchestrator-full-flow"
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -487,10 +448,8 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "coordinator.source.src.security.orchestrator.durable.foundation",
-          "orchestrator.objective-application",
-          "orchestrator.queue-core",
-          "orchestrator.state-core"
+          "execution-model.source.src.work.handoff",
+          "execution-model.source.src.work.lifecycle"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -498,7 +457,8 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.integration.orchestrator-queue-priority"
+          "coordinator.test.integration.docker-probe-completion",
+          "execution-model.test.integration.work-handoff"
         ],
         "testObservation": "observed"
       },
@@ -508,8 +468,7 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "orchestrator.objective-application",
-          "orchestrator.state-core"
+          "coordinator.workspace.execution-target"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -517,8 +476,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.system.orchestrator-real-provider-verification-script",
-          "coordinator.test.system.orchestrator-recovery"
+          "workbench-server.test.system.parallel-work-attempts"
         ],
         "testObservation": "observed"
       },
@@ -528,8 +486,8 @@
           "ARCH-000004"
         ],
         "implementationSymbolIds": [
-          "coordinator.source.src.security.orchestrator.objective.intake",
-          "orchestrator.objective-intake"
+          "coordinator.workspace.execution-target",
+          "execution-model.source.src.work.admission"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [
@@ -537,7 +495,7 @@
         ],
         "verificationMode": "automated",
         "testSymbolIds": [
-          "coordinator.test.integration.orchestrator-objective-intake"
+          "coordinator.test.integration.work-attempt-execution"
         ],
         "testObservation": "observed"
       },

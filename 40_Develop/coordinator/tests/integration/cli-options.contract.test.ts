@@ -11,7 +11,6 @@
  * @boundary ERB-IT-003=Direct Boundary: CLIの実private読取り本文→Reader故障注入。実Kernel・実CLI搬送は現在状態ITで別確認する。
  */
 import assert from "node:assert/strict";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +18,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
+import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 
 import {
   parseDoctorArguments,
@@ -34,12 +34,12 @@ const coordinatorExecutable = path.resolve(
 );
 
 /**
- * CLIが実Context Parserの部分結果を必要な内容として搬送する。
+ * CLIが実Context Parserの部分結果を受け付け、確認済みの起動先を渡す。
  * @responsibility Checklist不備を起動拒否へ昇格せず、構造欠測と読取り故障を拒否する。
  * @trace PRL-IT-012
  * @precondition 実CLI関数本文・実Parserと、外部Effectを発行しない有限依存。
  * @stimulus Checklistだけ未評価の本文、構造欠測、読取り故障、又は取消登録・解放の失敗を与える。
- * @observation Project ID搬送、Task受付代役の回数、取消解放と出力。
+ * @observation ローカル主体と起動先、Task受付代役の回数、取消解放と出力。
  * @oracle 部分結果を搬送し、不正・読取り故障・登録拒否はTask受付0。解放失敗でも元回復参照を保つ。
  * @cleanup N/A: 読取り済み文字列とVM内のみ。実Listenerは登録しない。
  * @boundary CLIの受付接続を検証し、実CLI・Task・AI完了の証明とは区別する。
@@ -49,9 +49,9 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
     new URL("../../src/cli/command.ts", import.meta.url),
     "utf8",
   );
-  const offset = source.indexOf("export async function runSingleTaskCommand(");
+  const offset = source.indexOf("export async function runTaskCommand(");
   assert.ok(offset > 0);
-  const body = sourceDeclaration(source, "runSingleTaskCommand");
+  const body = sourceDeclaration(source, "runTaskCommand");
   const complete = fs.readFileSync(
     new URL("../../../../PROJECT_CONTEXT.md", import.meta.url),
     "utf8",
@@ -72,10 +72,6 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
     { operation: "task", fault: "bind" },
     { operation: "task", fault: "release-known" },
     { operation: "task", fault: "release-unknown" },
-    { operation: "advice", fault: "partial" },
-    { operation: "advice", fault: "invalid" },
-    { operation: "advice", fault: "read" },
-    { operation: "advice", fault: "mismatch" },
   ] as const) {
     const { operation, fault } = scenario;
     const releaseFailed =
@@ -84,12 +80,13 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
     const recoveryIds = executionUnknown ? ["host-operation.OP-123456"] : [];
     const result = {
       status: executionUnknown ? "unknown" : "completed",
+      ...(executionUnknown ? {} : { state: "terminal" }),
       cleanupConfirmed: !executionUnknown,
       recoveryIds,
       reason: executionUnknown ? "fixture_cleanup_unconfirmed" : null,
       secondaryFailures: executionUnknown ? ["fixture_primary_secondary"] : [],
     };
-    const mode = operation === "advice" ? "read_only_advice" : "workspace_edit";
+    const mode = "workspace_edit";
     let tasks = 0,
       binds = 0,
       releases = 0;
@@ -104,19 +101,14 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
       },
       exitCode: -1,
     };
-    const run = runInNewContext(`${body}; runSingleTaskCommand`, {
+    const run = runInNewContext(`${body}; runTaskCommand`, {
       path,
       process: localProcess,
       AbortController,
       UsageError: class extends Error {},
       isPrincipalId: () => true,
-      inspectSingleTaskCommand: () => ({
-        mode:
-          fault === "mismatch"
-            ? mode === "workspace_edit"
-              ? "read_only_advice"
-              : "workspace_edit"
-            : mode,
+      inspectTaskRunRequest: () => ({
+        mode: fault === "mismatch" ? "read_only_advice" : mode,
       }),
       readBoundedTaskRequestFromStdin: () => ({}),
       resolveVerifiedRepositoryRootFromWorkingDirectory: () => "logical-root",
@@ -139,19 +131,15 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
           },
         };
       },
-      runTask: async (
-        context: {
-          projectId: string;
-          rootCapability: unknown;
-          authorize: () => boolean;
-        },
+      executeLocalTask: async (
+        repository: unknown,
+        principalId: string,
         command: { mode: string },
       ) => {
         tasks++;
         assert.equal(command.mode, mode);
-        assert.equal(context.projectId, actual.result?.projectId);
-        assert.equal(context.rootCapability, capability);
-        assert.equal(context.authorize(), true);
+        assert.equal(repository, capability);
+        assert.equal(principalId, "local.email.fixture@example.invalid");
         return result;
       },
     }) as (args: readonly string[]) => Promise<void>;
@@ -174,12 +162,7 @@ test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否す�
     const report = JSON.parse(output);
     assert.equal(report.command, operation);
     if (fault === "mismatch")
-      assert.equal(
-        report.reason,
-        operation === "advice"
-          ? "advice_request_required"
-          : "task_workspace_request_required",
-      );
+      assert.equal(report.reason, "task_workspace_request_required");
     if (fault === "bind")
       assert.equal(report.reason, "task_cancellation_binding_failed");
     if (releaseFailed) {
@@ -465,15 +448,9 @@ test("公開Capability表示はLocal Personalの成立済み入口だけを返�
   assert.equal(result.status, 0, result.stderr);
   const value = JSON.parse(result.stdout);
   assert.equal(value.contract, "crdd-coordinator/capabilities");
-  assert.equal(value.contractRevision, 11);
+  assert.equal(value.contractRevision, 13);
   assert.equal(value.executionAuthorityIssued, false);
   assert.deepEqual(value.operations, [
-    "runObjective",
-    "runTask",
-    "openTaskSession",
-    "submitDecision",
-    "acceptResult",
-    "queryState",
     "queryActivity",
     "readRepositoryNetworkHosts",
     "diagnoseEnvironment",
@@ -490,10 +467,9 @@ test("公開Capability表示はLocal Personalの成立済み入口だけを返�
     value.commands.map((c: { invocation: string }) => c.invocation),
     [
       "run task --request-stdin --json --principal-id <local.email.address>",
-      "run objective --request-stdin --json --principal-id <local.email.address>",
-      "run advice --request-stdin --json --principal-id <local.email.address>",
       "doctor [--isolation] [--json]",
       "recovery resume <id> [--restart-docker] [--json]",
+      "recovery finish-direct-initialization [--json]",
       "recovery inspect <id> [--json]",
       "maintenance repair [--retain <id>] [--json]",
       "auth status codex|claude [--json]",
@@ -524,7 +500,7 @@ test("template toolsの安定入口はCoordinator共通Launcherへ同一Process�
   assert.equal(result.status, 0, result.stderr);
   const output = JSON.parse(result.stdout);
   assert.equal(output.contract, "crdd-coordinator/capabilities");
-  assert.equal(output.contractRevision, 11);
+  assert.equal(output.contractRevision, 13);
   assert.equal(
     output.commands.some(
       (entry: { command?: string }) => entry.command === "mcp",
@@ -651,14 +627,15 @@ test("通常Taskは統一受付で入力を拒否し対象を推測しない", (
       JSON.parse(ambiguous.stdout).reason,
       "task_request_invalid_json",
     );
-    for (const operation of ["task", "advice"]) {
+    {
+      const operation = "task";
       const input = {
-        requestId: `mode-rejected-${operation}`,
-        mode: operation === "task" ? "read_only_advice" : "workspace_edit",
+        requestId: "mode-rejected-task",
+        mode: "read_only_advice",
         workType: null,
         prompt: "合成入力。実行しない。",
         contextReferences: ["PROJECT_CONTEXT.md"],
-        allowedPaths: operation === "task" ? [] : ["src/file.ts"],
+        allowedPaths: [],
         workspaceId: null,
       };
       const rejectedMode = spawnSync(
@@ -682,12 +659,7 @@ test("通常Taskは統一受付で入力を拒否し対象を推測しない", (
       assert.equal(rejectedMode.status, 2, rejectedMode.stderr);
       const report = JSON.parse(rejectedMode.stdout);
       assert.equal(report.command, operation);
-      assert.equal(
-        report.reason,
-        operation === "advice"
-          ? "advice_request_required"
-          : "task_workspace_request_required",
-      );
+      assert.equal(report.reason, "task_workspace_request_required");
       assert.equal(report.status, "blocked");
       assert.equal("requestId" in report, false);
       assert.equal(rejectedMode.stdout.trim().split("\n").length, 1);

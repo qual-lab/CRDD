@@ -54,6 +54,55 @@ test("開始・終了は同じIDへ一度だけ保存し、同一再送だけを
     assert.equal(r.value?.completion?.outcome.status, "completed");
   assert.deepEqual(fs.readdirSync(s.directory), ["history.jsonl"]);
 });
+
+/** 確定済みの履歴の一回保存・競合・出版前の失敗を実ファイルで確認する。 @trace ERP-IT-001 */
+test("確定済み実行は開始行を出さず一回で出版する", (t) => {
+  const s = fixture(t);
+  const input = { executionId: "closed-directly", startedAt };
+  const end = completion();
+  assert.equal(createExecution(s, input, end).status, "completed");
+  const read = getExecution(s, input.executionId);
+  assert.equal(read.status, "completed");
+  assert.equal(read.value?.state, "closed");
+  assert.deepEqual(JSON.parse(JSON.stringify(read.value?.completion)), end);
+  assert.equal(createExecution(s, input, end).reason, "record_already_created");
+  assert.equal(
+    createExecution(s, input, completion({ outcome: { status: "failed" } }))
+      .reason,
+    "record_completion_conflict",
+  );
+  const alreadyOpen = { executionId: "already-open", startedAt };
+  assert.equal(createExecution(s, alreadyOpen).status, "completed");
+  assert.equal(
+    createExecution(s, alreadyOpen, end).reason,
+    "record_completion_conflict",
+  );
+  const history = path.join(s.directory, "history.jsonl");
+  const original = fs.readFileSync(history);
+  let publications = 0;
+  let pendingRow = "null";
+  const rename = t.mock.method(fs, "renameSync", (source: fs.PathLike) => {
+    publications++;
+    pendingRow =
+      fs.readFileSync(source, "utf8").trimEnd().split("\n").at(-1) ?? "null";
+    throw Error("fixture_history_publication_failed");
+  });
+  try {
+    assert.equal(
+      createExecution(s, { executionId: "failed-publication", startedAt }, end)
+        .status,
+      "blocked",
+    );
+    assert.equal(publications, 1);
+  } finally {
+    rename.mock.restore();
+  }
+  assert.deepEqual(fs.readFileSync(history), original);
+  assert.deepEqual(fs.readdirSync(s.directory), ["history.jsonl"]);
+  const candidate = JSON.parse(pendingRow);
+  assert.equal(candidate.value.executionId, "failed-publication");
+  assert.equal(candidate.value.state, "closed");
+});
 /** 開始欠測・未知field・逆行日時を渡し、履歴出版前の拒否を確認する。一時Lock作成0は主張しない。
  * @trace ERP-IT-001
  */

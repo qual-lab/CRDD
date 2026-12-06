@@ -9,12 +9,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import type { TestContext } from "node:test";
+import { captureIsolationRequest } from "../../src/execution/preparation.ts";
 import type { CommandObservation } from "../../src/execution/result.ts";
 import type {
   IsolationContainer,
   IsolationRequest,
 } from "../../src/execution/types.ts";
 import { describeDockerProviderAssets } from "../../src/image/assets.ts";
+import type { OwnedCommandHandle } from "../../src/process/start.ts";
 
 export async function createIsolationFixture(
   t: { mock: TestContext["mock"] },
@@ -104,6 +106,8 @@ export async function createIsolationFixture(
     ids = new Set<string>();
   let cliFailure: string | null = null;
   let directoryIdentity = "directory";
+  let nestedDirectoryIdentities: ReadonlyMap<string, string> = new Map();
+  let writableMountTargets: ReadonlySet<string> = new Set();
   let reviewerMaskTargets: ReadonlyMap<string, string> = new Map();
   let reviewerMaskEmpty = true;
   let dynamic = false;
@@ -137,6 +141,10 @@ export async function createIsolationFixture(
       ) => CommandObservation | null)
     | null = null;
   let waitGate: ((argv: readonly string[]) => Promise<void>) | null = null;
+  let beforeCommand: ((argv: readonly string[]) => void) | null = null;
+  let startFixtureProcess:
+    | ((argv: readonly string[]) => OwnedCommandHandle | null)
+    | null = null;
   let releaseStarted: (started: boolean) => void = () => undefined;
   let configDirectory = path.join(
     request.managementDirectory,
@@ -171,7 +179,8 @@ export async function createIsolationFixture(
   t.mock.module("../../src/docker-cli/config.ts", {
     namedExports: {
       ...configurations,
-      observeDockerDirectoryIdentity: () => directoryIdentity,
+      observeDockerDirectoryIdentity: (directory: string) =>
+        nestedDirectoryIdentities.get(directory) ?? directoryIdentity,
       observeDockerProtectedMountIdentity: (source: string) => {
         protectedIdentities.push(source);
         return reviewerMaskTargets.get(source) ?? "protected-file";
@@ -202,6 +211,11 @@ export async function createIsolationFixture(
         assert.equal(input[3], configDirectory);
         const argv = [...input].slice(4);
         calls.push(argv);
+        beforeCommand?.(argv);
+        if (argv[0] === "start") {
+          const fixtureProcess = startFixtureProcess?.(argv);
+          if (fixtureProcess) return fixtureProcess;
+        }
         let stdout = "",
           status = 0;
         if (dynamic) {
@@ -320,7 +334,9 @@ export async function createIsolationFixture(
                       Type: "bind",
                       Source: mount.source,
                       Destination: mount.target,
-                      RW: !mount.readOnly,
+                      RW:
+                        writableMountTargets.has(mount.target) ||
+                        !mount.readOnly,
                       Propagation: "rprivate",
                     })),
                     NetworkSettings: {
@@ -582,12 +598,34 @@ export async function createIsolationFixture(
   const api: typeof import("../../src/execution/operations.ts") = await import(
     `../../src/execution/operations.ts?case=${Math.random()}`
   );
+  const useRequest = (
+    input: IsolationRequest,
+    selected: "codex" | "claude",
+  ) => {
+    created.clear();
+    connected.clear();
+    ids.clear();
+    configClosed = false;
+    request = input;
+    configDirectory = path.join(
+      request.managementDirectory,
+      "docker-cli-config",
+    );
+    dynamic = true;
+    provider = selected;
+  };
   return {
     set cliFailure(value: string | null) {
       cliFailure = value;
     },
     set directoryIdentity(value: string) {
       directoryIdentity = value;
+    },
+    set nestedDirectoryIdentities(value: ReadonlyMap<string, string>) {
+      nestedDirectoryIdentities = value;
+    },
+    set writableMountTargets(value: ReadonlySet<string>) {
+      writableMountTargets = value;
     },
     set reviewerMaskTargets(value: ReadonlyMap<string, string>) {
       reviewerMaskTargets = value;
@@ -611,18 +649,30 @@ export async function createIsolationFixture(
     calls,
     protectedIdentities,
     inputBodies,
-    useRequest: (input: IsolationRequest, selected: "codex" | "claude") => {
-      created.clear();
-      connected.clear();
-      ids.clear();
-      configClosed = false;
-      request = input;
-      configDirectory = path.join(
-        request.managementDirectory,
-        "docker-cli-config",
-      );
-      dynamic = true;
-      provider = selected;
+    useRequest,
+    addExistingResource(
+      id: string,
+      resource: IsolationRequest["resources"][number],
+    ) {
+      assert.equal(dynamic, true);
+      assert.match(id, /^[a-f0-9]{64}$/u);
+      assert.equal(ids.has(id), false);
+      if (resource.kind === "container") assert.equal(resource.network, null);
+      ids.add(id);
+      created.set(id, resource);
+      connected.set(id, resource.kind === "container" ? ["none"] : []);
+    },
+    set beforeCommand(value: ((argv: readonly string[]) => void) | null) {
+      beforeCommand = value;
+    },
+    prepareProviderRequest: (
+      input: IsolationRequest,
+      settings: Parameters<typeof api.prepareIsolation>[1],
+    ) => {
+      const captured = captureIsolationRequest(input);
+      assert.ok(captured.proxy?.profile);
+      useRequest(captured, captured.proxy.profile);
+      return api.prepareIsolation(input, settings);
     },
     ids,
     waitTimeouts,
@@ -657,6 +707,11 @@ export async function createIsolationFixture(
     },
     set waitGate(value: ((argv: readonly string[]) => Promise<void>) | null) {
       waitGate = value;
+    },
+    set startFixtureProcess(value:
+      | ((argv: readonly string[]) => OwnedCommandHandle | null)
+      | null,) {
+      startFixtureProcess = value;
     },
     set pendingRun(value: boolean) {
       pendingRun = value;

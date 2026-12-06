@@ -8,9 +8,9 @@
 
 上流の流れは「CRDD文書をCallerが読む → フロントAI等がTaskを計画・分解 → 実行依頼を明示搬送 → Coordinatorが実行 → Callerへ結果返却」である。必要な文書更新はCallerが別途判断・実施し、委譲するなら文書処理自体をTaskにする。Runtimeのaccepted／completedから文書の完了を自動反映する矢印は設けない。
 
-Coreは「MCP／Workbench → 現在認可 → Domain局所操作 → 単一保存CAS → 読戻し・結果」で閉じる。管理実行は「共通Planの同じ改訂 → Coordinator Admission／選択 → Executor → 既存AI Adapter／DI／PA → 元観測の保存・結果伝播」であり、独自Plan正本を追加しない。[保存の更新順序](Details/execution-model/05_Runtime_Domain.md#runtime-domain-storage)を参照する。目標の実装・実境界検証は未完了。
+定義の操作は「HTTP／MCP → 現在認可 → 実行モデルの読み書き」で閉じる。Taskの実行は「登録済み定義 → 作業領域の待ち行列 → Coordinatorの引渡し → Executorと専門パッケージ → 元の試行の終端保存」で進む。Objectiveは同じ作業領域で所属Taskを調停し、自身に試行を作らない。[分割保存](Details/execution-model/03_Repository_Storage.md#分割保存)を参照する。
 
-新方式の流れは[Workspace契約§3〜5](Details/coordinator/05_Workspace.md#3-packageの責務と依存方向)を正本とする。明示対象→現在認可→Coordinator内のTask／Objective→Execution→AI Adapter／DI→結果・必要なGit成果→人間判断であり、CRUDはDomainへ直接接続できる。コード成果の固定と提案一般の保存を分ける。旧Bundle Storeや二Packageを通る以下の経路は統合前の比較対象で、新方式の接続済み根拠にしない。
+作業領域の処理の流れは[横断契約§3〜5](Details/coordinator/05_Workspace.md#3-packageの責務と依存方向)に従う。定義の編集、試行の実行、Gitの明示操作、人間の成果受入は別の処理とする。以下の旧経路は切替前の比較対象であり、現行の接続・検証の根拠にしない。
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
@@ -85,15 +85,15 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
 
 | データ・状態 | 業務Owner | 保存・利用の境界 |
 |---|---|---|
-| Project／Task、判断点、受付世代、上位Attempt | Coordinator内Task／Objective | 現在状態と終了履歴を分離し、解決済み項目を現在状態へ蓄積しない。 |
-| 単一実行、Docker資源、未解決回復、未搬送結果 | Coordinator | 現在状態の閉集合を単一Writerで保存する。記録の存在だけで実資源の存在・不存在を推定しない。 |
-| 候補本体 | Coordinator内Workspace | 作業領域とCandidateの寿命・明示採否を扱う。Git操作はVersion Controlへ委譲し、Execution完了だけで採用・統合しない。 |
+| Objective・Taskと試行・判断 | Coordinatorの調停と実行モデル | 試行の状態と結果はTaskが所有する。待機順、判断、活動履歴はそれぞれ分けて扱う。 |
+| 実行資源・未解決の回復 | Coordinatorと各技術資源の所有側 | 元の試行・操作と回復参照を結び付ける。記録の存在だけで実資源の存在・不存在を推定しない。 |
+| 作業ツリーの変更とコミット | 作業領域とVersion Control | 編集は作業ツリーに残す。コミット・マージは明示的なGit操作であり、試行の完了だけでは実行しない。 |
 | 実行観測と履歴 | Execution Intelligence | Coordinator内Execution／Taskの観測を区別する。Readerから事実を生成しない。 |
 | 文書観測・文書保存 | 文書モデル | 設定・実行モデルへ直接依存せず、認可済み期待値を受ける。 |
-| 実行State・History保存 | 実行モデル | 単一CASと既存失敗・回復相関を維持し、技術実行を発行しない。 |
+| 現在状態と回復記録の保存 | 実行モデル | [分割保存](Details/execution-model/03_Repository_Storage.md#分割保存)の各記録で更新・回復を照合し、技術実行は発行しない。 |
 | 設定取得・設定保存 | 構成モデル | 設定自身の固定所在だけを扱い、他モデルへ型や汎用Helperを配布しない。 |
 
-以下のRuntime Dataはデータ分類の総称であり、独立Packageや単一の業務状態Ownerではない。上位再入場と下位資源終了を分け、回復完了からProviderの再実行を自動発行しない。現在状態、通常履歴、候補本体、正式Evidence、短命な保存途中ファイルは、同じ永続記録へまとめない。
+実行時データはデータ分類の総称であり、独立パッケージや単一の業務状態の所有者ではない。上位の再入場と下位資源の終了を分け、回復完了からProviderの再実行を自動発行しない。現在状態、通常履歴、作業ツリー、正式な検証根拠、短命な途中保存は、一つの永続記録にまとめない。
 
 ### 2.3 B — 読取り・Project投影
 
@@ -121,7 +121,7 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
 
 `E2`と`E3`は現在責務の外側にあるSourceである。本モデルが所有するのは、許可されたSourceの読取り、欠測の保持および`P5`による結果投影である。
 
-### 2.4 C — Objective／Milestone受入判断
+### 2.4 C — Objective受入判断
 
 ```text
 (P5: Project Projection)
@@ -145,7 +145,7 @@ Projectの入力から状態、実行、観測、投影および候補採用ま�
   (P9) -x (P2／P3)   Task作成・Provider Effectを発行しない
 ```
 
-`P9`は`E7`の明示判断だけを受け付ける。Task完了はObjective判断の根拠、Objective受入記録はMilestone判断の根拠になるが、いずれも書込みAuthorityを自動生成しない。`SPEC-000006`／`SPEC-000007`の読取り要求は`P5`で終了し、`P9`へ到達しない。
+`P9`は`E7`の明示判断だけを受け付ける。Taskの完了はObjectiveの判断根拠だが、書込み権限を生成しない。Milestoneの状態はロードマップから読むだけである。`SPEC-000006`／`SPEC-000007`の読取り要求は`P5`で終了し、`P9`へ到達しない。
 
 ### 2.5 D — 外部情報の送信・候補採用
 
@@ -322,77 +322,28 @@ Workbenchの外部ログイン／共有MCPのOAuth
 | candidate | 採用判断 | 人間が採用 | 正本更新Authorityを別途確認 | 許可時だけ正本更新 | adopted | Authority不明ならcandidate | 候補を保持 | 採用結果と正本更新を観測 |
 | candidate | 却下判断 | 人間が却下 | 候補を処置 | 正本Effect 0 | rejected | 処置不明ならcandidate | 候補Ownerが再入場 | 正本不変と候補処置 |
 
-### Objective／Milestone受入判断
+### Objectiveの成果受入
 
 ```text
-                       ┌─────────────────────────┐
-                       │ 開始                    │
-                       │ 対象Identityを解決する  │
-                       └────────────┬────────────┘
-                                    │ Task根拠あり
-                                    │ 表示だけ／Effect 0
-                                    ▼
-                       ┌─────────────────────────┐
-                       │ S20: Objective判断待ち  │
-                       │ Task根拠・受入条件を確認│
-                       └────────────┬────────────┘
-                                    │ Project運営者の明示判断
-                   ┌────────────────┼────────────────┐
-                   │受入            │差戻し          │判断待ち
-                   ▼                ▼                ▼
-        ┌──────────────────┐ ┌────────────────┐ ┌──────────────────┐
-        │ S21              │ │ S24            │ │ S25              │
-        │ Objective受入済み│ │ Objective差戻し│ │ Objective判断待ち│
-        └────────┬─────────┘ └────────────────┘ └──────────────────┘
-                 │
-                 │ Objective受入記録がある場合だけ
-                 ▼
-        ┌─────────────────────────┐
-        │ S22: Milestone判断待ち  │
-        │ Objective根拠・条件を確認│
-        └────────────┬────────────┘
-                     │ Project運営者の明示判断
-            ┌────────┼────────┐
-            │受入    │差戻し  │判断待ち
-            ▼        ▼        ▼
-   ┌──────────────┐ ┌──────────────┐ ┌────────────────┐
-   │ S23          │ │ S26          │ │ S27            │
-   │Milestone受入済│ │Milestone差戻し│ │Milestone判断待ち│
-   └──────────────┘ └──────────────┘ └────────────────┘
+Objectiveの調停終了
+  │ 同じ調停のTaskの状態と現在の受入条件を確認
+  ▼
+対象Objectiveに判断を要求
+  │ 人が回答（受入・差戻し・判断待ち）
+  ▼
+回答済み ── 対象・根拠・認可を再確認して適用 ──▶ 判断結果の確定
+  │                                                  │
+  └─ 結果が不明なら同じ判断を照会 ◀────────────────┘
 
-戻り経路
-  [S24: Objective差戻し]    -- 同じObjectiveの根拠・条件を再確認 --> [S20]
-  [S25: Objective判断待ち]  -- 同じObjectiveの追加判断を待つ -----> [S20]
-  [S26: Milestone差戻し]    -- 同じMilestoneの根拠・条件を再確認 --> [S22]
-  [S27: Milestone判断待ち]  -- 同じMilestoneの追加判断を待つ -----> [S22]
-
-禁止経路
-  Task完了だけ -------------------------x Objective受入
-  Objective差戻し／判断待ち -----------x Milestone判断開始
-  Objective受入だけ -------------------x Milestone受入
-  読取りProjection --------------------x 判断Authority生成
+Taskの完了だけでは受入にならない。
+Taskの継続判断、Gitマージ、ロードマップ更新はこの流れに含まれない。
 ```
 
-判断を記録したことと受け入れたことを同一状態へ畳まない。Objective受入済みだけがMilestone判断を開始でき、Objective差戻しとObjective判断待ちは同じObjectiveの再確認または追加判断へ戻る。受入・差戻し・判断待ちの各記録は対象Identity、判断者、根拠Revisionと相関し、Task作成またはProvider Effectを発行しない。
-
-| 現在状態 | 契機 | 事前条件 | 処置 | Effect | 次状態 | 失敗時 | cleanup・Recovery | 終了後観測 |
-|---|---|---|---|---|---|---|---|---|
-| 開始 | 対象解決 | exactなObjective IdentityとTask根拠あり | 根拠と受入条件を表示 | 正本Effect 0 | Objective判断待ち | 対象不明・根拠不足は開始前拒否 | 非該当。Effect未発行 | Decision Record、Task、Provider Effect 0 |
-| Objective判断待ち | 明示判断: 受入 | exactな対象・世代・Project運営者Authority | Objective受入を一度記録 | Objective Decision Record一件 | Objective受入済み | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Objective受入記録一件。Task作成／Provider Effect 0 |
-| Objective判断待ち | 明示判断: 差戻し | exactな対象・世代・Project運営者Authority | Objective差戻しを一度記録 | Objective Decision Record一件 | Objective差戻し | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Objective差戻し記録一件。Milestone判断、Task作成、Provider Effect 0 |
-| Objective判断待ち | 明示判断: 判断待ち | exactな対象・世代・Project運営者Authority | Objective判断待ちを一度記録 | Objective Decision Record一件 | Objective判断待ち継続 | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Objective判断待ち記録一件。Milestone判断、Task作成、Provider Effect 0 |
-| Objective差戻し | 根拠・条件の再確認 | 同じObjective Identity | 根拠と受入条件を表示 | 正本Effect 0 | Objective判断待ち | 別Identityなら差戻しを保持 | 非該当。同じIdentityを保持 | 既存差戻し記録を保持。Milestone判断Effect 0 |
-| Objective判断待ち継続 | 追加判断の開始 | 同じObjective Identity | 現在の判断待ちと必要情報を表示 | 正本Effect 0 | Objective判断待ち | 別Identityなら判断待ちを保持 | 非該当。同じIdentityを保持 | 既存判断待ち記録を保持。Milestone判断Effect 0 |
-| Objective受入済み | Milestone判断開始 | exactなObjective受入記録とMilestone Identity | Objective根拠とMilestone受入条件を表示 | 正本Effect 0 | Milestone判断待ち | 受入記録不明・不一致はObjective状態へ戻す | 非該当。Effect未発行 | Milestone Decision Record、Task、Provider Effect 0 |
-| Milestone判断待ち | 明示判断: 受入 | exactな対象・世代・Project運営者Authority | Milestone受入を一度記録 | Milestone Decision Record一件 | Milestone受入済み | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Milestone受入記録一件。Task作成／Provider Effect 0 |
-| Milestone判断待ち | 明示判断: 差戻し | exactな対象・世代・Project運営者Authority | Milestone差戻しを一度記録 | Milestone Decision Record一件 | Milestone差戻し | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Milestone差戻し記録一件。Task作成／Provider Effect 0 |
-| Milestone判断待ち | 明示判断: 判断待ち | exactな対象・世代・Project運営者Authority | Milestone判断待ちを一度記録 | Milestone Decision Record一件 | Milestone判断待ち継続 | 記録結果不明は同じIdentityで再観測 | 重複記録せず同じIdentityへ再入場 | Milestone判断待ち記録一件。Task作成／Provider Effect 0 |
-| Milestone差戻し | 根拠・条件の再確認 | 同じMilestone Identity | Objective根拠とMilestone受入条件を表示 | 正本Effect 0 | Milestone判断待ち | 別Identityなら差戻しを保持 | 非該当。同じIdentityを保持 | 既存差戻し記録を保持。追加Effect 0 |
-| Milestone判断待ち継続 | 追加判断の開始 | 同じMilestone Identity | 現在の判断待ちと必要情報を表示 | 正本Effect 0 | Milestone判断待ち | 別Identityなら判断待ちを保持 | 非該当。同じIdentityを保持 | 既存判断待ち記録を保持。追加Effect 0 |
-| 任意の判断状態 | 明示判断 | 別対象、古い世代、重複またはAuthority不一致 | 理由付き拒否 | Effect 0 | 現在状態を保持 | 同じ | Recovery義務を新設しない | Decision Record、Task、Provider Effect 0 |
-| Objective判断待ち | Task完了 | 明示判断なし | 自動受入を拒否 | Effect 0 | Objective判断待ち | 同じ | 非該当 | Decision Record、Milestone判断、Task作成、Provider Effect 0 |
-| Objective差戻し／判断待ち継続 | Milestone判断開始 | Objective受入記録なし | 開始を拒否 | Effect 0 | 現在状態を保持 | 同じ | 非該当 | Milestone Decision Record、Task、Provider Effect 0 |
-| Milestone判断待ち | Objective受入だけによるMilestone受入 | Project運営者の明示判断なし | 自動受入を拒否 | Effect 0 | Milestone判断待ち | 同じ | 非該当 | Milestone Decision Record、Task、Provider Effect 0 |
+| 操作 | 条件 | 確定するもの | 拒否・結果不明 |
+|---|---|---|---|
+| 判断を要求 | 終了した調停のObjectiveと、それを特定する試行 | 対象Objectiveの判断要求 | 対象と根拠が一致しなければ開始しない |
+| 回答 | 対象判断への回答権限と選択肢 | 回答。まだ成果受入は確定しない | 応答不明なら同じ判断を照会する |
+| 適用 | 終了した同じ調停、変更されていない受入条件、対象Taskの試行と根拠。受入を選んだ場合は全Taskの試行完了も必要 | 対象Objectiveへの適用結果 | 不一致・認可なし・未確定の試行では適用しない。繰り返しでTask、Git、ロードマップは変更しない |
 
 ### 鍵交換の段階と状態
 
@@ -465,7 +416,7 @@ Relationはアクセス権や採用Authorityを自動生成しない。`Project 
 | Task | Project、Objective、Task、Attempt、Generation | 別Attempt結果の混入 |
 | Recovery | 最初の残存可能性から再入場までexact Identity | 新しい／拡大Authorityへの置換 |
 | Projection | Source、Revision／Version、Observed At、Coverage | partialをcomplete、unknownを正常へ変換 |
-| Acceptance Decision | Project、Objective／Milestone、根拠Revision、判断者、判断種別 | ProjectionからのAuthority生成、Task完了からObjective受入、Objective受入からMilestone受入 |
+| Acceptance Decision | 対象Objective、調停とTask試行の根拠、現在の受入条件、回答者と適用結果 | 投影からの意図しない書込み、Task完了からの受入推定、Git・ロードマップの書換え |
 | External Result | Request、Consent Scope、Provider Result、Candidate | returnedをadoptedへ自動昇格 |
 | Historical Context | Source、Occurred At、Applicable Revision、Currentness | historicalをcurrentへ自動採用 |
 | 接続認可 | 現在の外部紐付けと内部利用者、登録済みリポジトリ、本人のGitホスト実効権限 | 表示名・管理ロール・登録だけから内容権限を推定すること |
@@ -489,7 +440,7 @@ Relationはアクセス権や採用Authorityを自動生成しない。`Project 
 
 ## Checklist
 
-- [x] Project状態、単一実行、候補本体、実行履歴の実装Ownerを分離した。
+- [x] 定義・試行、技術回復、作業ツリー、実行活動の責務を分離した。
 - [x] 上位受入判断を下位完了・通知・回復完了から生成しない。
 - [x] 共通保存部品を全業務状態のOwnerとして扱っていない。
 - [x] 基本状態遷移とAnalysis担当欄を照合し、回復再入場・義務解消から新規実行や一律成功を生成する矛盾を是正した。

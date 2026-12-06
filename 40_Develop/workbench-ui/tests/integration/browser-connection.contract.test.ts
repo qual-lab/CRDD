@@ -9,7 +9,6 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { WorkspaceHttpRoutes } from "@qual-lab/crdd-server";
 import {
   changeBrowserSession,
   disconnectGitHost,
@@ -23,9 +22,31 @@ import {
   invalidateWorkbenchRequests,
   requestWorkbench,
 } from "../../src/api/connection.ts";
-import { requestWorkspace } from "../../src/api/mutations.ts";
+import {
+  requestWorkExecutionAction,
+  requestWorkspaceAction,
+} from "../../src/api/mutations.ts";
 import { workbenchPath, workbenchRequest } from "../../src/api/path.ts";
 import { readViewResponse } from "../../src/api/view.ts";
+
+function sharedSessionResponse(authenticated: boolean) {
+  const entry = {
+    mode: "shared",
+    actionToken: "a".repeat(43),
+    loginProviders: [{ id: "google", displayName: "Google" }],
+  };
+  return authenticated
+    ? Response.json({
+        ...entry,
+        username: "fixture",
+        role: "developer",
+        management: {},
+      })
+    : Response.json(
+        { error: "login_required", details: entry },
+        { status: 401 },
+      );
+}
 
 // 実行せず型検査だけで、契約にない組合せを反証する。
 const invalidRouteExamples = () => {
@@ -37,12 +58,6 @@ const invalidRouteExamples = () => {
   workbenchPath(["GET", "/api/workbench/not-registered"]);
   // @ts-expect-error 必須のパス引数は省略できない。
   workbenchPath(["POST", "/api/session/login/:provider"]);
-  const rename: WorkspaceHttpRoutes["rename"] = [
-    // @ts-expect-error 廃棄の経路を改名操作として扱えない。
-    "DELETE",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId",
-  ];
-  return rename;
 };
 void invalidRouteExamples;
 
@@ -80,11 +95,13 @@ test("Topic・Meetingの詳細は指定リポジトリのRESTだけを読み、�
       globalThis.fetch = async (value) => {
         const path = new URL(String(value)).pathname;
         paths.push(path);
-        if (path === "/api/workbench/context")
+        if (path === "/api/session")
           return Response.json({
-            contract: "crdd/workbench/context/v1",
             mode: "single",
             repositoryId: "selected",
+            actionToken: "a".repeat(43),
+            recordActionsConfigured: true,
+            repositoryActions: [],
           });
         return Response.json({
           status: "completed",
@@ -107,7 +124,7 @@ test("Topic・Meetingの詳細は指定リポジトリのRESTだけを読み、�
       url.searchParams.delete("repositoryId");
       await readViewResponse(url, signal);
       assert.deepEqual(paths.slice(1), [
-        "/api/workbench/context",
+        "/api/session",
         `/api/repositories/selected/${kind}s/${id}`,
       ]);
       responseId = "different";
@@ -176,24 +193,15 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
       paths.push(path);
       if (path === "/api/projects/project.example")
         return Response.json({ error: "login_required" }, { status: 401 });
-      assert.equal(path, "/api/workbench/context");
+      assert.equal(path, "/api/session");
       if (cancel) pending.abort();
-      return Response.json({
-        contract: "crdd/workbench/context/v1",
-        mode: "shared",
-        access: {
-          contract: "crdd/workbench/view/v1",
-          view: "access",
-          actionToken: "a".repeat(43),
-          authenticated,
-        },
-      });
+      return sharedSessionResponse(authenticated);
     };
     const login = await readViewResponse(page, signal);
     assert.equal(login.view, "access");
     assert.deepEqual(paths.slice(-2), [
       "/api/projects/project.example",
-      "/api/workbench/context",
+      "/api/session",
     ]);
     authenticated = true;
     await assert.rejects(readViewResponse(page, signal));
@@ -206,7 +214,7 @@ test("Project詳細は表示切替でなくProject資源を読み、別対象を
   }
 });
 
-/** 共有の未選択画面は認証状態によらずcontextだけを読む。 @trace EST-IT-002 */
+/** 共有の未選択画面は認証状態によらずセッションだけを読む。 @trace EST-IT-002 */
 test("共有の未選択画面は概要なしでログインと接続状態を表示する", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
   const originalFetch = globalThis.fetch;
@@ -217,31 +225,22 @@ test("共有の未選択画面は概要なしでログインと接続状態を�
   });
   const paths: string[] = [];
   let authenticated = false;
-  let overviewStatus = 403;
+  let contextStatus = 403;
   globalThis.fetch = async (input) => {
     const path = new URL(String(input)).pathname;
     paths.push(path);
-    if (path === "/api/workbench/overview")
+    if (path === "/api/repositories/private.fixture/context")
       return Response.json(
-        { error: "workbench_context_unavailable" },
-        { status: overviewStatus },
+        { error: "project_context_unavailable" },
+        { status: contextStatus },
       );
-    assert.equal(path, "/api/workbench/context");
-    return Response.json({
-      contract: "crdd/workbench/context/v1",
-      mode: "shared",
-      access: {
-        contract: "crdd/workbench/view/v1",
-        view: "access",
-        actionToken: "a".repeat(43),
-        authenticated,
-      },
-    });
+    assert.equal(path, "/api/session");
+    return sharedSessionResponse(authenticated);
   };
   try {
     for (const signedIn of [false, true]) {
       authenticated = signedIn;
-      for (const route of ["/", "/topic?id=TOPIC-000001"]) {
+      for (const route of ["/", "/?repositoryId=", "/topic?id=TOPIC-000001"]) {
         const model = await readViewResponse(
           new URL(route, origin),
           new AbortController().signal,
@@ -250,10 +249,10 @@ test("共有の未選択画面は概要なしでログインと接続状態を�
         assert.equal(model.authenticated, signedIn);
       }
     }
-    assert.deepEqual(paths, Array(4).fill("/api/workbench/context"));
+    assert.deepEqual(paths, Array(6).fill("/api/session"));
     const selected = new URL("/?repositoryId=private.fixture", origin);
     for (const status of [401, 403]) {
-      overviewStatus = status;
+      contextStatus = status;
       authenticated = false;
       const model = await readViewResponse(
         selected,
@@ -265,11 +264,11 @@ test("共有の未選択画面は概要なしでログインと接続状態を�
       await assert.rejects(
         readViewResponse(selected, new AbortController().signal),
       );
-      assert.deepEqual(paths.slice(-4), [
-        "/api/workbench/overview",
-        "/api/workbench/context",
-        "/api/workbench/overview",
-        "/api/workbench/context",
+      assert.deepEqual(paths.slice(status === 401 ? -4 : -3), [
+        "/api/session",
+        "/api/session",
+        "/api/repositories/private.fixture/context",
+        ...(status === 401 ? ["/api/session"] : []),
       ]);
     }
   } finally {
@@ -423,7 +422,7 @@ test("Workbenchの経路型はメソッドと対象を保ち、値を別のパ�
   );
 });
 
-test("Workspaceの選択と改名は経路と本文で対象を混ぜない", async (t) => {
+test("中断したObjectiveの削除は明示操作で同じ本文なしDELETEを送る", async (t) => {
   const savedLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
   Object.defineProperty(globalThis, "location", {
     configurable: true,
@@ -434,53 +433,151 @@ test("Workspaceの選択と改名は経路と本文で対象を混ぜない", as
       Object.defineProperty(globalThis, "location", savedLocation);
     else Reflect.deleteProperty(globalThis, "location");
   });
-  const calls: { path: string; method: string; body: unknown }[] = [];
+  const requests: unknown[] = [];
   t.mock.method(
     globalThis,
     "fetch",
-    (input: string | URL, options: RequestInit) => {
-      const { pathname, search } = new URL(input, "http://127.0.0.1:12345");
-      calls.push({
-        path: pathname + search,
-        method: options.method ?? "GET",
-        body: options.body ? JSON.parse(String(options.body)) : null,
-      });
-      return Promise.resolve(new Response("{}"));
+    (url: string | URL, options: RequestInit) => {
+      requests.push([new URL(url).pathname, options.method, options.body]);
+      return Promise.resolve(
+        requests.length === 1
+          ? Response.json(
+              {
+                error: "execution_definition_unavailable",
+                details: { status: "unconfirmed" },
+              },
+              { status: 503 },
+            )
+          : Response.json({ id: "objective-a" }),
+      );
     },
   );
-  const workspaceId = "00000000-0000-4000-8000-000000000001";
-  await requestWorkspace("repo.a", {
-    operation: "get",
-    workspaceId,
-    ignored: null,
-  });
-  await requestWorkspace("repo.a", {
-    operation: "rename",
-    workspaceId,
-    name: "改名",
-  });
-  await requestWorkspace("repo.a", {
-    operation: "select",
-    workspaceId,
-    queueId: "queue.target",
-  });
-  assert.deepEqual(calls, [
-    {
-      path: `/api/repositories/repo.a/workspaces/${workspaceId}`,
-      method: "GET",
-      body: null,
-    },
-    {
-      path: `/api/repositories/repo.a/workspaces/${workspaceId}`,
-      method: "PATCH",
-      body: { name: "改名" },
-    },
-    {
-      path: "/api/repositories/repo.a/selected-workspace",
-      method: "PUT",
-      body: { workspaceId, queueId: "queue.target" },
-    },
+  const signal = new AbortController().signal;
+  assert.equal(
+    await requestWorkExecutionAction(
+      "repo.a",
+      { kind: "deleteObjective", objectiveId: "objective-a" },
+      signal,
+      false,
+    ),
+    "unknown",
+  );
+  assert.equal(requests.length, 1);
+  assert.equal(
+    await requestWorkExecutionAction(
+      "repo.a",
+      {
+        kind: "deleteObjective",
+        objectiveId: "objective-a",
+      },
+      signal,
+      false,
+    ),
+    "deleted",
+  );
+  assert.deepEqual(requests, [
+    ["/api/repositories/repo.a/objectives/objective-a", "DELETE", undefined],
+    ["/api/repositories/repo.a/objectives/objective-a", "DELETE", undefined],
   ]);
+  t.mock.restoreAll();
+  const contention = {
+    error: "lock_contended",
+    details: { status: "blocked", reason: "lock_contended" },
+  };
+  const responses = [
+    Response.json(contention, { status: 503, headers: { "Retry-After": "1" } }),
+    Response.json(contention, { status: 503 }),
+    Response.json(contention, { status: 503, headers: { "Retry-After": "1" } }),
+  ];
+  const fetchBusy = t.mock.method(globalThis, "fetch", () => {
+    const response = responses.shift();
+    assert.ok(response);
+    return Promise.resolve(response);
+  });
+  for (const [index, expected] of ["busy", "unknown"].entries()) {
+    assert.equal(
+      await requestWorkExecutionAction(
+        "repo.a",
+        { kind: "deleteObjective", objectiveId: "objective-a" },
+        signal,
+        false,
+      ),
+      expected,
+    );
+    assert.equal(fetchBusy.mock.callCount(), index + 1);
+  }
+  assert.deepEqual(
+    await requestWorkspaceAction(
+      "repo.a",
+      { kind: "delete", workspaceId: "00000000-0000-4000-8000-000000000001" },
+      signal,
+      false,
+    ),
+    { status: "busy" },
+  );
+  assert.equal(fetchBusy.mock.callCount(), 3);
+});
+
+test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了応答を採用しない", async (t) => {
+  const savedLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: "http://127.0.0.1:12345" },
+  });
+  t.after(() => {
+    if (savedLocation)
+      Object.defineProperty(globalThis, "location", savedLocation);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
+  const sourceCommit = "a".repeat(40);
+  const complete = {
+    status: "merged",
+    workspaceId,
+    sourceCommit,
+    head: "b".repeat(40),
+  };
+  const responses = [
+    { ...complete, head: undefined },
+    { ...complete, head: "failed" },
+    { ...complete, sourceCommit: "c".repeat(40) },
+    { ...complete, extra: true },
+    complete,
+  ];
+  const requests: unknown[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (_input: string | URL, options: RequestInit) => {
+      requests.push(JSON.parse(String(options.body)));
+      return Promise.resolve(Response.json(responses.shift()));
+    },
+  );
+  for (const expected of [
+    "unknown",
+    "unknown",
+    "unknown",
+    "unknown",
+    "merged",
+  ]) {
+    assert.deepEqual(
+      await requestWorkspaceAction(
+        "repo.a",
+        {
+          kind: "merge",
+          workspaceId,
+          sourceCommit,
+        },
+        new AbortController().signal,
+        false,
+      ),
+      { status: expected },
+    );
+  }
+  assert.deepEqual(
+    requests,
+    Array.from({ length: 5 }, () => ({ sourceCommit })),
+  );
 });
 
 /**
@@ -512,11 +609,11 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
   };
   try {
     invalidateWorkbenchRequests();
-    const without = await requestWorkbench("/api/workbench/overview");
+    const without = await requestWorkbench("/api/session");
     assert.equal(new Headers(observed?.headers).has("authorization"), false);
     assert.equal(observed?.credentials, "omit");
     assert.equal((await without.json()).status, "completed");
-    const shared = await requestWorkbench("/api/workbench/overview", {}, true);
+    const shared = await requestWorkbench("/api/session", {}, true);
     assert.equal(new Headers(observed?.headers).has("authorization"), false);
     assert.equal(observed?.redirect, "manual");
     assert.equal(observed?.credentials, "same-origin");
@@ -525,11 +622,11 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
     assert.equal((await shared.json()).status, "completed");
     const beforeRejected = calls;
     await assert.rejects(
-      requestWorkbench("https://example.invalid/api/workbench/overview"),
+      requestWorkbench("https://example.invalid/api/session"),
       { message: "workbench_request_rejected" },
     );
     await assert.rejects(
-      requestWorkbench("/api/workbench/overview", {
+      requestWorkbench("/api/session", {
         headers: { authorization: "Bearer other" },
       }),
       { message: "workbench_request_rejected" },
@@ -537,7 +634,7 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
     const cancelled = new AbortController();
     cancelled.abort();
     await assert.rejects(
-      requestWorkbench("/api/workbench/overview", { signal: cancelled.signal }),
+      requestWorkbench("/api/session", { signal: cancelled.signal }),
       { message: "workbench_request_rejected" },
     );
     assert.equal(calls, beforeRejected);
@@ -546,7 +643,7 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
       new Promise<Response>((resolve) => {
         release = resolve;
       });
-    const late = requestWorkbench("/api/workbench/overview");
+    const late = requestWorkbench("/api/session");
     assert.ok(release);
     invalidateWorkbenchRequests();
     release(new Response("old user result"));
@@ -562,7 +659,7 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
       },
     });
     globalThis.fetch = async () => new Response(stream);
-    const large = await requestWorkbench("/api/workbench/overview");
+    const large = await requestWorkbench("/api/session");
     assert.equal((await large.arrayBuffer()).byteLength, 16777217);
     assert.equal(cancelledReader, false);
     assert.equal(stream.locked, false);
@@ -571,10 +668,7 @@ test("Browser要求は単体と共有のCookie送信を区別し、古い応答�
       observed = options;
       return new Response(null, { status: 204 });
     };
-    assert.equal(
-      (await requestWorkbench("/api/workbench/overview")).status,
-      204,
-    );
+    assert.equal((await requestWorkbench("/api/session")).status, 204);
     assert.equal(new Headers(observed?.headers).has("authorization"), false);
   } finally {
     invalidateWorkbenchRequests();
@@ -630,7 +724,7 @@ test("Browser要求の開始後取消は再送せず応答Readerを解放する"
       observedSignal = options?.signal;
       return new Response(stream);
     };
-    const reading = requestWorkbench("/api/workbench/overview", {
+    const reading = requestWorkbench("/api/session", {
       signal: cancellation.signal,
     });
     await started;
@@ -656,7 +750,7 @@ test("Browser要求の開始後取消は再送せず応答Readerを解放する"
         );
       });
     };
-    const waiting = requestWorkbench("/api/workbench/overview", {
+    const waiting = requestWorkbench("/api/session", {
       signal: waitingCancellation.signal,
     });
     waitingCancellation.abort();
@@ -671,7 +765,7 @@ test("Browser要求の開始後取消は再送せず応答Readerを解放する"
       throw networkFailure;
     };
     await assert.rejects(
-      requestWorkbench("/api/workbench/overview"),
+      requestWorkbench("/api/session"),
       (error) => error === networkFailure,
     );
     assert.equal(calls, 3);

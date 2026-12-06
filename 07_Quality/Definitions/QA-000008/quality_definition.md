@@ -1,34 +1,28 @@
 # QA-000008 Runtime Dataと資源Lifecycleの検証定義
 
-## 保存領域の観測と保存Ownerの現在性
+## 分割保存の観測・更新・回復
 
-形式v8の保存識別値は、正規ディレクトリと確定した実体から導く。実体識別値の欠測では発行せず、保存中の元実体や上位の利用許可が失効した場合は停止する。旧形式は不存在と区別し、初期化や保留ファイルの作成で上書きしない。
+[分割保存の設計](../../../06_Architecture/Details/execution-model/03_Repository_Storage.md#分割保存)に従い、検証済みリポジトリへの保存、確定版の置換、排他の解放、別プロセスからの回復を別々に確認する。履歴は照会用であり、回復・確定・再送の前提にしない。
 
-Gitのない試験用ディレクトリに対し、公開の定義初期化・計画保存・再読取りを確認する。短期排他の競合・強制終了試験は同一の確定ディレクトリを別Processへ渡して実行し、起動位置から保存先を探す処理は試験対象にしない。
+| 検証する条件 | 現行の確認先 |
+|---|---|
+| Gitのない試験先でも実体を照合し、偽の基点・実体不明・途中の差替えでは書かない。利用側の名前付きの配置、任意のRoot構築と別領域への流用も照合する。 | [保存の基点](../../../40_Develop/execution-model/tests/integration/storage-repository.contract.test.ts)、[保存Consumer閉包](../../../40_Develop/crdd-server/tests/integration/storage-consumer-closure.integration.test.ts) |
+| 初回準備の同じ排他だけが競合する。プロセスを失った後は元の世代を確認できるまで妨げを保全し、解放未確認を成功にしない。 | [初回準備の排他](../../../40_Develop/execution-model/tests/integration/state-lock.contract.test.ts) |
+| 新規受付と再入場で、確定済みの元Task・試行・待機行列を混同しない。処置前拒否、置換後の照合不明、権限失効、解放不明では、別対象を書き換えず必要な回復参照を保持する。 | [受付](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[引渡しと終端](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[Host技術記録](../../../40_Develop/execution-model/tests/integration/split-host-record.contract.test.ts) |
+| 修復・再起動では、同じ元版・回復参照・記録の実体だけを用い、処置の未発行と結果不明を区別する。保全した記録を新しい要求に流用しない。 | [分割修復](../../../40_Develop/coordinator/tests/integration/split-docker-repair.contract.test.ts)、[分割再起動の回復](../../../40_Develop/coordinator/tests/integration/docker-restart-recovery-storage.contract.test.ts) |
 
-旧来のRepository参照を通常保存へ渡しても、準備処理・排他取得・保存領域の作成に進まないことを確認する。Git配置が変化しても保存先の実体と上位の現在性が有効なら保存結合は変わらない。実行モデルのSourceとPackage宣言にVersion Controlの型・実装依存がないことを公開境界試験で固定する。
+これらの試験で `RDL-IT-001`／`003`／`004` の配置・拒否・回復の一部を確認する。正式な検証義務やID、`RDL-ST-002` の終了後確認、`RDL-UT-005` の用途分類は維持する。過去の単一保存と一時操作の専用シナリオは、[当時の計画](../../../99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#legacy-snapshot-storage)で追跡し、現行回帰の判定には使わない。
 
-回復の現在性は上位から通知する。Gitのない試験先でも回復照会ができること、現在性が失効した場合は回復照会を成立させないこと、旧来のRepository参照だけでは回復照会を受理しないことを確認する。上位の試験では参照した改訂が変わると回復用途が失効し、終端保存には回復用途の改訂条件を持ち込まないことを確認する。
+## 借用する作業領域とレビューの読取り
 
-初めて修復結果を保存するときは、保留ファイルの再flush中に改訂が変われば正本を置換せず、最終読戻し中に改訂が変われば置換済みでも保存成功を返さないことを確認する。いずれも回復参照を返し、排他を解放し、履歴の確定へ進まない。
+`RFD-IT-013` の[作業領域の試験](../../../40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts)で、次を確認する。
 
-私有の物理領域操作はGitのない試験ディレクトリで確認し、起点の欠測を領域不存在と区別する。既存領域を新規作成とみなさず、公開保存入口では従来の不正Root・Owner失効・Lock解放不明・親置換・部分保存の拒否を維持する。物理領域操作の単独成立を、普通の保存や回復を認可できる根拠にしない。
+- 選択済みの作業領域と実体を照合する。対象の省略・不一致は、別の作業領域や自前の作業ツリーへの切替理由にしない。
+- 開始前の未コミット変更とステージ済みの内容を保つ。レビューの準備・回収では元の本文を複製せず、Gitを起動してファイル一覧を作り直さない。配置確認に必要なGitの観測とは区別する。
+- 認識済みの機密パス・本文をレビューに渡さない。大きな本文でも一律に複製したり、読めない本文を空として成功にしたりしない。是正後に再レビューするときは再び読取り範囲を確認する。
+- マージ競合があっても、レビュー準備と回収でインデックス、HEAD、`MERGE_HEAD`、既存本文を変更しない。マージ、ステージ、コミット、リモート操作の契約はTask実行と分ける。
 
-履歴を更新・照合する基点は取得済みの保存Ownerから得る。別の保存先へ向けられた場合は双方の履歴と保留ファイルを変更せずに停止し、履歴の破損・観測不能は正常な欠測と区別する。複数リンクの履歴を拒否する試験では、リンク数の観測値を注入し、OSによるリンク作成自体は検証対象にしない。物理保存実装がVersion Controlを直接参照しないことは、既存の利用元一覧でも確認する。
-
-明示初期化・実行Queue受付・Host操作の開始記録で使う保存準備は上位が担当する。実行モデルの初期化試験では準備の失敗・結果不明で領域を新設せず、既存の失敗分類と回復参照を保持すること、既存状態には準備を呼ばないことを確認する。HTTPの実行定義試験では、不正な要求ではGit除外を変更せず、有効な初期化でのみ除外を登録して状態を保存することを確認する。
-
-## Git対象の変更観測
-
-既存`RFD-IT-013`で、借用先の同一性、開始時の未Commit変更の保持、Reviewerの読取り範囲と大きな本文の搬送を確認する。追跡済みファイルと無視されていない未追跡ファイルだけを対象とし、一覧取得の失敗を空一覧に読み替えない。
-
-Reviewerへの受渡しは同じ試験で、許可本文・明示された不存在・無視対象の非搬送、読取り不明と認識済み機密の拒否を確認する。Task開始時はツリーをGitで走査せず、レビュー準備で一度だけGit可視Pathを列挙する。本文は作業領域へ書き込まない。TaskはWorkspace内の変更を全件観測したとは報告しない。
-
-マージ競合中の専用Workspaceでも、ファイル編集・レビュー用の候補観測は通常Index、専用BranchのHEAD、`MERGE_HEAD`を変更しない。TaskはGit Object、専用Ref、一時Indexを作らず、旧操作に記録済みの専用Refだけは期待値付きの既存回復を別途確認する。競合の確定・通常Commit・Remote操作はTask実行の検証とは分ける。
-
-## 借用専用Snapshotの境界
-
-同じ`RFD-IT-013`で、借用対象の省略・不正値から自己所有Workspaceへ切り替えないこと、許可範囲外のファイルをReviewerに渡さないこと、認識済み機密のPath・入れ子Path・本文を送信しないことを確認する。是正後の再レビューは最新の許可本文を取得する。Executorが作業した全ファイルの帰属や、許可範囲外の実書込みの全件検出はTaskの保証に含めない。
+作業領域の明示破棄では処置対象と継続して保持する成果を区別し、観測不能や未確定の資源を時間だけで削除しない。未コミット変更を含めた破棄の表示と結果は[作業領域の現行設計](../../../06_Architecture/Details/coordinator/05_Workspace.md)に従う。
 
 ## 保存Consumer閉包試験のOwner
 
@@ -37,18 +31,6 @@ Reviewerへの受渡しは同じ試験で、許可本文・明示された不存
 現在の閉包試験では、Coordinatorの実行用Host領域と実行モデルの一時領域を分ける。名前付き領域の準備は、Host作成OwnerのoperationsとAttempt保存Ownerのtmpを、それぞれ確定したRepository参照と対応付ける。operationsの利用元をHost作成・回復Ownerに限定し、領域の登録をraw Root構築の許可にしない。別Consumer・別領域・未登録領域・raw構築を負例で拒否する。
 
 Host作成・回復とそのwx排他は名前付き所在から接続し、既存の正式ID・同じLock名と取得順を維持する。ERB-IT-003の限定試験で、正規Repository参照とOP ID、raw入力の発行0、Lock残存・通常解放、子Root存在・明示不存在・親欠測／不正を区別する。RDL-IT-001はResolverへの検証済み入力のrootと、返却した保存Rootの不正な利用を混同せず、返却Rootの直接利用・分割代入・親逆算を拒否する。
-
-## 未接続Temporary Operationの退役 — 2026-11-12
-
-旧署名準備の本番Callerがa04ecb703で撤去されたため、実行モデルのTemporary Operation実装・専用IT／ST・fixture二個を代替なしで退役する。active Catalogの`runtime-data:integration:temporary-operation-lifecycle`と`runtime-data:system:temporary-operation-cleanup`を退役し、過去の結果は変更Evidenceへ残す。`RDL-IT-003`・`RDL-IT-004`・`RDL-ST-002`の正式ID・元の検証義務は削除せず、この旧一時操作APIに対応した自動化sliceだけを現行適用範囲から外す。これを正式項目全体のPass、未評価範囲の免除又は一般清掃保証の成立としない。
-
-通常State／Attempt／履歴の保存・回復・Root／Path・実体・Lock・CASは維持する。退役APIの成功を期待するだけの代替試験は作らず、現役state-io／保存Consumer閉包／共通wxの既存試験で共有処理の非退行を確認する。過去保持物は走査・操作せず、旧一時文書が不存在とは主張しない。
-
-## 実行モデルの24 Source配置への追従 — 2026-11-12
-
-既存のState／History／Decision／Task／Attempt／Workspaceの検査・保存・終了・回復項目を、各モデルのcrud／validation／typesとstorage/store／lockへ対応付ける。正式項目のID・評価を移動だけで変更しない。Source抽出・私有import・故障注入を新Ownerへ接続し、Stateの短命Mapと一回使用Protocolを同じ実体で確認する。旧PathのWrapperや試験用のRoot公開を追加せず、機密検査はCoordinatorの送信境界試験で確認する。
-
-保存先・Schema・Hash・Identity・Lock・CAS・現在性確認・保持条件・部分Effect／Cleanup・回復参照は維持する。EM既存32 Suiteと影響する利用側の限定結果は変更Evidenceへ記録し、全体回帰・実AI／Docker・過去保持物の成立を主張しない。
 
 ## 構成モデルの責務配置とManifest読取り — 2026-11-12
 
@@ -60,45 +42,11 @@ Host作成・回復とそのwx排他は名前付き所在から接続し、既�
 
 既存RDL-UT-005／RDL-IT-001のうち、報告本文・sidecar・中断intentのbyte／Hash／実体照合、部分保存・観測不能・削除対象外保全をExecutorのreport UT／ITへ接続する。共通Lock・本番State・判断保存の保証はDomainの既存試験が所有し、報告保存の成功で代用しない。旧Domain committed-jsonの本番公開と専用試験Pathは退役する。容量制限付きReaderはState・設定・AM・CLIの現役Consumerに必要な一実装を維持し、用途別コピーを増やさない。
 
-## Runtime Domain共通保存の追加シナリオ — 2026-10-27
-
-[単一保存契約](../../../06_Architecture/Details/execution-model/01_Architecture.md#storage)と[検証への引渡し](../../../06_Architecture/Details/execution-model/01_Architecture.md#verification)を既存RDL項目へ接続する。新Local Item・総数変更は行わず、すべてNot Run。
-
-| 既存項目 | 入力・刺激／Oracle | 終了後に確認するもの |
-|---|---|---|
-| RDL-IT-001、RDL-IT-003 | 管理実行区画を持つ状態へCore更新、ClaimとCoreの同時CAS、対象Hashのみ／全体Hashのみ差。一方だけ確定、古いAutomationの上書き0 | 元unknown・Recovery ID・Lease・受領・配送・履歴pendingと非対象の相関保全。Docker／Provider呼出し0 |
-| RDL-IT-003、RDL-ST-002 | 実Filesystemのwrite／replace／読戻し／Lock解放／応答喪失、history確定後state未確認を分けて刺激 | 保存発行と確定・解放を区別した結果。元改訂・行Hash・時刻・exact参照を保持し、重複append・自動再送0 |
-| RDL-IT-001、RDL-IT-004 | 合成の旧新領域、未解決あり、Owner不明、未知Schema、既存v5の管理必須fieldをCoreに流用する候補 | 不在を新品扱いしない。旧新対応の全数表と別有効化承認がない間は実移行・削除0 |
-| RDL-UT-005、RDL-IT-003 | state16MiB、UTF-8・Root・実体差、既存pending、一般JSON sidecarとの取り違え | 上限境界、観測不能と不存在の区別、短期Owner終了確認。Lock marker削除を排他解放としない |
-
-一回出版・五Contextの技術的成立確認はQA-000003の追加シナリオを併用し、同じ実測を二重の結果数へ数えない。Schemaのfield対応と新識別子、フロントAI移行の具体手順は実装前の検証入力であり、今回の資料追加だけで完成としない。
-
-## Coordinatorの単一保存・履歴移送 — 2026-10-22
-
-[単一保存Lifecycle](../../../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#unified-storage-lifecycle)へ既存`RDL-IT-001`／003／004、`RDL-ST-002`、`RDL-UT-005`の条件を追加する。新方式はNot Runで、旧二Stateの成功結果を継承しない。
-
-- 一つの検証済みRoot、保存改訂、変更前Hash、短期排他から全区画を更新する。Taskの業務世代・Owner世代・受付世代を保存CASと混同しない。
-- state／historyそれぞれのcreate・write・flush・rename・読戻し・解放を実Filesystemで中断させ、Effect未発行と発行後不明を区別する。状態候補・元版の不一致、Root／実体差、観測不能を空状態へ畳まない。
-- history出版済み・state未確認の再入場は、同じIdentity・時刻・行Hashで確認し重複appendしない。履歴確定前に元結果を消さず、未確定移送・未解決回復を30日期限整理へ含めない。
-- 履歴確認前の耐久Consumer受領保存を拒否する。結果保存済み未受領と、受領・内部配送待ち解消の同一更新後の応答喪失を別の中断窓として実保存で確認し、Provider再実行・二重適用・再受領を起こさない。
-- 同じ結果、回復義務、技術cleanupと受理事実が二つの正本に保存されないことをSchema・実保存・再入場で確認する。参照・業務状態の導出・履歴要約・短命置換候補を、別の実行結果や二重Authorityへ読み替えない。
-- 保存Lock保持中の外部待機・通知・Docker処置・再取得を拒否し、解放不明は成功にしない。`state.lock` marker削除をOS排他の解放証明にしない。
-- Task／Operationを整理してもWorkspace、統合・採用結果、必要な受理と回復参照が失われないことを確認する。Host保護判断は別正本のまま、通常履歴期限対象外とする。
-- 旧二保存形式と未知Schemaは拒否し、互換Readerや二重書込みを残さない。フロントAIによる移行手順の検証と、今回禁止されている②保持物の処置を分ける。
-
-通常保存・読戻しと実子Processの中断観測を用い、突然の電源断・任意OS・実Docker／Providerの未観測保証を試験件数から生成しない。
-
 ## Repository追加通信設定の読取り（2026-10-21）
 
 `RDL-IT-001`の`network-policy.integration.test.ts`は公開Readerを検証済みRootと自己生成Fileへ接続し、親・File不存在だけの既定値、明示空、未Commitの現在値、深い不変Snapshot、別Repository非共有、重複／escape重複Key、型・版・件数・文字数・16KiB・UTF-8の境界を確認する。File以外・hardlink・File／親Identity差・読取り不能・不在再確認前の出現はunavailableとし、値を返さない。read故障でも取得済みdescriptorを閉じる。設定の取得成功を追加通信の許可・実強制成立へ拡張しない。
 
-## Workspace方式の追加検証条件（2026-10-17）
-
-Merge分析資料は既存`RDL-IT-001`／003へ追加する。最初のMergeでの`merge-result.md`生成と後続Mergeでの更新、対象Workspace・取込Commit・分析Taskとの相関、要点・未解決事項・Decision参照の保存と読戻しを確認する。保存拒否・読戻し不明・中断・対象更新時は資料の未確定／古さを表示し、分析完了と誤認しない。保存失敗を先行Mergeの未実施・自動Rollback・成果削除へ変換せず、同じ対象の未完了保存へ戻る。Task／Decision本文や全ログを重複した正本として蓄積しない。
-
-[Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md)の`domain-model.workspace-placement`（ARCH-000011／000009）を導出する。`RDL-UT-005`はDirect／Isolated・一時資源／継続成果・参照中／清掃可能の分類、`RDL-IT-001`／004はTool Runtimeと対象Repository、linked worktreeから所属Rootへの解決、一般再帰／AI収集／Build入力の除外と明示読取りを確認する。`RDL-IT-003`／`RDL-ST-002`は実行失敗・取消・途中破棄で既存成果と参照を保全し、許可された実行資源だけを回収する。`RDL-UAT-006`は継続Workspaceの保持・破棄と未解決資料を利用者が区別できるか評価する。旧Candidateの168時間や通常履歴の30日をWorkspace一律削除へ転用しない。共通Tool Runtimeのログ／Cache／一時物へ他Repositoryの本文・秘密値を混在させず、確認不能を不存在にしない。
-
-本節の新方式はすべてNot Run。既存Local Itemの元結果・旧方式のEvidenceは維持し、新方式の実装／接続／実測へ継承しない。詳細Schema・操作許可・dirty／Commit処理の未決は該当実装前の停止条件とする。条件区分は正常・境界・準正常・異常・回復を扱い、UTの値判定、ITの実保存／実Git／実Mount、公開ST、利用者UATを相互代替しない。
+試験段階は相互に代替しない。実保存や代役の成功を、電源断・実Docker・実Provider・利用者受入の確認へ広げない。
 
 成果物種別: Quality定義
 Quality ID: `QA-000008`

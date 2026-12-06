@@ -15,9 +15,71 @@ import test from "node:test";
 
 import { parseRepositoryProjectContextMarkdown } from "../../src/project-context/parse.ts";
 import { parseQualityCenter } from "../../src/quality/parse.ts";
-import { parseRepositoryReleaseProjectionMarkdown } from "../../src/release/parse.ts";
+import {
+  parseRepositoryMilestonesMarkdown,
+  parseRepositoryReleaseProjectionMarkdown,
+} from "../../src/roadmap/parse.ts";
+
+test("ロードマップの版ラベルは数値バージョンに限定せず予約値と区別する", () => {
+  const rows = (labels: string[], declaration: string[] = []) =>
+    [
+      "## 2. 版ごとにできるようになること",
+      "",
+      ...declaration,
+      "",
+      "| 版 | 利用者ができるようになること | 成立させる基盤 | この版では行わないこと |",
+      "| --- | --- | --- | --- |",
+      ...labels.map((label) => `| ${label} | 目標 | 基盤 | 対象外 |`),
+    ].join("\n");
+  const expected = ["Phase1", "Stage1", "v0.22.0"];
+  const parsed = parseRepositoryMilestonesMarkdown(
+    rows([...expected, "将来版"], ["現在のマイルストーン: Stage1"]),
+  );
+  assert.equal(parsed.currentMilestoneId, "Stage1");
+  assert.deepEqual(
+    parsed.milestones.map(({ milestoneId }) => milestoneId),
+    expected,
+  );
+  assert.equal(
+    parseRepositoryMilestonesMarkdown(
+      rows(expected, ["```text", "現在のマイルストーン: Phase1", "```"]),
+    ).currentMilestoneId,
+    null,
+  );
+  for (const states of [
+    ["現在のマイルストーン: Missing"],
+    ["現在のマイルストーン: Phase1", "現在のマイルストーン: Stage1"],
+  ])
+    assert.throws(
+      () => parseRepositoryMilestonesMarkdown(rows(expected, states)),
+      /current_milestone_invalid/u,
+    );
+  assert.throws(
+    () =>
+      parseRepositoryMilestonesMarkdown(
+        `${rows(expected, ["現在のマイルストーン: Phase1"])}\n\n${rows(expected, ["現在のマイルストーン: Stage1"])}`,
+      ),
+    /milestone_section_ambiguous/u,
+  );
+  for (const label of ["current", "none"])
+    assert.throws(
+      () => parseRepositoryMilestonesMarkdown(rows([label])),
+      /milestone_row_invalid/u,
+    );
+});
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
+
+test("配布ロードマップにマイルストーン節がなければ未設定として読む", async () => {
+  const markdown = await readFile(
+    path.join(repositoryRoot, "template/99_Roadmap/01_Roadmap.md"),
+    "utf8",
+  );
+  assert.deepEqual(parseRepositoryMilestonesMarkdown(markdown), {
+    milestones: [],
+    currentMilestoneId: null,
+  });
+});
 
 /**
  * 現行Project ContextからIdentityと五場面を同じ意味で取得できることを検証する。
@@ -107,14 +169,14 @@ Repository Role: \`development\`
 });
 
 /**
- * 現行Release ProjectionからPlanの固定項目を取得できることを検証する。
+ * 現行Release Projectionを、その文書の値のまま読めることを検証する。
  *
  * @responsibility Release ProjectionとConsumer Readerの構造同値性を判定する。
  * @trace PPR-IT-019
  * @precondition Repository Rootに現行99_Roadmap/03_Releases.mdが存在する。
  * @stimulus 現行MarkdownをRelease Projection Readerへ入力する。
  * @observation Baseline、対象Version、期限、Risk、Scope、依存および判断を観測する。
- * @oracle v0.21.0からv0.22.0への現在計画を取得し、正本URLや推測値を追加しない。
+ * @oracle 版、日程、段階、依存を現在の記載どおり取得し、正本URLや推測値を追加しない。
  * @cleanup N/A: 読取りだけであり資源を保持しない。
  * @boundary PPR-IT-019=Direct Boundary: project-operation Test Source→対象契約
  */
@@ -124,30 +186,125 @@ test("現行Release ProjectionをProject Plan Read Modelへ変換する", async 
     "utf8",
   );
   const projection = parseRepositoryReleaseProjectionMarkdown(markdown);
-
-  assert.deepEqual(
-    {
-      publishedBaseline: projection.publishedBaseline,
-      targetVersion: projection.targetVersion,
-      targetReleaseDate: projection.targetReleaseDate,
-      scheduleRisk: projection.scheduleRisk,
-    },
-    {
-      publishedBaseline: "v0.21.0",
-      targetVersion: "v0.22.0",
-      targetReleaseDate: "2026-10-03",
-      scheduleRisk: "高い",
-    },
-  );
+  const rows = (heading: string) => {
+    const section = markdown
+      .replace(/\r\n/gu, "\n")
+      .split(/^## /mu)
+      .find((part) => part.startsWith(`${heading}\n`));
+    assert.ok(section, heading);
+    return section
+      .split("\n")
+      .filter((line) => line.trimStart().startsWith("|"))
+      .slice(2)
+      .map((line) =>
+        line
+          .split("|")
+          .slice(1, 3)
+          .map((cell) =>
+            cell
+              .trim()
+              .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
+              .replace(/`([^`]+)`/gu, "$1"),
+          ),
+      );
+  };
+  const currentRows = rows("1. 現在状態");
+  for (const [label, value] of [
+    ["公開済みBaseline", projection.publishedBaseline],
+    ["次の対象", projection.targetVersion],
+    ["目標リリース日", projection.targetReleaseDate ?? "未設定"],
+    ["現在の作業状態", projection.workState],
+    ["リリース判断", projection.releaseDecision],
+    ["日程リスク", projection.scheduleRisk],
+  ]) {
+    assert.equal(
+      currentRows.find(([item]) => item === label)?.[1],
+      value,
+      label,
+    );
+  }
   assert.deepEqual(
     projection.scope.map((item) => item.stage),
-    ["Group B", "Group C", "Group D", "Release Gate"],
+    rows("2. 現在Scope").map(([stage]) => stage),
   );
   assert.deepEqual(
     projection.dependencies.map((item) => item.item),
-    ["工程依存", "現在人間判断", "後続判断"],
+    rows("3. 依存と判断").map(([item]) => item),
   );
   assert.doesNotMatch(JSON.stringify(projection), /\.\.\//u);
+});
+
+/** Release Projectionの正常・欠落例が同じ構造を使うための固定入力。 @trace PPR-IT-019 */
+function releaseProjectionFixture(targetDate: string): string {
+  return `# CRDD Releases
+
+## 1. 現在状態
+
+| 項目 | 現在値 | 正本 |
+|---|---|---|
+| 公開済みBaseline | \`v1.0.0\` | [正本](../baseline) |
+| 次の対象 | \`v1.1.0\` | [正本](../roadmap) |
+| 目標リリース日 | ${targetDate} | [正本](../schedule) |
+| 現在の作業状態 | In Progress | owner |
+| リリース判断 | 未実施 | owner |
+| 日程リスク | 注意 | owner |
+
+## 2. 現在Scope
+
+| 段階 | 範囲 | 現在状態 | 正本 |
+|---|---|---|---|
+| 検証 | 対象機能 | In Progress | [検証](../evidence) |
+| 公開準備 | 配布物 | Planned | [手順](../release) |
+
+## 3. 依存と判断
+
+| 項目 | 現在状態 | 次の処置／判断 |
+|---|---|---|
+| 工程依存 | 検証の完了を待つ | 完了後に公開準備 |
+| 現在人間判断 | なし | 変更なし |
+`;
+}
+
+/** 日程の有無と自由な段階名を、時点に依存しない契約値で照合する。 @trace PPR-IT-019 */
+test("Release Projectionは日程の有無と段階・依存の記載を保持する", () => {
+  for (const [input, date] of [
+    ["`2030-01-15`", "2030-01-15"],
+    ["未設定", null],
+  ] as const) {
+    assert.deepEqual(
+      parseRepositoryReleaseProjectionMarkdown(releaseProjectionFixture(input)),
+      {
+        publishedBaseline: "v1.0.0",
+        targetVersion: "v1.1.0",
+        targetReleaseDate: date,
+        workState: "In Progress",
+        releaseDecision: "未実施",
+        scheduleRisk: "注意",
+        scope: [
+          {
+            stage: "検証",
+            scope: "対象機能",
+            state: "In Progress",
+            owner: "検証",
+          },
+          {
+            stage: "公開準備",
+            scope: "配布物",
+            state: "Planned",
+            owner: "手順",
+          },
+        ],
+        dependencies: [
+          {
+            item: "工程依存",
+            state: "検証の完了を待つ",
+            next: "完了後に公開準備",
+          },
+          { item: "現在人間判断", state: "なし", next: "変更なし" },
+        ],
+      },
+    );
+  }
 });
 
 /**
@@ -165,30 +322,12 @@ test("現行Release ProjectionをProject Plan Read Modelへ変換する", async 
 test("必須項目が欠けたRelease Projectionを推測補完しない", () => {
   assert.throws(
     () =>
-      parseRepositoryReleaseProjectionMarkdown(`# CRDD Releases
-
-## 1. 現在状態
-
-| 項目 | 現在値 | 正本 |
-|---|---|---|
-| 公開済みBaseline | v0.21.0 | owner |
-| 次の対象 | v0.22.0 | owner |
-| 目標リリース日 | 未設定 | owner |
-| 現在の作業状態 | In Progress | owner |
-| リリース判断 | 未実施 | owner |
-
-## 2. 現在Scope
-
-| 段階 | 範囲 | 現在状態 | 正本 |
-|---|---|---|---|
-| Group B | Scope | Planned | owner |
-
-## 3. 依存と判断
-
-| 項目 | 現在状態 | 次の処置／判断 |
-|---|---|---|
-| 工程依存 | N/A: 依存なし | 継続 |
-`),
+      parseRepositoryReleaseProjectionMarkdown(
+        releaseProjectionFixture("未設定").replace(
+          "| 日程リスク | 注意 | owner |\n",
+          "",
+        ),
+      ),
     /release_projection_value_missing/u,
   );
 });

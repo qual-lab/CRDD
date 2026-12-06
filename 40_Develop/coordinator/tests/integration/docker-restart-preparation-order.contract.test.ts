@@ -5,7 +5,7 @@
  * @trace ERB-IT-014
  * @trace PRL-IT-013
  * @level IT
- * @scope 現在Snapshot、準備Map、全Scopeの排他順、要求checkpoint。
+ * @scope 分割保存の現在Scope、準備Map、全Scopeの排他順、要求checkpoint。
  * @boundary ERB-IT-014=Related 2 Blocks: 本番準備本文→状態Reader／Writer・既存排他の観測境界。
  */
 
@@ -14,26 +14,21 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { isDeepStrictEqual } from "node:util";
 import { runInThisContext } from "node:vm";
 import {
-  parseDockerTaskRecoveryId,
   type ExecutionOperationRecord,
+  parseDockerTaskRecoveryId,
 } from "@qual-lab/crdd-execution-model";
 import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import {
   persistDockerRestartCheckpoint,
   prepareDockerRestart,
   releaseDockerRestartPreparation,
   verifyDockerRestartPreparation,
 } from "../../src/lifecycle/environment.ts";
-import { snapshotJsonValue } from "../../src/lifecycle/validation.ts";
-import {
-  canonicalJson,
-  fixtureVersionEvidence,
-  restartRequestIdFixture,
-} from "../support/contract-assertions.ts";
+import { restartRequestIdFixture } from "../support/contract-assertions.ts";
 
 type DockerRestartCheckpoint = NonNullable<
   ExecutionOperationRecord["dockerRestart"]
@@ -79,7 +74,6 @@ const source = fs.readFileSync(
   "utf8",
 );
 const body = [
-  "restartScopeIncludes",
   "prepareDockerRestart",
   "verifyDockerRestartPreparation",
   "persistDockerRestartCheckpoint",
@@ -123,7 +117,7 @@ function fixture() {
     identitySha256: nonce,
     identityJson: JSON.stringify({ operationId }),
     phase: "executing",
-    outcome: null,
+    outcome: null as Readonly<{ cleanupConfirmed: boolean }> | null,
     lease: "held",
     execution: {
       ownerEffect: "active",
@@ -135,7 +129,6 @@ function fixture() {
       `crdd.coordinator.runtime=${nonce.slice(0, 16)}`,
     ),
     primaryFailure: null,
-    summarySha256: null,
     dockerRestart: null as DockerRestartCheckpoint | null,
   });
   const tasks = [
@@ -147,8 +140,8 @@ function fixture() {
     operationId: JSON.parse(value.identityJson).operationId as string,
     cleanup: "not_requested",
   }));
-  let snapshot = { revision: 1, operations: [...tasks, ...hosts] };
-  const settledBooks = new WeakSet(tasks.map((value) => value.resources));
+  let revision = 1;
+  let operations = tasks;
   const repository = Object.defineProperty(
     {
       repositoryRoot: path.resolve("fixture-root"),
@@ -182,6 +175,60 @@ function fixture() {
       },
     };
   };
+  const currentScope = (id: string) => {
+    const members = operations.flatMap((value, index) => {
+      const parsed = parseDockerTaskRecoveryId(value.recoveryId);
+      if (!parsed) throw new Error("fixture_recovery_id");
+      if (
+        value.phase === "terminal" &&
+        value.outcome?.cleanupConfirmed === true &&
+        hosts[index]?.cleanup === "confirmed" &&
+        value.lease === "released" &&
+        value.execution.ownerEffect === "disabled"
+      )
+        return [];
+      return [
+        {
+          recoveryId: value.recoveryId,
+          identitySha256: value.identitySha256,
+          home: parsed.stableLogicalHomeBindingHash,
+          host: JSON.parse(value.identityJson).operationId as string,
+          version: { revision, payloadSha256: "0".repeat(64) },
+          hostVersion: { revision: 1, payloadSha256: "1".repeat(64) },
+        },
+      ];
+    });
+    const target = members.find((member) => member.recoveryId === id);
+    if (!target)
+      return { status: "blocked", reason: "scope_conflict" } as const;
+    const scopeSha256 = createHash("sha256")
+      .update(
+        JSON.stringify(
+          members.map(({ recoveryId, identitySha256, home, host }) => ({
+            recoveryId,
+            identitySha256,
+            home,
+            host,
+          })),
+        ),
+      )
+      .digest("hex");
+    return {
+      status: "observed" as const,
+      requestId: restartRequestIdFixture(
+        repository.repositoryBinding,
+        target.identitySha256,
+        id,
+        scopeSha256,
+      ),
+      scopeSha256,
+      members,
+      unresolved: false,
+      checkpoint:
+        operations.find((value) => value.recoveryId === id)?.dockerRestart ??
+        null,
+    };
+  };
   const context = {
     Buffer,
     path,
@@ -189,7 +236,6 @@ function fixture() {
     Error,
     Map,
     createHash,
-    snapshotJsonValue,
     isDeepStrictEqual,
     parseDockerTaskRecoveryId,
     dockerRecoveryPreparations: maps,
@@ -206,118 +252,35 @@ function fixture() {
     },
     acquireProviderHomeLock: (home: string) => acquire(`home:${home}`),
     recoveryStorageInput: (root: unknown) => root,
-    readState: (
-      _root: unknown,
-      envelope: {
-        scope: string;
-        input?: { kind: string; recoveryId: string; scopeSha256: string };
-      },
-    ) => {
-      assert.equal(envelope.scope, "recovery");
+    observeWorkMaintenanceStorage: () => "work",
+    inspectWorkDockerRestartScope: (_root: unknown, id: string) => {
       reads++;
-      if (changeAtRead && reads >= 2)
-        snapshot = { ...snapshot, revision: snapshot.revision + 1 };
-      const request = envelope.input;
-      const selected =
-        request?.kind === "restart_preparation"
-          ? snapshot.operations.find(
-              (value) =>
-                value.kind === "docker_task" &&
-                value.recoveryId === request.recoveryId,
-            )
-          : undefined;
-      const target = selected?.kind === "docker_task" ? selected : null;
-      const requestId =
-        target && request
-          ? restartRequestIdFixture(
-              repository.repositoryBinding,
-              target.identitySha256,
-              target.recoveryId,
-              request.scopeSha256,
-            )
-          : null;
-      const prior = target?.dockerRestart;
-      return {
-        status: rootValid ? "completed" : "blocked",
-        lockReleased: true,
-        ...(request?.kind === "restart_preparation"
-          ? {
-              restartPreparation:
-                target &&
-                requestId &&
-                (!prior ||
-                  (prior.requestId === requestId &&
-                    prior.scopeSha256 === request.scopeSha256))
-                  ? {
-                      operation: target,
-                      requestId,
-                      scopeSha256: request.scopeSha256,
-                    }
-                  : null,
-            }
-          : {}),
-        value: rootValid
-          ? {
-              snapshot,
-              operationStates: snapshot.operations.map((value) =>
-                value.kind === "docker_task"
-                  ? {
-                      kind: value.kind,
-                      operation: value,
-                      resourcesSettled: settledBooks.has(value.resources),
-                      restartSettled: value.dockerRestart === null,
-                      authenticationClosureAllowed: false,
-                    }
-                  : { kind: value.kind, operation: value },
-              ),
-              versionEvidence: fixtureVersionEvidence(
-                `${canonicalJson(snapshot)}\n`,
-              ),
-              payloadSha256: createHash("sha256")
-                .update(`${canonicalJson(snapshot)}\n`)
-                .digest("hex"),
-            }
-          : null,
-      };
+      if (changeAtRead && reads >= 2) revision++;
+      return currentScope(id);
     },
-    saveRecoveryCheckpoint: (
+    saveWorkDockerRestartCheckpoint: (
       _repository: unknown,
       id: string,
-      before: Buffer,
-      request: { kind: string; value: unknown; assertOwner: () => boolean },
+      before: ReturnType<typeof currentScope>,
+      next: DockerRestartCheckpoint,
+      assertOwner: () => boolean,
     ) => {
-      assert.equal(request.kind, "restart");
-      assert.equal(request.assertOwner(), true);
-      assert.equal(before.toString(), `${canonicalJson(snapshot)}\n`);
+      if (!assertOwner()) return { status: "blocked" };
+      const actual = currentScope(id);
+      if (!isDeepStrictEqual(before, actual)) return { status: "blocked" };
       writes++;
       if (writerFault)
-        return {
-          status: "blocked",
-          snapshotConfirmed: false,
-          lockReleased: false,
-        };
-      const checkpoint = JSON.parse(
-        JSON.stringify(request.value),
-      ) as DockerRestartCheckpoint;
-      snapshot = {
-        ...snapshot,
-        revision: snapshot.revision + 1,
-        operations: snapshot.operations.map((value) =>
-          value.kind === "docker_task" && value.recoveryId === id
-            ? { ...value, dockerRestart: checkpoint }
-            : value,
-        ),
-      };
-      return {
-        status: "completed",
-        snapshotConfirmed: true,
-        lockReleased: true,
-        revision: snapshot.revision,
-        payloadSha256: createHash("sha256")
-          .update(`${canonicalJson(snapshot)}\n`)
-          .digest("hex"),
-      };
+        return { status: "unconfirmed", reason: "lock_unconfirmed" };
+      const checkpoint = structuredClone(next);
+      operations = operations.map((value) =>
+        value.recoveryId === id
+          ? { ...value, dockerRestart: checkpoint }
+          : value,
+      );
+      revision++;
+      return { status: "saved", checkpoint, scope: currentScope(id) };
     },
+    observeDockerOperationUncertainty: () => ({ locks: [] }),
   };
   const api = runInThisContext(
     `(dependencies)=>{const {${Object.keys(context).join(",")}}=dependencies;\n${body}\nreturn {prepare:prepareDockerRestart,verify:verifyDockerRestartPreparation,persist:persistDockerRestartCheckpoint,release:releaseDockerRestartPreparation,finalize:finalizeDockerRestartPreparation};}`,
@@ -332,8 +295,8 @@ function fixture() {
     events,
     repository,
     hosts,
-    get snapshot() {
-      return snapshot;
+    get operations() {
+      return operations;
     },
     get writes() {
       return writes;
@@ -520,7 +483,7 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
     assert.deepEqual(f.released, [...f.acquired].reverse());
     if (fault === "storage") f.writerFault = true;
     const finalized = f.api.finalize(p.capability, technical);
-    const target = f.snapshot.operations[0];
+    const target = f.operations[0];
     assert.ok(target?.kind === "docker_task");
     const checkpoint = target.dockerRestart as unknown as {
       cleanup: string;
@@ -563,7 +526,7 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
  */
 test("清掃済み別操作は再起動Scopeの完全一致を妨げない", () => {
   const f = fixture(),
-    closed = f.snapshot.operations[1];
+    closed = f.operations[1];
   assert.ok(closed?.kind === "docker_task");
   Object.assign(closed, {
     phase: "terminal",
@@ -664,7 +627,7 @@ test("準備後の失効と元版差替えは保存前に拒否する", () => {
 test("要求保存は同じ対象slotだけ更新し不明後に再発行しない", () => {
   const f = fixture(),
     prepared = f.api.prepare(f.token, f.root);
-  const otherBefore = JSON.stringify(f.snapshot.operations[1]);
+  const otherBefore = JSON.stringify(f.operations[1]);
   const value = {
     requestId: prepared.requestId,
     scopeSha256: prepared.scopeSha256,
@@ -680,7 +643,7 @@ test("要求保存は同じ対象slotだけ更新し不明後に再発行しな�
   );
   assert.equal(f.writes, 0);
   assert.equal(f.api.persist(prepared.capability, value), true);
-  assert.equal(JSON.stringify(f.snapshot.operations[1]), otherBefore);
+  assert.equal(JSON.stringify(f.operations[1]), otherBefore);
   f.writerFault = true;
   assert.equal(
     f.api.persist(prepared.capability, {

@@ -1,299 +1,83 @@
 /**
- * 実行ホストの操作領域・保存・排他・長期リース・再利用停止を所有する。
+ * 実行ホストの操作領域・保存・物理排他・再利用停止を所有する。
  * @responsibility Lockの実体は共通Lockへ任せ、元の試行引渡し、Process世代と回収不明後の不可逆停止を同じ箇所で管理する。
  * @trace ARCH-000004
  * @trace ARCH-000008
  * @trace ARCH-000015
- * @boundary 長期リースの保存は実行モデルへ接続する。共通Lockに自動回復を追加しない。
+ * @boundary 操作世代の保存は実行モデルへ接続する。共通Lockに自動回復を追加しない。
  */
-import { isResourceId } from "@qual-lab/crdd-execution-model";
+
+import { createHash, randomUUID } from "node:crypto";
 
 import fs from "node:fs";
 import path from "node:path";
-import { createHash, randomUUID } from "node:crypto";
-import { setTimeout } from "node:timers/promises";
-import { performance } from "node:perf_hooks";
-import {
-  readCoordinatorConfig,
-  readExecutionIntelligenceConfig,
-} from "@qual-lab/crdd-configuration-model";
+import { isDeepStrictEqual, types } from "node:util";
+import { readExecutionIntelligenceConfig } from "@qual-lab/crdd-configuration-model";
 import type { StoreOptions } from "@qual-lab/crdd-execution-intelligence";
 import {
-  acquireLease,
+  completeDockerOperationRecord,
+  confirmWorkDockerUnissuedPhase,
+  confirmWorkHostWithoutDockerIntent,
+  type DockerOperationCheckpoint,
+  type ExecutionOperationRecord,
   ExecutionStorageBlockedError,
-  readExecutionStorageBinding,
-  type LeaseKind,
-  type ProjectQueueEntry,
-  readLease,
-  recoverLease,
-  releaseLease,
-  updateQueue,
-  readState,
-  saveOperationStart,
-  saveOperationCheckpoint,
   type OperationRecord,
-  type StateVersion,
+  type OperationResources,
+  observeDockerOperationRecord,
+  observeDockerOperationUncertainty,
+  observeDockerSettlement,
+  observeWorkHostRecord,
+  observeWorkHostRecordUncertainty,
+  planWorkDockerRecovery,
+  type prepareAuthorizedWorkHandoff,
+  prepareDockerSettlement,
+  type RecordVersion,
+  readExecutionStorageBinding,
+  registerDockerOperation,
+  resumeWorkDockerResourceRecovery,
+  resumeWorkDockerUnissuedRecovery,
+  resumeWorkHostTerminalRecord,
+  saveDockerOperationCheckpoint,
+  saveDockerOperationNotIssued,
+  saveVerifiedDockerHomeRelease,
+  saveWorkDockerResourceRecovery,
+  saveWorkDockerUnissuedRecovery,
+  saveWorkHostRecord,
 } from "@qual-lab/crdd-execution-model";
-import { acquireLock, type Lock, type LockResult } from "@qual-lab/crdd-lock";
+import {
+  type AttemptTerminalObservation,
+  type CompletionResult,
+  readReleasedAttemptReviewSummary,
+  verifyAttemptHomeRelease,
+  verifyAttemptResourcesClosed,
+  verifyReleasedAttemptCompletion,
+} from "@qual-lab/crdd-executor";
+import {
+  acquireLock,
+  type Lock,
+  type LockReference,
+  type LockResult,
+} from "@qual-lab/crdd-lock";
 import {
   getRepository,
   getRepositoryFromWorkingDirectory,
-  registerRepositoryLocalIgnore,
-  resolveVerifiedRepositoryRoot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
   type Repository,
   readRepositoryFormat,
   readRepositoryLocation,
   readRepositoryRevision,
-  removeReference,
+  registerRepositoryLocalIgnore,
+  resolveVerifiedRepositoryRoot,
+  resolveVerifiedRepositoryRootFromWorkingDirectory,
+  workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
-import type {
-  CoordinatorLease,
-  CoordinatorLeaseAcquisitionResolution,
-  CoordinatorLeaseOwnerObservation,
-  CoordinatorLeaseResult,
-  CoordinatorQueueUpdate,
-  CoordinatorStateContext,
-  BorrowedExecutionTarget,
-  HostCompletionTarget,
-  WorkspaceResult,
-} from "./types.ts";
+import type { BorrowedExecutionTarget } from "./types.ts";
 import {
-  COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-  validIdentity,
-  snapshotPlainRecord,
-  resolveRecoveryReference,
   containsRecognizedSecretMaterial,
   containsRecognizedSecretPathSegment,
+  readExecutionCancellation,
   snapshotJsonValue,
 } from "./validation.ts";
-import { isDeepStrictEqual, types } from "node:util";
-
-/** 保存待機後の現在認可。nullは期限切れ、falseは取消・拒否・観測不能。 @trace ARCH-000008 */
-export async function confirmStorageContinuation(
-  signal: AbortSignal,
-  check: () => Promise<boolean>,
-  windowMs = 750,
-): Promise<boolean | null> {
-  if (signal.aborted) return false;
-  const timer = new AbortController();
-  try {
-    const decision = await Promise.race([
-      check(),
-      setTimeout(windowMs, null, {
-        signal: AbortSignal.any([signal, timer.signal]),
-      }),
-    ]);
-    return signal.aborted
-      ? false
-      : decision === null
-        ? null
-        : decision === true;
-  } catch {
-    return false;
-  } finally {
-    timer.abort();
-  }
-}
-
-/**
- * 未発行と確認された短期保存Lockの競合だけを、取消可能に待つ。 @trace ARCH-000008
- * 呼出し元は一つの保存操作だけを渡し、複数の保存・外部処置のやり直しに使わない。
- */
-export async function waitForStateContention<T extends StateContentionResult>(
-  signal: AbortSignal,
-  attempt: () => T,
-  beforeRetry?: () => Promise<boolean>,
-): Promise<T | null> {
-  if (signal.aborted) return null;
-  let result = attempt();
-  const deadline = performance.now() + 750;
-  for (
-    let delay = 10;
-    isCleanStateContention(result);
-    delay = Math.min(delay * 2, 80)
-  ) {
-    const remaining = deadline - performance.now();
-    if (signal.aborted) return null;
-    if (remaining < 1) break;
-    try {
-      await setTimeout(Math.min(delay, remaining), undefined, { signal });
-    } catch (error) {
-      if (signal.aborted) return null;
-      throw error;
-    }
-    if (signal.aborted) return null;
-    const retryWindow = deadline - performance.now();
-    if (retryWindow < 1) break;
-    if (beforeRetry) {
-      const decision = await confirmStorageContinuation(
-        signal,
-        beforeRetry,
-        retryWindow,
-      );
-      if (decision === null) break;
-      if (!decision) return null;
-    }
-    if (signal.aborted) return null;
-    if (performance.now() >= deadline) break;
-    result = attempt();
-  }
-  return result;
-}
-
-/** 未発行と保全停止を区別できる保存結果。 @trace ARCH-000008 */
-export type StateContentionResult = Readonly<
-  | { status: "completed"; reason: string }
-  | {
-      status: "blocked";
-      reason: string;
-      manualRecoveryRequired: boolean;
-      recoveryId: string | null;
-    }
->;
-
-/** 前段で保存を発行していない短期Lock競合だけを識別する。 @trace ARCH-000008 */
-export function isCleanStateContention(result: StateContentionResult) {
-  return (
-    result.status === "blocked" &&
-    result.reason === "coordinator_snapshot_lock_contended" &&
-    !result.manualRecoveryRequired &&
-    result.recoveryId === null
-  );
-}
-
-/**
- * 一回のWriter呼出しに、借用した実Leaseとその現在観測を結び付ける。
- * @trace ARCH-000004、ARCH-000008
- * @input Writer内でのみ評価するLeaseの読取り。
- * @returns 実Leaseの借用と、同じ実体の現在観測。未借用時は観測しない。
- * @security 保存済みOwnerや別の更新で借用したLeaseを使用しない。
- */
-export function writerLeaseAccess(readLease: () => CoordinatorLease) {
-  let active: ReturnType<typeof borrowCoordinatorActiveLease>;
-  return {
-    borrowActiveLease: () => {
-      active = borrowCoordinatorActiveLease(readLease());
-      return active
-        ? {
-            kind: active.kind,
-            repositoryRoot: active.repositoryRoot,
-            repositoryBindingId: active.repositoryBindingId,
-            projectId: active.projectId,
-            queueId: active.queueId,
-            ownerGeneration: active.ownerGeneration,
-          }
-        : undefined;
-    },
-    isActiveLeaseObserved: () =>
-      active !== undefined && activeLeaseIsObserved(active),
-  };
-}
-
-/**
- * Queue更新を同じ保存Writer内の実Lease照合へ接続する。
- * @responsibility 元の次記録を遅延参照し、実Leaseのborrowと現在観測を同じ更新へ結合する。
- * @trace ARCH-000004、ARCH-000008
- * @input 検証済みRepository・binding、Queue ID、期待世代、元の更新要求。
- * @returns 既存Writerの更新結果をそのまま返す。
- * @precondition Repository参照とbindingは既存受付で確定済み。
- * @postcondition Writer外で実Lease確認を先取りせず、未知Ownerの更新を確定しない。
- * @effect 既存EM WriterによるQueue保存。
- * @failure 対象・世代・Lease不一致は既存Writerの拒否を保持する。
- * @invariant 元nextを展開・複製せず、getterの評価時点を維持する。
- * @boundary 検証済み実行ContextとEMの完成保存。
- * @security 保存されたOwner情報から実Leaseを復元しない。
- * @concurrency 一回のWriter内でborrowした同じLeaseを現在観測する。
- */
-export function updateCoordinatorQueue(
-  context: Pick<CoordinatorStateContext, "repository" | "repositoryBindingId">,
-  queueId: string,
-  expectedGeneration: number,
-  next: CoordinatorQueueUpdate,
-) {
-  return updateQueue(context.repository, context.repositoryBindingId, {
-    kind: "operation",
-    input: [
-      queueId,
-      expectedGeneration,
-      {
-        get state() {
-          return next.state;
-        },
-        get resumeCondition() {
-          return next.resumeCondition;
-        },
-        get resultReference() {
-          return next.resultReference;
-        },
-        get leasePresent() {
-          return Boolean(next.lease);
-        },
-        get leaseIsNull() {
-          return next.lease === null;
-        },
-      },
-      writerLeaseAccess(() => next.lease as CoordinatorLease),
-    ],
-  });
-}
-
-/**
- * 単発Taskの開始・終端を同じ実行Leaseと世代で保存する。
- * @responsibility 元ID、失敗・回復参照を保持して終端だけを更新する。
- * @trace ARCH-000004
- * @input Root、binding、Queue、期待世代、実Lease、次記録。
- * @returns 更新したQueue又は停止。
- * @precondition 呼出し元は同じTaskをjoinするOwner。
- * @postcondition 未解決cleanupを完了Queueへ変えない。
- * @effect 既存Snapshot更新。履歴は既存搬送へ渡す。
- * @failure 世代・Lease・識別子・遷移不一致で停止。
- * @invariant 本文・回答を保存せず採用を行わない。
- * @boundary 単発実行と既存Writer。
- * @security 保存値から実Leaseを復元しない。
- * @concurrency 既存operation LeaseとSnapshot短期排他。
- */
-export function updateCoordinatorSingleTask(
-  repositoryRoot: string,
-  binding: string,
-  queueId: string,
-  expectedGeneration: number,
-  lease: CoordinatorLease,
-  raw: unknown,
-) {
-  return updateQueue({ directory: repositoryRoot }, binding, {
-    kind: "single",
-    input: [
-      queueId,
-      expectedGeneration,
-      raw,
-      {
-        ...writerLeaseAccess(() => lease),
-        now: () => Date.now(),
-      },
-    ],
-  });
-}
-
-/** 解放・回復の成功値を、返却時点で固定する。 @trace ARCH-000004 */
-function completed<T>(reason: string, value: T): CoordinatorLeaseResult<T> {
-  return Object.freeze({ status: "completed", reason, value });
-}
-
-/** 実行Leaseの停止理由と、既知の回復参照を保持する。 @trace ARCH-000004 */
-function blocked<T>(
-  reason: string,
-  manualRecoveryRequired = false,
-  recoveryId: string | null = null,
-): CoordinatorLeaseResult<T> {
-  return Object.freeze({
-    status: "blocked",
-    reason,
-    value: null,
-    manualRecoveryRequired,
-    recoveryId,
-  });
-}
+import { readWorkReviewSummary } from "./work-review.ts";
 
 /** 同じHomeはRepositoryに関係なく同じProviderHomes親DirectoryとBindingを使用する。 */
 export function acquireProviderHomeLock(
@@ -345,105 +129,6 @@ export function acquireHostOperationLock(
     directory: paths.locks,
     name: `coordinator.host-operation.${operationId}.lock`,
     identity: `host-operation:${operationId}`,
-  });
-}
-
-/**
- * ObjectiveのLease所有者を、既存の対応OSに限って観測する。
- * @trace ARCH-000004
- * @input 保存から取得した所有者のPIDと世代。
- * @returns Windowsでは既存観測、その他では元の相関を保持した観測不能。
- * @effect Windowsでのみ既存のPID生存観測を行う。
- * @security 観測不能を不存在へ変換しない。
- */
-export function observeObjectiveLeaseOwner(
-  owner: Readonly<{ ownerProcessId: number; ownerGeneration: string }>,
-): CoordinatorWindowsLeaseOwnerObservation {
-  if (process.platform === "win32") return observeLeaseOwner(owner);
-  return Object.freeze({
-    status: "unknown",
-    ownerProcessId: owner.ownerProcessId,
-    ownerGeneration: owner.ownerGeneration,
-  });
-}
-
-/**
- * windows-platform-adapterで使用するCoordinator Windows Lease 所有者 Observationの値契約を定義する。
- *
- * @responsibility Coordinator Windows Lease 所有者 ObservationのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000004
- * @shape CoordinatorWindowsLeaseOwnerObservationが表すProperty、識別子およびRelationを型として固定する。
- * @invariant CoordinatorWindowsLeaseOwnerObservationで宣言した値と責務の対応を維持する。
- * @boundary N/A: CoordinatorWindowsLeaseOwnerObservationの宣言は外部境界を開かない。
- * @security CoordinatorWindowsLeaseOwnerObservationはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility CoordinatorWindowsLeaseOwnerObservationの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type CoordinatorWindowsLeaseOwnerObservation = Readonly<{
-  status: "alive" | "absent" | "unknown";
-  ownerProcessId: number;
-  ownerGeneration: string;
-}>;
-
-/**
- * Lease 所有者を観測する。
- *
- * @responsibility Lease 所有者の観測対象、取得根拠、観測不能結果の境界を所有する。
- * @trace ARCH-000004
- * @input rawOwner: unknown
- * @returns CoordinatorWindowsLeaseOwnerObservationを返す。
- * @precondition 「rawOwner: unknown」がobserveLeaseOwnerの入力契約を満たす。
- * @postcondition observeLeaseOwnerの責務を完了した結果だけを返す。
- * @effect observeLeaseOwnerは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure observeLeaseOwnerは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant observeLeaseOwnerは宣言した境界以外へEffectを拡張しない。
- * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security observeLeaseOwnerはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: observeLeaseOwnerは共有非同期状態を持たない同期処理である。
- */
-export function observeLeaseOwner(
-  rawOwner: unknown,
-): CoordinatorWindowsLeaseOwnerObservation {
-  const invalid = Object.freeze({
-    status: "unknown" as const,
-    ownerProcessId: 0,
-    ownerGeneration: "invalid",
-  });
-  if (
-    !rawOwner ||
-    typeof rawOwner !== "object" ||
-    Array.isArray(rawOwner) ||
-    Object.getPrototypeOf(rawOwner) !== Object.prototype
-  )
-    return invalid;
-  const owner = rawOwner as Readonly<Record<string, unknown>>;
-  if (
-    Object.keys(owner).sort().join("\0") !==
-      ["ownerGeneration", "ownerProcessId"].sort().join("\0") ||
-    !Number.isSafeInteger(owner.ownerProcessId) ||
-    Number(owner.ownerProcessId) < 1 ||
-    typeof owner.ownerGeneration !== "string" ||
-    !isResourceId(owner.ownerGeneration)
-  )
-    return invalid;
-  const ownerProcessId = Number(owner.ownerProcessId);
-  const ownerGeneration = owner.ownerGeneration;
-  let status: "alive" | "absent" | "unknown" = "unknown";
-  try {
-    process.kill(ownerProcessId, 0);
-    status = "alive";
-  } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      error.code === "ESRCH"
-    )
-      status = "absent";
-  }
-  return Object.freeze({
-    status,
-    ownerProcessId,
-    ownerGeneration,
   });
 }
 
@@ -599,1319 +284,6 @@ export function isExecutionProcessPoisoned() {
 }
 
 /**
- * durable-foundationで使用するActive Leaseの値契約を定義する。
- *
- * @responsibility Active LeaseのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000004
- * @shape ActiveLeaseが表すProperty、識別子およびRelationを型として固定する。
- * @invariant ActiveLeaseで宣言した値と責務の対応を維持する。
- * @boundary N/A: ActiveLeaseの宣言は外部境界を開かない。
- * @security ActiveLeaseはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility ActiveLeaseの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type ActiveLease = Readonly<{
-  repositoryRoot: string;
-  repositoryBindingId: string;
-  projectId: string;
-  queueId: string;
-  kind: LeaseKind;
-  ownerGeneration: string;
-  lock: string;
-  recoveryMarker: string;
-  acquisitionMarker: string;
-  lockOwnershipMarker: string;
-  evidenceDirectory: string;
-  identity: string;
-  snapshotPhysicalIdentity?: string;
-  physicalLock: Lock;
-}>;
-
-const activeLeases = new WeakMap<CoordinatorLease, ActiveLease>();
-
-/**
- * 元Queue世代と資源不存在の観測を結合してLease解放を確定する。
- * @responsibility Root・保存領域の前後実体確認と既存EMの解放遷移を同じ保存へ接続する。
- * @trace ARCH-000004
- * @input 構築時に検証済みRepository、binding、Queueと元世代。
- * @returns 元Writerによる保存確定又はblocked。
- * @precondition RootはPort構築時又は回復受付で検証済み。元Queue・Owner世代を渡す。
- * @postcondition 元世代・資源の明示不存在・保存領域の前後実体が一致した変更だけを確定する。
- * @effect 既存の短期排他・CASで解放を保存する。物理Lockを独自に削除しない。
- * @failure 不存在・実体・保存又は読戻しが不明・不成立なら確定成功にしない。
- * @invariant Queue保存成功を、新たな物理Lock削除や自動回復の許可へ変換しない。
- * @boundary Leaseの解放確定と既存EM Writer。
- * @security 他のQueue／Owner世代や未知の残存物を解放しない。
- * @concurrency 既存Writerの短期排他・元版照合へ接続し、独自の排他を追加しない。
- */
-export function settleCoordinatorSnapshotQueueLeaseRelease(
-  storageRepository: CoordinatorStateContext["repository"],
-  binding: string,
-  queueId: string,
-  expectedGeneration: number,
-  ownerGeneration: string,
-) {
-  return updateQueue(storageRepository, binding, {
-    kind: "lease_released",
-    input: [
-      queueId,
-      expectedGeneration,
-      ownerGeneration,
-      {
-        resourcesAbsent: (repositoryRoot: string, identity: string) => {
-          const paths =
-            resolveRepositoryExecutionDataPathsFromValidatedRoot(
-              repositoryRoot,
-            );
-          if (!paths) throw new Error("coordinator_repository_root_invalid");
-          const boundary = assertArea(
-            repositoryRoot,
-            "execution-model",
-            paths.executionModel,
-          );
-          if (!snapshotLeaseResourcesAbsent(repositoryRoot, identity))
-            return false;
-          assertAreaUnchanged(repositoryRoot, "execution-model", boundary);
-          return true;
-        },
-      },
-    ],
-  });
-}
-
-/**
- * 同じ実Leaseへ結合した観測値だけを借りる。
- * @responsibility 実行OwnerのMapを公開せず、Queueのfresh観測へ同じ結合を渡す。
- * @trace ARCH-000004
- * @input lease: 実行側で発行済みのLease候補。
- * @returns 同じ実発行記録、又は未登録のundefined。
- * @precondition 現在の生存確認は呼出し側が既存の位置で行う。
- * @postcondition Mapの寿命・登録・削除を変更しない。
- * @effect N/A: 私有Mapの同期読取りだけ。
- * @failure 未発行値ではundefined。
- * @invariant 値の同一性だけで実Leaseを再構成しない。
- * @boundary 実行Lease OwnerとQueueの現在観測。
- * @security Mapや書換え操作は公開しない。
- * @concurrency freshな観測の直前に同じ記録を参照する。
- */
-export function borrowCoordinatorActiveLease(lease: CoordinatorLease) {
-  return activeLeases.get(lease);
-}
-
-/**
- * Lease Is Observedが有効な状態か判定する。
- *
- * @responsibility Lease Is Observedの有効状態条件と判定結果境界を所有する。
- * @trace ARCH-000004
- * @input activeLease: ActiveLease
- * @returns activeLeaseIsObservedの計算結果を返す。
- * @precondition 「activeLease: ActiveLease」がactiveLeaseIsObservedの入力契約を満たす。
- * @postcondition activeLeaseIsObservedの責務を完了した結果だけを返す。
- * @effect activeLeaseIsObservedはFilesystemの読取りまたは書込みを実行する。
- * @failure activeLeaseIsObservedは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant activeLeaseIsObservedは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security activeLeaseIsObservedはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: activeLeaseIsObservedは共有非同期状態を持たない同期処理である。
- */
-function activeLeaseIsObserved(activeLease: ActiveLease) {
-  try {
-    if (!activeLease.physicalLock.assertLive()) return false;
-    if (activeLease.snapshotPhysicalIdentity !== undefined) {
-      const paths = resolveRepositoryExecutionDataPathsFromValidatedRoot(
-        activeLease.repositoryRoot,
-      );
-      if (!paths) return false;
-      const boundary = assertArea(
-        activeLease.repositoryRoot,
-        "lock",
-        paths.locks,
-      );
-      for (const directory of [
-        activeLease.repositoryRoot,
-        boundary.directory,
-        path.dirname(activeLease.lock),
-      ]) {
-        assertDirectory(directory);
-        if (fs.realpathSync.native(directory) !== directory) return false;
-      }
-      const physicalIdentity = observePhysicalLeaseFile(activeLease.lock);
-      assertAreaUnchanged(activeLease.repositoryRoot, "lock", boundary);
-      return physicalIdentity === activeLease.snapshotPhysicalIdentity;
-    }
-    return !fs.existsSync(activeLease.recoveryMarker);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 新版の未終了取得意図から、操作LeaseのOwner参照を取得する。
- * @responsibility 記録の取得とOS上のOwner生死判定を分離する。
- * @trace ARCH-000004
- * @input repositoryRoot: 受付で確定した正規ディレクトリ、binding: 対象の保存結合。
- * @returns 同一Ownerに結合した取得参照、真正な参照不存在、または停止。
- * @precondition 新版v2の現在状態が確定している。
- * @postcondition 記録の読取りだけでOwner死亡や回収成功を表示しない。
- * @effect 短期排他を取得してSnapshotを読む。状態を保存しない。
- * @failure 複数Owner、Queue結合差、未知Schemaと観測不能を拒否する。
- * @invariant 別ProjectのLeaseを操作Ownerとして返さない。
- * @boundary 現在Snapshotから既存Lease PortのOwner参照へ。
- * @security JSONから実行用opaque LeaseやAuthorityを復元しない。
- * @concurrency 同じ短期Owner内でQueueと取得意図を照合し、解放確認後に返す。
- */
-export function inspectCoordinatorSnapshotLeaseAcquisitionOwner(
-  repositoryRoot: string,
-  binding: string,
-  queueId: string,
-): CoordinatorLeaseResult<
-  Readonly<{ acquisition: CoordinatorLeaseAcquisitionResolution | null }>
-> {
-  return readLease({ directory: repositoryRoot }, binding, {
-    kind: "acquisition",
-    input: [binding, queueId],
-  });
-}
-
-/**
- * 統合保存の取得意図と短命な実排他を結合する。
- * @responsibility 記録の確定と物理取得を分け、同Ownerのopaque Leaseだけを返す。
- * @trace ARCH-000004
- * @input workingDirectory、binding、projectId、queueId、kind。
- * @returns 実排他を取得したLease、またはexact取得回復参照付き停止。
- * @precondition v2保存と対象Project／Queueがある。
- * @postcondition 意図と取得証拠の確定後にだけLeaseを返す。
- * @effect 取得意図を保存し、確定先の`.crdd/lock`の固定名を共通wx Lockで取得する。Gitは参照しない。
- * @failure 部分取得は意図を保全し、未取得や清掃済みへ丸めない。
- * @invariant 短期保存排他を長期実行や外部待機へ持ち越さない。
- * @boundary 現在状態、実Filesystem排他、Process内opaque Lease。
- * @security JSONからLeaseを復元しない。
- * @concurrency Repository単位／Project単位の既存Lease Identityを維持する。
- */
-export function acquireCoordinatorSnapshotLease(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  recoveryGeneration: number | undefined,
-  wait: Readonly<{ signal: AbortSignal; revalidate?: () => Promise<boolean> }>,
-  admission?: Readonly<{ queueGeneration: number; stateGeneration: number }>,
-): Promise<CoordinatorLeaseResult<CoordinatorLease>>;
-export function acquireCoordinatorSnapshotLease(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  recoveryGeneration?: number,
-): CoordinatorLeaseResult<CoordinatorLease>;
-export function acquireCoordinatorSnapshotLease(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  recoveryGeneration?: number,
-  wait?: Readonly<{ signal: AbortSignal; revalidate?: () => Promise<boolean> }>,
-  admission?: Readonly<{ queueGeneration: number; stateGeneration: number }>,
-):
-  | CoordinatorLeaseResult<CoordinatorLease>
-  | Promise<CoordinatorLeaseResult<CoordinatorLease>> {
-  if (
-    ![binding, projectId, queueId].every(validIdentity) ||
-    kind !== "project-operation"
-  ) {
-    const invalid = blocked<CoordinatorLease>(
-      "coordinator_lease_identity_invalid",
-    );
-    return wait ? Promise.resolve(invalid) : invalid;
-  }
-  const ownerGeneration = randomUUID();
-  let requestedRecoveryId: string | null = null;
-  let intentSaveRequested = false;
-  const reserve = () =>
-    acquireLease({ directory: storageDirectory }, binding, {
-      kind: "intent",
-      input: [
-        projectId,
-        queueId,
-        kind,
-        { ownerGeneration, ownerProcessId: process.pid },
-        {
-          resourcesAbsent: (repositoryRoot: string, identity: string) =>
-            snapshotLeaseResourcesAbsent(repositoryRoot, identity),
-          observeRoot: (repositoryRoot: string) => {
-            const metadata = fs.lstatSync(repositoryRoot);
-            return {
-              repositoryRoot: repositoryRoot,
-              rootIdentity: createHash("sha256")
-                .update(
-                  JSON.stringify([
-                    metadata.dev,
-                    metadata.ino,
-                    metadata.birthtimeMs,
-                  ]),
-                  "utf8",
-                )
-                .digest("hex"),
-            };
-          },
-          markIntentSaveRequested: (id: string) => {
-            requestedRecoveryId = id;
-            intentSaveRequested = true;
-          },
-        },
-        recoveryGeneration,
-        admission,
-      ],
-    });
-  const acquirePhysical = (
-    reserved: ReturnType<typeof reserve>,
-  ):
-    | CoordinatorLeaseResult<CoordinatorLease>
-    | Promise<CoordinatorLeaseResult<CoordinatorLease>> => {
-    if (reserved.status !== "completed")
-      return intentSaveRequested && reserved.manualRecoveryRequired
-        ? blocked(reserved.reason, true, requestedRecoveryId)
-        : reserved;
-    const { repositoryRoot, rootIdentity, identity, intent, recoveryId } =
-      reserved.value;
-    if (wait?.signal.aborted)
-      return blocked(
-        "coordinator_lease_acquisition_recovery_required",
-        true,
-        recoveryId,
-      );
-    const leasePaths =
-      resolveRepositoryExecutionDataPathsFromValidatedRoot(storageDirectory);
-    if (!leasePaths || leasePaths.repositoryRoot !== repositoryRoot)
-      return blocked(
-        "coordinator_lease_acquisition_recovery_required",
-        true,
-        recoveryId,
-      );
-    const lock = path.join(
-      leasePaths.locks,
-      "coordinator.lease." + identity + ".lock",
-    );
-    let physicalIdentity: string;
-    let physicalLock: Lock | null = null;
-    try {
-      const rootMetadata = fs.lstatSync(repositoryRoot);
-      if (
-        !rootMetadata.isDirectory() ||
-        rootMetadata.isSymbolicLink() ||
-        fs.realpathSync.native(repositoryRoot) !== repositoryRoot ||
-        createHash("sha256")
-          .update(
-            JSON.stringify([
-              rootMetadata.dev,
-              rootMetadata.ino,
-              rootMetadata.birthtimeMs,
-            ]),
-            "utf8",
-          )
-          .digest("hex") !== rootIdentity
-      )
-        throw new Error("lease_root_changed");
-      ensureCanonicalDirectory(leasePaths.root);
-      const locks = leasePaths.locks;
-      ensureCanonicalDirectory(locks);
-      const boundary = assertArea(repositoryRoot, "lock", locks);
-      assertDirectory(locks);
-      const acquiredLock = acquireLock({
-        directory: locks,
-        name: path.basename(lock),
-        identity,
-      });
-      if (acquiredLock.status !== "acquired") {
-        // 初期化途中・descriptor終了不明も既存Intentと同じ回復IDで保全する。
-        return blocked(
-          "coordinator_lease_acquisition_recovery_required",
-          true,
-          recoveryId,
-        );
-      }
-      physicalLock = acquiredLock.lock;
-      assertDirectory(locks);
-      physicalIdentity = observePhysicalLeaseFile(lock);
-      assertAreaUnchanged(repositoryRoot, "lock", boundary);
-    } catch {
-      physicalLock?.release(true);
-      return blocked(
-        "coordinator_lease_acquisition_recovery_required",
-        true,
-        recoveryId,
-      );
-    }
-    const acquiredPhysicalLock = physicalLock;
-    const unconfirmed = () => {
-      acquiredPhysicalLock.release(true);
-      return blocked<CoordinatorLease>(
-        "coordinator_lease_acquisition_recovery_required",
-        true,
-        recoveryId,
-      );
-    };
-    let evidenceWaited = false;
-    const observe = () => {
-      const observed = {
-        kind: "observed",
-        input: [
-          binding,
-          projectId,
-          queueId,
-          kind,
-          ownerGeneration,
-          intent,
-          physicalIdentity,
-          recoveryId,
-          process.pid,
-          {
-            physicalIdentityMatches: () => {
-              return (
-                acquiredPhysicalLock.assertLive() === true &&
-                observePhysicalLeaseFile(lock) === physicalIdentity
-              );
-            },
-          },
-        ],
-      } satisfies Parameters<typeof acquireLease>[2];
-      const result = acquireLease(
-        { directory: storageDirectory },
-        binding,
-        observed,
-      );
-      if (
-        result.status === "blocked" &&
-        result.reason === "coordinator_snapshot_lock_contended"
-      )
-        evidenceWaited = true;
-      return result;
-    };
-    const finishAcquisition = (acquired: ReturnType<typeof observe> | null) => {
-      if (acquired?.status !== "completed") return unconfirmed();
-      let releaseStarted = false;
-      let lease!: CoordinatorLease;
-      /** 取得済みの同じLeaseだけを終了する。公開の処置は同期・待機付きとも一つ。 @trace ARCH-000008 */
-      const release = (waitForWriter: boolean) => {
-        if (releaseStarted)
-          return blocked<Readonly<{ released: true }>>(
-            "coordinator_lease_already_released",
-          );
-        releaseStarted = true;
-        const active = activeLeases.get(lease);
-        // 現在の実体は終了処置だけが保持し、待機中の新規借用は認めない。
-        activeLeases.delete(lease);
-        let physicalReleaseStarted = false;
-        const preserve = () => {
-          if (!physicalReleaseStarted) acquiredPhysicalLock.release(true);
-          return blocked<Readonly<{ released: true }>>(
-            "coordinator_lease_release_unknown",
-            true,
-            recoveryId,
-          );
-        };
-        const reserveRelease = () =>
-          releaseLease({ directory: storageDirectory }, binding, {
-            kind: "intent",
-            input: [intent, physicalIdentity],
-          });
-        const finishPhysicalRelease = (
-          pending: ReturnType<typeof reserveRelease> | null,
-        ) => {
-          if (pending?.status !== "completed") return preserve();
-          try {
-            if (!active || !activeLeaseIsObserved(active)) return preserve();
-            const area = assertArea(repositoryRoot, "lock", leasePaths.locks);
-            physicalReleaseStarted = true;
-            if (!acquiredPhysicalLock.release()) return preserve();
-            assertAreaUnchanged(repositoryRoot, "lock", area);
-            if (!snapshotLeaseResourcesAbsent(repositoryRoot, identity))
-              return preserve();
-            const settle = () =>
-              releaseLease({ directory: storageDirectory }, binding, {
-                kind: "observed",
-                input: [binding, intent, physicalIdentity, process.pid],
-              });
-            const finished = (value: ReturnType<typeof settle> | null) =>
-              value?.status === "completed" ? value : preserve();
-            return waitForWriter
-              ? waitForStateContention(
-                  new AbortController().signal,
-                  settle,
-                ).then(finished, preserve)
-              : finished(settle());
-          } catch {
-            return preserve();
-          }
-        };
-        try {
-          if (!active || !activeLeaseIsObserved(active)) return preserve();
-          return waitForWriter
-            ? waitForStateContention(
-                new AbortController().signal,
-                reserveRelease,
-              ).then(finishPhysicalRelease, preserve)
-            : finishPhysicalRelease(reserveRelease());
-        } catch {
-          return preserve();
-        }
-      };
-      lease = Object.freeze({
-        kind,
-        ownerGeneration,
-        ...(wait && evidenceWaited ? { evidenceWaited: true as const } : {}),
-        ...(wait ? { releaseWithWait: async () => release(true) } : {}),
-        isHeld() {
-          const active = activeLeases.get(lease);
-          return active !== undefined && activeLeaseIsObserved(active);
-        },
-        /**
-         * 同じ実排他を解放して終了を保存する。
-         * @responsibility 解放意図、実体照合、不存在確認、終了証拠の順を守る。
-         * @trace ARCH-000004
-         * @input N/A: opaque Leaseの取得時結合を使う。
-         * @returns 解放確定またはexact回復参照付き停止。
-         * @precondition 同じ実体を保持するLeaseである。
-         * @postcondition 成功時は実排他が不在でintentが終了している。
-         * @effect 元共通Lockのdescriptor・Fileを解放し保存を更新する。
-         * @failure 別実体、観測不能、保存失敗を保全停止する。
-         * @invariant 要求発行を解放完了にしない。
-         * @boundary opaque Lease、Filesystem、統合保存。
-         * @security 別Ownerの実体を処置しない。
-         * @concurrency 短期保存Ownerを物理操作の前後で分離する。
-         */
-        release(): CoordinatorLeaseResult<Readonly<{ released: true }>> {
-          // falseでは同期の保存段階だけを通る。
-          return release(false) as CoordinatorLeaseResult<
-            Readonly<{ released: true }>
-          >;
-        },
-      });
-      activeLeases.set(lease, {
-        repositoryRoot,
-        repositoryBindingId: binding,
-        projectId,
-        queueId,
-        kind,
-        ownerGeneration,
-        lock,
-        recoveryMarker: "",
-        acquisitionMarker: "",
-        lockOwnershipMarker: "",
-        evidenceDirectory: "",
-        identity,
-        snapshotPhysicalIdentity: physicalIdentity,
-        physicalLock: acquiredPhysicalLock,
-      });
-      return completed("coordinator_lease_acquired", lease);
-    };
-    try {
-      // 物理取得済み。取消されてもこの同じ取得の証拠保存は中断しない。
-      return wait
-        ? waitForStateContention(new AbortController().signal, observe).then(
-            finishAcquisition,
-            unconfirmed,
-          )
-        : finishAcquisition(observe());
-    } catch {
-      return unconfirmed();
-    }
-  };
-  if (!wait) return acquirePhysical(reserve());
-  return waitForStateContention(wait.signal, reserve, wait.revalidate).then(
-    (reserved) =>
-      reserved === null
-        ? blocked<CoordinatorLease>(
-            wait.signal.aborted
-              ? "coordinator_lease_acquisition_cancelled"
-              : "coordinator_authenticated_principal_not_verified",
-          )
-        : acquirePhysical(reserved),
-  );
-}
-
-/**
- * 新版LeaseのOwner喪失を現在観測から終了処置する。
- * @responsibility 過去の取得結果と現在の資源不存在を分けて保存する。
- * @trace ARCH-000004
- * @input 受付で確定した正規ディレクトリ、binding、Project、Queue、Lease種別、既存Owner観測。
- * @returns 終了後のQueueと回復参照、または同じ参照付き停止。
- * @precondition v2現在状態と対象の取得意図が検証できる。
- * @postcondition 回収確認だけでTask成功や採用成功を表示しない。
- * @effect 回収意図を保存し、fresh照合後の短期保存Lock内で元Fileを処置・不存在確認して終了を保存する。
- * @failure Owner存続、観測不能、対象変更、由来未確定実体では処置しない。
- * @invariant 取得未確定を取得成功へ書き換えない。
- * @boundary Snapshot、Process観測、Repository内の実排他。
- * @security 他Owner、他Root、候補と保護判断へ処置を広げない。
- * @concurrency Owner生存観測は短期排他外、物理処置は全fresh照合後の同じ保存Lock内で同期実行する。
- */
-export function reconcileCoordinatorSnapshotLeaseOwnerLoss(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  observeOwner: CoordinatorLeaseOwnerObservation,
-  wait:
-    | Readonly<{ signal: AbortSignal; revalidate?: () => Promise<boolean> }>
-    | undefined,
-): LeaseOwnerLossResult | Promise<LeaseOwnerLossResult | null>;
-export function reconcileCoordinatorSnapshotLeaseOwnerLoss(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  observeOwner: CoordinatorLeaseOwnerObservation,
-): LeaseOwnerLossResult;
-export function reconcileCoordinatorSnapshotLeaseOwnerLoss(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  observeOwner: CoordinatorLeaseOwnerObservation,
-  wait?: Readonly<{ signal: AbortSignal; revalidate?: () => Promise<boolean> }>,
-): LeaseOwnerLossResult | Promise<LeaseOwnerLossResult | null> {
-  if (
-    ![binding, projectId, queueId].every(validIdentity) ||
-    kind !== "project-operation" ||
-    typeof observeOwner !== "function"
-  ) {
-    const invalid: LeaseOwnerLossResult = blocked(
-      "coordinator_lease_recovery_input_invalid",
-    );
-    return wait ? Promise.resolve(invalid) : invalid;
-  }
-  const observe = () =>
-    readCoordinatorSnapshotLeaseOwnerLoss(
-      storageDirectory,
-      binding,
-      projectId,
-      queueId,
-      kind,
-    );
-  const settle = (
-    inspected: ReturnType<typeof observe>,
-  ): LeaseOwnerLossResult =>
-    inspected.status === "completed"
-      ? settleCoordinatorSnapshotLeaseOwnerLoss(
-          storageDirectory,
-          binding,
-          projectId,
-          queueId,
-          kind,
-          observeOwner,
-          inspected.value,
-        )
-      : isCleanStateContention(inspected)
-        ? inspected
-        : blocked(inspected.reason, true, inspected.recoveryId);
-  // Owner観測や物理回復を再試行せず、最初の短期Lock付き読取りだけを待ち直す。
-  return wait
-    ? waitForStateContention(wait.signal, observe, wait.revalidate).then(
-        (inspected) =>
-          inspected === null || wait.signal.aborted ? null : settle(inspected),
-      )
-    : settle(observe());
-}
-
-type LeaseOwnerLossResult = CoordinatorLeaseResult<
-  Readonly<{ queue: ProjectQueueEntry | null; recoveryId: string | null }>
->;
-
-function readCoordinatorSnapshotLeaseOwnerLoss(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-) {
-  return readLease({ directory: storageDirectory }, binding, {
-    kind: "owner_loss",
-    input: [
-      projectId,
-      queueId,
-      kind,
-      {
-        observeRoot: (repositoryRoot: string) => {
-          const metadata = fs.lstatSync(repositoryRoot);
-          return {
-            repositoryRoot: repositoryRoot,
-            rootIdentity: createHash("sha256")
-              .update(
-                JSON.stringify([
-                  metadata.dev,
-                  metadata.ino,
-                  metadata.birthtimeMs,
-                ]),
-                "utf8",
-              )
-              .digest("hex"),
-          };
-        },
-      },
-    ],
-  });
-}
-
-function settleCoordinatorSnapshotLeaseOwnerLoss(
-  storageDirectory: string,
-  binding: string,
-  projectId: string,
-  queueId: string,
-  kind: LeaseKind,
-  observeOwner: CoordinatorLeaseOwnerObservation,
-  initial: Extract<
-    ReturnType<typeof readCoordinatorSnapshotLeaseOwnerLoss>,
-    { status: "completed" }
-  >["value"],
-): LeaseOwnerLossResult {
-  const { recoveryId, identity } = initial;
-  const leasePaths =
-    resolveRepositoryExecutionDataPathsFromValidatedRoot(storageDirectory);
-  if (!leasePaths || leasePaths.repositoryRoot !== initial.repositoryRoot)
-    return blocked(
-      "coordinator_lease_recovery_observation_unknown",
-      true,
-      recoveryId,
-    );
-  const lock = path.join(
-    leasePaths.locks,
-    "coordinator.lease." + identity + ".lock",
-  );
-  const first = initial.intents[0];
-  if (!first) {
-    if (initial.queue?.ownerGeneration) {
-      if (!["leased", "running"].includes(initial.queue.state)) {
-        const storageRepository = { directory: storageDirectory };
-        if (!validIdentity(binding))
-          throw new Error("snapshot_port_binding_invalid");
-        const settled = settleCoordinatorSnapshotQueueLeaseRelease(
-          storageRepository,
-          binding,
-          queueId,
-          initial.queue.generation,
-          initial.queue.ownerGeneration,
-        );
-        return settled.status === "completed"
-          ? completed(settled.reason, {
-              queue: settled.value,
-              recoveryId: null,
-            })
-          : blocked(settled.reason, true, recoveryId);
-      }
-      const reconciled = recoverLease(
-        { directory: storageDirectory },
-        binding,
-        {
-          kind: "reconcile",
-          input: [
-            projectId,
-            queueId,
-            kind,
-            initial.queue,
-            recoveryId,
-            {
-              resourcesAbsent: (repositoryRoot: string) =>
-                snapshotLeaseResourcesAbsent(repositoryRoot, identity),
-            },
-          ],
-        },
-      );
-      return isCleanStateContention(reconciled)
-        ? blocked(reconciled.reason, true, recoveryId)
-        : reconciled;
-    }
-    try {
-      if (
-        !snapshotLeaseResourcesAbsent(initial.repositoryRoot, identity) ||
-        initial.queue?.ownerGeneration
-      )
-        return blocked(
-          "coordinator_lease_recovery_state_mismatch",
-          true,
-          recoveryId,
-        );
-      return completed("coordinator_lease_acquisition_resources_absent", {
-        queue: initial.queue,
-        recoveryId: null,
-      });
-    } catch {
-      return blocked(
-        "coordinator_lease_recovery_observation_unknown",
-        true,
-        recoveryId,
-      );
-    }
-  }
-  const ownIntents = initial.intents;
-  if (
-    ownIntents.some(
-      (item) =>
-        item.ownerGeneration !== first.ownerGeneration ||
-        item.ownerProcessId !== first.ownerProcessId ||
-        item.recoveryId !== first.recoveryId,
-    ) ||
-    (initial.queue?.ownerGeneration !== null &&
-      initial.queue?.ownerGeneration !== undefined &&
-      initial.queue.ownerGeneration !== first.ownerGeneration)
-  )
-    return blocked(
-      "coordinator_lease_acquisition_owner_mismatch",
-      true,
-      recoveryId,
-    );
-  let observation: unknown;
-  try {
-    observation = observeOwner(
-      Object.freeze({
-        ownerProcessId: first.ownerProcessId,
-        ownerGeneration: first.ownerGeneration,
-      }),
-    );
-  } catch {
-    return blocked(
-      "coordinator_lease_owner_observation_unknown",
-      true,
-      recoveryId,
-    );
-  }
-  const observedOwner = snapshotPlainRecord(
-    observation,
-    new Set(["status", "ownerProcessId", "ownerGeneration"]),
-  );
-  if (
-    !observedOwner ||
-    Object.getPrototypeOf(observation) !== Object.prototype ||
-    observedOwner.ownerProcessId !== first.ownerProcessId ||
-    observedOwner.ownerGeneration !== first.ownerGeneration
-  )
-    return blocked(
-      "coordinator_lease_owner_observation_unknown",
-      true,
-      recoveryId,
-    );
-  if (observedOwner.status === "alive")
-    return blocked("coordinator_lease_owner_still_active");
-  if (observedOwner.status !== "absent")
-    return blocked(
-      "coordinator_lease_owner_observation_unknown",
-      true,
-      recoveryId,
-    );
-  let physicalIdentity =
-    ownIntents.find((item) => item.physicalIdentity !== null)
-      ?.physicalIdentity ?? null;
-  if (physicalIdentity === null) {
-    try {
-      if (!snapshotLeaseResourcesAbsent(initial.repositoryRoot, identity)) {
-        if (first.phase !== "acquisition_reserved" || ownIntents.length !== 1)
-          return blocked(
-            "coordinator_lease_physical_identity_unconfirmed",
-            true,
-            recoveryId,
-          );
-        const boundary = assertArea(
-          initial.repositoryRoot,
-          "lock",
-          leasePaths.locks,
-        );
-        assertDirectory(path.dirname(lock));
-        physicalIdentity = observePhysicalLeaseFile(lock);
-        assertAreaUnchanged(initial.repositoryRoot, "lock", boundary);
-      }
-    } catch {
-      return blocked(
-        "coordinator_lease_recovery_observation_unknown",
-        true,
-        recoveryId,
-      );
-    }
-  }
-  const pending = {
-    ...first,
-    phase: "recovery_pending" as const,
-    physicalIdentity,
-  };
-  const reserved = recoverLease({ directory: storageDirectory }, binding, {
-    kind: "intent",
-    input: [
-      projectId,
-      queueId,
-      kind,
-      initial,
-      ownIntents,
-      pending,
-      recoveryId,
-      {
-        observeRoot: (repositoryRoot: string) => {
-          const metadata = fs.lstatSync(repositoryRoot);
-          return {
-            repositoryRoot: repositoryRoot,
-            rootIdentity: createHash("sha256")
-              .update(
-                JSON.stringify([
-                  metadata.dev,
-                  metadata.ino,
-                  metadata.birthtimeMs,
-                ]),
-                "utf8",
-              )
-              .digest("hex"),
-          };
-        },
-      },
-    ],
-  });
-  if (reserved.status !== "completed")
-    return blocked(reserved.reason, true, recoveryId);
-  let recoveryFailureReason: string | null = null;
-  const settled = recoverLease({ directory: storageDirectory }, binding, {
-    kind: "observed",
-    input: [
-      binding,
-      projectId,
-      queueId,
-      kind,
-      initial,
-      ownIntents,
-      pending,
-      first,
-      recoveryId,
-      {
-        observeRoot: (repositoryRoot: string) => {
-          const metadata = fs.lstatSync(repositoryRoot);
-          return {
-            repositoryRoot: repositoryRoot,
-            rootIdentity: createHash("sha256")
-              .update(
-                JSON.stringify([
-                  metadata.dev,
-                  metadata.ino,
-                  metadata.birthtimeMs,
-                ]),
-                "utf8",
-              )
-              .digest("hex"),
-          };
-        },
-        recoverResources: () => {
-          try {
-            const rootMetadata = fs.lstatSync(initial.repositoryRoot);
-            if (
-              !rootMetadata.isDirectory() ||
-              rootMetadata.isSymbolicLink() ||
-              fs.realpathSync.native(initial.repositoryRoot) !==
-                initial.repositoryRoot ||
-              createHash("sha256")
-                .update(
-                  JSON.stringify([
-                    rootMetadata.dev,
-                    rootMetadata.ino,
-                    rootMetadata.birthtimeMs,
-                  ]),
-                  "utf8",
-                )
-                .digest("hex") !== initial.rootIdentity
-            )
-              throw new Error("lease_root_changed");
-            // 不存在と観測不能を区別し、親にaliasがある場合も処置しない。
-            if (
-              !snapshotLeaseResourcesAbsent(initial.repositoryRoot, identity)
-            ) {
-              const boundary = assertArea(
-                initial.repositoryRoot,
-                "lock",
-                leasePaths.locks,
-              );
-              assertDirectory(path.dirname(lock));
-              const observedIdentity = observePhysicalLeaseFile(lock);
-              if (
-                physicalIdentity === null ||
-                observedIdentity !== physicalIdentity
-              )
-                throw new Error(
-                  "coordinator_lease_physical_identity_unconfirmed",
-                );
-              if (observePhysicalLeaseFile(lock) !== observedIdentity)
-                throw new Error(
-                  "coordinator_lease_physical_identity_unconfirmed",
-                );
-              fs.unlinkSync(lock);
-              assertAreaUnchanged(initial.repositoryRoot, "lock", boundary);
-            }
-            if (!snapshotLeaseResourcesAbsent(initial.repositoryRoot, identity))
-              throw new Error("lease_release_unconfirmed");
-            return true;
-          } catch (error) {
-            recoveryFailureReason =
-              error instanceof Error &&
-              error.message ===
-                "coordinator_lease_physical_identity_unconfirmed"
-                ? error.message
-                : "coordinator_lease_recovery_observation_unknown";
-            return false;
-          }
-        },
-        resourcesAbsent: (repositoryRoot: string) =>
-          snapshotLeaseResourcesAbsent(repositoryRoot, identity),
-      },
-    ],
-  });
-  return settled.status === "completed"
-    ? settled
-    : blocked(recoveryFailureReason ?? settled.reason, true, recoveryId);
-}
-
-/**
- * Directoryを表明どおりか検査する。
- *
- * @responsibility Directoryの必須条件と違反時の停止境界を所有する。
- * @trace ARCH-000004
- * @input directory: string
- * @returns N/A: assertDirectoryは戻り値を返さない。
- * @precondition 「directory: string」がassertDirectoryの入力契約を満たす。
- * @postcondition assertDirectoryの責務を完了して呼出し元へ制御を戻す。
- * @effect assertDirectoryはFilesystemの読取りまたは書込みを実行する。
- * @failure assertDirectoryは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant assertDirectoryは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security assertDirectoryはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: assertDirectoryは共有非同期状態を持たない同期処理である。
- */
-function assertDirectory(directory: string) {
-  const metadata = fs.lstatSync(directory);
-  if (
-    !metadata.isDirectory() ||
-    metadata.isSymbolicLink() ||
-    fs.realpathSync.native(directory) !== directory
-  ) {
-    throw new Error("coordinator_storage_boundary_invalid");
-  }
-}
-
-/**
- * 固定Lease Fileの実体と元内容を一つの不透明な照合値へ固定する。
- * 通常File・単一Link・2KiB上限と同じdescriptor／Pathを照合し、共通Lockのwireを再解釈しない。
- * 旧Directory・alias・観測不能は拒否する。descriptorは成功・失敗とも閉じる。
- */
-function observePhysicalLeaseFile(file: string): string {
-  const before = fs.lstatSync(file, { bigint: true });
-  if (
-    !before.isFile() ||
-    before.isSymbolicLink() ||
-    before.nlink !== 1n ||
-    before.size > 2048n
-  )
-    throw new Error("lease_file_invalid");
-  const descriptor = fs.openSync(file, "r");
-  try {
-    const opened = fs.fstatSync(descriptor, { bigint: true });
-    const same = (s: fs.BigIntStats) =>
-      s.isFile() &&
-      !s.isSymbolicLink() &&
-      s.nlink === 1n &&
-      s.dev === before.dev &&
-      s.ino === before.ino &&
-      s.birthtimeNs === before.birthtimeNs &&
-      s.size === before.size;
-    if (!same(opened) || opened.size > 2048n)
-      throw new Error("lease_file_changed");
-    const buffer = Buffer.alloc(2049);
-    let length = 0;
-    while (length < buffer.length) {
-      const read = fs.readSync(
-        descriptor,
-        buffer,
-        length,
-        buffer.length - length,
-        length,
-      );
-      if (read === 0) break;
-      length += read;
-    }
-    const content = buffer.subarray(0, length);
-    const finished = fs.fstatSync(descriptor, { bigint: true });
-    const after = fs.lstatSync(file, { bigint: true });
-    if (
-      !same(finished) ||
-      !same(after) ||
-      content.length > 2048 ||
-      BigInt(content.length) !== before.size
-    )
-      throw new Error("lease_file_changed");
-    return createHash("sha256")
-      .update(
-        JSON.stringify([
-          before.dev.toString(),
-          before.ino.toString(),
-          before.birthtimeNs.toString(),
-          createHash("sha256")
-            .update(content.toString("hex"), "utf8")
-            .digest("hex"),
-        ]),
-        "utf8",
-      )
-      .digest("hex");
-  } finally {
-    fs.closeSync(descriptor);
-  }
-}
-
-/**
- * 既存の名前付き領域をEffect0で観測する。
- * @responsibility Runtime Data Ownerの名前付き境界を利用しprivate Rootを復元しない。
- * @trace ARCH-000004
- * @input 検証するRepository起点と宣言済み領域。
- * @returns readyまたは真正不存在のnot_observed。
- * @precondition Callerは既存のRepository/Lease結合を保持する。
- * @postcondition 観測不能を不存在または有効Authorityへ変換しない。
- * @effect 確定先のFilesystemだけを読み取る。初期化、Lock、書込みは0。
- * @failure Root不正、Owner blocked、境界不一致で停止する。
- * @invariant Physical IdentityとRecovery Identityは変更しない。
- * @boundary 確定済み保存先から既存の名前付きFilesystem領域へ接続する。
- * @security 名前付きPathはAuthorityではなくI/O前の観測を必要とする。
- * @concurrency 観測した現在境界だけを返す。
- */
-function observeArea(
-  repositoryRoot: string,
-  area: "execution-model" | "tmp" | "lock",
-) {
-  assertDirectory(repositoryRoot);
-  const observation = observeExecutionDataArea(
-    resolveRepositoryExecutionDataPathsFromValidatedRoot(repositoryRoot),
-    area,
-  );
-  if (observation.status === "blocked") throw new Error(observation.reason);
-  return observation;
-}
-
-/**
- * I/O対象の名前付き領域が現在も成立することを確認する。
- * @responsibility Runtime Data Ownerの名前付き境界を利用しprivate Rootを復元しない。
- * @trace ARCH-000004
- * @input 検証するRepository起点と宣言済み領域。
- * @returns 確認済みready観測。
- * @precondition Callerは既存のRepository/Lease結合を保持する。
- * @postcondition 観測不能を不存在または有効Authorityへ変換しない。
- * @effect 確定先のFilesystemだけを読み取る。初期化、Lock、書込みは0。
- * @failure Root不正、Owner blocked、境界不一致で停止する。
- * @invariant Physical IdentityとRecovery Identityは変更しない。
- * @boundary 確定済み保存先から既存の名前付きFilesystem領域へ接続する。
- * @security 名前付きPathはAuthorityではなくI/O前の観測を必要とする。
- * @concurrency 観測した現在境界だけを返す。
- */
-function assertArea(
-  repositoryRoot: string,
-  area: "execution-model" | "tmp" | "lock",
-  directory: string,
-) {
-  const observation = observeArea(repositoryRoot, area);
-  if (observation.status !== "ready" || observation.directory !== directory)
-    throw new Error("coordinator_storage_boundary_invalid");
-  return observation;
-}
-
-/**
- * I/O前後の同じ境界観測を照合する。
- * @responsibility Runtime Data Ownerの名前付き境界を利用しprivate Rootを復元しない。
- * @trace ARCH-000004
- * @input 検証するRepository起点と宣言済み領域。
- * @returns N/A: 一致確認のみ。
- * @precondition Callerは既存のRepository/Lease結合を保持する。
- * @postcondition 観測不能を不存在または有効Authorityへ変換しない。
- * @effect 確定先のFilesystemだけを読み取る。初期化、Lock、書込みは0。
- * @failure Root不正、Owner blocked、境界不一致で停止する。
- * @invariant Physical IdentityとRecovery Identityは変更しない。
- * @boundary 確定済み保存先から既存の名前付きFilesystem領域へ接続する。
- * @security 名前付きPathはAuthorityではなくI/O前の観測を必要とする。
- * @concurrency 観測した現在境界だけを返す。
- */
-function assertAreaUnchanged(
-  repositoryRoot: string,
-  area: "execution-model" | "tmp" | "lock",
-  initial: Exclude<
-    RepositoryExecutionDataAreaObservation,
-    { status: "blocked" }
-  >,
-) {
-  const current = observeArea(repositoryRoot, area);
-  if (
-    initial.status !== current.status ||
-    (initial.status === "ready" &&
-      (current.status !== "ready" ||
-        current.directory !== initial.directory ||
-        current.boundaryIdentity !== initial.boundaryIdentity))
-  )
-    throw new Error("coordinator_storage_boundary_changed");
-}
-
-/**
- * error Codeを決定する。
- *
- * @responsibility error Codeの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input error: unknown
- * @returns errorCodeの計算結果を返す。
- * @precondition 「error: unknown」がerrorCodeの入力契約を満たす。
- * @postcondition errorCodeの責務を完了した結果だけを返す。
- * @effect N/A: errorCodeは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: errorCodeは独自の失敗分岐を所有しない。
- * @invariant errorCodeは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: errorCodeはProcess内の同一Subsystemで完結する。
- * @security errorCodeはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: errorCodeは共有非同期状態を持たない同期処理である。
- */
-function leaseErrorCode(error: unknown) {
-  return error && typeof error === "object" && "code" in error
-    ? String(error.code)
-    : null;
-}
-
-/**
- * lease Acquisition Temporary Prefixを決定する。
- *
- * @responsibility lease Acquisition Temporary Prefixの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input identity: string
- * @returns leaseAcquisitionTemporaryPrefixの計算結果を返す。
- * @precondition 「identity: string」がleaseAcquisitionTemporaryPrefixの入力契約を満たす。
- * @postcondition leaseAcquisitionTemporaryPrefixの責務を完了した結果だけを返す。
- * @effect N/A: leaseAcquisitionTemporaryPrefixは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: leaseAcquisitionTemporaryPrefixは独自の失敗分岐を所有しない。
- * @invariant leaseAcquisitionTemporaryPrefixは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: leaseAcquisitionTemporaryPrefixはProcess内の同一Subsystemで完結する。
- * @security leaseAcquisitionTemporaryPrefixはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: leaseAcquisitionTemporaryPrefixは共有非同期状態を持たない同期処理である。
- */
-function leaseAcquisitionTemporaryPrefix(identity: string) {
-  return `.pending-${identity}-acquisition-`;
-}
-
-/**
- * lease Acquisition Temporary Filesを決定する。
- *
- * @responsibility lease Acquisition Temporary Filesの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input directory: string、identity: string
- * @returns leaseAcquisitionTemporaryFilesの計算結果を返す。
- * @precondition 「directory: string、identity: string」がleaseAcquisitionTemporaryFilesの入力契約を満たす。
- * @postcondition leaseAcquisitionTemporaryFilesの責務を完了した結果だけを返す。
- * @effect N/A: leaseAcquisitionTemporaryFilesは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure leaseAcquisitionTemporaryFilesは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant leaseAcquisitionTemporaryFilesは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: leaseAcquisitionTemporaryFilesはProcess内の同一Subsystemで完結する。
- * @security leaseAcquisitionTemporaryFilesはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: leaseAcquisitionTemporaryFilesは共有非同期状態を持たない同期処理である。
- */
-function leaseAcquisitionTemporaryFiles(directory: string, identity: string) {
-  assertDirectory(directory);
-  const prefix = leaseAcquisitionTemporaryPrefix(identity);
-  const names = fs
-    .readdirSync(directory)
-    .filter((name) => name.startsWith(prefix));
-  if (names.some((name) => !name.endsWith(".tmp")))
-    throw new Error("coordinator_lease_acquisition_inventory_invalid");
-  return Object.freeze(names);
-}
-
-/**
- * path Confirmed Absentを決定する。
- *
- * @responsibility path Confirmed Absentの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input candidate: string
- * @returns pathConfirmedAbsentの計算結果を返す。
- * @precondition 「candidate: string」がpathConfirmedAbsentの入力契約を満たす。
- * @postcondition pathConfirmedAbsentの責務を完了した結果だけを返す。
- * @effect pathConfirmedAbsentはFilesystemの読取りまたは書込みを実行する。
- * @failure pathConfirmedAbsentは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant pathConfirmedAbsentは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security pathConfirmedAbsentはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: pathConfirmedAbsentは共有非同期状態を持たない同期処理である。
- */
-function pathConfirmedAbsent(candidate: string) {
-  try {
-    fs.lstatSync(candidate);
-    return false;
-  } catch (error) {
-    if (leaseErrorCode(error) === "ENOENT") return true;
-    throw error;
-  }
-}
-
-/**
- * lease Acquisition Footprint Absentを決定する。
- *
- * @responsibility lease Acquisition Footprint Absentの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000004
- * @input directory: string、identity: string、paths: readonly string[]
- * @returns leaseAcquisitionFootprintAbsentの計算結果を返す。
- * @precondition 「directory: string、identity: string、paths: readonly string[]」がleaseAcquisitionFootprintAbsentの入力契約を満たす。
- * @postcondition leaseAcquisitionFootprintAbsentの責務を完了した結果だけを返す。
- * @effect N/A: leaseAcquisitionFootprintAbsentは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: leaseAcquisitionFootprintAbsentは独自の失敗分岐を所有しない。
- * @invariant leaseAcquisitionFootprintAbsentは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: leaseAcquisitionFootprintAbsentはProcess内の同一Subsystemで完結する。
- * @security leaseAcquisitionFootprintAbsentはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: leaseAcquisitionFootprintAbsentは共有非同期状態を持たない同期処理である。
- */
-function leaseAcquisitionFootprintAbsent(
-  directory: string,
-  identity: string,
-  paths: readonly string[],
-) {
-  return (
-    paths.every(pathConfirmedAbsent) &&
-    leaseAcquisitionTemporaryFiles(directory, identity).length === 0
-  );
-}
-
-/**
- * 新版Leaseの実排他を、親の真正不存在も含めて観測する。
- * @responsibility 不存在と不正親・観測不能を区別する。
- * @trace ARCH-000004
- * @input repositoryRoot: 検証済みRoot、identity: 実排他の固定Identity。
- * @returns 実排他と取得途中Fileが真正に不在か。
- * @precondition 呼出し側がRoot実体と対象intentを照合する。
- * @postcondition FileやDirectoryを作成せず観測結果だけを返す。
- * @effect Repository内の正規親と対象のmetadataを読む。
- * @failure alias、不正形状、読取り拒否は例外として呼出し側へ返す。
- * @invariant 親の不存在と観測不能を同一視しない。
- * @boundary Repository Rootから.crdd/lock内の短命な実排他へ。
- * @security Root外の実体へ辿らない。
- * @concurrency Rootと最後の既知親を不存在判定前に再確認する。
- */
-export function snapshotLeaseResourcesAbsent(
-  repositoryRoot: string,
-  identity: string,
-): boolean {
-  assertDirectory(repositoryRoot);
-  const boundary = observeArea(repositoryRoot, "lock");
-  if (boundary.status === "not_observed") {
-    assertAreaUnchanged(repositoryRoot, "lock", boundary);
-    return true;
-  }
-  const parent = boundary.directory;
-  if (pathConfirmedAbsent(parent)) {
-    assertAreaUnchanged(repositoryRoot, "lock", boundary);
-    return true;
-  }
-  assertDirectory(parent);
-  const isAbsent = leaseAcquisitionFootprintAbsent(parent, identity, [
-    path.join(parent, "coordinator.lease." + identity + ".lock"),
-  ]);
-  assertDirectory(repositoryRoot);
-  assertDirectory(parent);
-  assertAreaUnchanged(repositoryRoot, "lock", boundary);
-  return isAbsent;
-}
-
-/**
  * Hostが選択したRepositoryの正規保存ディレクトリを確定する。
  * @responsibility 上位でGitの配置を検証し、モデルへは保存ディレクトリだけを渡す。
  * @trace ARCH-000004、ARCH-000008
@@ -1939,56 +311,8 @@ export function resolveExecutionStorageDirectory(workingDirectory: string) {
 
 export const TESTS_RELATIVE_PATH = ".crdd/tests" as const;
 
-/** 履歴を扱う呼出しだけ、確定日数と既存の同期現在性検査を結合する。 */
-export function historyRepositoryInput<T>(
-  root: T,
-  confirmedDirectory?: string,
-) {
-  const captured =
-    confirmedDirectory ?? (root as { directory?: unknown } | null)?.directory;
-  const directory = () =>
-    typeof captured === "string"
-      ? captured
-      : resolveVerifiedRepositoryRoot(root as Repository);
-  const initial = readCoordinatorConfig(directory());
-  return Object.freeze({
-    root,
-    historyRetentionDays:
-      initial.status === "ready" ? initial.config.historyRetentionDays : null,
-    revalidate(expectedHistoryRetentionDays?: number) {
-      if (expectedHistoryRetentionDays === undefined) return true;
-      const fresh = readCoordinatorConfig(directory());
-      return (
-        fresh.status === "ready" &&
-        fresh.config.historyRetentionDays === expectedHistoryRetentionDays
-      );
-    },
-  });
-}
-
-/** 既存の実行・終端借用の再検証を、履歴確認時だけ設定現在性へ接続する。 */
-export function withHistoryRetention<
-  T extends Readonly<{ revalidate: () => boolean }>,
->(context: T | null, root?: unknown, confirmedDirectory?: string) {
-  if (!context) return null;
-  const history = historyRepositoryInput(
-    root ?? (context as { root?: unknown }).root,
-    confirmedDirectory,
-  );
-  return Object.freeze({
-    ...context,
-    historyRetentionDays: history.historyRetentionDays,
-    revalidate(expectedHistoryRetentionDays?: number) {
-      return (
-        context.revalidate() && history.revalidate(expectedHistoryRetentionDays)
-      );
-    },
-  });
-}
-
 export const REPOSITORY_AREAS = Object.freeze([
   "config",
-  "execution-model",
   "execution-intelligence",
   "workspaces",
   "coordinator",
@@ -2001,7 +325,6 @@ export const REPOSITORY_AREAS = Object.freeze([
 
 export const AREA_PATH_KEYS = Object.freeze({
   config: "config",
-  "execution-model": "executionModel",
   "execution-intelligence": "executionIntelligence",
   workspaces: "workspaces",
   coordinator: "coordinator",
@@ -2073,7 +396,7 @@ export type RepositoryExecutionDataAreaObservation =
  * @security N/A: resolveRepositoryExecutionDataPathsFromValidatedRootはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: resolveRepositoryExecutionDataPathsFromValidatedRootは共有非同期状態を持たない同期処理である。
  */
-function resolveRepositoryExecutionDataPathsFromValidatedRoot(
+export function resolveRepositoryExecutionDataPathsFromValidatedRoot(
   repositoryRoot: string,
 ) {
   if (
@@ -2081,14 +404,13 @@ function resolveRepositoryExecutionDataPathsFromValidatedRoot(
     path.resolve(repositoryRoot) !== repositoryRoot
   )
     return null;
-  const root = path.join(repositoryRoot, ".crdd");
+  const root = path.join(repositoryRoot, REPOSITORY_EXECUTION_DATA_DIRECTORY);
   return Object.freeze({
     repositoryRoot,
     root,
     config: path.join(root, "config"),
     repositoryManifest: path.join(root, "config", "repository-manifest.json"),
     externalSendPolicy: path.join(root, "config", "external-send-policy.json"),
-    executionModel: path.join(root, "execution-model"),
     executionIntelligence: path.join(root, "execution-intelligence"),
     workspaces: path.join(root, "workspaces"),
     coordinator: path.join(root, "coordinator"),
@@ -2099,6 +421,24 @@ function resolveRepositoryExecutionDataPathsFromValidatedRoot(
     locks: path.join(root, "lock"),
     allowedTopLevelAreas: REPOSITORY_AREAS,
   });
+}
+
+const REPOSITORY_EXECUTION_DATA_DIRECTORY = ".crdd";
+
+/** 保存領域名を予約パスの判定に使う。 @trace ARCH-000011 */
+export function isRepositoryExecutionDataDirectoryName(name: string): boolean {
+  return name.toLowerCase() === REPOSITORY_EXECUTION_DATA_DIRECTORY;
+}
+
+/** 検証済みのリポジトリにある保存領域の実体だけを捕捉・再照合する。 @trace ARCH-000011 */
+export function bindRepositoryExecutionDataDirectory(repositoryRoot: string) {
+  const directory =
+    resolveRepositoryExecutionDataPathsFromValidatedRoot(repositoryRoot)?.root;
+  if (!directory) return null;
+  const binding = readExecutionStorageBinding(directory);
+  return binding
+    ? () => readExecutionStorageBinding(directory, binding) !== null
+    : null;
 }
 
 /**
@@ -2123,7 +463,7 @@ export function resolveRepositoryExecutionDataPaths(capability: Repository) {
   );
 }
 
-/** 検証済みの名前付き領域だけを返し、内部Rootは公開しない。 @trace ARCH-000011 */
+/** 名前付き領域だけを返し、内部Rootは公開しない。 @trace ARCH-000011 */
 function projectRepositoryExecutionDataPaths(
   resolved: ReturnType<
     typeof resolveRepositoryExecutionDataPathsFromValidatedRoot
@@ -2180,6 +520,8 @@ export function observeRepositoryExecutionDataArea(
   area: RepositoryExecutionArea,
   confirmedDirectory?: string,
 ): RepositoryExecutionDataAreaObservation {
+  if (!REPOSITORY_AREAS.includes(area))
+    return observeExecutionDataArea(null, area);
   return observeExecutionDataArea(
     confirmedDirectory === undefined
       ? resolveRepositoryExecutionDataPathsForInternalUse(capability)
@@ -2516,48 +858,6 @@ export function getExecutionIntelligenceStore(
 }
 
 /**
- * Runtime Data Boundary Blockedを公開結果へ投影する。
- *
- * @responsibility Runtime Data Boundary Blockedの公開field、秘匿境界、投影不能時の結果境界を所有する。
- * @trace ARCH-000004
- * @input error: EM保存失敗またはCoordinator領域初期化失敗。
- * @returns coordinatorDataBoundaryBlockedの計算結果を返す。
- * @precondition 各Ownerが確定した停止情報を、その例外型のまま受け取る。
- * @postcondition coordinatorDataBoundaryBlockedの責務を完了した結果だけを返す。
- * @effect N/A: coordinatorDataBoundaryBlockedは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: coordinatorDataBoundaryBlockedは独自の失敗分岐を所有しない。
- * @invariant coordinatorDataBoundaryBlockedは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: coordinatorDataBoundaryBlockedはProcess内の同一Subsystemで完結する。
- * @security N/A: coordinatorDataBoundaryBlockedはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: coordinatorDataBoundaryBlockedは共有非同期状態を持たない同期処理である。
- */
-export function coordinatorDataBoundaryBlocked(
-  error: ExecutionStorageBlockedError | RepositoryDataBlockedError,
-) {
-  const ownerReleased =
-    error.cause !== "coordinator_snapshot_lock_release_unconfirmed";
-  return Object.freeze({
-    contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-    status: "blocked" as const,
-    reason: error.reason,
-    cleanupConfirmed: error.cleanupConfirmed && ownerReleased,
-    manualRecoveryRequired:
-      error.effectStateUnknown || !error.cleanupConfirmed || !ownerReleased,
-    effectState: error.effectStateUnknown
-      ? ("unknown" as const)
-      : error.effectIssued
-        ? ("settled" as const)
-        : ("no_effect" as const),
-    effectIssued: error.effectIssued,
-    effectStateUnknown: error.effectStateUnknown,
-    retryAllowed: error.retryAllowed && ownerReleased,
-    recoveryIds: Object.freeze(
-      error.recoveryReference === null ? [] : [error.recoveryReference],
-    ),
-  });
-}
-
-/**
  * Coordinatorが管理する操作領域の全Pathを定義する。
  * @responsibility 作業・Home・記録と管理領域の所在を上位Ownerに閉じる。
  * @trace ARCH-000008
@@ -2571,34 +871,6 @@ type OperationPaths = Readonly<{
   projection: string;
   management: string;
 }>;
-
-/**
- * 借用Treeの最終観測を内容なしで投影する。
- * @responsibility 全終端の変更情報を同じ意味で返す。
- * @trace ARCH-000004
- * @input 検証済みの実行対象。
- * @returns 実行先と、変更範囲を未観測とした結果。
- * @precondition 呼出し元が対象の実行許可を確認済み。
- * @postcondition Treeの現存・成果採用・回収成功を主張しない。
- * @effect Git／Filesystemを読まない。
- * @failure 変更Pathは検査しないためnull。
- * @invariant 一次失敗や回復状態を変更しない。
- * @boundary 終了処理から認可済み上位結果。
- * @security 内容・Host Pathを含めない。
- * @concurrency 他の編集との帰属は未確定。
- */
-export function projectBorrowedExecutionResult(
-  target: BorrowedExecutionTarget,
-): WorkspaceResult {
-  return Object.freeze({
-    workspaceId: target.workspaceId,
-    changedPaths: null,
-    canonicalRepositoryChanged:
-      target.executionTree === target.ownerRepositoryRoot ? null : false,
-    changeAttribution: "unattributed",
-    workspaceDeletionIssued: false,
-  });
-}
 
 const RESERVED_WINDOWS_SEGMENT =
   /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
@@ -2731,228 +1003,6 @@ export function readExecutionFile(target: string, expected?: fs.BigIntStats) {
   }
 }
 
-/** 既存HostのCAS内でRef予定と技術結果を保持する。 @trace ARCH-000013 */
-function writeGitSnapshot(
-  host: HostState,
-  item: NonNullable<HostRecord["git"]>[number],
-) {
-  const previous = host.record.git ?? [];
-  const index = previous.findIndex((value) => value.name === item.name);
-  writeHostCheckpoint(host, {
-    ...host.record,
-    git:
-      index < 0
-        ? [...previous, item]
-        : previous.map((value, at) => (at === index ? item : value)),
-  });
-}
-
-/** 旧Operationに記録済みのGit資源を期待OID付きで回収する。新規資源は作らない。 @trace ARCH-000013 */
-function cleanupHostGit(host: HostState) {
-  for (const item of host.record.git ?? []) {
-    if (item.cleanup === "confirmed") continue;
-    freshHost(host);
-    const removed = removeReference(host.input.root, {
-      name: item.name,
-      expectedCommitId: item.commitId,
-      ...(item.temporary
-        ? {
-            temporaryIndex: {
-              directory: `.crdd/coordinator/${host.record.operationId}/management`,
-              value: item.temporary,
-            },
-          }
-        : {}),
-    });
-    if (
-      removed.status !== "completed" ||
-      removed.present !== false ||
-      !removed.cleanupConfirmed
-    )
-      throw Error("host_operation_git_cleanup_unconfirmed");
-    writeGitSnapshot(host, { ...item, cleanup: "confirmed" });
-  }
-}
-
-/**
- * Pathsが許可範囲内か判定する。
- *
- * @responsibility Pathsの許可条件、拒否条件、判定結果境界を所有する。
- * @trace ARCH-000013
- * @input rawAllowedPaths: unknown
- * @returns allowedPathsの計算結果を返す。
- * @precondition 「rawAllowedPaths: unknown」がallowedPathsの入力契約を満たす。
- * @postcondition allowedPathsの責務を完了した結果だけを返す。
- * @effect N/A: allowedPathsは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure allowedPathsは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant allowedPathsは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: allowedPathsはProcess内の同一Subsystemで完結する。
- * @security allowedPathsはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: allowedPathsは共有非同期状態を持たない同期処理である。
- */
-function allowedPaths(rawAllowedPaths: unknown) {
-  if (!Array.isArray(rawAllowedPaths)) return null;
-  const normalizedAllowedPaths: string[] = [];
-  try {
-    const descriptors = Object.getOwnPropertyDescriptors(rawAllowedPaths);
-    for (let index = 0; index < rawAllowedPaths.length; index += 1) {
-      const descriptor = descriptors[index.toString()];
-      if (
-        !descriptor ||
-        !("value" in descriptor) ||
-        typeof descriptor.value !== "string"
-      )
-        return null;
-      const isDirectory = descriptor.value.endsWith("/");
-      const relativePath = isDirectory
-        ? descriptor.value.slice(0, -1)
-        : descriptor.value;
-      if (!isExecutionRelativePath(relativePath)) return null;
-      normalizedAllowedPaths.push(
-        isDirectory ? `${relativePath}/` : relativePath,
-      );
-    }
-  } catch {
-    return null;
-  }
-  const uniqueAllowedPaths = [...new Set(normalizedAllowedPaths)].sort(
-    (left, right) => Buffer.from(left).compare(Buffer.from(right)),
-  );
-  return uniqueAllowedPaths.length === normalizedAllowedPaths.length &&
-    uniqueAllowedPaths.length > 0
-    ? Object.freeze(uniqueAllowedPaths)
-    : null;
-}
-
-/**
- * 確定済みWorkspaceを隔離実行へ結び付ける。
- * @responsibility 借用先と現在Ownerを同じ操作へ結び付け、全ファイルは観測しない。
- * @trace ARCH-000013
- * @effect 所有領域のMount保護だけを準備する。
- */
-export function bindExecutionWorkspace(
-  repositoryBindingCapability: unknown,
-  managementCapability: unknown,
-  mountCapability: unknown,
-  rawReadPaths?: unknown,
-  borrowedTarget?: unknown,
-) {
-  try {
-    if (
-      !isObject(managementCapability) ||
-      !isObject(mountCapability) ||
-      !borrowedTarget ||
-      (rawReadPaths !== undefined && !allowedPaths(rawReadPaths))
-    )
-      return null;
-    const source = borrowRepositorySource(
-      repositoryBindingCapability,
-      managementCapability,
-    );
-    const binding = verifyOwnedOperationManagementMountBinding(
-      managementCapability,
-      mountCapability,
-    );
-    if (!source || source.operationId !== binding.operationId) return null;
-    const { identity } =
-      ownedOperationFromManagementCapability(managementCapability);
-    freshHost(identity.host);
-    requireHostExecutionCurrent(identity.host.input);
-    const target = bindBorrowedExecutionTarget(
-      managementCapability,
-      mountCapability,
-      source.repositoryRoot,
-      borrowedTarget,
-    );
-    return target
-      ? Object.freeze({
-          status: "materialized" as const,
-          borrowed: true,
-          pathReported: false,
-        })
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 既存Hostの進捗に、下位が引き渡した回復参照を登録する。
- * @responsibility 回復IDと制御参照の組をそのまま保持し、どちらかの再利用も拒否する。
- * @trace ARCH-000008
- * @precondition 呼出し側が対象Hostと、用途ごとに残せる引渡し件数を決める。
- * @returns 新規の組を登録できた場合だけtrue。
- * @effect 元の進捗への同期登録だけ。保存・回収・権限発行は行わない。
- * @failure 欠測、不正、重複では既存の組を変更しない。
- */
-export function registerDockerHandoff(
-  target: Pick<HostCompletionTarget, "dockerHandoffs">,
-  capability: unknown,
-  recoveryReference: unknown,
-): boolean {
-  const recoveryId = resolveRecoveryReference(recoveryReference);
-  if (
-    capability === null ||
-    typeof capability !== "object" ||
-    !recoveryId ||
-    target.dockerHandoffs.some(
-      (handoff) =>
-        handoff.capability === capability || handoff.recoveryId === recoveryId,
-    )
-  )
-    return false;
-  target.dockerHandoffs.push({ capability, recoveryId, state: "active" });
-  return true;
-}
-
-/**
- * 下位完了通知を受け取った元の回復引渡しを照合する。
- * @responsibility 回復参照と確定用の制御参照の一致をTaskとAdviceで同じ規則で判定する。
- * @trace ARCH-000008
- * @input target: 元の引渡しを持つHost。recoveryId: 下位開始と相関する回復参照。completionCapability: 下位完了が返した確定用参照。
- * @returns 一致した引渡し、対象なし、または不一致。
- * @precondition 下位の回収確認は呼出し側が既存契約に従って確認する。
- * @postcondition 照合前後で引渡し状態を変更しない。
- * @effect N/A: 元の引渡し記録を読むだけ。
- * @failure 片側だけの引渡し、または別の制御参照は不一致を返す。
- * @invariant 参照なしを清掃確定に置き換えない。
- * @boundary 元の回復引渡しと下位完了の照合。
- * @security 参照を再生成せず、保存・清掃の権限を発行しない。
- * @concurrency 呼出しと同じ同期区間で照合する。
- */
-export function matchDockerHandoff(
-  target: HostCompletionTarget,
-  recoveryId: string | null,
-  completionCapability: unknown,
-) {
-  const handoff = target.dockerHandoffs.find(
-    (candidate) => candidate.recoveryId === recoveryId,
-  );
-  const capability =
-    completionCapability !== null && typeof completionCapability === "object"
-      ? completionCapability
-      : null;
-  if (!handoff && !capability) return "not_tracked";
-  if (!handoff || handoff.capability !== capability) return "mismatch";
-  return handoff;
-}
-
-/**
- * 照合した引渡しに元の完了結果を保持し、確定準備へ進める。
- * @responsibility TaskとAdviceで同じ引渡し状態の更新を所有する。
- * @trace ARCH-000008
- * @precondition 元の引渡しとの照合と、用途固有の完了条件が成立している。
- * @postcondition 元の完了結果を差し替えず、同じ引渡しをfinalizableにする。
- * @effect 同期の状態更新だけ。Host清掃・保存・回復確定は行わない。
- */
-export function recordDockerHandoffCompletion(
-  handoff: HostCompletionTarget["dockerHandoffs"][number],
-  completion: unknown,
-): void {
-  handoff.dockerCompletion = completion;
-  handoff.state = "finalizable";
-}
-
 /**
  * 選択済みWorkspaceを読み取り専用で渡す前に保護対象を確定する。
  * @responsibility 機密検査と保護Mountを同じ候補へ結び付け、本文をPacketへ入れない。
@@ -2972,12 +1022,13 @@ export function prepareReviewerWorkspace(
       !verifyRepositoryBindingCapability(
         repositoryBindingCapability,
         managementCapability,
+        "external_send",
       )
     )
       return null;
     const { identity } =
       ownedOperationFromManagementCapability(managementCapability);
-    freshHost(identity.host);
+    verifyWorkHostRecord(identity.host);
     requireHostExecutionCurrent(identity.host.input);
     verifyOwnedOperationManagementMountBinding(
       managementCapability,
@@ -3013,6 +1064,7 @@ export function prepareReviewerWorkspace(
         // ルートの二箇所は既存の保護Mountを使う。子孫の同名領域も本文を渡さない。
         if (!prefix && (entry === ".git" || entry === ".crdd")) continue;
         if (reserved || containsRecognizedSecretMaterial(relativePath, "")) {
+          if (!reserved) withheldFileCount++;
           masks.push(
             Object.freeze({
               relativePath,
@@ -3079,7 +1131,7 @@ export function readOwnedReviewerWorkspace(
   try {
     if (!isObject(management) || typeof snapshotId !== "string") return null;
     const { identity } = ownedOperationFromManagementCapability(management);
-    freshHost(identity.host);
+    verifyWorkHostRecord(identity.host);
     const binding = readBorrowedExecutionBinding(management, true);
     const reviewer = binding?.reviewer;
     return binding && reviewer?.snapshotId === snapshotId
@@ -3095,7 +1147,7 @@ export function readOwnedReviewerWorkspace(
 }
 
 /**
- * coordinator-task-runtimeで使用するProduction Operation 失敗の値契約を定義する。
+ * 分割試行の技術操作で観測した失敗と回復の状態を保持する。
  *
  * @responsibility Production Operation 失敗のProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000004
@@ -3191,6 +1243,10 @@ type BorrowedBinding = Readonly<{
 const borrowed = new WeakMap<object, BorrowedBinding>();
 
 const commit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+type ExecutionPlacementIdentity = Pick<
+  NonNullable<ReturnType<typeof readRepositoryLocation>>,
+  "instanceIdentity" | "commonIdentity" | "gitDirectoryIdentity"
+>;
 
 /**
  * 実行前の対象を読取りだけで検証する。
@@ -3210,12 +1266,20 @@ const commit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 export function inspectBorrowedExecutionTarget(
   ownerRoot: unknown,
   raw: unknown,
+  expectedPlacement?: ExecutionPlacementIdentity,
 ): BorrowedExecutionTarget | null {
-  return observeBorrowedExecutionTarget(ownerRoot, raw)?.target ?? null;
+  return (
+    observeBorrowedExecutionTarget(ownerRoot, raw, expectedPlacement)?.target ??
+    null
+  );
 }
 
 /** 呼出し内の前後で配置を比較し、同じ同期操作にだけ実体を返す。 */
-function observeBorrowedExecutionTarget(ownerRoot: unknown, raw: unknown) {
+function observeBorrowedExecutionTarget(
+  ownerRoot: unknown,
+  raw: unknown,
+  expectedPlacement?: ExecutionPlacementIdentity,
+) {
   try {
     if (
       typeof ownerRoot !== "string" ||
@@ -3285,6 +1349,11 @@ function observeBorrowedExecutionTarget(ownerRoot: unknown, raw: unknown) {
     if (
       !execution ||
       execution.commonIdentity !== owner.commonIdentity ||
+      (expectedPlacement &&
+        (execution.instanceIdentity !== expectedPlacement.instanceIdentity ||
+          execution.commonIdentity !== expectedPlacement.commonIdentity ||
+          execution.gitDirectoryIdentity !==
+            expectedPlacement.gitDirectoryIdentity)) ||
       (target.head !== null && execution.head !== target.head)
     )
       return null;
@@ -3343,11 +1412,12 @@ function observeBorrowedExecutionTarget(ownerRoot: unknown, raw: unknown) {
  * @security 認証Homeや共有GitをMountしない。
  * @concurrency 既存Operation一件に一対象。
  */
-export function bindBorrowedExecutionTarget(
+function prepareBorrowedExecutionTarget(
   management: object,
   mount: object,
   ownerRoot: string,
   raw: unknown,
+  assertBeforeWrite?: () => void,
 ) {
   const observed = observeBorrowedExecutionTarget(ownerRoot, raw);
   if (!observed || borrowed.has(management)) return null;
@@ -3365,16 +1435,21 @@ export function bindBorrowedExecutionTarget(
     currentGit.isSymbolicLink() ||
     currentGit.dev !== git.dev ||
     currentGit.ino !== git.ino ||
-    currentGit.isDirectory() !== git.isDirectory() ||
-    checkProtectionDirectory(target.executionTree, "prepare") !== "ready"
+    currentGit.isDirectory() !== git.isDirectory()
   )
     return null;
+  assertBeforeWrite?.();
+  if (checkProtectionDirectory(target.executionTree, "prepare") !== "ready")
+    return null;
   const directory = path.join(binding.mounts.projection, "workspace-masks");
+  assertBeforeWrite?.();
   fs.mkdirSync(directory);
   const gitSourcePath = path.join(directory, "git");
   const internalSourcePath = path.join(directory, "internal");
+  assertBeforeWrite?.();
   if (git.isDirectory()) fs.mkdirSync(gitSourcePath);
   else fs.writeFileSync(gitSourcePath, "", { flag: "wx" });
+  assertBeforeWrite?.();
   fs.mkdirSync(internalSourcePath);
   borrowed.set(
     management,
@@ -3409,13 +1484,14 @@ export function readBorrowedExecutionBinding(
 ) {
   const record = borrowed.get(management);
   if (!record) return null;
-  const target = inspectBorrowedExecutionTarget(
-    record.target.ownerRepositoryRoot,
-    record.target,
-  );
-  const stat = target ? fs.lstatSync(target.executionTree) : null;
-  if (!target || stat?.dev !== record.dev || stat.ino !== record.ino)
-    throw new Error("coordinator_workspace_target_changed");
+  const operation = operationManagementCapabilities.get(management);
+  const identity = operation && ownedIdentities.get(operation.owned);
+  if (!operation || !identity) return null;
+  requireHostExecutionCurrent(identity.host.input);
+  const target = record.target;
+  const stat = fs.lstatSync(target.executionTree);
+  if (stat.dev !== record.dev || stat.ino !== record.ino)
+    throw Error("coordinator_workspace_target_changed");
   if (verifyProtection) {
     const git = fs.lstatSync(record.protection.gitSourcePath);
     const internal = fs.lstatSync(record.protection.internalSourcePath);
@@ -3432,86 +1508,9 @@ export function readBorrowedExecutionBinding(
     )
       throw new Error("coordinator_workspace_protection_changed");
   }
+  validateOwnedOperationIdentity(operation.owned, identity);
+  assertWorkMountCurrent(identity.host);
   return record;
-}
-
-/**
- * coordinator-operation-creation-internalで使用するCreation 失敗の値契約を定義する。
- *
- * @responsibility Creation 失敗のProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000004
- * @shape CreationFailureが表すProperty、識別子およびRelationを型として固定する。
- * @invariant CreationFailureで宣言した値と責務の対応を維持する。
- * @boundary N/A: CreationFailureの宣言は外部境界を開かない。
- * @security CreationFailureはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility CreationFailureの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-type CreationFailure = Readonly<{
-  cleanupConfirmed: boolean;
-  manualRecoveryRequired: boolean;
-  hostRecoveryId: string | null;
-}>;
-
-const failures = new WeakMap<object, CreationFailure>();
-
-/**
- * coordinator-operation-creation-internalを失敗として終了させる。
- *
- * @responsibility coordinator-operation-creation-internalの失敗条件、診断情報、終了結果境界を所有する。
- * @trace ARCH-000004
- * @input cause: unknown、cleanupConfirmed: boolean、hostRecoveryId: string | null
- * @returns neverを返す。
- * @precondition 「cause: unknown、cleanupConfirmed: boolean、hostRecoveryId: string | null」がfailの入力契約を満たす。
- * @postcondition failの責務を完了した結果だけを返す。
- * @effect N/A: failは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure failは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant failは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: failはProcess内の同一Subsystemで完結する。
- * @security failはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: failは共有非同期状態を持たない同期処理である。
- */
-function fail(
-  cause: unknown,
-  cleanupConfirmed: boolean,
-  hostRecoveryId: string | null,
-): never {
-  const error = new Error("coordinator_operation_creation_failed", { cause });
-  failures.set(
-    error,
-    Object.freeze({
-      cleanupConfirmed,
-      manualRecoveryRequired: !cleanupConfirmed,
-      hostRecoveryId,
-    }),
-  );
-  throw error;
-}
-
-/**
- * 所有 Coordinator Operation Creation 失敗を分類する。
- *
- * @responsibility 所有 Coordinator Operation Creation 失敗の分類条件、相互排他的な結果、判断不能境界を所有する。
- * @trace ARCH-000004
- * @input error: unknown
- * @returns classifyOwnedCoordinatorOperationCreationFailureの計算結果を返す。
- * @precondition 「error: unknown」がclassifyOwnedCoordinatorOperationCreationFailureの入力契約を満たす。
- * @postcondition classifyOwnedCoordinatorOperationCreationFailureの責務を完了した結果だけを返す。
- * @effect N/A: classifyOwnedCoordinatorOperationCreationFailureは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: classifyOwnedCoordinatorOperationCreationFailureは独自の失敗分岐を所有しない。
- * @invariant classifyOwnedCoordinatorOperationCreationFailureは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: classifyOwnedCoordinatorOperationCreationFailureはProcess内の同一Subsystemで完結する。
- * @security classifyOwnedCoordinatorOperationCreationFailureはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: classifyOwnedCoordinatorOperationCreationFailureは共有非同期状態を持たない同期処理である。
- */
-export function classifyOwnedCoordinatorOperationCreationFailure(
-  error: unknown,
-) {
-  if (!error || typeof error !== "object") return null;
-  return (
-    failures.get(error) ??
-    classifyOwnedOperationDirectoryCreationFailure(error) ??
-    null
-  );
 }
 
 /** 元操作の非Authority参照を返す。Hash tokenや保存物を生成しない。 @trace ARCH-000008 */
@@ -3520,43 +1519,48 @@ export function getOwnedHostRecoveryId(owned: unknown): string {
     .recoveryId;
 }
 
-/** 同じ保存Ownerと実Lockで回収を閉じる。 @trace ARCH-000008 */
-export function cleanupOwnedOperationDirectories(owned: unknown) {
-  const identity = removeOwnedOperationRootForCleanup(owned);
-  if (!revokeOwnedOperationGeneration(identity.root, identity.operationId))
-    throw Error("owned_operation_generation_release_unconfirmed");
-  return createOwnedOperationCleanupOutcome("completed", owned, identity);
+/** 旧Hostの開始結果に同じ内部Ownerの操作IDだけを渡す。 @trace ARCH-000008 */
+export function readOwnedHostOperationId(owned: object): string {
+  return requireOwnedIdentity(owned).operationId;
 }
 
-/**
- * 作成前の耐久記録・実Lock・実体Receiptを閉じてからCapabilityを発行する。
- * @trace ARCH-000008
- * @boundary 現在認可は入力Ownerが保持し、取消後の回収記録と実行継続を分離する。
- */
-export function createCoordinatorOperation(input: HostOperationInput) {
-  const owned = createOwnedOperationDirectories(input);
-  const hostRecoveryId = getOwnedHostRecoveryId(owned);
+/** 未確定の診断結果では、今も元の保存先を確認できる場合だけ回復参照を公開する。 @trace ARCH-000008 */
+export function canDiscloseWorkProbeRecovery(owned: unknown): boolean {
+  const host = ownedIdentity(owned)?.host;
   try {
-    const context = createOwnedOperationContextCapability(owned);
-    const mountCapability = createOwnedMountCapability(owned);
-    const managementCapability = createOwnedOperationManagementCapability(
-      context,
-      mountCapability,
+    return (
+      host?.record.purpose === "isolation_probe" &&
+      host.input.recordingCurrent() === true
     );
-    return Object.freeze({
-      owned,
-      mountCapability,
-      managementCapability,
-      operationId: requireOwnedIdentity(owned).operationId,
-      hostRecoveryId,
-    });
-  } catch (cause) {
-    try {
-      cleanupOwnedOperationDirectories(owned);
-    } catch {
-      fail(cause, false, hostRecoveryId);
-    }
-    fail(cause, true, null);
+  } catch {
+    return false;
+  }
+}
+
+/** 同じ保存Ownerと実Lockで回収を閉じる。 @trace ARCH-000008 */
+export function cleanupOwnedOperationDirectories(owned: unknown) {
+  const workHost = ownedIdentity(owned)?.host;
+  if (workHost && workHostCleanupInProgress.has(workHost))
+    throw Error("work_host_cleanup_in_progress");
+  if (workHost && workHostDockerStartInProgress.has(workHost))
+    throw Error("work_host_docker_recovery_required");
+  if (workHost) workHostCleanupInProgress.add(workHost);
+  try {
+    const identity = removeOwnedOperationRootForCleanup(owned);
+    if (!revokeOwnedOperationGeneration(identity.root, identity.operationId))
+      throw Error("owned_operation_generation_release_unconfirmed");
+    return createOwnedOperationCleanupOutcome("completed", owned, identity);
+  } catch (error) {
+    if (workHost?.workBinding && isObject(error))
+      holdWorkHostLock(
+        error,
+        workHost.record.operationId,
+        workHost.workBinding,
+        workHost.lock.reference,
+      );
+    throw error;
+  } finally {
+    if (workHost) workHostCleanupInProgress.delete(workHost);
   }
 }
 
@@ -3675,130 +1679,1004 @@ export type HostOperationRecording = Readonly<{
 export type HostOperationInput = HostOperationRecording &
   Readonly<{
     purpose: HostRecord["purpose"];
+    workAttempt?: Readonly<{
+      taskId: string;
+      attemptId: string;
+      workspaceId: string;
+      launchGeneration: string;
+    }>;
+    workDefinition?: WorkTaskDefinition;
+    bindWorkHostOperation?: (operationId: string) => object | null;
     signal?: AbortSignal;
     executionCurrent?: () => boolean;
+    recoveryCurrent?: () => boolean;
   }>;
+type WorkTaskDefinition = Extract<
+  Awaited<ReturnType<typeof prepareAuthorizedWorkHandoff>>,
+  { status: "prepared" }
+>["definition"];
 type HostRecord = Extract<OperationRecord, { kind: "host_operation" }>;
 type HostState = {
   input: HostOperationInput;
+  workBinding: string;
   record: HostRecord;
-  version: StateVersion;
+  version: RecordVersion;
+  cleanupReceipt?: object;
   lock: Lock;
-  publication?: HostRecoveryRead;
+  recoveryBoundaryIdentity?: string;
+  terminalPublication?: WorkHostRecordObservation;
   recoveryRepository?: NonNullable<
     ReturnType<typeof borrowCoordinatorRecoveryRepository>
   >;
 };
 
-/** 既存EMの途中保存読取りだけを同じDocker回復IDへ固定する。 */
-type HostRecoveryRead = Readonly<
-  | {
-      kind: "resource_publication" | "execution_completion";
-      recoveryId: string;
-    }
-  | {
-      kind: "execution_history";
-      recoveryId: string;
-      history: ReturnType<typeof historyRepositoryInput<Repository>>;
-    }
+type WorkHostRecordObservation = Extract<
+  ReturnType<typeof observeWorkHostRecord>,
+  { status: "unconfirmed" | "saved" | "observed" }
 >;
+type WorkHostFailure = Readonly<{
+  operationId: string;
+  record?: WorkHostRecordObservation;
+  physical?: Readonly<{ binding: string; reference: LockReference }>;
+  dockerHome?: Readonly<{
+    binding: string;
+    reference: LockReference;
+    recoveryId: string;
+  }>;
+}>;
+const workHostFailures = new WeakMap<object, WorkHostFailure>();
 
-/** 通常読取りを優先し、受理済みの途中保存だけを同じHostへ相関させる。
- * @trace ARCH-000008
- * @effect 既存EM Readerだけ。途中保存の確定・Host変更は行わない。
- * @failure 別操作・読取り不明・排他解放不明は拒否する。
- */
-function readHostGenerationSnapshot(
-  repository: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
-  operationId: string,
-  publication?: HostRecoveryRead,
+function retainWorkHostTerminalPublication(
+  result: object,
+  host: HostState | undefined,
 ) {
-  const ordinary = readState(recoveryStorageInput(repository), {
-    scope: "recovery",
-  });
-  if (
-    ordinary.status === "completed" &&
-    ordinary.lockReleased &&
-    ordinary.value
-  )
-    return { observed: ordinary, publication: undefined };
-  if (!ordinary.lockReleased || !publication)
-    throw Error("host_operation_state_unknown");
-  if (
-    publication.kind === "execution_history" &&
-    publication.history.root !== repository?.root
-  )
-    throw Error("host_operation_publication_root_changed");
-  const observed = readState(
-    recoveryStorageInput(
-      repository,
-      publication.kind === "execution_history"
-        ? publication.history
-        : undefined,
-    ),
-    {
-      scope: "recovery",
-      input: { kind: publication.kind, recoveryId: publication.recoveryId },
-    },
-  );
-  if (
-    observed.status !== "completed" ||
-    !observed.lockReleased ||
-    !observed.value
-  )
-    throw Error("host_operation_state_unknown");
-  const operations = observed.value.snapshot.operations.filter(
-    (item) =>
-      item.kind === "docker_task" && item.recoveryId === publication.recoveryId,
-  );
-  const operation = operations[0];
-  if (
-    operations.length !== 1 ||
-    operation?.kind !== "docker_task" ||
-    JSON.parse(operation.identityJson).operationId !== operationId
-  )
-    throw Error("host_operation_publication_binding_changed");
-  return { observed, publication };
+  if (!host?.terminalPublication) return;
+  const retained = workHostFailures.get(result);
+  if (!retained?.record)
+    workHostFailures.set(result, {
+      ...retained,
+      operationId: host.record.operationId,
+      record: host.terminalPublication,
+    });
+}
+type WorkTaskHostRecoveryProof = Readonly<{
+  recoveryId: string;
+  repositoryBinding: string;
+  version: RecordVersion;
+  attempt: NonNullable<HostOperationInput["workAttempt"]>;
+  boundaryIdentity: string;
+}>;
+const workTaskHostRecoveryProofs = new WeakMap<
+  object,
+  WorkTaskHostRecoveryProof
+>();
+
+/** Host回収の結果に結び付いた確定版と親を内部の中断確定へ渡す。 @trace ARCH-000008 */
+export function observeWorkTaskHostRecoveryProof(result: object) {
+  return workTaskHostRecoveryProofs.get(result) ?? null;
 }
 
-/**
- * 実Lockの保持下で、確認済みHost本文が同じ現在Stateに残ることを確認する。
- * @trace ARCH-000008
- * @boundary Writerの再認可callbackからは呼ばず、State Lockの再入を避ける。
- */
-function freshHost(host: HostState) {
-  if (!host.lock.assertLive() || host.input.recordingCurrent() !== true)
-    throw Error("host_operation_owner_unavailable");
-  const reading = readHostGenerationSnapshot(
-    host.recoveryRepository ??
-      borrowCoordinatorRecoveryRepository(host.input.root),
-    host.record.operationId,
-    host.publication,
+/** 元の保存・排他不明を結果オブジェクトへ結び付け、公開データへは含めない。 @trace ARCH-000008 */
+export function carryWorkHostFailure(result: object, source: unknown): void {
+  const retained = isObject(source) ? workHostFailures.get(source) : undefined;
+  if (retained) workHostFailures.set(result, retained);
+}
+
+/** 保存版・排他の不明が付いた元の失敗かだけを確認する。 @trace ARCH-000008 */
+export function isWorkHostObservationUnconfirmed(error: unknown): boolean {
+  return isObject(error) && workHostFailures.has(error);
+}
+
+function holdWorkHostFailure(
+  message: string,
+  operationId: string,
+  result?: ReturnType<typeof observeWorkHostRecord>,
+) {
+  const error = new Error(message);
+  if (result?.status === "unconfirmed" || result?.status === "saved")
+    workHostFailures.set(error, { operationId, record: result });
+  return error;
+}
+
+/** 現在認可済みの回復側だけが、元の失敗に結合した排他と出版段階を観測する。 @trace ARCH-000008 */
+export function observeWorkHostFailure(
+  input: HostOperationRecording,
+  error: unknown,
+) {
+  const retained = isObject(error) ? workHostFailures.get(error) : undefined;
+  if (!retained || input.recordingCurrent() !== true) return null;
+  const root = resolveVerifiedRepositoryRoot(input.root);
+  if (!root) return null;
+  const record = retained.record
+    ? observeWorkHostRecordUncertainty(
+        hostRecordingAccess(input, retained.operationId),
+        retained.record,
+      )
+    : null;
+  const lock =
+    retained.physical &&
+    resolveRepositoryExecutionDataPathsFromValidatedRoot(root)?.locks ===
+      retained.physical.reference.directory &&
+    readExecutionStorageBinding(root, retained.physical.binding) ===
+      retained.physical.binding
+      ? retained.physical.reference
+      : null;
+  const home =
+    retained.dockerHome &&
+    readExecutionStorageBinding(root, retained.dockerHome.binding) ===
+      retained.dockerHome.binding
+      ? {
+          recoveryId: retained.dockerHome.recoveryId,
+          reference: retained.dockerHome.reference,
+        }
+      : null;
+  return (record || lock || home) && input.recordingCurrent() === true
+    ? {
+        recoveryId: `host-operation.${retained.operationId}`,
+        record,
+        physical: lock,
+        ...(home && { dockerHome: home }),
+      }
+    : null;
+}
+
+function holdWorkHostLock(
+  error: object,
+  operationId: string,
+  binding: string | undefined,
+  reference: LockReference,
+) {
+  if (binding)
+    workHostFailures.set(error, {
+      ...workHostFailures.get(error),
+      operationId,
+      physical: { binding, reference },
+    });
+}
+
+/** 現在の操作世代と同じHost記録だけを作成・回収に使う。 @trace ARCH-000008 */
+function verifyWorkHostRecord(host: HostState) {
+  const observed = observeWorkHostRecord(
+    hostRecordingAccess(
+      host.input,
+      host.record.operationId,
+      host.lock,
+      host.recoveryRepository,
+    ),
+    host.record.recoveryId,
   );
-  const observed = reading.observed;
-  if (reading.publication) host.publication = reading.publication;
-  else delete host.publication;
   if (
-    observed.status !== "completed" ||
-    !observed.lockReleased ||
-    !observed.value
+    observed.status !== "observed" ||
+    !isDeepStrictEqual(observed.record, host.record) ||
+    !isDeepStrictEqual(observed.attempt, host.input.workAttempt) ||
+    observed.version.revision !== host.version.revision ||
+    observed.version.payloadSha256 !== host.version.payloadSha256
   )
-    throw Error("host_operation_state_unknown");
-  const matches = observed.value.snapshot.operations.filter(
-    (record) =>
-      record.kind === "host_operation" &&
-      record.operationId === host.record.operationId,
+    throw holdWorkHostFailure(
+      "work_host_record_changed_or_unavailable",
+      host.record.operationId,
+      observed,
+    );
+}
+
+// 分割Dockerの元のHost所有中だけ、回収と終端保存の可否を保全する。
+const workHostsWithDockerIntent = new WeakSet<HostState>();
+const workHostDockerStartInProgress = new WeakSet<HostState>();
+const workHostCleanupInProgress = new WeakSet<HostState>();
+type WorkDockerUnconfirmed = Extract<
+  ReturnType<typeof registerDockerOperation>,
+  { status: "unconfirmed" }
+>;
+const uncertainWorkDockerOwners = new WeakMap<
+  object,
+  {
+    owned: object;
+    access: object;
+    result: WorkDockerUnconfirmed;
+  }
+>();
+type WorkDockerSave = Extract<
+  ReturnType<typeof registerDockerOperation>,
+  { record: unknown }
+>;
+type WorkDockerRecordOwner = {
+  owned: object;
+  access: object;
+  recoveryAccess: object;
+  releaseAccess: object;
+  recoveryId: string;
+  operationId: string;
+  consumer: string;
+  homeBinding: string;
+  host: HostState;
+  predecessor?: object;
+  predecessorRelease?: ReleasedWorkDockerStage;
+  state:
+    | "available"
+    | "writing"
+    | "release_prepared"
+    | "released"
+    | "terminal"
+    | "terminal_unconfirmed"
+    | "unconfirmed";
+  receipt?: object;
+};
+const workDockerReceipts = new WeakMap<
+  object,
+  Readonly<{
+    owner: WorkDockerRecordOwner;
+    version: RecordVersion;
+  }>
+>();
+type WorkDockerSettlementProgress = {
+  saved?: Readonly<{
+    observation: AttemptTerminalObservation;
+    version: RecordVersion;
+  }>;
+  completion?: object;
+  cleanup?: ReturnType<typeof cleanupOwnedOperationDirectories>;
+  terminal?: WorkDockerSave;
+};
+const workDockerSettlements = new WeakMap<
+  object,
+  Readonly<{
+    owner: WorkDockerRecordOwner;
+    context: object;
+    before: object;
+    version: RecordVersion;
+    release: WorkDockerSettlementProgress;
+  }>
+>();
+type ReleasedWorkDockerStage = Readonly<{
+  owned: object;
+  access: object;
+  recoveryAccess: object;
+  recoveryId: string;
+  version: RecordVersion;
+  predecessor?: ReleasedWorkDockerStage;
+}>;
+const releasedWorkDockerHosts = new WeakMap<
+  HostState,
+  ReleasedWorkDockerStage
+>();
+
+function rememberWorkDockerReceipt(
+  result: WorkDockerSave,
+  owner: WorkDockerRecordOwner,
+) {
+  if (owner.receipt) workDockerReceipts.delete(owner.receipt);
+  owner.receipt = result;
+  workDockerReceipts.set(result, {
+    owner,
+    version: Object.freeze({ ...result.version }),
+  });
+}
+
+// 元の失敗結果を保持するだけで、新しい回復権限や状態遷移は作らない。
+function retainWorkDockerFailure(
+  {
+    owned,
+    recoveryAccess,
+  }: Pick<WorkDockerRecordOwner, "owned" | "recoveryAccess">,
+  result: WorkDockerUnconfirmed,
+  outcome: object = result,
+): void {
+  uncertainWorkDockerOwners.set(outcome, {
+    owned,
+    access: recoveryAccess,
+    result,
+  });
+}
+
+/** 技術回復後の再照会で不明になった短期ロックを、公開値から分けて同じ結果に保持する。 @trace ARCH-000008 */
+export function carryWorkDockerRecoveryFailure(
+  repository: NonNullable<
+    ReturnType<typeof borrowCoordinatorRecoveryRepository>
+  >,
+  recoveryAccess: NonNullable<ReturnType<typeof recoveryStorageInput>>,
+  failure: WorkDockerUnconfirmed,
+  outcome: object,
+) {
+  retainWorkDockerFailure(
+    {
+      owned: repository.root,
+      recoveryAccess,
+    },
+    failure,
+    outcome,
   );
-  if (matches.length !== 1 || !isDeepStrictEqual(matches[0], host.record))
-    throw Error("host_operation_record_changed");
-  host.version = {
-    revision: observed.value.snapshot.revision,
-    payloadSha256: observed.value.payloadSha256,
+}
+
+/** 同じHostで再認可された場合のみ、Docker記録の元不明参照を観測する。 @trace ARCH-000008 */
+export function observeWorkDockerRecordFailure(
+  owned: unknown,
+  outcome: unknown,
+) {
+  const source = isObject(outcome)
+    ? uncertainWorkDockerOwners.get(outcome)
+    : undefined;
+  return source && source.owned === owned
+    ? observeDockerOperationUncertainty(source.access, source.result)
+    : null;
+}
+
+/** 元Hostの開始記録が現在の保存版と一致する場合だけ、Executorの起動へ進める。 @trace ARCH-000008 */
+export function verifyWorkDockerStartRecord(owned: unknown, expected: unknown) {
+  const receipt = isObject(expected)
+    ? workDockerReceipts.get(expected)
+    : undefined;
+  const owner = receipt?.owner;
+  if (
+    !receipt ||
+    !owner ||
+    owner.owned !== owned ||
+    owner.state !== "available"
+  )
+    return false;
+  const observed = observeDockerOperationRecord(owner.access, owner.recoveryId);
+  if (observed.status === "unconfirmed" && isObject(expected)) {
+    owner.state = "unconfirmed";
+    retainWorkDockerFailure(owner, observed, expected);
+  }
+  return (
+    observed.status === "observed" &&
+    observed.version.revision === receipt.version.revision &&
+    observed.version.payloadSha256 === receipt.version.payloadSha256
+  );
+}
+
+/** 元Host・元保存応答の版に限って通常のDocker記録を更新する。 @trace ARCH-000008 */
+export function persistWorkDockerCheckpoint(
+  owned: unknown,
+  expected: unknown,
+  update:
+    | DockerOperationCheckpoint
+    | Readonly<{ kind: "resource_not_issued"; value: string }>,
+) {
+  const receipt = isObject(expected)
+    ? workDockerReceipts.get(expected)
+    : undefined;
+  const owner = receipt?.owner;
+  if (
+    !receipt ||
+    !owner ||
+    owner.owned !== owned ||
+    owner.state !== "available"
+  )
+    return null;
+  const causedByExistingEffect =
+    update.kind === "cleanup" ||
+    update.kind === "resource_observation" ||
+    update.kind === "resource_not_issued";
+  if (!causedByExistingEffect && owner.host.input.signal?.aborted) return null;
+  owner.state = "writing";
+  try {
+    const result =
+      update.kind === "resource_not_issued"
+        ? saveDockerOperationNotIssued(
+            owner.releaseAccess,
+            owner.recoveryId,
+            receipt.version,
+            update.value,
+          )
+        : saveDockerOperationCheckpoint(
+            causedByExistingEffect ? owner.releaseAccess : owner.access,
+            owner.recoveryId,
+            receipt.version,
+            update,
+          );
+    if (result.status === "saved") rememberWorkDockerReceipt(result, owner);
+    if (result.status === "unconfirmed") {
+      retainWorkDockerFailure(owner, result);
+      owner.state = "unconfirmed";
+    } else if (
+      result.status === "saved" ||
+      (result.status === "blocked" &&
+        result.reason !== "revision_conflict" &&
+        result.reason !== "storage_unavailable")
+    ) {
+      owner.state = "available";
+    }
+    return result;
+  } finally {
+    if (owner.state === "writing") owner.state = "unconfirmed";
+  }
+}
+
+function observeWorkDockerClosure(
+  owned: unknown,
+  receipt: unknown,
+  before: unknown,
+) {
+  const current = isObject(receipt)
+    ? workDockerReceipts.get(receipt)
+    : undefined;
+  const owner = current?.owner;
+  if (
+    !current ||
+    !owner ||
+    owner.owned !== owned ||
+    owner.state !== "available" ||
+    !isObject(before) ||
+    !verifyAttemptResourcesClosed(
+      before,
+      owner.operationId,
+      owner.recoveryId,
+      owner.homeBinding,
+    )
+  )
+    return null;
+  return { current, owner };
+}
+
+/** 保存前のExecutor通知が同じ生存中のDocker操作に属することを確認する。 @trace ARCH-000008 */
+export function verifyWorkDockerResourcesClosed(
+  owned: unknown,
+  receipt: unknown,
+  before: unknown,
+): boolean {
+  return observeWorkDockerClosure(owned, receipt, before) !== null;
+}
+
+/** 物理解放前の真正なExecutor通知に、同じDockerの現在保存版と終端の照合を結び付ける。 @trace ARCH-000008 */
+export function prepareWorkDockerSettlement(
+  owned: unknown,
+  receipt: unknown,
+  before: unknown,
+) {
+  const verified = observeWorkDockerClosure(owned, receipt, before);
+  if (!verified || !isObject(before)) return null;
+  const { current, owner } = verified;
+  owner.state = "writing";
+  try {
+    const release: WorkDockerSettlementProgress = {};
+    const context = prepareDockerSettlement(
+      {
+        ...owner.releaseAccess,
+        captureCleanupVerification: () => (outcome: unknown) =>
+          verifyOwnedOperationCleanupOutcome(outcome, owned),
+        observeTerminal: (
+          result: unknown,
+          operationId: string,
+          recoveryId: string,
+        ) => {
+          const observation = release.saved?.observation;
+          if (
+            !observation ||
+            observation.operationId !== operationId ||
+            observation.recoveryId !== recoveryId ||
+            !verifyReleasedAttemptCompletion(result, observation)
+          )
+            return null;
+          const failure = observation.primaryFailure;
+          // 実行時の詳細診断は報告用。閉じた保存契約へは既存の一次失敗だけを渡す。
+          const primaryFailure = failure && {
+            purpose: failure.purpose,
+            stage: failure.stage,
+            reason: failure.reason,
+            exceptionCode: failure.exceptionCode,
+            commandHandleObtained: failure.commandHandleObtained,
+            responseObserved: failure.responseObserved,
+            receiptRecorded: failure.receiptRecorded,
+            commandObservation: failure.commandObservation,
+            ...(failure.authenticationStatus === undefined
+              ? {}
+              : {
+                  authenticationStatus: failure.authenticationStatus,
+                }),
+            ...(failure.turnCountDiagnostic === undefined
+              ? {}
+              : {
+                  turnCountDiagnostic: failure.turnCountDiagnostic,
+                }),
+          };
+          const reviewDetails = readWorkReviewDetails(result, observation);
+          return {
+            ...observation,
+            primaryFailure,
+            recoveryCompleted: true,
+            ...(reviewDetails && { reviewDetails }),
+          };
+        },
+        observeHomeRelease: (
+          after: unknown,
+          operationId: string,
+          recoveryId: string,
+          version: RecordVersion,
+        ) =>
+          version.revision === current.version.revision &&
+          version.payloadSha256 === current.version.payloadSha256 &&
+          verifyAttemptHomeRelease(
+            after,
+            before,
+            operationId,
+            recoveryId,
+            owner.homeBinding,
+          ),
+      },
+      owner.recoveryId,
+      owner.consumer,
+    );
+    if (!context) return null;
+    const token = Object.freeze({});
+    workDockerSettlements.set(token, {
+      owner,
+      context,
+      before,
+      version: current.version,
+      release,
+    });
+    owner.state = "release_prepared";
+    return token;
+  } finally {
+    if (owner.state === "writing") owner.state = "available";
+  }
+}
+
+/** 機密判定を通った元の解放済みレビュー本文だけを一式で渡す。 */
+export function readWorkReviewDetails(
+  completion: unknown,
+  observation: unknown,
+) {
+  const summary = readReleasedAttemptReviewSummary(completion, observation);
+  if (summary === null || containsRecognizedSecretMaterial(null, summary))
+    return null;
+  const result = completion as CompletionResult<"attempt">;
+  const review = readWorkReviewSummary(result, 0);
+  if (!review) return null;
+  const findings = result.reviewFindings ?? [];
+  if (
+    findings.length !== review.findingCount ||
+    findings.some(
+      ({ path, message }) =>
+        containsRecognizedSecretMaterial(path, "") ||
+        containsRecognizedSecretMaterial(null, message),
+    )
+  )
+    return null;
+  return Object.freeze({ summary, findings: Object.freeze([...findings]) });
+}
+
+/** 同じLeaseの実解放通知だけを保存し、確定後にだけ元Hostの回収を許可する。 @trace ARCH-000008 */
+export function persistWorkDockerHomeRelease(
+  owned: unknown,
+  token: unknown,
+  after: unknown,
+) {
+  const prepared = isObject(token)
+    ? workDockerSettlements.get(token)
+    : undefined;
+  const owner = prepared?.owner;
+  if (
+    !prepared ||
+    !owner ||
+    owner.owned !== owned ||
+    owner.state !== "release_prepared" ||
+    !verifyAttemptHomeRelease(
+      after,
+      prepared.before,
+      owner.operationId,
+      owner.recoveryId,
+      owner.homeBinding,
+    )
+  )
+    return null;
+  owner.state = "writing";
+  try {
+    const result = saveVerifiedDockerHomeRelease(
+      prepared.context,
+      prepared.version,
+      after,
+    );
+    if (result.status === "unconfirmed") retainWorkDockerFailure(owner, result);
+    if (result.status === "saved") {
+      const version = Object.freeze({ ...result.version });
+      prepared.release.saved = { observation: after, version };
+      releasedWorkDockerHosts.set(owner.host, {
+        owned: owner.owned,
+        access: owner.releaseAccess,
+        recoveryAccess: owner.recoveryAccess,
+        recoveryId: owner.recoveryId,
+        version,
+        ...(owner.predecessorRelease && {
+          predecessor: owner.predecessorRelease,
+        }),
+      });
+      owner.state = "released";
+    }
+    return result;
+  } finally {
+    if (owner.state === "writing") owner.state = "unconfirmed";
+  }
+}
+
+/** Home解放を保存した同じ終結参照で、元Hostと元Executorの終端だけを確定する。 @trace ARCH-000008 */
+export function persistWorkDockerCompletion(
+  owned: unknown,
+  token: unknown,
+  cleanup: unknown,
+  completion: unknown,
+) {
+  const prepared = isObject(token)
+    ? workDockerSettlements.get(token)
+    : undefined;
+  const owner = prepared?.owner;
+  const released = prepared?.release.saved;
+  if (
+    !prepared ||
+    !owner ||
+    owner.owned !== owned ||
+    (owner.state !== "released" &&
+      owner.state !== "terminal" &&
+      owner.state !== "terminal_unconfirmed") ||
+    !released ||
+    !verifyOwnedOperationCleanupOutcome(cleanup, owned) ||
+    !verifyReleasedAttemptCompletion(completion, released.observation)
+  )
+    return null;
+  const previous = owner.state;
+  owner.state = "writing";
+  try {
+    let version = released.version;
+    if (previous !== "released") {
+      const current = observeDockerSettlement(prepared.context);
+      if (current.status !== "observed") {
+        if (current.status === "unconfirmed")
+          retainWorkDockerFailure(owner, current);
+        owner.state = previous;
+        return current;
+      }
+      // 再入場は元の解放版または同じ終端の読戻しだけ。後者の本文はWriterが再照合する。
+      if (current.record.operation.phase === "terminal")
+        version = current.version;
+      else if (
+        previous === "terminal" ||
+        current.version.revision !== version.revision ||
+        current.version.payloadSha256 !== version.payloadSha256
+      ) {
+        owner.state = previous;
+        return { status: "blocked", reason: "revision_conflict" } as const;
+      }
+    }
+    const result = completeDockerOperationRecord(
+      prepared.context,
+      version,
+      cleanup,
+      completion,
+    );
+    if (result.status === "unconfirmed") retainWorkDockerFailure(owner, result);
+    owner.state =
+      result.status === "saved"
+        ? "terminal"
+        : result.status === "unconfirmed"
+          ? "terminal_unconfirmed"
+          : previous;
+    return result;
+  } finally {
+    if (owner.state === "writing") owner.state = "terminal_unconfirmed";
+  }
+}
+
+function saveWorkDockerStageRelease(
+  owned: object,
+  token: object,
+  after: object,
+  completion: object,
+  maySettle: () => boolean,
+) {
+  const prepared = workDockerSettlements.get(token);
+  const invalid = { status: "invalid" } as const;
+  if (!prepared || prepared.owner.owned !== owned) return invalid;
+  const release = prepared.release;
+  if (
+    (release.completion !== undefined &&
+      (release.completion !== completion ||
+        release.saved?.observation !== after)) ||
+    !verifyReleasedAttemptCompletion(completion, after)
+  )
+    return invalid;
+  if (!maySettle() || prepared.owner.state === "unconfirmed")
+    return { status: "settlement_unavailable" } as const;
+
+  if (release.completion === undefined) {
+    const result = persistWorkDockerHomeRelease(owned, token, after);
+    if (result?.status === "unconfirmed")
+      return { status: "release_unconfirmed", failure: result } as const;
+    if (result?.status === "blocked")
+      return { status: "release_blocked" } as const;
+    if (result?.status !== "saved") return invalid;
+    release.completion = completion;
+  }
+  return { status: "released", prepared } as const;
+}
+
+/** 次の段階へ進む場合はHome解放だけを確定し、元Hostは維持する。 @trace ARCH-000008 */
+export function finishWorkDockerStageResources(
+  owned: object,
+  token: object,
+  after: object,
+  completion: object,
+  maySettle: () => boolean,
+) {
+  const result = saveWorkDockerStageRelease(
+    owned,
+    token,
+    after,
+    completion,
+    maySettle,
+  );
+  return result.status === "released"
+    ? ({ status: "released" } as const)
+    : result;
+}
+
+/** Home解放、Host回収、Docker終端を元の通知だけで確定する。Taskは更新しない。 @trace ARCH-000008 */
+export function finishWorkDockerResources(
+  owned: object,
+  token: object,
+  after: object,
+  completion: object,
+  maySettle: () => boolean,
+  onHostCleaned: () => void,
+) {
+  const result = saveWorkDockerStageRelease(
+    owned,
+    token,
+    after,
+    completion,
+    maySettle,
+  );
+  if (result.status !== "released") return result;
+  const { owner, release } = result.prepared;
+  // 保存順の逆向きに結び付いた元の段階だけを、同じHost清掃で閉じる。
+  const predecessors: {
+    token: object;
+    release: WorkDockerSettlementProgress;
+    completion: object;
+  }[] = [];
+  for (let preceding = owner.predecessor; preceding; ) {
+    const stage = workDockerSettlements.get(preceding);
+    if (
+      !stage ||
+      stage.owner.owned !== owned ||
+      !stage.release.saved ||
+      !stage.release.completion
+    )
+      return { status: "settlement_unavailable" } as const;
+    predecessors.push({
+      token: preceding,
+      release: stage.release,
+      completion: stage.release.completion,
+    });
+    preceding = stage.owner.predecessor;
+  }
+  if (!release.cleanup) {
+    // 途中の段階の完了結果で、後から起動した段階のHostまで清掃しない。
+    if (
+      releasedWorkDockerHosts.get(owner.host)?.recoveryId !== owner.recoveryId
+    )
+      return { status: "settlement_unavailable" } as const;
+    try {
+      const cleanup = cleanupOwnedOperationDirectories(owned);
+      if (verifyOwnedOperationCleanupOutcome(cleanup, owned) !== "completed")
+        return { status: "cleanup_unconfirmed" } as const;
+      release.cleanup = cleanup;
+    } catch (error) {
+      return { status: "cleanup_unconfirmed", error } as const;
+    }
+    onHostCleaned();
+  }
+  const last = { token, release, completion };
+  const stages: WorkDockerSave[] = [];
+  for (const stage of [...predecessors.reverse(), last]) {
+    if (stage.release.terminal) {
+      stages.push(stage.release.terminal);
+      continue;
+    }
+    const result = persistWorkDockerCompletion(
+      owned,
+      stage.token,
+      release.cleanup,
+      stage.completion,
+    );
+    if (result?.status === "unconfirmed")
+      return { status: "terminal_unconfirmed", failure: result } as const;
+    if (
+      result?.status !== "saved" ||
+      !result.record.operation.outcome?.cleanupConfirmed
+    )
+      return { status: "terminal_blocked" } as const;
+    stage.release.terminal = result;
+    stages.push(result);
+  }
+  if (!release.terminal) return { status: "terminal_blocked" } as const;
+  return {
+    status: "recorded",
+    terminal: release.terminal,
+    stages: Object.freeze(stages),
+  } as const;
+}
+
+/** 元の終結参照にDocker終端が確定したかを確認する。 @trace ARCH-000008 */
+export function isWorkDockerTerminalRecorded(
+  owned: object,
+  token: object,
+): boolean {
+  const prepared = workDockerSettlements.get(token);
+  return (
+    prepared?.owner.owned === owned && prepared.release.terminal !== undefined
+  );
+}
+
+/** 生存中の同じWork HostにだけDocker開始記録を書き、起動権限は発行しない。 @trace ARCH-000008 */
+export function registerWorkHostDockerIntent(
+  owned: unknown,
+  prepare: (
+    scope: Readonly<{ operationId: string; repositoryBinding: string }>,
+  ) => string | null,
+  predecessor?: object,
+): ReturnType<typeof registerDockerOperation> | null {
+  if (!isObject(owned)) return null;
+  const identity = ownedIdentities.get(owned);
+  const host = identity?.host;
+  if (
+    !identity ||
+    !host?.workBinding ||
+    host.record.phase !== "active" ||
+    host.record.purpose !== "task" ||
+    host.record.cleanup !== "not_requested" ||
+    workHostDockerStartInProgress.has(host) ||
+    workHostCleanupInProgress.has(host)
+  )
+    return null;
+  const alreadyStarted = workHostsWithDockerIntent.has(host);
+  const previous = predecessor && workDockerSettlements.get(predecessor);
+  const version = previous?.release.saved?.version;
+  const previousRelease = previous && releasedWorkDockerHosts.get(host);
+  const completion = previous?.release.completion;
+  if (
+    alreadyStarted !== (predecessor !== undefined) ||
+    (predecessor &&
+      (!previous ||
+        previous.owner.owned !== owned ||
+        previous.owner.state !== "released" ||
+        !previousRelease ||
+        previousRelease.recoveryId !== previous.owner.recoveryId ||
+        !version ||
+        previousRelease.version.revision !== version.revision ||
+        previousRelease.version.payloadSha256 !== version.payloadSha256 ||
+        !completion))
+  )
+    return null;
+  const recording = () => {
+    try {
+      if (host.input.recordingCurrent() !== true) return false;
+      ownedOperationGeneration(owned, identity);
+      return (
+        host.record.phase === "active" &&
+        host.record.cleanup === "not_requested" &&
+        !!host.record.rootIdentity &&
+        fs.realpathSync.native(identity.root) === identity.root &&
+        identityMatchesRecord(identity.root, host.record.rootIdentity)
+      );
+    } catch {
+      return false;
+    }
   };
-  return observed.value;
+  const current = () => {
+    try {
+      return (
+        !host.input.signal?.aborted &&
+        (!host.input.executionCurrent ||
+          host.input.executionCurrent() === true) &&
+        recording()
+      );
+    } catch {
+      return false;
+    }
+  };
+  workHostDockerStartInProgress.add(host);
+  workHostsWithDockerIntent.add(host);
+  let enteredWriter = false;
+  let previousReleaseWithdrawn = false;
+  try {
+    const directory = resolveVerifiedRepositoryRoot(host.input.root);
+    if (!directory) return null;
+    try {
+      if (!current()) return null;
+      validateOwnedOperationIdentity(owned, identity);
+      verifyWorkHostRecord(host);
+    } catch (error) {
+      if (isObject(error) && workHostFailures.has(error)) throw error;
+      return null;
+    }
+    const identityJson = prepare(
+      Object.freeze({
+        operationId: identity.operationId,
+        repositoryBinding: host.workBinding,
+      }),
+    );
+    if (!identityJson || !current()) return null;
+    enteredWriter = true;
+    const makeAccess = (revalidate: () => boolean) => ({
+      observeRepository: () => ({
+        root: { directory },
+        operationId: identity.operationId,
+        purpose: "execution",
+        revalidate,
+      }),
+    });
+    const access = makeAccess(current);
+    const makeSettlementAccess = (revalidate: () => boolean) => ({
+      observeSettlementRepository: () => ({
+        root: { directory },
+        operationId: identity.operationId,
+        purpose: "settlement",
+        revalidate,
+      }),
+    });
+    const releaseAccess = {
+      ...makeAccess(recording),
+      ...makeSettlementAccess(() => host.input.recordingCurrent() === true),
+    };
+    const recoveryCurrent = host.input.recoveryCurrent;
+    const recoveryAccess = recoveryCurrent
+      ? {
+          ...makeAccess(recoveryCurrent),
+          ...makeSettlementAccess(recoveryCurrent),
+        }
+      : releaseAccess;
+    // 書込み結果が不明なら、前段階だけの解放をHost全体の回収に使えない。
+    if (previousRelease) {
+      releasedWorkDockerHosts.delete(host);
+      previousReleaseWithdrawn = true;
+    }
+    const result = registerDockerOperation(
+      access,
+      identityJson,
+      previous && completion
+        ? { settlement: previous.context, completion }
+        : undefined,
+    );
+    if (result.status === "unconfirmed")
+      retainWorkDockerFailure({ owned, recoveryAccess }, result);
+    if (result.status === "saved") {
+      const { consumer, stableLogicalHomeBindingHash } = JSON.parse(
+        result.record.operation.identityJson,
+      );
+      rememberWorkDockerReceipt(result, {
+        owned,
+        access,
+        recoveryAccess,
+        releaseAccess,
+        recoveryId: result.record.operation.recoveryId,
+        operationId: identity.operationId,
+        consumer,
+        homeBinding: stableLogicalHomeBindingHash,
+        host,
+        ...(predecessor && { predecessor }),
+        ...(previousRelease && { predecessorRelease: previousRelease }),
+        state: "available",
+      });
+    }
+    if (
+      result.status === "blocked" &&
+      result.reason !== "already_exists" &&
+      result.reason !== "storage_unavailable"
+    )
+      enteredWriter = false;
+    return result;
+  } finally {
+    if (!enteredWriter) {
+      if (!alreadyStarted) workHostsWithDockerIntent.delete(host);
+      else if (previousReleaseWithdrawn && previousRelease)
+        releasedWorkDockerHosts.set(host, previousRelease);
+    }
+    workHostDockerStartInProgress.delete(host);
+  }
 }
 function hostRecordingAccess(
-  input: HostOperationInput,
+  input: HostOperationRecording,
   operationId: string,
   lock?: Lock,
   recoveryRepository?: HostState["recoveryRepository"],
@@ -3829,34 +2707,26 @@ function requireHostExecutionCurrent(input: HostOperationInput): void {
     throw Error("owned_operation_creation_cancelled_or_unavailable");
 }
 function writeHostCheckpoint(host: HostState, candidate: HostRecord): void {
-  freshHost(host);
-  if (host.publication) throw Error("host_operation_publication_pending");
-  const saved = saveOperationCheckpoint(
+  const saved = saveWorkHostRecord(
     hostRecordingAccess(
       host.input,
       candidate.operationId,
       host.lock,
       host.recoveryRepository,
     ),
-    candidate.recoveryId,
-    {
-      kind: "host_operation",
-      value: { operation: candidate, expectedVersion: host.version },
-    },
+    candidate,
+    host.version,
   );
-  if (
-    saved.status !== "completed" ||
-    !saved.snapshotConfirmed ||
-    !saved.lockReleased ||
-    saved.revision === null ||
-    saved.payloadSha256 === null
-  )
-    throw Error("host_operation_checkpoint_unconfirmed");
-  host.record = snapshotJsonValue(candidate) as HostRecord;
-  host.version = {
-    revision: saved.revision,
-    payloadSha256: saved.payloadSha256,
-  };
+  if (saved.status !== "saved")
+    throw holdWorkHostFailure(
+      "host_operation_checkpoint_unconfirmed",
+      candidate.operationId,
+      saved,
+    );
+  host.record = snapshotJsonValue(saved.record) as HostRecord;
+  host.version = saved.version;
+  if (saved.record.phase === "terminal" && saved.record.cleanup === "confirmed")
+    host.cleanupReceipt = saved;
 }
 const HOST_CHILD_NAMES = Object.freeze({
   workspace: "workspace",
@@ -3887,31 +2757,50 @@ export function recordOwnedHostResources(
     throw Error("host_operation_probe_required");
   writeHostCheckpoint(identity.host, { ...identity.host.record, resources });
 }
-/** 同じ実Ownerの保存値を後続記録の元版として取得する。 @trace ARCH-000008 */
-export function readOwnedHostOperation(management: unknown) {
-  const { identity } = ownedOperationFromManagementCapability(management);
-  const current = freshHost(identity.host);
-  return {
-    record: identity.host.record,
-    snapshot: current.snapshot,
-    payloadSha256: current.payloadSha256,
+/** Probe専用Hostの四所在と同じ版だけを借りる。Taskの実行・外部送信は許可しない。 @trace ARCH-000008 */
+export function bindOwnedIsolationProbe(owned: unknown) {
+  const identity = ownedIdentity(owned);
+  if (
+    !isObject(owned) ||
+    !identity ||
+    identity.host.record.purpose !== "isolation_probe"
+  )
+    throw Error("host_operation_probe_required");
+  const { host } = identity;
+  const read = () => {
+    const children = validateOwnedOperationIdentity(owned, identity);
+    return {
+      ...readIsolationProbeCheckpoint(host),
+      mounts: {
+        workspace: children.workspace.root,
+        providerHome: children.providerHome.root,
+        tmp: children.tmp.root,
+        management: children.management.root,
+      },
+    };
   };
+  return Object.freeze({
+    read,
+    record(resources: HostRecord["resources"]) {
+      read();
+      writeHostCheckpoint(host, { ...host.record, resources });
+    },
+  });
 }
 
-/** 回復Ownerが保持する同じEM記録とRootを取得する。 @trace ARCH-000008 */
-export function readHostRecoveryOperation(capability: unknown) {
+function readIsolationProbeCheckpoint(host: HostState) {
+  if (host.record.purpose !== "isolation_probe")
+    throw Error("host_operation_probe_required");
+  verifyWorkHostRecord(host);
+  return { record: host.record, payloadSha256: host.version.payloadSha256 };
+}
+
+/** Probe回復には、回復元と結合した分割保存一件を渡す。 @trace ARCH-000008 */
+export function readIsolationProbeRecoveryOperation(capability: unknown) {
   const host = isObject(capability)
     ? hostOperationRecoveryGenerations.get(capability)
     : null;
-  if (!host) return null;
-  const current = freshHost(host);
-  return {
-    record: host.record,
-    snapshot: current.snapshot,
-    versionEvidence: current.versionEvidence,
-    payloadSha256: current.payloadSha256,
-    root: ownedHostRoot(host),
-  };
+  return host ? readIsolationProbeCheckpoint(host) : null;
 }
 
 /** 同じ回復OwnerのProbe観測を元Hostへ保存する。 @trace ARCH-000008 */
@@ -3964,56 +2853,92 @@ export function isHostOperationRootAbsent(
   confirmedDirectory: string,
   operationId: string,
 ): boolean {
+  return observeHostOperationAbsence(confirmedDirectory, operationId) !== null;
+}
+
+/** 同じHostの不存在を認めた親領域を返す。観測不能は不存在にしない。 @trace ARCH-000008 */
+export function observeHostOperationAbsence(
+  confirmedDirectory: string,
+  operationId: string,
+): string | null {
   try {
-    if (!/^OP-[0-9]{6,}$/u.test(operationId)) return false;
+    if (!/^OP-[0-9]{6,}$/u.test(operationId)) return null;
     const parent = observeExecutionDataArea(
       resolveRepositoryExecutionDataPathsFromValidatedRoot(confirmedDirectory),
       "coordinator",
     );
-    return (
-      parent.status === "ready" &&
+    return parent.status === "ready" &&
       observeFilesystemEntry(path.join(parent.directory, operationId)) ===
         "confirmed_absent"
-    );
+      ? parent.boundaryIdentity
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }
 /** 子資源終結と同じ実体Receiptを照合してからRootを回収する。 @trace ARCH-000008 */
-function cleanupHostRoot(host: HostState): void {
-  const current = freshHost(host);
-  if (host.publication) throw Error("host_operation_publication_pending");
-  for (const state of current.operationStates) {
-    if (
-      state.kind !== "docker_task" ||
-      JSON.parse(state.operation.identityJson).operationId !==
-        host.record.operationId
-    )
-      continue;
-    if (
-      state.operation.lease !== "released" ||
-      state.operation.execution.ownerEffect !== "disabled" ||
-      !state.resourcesSettled ||
-      !state.restartSettled
-    )
-      throw Error("host_operation_child_resources_unsettled");
+function cleanupHostRoot(
+  host: HostState,
+  recovery?: Readonly<{
+    directoryIsCurrent: () => boolean;
+    mayRemove: () => boolean;
+  }>,
+): void {
+  const releaseChecks: (() => boolean)[] = [];
+  if (workHostsWithDockerIntent.has(host)) {
+    let released = releasedWorkDockerHosts.get(host);
+    if (!released) throw Error("work_host_docker_recovery_required");
+    while (released) {
+      let versionStillCurrent: (() => boolean) | undefined;
+      const persisted = observeDockerOperationRecord(
+        released.access,
+        released.recoveryId,
+        (check) => {
+          versionStillCurrent = check;
+        },
+      );
+      if (
+        persisted.status !== "observed" ||
+        !versionStillCurrent ||
+        persisted.version.revision !== released.version.revision ||
+        persisted.version.payloadSha256 !== released.version.payloadSha256
+      ) {
+        const error = Error("work_host_docker_recovery_required");
+        if (persisted.status === "unconfirmed")
+          retainWorkDockerFailure(released, persisted, error);
+        throw error;
+      }
+      releaseChecks.push(versionStillCurrent);
+      released = released.predecessor;
+    }
   }
+  verifyWorkHostRecord(host);
   if (
     host.record.resources?.checkpoints.some(
       (c) => c.submission !== "not_issued" && c.observation !== "absent",
     )
   )
     throw Error("host_operation_probe_resources_unsettled");
+  if (recovery && (!recovery.directoryIsCurrent() || !recovery.mayRemove()))
+    throw Error("host_operation_recovery_boundary_changed");
   const root = ownedHostRoot(host);
   const observed = observeFilesystemEntry(root);
   if (observed === "unknown")
     throw Error("host_operation_root_observation_unknown");
+  if (
+    recovery &&
+    observed === "confirmed_absent" &&
+    host.record.rootIdentity !== null &&
+    host.record.phase !== "terminal"
+  )
+    // 回収の着手印だけでは、削除と別所在への移動を区別できない。
+    throw Error("host_operation_root_absent_without_terminal_evidence");
   if (host.record.phase === "terminal") {
     if (host.record.cleanup !== "confirmed" || observed !== "confirmed_absent")
       throw Error("host_operation_terminal_root_present");
     return;
   }
-  if (observed === "present") {
+  const checkPresentRoot = () => {
     const metadata = fs.lstatSync(root);
     if (
       !host.record.rootIdentity ||
@@ -4041,22 +2966,42 @@ function cleanupHostRoot(host: HostState): void {
       )
         throw Error("host_operation_child_identity_unknown");
     }
-  }
-  cleanupHostGit(host);
+  };
+  if (observed === "present") checkPresentRoot();
   writeHostCheckpoint(host, { ...host.record, cleanup: "pending" });
   try {
-    if (observed === "present")
+    if (!releaseChecks.every((check) => check()))
+      throw Error("work_host_docker_recovery_required");
+    if (recovery && (!recovery.directoryIsCurrent() || !recovery.mayRemove()))
+      throw Error("host_operation_recovery_boundary_changed");
+    if (observed === "present") {
+      checkPresentRoot();
       fs.rmSync(root, { recursive: true, force: false });
+    }
     requireConfirmedAbsent(root, "host_operation_cleanup_unconfirmed");
+    if (recovery && !recovery.directoryIsCurrent())
+      throw Error("host_operation_recovery_boundary_changed");
     writeHostCheckpoint(host, {
       ...host.record,
       phase: "terminal",
       cleanup: "confirmed",
     });
   } catch (cause) {
+    if (recovery && isWorkHostObservationUnconfirmed(cause)) throw cause;
     try {
       writeHostCheckpoint(host, { ...host.record, cleanup: "unknown" });
-    } catch {}
+    } catch (error) {
+      if (recovery && isWorkHostObservationUnconfirmed(error)) {
+        const failure = new Error(
+          "work_task_host_cleanup_outcome_unconfirmed",
+          {
+            cause,
+          },
+        );
+        carryWorkHostFailure(failure, error);
+        throw failure;
+      }
+    }
     throw cause;
   }
 }
@@ -4142,6 +3087,7 @@ function throwOwnedOperationDirectoryCreationFailure(
   const error = new Error("owned_operation_directory_creation_failed", {
     cause,
   });
+  carryWorkHostFailure(error, cause);
   ownedOperationDirectoryCreationFailures.set(error, Object.freeze(details));
   throw error;
 }
@@ -4326,6 +3272,7 @@ function revokeOwnedOperationContextCapabilities(owned: object): void {
       operationContextCapabilities.delete(alias);
       mountCapabilities.delete(alias);
       operationManagementCapabilities.delete(alias);
+      borrowed.delete(alias);
     }
     operationContextAliases.delete(owned);
   }
@@ -4404,75 +3351,155 @@ const hostOperationRecoveryGenerations = new WeakMap<
   HostOperationRecoveryGeneration
 >();
 
-/** 現在EM記録を確定し、作成側と同じ実Lockを保持する。 @trace ARCH-000008 */
-export function acquireHostOperationRecoveryGeneration(
+/** 元Host IDを、同じ物理ロックと分割保存の確定一件に結合する。 @trace ARCH-000008 */
+export function acquireWorkHostRecoveryGeneration(
   root: Repository,
-  recoveryId: unknown,
+  recoveryId: string,
   recordingCurrent: () => boolean,
-  publication?: HostRecoveryRead,
-  recoveryRepository?: NonNullable<
-    ReturnType<typeof borrowCoordinatorRecoveryRepository>
-  >,
+  purpose: "task" | "isolation_probe",
+  recoveryRepository?: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
+  resumeTerminal?: Readonly<{
+    signal: AbortSignal;
+    docker?: Readonly<{
+      acquireHome: () => boolean;
+      releaseHome: () => void;
+      confirmClosure: () => boolean;
+    }>;
+  }>,
 ) {
-  try {
-    if (
-      typeof recoveryId !== "string" ||
-      !/^host-operation\.OP-[0-9]{6,}$/u.test(recoveryId) ||
-      recordingCurrent() !== true
-    )
-      return null;
-    const repository =
-      recoveryRepository ?? borrowCoordinatorRecoveryRepository(root);
-    if (!repository || repository.root !== root || !repository.revalidate())
-      return null;
-    const reading = readHostGenerationSnapshot(
-      repository,
-      recoveryId.slice("host-operation.".length),
-      publication,
-    );
-    const observed = reading.observed;
-    if (
-      observed.status !== "completed" ||
-      !observed.lockReleased ||
-      !observed.value
-    )
-      return null;
-    const matches = observed.value.snapshot.operations.filter(
-      (r): r is HostRecord =>
-        r.kind === "host_operation" && r.recoveryId === recoveryId,
-    );
-    if (matches.length !== 1) return null;
-    const record = matches[0];
-    if (!record) return null;
-    const acquired = acquireHostOperationLock(
-      root,
-      record.operationId,
-      repository.repositoryRoot,
-    );
-    if (acquired.status !== "acquired") return null;
-    const host: HostState = {
-      input: { root, purpose: record.purpose, recordingCurrent },
-      record,
-      version: {
-        revision: observed.value.snapshot.revision,
-        payloadSha256: observed.value.payloadSha256,
-      },
-      lock: acquired.lock,
-      recoveryRepository: repository,
-      ...(reading.publication ? { publication: reading.publication } : {}),
-    };
-    try {
-      freshHost(host);
-      const capability = Object.freeze({});
-      hostOperationRecoveryGenerations.set(capability, host);
-      return capability;
-    } catch {
-      if (!host.lock.release()) poisonExecutionProcessAfterCleanupUnknown();
-      return null;
-    }
-  } catch {
+  if (!/^host-operation\.OP-[0-9]{6,}$/u.test(recoveryId)) return null;
+  const repository =
+    recoveryRepository ?? borrowCoordinatorRecoveryRepository(root);
+  if (
+    !repository ||
+    repository.root !== root ||
+    !repository.revalidate() ||
+    !recordingCurrent()
+  )
     return null;
+  const operationId = recoveryId.slice("host-operation.".length);
+  const acquired = acquireHostOperationLock(
+    root,
+    operationId,
+    repository.repositoryRoot,
+  );
+  if (acquired.status !== "acquired") {
+    if (acquired.cleanupConfirmed) return null;
+    const error = Error("docker_recovery_host_generation_active_or_unknown");
+    if (acquired.reference)
+      holdWorkHostLock(
+        error,
+        operationId,
+        repository.repositoryBinding,
+        acquired.reference,
+      );
+    if (!acquired.descriptorClosed) poisonExecutionProcessAfterCleanupUnknown();
+    throw error;
   }
+  let capability: object | null = null;
+  let failure: { cause: unknown } | undefined;
+  try {
+    const access = hostRecordingAccess(
+      { root, recordingCurrent },
+      operationId,
+      acquired.lock,
+      repository,
+    );
+    const parent =
+      resumeTerminal && purpose === "task"
+        ? observeHostOperationAbsence(repository.repositoryRoot, operationId)
+        : null;
+    const ready =
+      !resumeTerminal?.docker ||
+      (parent !== null && resumeTerminal.docker.acquireHome());
+    const observed = !ready
+      ? null
+      : resumeTerminal
+        ? resumeWorkHostTerminalRecord(
+            access,
+            recoveryId,
+            () =>
+              parent !== null &&
+              readExecutionCancellation(resumeTerminal.signal) === false &&
+              (resumeTerminal.docker?.confirmClosure() ??
+                confirmWorkHostWithoutDockerIntent(
+                  recoveryStorageInput(repository),
+                  operationId,
+                )) &&
+              observeHostOperationAbsence(
+                repository.repositoryRoot,
+                operationId,
+              ) === parent,
+          )
+        : observeWorkHostRecord(access, recoveryId);
+    if (observed?.status === "unconfirmed")
+      throw holdWorkHostFailure(
+        "docker_recovery_host_record_unconfirmed",
+        operationId,
+        observed,
+      );
+    const terminalStillCurrent =
+      !resumeTerminal ||
+      (parent !== null &&
+        readExecutionCancellation(resumeTerminal.signal) === false &&
+        observeHostOperationAbsence(repository.repositoryRoot, operationId) ===
+          parent);
+    if (observed?.status === "saved" && !terminalStillCurrent)
+      throw holdWorkHostFailure(
+        "host_operation_recovery_boundary_changed",
+        operationId,
+        observed,
+      );
+    if (
+      (observed?.status === "observed" || observed?.status === "saved") &&
+      observed.record.purpose === purpose &&
+      terminalStillCurrent &&
+      (!resumeTerminal ||
+        (observed.record.phase === "terminal" &&
+          observed.record.cleanup === "confirmed")) &&
+      (purpose === "task" ? !!observed.attempt : !observed.attempt)
+    ) {
+      const host: HostState = {
+        input: {
+          root,
+          purpose,
+          recordingCurrent,
+          ...(observed.attempt && { workAttempt: observed.attempt }),
+        },
+        record: observed.record,
+        version: observed.version,
+        lock: acquired.lock,
+        workBinding: repository.repositoryBinding,
+        recoveryRepository: repository,
+        ...(parent !== null && { recoveryBoundaryIdentity: parent }),
+        ...(resumeTerminal &&
+          observed.status === "saved" && { terminalPublication: observed }),
+      };
+      const prepared = Object.freeze({});
+      hostOperationRecoveryGenerations.set(prepared, host);
+      capability = prepared;
+    }
+  } catch (cause) {
+    failure = { cause };
+  }
+  if (!capability) resumeTerminal?.docker?.releaseHome();
+  if (!capability && !acquired.lock.release()) {
+    const error = new Error(
+      "docker_recovery_host_generation_release_unconfirmed",
+      { cause: failure?.cause },
+    );
+    carryWorkHostFailure(error, failure?.cause);
+    holdWorkHostLock(
+      error,
+      operationId,
+      repository.repositoryBinding,
+      acquired.lock.reference,
+    );
+    poisonExecutionProcessAfterCleanupUnknown();
+    throw error;
+  }
+  if (failure) throw failure.cause;
+  return capability;
 }
 
 /**
@@ -4491,16 +3518,26 @@ export function acquireHostOperationRecoveryGeneration(
  * @security releaseHostOperationRecoveryGenerationはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
  * @concurrency N/A: releaseHostOperationRecoveryGenerationは共有非同期状態を持たない同期処理である。
  */
-export function releaseHostOperationRecoveryGeneration(capability: unknown) {
+export function releaseHostOperationRecoveryGeneration(
+  capability: unknown,
+  unresolved?: object,
+) {
   if (!isObject(capability)) return false;
   const generation = hostOperationRecoveryGenerations.get(capability);
   if (!generation) return false;
   hostOperationRecoveryGenerations.delete(capability);
+  let released = false;
   try {
-    return generation.lock.release();
-  } catch {
-    return false;
-  }
+    released = generation.lock.release();
+  } catch {}
+  if (!released && unresolved)
+    holdWorkHostLock(
+      unresolved,
+      generation.record.operationId,
+      generation.workBinding,
+      generation.lock.reference,
+    );
+  return released;
 }
 
 /** 元Host記録と同じ操作・実Lockを要求する。 @trace ARCH-000008 */
@@ -4531,10 +3568,13 @@ export function borrowHostRecoveryManagementDirectory(
     ? hostOperationRecoveryGenerations.get(capability)
     : null;
   if (!host || host.record.recoveryId !== recoveryId) return null;
-  freshHost(host);
+  const verifySavedHost = () => {
+    verifyWorkHostRecord(host);
+  };
+  verifySavedHost();
   const root = ownedHostRoot(host),
     directory = path.join(root, HOST_CHILD_NAMES.management);
-  const assertCurrent = () => {
+  const assertDirectoryCurrent = () => {
     try {
       verifyHostOperationRecoveryGeneration(
         capability,
@@ -4553,7 +3593,17 @@ export function borrowHostRecoveryManagementDirectory(
       return false;
     }
   };
-  return assertCurrent() ? Object.freeze({ directory, assertCurrent }) : null;
+  const assertCurrent = () => {
+    try {
+      verifySavedHost();
+      return assertDirectoryCurrent();
+    } catch {
+      return false;
+    }
+  };
+  return assertCurrent()
+    ? Object.freeze({ directory, assertCurrent, assertDirectoryCurrent })
+    : null;
 }
 
 /**
@@ -4929,6 +3979,28 @@ function sameFilesystemIdentity(
   );
 }
 
+/** 元の作業Directoryだけを速い実体照合で確認する。Gitは実行しない。 @trace ARCH-000005 */
+export function captureExecutionDirectory(
+  directory: string,
+): (() => boolean) | null {
+  try {
+    if (fs.realpathSync.native(directory) !== directory) return null;
+    const before = readFilesystemIdentity(directory);
+    return () => {
+      try {
+        return (
+          fs.realpathSync.native(directory) === directory &&
+          sameFilesystemIdentity(before, readFilesystemIdentity(directory))
+        );
+      } catch {
+        return false;
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * directory Snapshotを決定する。
  *
@@ -5067,6 +4139,7 @@ export function createOwnedOperationDirectories(
   if (
     !repositoryRoot ||
     typeof input.recordingCurrent !== "function" ||
+    (input.workAttempt !== undefined && input.purpose !== "task") ||
     !["task", "advice", "isolation_probe"].includes(input.purpose)
   )
     throw Error("owned_operation_repository_required");
@@ -5074,7 +4147,7 @@ export function createOwnedOperationDirectories(
   const record: HostRecord = Object.freeze({
     kind: "host_operation",
     operationId,
-    recoveryId: "host-operation." + operationId,
+    recoveryId: `host-operation.${operationId}`,
     purpose: input.purpose,
     resources: null,
     createdAt: new Date().toISOString(),
@@ -5084,49 +4157,68 @@ export function createOwnedOperationDirectories(
     cleanup: "not_requested",
   });
   const access = hostRecordingAccess(input, operationId);
-  const started = saveOperationStart(
-    access,
-    { kind: "host_operation", value: record },
-    () => prepareExecutionStorageIgnore(input.root),
-  );
-  if (
-    !started.startSaved ||
-    !started.lockReleased ||
-    started.revision === null ||
-    started.payloadSha256 === null
-  )
+  const workBinding = readExecutionStorageBinding(repositoryRoot);
+  if (!workBinding) throw Error("work_host_binding_unavailable");
+  const start = (() => {
+    requireHostExecutionCurrent(input);
+    const reservation = input.workAttempt
+      ? input.bindWorkHostOperation?.(operationId)
+      : undefined;
+    if (input.workAttempt && !reservation)
+      throw Error("work_host_operation_not_bound");
+    const saved = saveWorkHostRecord(
+      access,
+      record,
+      null,
+      reservation ?? undefined,
+    );
+    return saved.status === "saved"
+      ? {
+          version: saved.version,
+          record: saved.record,
+          cleanupConfirmed: true,
+        }
+      : {
+          version: null,
+          record,
+          cleanupConfirmed: saved.status === "blocked",
+          error: holdWorkHostFailure(
+            "host_operation_intent_unconfirmed",
+            operationId,
+            saved,
+          ),
+        };
+  })();
+  if (!start?.version)
     throwOwnedOperationDirectoryCreationFailure(
-      Error("host_operation_intent_unconfirmed"),
+      start?.error ?? Error("host_operation_intent_unconfirmed"),
       {
-        cleanupConfirmed:
-          !started.filesystemEffectIssued && started.lockReleased,
-        manualRecoveryRequired:
-          started.filesystemEffectIssued || !started.lockReleased,
+        cleanupConfirmed: start?.cleanupConfirmed === true,
+        manualRecoveryRequired: start?.cleanupConfirmed !== true,
         hostRecoveryId: record.recoveryId,
       },
     );
   const acquired = acquireHostOperationLock(input.root, operationId);
-  if (acquired.status !== "acquired")
-    throwOwnedOperationDirectoryCreationFailure(
-      Error("host_operation_lock_unavailable"),
-      {
-        cleanupConfirmed: false,
-        manualRecoveryRequired: true,
-        hostRecoveryId: record.recoveryId,
-      },
-    );
+  if (acquired.status !== "acquired") {
+    const error = Error("host_operation_lock_unavailable");
+    if (acquired.reference)
+      holdWorkHostLock(error, operationId, workBinding, acquired.reference);
+    throwOwnedOperationDirectoryCreationFailure(error, {
+      cleanupConfirmed: false,
+      manualRecoveryRequired: true,
+      hostRecoveryId: record.recoveryId,
+    });
+  }
   const host: HostState = {
     input,
-    record,
-    version: {
-      revision: started.revision,
-      payloadSha256: started.payloadSha256,
-    },
+    workBinding,
+    record: start.record,
+    version: start.version,
     lock: acquired.lock,
   };
   let owned: OwnedOperationDirectories | null = null;
   try {
-    freshHost(host);
+    verifyWorkHostRecord(host);
     requireHostExecutionCurrent(input);
     const parent = requireReadyRepositoryExecutionDataArea(
       ensureRepositoryExecutionDataArea(input.root, "coordinator"),
@@ -5203,6 +4295,7 @@ export function createOwnedOperationDirectories(
     writeHostCheckpoint(host, { ...host.record, phase: "active" });
     return owned;
   } catch (cause) {
+    let failure = cause;
     let cleanupConfirmed = false;
     try {
       if (owned) cleanupOwnedOperationDirectories(owned);
@@ -5224,14 +4317,36 @@ export function createOwnedOperationDirectories(
           throw Error("host_operation_lock_release_unconfirmed");
       }
       cleanupConfirmed = true;
-    } catch {
+    } catch (cleanupError) {
+      const retained = isObject(cleanupError)
+        ? workHostFailures.get(cleanupError)
+        : undefined;
+      if (retained && !isObject(failure))
+        failure = Error("work_host_cleanup_unconfirmed");
+      if (retained && isObject(failure))
+        workHostFailures.set(failure, {
+          ...workHostFailures.get(failure),
+          ...retained,
+        });
       if (!owned) {
+        let released = false;
         try {
-          host.lock.release();
+          released = host.lock.release();
         } catch {}
+        if (!released) {
+          if (!isObject(failure))
+            failure = Error("work_host_release_unconfirmed");
+          if (isObject(failure))
+            holdWorkHostLock(
+              failure,
+              operationId,
+              workBinding,
+              host.lock.reference,
+            );
+        }
       }
     }
-    throwOwnedOperationDirectoryCreationFailure(cause, {
+    throwOwnedOperationDirectoryCreationFailure(failure, {
       cleanupConfirmed,
       manualRecoveryRequired: !cleanupConfirmed,
       hostRecoveryId: cleanupConfirmed ? null : record.recoveryId,
@@ -5269,6 +4384,7 @@ function ownedOperationFromManagementCapability(managementCapability: unknown) {
     throw new Error("owned_operation_management_binding_required");
   }
   validateOwnedOperationIdentity(binding.owned, identity);
+  assertWorkMountCurrent(identity.host);
   return Object.freeze({ binding, identity });
 }
 
@@ -5310,31 +4426,9 @@ export async function abandonOwnedHostOperationGenerationLock(
   }
 }
 
-/**
- * 所有 Mount Capabilityを構築する。
- *
- * @responsibility 所有 Mount Capabilityの構築入力、生成結果、不正入力の拒否境界を所有する。
- * @trace ARCH-000008
- * @input owned: unknown
- * @returns Readonly<{ kind: "owned_operation_mounts" }>を返す。
- * @precondition 「owned: unknown」がcreateOwnedMountCapabilityの入力契約を満たす。
- * @postcondition createOwnedMountCapabilityの責務を完了した結果だけを返す。
- * @effect N/A: createOwnedMountCapabilityは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure createOwnedMountCapabilityは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant createOwnedMountCapabilityは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: createOwnedMountCapabilityはProcess内の同一Subsystemで完結する。
- * @security createOwnedMountCapabilityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: createOwnedMountCapabilityは共有非同期状態を持たない同期処理である。
- */
-export function createOwnedMountCapability(
-  owned: unknown,
-): Readonly<{ kind: "owned_operation_mounts" }> {
-  const identity = ownedIdentity(owned);
-  if (!identity?.children || !isObject(owned)) {
-    throw new Error("owned_operation_mount_identity_required");
-  }
+function issueOwnedMountCapability(owned: object, identity: OwnedIdentity) {
   const children = validateOwnedOperationIdentity(owned, identity);
-  const capability = Object.freeze({ kind: "owned_operation_mounts" });
+  const capability = Object.freeze({ kind: "owned_operation_mounts" as const });
   mountCapabilities.set(capability, Object.freeze({ owned, children }));
   const aliases = operationContextAliases.get(owned) ?? new Set<object>();
   aliases.add(capability);
@@ -5370,6 +4464,7 @@ export function verifyOwnedMountCapability(
   const children = validateOwnedOperationIdentity(mount.owned, identity);
   if (children !== mount.children)
     throw new Error("owned_operation_mount_capability_required");
+  assertWorkMountCurrent(identity.host);
   return Object.freeze({
     workspace: children.workspace.root,
     providerHome: children.providerHome.root,
@@ -5380,31 +4475,14 @@ export function verifyOwnedMountCapability(
   });
 }
 
-/**
- * 所有 Operation Context Capabilityを構築する。
- *
- * @responsibility 所有 Operation Context Capabilityの構築入力、生成結果、不正入力の拒否境界を所有する。
- * @trace ARCH-000008
- * @input owned: unknown
- * @returns Readonly<{ kind: "owned_operation_context" }>を返す。
- * @precondition 「owned: unknown」がcreateOwnedOperationContextCapabilityの入力契約を満たす。
- * @postcondition createOwnedOperationContextCapabilityの責務を完了した結果だけを返す。
- * @effect N/A: createOwnedOperationContextCapabilityは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure createOwnedOperationContextCapabilityは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant createOwnedOperationContextCapabilityは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: createOwnedOperationContextCapabilityはProcess内の同一Subsystemで完結する。
- * @security createOwnedOperationContextCapabilityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: createOwnedOperationContextCapabilityは共有非同期状態を持たない同期処理である。
- */
-export function createOwnedOperationContextCapability(
-  owned: unknown,
-): Readonly<{ kind: "owned_operation_context" }> {
-  const identity = ownedIdentity(owned);
-  if (!identity?.children || !isObject(owned)) {
-    throw new Error("owned_operation_context_identity_required");
-  }
+function issueOwnedOperationContextCapability(
+  owned: object,
+  identity: OwnedIdentity,
+) {
   validateOwnedOperationIdentity(owned, identity);
-  const capability = Object.freeze({ kind: "owned_operation_context" });
+  const capability = Object.freeze({
+    kind: "owned_operation_context" as const,
+  });
   operationContextCapabilities.set(
     capability,
     Object.freeze({
@@ -5419,26 +4497,10 @@ export function createOwnedOperationContextCapability(
   return capability;
 }
 
-/**
- * 所有 Operation Management Capabilityを構築する。
- *
- * @responsibility 所有 Operation Management Capabilityの構築入力、生成結果、不正入力の拒否境界を所有する。
- * @trace ARCH-000008
- * @input operationContextCapability: unknown、mountCapability: unknown
- * @returns Readonly<{ kind: "owned_operation_management_binding" }>を返す。
- * @precondition 「operationContextCapability: unknown、mountCapability: unknown」がcreateOwnedOperationManagementCapabilityの入力契約を満たす。
- * @postcondition createOwnedOperationManagementCapabilityの責務を完了した結果だけを返す。
- * @effect N/A: createOwnedOperationManagementCapabilityは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure createOwnedOperationManagementCapabilityは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant createOwnedOperationManagementCapabilityは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: createOwnedOperationManagementCapabilityはProcess内の同一Subsystemで完結する。
- * @security createOwnedOperationManagementCapabilityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: createOwnedOperationManagementCapabilityは共有非同期状態を持たない同期処理である。
- */
-export function createOwnedOperationManagementCapability(
+function issueOwnedOperationManagementCapability(
   operationContextCapability: unknown,
   mountCapability: unknown,
-): Readonly<{ kind: "owned_operation_management_binding" }> {
+) {
   const context = isObject(operationContextCapability)
     ? (operationContextCapabilities.get(operationContextCapability) ?? null)
     : null;
@@ -5475,6 +4537,79 @@ export function createOwnedOperationManagementCapability(
   return capability;
 }
 
+const workMountChecks = new WeakMap<HostState, () => boolean>();
+
+function assertWorkMountCurrent(host: HostState) {
+  if (!workMountChecks.get(host)?.())
+    throw Error("work_execution_mount_unavailable");
+}
+
+/** 元の分割Attemptにだけ既存の借用・保護マウントを準備する。 @trace ARCH-000004 */
+export function prepareWorkExecutionMount(
+  owned: OwnedOperationDirectories,
+  target: BorrowedExecutionTarget,
+  currentTarget: () => BorrowedExecutionTarget | null,
+) {
+  const identity = ownedIdentity(owned);
+  const host = identity?.host;
+  const attempt = host?.input.workAttempt;
+  const root = host ? resolveVerifiedRepositoryRoot(host.input.root) : null;
+  if (
+    !identity ||
+    !host ||
+    !attempt ||
+    !root ||
+    target.workspaceId !== attempt.workspaceId ||
+    target.ownerRepositoryRoot !== root ||
+    !target.head ||
+    workMountChecks.has(host)
+  )
+    return null;
+  const directory =
+    attempt.workspaceId === "direct"
+      ? root
+      : path.join(
+          root,
+          workspaceWorktreeTarget(attempt.workspaceId).relativePath,
+        );
+  if (target.executionTree !== directory) return null;
+  const current = () => {
+    try {
+      requireHostExecutionCurrent(host.input);
+      return isDeepStrictEqual(currentTarget(), target);
+    } catch {
+      return false;
+    }
+  };
+  if (!current()) return null;
+  verifyWorkHostRecord(host);
+  workMountChecks.set(host, current);
+  let issued = false;
+  try {
+    const mountCapability = issueOwnedMountCapability(owned, identity);
+    const context = issueOwnedOperationContextCapability(owned, identity);
+    const managementCapability = issueOwnedOperationManagementCapability(
+      context,
+      mountCapability,
+    );
+    if (
+      !prepareBorrowedExecutionTarget(
+        managementCapability,
+        mountCapability,
+        root,
+        target,
+        () => requireHostExecutionCurrent(host.input),
+      ) ||
+      !current()
+    )
+      return null;
+    issued = true;
+    return Object.freeze({ managementCapability, mountCapability });
+  } finally {
+    if (!issued) revokeOwnedOperationContextCapabilities(owned);
+  }
+}
+
 /**
  * 所有 Operation Management Capabilityを検証する。
  *
@@ -5507,6 +4642,7 @@ export function verifyOwnedOperationManagementCapability(
     throw new Error("owned_operation_management_binding_required");
   }
   validateOwnedOperationIdentity(binding.owned, identity);
+  assertWorkMountCurrent(identity.host);
   return Object.freeze({
     operationId: binding.operationId,
     createdAt: binding.createdAt,
@@ -5556,6 +4692,7 @@ export function verifyOwnedOperationManagementMountBinding(
     throw new Error("owned_operation_management_mount_binding_required");
   }
   const children = validateOwnedOperationIdentity(management.owned, identity);
+  assertWorkMountCurrent(identity.host);
   if (children !== mount.children) {
     throw new Error("owned_operation_management_mount_binding_required");
   }
@@ -5639,6 +4776,7 @@ const ownedOperationCleanupOutcomes = new WeakMap<
     owned: unknown;
     operationId: string;
     root: string;
+    hostOnlyReceipt?: object;
   }>
 >();
 
@@ -5671,6 +4809,10 @@ function createOwnedOperationCleanupOutcome(
       owned,
       operationId: identity.operationId,
       root: identity.root,
+      ...(!workHostsWithDockerIntent.has(identity.host) &&
+        identity.host.cleanupReceipt && {
+          hostOnlyReceipt: identity.host.cleanupReceipt,
+        }),
     }),
   );
   return outcome;
@@ -5702,6 +4844,19 @@ export function verifyOwnedOperationCleanupOutcome(
   return record &&
     (expectedOwned === undefined || record.owned === expectedOwned)
     ? record.status
+    : null;
+}
+
+/** 元Hostの物理回収後にだけ、同じHostの保存済み終端を搬送する。 */
+export function readOwnedHostOnlyCleanupReceipt(
+  outcome: unknown,
+  expectedOwned: unknown,
+) {
+  const observed = isObject(outcome)
+    ? ownedOperationCleanupOutcomes.get(outcome)
+    : null;
+  return observed?.owned === expectedOwned && observed?.status === "completed"
+    ? (observed.hostOnlyReceipt ?? null)
     : null;
 }
 
@@ -5766,6 +4921,7 @@ export function captureOwnedOperationCleanupVerification(
 export function recoverOwnedOperationDirectories(
   recoveryId: unknown,
   capability: unknown,
+  signal?: AbortSignal,
 ) {
   const host = isObject(capability)
     ? hostOperationRecoveryGenerations.get(capability)
@@ -5777,19 +4933,766 @@ export function recoverOwnedOperationDirectories(
       recoveryId: typeof recoveryId === "string" ? recoveryId : null,
     });
   try {
-    cleanupHostRoot(host);
-    return Object.freeze({
+    const recovery =
+      host.input.purpose === "task"
+        ? prepareWorkTaskHostCleanup(host, signal)
+        : undefined;
+    cleanupHostRoot(host, recovery);
+    const result = Object.freeze({
       status: "recovered" as const,
       reason: "host_cleanup_recovered",
       recoveryId: null,
     });
-  } catch {
-    return Object.freeze({
+    retainWorkHostTerminalPublication(result, host);
+    const boundaryIdentity = recovery?.boundaryIdentity;
+    const repository = host.recoveryRepository;
+    if (
+      boundaryIdentity &&
+      repository &&
+      host.workBinding &&
+      host.input.workAttempt &&
+      host.record.phase === "terminal" &&
+      host.record.cleanup === "confirmed" &&
+      observeHostOperationAbsence(
+        repository.repositoryRoot,
+        host.record.operationId,
+      ) === boundaryIdentity
+    )
+      workTaskHostRecoveryProofs.set(
+        result,
+        Object.freeze({
+          recoveryId: host.record.recoveryId,
+          repositoryBinding: host.workBinding,
+          version: { ...host.version },
+          attempt: { ...host.input.workAttempt },
+          boundaryIdentity,
+        }),
+      );
+    return result;
+  } catch (error) {
+    const result = Object.freeze({
       status: "blocked" as const,
       reason: "host_recovery_failed",
       recoveryId: host.record.recoveryId,
     });
+    carryWorkHostFailure(result, error);
+    retainWorkHostTerminalPublication(result, host);
+    return result;
   }
+}
+
+/** 明示回復で元のTask Hostだけを処置し、試行や元の実行枠は変えない。 @trace ARCH-000008 */
+export function recoverWorkTaskHost(
+  repository: NonNullable<
+    ReturnType<typeof borrowCoordinatorRecoveryRepository>
+  >,
+  recoveryId: string,
+  signal: AbortSignal,
+  resumeTerminal = false,
+) {
+  const blocked = (reason: string) => ({
+    status: "blocked" as const,
+    reason,
+    recoveryId,
+    hostCleanupCompleted: false as const,
+  });
+  let capability: object | null = null;
+  let result:
+    | ReturnType<typeof blocked>
+    | (ReturnType<typeof recoverOwnedOperationDirectories> & {
+        hostCleanupCompleted: boolean;
+      }) = blocked("host_recovery_generation_active");
+  try {
+    if (readExecutionCancellation(signal) !== false)
+      return blocked("coordinator_recovery_cancelled");
+    capability = acquireWorkHostRecoveryGeneration(
+      repository.root,
+      recoveryId,
+      repository.revalidate,
+      "task",
+      repository,
+      resumeTerminal ? { signal } : undefined,
+    );
+    if (capability) {
+      const recovered = recoverOwnedOperationDirectories(
+        recoveryId,
+        capability,
+        signal,
+      );
+      result = {
+        ...recovered,
+        hostCleanupCompleted: recovered.status === "recovered",
+      };
+      const proof = workTaskHostRecoveryProofs.get(recovered);
+      if (proof) workTaskHostRecoveryProofs.set(result, proof);
+      carryWorkHostFailure(result, recovered);
+    }
+  } catch (error) {
+    result = blocked("host_recovery_failed");
+    carryWorkHostFailure(result, error);
+  } finally {
+    if (capability) {
+      const unresolved = blocked(
+        "host_recovery_generation_release_unconfirmed",
+      );
+      carryWorkHostFailure(unresolved, result);
+      if (!releaseHostOperationRecoveryGeneration(capability, unresolved))
+        result = unresolved;
+    }
+  }
+  try {
+    if (repository.revalidate()) return result;
+  } catch {
+    // 公開の現在性が不明でも、内部の元ロック・保存の根拠は残す。
+  }
+  const undisclosed = blocked(
+    "coordinator_recovery_current_operation_unconfirmed",
+  );
+  carryWorkHostFailure(undisclosed, result);
+  return undisclosed;
+}
+
+export type WorkDockerResourceRecoveryDriver = Readonly<{
+  cleanup(
+    input: Readonly<{
+      operation: ExecutionOperationRecord;
+      directory: string;
+      signal: AbortSignal;
+      isCurrent: () => boolean;
+      identified: (
+        key: string,
+        snapshot: OperationResources["snapshot"],
+      ) => void;
+      closed: (
+        snapshot: OperationResources["snapshot"],
+        observations: readonly Readonly<{
+          key: string;
+          observation: "not_requested" | "absent" | "unknown";
+        }>[],
+      ) => void;
+    }>,
+  ): Promise<
+    Readonly<{
+      processTerminated: boolean;
+      configCleanupConfirmed: boolean;
+      confirmed: boolean;
+      observationsConfirmed: boolean;
+    }>
+  >;
+  inspectAuthentication(
+    operation: ExecutionOperationRecord,
+    directory: string,
+    signal: AbortSignal,
+  ): Readonly<{
+    configCleanupConfirmed: boolean;
+    observations: readonly unknown[] | null;
+  }>;
+  inspectClosed(
+    operation: ExecutionOperationRecord,
+    directory: string,
+    signal: AbortSignal,
+  ): Readonly<{ configCleanupConfirmed: boolean; confirmed: boolean }>;
+}>;
+
+/**
+ * 実行の技術記録だけを回収する。Task・Queue・実行枠は変更しない。
+ * @trace ARCH-000008
+ * @boundary 物理Host→Homeを保持し、短期書込みと物理回収を別の段階にする。
+ */
+export async function recoverWorkDocker(
+  repository: NonNullable<
+    ReturnType<typeof borrowCoordinatorRecoveryRepository>
+  >,
+  recoveryId: string,
+  homeDirectory: string | null,
+  signal: AbortSignal,
+  mayWrite: () => boolean,
+  resourceDriver?: WorkDockerResourceRecoveryDriver,
+) {
+  const access = recoveryStorageInput(repository);
+  if (!access) return null;
+  const base = {
+    contract: "crdd-coordinator/work-docker-technical-recovery/v1",
+    recoveryId,
+    taskRecoveryCompleted: false,
+  } as const;
+  const blocked = (reason: string) => ({
+    ...base,
+    status: "blocked" as const,
+    reason,
+    technicalRecoveryCompleted: false,
+  });
+  const blockedBefore = blocked("work_docker_technical_owner_unavailable");
+  const recoveredResult = () => ({
+    ...base,
+    status: "recovered" as const,
+    reason: "work_docker_technical_recovered",
+    technicalRecoveryCompleted: true as const,
+  });
+  let dockerFailure: WorkDockerUnconfirmed | undefined;
+  let homeUnconfirmed: LockReference | null = null;
+  let retainHome = false;
+  let result:
+    | ReturnType<typeof blocked>
+    | (typeof base & {
+        status: "recovered";
+        reason: string;
+        technicalRecoveryCompleted: true;
+      }) = blockedBefore;
+  let capability: object | null = null;
+  let home: Lock | undefined;
+  let homeReleaseUnconfirmed = false;
+  const releaseHome = () => {
+    if (!home) return;
+    const acquired = home;
+    home = undefined;
+    try {
+      homeReleaseUnconfirmed = !acquired.release(retainHome) || retainHome;
+    } catch {
+      homeReleaseUnconfirmed = true;
+    }
+    if (homeReleaseUnconfirmed) homeUnconfirmed = acquired.reference;
+  };
+  let operationId: string | undefined;
+  const readPlan = () => {
+    const next = planWorkDockerRecovery(access, recoveryId);
+    if (next?.status === "unconfirmed") dockerFailure = next;
+    return next?.status === "ready" ? next : null;
+  };
+  const initial = readPlan();
+  if (!initial && !dockerFailure) return null;
+  const perform = async (): Promise<typeof result> => {
+    if (!initial) return blocked("work_docker_technical_plan_unconfirmed");
+    const { operationId: target, home: homeBinding } = initial;
+    operationId = target;
+    if (!mayWrite()) return blockedBefore;
+    let homeFailure: ReturnType<typeof blocked> | undefined;
+    const acquireHome = () => {
+      const acquired = acquireProviderHomeLock(homeBinding, homeDirectory);
+      if (acquired.status === "acquired") {
+        home = acquired.lock;
+        return true;
+      }
+      if (!acquired.cleanupConfirmed) homeUnconfirmed = acquired.reference;
+      if (!acquired.descriptorClosed)
+        poisonExecutionProcessAfterCleanupUnknown();
+      homeFailure = blocked(
+        acquired.cleanupConfirmed
+          ? "work_docker_technical_home_unavailable"
+          : "work_docker_technical_home_unconfirmed",
+      );
+      return false;
+    };
+    const terminal = initial.step === "host_terminal_pending" ? initial : null;
+    capability = acquireWorkHostRecoveryGeneration(
+      repository.root,
+      `host-operation.${target}`,
+      repository.revalidate,
+      "task",
+      repository,
+      terminal
+        ? {
+            signal,
+            docker: {
+              acquireHome,
+              releaseHome,
+              confirmClosure: () =>
+                home?.assertLive() === true &&
+                mayWrite() &&
+                terminal.checkCurrent(),
+            },
+          }
+        : undefined,
+    );
+    if (!capability) return homeFailure ?? blockedBefore;
+    const host = hostOperationRecoveryGenerations.get(capability);
+    if (!host?.input.workAttempt) return blockedBefore;
+    const attempt = host.input.workAttempt;
+    if (!home && !acquireHome()) return homeFailure ?? blockedBefore;
+    const currentOwner = () =>
+      host.lock.assertLive() &&
+      home?.assertLive() === true &&
+      mayWrite() &&
+      (!terminal ||
+        observeHostOperationAbsence(repository.repositoryRoot, target) ===
+          host.recoveryBoundaryIdentity);
+    const assertOwner: Parameters<typeof saveWorkDockerUnissuedRecovery>[4] = (
+      target,
+    ) =>
+      target.binding === repository.repositoryBinding &&
+      target.operationId === host.record.operationId &&
+      target.home === homeBinding &&
+      currentOwner();
+    const plan = () => {
+      const current = readPlan();
+      return current?.operationId === target && current.home === homeBinding
+        ? current
+        : null;
+    };
+    type Plan = NonNullable<ReturnType<typeof plan>>;
+    const advance = (current: Plan, step: "disable" | "complete") => {
+      const written = current.pending
+        ? resumeWorkDockerUnissuedRecovery(
+            access,
+            recoveryId,
+            target,
+            step,
+            assertOwner,
+          )
+        : saveWorkDockerUnissuedRecovery(
+            access,
+            recoveryId,
+            step,
+            current,
+            assertOwner,
+          );
+      if (written.status === "unconfirmed") dockerFailure = written;
+      return written.status === "saved";
+    };
+    let current = plan();
+    if (
+      terminal &&
+      (!current ||
+        !currentOwner() ||
+        !isDeepStrictEqual(current.hostVersion, terminal.terminalHostVersion) ||
+        !isDeepStrictEqual(current.version, terminal.version) ||
+        current.step !== terminal.completion.step ||
+        current.pending ||
+        (terminal.completion.step === "issued_complete" &&
+          (!("peerIdentity" in current) ||
+            current.peerIdentity !== terminal.completion.peerIdentity)))
+    )
+      return blocked("work_docker_technical_cleanup_unconfirmed");
+    if (current?.step === "resources") {
+      if (!resourceDriver || !currentOwner()) return blockedBefore;
+      const borrowed = borrowHostRecoveryManagementDirectory(
+        host.record.recoveryId,
+        capability,
+      );
+      if (!borrowed) return blockedBefore;
+      const driver = resourceDriver;
+      let resources = current;
+      const isCurrent = () =>
+        currentOwner() && borrowed.assertCurrent() && resources.checkCurrent();
+      function refresh(
+        written: ReturnType<typeof saveWorkDockerResourceRecovery>,
+      ) {
+        if (written.status === "unconfirmed") dockerFailure = written;
+        if (written.status !== "saved") return false;
+        const after = plan();
+        if (
+          after?.step !== "resources" ||
+          after.pending ||
+          !isDeepStrictEqual(after.version, written.version)
+        )
+          return false;
+        resources = after;
+        return true;
+      }
+      function record(
+        change: Parameters<typeof saveWorkDockerResourceRecovery>[2],
+      ) {
+        if (
+          !isCurrent() ||
+          resources.pending ||
+          !refresh(
+            saveWorkDockerResourceRecovery(
+              access,
+              recoveryId,
+              change,
+              resources,
+              assertOwner,
+            ),
+          )
+        )
+          throw Error("work_docker_resource_checkpoint_unconfirmed");
+      }
+      const inspectAuthentication = () => {
+        // 観測を得られなくても、同じ呼出しの管理設定の片付けは別に確認する。
+        retainHome = true;
+        const inspected = driver.inspectAuthentication(
+          resources.operation,
+          borrowed.directory,
+          signal,
+        );
+        retainHome = !inspected.configCleanupConfirmed;
+        return retainHome ? null : inspected.observations;
+      };
+      const confirmClosure = () =>
+        currentOwner() && borrowed.assertDirectoryCurrent() && !signal.aborted;
+      const recoverResources = async () => {
+        if (resources.pending === "release") {
+          if (!isCurrent() || !resources.resourcesSettled) return false;
+          retainHome = true;
+          const inspected = driver.inspectClosed(
+            resources.operation,
+            borrowed.directory,
+            signal,
+          );
+          retainHome = !inspected.configCleanupConfirmed;
+          if (retainHome || !inspected.confirmed || !isCurrent()) return false;
+          const saved = resumeWorkDockerResourceRecovery(
+            access,
+            recoveryId,
+            target,
+            assertOwner,
+            undefined,
+            confirmClosure,
+          );
+          if (saved.status === "unconfirmed") dockerFailure = saved;
+          return saved.status === "saved";
+        }
+        if (resources.pending) {
+          if (!isCurrent()) return false;
+          const authentication =
+            resources.pending === "authentication_absence"
+              ? resources.authenticationClosureAllowed &&
+                inspectAuthentication()
+              : undefined;
+          if (
+            authentication === false ||
+            authentication === null ||
+            !isCurrent() ||
+            !refresh(
+              resumeWorkDockerResourceRecovery(
+                access,
+                recoveryId,
+                target,
+                assertOwner,
+                authentication,
+              ),
+            )
+          )
+            return false;
+        }
+        record({ kind: "disable" });
+        // 子の終了と設定の片付けの両方を確認するまで、新しい回復にHomeを渡さない。
+        retainHome = true;
+        const recovered = await driver.cleanup({
+          operation: resources.operation,
+          directory: borrowed.directory,
+          signal,
+          isCurrent,
+          identified(key, snapshot) {
+            const original = resources.operation.resources?.snapshot;
+            const discovered = snapshot.resources.find(
+              (row) => row.key === key,
+            );
+            if (!original || !discovered)
+              throw Error("work_docker_resource_receipt_unavailable");
+            record({
+              kind: "identified",
+              key,
+              snapshot: {
+                resources: original.resources.map((row) =>
+                  row.key === key ? discovered : row,
+                ),
+              },
+            });
+          },
+          closed(snapshot, observations) {
+            const known = resources.operation.resources?.checkpoints;
+            if (!known) throw Error("work_docker_resource_receipt_unavailable");
+            record({
+              kind: "cleanup",
+              value: {
+                snapshot,
+                observations: observations.map((observation) => {
+                  const prior = known.find(
+                    (row) => row.key === observation.key,
+                  );
+                  if (prior?.receiptSource !== null) return observation;
+                  if (prior.observation === "absent")
+                    return { ...observation, observation: "absent" };
+                  return observation.observation === "absent"
+                    ? { ...observation, observation: "unknown" }
+                    : observation;
+                }),
+              },
+            });
+          },
+        });
+        retainHome =
+          !recovered.processTerminated || !recovered.configCleanupConfirmed;
+        if (retainHome || !recovered.observationsConfirmed || !isCurrent())
+          return false;
+        let confirmed = recovered.confirmed;
+        if (resources.authenticationClosureAllowed) {
+          // 未受領の認証資源では、今回の通常回収や過去の記録を二組の観測に代えない。
+          const observations = inspectAuthentication();
+          confirmed = observations !== null && isCurrent();
+          if (confirmed && !resources.resourcesSettled)
+            record({ kind: "authentication_absence", observations });
+        }
+        if (!resources.resourcesSettled || !confirmed || !isCurrent())
+          return false;
+        const saved = saveWorkDockerResourceRecovery(
+          access,
+          recoveryId,
+          { kind: "release" },
+          resources,
+          assertOwner,
+          confirmClosure,
+        );
+        if (saved.status === "unconfirmed") dockerFailure = saved;
+        return saved.status === "saved";
+      };
+      if (!(await recoverResources()))
+        return blocked("work_docker_technical_resources_unconfirmed");
+      current = plan();
+    }
+    if (current && "peerIdentity" in current) {
+      const peers = current.peerIdentity;
+      const originalVersion = current.version;
+      const observeParent = () =>
+        observeRepositoryExecutionDataArea(
+          repository.root,
+          "coordinator",
+          repository.repositoryRoot,
+        );
+      const parent = observeParent();
+      if (parent.status !== "ready")
+        return blocked("work_docker_technical_cleanup_unconfirmed");
+      const confirmRemoved = () => {
+        if (!currentOwner() || signal.aborted || !capability) return null;
+        const fresh = observeParent();
+        return fresh.status === "ready" &&
+          fresh.boundaryIdentity === parent.boundaryIdentity &&
+          observeHostRecoveryRoot(capability) === "absent"
+          ? fresh.boundaryIdentity
+          : null;
+      };
+      if (current.step === "issued_host") {
+        const canRemove = () => {
+          if (!currentOwner() || signal.aborted) return false;
+          const observed = plan();
+          return (
+            observed?.step === "issued_host" &&
+            isDeepStrictEqual(observed.hostVersion, host.version) &&
+            isDeepStrictEqual(observed.version, originalVersion) &&
+            observed.peerIdentity === peers &&
+            observed.checkCurrent()
+          );
+        };
+        cleanupHostRoot(
+          host,
+          prepareWorkTaskHostCleanup(host, signal, canRemove),
+        );
+        current = plan();
+      }
+      if (
+        !confirmRemoved() ||
+        !current ||
+        !("peerIdentity" in current) ||
+        current.peerIdentity !== peers ||
+        !current.checkCurrent()
+      )
+        return blocked("work_docker_technical_cleanup_unconfirmed");
+      if (current.step === "issued_complete") {
+        const saved = current.pending
+          ? resumeWorkDockerResourceRecovery(
+              access,
+              recoveryId,
+              target,
+              assertOwner,
+              undefined,
+              undefined,
+              confirmRemoved,
+            )
+          : saveWorkDockerResourceRecovery(
+              access,
+              recoveryId,
+              { kind: "complete" },
+              current,
+              assertOwner,
+              undefined,
+              confirmRemoved,
+            );
+        if (saved.status === "unconfirmed") dockerFailure = saved;
+        if (saved.status !== "saved")
+          return blocked("work_docker_technical_cleanup_unconfirmed");
+        current = plan();
+        if (!current || !isDeepStrictEqual(current.version, saved.version))
+          return blocked("work_docker_technical_cleanup_unconfirmed");
+      }
+      return current.step === "issued_finished" &&
+        current.peerIdentity === peers &&
+        current.checkCurrent() &&
+        confirmRemoved()
+        ? recoveredResult()
+        : blocked("work_docker_technical_cleanup_unconfirmed");
+    }
+    if (current?.step === "disable") {
+      if (!advance(current, "disable")) return blockedBefore;
+      current = plan();
+    }
+    if (current?.step === "cleanup") {
+      const { version } = current;
+      const canRemove = () =>
+        currentOwner() &&
+        confirmWorkDockerUnissuedPhase(
+          access,
+          recoveryId,
+          target,
+          attempt,
+          version,
+          "cleanup",
+        );
+      cleanupHostRoot(
+        host,
+        prepareWorkTaskHostCleanup(host, signal, canRemove),
+      );
+      current = plan();
+    }
+    if (
+      !capability ||
+      !currentOwner() ||
+      observeHostRecoveryRoot(capability) !== "absent" ||
+      host.record.phase !== "terminal" ||
+      host.record.cleanup !== "confirmed"
+    )
+      return blocked("work_docker_technical_cleanup_unconfirmed");
+    if (current?.step === "complete") {
+      if (!advance(current, "complete")) return blockedBefore;
+      current = plan();
+    }
+    return current?.step === "finished" &&
+      confirmWorkDockerUnissuedPhase(
+        access,
+        recoveryId,
+        target,
+        attempt,
+        current.version,
+        "finished",
+      ) &&
+      currentOwner()
+      ? recoveredResult()
+      : blockedBefore;
+  };
+  try {
+    result = await perform();
+  } catch (cause) {
+    result = blocked("work_docker_technical_cleanup_unconfirmed");
+    carryWorkHostFailure(result, cause);
+  } finally {
+    if (capability)
+      retainWorkHostTerminalPublication(
+        result,
+        hostOperationRecoveryGenerations.get(capability),
+      );
+    releaseHome();
+    if (homeReleaseUnconfirmed) {
+      const unresolved = blocked("work_docker_technical_home_unconfirmed");
+      carryWorkHostFailure(unresolved, result);
+      result = unresolved;
+    }
+    if (capability) {
+      const unresolved = blocked("work_docker_technical_host_lock_unconfirmed");
+      carryWorkHostFailure(unresolved, result);
+      if (!releaseHostOperationRecoveryGeneration(capability, unresolved))
+        result = unresolved;
+    }
+  }
+  if (operationId && homeUnconfirmed)
+    workHostFailures.set(result, {
+      ...workHostFailures.get(result),
+      operationId,
+      dockerHome: {
+        reference: homeUnconfirmed,
+        recoveryId,
+        binding: repository.repositoryBinding,
+      },
+    });
+  if (dockerFailure)
+    retainWorkDockerFailure(
+      { owned: repository.root, recoveryAccess: access },
+      dockerFailure,
+      result,
+    );
+  if (repository.revalidate()) return result;
+  const { recoveryId: _undisclosed, ...denied } = blocked(
+    "coordinator_recovery_current_operation_unconfirmed",
+  );
+  const undisclosed = { ...denied, recoveryId: null };
+  carryWorkHostFailure(undisclosed, result);
+  if (dockerFailure)
+    retainWorkDockerFailure(
+      { owned: repository.root, recoveryAccess: access },
+      dockerFailure,
+      undisclosed,
+    );
+  return undisclosed;
+}
+
+/** 分割Taskでは、元の専用Host領域だけを処置する。 @trace ARCH-000008 */
+function prepareWorkTaskHostCleanup(
+  host: HostState,
+  signal?: AbortSignal,
+  verifyDockerClosure?: () => boolean,
+) {
+  const repository = host.recoveryRepository;
+  const mayRemove = () =>
+    readExecutionCancellation(signal) === false &&
+    host.lock.assertLive() &&
+    host.input.recordingCurrent() &&
+    (verifyDockerClosure?.() ?? true);
+  if (
+    !repository ||
+    !host.workBinding ||
+    !host.input.workAttempt ||
+    host.record.resources !== null ||
+    !mayRemove()
+  )
+    throw Error("work_task_host_recovery_unavailable");
+  if (
+    !verifyDockerClosure &&
+    host.record.phase !== "terminal" &&
+    !confirmWorkHostWithoutDockerIntent(
+      {
+        ...recoveryStorageInput(repository),
+        revalidate: () =>
+          repository.revalidate() &&
+          host.lock.assertLive() &&
+          host.input.recordingCurrent(),
+      },
+      host.record.operationId,
+    )
+  )
+    throw Error("work_host_docker_recovery_required");
+  const observe = () =>
+    observeRepositoryExecutionDataArea(
+      repository.root,
+      "coordinator",
+      repository.repositoryRoot,
+    );
+  const initial = observe();
+  if (
+    host.recoveryBoundaryIdentity !== undefined &&
+    (initial.status !== "ready" ||
+      initial.boundaryIdentity !== host.recoveryBoundaryIdentity)
+  )
+    throw Error("host_operation_recovery_boundary_changed");
+  const directoryNeverCreated =
+    initial.status === "not_observed" &&
+    host.record.phase === "preparing" &&
+    host.record.rootIdentity === null;
+  if (initial.status !== "ready" && !directoryNeverCreated)
+    throw Error("host_operation_recovery_boundary_changed");
+  return {
+    boundaryIdentity:
+      initial.status === "ready" ? initial.boundaryIdentity : null,
+    mayRemove,
+    directoryIsCurrent: () => {
+      const current = observe();
+      return (
+        repository.revalidate() &&
+        (initial.status === "ready"
+          ? current.status === "ready" &&
+            current.boundaryIdentity === initial.boundaryIdentity
+          : current.status === "not_observed")
+      );
+    },
+  };
 }
 
 /**
@@ -5869,20 +5772,99 @@ export function credentialEnvironmentNamesPresent(
  * @security BindingはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
  * @compatibility Bindingの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-type Binding = Readonly<{
+type RepositoryPolicySource = Readonly<{
   managementCapability: object;
   operationId: string;
   repositoryRoot: string;
-  verifiedRoot: Repository;
   repositoryKind: string;
   logicalRepositoryIdentity: string;
   repositoryInstanceIdentity: string;
   revision: string;
 }>;
 
-const bindings = new WeakMap<object, Binding>();
+const workPolicySources = new WeakMap<
+  object,
+  Readonly<{
+    capability: object;
+    source: RepositoryPolicySource;
+    definition: WorkTaskDefinition;
+  }>
+>();
 
-const capabilities = new WeakMap<object, Binding>();
+/** 元の送信方針参照に固定したTask定義を返す。認可は別に確認する。 @trace ARCH-000015 */
+export function readWorkExternalSendDefinition(
+  capability: unknown,
+  management: object,
+) {
+  const entry = workPolicySources.get(management);
+  return entry && entry.capability === capability ? entry.definition : null;
+}
+
+/** Workの実行許可を旧保存へ結び付けず、送信方針の正本だけを固定する。 @trace ARCH-000015 */
+export function bindWorkExternalSendPolicySource(managementCapability: object) {
+  try {
+    const { identity } =
+      ownedOperationFromManagementCapability(managementCapability);
+    const host = identity.host;
+    const root = resolveVerifiedRepositoryRoot(host.input.root);
+    if (
+      !host.input.workAttempt ||
+      !host.input.workDefinition ||
+      !root ||
+      !borrowed.has(managementCapability)
+    )
+      return null;
+    const previous = workPolicySources.get(managementCapability);
+    if (previous)
+      return currentPolicySource(previous.capability, managementCapability)
+        ? previous.capability
+        : null;
+    const observation = observe(root);
+    if (!/^[a-f0-9]{40}$/u.test(observation.revision)) return null;
+    assertWorkMountCurrent(host);
+    if (workPolicySources.has(managementCapability)) return null;
+    const capability = Object.freeze({});
+    workPolicySources.set(managementCapability, {
+      capability,
+      definition: host.input.workDefinition,
+      source: {
+        ...observation,
+        managementCapability,
+        operationId: identity.operationId,
+        repositoryRoot: root,
+      },
+    });
+    return capability;
+  } catch {
+    return null;
+  }
+}
+
+function currentPolicySource(capability: object, management: object) {
+  const entry = workPolicySources.get(management);
+  if (!entry || entry.capability !== capability) return null;
+  const { identity } = ownedOperationFromManagementCapability(management);
+  const source = entry.source;
+  const current = observe(source.repositoryRoot);
+  requireHostExecutionCurrent(identity.host.input);
+  return identity.operationId === source.operationId &&
+    current.repositoryKind === source.repositoryKind &&
+    current.logicalRepositoryIdentity === source.logicalRepositoryIdentity &&
+    current.repositoryInstanceIdentity === source.repositoryInstanceIdentity &&
+    current.revision === source.revision
+    ? source
+    : null;
+}
+
+function currentAuthorizedRepositorySource(
+  capability: object,
+  management: object,
+  purpose?: "external_send",
+) {
+  return purpose === "external_send"
+    ? currentPolicySource(capability, management)
+    : null;
+}
 
 /**
  * repository-operation-runtimeを観測する。
@@ -5907,7 +5889,6 @@ function observe(repositoryRoot: string) {
   const observed = readRepositoryRevision(verified.capability);
   if (!observed) throw new Error("repository_revision_invalid");
   return Object.freeze({
-    verifiedRoot: verified.capability,
     repositoryKind: observed.repositoryForm,
     logicalRepositoryIdentity: observed.repositoryIdentity,
     repositoryInstanceIdentity: observed.repositoryInstanceIdentity,
@@ -5957,259 +5938,6 @@ export function inspectRepositoryObjectFormatCandidate(
       revisionReported: false,
       repositoryPathReported: false,
     });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Runtime 所有 Repository OperationをIdentityへ結合する。
- *
- * @responsibility Runtime 所有 Repository Operationの結合条件、相関Identity、不一致の拒否境界を所有する。
- * @trace ARCH-000009
- * @input managementCapability: unknown、repositoryRoot: unknown
- * @returns bindRepositoryOperationの計算結果を返す。
- * @precondition 「managementCapability: unknown、repositoryRoot: unknown」がbindRepositoryOperationの入力契約を満たす。
- * @postcondition bindRepositoryOperationの責務を完了した結果だけを返す。
- * @effect Repositoryを読取り、同じOperationの結合を二つの私有WeakMapへ同期登録する。Filesystem書込みは行わない。
- * @failure bindRepositoryOperationは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant bindRepositoryOperationは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security bindRepositoryOperationはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: bindRepositoryOperationは共有非同期状態を持たない同期処理である。
- */
-export function bindRepositoryOperation(
-  managementCapability: unknown,
-  repositoryRoot: unknown,
-) {
-  try {
-    if (
-      !managementCapability ||
-      typeof managementCapability !== "object" ||
-      typeof repositoryRoot !== "string" ||
-      !path.isAbsolute(repositoryRoot) ||
-      repositoryRoot.length > 4_096 ||
-      /[\0-\x1f\x7f]/u.test(repositoryRoot)
-    ) {
-      return null;
-    }
-    if (bindings.has(managementCapability)) return null;
-    const operation =
-      verifyOwnedOperationManagementCapability(managementCapability);
-    const observation = observe(repositoryRoot);
-    if (!/^[0-9a-f]{40}$/u.test(observation.revision)) return null;
-    const binding = Object.freeze({
-      managementCapability,
-      operationId: operation.operationId,
-      repositoryRoot: fs.realpathSync.native(repositoryRoot),
-      ...observation,
-    });
-    const capability = Object.freeze({});
-    bindings.set(managementCapability, binding);
-    capabilities.set(capability, binding);
-    return Object.freeze({
-      operationId: binding.operationId,
-      revision: binding.revision,
-      repositoryBindingCapability: capability,
-      repositoryBound: true as const,
-      pathReported: false,
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Repositoryの登録と現在の実体・改訂版を照合する。
- * @responsibility 所有操作とRepositoryの同じ結合が現在も成立するか確認する。
- * @trace ARCH-000009
- * @input 管理参照と、同じ同期呼出しが管理参照から直前に検証した場合だけその操作ID。
- * @returns 同一結合又はnull。観測の例外は呼出し側が分類する。
- * @effect 元のHost検証及びRepositoryの現在読取り。保存なし。
- * @invariant 操作IDを受け取っても登録・実体・改訂版の検査は省略しない。
- * @boundary 私有の結合読取り。遅延処理・後続の再検証へ操作IDを借り回さない。
- */
-function currentBinding(
-  managementCapability: unknown,
-  verifiedOperationId?: string,
-) {
-  if (!managementCapability || typeof managementCapability !== "object")
-    return null;
-  const binding = bindings.get(managementCapability);
-  if (!binding) return null;
-  const operationId =
-    verifiedOperationId ??
-    verifyOwnedOperationManagementCapability(managementCapability).operationId;
-  if (operationId !== binding.operationId) return null;
-  const current = observe(binding.repositoryRoot);
-  return current.repositoryKind === binding.repositoryKind &&
-    current.logicalRepositoryIdentity === binding.logicalRepositoryIdentity &&
-    current.repositoryInstanceIdentity === binding.repositoryInstanceIdentity &&
-    current.revision === binding.revision
-    ? binding
-    : null;
-}
-
-/**
- * 現在の所有操作とRepositoryの結合を検証する。
- * @responsibility 同一呼出し内でHost実体を一度だけ調べ、Gitを現在観測する。
- * @trace ARCH-000009
- * @input 管理参照、選定事前照合の場合のみ失敗を区別する内部用途。
- * @returns 現在の操作ID・改訂版、又は結合の欠測・差・観測不能を示すnull。
- * @effect Host実体・Repository読取り。実体差替え時の世代退役は管理検証に従う。
- * @failure 選定事前照合では管理参照拒否だけを例外で伝える。通常の観測不能はnull。
- * @invariant 検証済みIDは今回の同期呼出しだけで使い、後続の現在検証を置き換えない。
- * @boundary Host所有操作とRepositoryの現在性。
- * @security 結果を実行AuthorityにせずHost Pathを公開しない。
- */
-export function verifyRepositoryOperation(
-  managementCapability: unknown,
-  purpose?: "selection_preflight",
-) {
-  const verifiedOperationId =
-    purpose === "selection_preflight"
-      ? verifyOwnedOperationManagementCapability(managementCapability)
-          .operationId
-      : undefined;
-  try {
-    const binding = currentBinding(managementCapability, verifiedOperationId);
-    return binding
-      ? Object.freeze({
-          operationId: binding.operationId,
-          revision: binding.revision,
-          repositoryBound: true as const,
-          revisionCurrent: true as const,
-        })
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * EMの確認時点で、元操作Ownerに結合した保存先だけを借りる。
- * @trace ARCH-000008
- * @returns 貸出し前にはRepositoryを読まず、失効・観測不能はnullを保持する。
- */
-export function operationStateInput(managementCapability: unknown) {
-  return {
-    identity: managementCapability as object,
-    observeRepository: () => {
-      const observed = borrowCoordinatorStateRepository(managementCapability);
-      return observed
-        ? {
-            purpose: "execution" as const,
-            root: { directory: observed.repositoryRoot },
-            operationId: observed.operationId,
-            revalidate: observed.revalidate,
-          }
-        : null;
-    },
-  };
-}
-
-/**
- * 開始保存と後続の終端照合に、元の操作Ownerからの観測を結び付ける。
- * @trace ARCH-000008
- * @returns EMが必要な時点で借用先と回収証拠を確認するための入力。生成時にI/Oをしない。
- */
-export function operationStartInput(
-  managementCapability: unknown,
-  observeTerminal: (
-    result: unknown,
-    operationId: unknown,
-    recoveryId: unknown,
-  ) => unknown,
-) {
-  return {
-    ...operationStateInput(managementCapability),
-    observeSettlementRepository: () => {
-      const observed =
-        borrowCoordinatorSettlementRepository(managementCapability);
-      return observed
-        ? withHistoryRetention(
-            {
-              purpose: observed.purpose,
-              root: { directory: observed.repositoryRoot },
-              operationId: observed.operationId,
-              revalidate: observed.revalidate,
-            },
-            observed.root,
-          )
-        : null;
-    },
-    captureCleanupVerification: () =>
-      captureOwnedOperationCleanupVerification(managementCapability),
-    observeTerminal,
-  };
-}
-
-/**
- * Coordinatorの保存先選択へ、現在のRepository結合を内部借用する。
- * @responsibility 操作Ownerへ結合したRoot・論理Identity・実体Identity・発行revisionを再観測して返す。
- * @trace ARCH-000009
- * @input managementCapability: 同じRuntimeが所有する操作管理Capability。
- * @returns 内部保存用のRoot・結合・再検証手段、または借用不能のnull。
- * @precondition 操作がRepositoryへ結合され、現在のOwnerと発行revisionを確認できる。
- * @postcondition caller supplied Path、cwd、過去のJSONから保存先を選択しない。
- * @effect FilesystemとVersion Controlの現在Identityを読取り、書込みは行わない。
- * @failure 不正Capability、Owner失効、Repository実体・revision差、観測不能はnullを返す。
- * @invariant 発行時結合を現在観測で置換せず、元Ownerと同じ結合だけを借用する。
- * @boundary Repository Operation OwnerからCoordinator内部の保存先選択への境界。
- * @security 返却Path・Identityは書込み、削除、RecoveryまたはProvider起動のAuthorityではなく、外部公開しない。
- * @concurrency 保存直前・直後の再検証と実効排他はWriterが所有する。借用だけでLockを取得しない。
- */
-export function borrowCoordinatorStateRepository(
-  managementCapability: unknown,
-) {
-  try {
-    const binding = currentBinding(managementCapability);
-    if (!binding) return null;
-    const repositoryBinding = readExecutionStorageBinding(
-      binding.repositoryRoot,
-    );
-    if (!repositoryBinding) return null;
-    const repository = {
-      operationId: binding.operationId,
-      repositoryRoot: binding.repositoryRoot,
-      logicalRepositoryIdentity: binding.logicalRepositoryIdentity,
-      repositoryInstanceIdentity: binding.repositoryInstanceIdentity,
-      repositoryBinding,
-      revision: binding.revision,
-      /**
-       * 同じ操作OwnerとRepository結合が現在も成立するか再観測する。
-       * @responsibility 借用後のOwner・実体・revision変化をWriterへ返す。
-       * @trace ARCH-000009
-       * @input N/A: 発行時の内部結合を閉包から参照する。
-       * @returns 同じ結合を再確認できた場合だけtrue。
-       * @precondition 借用元のRuntime内で使用する。
-       * @postcondition 観測不能を現在一致へ分類しない。
-       * @effect Repositoryと操作Ownerの現在状態を読取る。
-       * @failure 観測失敗と結合失効はfalse。
-       * @invariant 他のOwnerやRepositoryへ再結合しない。
-       * @boundary 保存利用側と現在のRepository結合観測。
-       * @security trueはFile書込みAuthorityやcleanup許可ではない。
-       * @concurrency 保存用Lockの代わりにはせず、WriterがI/O境界で呼ぶ。
-       */
-      revalidate() {
-        try {
-          return currentBinding(managementCapability) === binding;
-        } catch {
-          return false;
-        }
-      },
-    };
-    return Object.freeze(
-      Object.defineProperties(repository, {
-        purpose: { value: "execution" as const },
-        root: { value: binding.verifiedRoot },
-      }),
-    ) as Readonly<
-      typeof repository & {
-        purpose: "execution";
-        root: Repository;
-      }
-    >;
   } catch {
     return null;
   }
@@ -6286,25 +6014,17 @@ export function borrowCoordinatorRecoveryRepository(
 /**
  * 現在の回復用Repositoryから、EMへ保存先と失効確認だけを渡す。
  * @trace ARCH-000008、ARCH-000009
- * @input repository: 同じ回復操作で捕捉した保存先。history: 同じ保存先で捕捉済みの保持設定。
+ * @input repository: 同じ回復操作で捕捉した保存先。
  * @returns 回復読取り・保存用の入力。改訂やRepositoryの識別値は含まない。
  */
 export function recoveryStorageInput(
   repository: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
-  history?: ReturnType<typeof historyRepositoryInput>,
 ) {
-  if (!repository || (history && history.root !== repository.root)) return null;
+  if (!repository) return null;
   return Object.freeze({
     purpose: "recovery" as const,
     root: { directory: repository.repositoryRoot },
-    historyRetentionDays: history?.historyRetentionDays ?? null,
-    revalidate(expectedHistoryRetentionDays?: number) {
-      return (
-        repository.revalidate() &&
-        (expectedHistoryRetentionDays === undefined ||
-          history?.revalidate(expectedHistoryRetentionDays) === true)
-      );
-    },
+    revalidate: () => repository.revalidate(),
   });
 }
 
@@ -6318,80 +6038,6 @@ export function resolveRecoveryHostRoot(
     repository.repositoryRoot,
   );
   return paths?.coordinator ?? null;
-}
-
-/**
- * 清掃前のRepository結合を終端保存に限って固定する。
- * @responsibility 通常Ownerの失効と独立した現在Repository実体の再検証を所有する。
- * @trace ARCH-000009
- * @input managementCapability: 清掃前の現在Owner。既存の操作結合を内部から取得する。
- * @returns 同じRepositoryの内部保存結合、またはnull。
- * @precondition 操作Ownerが現在のRepository実体と発行revisionへ結合している。
- * @postcondition 通常Ownerの検証・失効条件は変更しない。
- * @effect Repository実体を読取り、作成・削除は行わない。
- * @failure 結合・実体不一致と観測不能はnullまたは再検証false。
- * @invariant revision変化から旧操作Authorityを復元しない。
- * @boundary Repository OperationからCoordinatorの終端保存だけ。
- * @security Pathは内部限定。返却値をProvider起動や一般書込みに用いない。
- * @concurrency Writerは既存短期排他下で実体を再検証する。
- */
-export function borrowCoordinatorSettlementRepository(
-  managementCapability: unknown,
-) {
-  const ordinary = borrowCoordinatorStateRepository(managementCapability);
-  const binding =
-    ordinary && managementCapability && typeof managementCapability === "object"
-      ? bindings.get(managementCapability)
-      : null;
-  if (
-    !binding ||
-    !ordinary ||
-    binding.managementCapability !== managementCapability
-  )
-    return null;
-  const repository: Omit<typeof ordinary, "purpose" | "root"> = {
-    ...ordinary,
-    /**
-     * 終端保存先の現在実体だけを再確認する。
-     * @responsibility 失効済み操作権限を復活させず保存先置換を拒否する。
-     * @trace ARCH-000009
-     * @input N/A: 発行時の内部結合を使用する。
-     * @returns 現在実体一致だけtrue。
-     * @precondition 終端限定Writerからだけ使用する。
-     * @postcondition 同じ論理・実体Identityを維持する。
-     * @effect 現在Repositoryの読取り。
-     * @failure 観測不能はfalse。
-     * @invariant 旧revision一致を清掃や再実行の根拠にしない。
-     * @boundary 終端WriterとRepository実体。
-     * @security 新しい操作Authorityを返さない。
-     * @concurrency 短期排他はWriterが所有する。
-     */
-    revalidate() {
-      try {
-        const current = observe(binding.repositoryRoot);
-        return (
-          current.repositoryKind === binding.repositoryKind &&
-          current.logicalRepositoryIdentity ===
-            binding.logicalRepositoryIdentity &&
-          current.repositoryInstanceIdentity ===
-            binding.repositoryInstanceIdentity
-        );
-      } catch {
-        return false;
-      }
-    },
-  };
-  return Object.freeze(
-    Object.defineProperties(repository, {
-      purpose: { value: "settlement" as const },
-      root: { value: ordinary.root },
-    }),
-  ) as Readonly<
-    Omit<typeof repository, "purpose" | "root"> & {
-      purpose: "settlement";
-      root: Repository;
-    }
-  >;
 }
 
 /**
@@ -6413,6 +6059,7 @@ export function borrowCoordinatorSettlementRepository(
 export function verifyRepositoryBindingCapability(
   repositoryBindingCapability: unknown,
   managementCapability: unknown,
+  purpose?: "external_send",
 ) {
   try {
     if (
@@ -6423,9 +6070,12 @@ export function verifyRepositoryBindingCapability(
     ) {
       return null;
     }
-    const binding = capabilities.get(repositoryBindingCapability);
-    return binding?.managementCapability === managementCapability &&
-      currentBinding(managementCapability) === binding
+    const binding = currentAuthorizedRepositorySource(
+      repositoryBindingCapability,
+      managementCapability,
+      purpose,
+    );
+    return binding
       ? Object.freeze({
           operationId: binding.operationId,
           revision: binding.revision,
@@ -6457,6 +6107,7 @@ export function verifyRepositoryBindingCapability(
 export function borrowRepositorySource(
   repositoryBindingCapability: unknown,
   managementCapability: unknown,
+  purpose?: "external_send",
 ) {
   try {
     if (
@@ -6467,13 +6118,12 @@ export function borrowRepositorySource(
     ) {
       return null;
     }
-    const binding = capabilities.get(repositoryBindingCapability);
-    if (
-      !binding ||
-      binding.managementCapability !== managementCapability ||
-      currentBinding(managementCapability) !== binding ||
-      binding.revision.length !== 40
-    ) {
+    const binding = currentAuthorizedRepositorySource(
+      repositoryBindingCapability,
+      managementCapability,
+      purpose,
+    );
+    if (binding?.revision.length !== 40) {
       return null;
     }
     return Object.freeze({

@@ -2,8 +2,18 @@
 import type { WorkbenchHttpRoute } from "@qual-lab/crdd-server";
 
 export const RESOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+export const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 export const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const workspaceUuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
+
+/** 分割WorkのWorkspace参照を公開契約どおりに検査する。 */
+export function isWorkWorkspaceId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    (value === "direct" || workspaceUuid.test(value))
+  );
+}
 
 type PathParameters<T extends string> = T extends `${infer First}/${infer Rest}`
   ? PathParameters<First> | PathParameters<Rest>

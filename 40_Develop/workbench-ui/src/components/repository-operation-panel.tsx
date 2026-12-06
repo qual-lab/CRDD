@@ -18,10 +18,11 @@ import { requestRepositoryMutation } from "../api/mutations.ts";
 import {
   type RepositoryOperationDisplay,
   type RepositorySubmission,
-  readRepositoryOperationDisplay,
   readRepositorySubmission,
+  readWorkspaceGitResult,
+  workspaceGitRejectionMessage,
 } from "../api/repository.ts";
-import { readOperationResponse } from "../api/response.ts";
+import { GitHostConnectionLink } from "./connection.tsx";
 
 /**
  * Git処置結果と後続の現在状態取得を分離する。
@@ -111,7 +112,12 @@ export function RepositoryOperationPanel({
           throw new Error("repository_form_file_invalid");
         form.append(key, value);
       }
-      submission = readRepositorySubmission(form, repositoryId, actionToken);
+      submission = readRepositorySubmission(
+        form,
+        repositoryId,
+        actionToken,
+        browserSession,
+      );
     } catch {
       setNotice("入力と選択対象を確認してください。送信していません。");
       return;
@@ -133,11 +139,7 @@ export function RepositoryOperationPanel({
         browserSession,
       );
       httpStatus = response.status;
-      const result = readRepositoryOperationDisplay(
-        submission,
-        await readOperationResponse(response),
-        response.status,
-      );
+      const result = await readWorkspaceGitResult(submission, response);
       known = result;
       if (
         !mounted.current ||
@@ -146,6 +148,11 @@ export function RepositoryOperationPanel({
       )
         return;
       setResult(known);
+      const refusal = workspaceGitRejectionMessage(known.reason);
+      if (refusal) {
+        setNotice(refusal);
+        return;
+      }
       await refresh(owned.signal);
       if (
         !mounted.current ||
@@ -259,6 +266,12 @@ export function RepositoryOperationPanel({
         <div style={{ gridColumn: "1 / -1" }}>
           <p ref={focus} role="status" tabIndex={-1}>
             {notice}
+            {result?.reason === "git_host_link_required" && (
+              <>
+                {" "}
+                <GitHostConnectionLink />
+              </>
+            )}
           </p>
           {result === null ? null : (
             <p className="operation-result" data-status={result.status}>

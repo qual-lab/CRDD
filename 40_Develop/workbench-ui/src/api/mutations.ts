@@ -7,18 +7,373 @@
  * @security Form・応答をMutation variables／data／metaへ保存しない。
  */
 
-import type { WorkspaceHttpRoutes } from "@qual-lab/crdd-server";
 import { QueryClient } from "@tanstack/react-query";
 import { requestWorkbench } from "./connection.ts";
-import { RESOURCE_ID, workbenchPath, workbenchRequest } from "./path.ts";
+import {
+  GIT_OBJECT_ID,
+  isWorkWorkspaceId,
+  RESOURCE_ID,
+  workbenchPath,
+  workbenchRequest,
+} from "./path.ts";
 import type { RecordSubmission } from "./record.ts";
 import type { RepositorySubmission } from "./repository.ts";
-import {
-  readOperationResponse,
-  validateAiRequestSnapshot,
-} from "./response.ts";
+import { isGitHostLinkRequiredBody } from "./response.ts";
 
 const client = new QueryClient();
+
+function isTemporaryWorkContention(response: Response, value: unknown) {
+  if (
+    response.status !== 503 ||
+    !/^[1-9][0-9]*$/u.test(response.headers.get("Retry-After") ?? "") ||
+    !value ||
+    typeof value !== "object" ||
+    !("error" in value) ||
+    value.error !== "lock_contended" ||
+    !("details" in value)
+  )
+    return false;
+  const { details } = value;
+  return (
+    !!details &&
+    typeof details === "object" &&
+    "status" in details &&
+    details.status === "blocked" &&
+    "reason" in details &&
+    details.reason === "lock_contended"
+  );
+}
+
+export type WorkspaceAction = Readonly<
+  | {
+      kind: "create";
+      workspaceId: string;
+      name: string;
+      baseBranch: string;
+      baseCommit: string;
+      acceptUncommittedChangesExcluded?: true;
+    }
+  | { kind: "delete"; workspaceId: string }
+  | { kind: "update"; workspaceId: string; name: string }
+  | { kind: "merge"; workspaceId: string; sourceCommit: string }
+>;
+
+/** 作業領域を作成・更新・削除するか、指定コミットをマージする。 */
+export async function requestWorkspaceAction(
+  repositoryId: string,
+  action: WorkspaceAction,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const { kind, workspaceId } = action;
+  if (
+    !RESOURCE_ID.test(repositoryId) ||
+    !isWorkWorkspaceId(workspaceId) ||
+    (workspaceId === "direct" && kind !== "update")
+  )
+    return { status: "rejected" } as const;
+  const route =
+    kind === "create"
+      ? workbenchRequest(
+          ["POST", "/api/repositories/:repositoryId/workspaces"],
+          { repositoryId },
+        )
+      : kind === "merge"
+        ? workbenchRequest(
+            [
+              "POST",
+              "/api/repositories/:repositoryId/workspaces/:workspaceId/merge",
+            ],
+            { repositoryId, workspaceId },
+          )
+        : kind === "update"
+          ? workbenchRequest(
+              [
+                "PATCH",
+                "/api/repositories/:repositoryId/workspaces/:workspaceId",
+              ],
+              { repositoryId, workspaceId },
+            )
+          : workbenchRequest(
+              [
+                "DELETE",
+                "/api/repositories/:repositoryId/workspaces/:workspaceId",
+              ],
+              { repositoryId, workspaceId },
+            );
+  try {
+    const response = await runMutation(
+      route.path,
+      {
+        method: route.method,
+        signal,
+        ...(kind === "create" && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            workspaceId,
+            name: action.name,
+            baseBranch: action.baseBranch,
+            baseCommit: action.baseCommit,
+            ...(action.acceptUncommittedChangesExcluded && {
+              acceptUncommittedChangesExcluded: true,
+            }),
+          }),
+        }),
+        ...(kind === "merge" && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sourceCommit: action.sourceCommit }),
+        }),
+        ...(kind === "update" && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: action.name }),
+        }),
+      },
+      browserSession,
+    );
+    const value = await response.json().catch(() => null);
+    if (signal.aborted) return { status: "unknown" } as const;
+    if (isGitHostLinkRequiredBody(response.status, value))
+      return { status: "git_host_link_required" } as const;
+    if (isTemporaryWorkContention(response, value))
+      return { status: "busy" } as const;
+    if (response.status === 200 && kind === "update") {
+      if (
+        value?.status === "renamed" &&
+        value.workspace?.workspaceId === workspaceId &&
+        value.workspace.name === action.name &&
+        Object.keys(value).sort().join(",") === "status,workspace" &&
+        Object.keys(value.workspace).sort().join(",") === "name,workspaceId"
+      )
+        return { status: "renamed" } as const;
+    } else if (response.status === 200 && kind === "merge") {
+      if (
+        (value?.status === "merged" ||
+          value?.status === "already_integrated") &&
+        value.workspaceId === workspaceId &&
+        value.sourceCommit === action.sourceCommit &&
+        typeof value.head === "string" &&
+        GIT_OBJECT_ID.test(value.head) &&
+        Object.keys(value).sort().join(",") ===
+          "head,sourceCommit,status,workspaceId"
+      )
+        return {
+          status: value.status === "merged" ? "merged" : "already_integrated",
+        } as const;
+    } else if (response.status === (kind === "create" ? 201 : 200)) {
+      const status = kind === "create" ? "created" : "discarded";
+      if (
+        value?.status === status &&
+        value.workspaceId === workspaceId &&
+        Object.keys(value).sort().join(",") === "status,workspaceId"
+      )
+        return { status };
+    }
+    if (response.status >= 400 && response.status < 500) {
+      if (
+        kind === "delete" &&
+        response.status === 404 &&
+        value?.error === "resource_not_found"
+      )
+        return { status: "delete_target_missing" } as const;
+      if (
+        kind === "merge" &&
+        response.status === 409 &&
+        value?.error === "workspace_conflict" &&
+        value.details?.status === "blocked" &&
+        (value.details.reason === "commit_merge_conflict" ||
+          value.details.reason === "commit_merge_in_progress")
+      )
+        return { status: "merge_in_progress" } as const;
+      if (
+        kind === "create" &&
+        !action.acceptUncommittedChangesExcluded &&
+        response.status === 409 &&
+        value?.error === "workspace_conflict" &&
+        value.details?.status === "blocked" &&
+        value.details?.reason === "workspace_creation_confirmation_required"
+      )
+        return { status: "confirm_exclusion" } as const;
+      return { status: "rejected" } as const;
+    }
+  } catch {
+    // 通信が途切れても、書込みがなかったとは判定しない。
+  }
+  return { status: "unknown" } as const;
+}
+
+export type WorkExecutionAction =
+  | Readonly<{ kind: "start"; objectiveId: string; workspaceId: string }>
+  | Readonly<{ kind: "pause" | "resume" | "end"; objectiveId: string }>
+  | Readonly<{ kind: "deleteObjective"; objectiveId: string }>
+  | Readonly<{ kind: "startTask"; taskId: string; workspaceId: string }>
+  | Readonly<{
+      kind: "cancel";
+      taskId: string;
+      attemptId: string;
+    }>;
+
+/** 選択済みのObjective又はTask試行へ明示操作を一度だけ送る。 @trace ARCH-000012 */
+export async function requestWorkExecutionAction(
+  repositoryId: string,
+  action: WorkExecutionAction,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  if (
+    !RESOURCE_ID.test(repositoryId) ||
+    ("objectiveId" in action
+      ? !RESOURCE_ID.test(action.objectiveId)
+      : !RESOURCE_ID.test(action.taskId) ||
+        ("attemptId" in action && !RESOURCE_ID.test(action.attemptId))) ||
+    ("workspaceId" in action && !isWorkWorkspaceId(action.workspaceId))
+  )
+    throw new Error("workbench_work_action_invalid");
+  const route =
+    "objectiveId" in action
+      ? workbenchRequest(
+          action.kind === "deleteObjective"
+            ? [
+                "DELETE",
+                "/api/repositories/:repositoryId/objectives/:objectiveId",
+              ]
+            : action.kind === "start"
+              ? [
+                  "POST",
+                  "/api/repositories/:repositoryId/objectives/:objectiveId/start",
+                ]
+              : action.kind === "pause"
+                ? [
+                    "POST",
+                    "/api/repositories/:repositoryId/objectives/:objectiveId/pause",
+                  ]
+                : action.kind === "end"
+                  ? [
+                      "POST",
+                      "/api/repositories/:repositoryId/objectives/:objectiveId/end",
+                    ]
+                  : [
+                      "POST",
+                      "/api/repositories/:repositoryId/objectives/:objectiveId/resume",
+                    ],
+          { repositoryId, objectiveId: action.objectiveId },
+        )
+      : action.kind === "startTask"
+        ? workbenchRequest(
+            ["POST", "/api/repositories/:repositoryId/tasks/:taskId/attempts"],
+            { repositoryId, taskId: action.taskId },
+          )
+        : workbenchRequest(
+            [
+              "POST",
+              "/api/repositories/:repositoryId/tasks/:taskId/attempts/:attemptId/cancel",
+            ],
+            {
+              repositoryId,
+              taskId: action.taskId,
+              attemptId: action.attemptId,
+            },
+          );
+  const response = await runMutation(
+    route.path,
+    {
+      method: route.method,
+      signal,
+      ...(action.kind !== "deleteObjective" && {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          "workspaceId" in action ? { workspaceId: action.workspaceId } : {},
+        ),
+      }),
+    },
+    browserSession,
+  );
+  if (response.status >= 400 && response.status < 500)
+    return "rejected" as const;
+  if (response.status === 503) {
+    const value: unknown = await response.json().catch(() => null);
+    return !signal.aborted && isTemporaryWorkContention(response, value)
+      ? ("busy" as const)
+      : ("unknown" as const);
+  }
+  const deletion = action.kind === "deleteObjective";
+  const wanted =
+    action.kind === "pause" || action.kind === "end" || deletion ? 200 : 202;
+  const cancelled = action.kind === "cancel" && response.status === 200;
+  if (response.status !== wanted && !cancelled) return "unknown" as const;
+  const value: unknown = await response.json();
+  if (
+    signal.aborted ||
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  )
+    return "unknown" as const;
+  const result = value as Record<string, unknown>;
+  const keys = Object.keys(result).sort().join(",");
+  if (deletion)
+    return keys === "id" && result.id === action.objectiveId
+      ? "deleted"
+      : "unknown";
+  if (action.kind === "pause")
+    return keys === "state,status" &&
+      result.status === "saved" &&
+      result.state === "paused"
+      ? "paused"
+      : "unknown";
+  if (action.kind === "end")
+    return keys === "state,status" &&
+      result.status === "saved" &&
+      result.state === "ended"
+      ? "ended"
+      : "unknown";
+  if (action.kind === "resume") {
+    const location = workbenchPath(
+      [
+        "GET",
+        "/api/repositories/:repositoryId/objectives/:objectiveId/progress",
+      ],
+      { repositoryId, objectiveId: action.objectiveId },
+    );
+    return keys === "status" &&
+      result.status === "continuation_accepted" &&
+      response.headers.get("location") === location
+      ? "accepted"
+      : "unknown";
+  }
+  const { taskId, attemptId } = result;
+  const resumed =
+    action.kind === "startTask" &&
+    keys === "attemptId,resumed,status,taskId" &&
+    result.resumed === true;
+  if (
+    (!resumed && keys !== "attemptId,status,taskId") ||
+    typeof taskId !== "string" ||
+    !RESOURCE_ID.test(taskId) ||
+    typeof attemptId !== "string" ||
+    !RESOURCE_ID.test(attemptId) ||
+    ("taskId" in action && taskId !== action.taskId) ||
+    (action.kind === "cancel"
+      ? result.status !==
+          (cancelled ? "cancelled" : "cancellation_requested") ||
+        attemptId !== action.attemptId
+      : result.status !== "queued")
+  )
+    return "unknown";
+  if (cancelled) return "cancelled" as const;
+  const location = workbenchPath(
+    [
+      "GET",
+      "/api/repositories/:repositoryId/tasks/:taskId/attempts/:attemptId",
+    ],
+    { repositoryId, taskId, attemptId },
+  );
+  if (response.headers.get("location") !== location) return "unknown" as const;
+  return action.kind === "cancel"
+    ? "cancellation_requested"
+    : resumed
+      ? "resumed"
+      : "accepted";
+}
 
 /** 画面で検査したGit操作を、一度だけ対応するリソースへ送る。 */
 export function requestRepositoryMutation(
@@ -39,119 +394,6 @@ export function requestRepositoryMutation(
     },
     browserSession,
   );
-}
-
-/** AI依頼の画面入力を、操作が固定されたリソース別HTTPへ送る。 */
-export async function requestAiRequestAction(
-  repositoryId: string,
-  form: FormData,
-  signal: AbortSignal,
-  browserSession = false,
-) {
-  const fields = new Map<string, string>();
-  for (const [key, value] of form) {
-    if (typeof value !== "string" || fields.has(key))
-      throw new Error("workbench_mutation_rejected");
-    fields.set(key, value);
-  }
-  const token = fields.get("actionToken") ?? "";
-  const requestId = fields.get("requestId") ?? "";
-  const id = RESOURCE_ID;
-  if (!id.test(repositoryId) || !id.test(requestId) || !token)
-    throw new Error("workbench_mutation_rejected");
-  const operation = fields.get("operation");
-  let route: { method: "POST" | "PUT"; path: string };
-  let data: Record<string, unknown>;
-  switch (operation) {
-    case "start": {
-      route = workbenchRequest(
-        ["POST", "/api/repositories/:repositoryId/ai-requests"],
-        { repositoryId },
-      );
-      data = { requestId };
-      for (const name of [
-        "mode",
-        "workType",
-        "workspaceId",
-        "prompt",
-        "allowedPaths",
-      ]) {
-        const value = fields.get(name);
-        if (value !== undefined) data[name] = value;
-      }
-      const choice = fields.get("choice");
-      if (choice) data.choice = JSON.parse(choice) as unknown;
-      break;
-    }
-    case "cancel":
-      route = workbenchRequest(
-        [
-          "POST",
-          "/api/repositories/:repositoryId/ai-requests/:requestId/cancel",
-        ],
-        { repositoryId, requestId },
-      );
-      data = {};
-      break;
-    case "observe":
-      route = workbenchRequest(
-        ["PUT", "/api/repositories/:repositoryId/ai-request"],
-        { repositoryId },
-      );
-      data = { requestId };
-      break;
-    default:
-      throw new Error("workbench_mutation_rejected");
-  }
-  const response = await runMutation(
-    route.path,
-    {
-      method: route.method,
-      headers: {
-        "content-type": "application/json",
-        "x-crdd-action-token": token,
-      },
-      body: JSON.stringify(data),
-      signal,
-    },
-    browserSession,
-  );
-  if (
-    operation === "start" &&
-    (response.status === 202 || response.status === 409)
-  ) {
-    const value = await readOperationResponse(response);
-    if (
-      value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      Object.keys(value).sort().join(",") === "reason,requestId,status"
-    ) {
-      const result = value as Record<string, unknown>;
-      if (
-        response.status === 202 &&
-        result.status === "accepted" &&
-        result.requestId === requestId &&
-        result.reason === null
-      )
-        return "confirmed" as const;
-      if (
-        response.status === 409 &&
-        result.status === "blocked" &&
-        (result.requestId === null || result.requestId === requestId) &&
-        typeof result.reason === "string" &&
-        result.reason.length > 0
-      )
-        return "blocked" as const;
-    }
-  } else if (
-    (operation === "cancel" && response.status === 202) ||
-    (operation === "observe" && response.status === 200)
-  ) {
-    const result = validateAiRequestSnapshot(await response.json());
-    if (result.requestId === requestId) return "confirmed" as const;
-  }
-  throw new Error("ai_action_unconfirmed");
 }
 
 /** 選定設定を、検査済みの対象と期待値に対して一回だけ書き込む。 */
@@ -202,94 +444,6 @@ export function requestRecordMutation(
       signal,
     },
     true,
-  );
-}
-
-const workspaceRequests = {
-  list: ["GET", "/api/repositories/:repositoryId/workspaces"],
-  get: ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId"],
-  inspect: [
-    "GET",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/inspection",
-  ],
-  create: ["POST", "/api/repositories/:repositoryId/workspaces"],
-  select: ["PUT", "/api/repositories/:repositoryId/selected-workspace"],
-  rename: ["PATCH", "/api/repositories/:repositoryId/workspaces/:workspaceId"],
-  hold: [
-    "POST",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/hold",
-  ],
-  merge: [
-    "POST",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId/merge",
-  ],
-  discard: [
-    "DELETE",
-    "/api/repositories/:repositoryId/workspaces/:workspaceId",
-  ],
-} as const satisfies WorkspaceHttpRoutes;
-
-/** Workspaceの対象・操作をURLとMethodに結び、同一Originだけへ一回送る。 */
-export function requestWorkspace(
-  repositoryId: string,
-  command: Readonly<{
-    operation: keyof typeof workspaceRequests;
-    workspaceId?: string;
-    [key: string]: unknown;
-  }>,
-  signal?: AbortSignal,
-  browserSession = false,
-): Promise<Response> {
-  if (
-    !RESOURCE_ID.test(repositoryId) ||
-    !Object.hasOwn(workspaceRequests, command.operation)
-  )
-    throw new Error("workspace_request_rejected");
-  const { operation, projectId: _projectId, ...input } = command;
-  const route = workspaceRequests[operation];
-  const [method, template] = route;
-  let workspaceId = "";
-  if (template.includes(":workspaceId")) {
-    if (
-      typeof input.workspaceId !== "string" ||
-      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(input.workspaceId)
-    )
-      throw new Error("workspace_request_rejected");
-    workspaceId = input.workspaceId;
-    delete input.workspaceId;
-  }
-  const path = workbenchPath(route, { repositoryId, workspaceId });
-  const options = signal ? { signal } : {};
-  if (method === "GET") {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(input))
-      if (value !== null) query.append(key, String(value));
-    return requestWorkbench(
-      query.size ? `${path}?${query}` : path,
-      options,
-      browserSession,
-    );
-  }
-  if (method === "DELETE") {
-    const query =
-      typeof input.queueId === "string"
-        ? new URLSearchParams({ queueId: input.queueId })
-        : null;
-    return runMutation(
-      query ? `${path}?${query}` : path,
-      { ...options, method },
-      browserSession,
-    );
-  }
-  return runMutation(
-    path,
-    {
-      ...options,
-      method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-    },
-    browserSession,
   );
 }
 

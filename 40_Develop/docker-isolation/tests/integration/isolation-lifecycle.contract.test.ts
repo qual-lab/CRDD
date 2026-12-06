@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+import { buildWorkspaceSubmoduleMountPair } from "../../src/execution/preparation.ts";
 import type { IsolationRequest } from "../../src/execution/types.ts";
 import { createIsolationFixture } from "../support/isolation.ts";
 
@@ -303,6 +304,44 @@ test("通常と単独Cleanupは同じ元Snapshot・技術回収を使い再実�
   assert.equal(f.ids.size, 0);
 });
 
+/** 回収中の読取り待ちで失効しても、次の物理削除を発行しない。 @trace ERB-IT-004 */
+test("単独Cleanupはinspect後の回復Owner失効でrmを起動しない", async (t) => {
+  const f = await createIsolationFixture(t);
+  const prepared = f.api.prepareIsolation(f.request, ISOLATION_SETTINGS);
+  assert.ok(prepared);
+  const first = await f.api.executeIsolation(prepared).completion;
+  assert.equal(first.cleanup.confirmed, true);
+  const start = f.calls.length;
+  const dockerId = "a".repeat(64);
+  f.ids.add(dockerId);
+  const result = await f.api.cleanupIsolation(
+    {
+      managementDirectory: f.request.managementDirectory,
+      resources: first.resources,
+      cleanupOrder: ["container"],
+      setupTimeoutMs: 10_000,
+      unreceiptedAbsence: "retain",
+      verifyLabelAbsence: false,
+      previouslyAbsent: [],
+    },
+    ISOLATION_SETTINGS,
+    {
+      isCleanupCurrent: () =>
+        !f.calls.slice(start).some((argv) => argv.includes("inspect")),
+    },
+  ).completion;
+  const calls = f.calls.slice(start);
+  assert.ok(calls.some((argv) => argv.includes("inspect")));
+  assert.equal(
+    calls.some((argv) => argv.includes("rm")),
+    false,
+  );
+  assert.equal(f.ids.has(dockerId), true);
+  assert.equal(result.cleanup.confirmed, false);
+  assert.equal(result.processTerminationConfirmed, true);
+  assert.equal(result.cleanup.configCleanupConfirmed, true);
+});
+
 /** 保存済み不存在を、再出現した資源への削除許可へ変えない。
  * @responsibility 当該Caseの入力・通知・技術結果の対応を確認する。
  * @trace ERB-IT-004
@@ -383,6 +422,183 @@ test("単独Cleanupは取消後の次資源を削除せずconfig終了を確認�
     1,
   );
   assert.equal(f.ids.has("b".repeat(64)), true);
+});
+
+/** 認証資源だけが未受領のとき、通常回収は読み取りにとどまる。 @trace ERB-IT-004 */
+test("単独Cleanupは認証資源の未受領を確認しても削除を発行しない", async (t) => {
+  const f = await createIsolationFixture(t);
+  const key = "create_subscription_auth_probe";
+  const name = "crdd-auth-0123456789abcdef";
+  const label = "crdd.coordinator.runtime=0123456789abcdef";
+  f.observationFilter = (argv, result) =>
+    argv[0] === "container" &&
+    argv[1] === "inspect" &&
+    argv[2] === name &&
+    result
+      ? {
+          ...result,
+          status: 1,
+          stdout: "",
+          stderr: `Error response from daemon: No such container: ${name}\n`,
+        }
+      : result;
+  const inventory = [
+    [key, name],
+    ["create_provider", "crdd-claude-0123456789abcdef"],
+    ["create_proxy", "crdd-proxy-0123456789abcdef"],
+    ["create_internal_network", "crdd-internal-0123456789abcdef"],
+    ["create_egress_network", "crdd-egress-0123456789abcdef"],
+  ] as const;
+  const planned = inventory.map(([resource]) => resource);
+  const resources = inventory.map(([resource, name]) => ({
+    key: resource,
+    identity: {
+      kind: resource.endsWith("_network")
+        ? ("network" as const)
+        : ("container" as const),
+      name,
+      dockerId: null,
+      ownershipLabel: label,
+    },
+    request: resource === key ? ("unknown" as const) : ("not_issued" as const),
+    configuration: {
+      image: null,
+      command: null,
+      environmentNames: null,
+      mounts: null,
+      networks: null,
+      internal: null,
+    },
+  }));
+  const result = await f.api.cleanupIsolation(
+    {
+      managementDirectory: f.request.managementDirectory,
+      resources: { resources },
+      cleanupOrder: planned,
+      setupTimeoutMs: 10_000,
+      unreceiptedAbsence: "observe",
+      verifyLabelAbsence: true,
+      previouslyAbsent: [],
+    },
+    ISOLATION_SETTINGS,
+  ).completion;
+  const list = [
+    "container",
+    "ls",
+    "--all",
+    "--no-trunc",
+    "--filter",
+    "name=^/crdd-auth-0123456789abcdef$",
+  ];
+  assert.deepEqual(f.calls, [
+    ["version", "--format", "{{.Server.Os}}"],
+    [...list, "--format", "{{.ID}}"],
+    [
+      ...list,
+      "--filter",
+      "label=crdd.coordinator.runtime=0123456789abcdef",
+      "--format",
+      "{{.ID}}",
+    ],
+    ["container", "inspect", name],
+    [
+      "container",
+      "ls",
+      "--all",
+      "--no-trunc",
+      "--filter",
+      "label=crdd.coordinator.runtime=0123456789abcdef",
+      "--format",
+      "{{.ID}}",
+    ],
+  ]);
+  assert.equal(result.processTerminationConfirmed, true);
+  assert.equal(result.cleanup.configCleanupConfirmed, true);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result.resources.resources)),
+    resources,
+  );
+  assert.deepEqual(
+    result.cleanup.observations,
+    planned.map((resource) => ({
+      key: resource,
+      observation: resource === key ? "absent" : "not_requested",
+    })),
+  );
+});
+
+/** 削除要求を受理した後の応答欠測は、再観測まで不存在にしない。 @trace ERB-IT-004 */
+test("単独Cleanupは2件目の削除応答欠測を保全し、再入場で二重削除しない", async (t) => {
+  const f = await createIsolationFixture(t, true);
+  const prepared = f.api.prepareIsolation(f.request, ISOLATION_SETTINGS);
+  assert.ok(prepared);
+  const original = await f.api.executeIsolation(prepared).completion;
+  assert.equal(original.cleanup.confirmed, true);
+  const firstId = "a".repeat(64);
+  const secondId = "b".repeat(64);
+  f.ids.add(firstId);
+  f.ids.add(secondId);
+  const target = {
+    managementDirectory: f.request.managementDirectory,
+    resources: original.resources,
+    cleanupOrder: ["container", "service"],
+    setupTimeoutMs: 10_000,
+    unreceiptedAbsence: "retain" as const,
+    verifyLabelAbsence: false,
+  };
+  const removals = (from: number) =>
+    f.calls
+      .slice(from)
+      .filter((argv) => argv.includes("rm"))
+      .map((argv) => argv.at(-1));
+  const before = f.calls.length;
+  const terminationsBefore = f.terminateCount;
+  let lost = 0;
+  f.waitGate = async (argv) => {
+    if (argv.includes("rm") && argv.at(-1) === secondId) {
+      assert.equal(f.ids.has(secondId), false, "代役は削除を受理済み");
+      lost++;
+      throw Error("synthetic_cleanup_response_lost");
+    }
+  };
+  const partial = await f.api.cleanupIsolation(
+    { ...target, previouslyAbsent: [] },
+    ISOLATION_SETTINGS,
+  ).completion;
+  f.waitGate = null;
+  // 一つの削除Handleで最初のwaitと終了後の読戻しがともに失敗する。
+  assert.equal(lost, 2);
+  assert.equal(f.terminateCount - terminationsBefore, 1);
+  assert.deepEqual(removals(before), [firstId, secondId]);
+  assert.equal(partial.cleanup.confirmed, false);
+  assert.deepEqual(partial.cleanup.observations, [
+    { key: "container", observation: "absent" },
+    { key: "service", observation: "unknown" },
+  ]);
+  const beforeResume = f.calls.length;
+  // 共用代役のinspectは固定本文を返す。再観測だけは代役が保持する資源の有無に従う。
+  f.observationFilter = (argv, result) =>
+    argv.includes("inspect") &&
+    argv.at(-1) === secondId &&
+    !f.ids.has(secondId) &&
+    result
+      ? { ...result, status: 1, stdout: "" }
+      : result;
+  const finished = await f.api.cleanupIsolation(
+    { ...target, previouslyAbsent: ["container"] },
+    ISOLATION_SETTINGS,
+  ).completion;
+  assert.deepEqual(removals(beforeResume), []);
+  assert.ok(
+    f.calls
+      .slice(beforeResume)
+      .some((argv) => argv.includes("inspect") && argv.at(-1) === secondId),
+  );
+  assert.equal(finished.cleanup.confirmed, true);
+  assert.deepEqual(finished.cleanup.observations, [
+    { key: "container", observation: "absent" },
+    { key: "service", observation: "absent" },
+  ]);
 });
 
 /** 発見前のID欠測という由来を保持し、構成差を削除拒否にせず、必須発見通知の完了を要求する。
@@ -647,6 +863,140 @@ test("Reviewerの覆いは所有する空File・Directoryを読取り専用の�
       ({ source, target }) =>
         `type=bind,src=${source},dst=${target},bind-propagation=rprivate,readonly`,
     ),
+  );
+});
+
+/** 子のreadonly Mountは同じ親と空Gitマスクを検査し、親の通常書込みを妨げない。 @trace ERB-IT-004 */
+test("子の実体だけを読み取り専用にし、同型の空マスクでGitを隠す", async (t) => {
+  const f = await createIsolationFixture(t);
+  const resource = f.request.resources[0];
+  assert.ok(resource?.kind === "container");
+  const workspace = {
+    source: "C:\\fixture\\workspace",
+    target: "/work",
+    readOnly: false,
+  };
+  const protection = [
+    { source: "C:\\fixture\\mask-git", target: "/work/.git", readOnly: true },
+    { source: "C:\\fixture\\mask-crdd", target: "/work/.crdd", readOnly: true },
+  ];
+  const management = f.request.managementDirectory;
+  const pair = buildWorkspaceSubmoduleMountPair(
+    workspace.source,
+    management,
+    "vendor/child",
+    "file",
+  );
+  assert.ok(pair);
+  const [child, childGit] = pair;
+  const secretMask = {
+    source: path.join(management, "reviewer-masks", "file"),
+    target: "/work/vendor/child/.env",
+    readOnly: true,
+  };
+  f.reviewerMaskTargets = new Map([
+    [path.join(child.source, ".git"), "file:checked"],
+    [path.join(child.source, ".env"), "file:checked"],
+  ]);
+  const requestWith = (mounts: typeof resource.mounts): IsolationRequest => ({
+    ...f.request,
+    resources: [{ ...resource, workingDirectory: "/work", mounts }],
+  });
+  const onlyChild = [workspace, ...protection, child, childGit];
+  for (const mounts of [
+    [workspace, ...protection, child], // 空マスクの欠測。
+    [workspace, ...protection, childGit],
+    [workspace, child, childGit], // 既存の親Gitと状態の保護を外せない。
+    [workspace, ...protection, childGit, child], // 親の子Mountでマスクを覆わない。
+    [workspace, ...protection, { ...child, readOnly: false }, childGit],
+    [
+      workspace,
+      ...protection,
+      { ...child, source: "C:\\fixture\\other" },
+      childGit,
+    ],
+    [
+      workspace,
+      ...protection,
+      child,
+      { ...childGit, target: "/work/vendor/.git" },
+    ],
+    [...onlyChild, secretMask], // 一般Reviewerマスクを編集役へ広げない。
+  ]) {
+    assert.equal(
+      f.api.prepareIsolation(requestWith(mounts), ISOLATION_SETTINGS),
+      null,
+    );
+  }
+  for (const relative of [
+    "../other",
+    "/absolute",
+    "vendor/../other",
+    "vendor/.git",
+    "vendor/bad,name",
+    "vendor/COM1",
+    "vendor/alias~1",
+  ]) {
+    assert.equal(
+      buildWorkspaceSubmoduleMountPair(
+        workspace.source,
+        management,
+        relative,
+        "file",
+      ),
+      null,
+    );
+  }
+  const reviewer = requestWith([
+    { ...workspace, readOnly: true },
+    ...protection,
+    child,
+    childGit,
+    secretMask,
+  ]);
+  assert.ok(f.api.prepareIsolation(reviewer, ISOLATION_SETTINGS));
+  const input = requestWith(onlyChild);
+  f.useRequest(input, "codex");
+  const prepared = f.api.prepareIsolation(input, ISOLATION_SETTINGS);
+  assert.ok(prepared);
+  const completed = await f.api.executeIsolation(prepared).completion;
+  assert.equal(completed.failure, null);
+  assert.equal(completed.cleanup.confirmed, true);
+  assert.deepEqual(
+    f.calls
+      .find(([command]) => command === "create")
+      ?.filter((part) => part.startsWith("type=bind")),
+    onlyChild.map(
+      ({ source, target, readOnly }) =>
+        `type=bind,src=${source},dst=${target},bind-propagation=rprivate${readOnly ? ",readonly" : ""}`,
+    ),
+  );
+
+  const count = f.calls.length;
+  const ready = f.api.prepareIsolation(input, ISOLATION_SETTINGS);
+  assert.ok(ready);
+  const swapped = await f.api.executeIsolation(ready, {
+    onSubmitting: (step) => {
+      if (step.action === "create")
+        f.nestedDirectoryIdentities = new Map([[child.source, "replaced"]]);
+    },
+  }).completion;
+  assert.ok(swapped.failure);
+  assert.equal(
+    f.calls.slice(count).some(([command]) => command === "create"),
+    false,
+  );
+
+  f.nestedDirectoryIdentities = new Map();
+  f.writableMountTargets = new Set([child.target]);
+  const writable = f.api.prepareIsolation(input, ISOLATION_SETTINGS);
+  assert.ok(writable);
+  const before = f.calls.length;
+  const mismatched = await f.api.executeIsolation(writable).completion;
+  assert.ok(mismatched.failure);
+  assert.equal(
+    f.calls.slice(before).some(([command]) => command === "start"),
+    false,
   );
 });
 

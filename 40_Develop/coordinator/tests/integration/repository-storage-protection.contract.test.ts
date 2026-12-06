@@ -3,6 +3,7 @@
  * @packageDocumentation
  * @responsibility モデル分離後も既存内容の保全と観測不能時の作成0を確認する。
  * @trace PRL-IT-013
+ * @trace ERB-IT-003
  * @level IT
  * @scope 自己生成Repository-localの通常Directoryのみ。
  * @boundary Coordinatorの技術Root観測。AI・Docker・過去保持物は使用しない。
@@ -17,13 +18,44 @@ import {
   getRepositoryFromWorkingDirectory,
   readRepositoryLocation,
 } from "@qual-lab/crdd-version-control";
+import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import {
+  bindOwnedIsolationProbe,
   checkRepositoryRuntimeDataProtectionDirectory,
+  cleanupOwnedOperationDirectories,
+  createOwnedOperationDirectories,
   ensureRepositoryExecutionDataArea,
+  getOwnedHostRecoveryId,
   inspectBorrowedExecutionTarget,
-  requireReadyRepositoryExecutionDataArea,
+  observeRepositoryExecutionDataArea,
+  prepareExecutionStorageIgnore,
   RepositoryDataBlockedError,
+  requireReadyRepositoryExecutionDataArea,
+  resolveRepositoryExecutionDataPaths,
+  verifyOwnedOperationCleanupOutcome,
 } from "../../src/lifecycle/host.ts";
+import { startWorkspaceWorkAttempt } from "../../src/lifecycle/workspace.ts";
+
+/** @trace PRL-IT-013 未解決のRootを別の作業領域に置き換えず、起動前に拒否する。 */
+test("分割試行は相対Rootのまま保存領域を作らず起動を拒否する", async (t) => {
+  const mkdir = t.mock.method(fs, "mkdirSync", () =>
+    assert.fail("未解決のRootに保存領域を作成した"),
+  );
+  const result = await startWorkspaceWorkAttempt(
+    {
+      root: { directory: "./unresolved-repository" },
+      principalId: "local.email.fixture@example.invalid",
+      revalidate: () => true,
+    },
+    { taskId: "fixture", attemptId: "fixture-attempt", workspaceId: "direct" },
+    new AbortController().signal,
+  );
+  assert.deepEqual(result, {
+    status: "blocked",
+    reason: "execution_unavailable",
+  });
+  assert.equal(mkdir.mock.calls.length, 0);
+});
 
 /**
  * 所在初期化の失敗をEM例外へ変換せずCo所有の情報として搬送する。
@@ -107,6 +139,113 @@ function fixture(t: test.TestContext) {
     internal: path.join(root, ".crdd"),
   };
 }
+
+/** @trace PRL-IT-013 名前付き保存先の入口は未登録領域を処置前に拒否する。 */
+test("名前付き保存先は未登録の領域を照会・作成しない", (t) => {
+  const f = fixture(t);
+  // 型付けされない呼出し元でも、現行の領域名検査で処置前に止まる。
+  const unregisteredName: string = "unregistered-fixture";
+  const unregisteredArea = unregisteredName as Parameters<
+    typeof ensureRepositoryExecutionDataArea
+  >[1];
+  const unregisteredDirectory = path.join(f.internal, unregisteredName);
+  fs.mkdirSync(unregisteredDirectory, { recursive: true });
+  const marker = path.join(unregisteredDirectory, "opaque-fixture.txt");
+  fs.writeFileSync(marker, "untouched\n");
+  const lstat = fs.lstatSync;
+  const checked = t.mock.method(
+    fs,
+    "lstatSync",
+    (...args: Parameters<typeof lstat>) => {
+      assert.notEqual(args[0], unregisteredDirectory);
+      return Reflect.apply(lstat, fs, args);
+    },
+  );
+  const mkdir = t.mock.method(fs, "mkdirSync", () =>
+    assert.fail("未登録の領域を作成した"),
+  );
+  try {
+    const paths = resolveRepositoryExecutionDataPaths(f.repository);
+    assert.ok(paths);
+    assert.equal(paths.workspaces, path.join(f.internal, "workspaces"));
+    assert.equal(
+      (paths.allowedTopLevelAreas as readonly string[]).includes(
+        unregisteredName,
+      ),
+      false,
+    );
+    assert.deepEqual(
+      observeRepositoryExecutionDataArea(f.repository, unregisteredArea),
+      {
+        status: "blocked",
+        reason: "repository_runtime_data_root_capability_invalid",
+        effectIssued: false,
+      },
+    );
+    assert.equal(
+      ensureRepositoryExecutionDataArea(f.repository, unregisteredArea),
+      null,
+    );
+  } finally {
+    checked.mock.restore();
+    mkdir.mock.restore();
+  }
+  assert.equal(fs.readFileSync(marker, "utf8"), "untouched\n");
+});
+
+/** @trace ERB-IT-003 分割保存のHost清掃結果を元の操作と実体の消失に結び付ける。 */
+test("分割保存のHost清掃結果は別操作やコピーを受け入れない", (t) => {
+  const f = fixture(t);
+  assert.deepEqual(
+    prepareFixtureWorkStorage(
+      { root: { directory: f.root }, revalidate: () => true },
+      () => prepareExecutionStorageIgnore(f.repository),
+    ),
+    { status: "ready" },
+  );
+  const input = {
+    root: f.repository,
+    purpose: "isolation_probe" as const,
+    recordingCurrent: () => true,
+  };
+  const first = createOwnedOperationDirectories(input);
+  const second = createOwnedOperationDirectories(input);
+  const firstProbe = bindOwnedIsolationProbe(first);
+  const secondProbe = bindOwnedIsolationProbe(second);
+  assert.equal(verifyOwnedOperationCleanupOutcome({}, first), null);
+  const recoveryId = getOwnedHostRecoveryId(first);
+  assert.equal(firstProbe.read().record.recoveryId, recoveryId);
+  const record = path.join(f.internal, "recovery", `${recoveryId}.json`);
+  const lock = path.join(
+    f.internal,
+    "lock",
+    `coordinator.host-operation.${recoveryId.slice("host-operation.".length)}.lock`,
+  );
+  assert.equal(fs.existsSync(lock), true);
+  assert.equal(fs.existsSync(record), true);
+  const firstOutcome = cleanupOwnedOperationDirectories(first);
+  assert.equal(fs.existsSync(first.root), false);
+  assert.equal(fs.existsSync(lock), false);
+  assert.equal(fs.existsSync(second.root), true);
+  const secondOutcome = cleanupOwnedOperationDirectories(second);
+  assert.equal(fs.existsSync(second.root), false);
+  assert.throws(() => firstProbe.read());
+  assert.throws(() => secondProbe.read());
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(firstOutcome, first),
+    "completed",
+  );
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(secondOutcome, second),
+    "completed",
+  );
+  assert.equal(verifyOwnedOperationCleanupOutcome(firstOutcome, second), null);
+  assert.equal(verifyOwnedOperationCleanupOutcome(secondOutcome, first), null);
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome({ ...firstOutcome }, first),
+    null,
+  );
+});
 
 /**
  * @trace PRL-IT-013
@@ -221,6 +360,19 @@ test("借用対象はDirectとIsolatedを受け付け不一致を拒否する", 
   assert.equal(inspectBorrowedExecutionTarget(root, isolated), null);
   assert.equal(layouts, 4);
   intercept.mock.restore();
+  const placement = readRepositoryLocation(worktree, "placement_and_head");
+  assert.ok(placement);
+  assert.deepEqual(
+    inspectBorrowedExecutionTarget(root, isolated, placement),
+    isolated,
+  );
+  assert.equal(
+    inspectBorrowedExecutionTarget(root, isolated, {
+      ...placement,
+      gitDirectoryIdentity: `different-${placement.gitDirectoryIdentity}`,
+    }),
+    null,
+  );
   const otherHead = (head.startsWith("1") ? "2" : "1").repeat(40);
   assert.equal(
     inspectBorrowedExecutionTarget(root, { ...isolated, head: otherHead }),

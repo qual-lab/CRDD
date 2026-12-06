@@ -7,7 +7,7 @@ Architecture ID: `ARCH-000013`
 
 ## 1. 責務と境界
 
-Repository登録・解除などの通常の管理書込みはWorkbenchの管理セッションに限る。manager／administratorの管理分担とサーバー上の対象Root検証を維持し、登録だけで内容を公開しない。MCPには管理書込みを置かず、本人照会と、現在の管理権限で許可された管理読取りだけを提供する。
+Repository登録・解除などの通常の管理書込みはWorkbenchの管理セッションに限る。manager／administratorの管理分担とサーバー上の対象Root検証を維持し、登録だけで内容を公開しない。利用者一覧と登録リポジトリ一覧はWorkbenchのHTTPに限る。MCPのアクセス管理は本人照会だけとする。
 
 外部ログインで確認した紐付けから既存ユーザーを識別する。管理要求は現在のロール、内容要求は登録済みの対象とGitホストでの本人の実効権限で評価する。外部ログイン、ブラウザーのセッション、MCP向けOAuth、Contextの集約は別の責務とする。旧方式の記述は現在の認可条件を定義しない。現行APIの詳細は[アクセス管理の設計](../../Details/access-management/01_Architecture.md#public-surface-closure)を参照する。
 

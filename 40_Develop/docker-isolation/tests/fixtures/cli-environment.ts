@@ -41,7 +41,6 @@ const {
   createDockerCliEnvironment,
   createDesktopCommandEnvironment,
   createDockerProcessEnvironment,
-  createWindowsPowerShellAuthenticodeEnvironment,
 } = await import("../../src/docker-cli/environment.ts");
 const settings = Object.freeze({
   windowsDirectory: "D:\\Windows",
@@ -85,15 +84,6 @@ assert.equal(owned?.SystemRoot, settings.windowsDirectory);
 const repair = createDesktopCommandEnvironment(settings);
 assert.equal(repair.USERPROFILE, settings.userHomeDirectory);
 assert.equal(repair.SYSTEMDRIVE, "D:");
-const authenticode = createWindowsPowerShellAuthenticodeEnvironment(settings);
-assert.deepEqual(authenticode, {
-  SystemRoot: "D:\\Windows",
-  WINDIR: "D:\\Windows",
-  USERPROFILE: "D:\\Users\\fixture",
-  PATH: "D:\\Windows\\System32;D:\\Windows;D:\\Windows\\System32\\WindowsPowerShell\\v1.0",
-  PATHEXT: ".COM;.EXE;.BAT;.CMD",
-});
-assert.ok(Object.isFrozen(authenticode));
 const other = Object.freeze({
   windowsDirectory: "E:\\Windows",
   userHomeDirectory: "E:\\Users\\other",

@@ -14,13 +14,13 @@ Last Updated: 2026-10-24
 
 Coordinatorは現在Operation、完全選定・役割・試行、Packetと観測済みHome四値を同期prepareへ渡し、返された計画を直接開始へ接続する。選定／Home Grant、Prepared専用Store・消費操作・期限を手順として要求しない。実Homeのwx排他、Executorの一回開始・取消・終了待機、DIの資源回収、元Recovery記録を別々に確認する。
 
-新規記録と再入場のOperation Identityはv5であり、旧v4 IdentityとgrantRefを含む保存記録は現行Readerで拒否し、旧mountLeaseReleasedを終了成立の証拠には使わない。過去保持物は今回操作せず、互換Readerや自動移行を追加しない。旧未完了記録があれば新Schemaへ補完して再実行せず、人間の判断に戻す。限定回帰の成功は全体回帰・実AI・実Dockerの完了を意味しない。
+新規の技術記録と再入場には[操作識別情報v6](../06_Architecture/Details/coordinator/01_Architecture.md#docker-operation-identity)を使う。現行の保存先にある不正・欠落記録は補完して再実行しない。廃止した保存先は検査・読取り・変更・削除せず、互換Readerや自動移行は行わない。
 
 外部Providerへの送信では、対象Repositoryの決定権限者がサンプルを基に外部送信Policy（`.crdd/config/external-send-policy.json`）の改訂3を確認し、対象コミットに固定する。改訂2と、そのハッシュは現在の送信許可に使わない。Workspace候補の保存・保持・削除を指定する3項目は廃止したが、送信先のProvider側の保持・削除条件、情報分類、送信目的、現在の依頼の認証・認可は維持する。既存の有効な改訂2を自動で書き換えず、決定権限者が改訂3を用意するまでは当該Repositoryの外部送信を開始しない。
 
 ## 通常実行と正式配布の分離
 
-現在の方針は[Coordinator詳細の三分離](../06_Architecture/Details/coordinator/01_Architecture.md#9-通常実行追跡正式配布の分離)に従う。CRDD独自署名、署名Manifest、署名Runtime Capabilityは通常Task・助言・候補生成・認証・回復の事前準備にしない。通常入口は選択Checkout／Package・現在の要求認可・必要Artifactの同一性を確認する。正式配布の真正性検査は必要時の別手順とし、通常実行許可を発行しない。
+現在の方針は[Coordinator詳細の三分離](../06_Architecture/Details/coordinator/01_Architecture.md#9-通常実行追跡正式配布の分離)に従う。CRDD独自署名、署名Manifest、署名Runtime Capabilityは通常Task・認証・回復の事前準備にしない。通常入口は選択Checkout／Package・現在の要求認可・必要Artifactの同一性を確認する。正式配布の真正性検査は必要時の別手順とし、通常実行許可を発行しない。
 
 通常Task・CLI・Workbench助言／候補・Orchestratorの旧署名資格引数・三API、専用静的検査・署名Tool・Manifest設定は撤去済みである。認証入口の実測、撤去後の全体回帰・実Provider／全体E2Eは未完了であり、以下の手順だけから現候補全体の実行可能を推定しない。過去Evidence・署名・Hashは変更しない。
 
@@ -30,7 +30,7 @@ Coordinatorは現在Operation、完全選定・役割・試行、Packetと観測
 
 フロントAIが検証用Repositoryを`git init --template=`で新規作成する場合、空templateでは`.git/info`も生成されない。検証入口自身が所有する新品fixtureに限り、`.git/info/`と空の`exclude`を明示準備してから正式な設定保存APIを呼ぶ。既存の`verify-workspace-ai.ts`のfixtureもこの準備を行っている。製品の保存処理へGit管理領域の自動補修や除外登録の迂回を追加しない。
 
-Workbench経由の合成Contextは、Metadataと見出しだけでなく、現行Project Context Readerが要求する各節の表も用意する。実AIの入口を開く前に`readProjectViewData`で同じ合成Project IDを読めることを非AIで確認する。`project_context_table_missing`をProvider失敗と扱わず、Readerの条件を緩めて代替しない。
+Workbench経由の合成Contextは、Metadataと見出しだけでなく、現行Project Context Readerが要求する各節の表も用意する。実AIの入口を開く前に`readLocalProjectContextDocument`で同じ合成Project IDを読めることを非AIで確認する。`project_context_table_missing`をProvider失敗と扱わず、Readerの条件を緩めて代替しない。
 
 - 準備不足で保存が拒否された場合は、固定語彙の`status`・`reason`と既存の`setupFailure`によるEffect・回収状態を区別する。成功値だけをassertして元の拒否理由を失わない。
 - `.gitignore`への`.crdd/`記述だけを、正式なRepository-local除外登録の成立と扱わない。
@@ -39,17 +39,25 @@ Workbench経由の合成Contextは、Metadataと見出しだけでなく、現�
 
 準備不足の拒否と明示準備後の保存は、既存`RCM-IT-005`の[AI選択Store契約試験](../40_Develop/configuration-model/tests/integration/ai-selection-store.contract.test.ts)で照合する。この局所確認は実AI・認証・Dockerの成立を示さない。
 
+### 作業領域の検証で確認できる範囲
+
+[作業領域の手動検証](../40_Develop/crdd-server/tests/system/manual/verify-workspace-ai.ts)の `--preflight` は、合成リポジトリの分割保存と作業領域の操作を確認する。AIを実行せず、Docker資源も作成・起動・再起動しないが、試験の前後に既存Dockerの一覧と状態を読み取る。開始前に観測できない場合や稼働中のコンテナがある場合は停止する。
+
+編集と独立レビューの組合せを一つずつ指定する。`--external-send-confirmed` はCodexで編集してClaudeでレビューし、`--external-send-confirmed-claude-executor` はClaudeで編集してCodexでレビューする。いずれも外部送信の明示承認後だけ、Direct／Isolationでそれぞれ一つの分割試行を起動して終了を待つ。試行ごとに初回の実行・レビューと追加の是正・再レビュー1周までとし、継続判断は適用しない。役割ごとの提供元、Task正本、各段階の回収を確認し、元のリポジトリ・Gitの変更と照合してから試験先を片付ける。取消後に再送せず、観測不能・継続判断待ちでは試験先と得られた回復参照を保持する。代役での確認は実Provider・実Dockerの確認を代替しない。
+
+専用の直接診断も、同じ分割保存でDirect一件のみを実行する。最初の実行役の説明文を見る場合は [説明文の診断](../40_Develop/crdd-server/tests/system/manual/verify-workspace-summary.ts)を使用し、外部送信と端末表示への明示承認・対話端末を必要とする。同じ試行と全段階の回収を保存とExecutorの通知で照合した場合に、機密等の検査を通った本文一件だけを端末に表示する。説明文は試験結果・ログに保存しない。レビュー未承認で終了し試験先を残す場合も、全段階の回収が確認できれば表示できる。回収不明・判断待ちでは表示しない。
+
 ## 開発実測入力の新方式への移行
 
-開発計測は通常の`runTask`二件を外側から計測する。フロントAIは旧実測packetを互換読込みさせず、現在Sourceと通常操作に合わせて入力を作り直す。`40_Develop/coordinator/scripts/benchmark.ts --describe-source`は読取りだけでScopeと`expectedSourceSha256`を返し、設定保存・Task・Docker・Provider準備を行わない。
+開発計測は `run task` と同じ分割保存の単発Task実行を二件、順番に計測します。`40_Develop/coordinator/scripts/benchmark.ts --describe-source` はScopeと `expectedSourceSha256` を返すだけで、設定保存・Task・Docker・Provider準備は行いません。
 
 - 新設定は`projectId`、`principalId`、`expiresAtMs`、`expectedSourceSha256`、`tasks`の五項目を明示する。
-- `tasks`は別の`requestId`を持つ通常SingleTaskCommand二件とする。通常の`choice`、Workspace、送信確認等の契約を使用し、旧内部Task要求から変換しない。
+- `projectId` はリポジトリの `PROJECT_CONTEXT.md` と照合します。`tasks` は別の `requestId` を持つ通常のCLI入力二件とし、`workType: null`、`choice` 省略で両方ともリポジトリの既定の実行役を使います。
 - 主体は起動した信頼済みローカル利用者が明示する。CoordinatorにOS主体やAM主体を推測させず、この入口をRemote認証へ流用しない。
 - Source変更後は期待Hashを再取得する。観測不能時にHashを補完しない。Source照会を実行許可へ昇格しない。
-- 計測結果は改訂4で、`sourceBefore`・`sourceAfter`と各Taskの最終結果・経過時間を確認する。Root・内部実体Hash・Promptを別途記録しない。
+- 計測結果は改訂5で、`sourceBefore`・`sourceAfter` と、各試行の最終結果・経過時間を返します。Root・内部実体Hash・Promptは別に記録しません。旧実行による計測結果は現行方式の性能根拠に使いません。
 - 専用Session・段階別Timing・四回／八回の会計・各段階のSource失効は提供しない。期限又は取消は通常Taskへ配送し、回収・終了待機を省略しない。
-- unknown、取消、回収未確認、回復参照又は終了失敗がある場合は二件目を開始せず、元結果とexact回復参照に従う。同じTaskの再送、Docker再起動、自動修復は行わない。
+- 結果不明、取消、レビューの継続判断待ち、回収未確認、回復参照又は終了失敗がある場合は二件目を開始せず、元の結果と確認できた回復参照に従う。同じTaskの再送、Docker再起動、自動修復は行わない。
 - 旧packet・過去結果・保持物をScriptが自動移行・削除しない。処置が必要なら参照・非使用・所有実体と個別の許可を確認する。
 
 Source前後一致は連続不変性、ロード済みModuleとの原子的一致、Publisher真正性を証明しない。今回の限定確認と、未実施の実AI・Docker・全体回帰を分ける。
@@ -92,13 +100,14 @@ if ($LASTEXITCODE -ne 0 -or $gitUser.status -ne "completed" -or [string]::IsNull
 $principalId = "local.email.$($gitUser.email)"
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\bin\coordinator.ts" run task --request-stdin --json --principal-id $principalId
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\bin\coordinator.ts" doctor --json
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-route-matrix.ts"
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-recovery-matrix.ts"
 ```
 
 一般Taskでは構造化stdinをバイト列のまま渡し、stdoutを機械向けに受け取る。対象→操作の同じ入口へ必要な--jsonを指定する。旧interactive／automationと検証Script用の起動モードは受理しない。固定検証Scriptは上記の直接入口を使う。対話同意を自動入力せず、不足時は停止結果を処置する。Coordinator専用の`sign-release`／`promote-release`は廃止した。通常Taskの準備として署名・Manifest昇格を行わない。正式配布の署名が必要なら、配布Ownerが独立した汎用Artifact署名の適用を判断する。
 
-対話・4経路検証ではstdoutをfileやpipeへ転送しない。ログ採取を優先して端末を失わせない。出力採取が必要な自動処理と人間の対話を同じ一時wrapperで兼用しない。ウィンドウが必要な場合はホスト側が可視端末を用意し、終了後も読める状態を保持する。共通入口自体は追加ウィンドウや終了待ちEnterを作らない。
+作業規則は選択した作業領域の直下の `AGENTS.md` に置く。実行・独立レビュー・是正は同じ規則を読むよう指示される。詳細は[作業規則を含む実行時の読取り境界](../06_Architecture/Details/coordinator/03_Task_Architecture.md#実行時の変更観測とreviewer読取り)を参照する。
+
+対話が必要な検証ではstdoutをfileやpipeへ転送しない。ログ採取を優先して端末を失わせない。出力採取が必要な自動処理と人間の対話を同じ一時wrapperで兼用しない。ウィンドウが必要な場合はホスト側が可視端末を用意し、終了後も読める状態を保持する。共通入口自体は追加ウィンドウや終了待ちEnterを作らない。
 
 Coordinator固有の署名用端末補助・準備・昇格Script、閉包検査・専用設定は物理撤去した。撤去後の全体回帰・実境界の検証は未完了である。過去の署名ManifestやEvidenceは当時の記録として保持し、新Runtimeの許可や成立へ読み替えない。
 
@@ -106,7 +115,7 @@ Coordinator固有の署名用端末補助・準備・昇格Script、閉包検査
 
 ### 検証画面を閉じた後の結果確認
 
-新形式の結果保存に対応した配布物の4経路／復旧検証では、対象Repositoryの`.crdd/tests/<UUID>/`を確認する。`started.json`、`result.json`、`complete.json`のID・種別・開始時刻が一致し、全てをJSONとして読み取れ、完了記録の`resultSha256`と結果fileのSHA-256が一致することを確認する。開始時Repository改訂版を実行配布版と取り違えず、終了記録が保持する検証結果の版情報と対象を照合する。完了記録なし、部分書込み、組合せ／hash不一致、未知値や不完全表示があれば、その範囲は未確認のまま残す。旧配布物が保存した`verification/`の場所・版・Hashを、新しい実行結果へ読み替えない。
+固定Workerの復旧検証では、対象リポジトリの`.crdd/tests/<UUID>/`を確認する。`started.json`、`result.json`、`complete.json`のID・種別・開始時刻が一致し、全てをJSONとして読み取れ、完了記録の`resultSha256`と結果fileのSHA-256が一致することを確認する。開始時リポジトリ改訂版を実行配布版と取り違えず、終了記録が保持する検証結果の版情報と対象を照合する。完了記録なし、部分書込み、組合せ／ハッシュ不一致、未知値や不完全表示は未確認とする。作業領域の手動検証では、出力された試験先の`result.json`と、同じ試行の結果・回収を確認する。
 
 この記録には会話、確認コード、passphrase、Provider生出力は残らない。未知の停止理由は`unknown`となるため、完全な調査ログの代替ではない。自動的な再実行・回復・署名承認に使わない。画面を閉じた後に結果を読むための一時記録であり、正式Evidenceや永久保管場所ではない。Runtimeは容量超過時にも古い記録を削除しない。Gitは非追跡とし、旧署名配布物にはこの保存機能を継ぎ足さない。
 
@@ -121,58 +130,72 @@ Coordinator固有の署名用端末補助・準備・昇格Script、閉包検査
 ## 実行記録の保存方式を刷新するとき
 
 <a id="runtime-domain-storage-migration"></a>
-### 共通保存先をRuntime Domainへ切り替える
+### 過去の共通保存への切替
 
-現行の保存先はRepository直下の`.crdd/execution-model/`である。Sourceの切替と実データ操作の許可を区別する。以下はフロントAIが、対象Root・版・exact Pathと操作範囲の許可を得て行う手順であり、製品の自動Migrationではない。今回の実保持物・過去EvidenceはこのSource作業では操作しない。
+以前の共通保存への移管経緯は[当時の変更記録](../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md)とGit履歴に残す。実データを切り替える場合は以下の現行手順だけを使う。
 
-| 順序 | 確認・処置 | 停止又は切戻し条件 |
+
+<a id="split-work-storage-cutover"></a>
+### 分割保存へ切り替える
+
+旧状態を変換して実行途中から引き継ぐ手順ではない。版を更新するフロントAIが、利用者の許可のもとで切替を担当する。**新版は旧単一保存を読み込まない。** 旧ディレクトリの存在や本文を検査せず、変更・削除もしない。現行の保存が未作成なら通常の初回として扱うため、旧版の停止、未解決の回復、必要な定義・成果・証跡の引継ぎは新版の初回操作より前に行う。必要な回復処置の接続・検証が完了するまでは、実データに適用しない。
+
+表示名が必須になる前の開発版で登録した独立作業領域も、自動移行しない。切り替える前に、必要な未コミット変更とコミットを利用者が保全し、当時の版で実行と回復を終結してから退役させる。その後、新版で表示名を指定して登録し直す。名前のない旧作業領域は、新版の一覧には載らず、自動削除もされない。
+
+| 段階 | 確認・処置 | 進めない条件 |
 |---|---|---|
-| 1 | 同じRepositoryの旧新版受付・Task Ownerを止め、固定版、Root、未解決義務・配送・履歴・保存途中材料を確認する | Owner生存、資源・権限・相関が不明なら切替しない。Docker等の処置は別許可で既存入口を使う |
-| 2 | 旧 `.crdd/coordinator/` 内の状態・旧 `.crdd/domain-model/` と新 `.crdd/execution-model/` を一組として確認する。state、history、pending、state.lockを勝手に取捨選択しない。旧 `.crdd/operations/` があれば実行ごとの資源と未解決参照も確認する | 新旧競合、内容不一致、未知Schema、link、Root外、観測不能は保全停止。新側の不存在を新品の根拠にしない |
-| 3 | 同じRootに結合した現行Schemaの内容だけを、許可された一時領域へ保全・コピーし、全対象のbytes／長さ／Hashと現在Readerの相関を確認する | pendingやmarkerを「不要」と推測して除去しない。変換・再入場の成立が未確認なら有効化しない。真正Mapや生きたLock handleはコピーしない |
-| 4 | 旧Writerが停止したまま、確認済みの全対象を新領域へ確定し、正本の読戻しと保持設定値を確認する。旧 `.crdd/coordinator/` 内の状態・履歴・保存途中ファイル・旧Lockは、対象と内容を照合して許可された保全先へ移すか明示処置し、作業領域からなくなったことを確認してから新版を起動する | `.gitkeep` と確認済みの実行資源以外が作業領域に残る場合は起動しない。`.crdd/config/coordinator.json`は名前・値を維持。二重Writer・旧版の再起動は禁止。未知を成功へ書き換えない |
-| 5 | 新しい版で最初の書込み前なら、全Owner停止と旧正本不変を確認して旧版へ戻せる。最初の書込み後は逆移行を別判断・別許可で行う | 新履歴を持つ状態でSourceだけ旧版へ戻さない。自動Merge・旧側への再送・単純上書きで切戻さない |
-| 6 | 切替後に退役を処置できるのは現行作業領域の外に保全した旧物だけとし、参照・非使用・実体・保持期限と削除許可を確認して、要約を既存CHGへ返す | 現行の `.crdd/coordinator/` 自体は退役させない。過去保持物、正式Evidence、Credential、Workspaceを一括清掃しない。保持は既存の期限契約へ結び、無期限の移行書庫を作らない |
+| 対象確定 | 検証済みRepository Root、旧版・新版の固定版、起動主体、元の正本・保全先・保持期限を確定する。旧Server・CLI・回復処理の新規受付を停止し、旧版の再起動経路を閉じる | 別のWriterや停止対象を特定できない。Gitのルート、版、保全先が不明 |
+| 旧版で終結 | 当時のReaderと回復入口で、旧Queue、保存途中、ロック、未解決回復ID、実Worktree・ブランチ、Host・Docker資源を照合する。必要な定義・成果・履歴を担当する成果物へ残す。未完了実行を新規Taskとして再送しない | pending・資源・ロックの所有、結果や回復義務が不明。旧データを有効なまま引き継ぐ必要がある |
+| 全処理を停止 | 旧版での終結後、退避前に新旧のWriter・CLI・回復処理が終了し、対象へのハンドルとロックが解放されたことを確認する | 受付停止しか確認できない。書込み元、解放状態、再起動の遮断が不明 |
+| 正本を保全 | 許可済みのexact Pathだけを保全する。旧 `.crdd/execution-model/`、残存する `.crdd/domain-model/` は依存する記録と分けず、長さ・SHA-256・由来版を照合して活動領域から外す。設定、資格、共有ロック領域、正式Evidence、Worktree・Refは対象名だけで移動しない | 新旧混在、途中記録・未解決記録、リンク、書込み先変更、内容不一致、観測不能 |
+| 新版の最初の定義を登録 | フロントAIが上段の切替条件を確認した後、新版で引き継ぐObjectiveか単発Taskを作成する。現行の保存先は最初の作成で準備される。作成成功後、同じ版・権限で `GET …/workspaces` とTask／Objective一覧を読み、`direct` と新しい定義を確認する | 初回準備の失敗・不明、現行の `direct.pending`。旧版用コマンドで代替しない |
+| 開始・確認 | 引き継ぐ定義だけを新契約で登録する。必要ならGit作業領域を新しい登録操作で作る。実行開始・進捗・取消・回復照会を切替候補で確認し、旧版・新規書込み・未解決事項を変更記録に返す | 既存資源の正当な引継ぎが不明、必要な回復処置が未接続、利用者入口を切り替えられない |
 
-新規初期化では新領域の真正不存在と旧 `.crdd/domain-model/` の不存在を確認する。`.crdd/coordinator/` の有無では拒否しないため、切替前にフロントAIがそこに残る旧状態の移行・保全を判断する。ひな型の `.gitkeep` や新領域の不存在は移行済みの証拠ではない。製品に旧形式の読取り、移行台帳や自動移行は組み込まない。
+切戻し時はまず両版を停止する。**新版の初期化を含め一度も書き込んでいないと確認できる場合だけ**、保全した旧正本を元の場所へ戻し、内容と元の実体対応を確認して旧版を再開できる。新版による途中・確定の保存だけでなく、初期化時のGit共通領域の除外設定（`info/exclude`）への書込みもこの境界に含む。観測不能もこの停止側に分類する。新旧を合成したり、新保存を削除して空だったことにしたりせず、同じ新版での回復か、別途承認された逆移行を選ぶ。
 
-旧 `.crdd/operations/` に未回収の作業資源がある場合は、原則として旧版の既存回復で終結してから切り替える。引き継ぎが必要なら、全Owner停止下で元の実行・回復ID、移動元と移動先の実体、保存済みの相対Pathとの対応を確認する。資源の移動と実行モデルの記録更新の片方だけしか確認できない場合は、新版を起動しない。資源を終結した場合も、引き継ぐ状態に旧相対Pathが残っていないことを新版のReaderで確認する。記録の文字列だけで資源の移動・回収成立とみなさない。
+退役する旧記録は、現行のどの処置からも参照されないこと、保全期限と削除の対象・権限が揃うことを確認して後日処置する。`coordinator recovery inspect` は記録の照会であり、処置や資源不存在の証明ではない。
 
-今回の保存構成刷新全体（Coordinator、Orchestrator、Execution Intelligence、設定、ログ、候補、署名準備、一時領域と試験結果）では、実装は採用済みの最新構成だけを扱う。旧配置探索、移行目的の旧Reader／Writer、二重書込みやFallbackは組み込まない。旧構成の棚卸し、必要情報のOwnerへの移行、停止・非使用確認後の清掃はフロントAIが担当する。旧署名の真正性確認など、移行とは別に成立が必要な現行Capabilityを互換処理と混同して削除しない。
-
-Coordinator／Orchestrator／Dockerの短命な実行記録は、長期の互換資産として扱わない。今回の新版保存へ切り替える際は、フロントAIが以下を実施する。具体的な新入口が接続・検証されるまで切替を実行せず、この手順の存在だけで②完了としない。
-
-1. 対象Repository Root、旧版と新版、掃除するexact Pathを確認し、新しいTask受付を止める。旧Runtimeと同じ保存先へ新版を同時接続しない。
-2. Coordinator／Orchestratorの現在処理と、その処理が所有するDocker資源を確認する。通常終了・回収できるものは既存入口で終了する。Docker永続データ、他用途のContainer／Network、認証Homeをこの整理で削除しない。共有Dockerを停止・再起動する必要がある場合は、影響を示して承認を得る。
-3. 候補Patch、未完了の採用・結果保存、有効な保護判断と正式Evidenceを確認する。必要な成果物をそれぞれのOwnerへ保全し、仕事の終了と記録清掃を区別する。旧記録をそのまま新Snapshotの有効仕事として復元しない。
-4. 停止・非使用と範囲を確認した旧実行記録・世代File・一時作業物を回収する。削除前に実体Pathが許可した用途別Root内であることを確認し、alias、用途不明、参照中または観測不能の対象は残して理由を返す。単に名前がCoordinator／Dockerに似ているという理由で消さない。
-5. 検証済みRepositoryで`run objective`の`operation: "start"`を実行する。有効な計画・選定の初回State保存で既存Writerが内部初期化するため、`project init`は使わない。同じ実行ID・内容の再送は保存状態だけを返し、途中継続は`operation: "resume"`で依頼する。未知IDの再開、旧形式・pending・破損・観測不能は停止し、CLI／MCPの状態照会は初期化しない。旧Reader／Writer／Fallbackを再接続せず、初回保存、Queue受付、途中停止からの再入場と終了後整理を確認する。
-6. 実施要約、保全対象、清掃対象、未処置と新しい版を既存の変更記録へ返す。清掃のための新しい恒久Directoryや移行台帳を増やさない。
-
-認証、署名秘密鍵、送信同意、候補本体と正式Evidenceは、実行記録の一括清掃から除外する。Repository外の対象は、既存の用途限定許可を確認できなければexact Rootと目的を示して人間判断へ戻す。掃除は旧形式の全世代変換や永続的な互換Readerの代わりであり、過去の不明なEffectを成功へ変更する処置ではない。
+新しい分割保存の技術記録は、Serverが起動直後と各巡回の終了から1分後に確認し、試行の終了が確定して14日を過ぎた記録だけを整理する。CLIの `run task` には見回りはない。Taskの結果や回復に必要な記録・旧データは、この整理では消さない。
 
 ## コマンドの構文と利用状態
 
-`run objective`のJSON要求は`operation: "start"`で新規受付し、同じIDの再送では保存状態だけを確認する。中断後のTask継続を明示的に依頼する場合は、同じID・同じ内容で`operation: "resume"`を指定する。操作区分以外を変更した再開、存在しないIDの再開は拒否する。`recovery resume`は技術資源の回復であり、このTask継続とは異なる。受付世代の取得・指定と`project init`は不要で、旧fieldは互換補完せず拒否する。
+Objectiveの開始・一時停止・継続・終了には[Workbench・REST・MCP](04_MCP_Server.md)を使う。Coordinator CLIではObjectiveを開始しない。`recovery resume` は実行の継続ではなく、対応する技術資源の回復処置である。
 
-`run task`／`run advice`のJSON要求には`requestId`を必須とする。呼出し元は新しい依頼を作るときにIDを一度確定し、応答喪失時の再送では同じID・同じ内容を使う。同ID・同内容は保存済み受付を返し、異内容は実行前に拒否する。終了記録を再利用しても本文を復元できるとは限らず、`resultAvailable: false`は実行失敗を意味しない。別の依頼は別IDとする。
+`run task` は通常の単発Taskを登録し、選択した作業領域の試行を一件だけ実行します。`requestId` はTask IDとして使うため、新しい依頼には新しいIDを指定してください。登録したTaskはWorkbench・REST・MCPの一覧に出て、完了後も残ります。別の試行が実行中、Objectiveが作業領域を所有中、または待機行列に先客がいる場合は `workspace_busy` を返し、後ろに並びません。Taskの定義が先に登録されている場合はそのまま残ります。
+
+応答が失われた場合は同じID・同じ定義で照会または再送します。異なる定義や、既存の試行と異なる作業領域は拒否します。試行がまだないときは指定の作業領域で初回受付し、元の試行が未引渡しなら同じIDで再受付します。別の入口で再実行して複数の試行がある場合は、再送で試行を選ばず拒否するため、対象の試行IDで照会してください。実行中・引渡し後の結果不明は再起動しません。元の試行の終端と実行枠の解放を確認できれば、同じTask・試行・作業領域のIDと終端結果をJSONで一件返します。回復記録が残っているなど後処理が未確定なら成功とせず、判明した回復参照を返します。Ctrl+Cは元の試行だけに伝え、処理の確定を待ちます。
+
+独立レビューの上限で元の試行が継続判断を待っている場合、CLIは待ち続けず `status: "paused"` と元のTask・試行・作業領域のIDを返します（終了コード2）。同じ依頼を送っても試行を再起動しません。判断IDと指摘本文はCLIに出しません。
+
+- `review_decision_pending`：RESTまたはMCPでそのTaskの既存の継続判断を確認し、「もう一度回す」か「ここで止める」を回答して適用します。
+- `review_decision_publication_unconfirmed`：元の試行は停止していますが、判断が参照できる状態か確認できていません。判断一覧に見つからない場合は、同じTaskと試行を指定してRESTの `POST {repo}/decisions` またはMCPの `crdd.request_decision` で継続判断を要求してください。元の停止が確認できる場合だけ、元と同じ判断を公開します。`run task` で新しく実行し直す必要はありません。
+
+要求では `mode: "workspace_edit"` と `contextReferences: ["PROJECT_CONTEXT.md"]` を指定します。`prompt` と `allowedPaths` を通常のTask定義に保存し、コンテキストと編集対象を読取り範囲にします。`workspaceId: null` はDirect、UUIDは登録済みIsolationです。個別のモデル上書きはなく、`workType` は `null`、`choice` は省略します。実行役はリポジトリの既定のAI選定に従います。会話を伴う相談は[MCPクライアント](04_MCP_Server.md)で行います。
 
 以下はコマンドの構文を含む一覧であり、全項目が通常利用可能という意味ではない。目的から入口を選び、候補段階の操作を通常Taskの準備として試し続けない。
 
 | 目的・担当 | 使用する入口 | 成立条件と次の確認 |
 |---|---|---|
-| 利用者・呼出し元が準備を調べる | `doctor`／`doctor --json` | Providerを起動しない事前診断。一時領域の生成・回収を伴う。表示された候補を認証・隔離・実行許可の成立へ読み替えない |
+| 利用者・呼出し元が準備を調べる | `doctor`／`doctor --json` | Providerを起動せず、診断用のHost記録や一時実行領域も作らない。表示された候補を認証・隔離・実行許可の成立へ読み替えない |
 | 呼出し元が利用可能な入口を調べる | `capabilities --json` | Local Personalで成立する公開commandだけを機械可読に返す |
-| 許可された一般Taskを実行する | `run task --request-stdin --json --principal-id <local-principal-id>` | 選択したCheckout・Repository・同意・Authority・Providerの各検査が必要。CRDD署名は不要。候補と回収結果を確認する |
-| 読取り専用の助言を依頼する | `run advice --request-stdin --json --principal-id <local-principal-id>` | 同じ単発受付へ`mode: "read_only_advice"`、`allowedPaths: []`、`workspaceId: null`を渡す。編集用途との不一致は実行前に拒否する。結果と回収状態を分けて確認する |
-| Workspaceを作成・廃棄し、候補を固定・採用・不採用にする | Workbench／MCPのWorkspace操作 | CRDD Serverが既存排他と回復を利用する。実行対象としてWorkspaceを指定する場合もWorkbench／MCPから開始する。固定とGit統合・採用は別操作。 |
-| 復旧担当が残存資源を処置する | `recovery resume <id>` | exact IDと所有・状態が一致する場合だけ。通常Taskの自動再試行にしない。作成結果不明のDocker Taskは、後発の検証済みDocker Desktop再起動を明示結合できる専用形だけを使う |
+| 許可された単発Taskを実行する | `run task --request-stdin --json --principal-id <local-principal-id>` | 選択したリポジトリ・送信方針・実行対象・提供元を確認する。CRDD署名は不要。終端・継続判断待ち・結果不明を区別し、結果不明時は回復参照を確認する |
+| 作業領域を作成・削除し、変更の確認やマージを行う | Workbench／MCPの作業領域の操作 | 実行対象にする場合は、Task／Objectiveの開始時に登録済みの作業領域を指定する。差分確認とGitマージは別操作 |
+| 復旧担当が保存結果または残存資源を処置する | `recovery resume <id>` | 同じ回復IDと元の所有・状態を確認できる場合だけ。Taskを自動再試行しない。分割保存では、未反映の確定済み結果の反映と、Docker未発行の技術回収を区別する |
+| Directの初回初期化の途中状態を確定する | `recovery finish-direct-initialization --json` | 対象リポジトリの正本で実行する。既存の途中領域で標準形式の空Queueだけを観測できた場合に引き継ぐ。候補がなければ領域は作らない。途中の書込み・不明なファイル・残存ロックでは停止し、削除・強制回収をしない。今回の取得世代を `lockGeneration` で返した場合も、再試行や削除の許可ではない |
 | 保守担当が隔離を検証する | `doctor --isolation` | Docker／一時Filesystemの効果を伴う固定Fake診断。実Provider利用・実Provider取消の証明ではない |
 | 開発・配布担当が検証する | 下記の固定Task検証と任意配布検査 | 日常開発と公式署名を分ける。一般利用者にRelease鍵を要求しない |
 
+分割保存の技術回収は、Docker開始記録がなければ `host-operation.*` で元のHost領域だけを片付けます。Docker開始記録があっても要求が未発行と確認できれば、元の `docker-task.*` からHostの片付けと技術記録の確定を行います。`technicalRecoveryCompleted: true` は、技術回収が済んだことだけを示します。
+
+発行意図が残る場合も、同じ `docker-task.*` で元のDocker資源を観測・回収します。元の実行権限を閉じ、Docker資源とHostの片付けが確定して物理ロックも解放できた場合に `technicalRecoveryCompleted: true` となります。
+
+技術回収後、同じ起動のプロセスが中断し、作業領域の実行枠を新しく取得できた場合は、同じ試行を中断として確定し、`taskRecoveryCompleted: true` を返します。Dockerの記録がないHost単独の回収でも、同じ試行・Hostを確認し、確定・途中いずれのDocker記録もない場合に同じ処置を行います。`false` は試行の終了を確認できなかったことを示します。Taskを再実行したり、Queueを書き換えたりはしません。途中で止まった場合は同じIDを使い、観測できない資源や残存ロックを推測で消しません。
+
+Hostが回収済みでも、試行の終了保存や、その際に取り直した実行枠の解放が確認できなければ `taskRecoveryCompleted: false` のままです。保存領域の回復参照 `workRecoveryId` が返った場合は、`coordinator recovery inspect <workRecoveryId>` で元の試行と残存ロックの記録を確認します。Hostの回復IDと保存領域の回復IDは別です。
+
 CRDDを`00_CRDD`へ配置した採用Repositoryでは、Project Rootを現在Directoryにして`00_CRDD\40_Develop\coordinator\bin\coordinator.ts run task --request-stdin --json --principal-id $principalId`を使用する。`40_Develop`を含まない文書だけのコピーではRuntimeは利用できないため、公式Release tagへ固定した完全なcloneまたはsubmoduleを用意する。
 
-以下の絶対Node placeholderは、version 24.12.0以上と実体を確認したNodeへ置き換える。Coordinator CLI、Release鍵生成、Release manifest署名および正式署名一般Task Runnerは、未対応Nodeを対話入力、Release検証またはEffectより前に拒否し、PATH上の別Nodeへfallbackしない。package scriptを使う検証では、親のnpmだけでなくscript内の`node`とその子Processも同じ検証済みNodeへ解決されることを確認する。親だけを絶対Pathで起動し、子がPATH上の旧Nodeへ戻る状態を検証済みと扱わない。Sourceや試験のPathは、現在DirectoryをRepository Identityとして意図的に使う公開契約を除き、module基準の絶対Pathへ固定する。
+以下の絶対Node placeholderは、version 24.12.0以上と実体を確認したNodeへ置き換える。Coordinator CLIは未対応Nodeを対話入力・処置の前に拒否し、PATH上の別Nodeへ切り替えない。試験をpackage scriptから動かす場合は、npmだけでなくscript内の`node`と子プロセスも同じ検証済みNodeを使うことを確認する。現在ディレクトリを対象リポジトリとして使う公開契約を除き、実行するソースと試験はモジュール基準の絶対パスを指定する。
 
 
 ```powershell
@@ -187,33 +210,39 @@ $principalId = "local.email.$($gitUser.email)"
 & "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\coordinator\bin\coordinator.ts" run task --request-stdin --json --principal-id $principalId
 ```
 
-実行Pathを表す各placeholderは同じ保守sessionで検証した絶対Pathへ置き換える。保護操作をsession変数、PATH上の裸の`node`、相対entrypoint、または内部で別Runtimeを再選択するpackage aliasへ置き換えない。現在の診断は検証済みRootから既存Git観測と局所診断へ接続する。診断が作る一時領域と回収も確認し、厳密なEffect 0とは扱わない。廃止したRelease manifest署名を通常手順へ戻さない。
+実行Pathを表す各placeholderは同じ保守sessionで検証した絶対Pathへ置き換える。保護操作をsession変数、PATH上の裸の`node`、相対entrypoint、または内部で別Runtimeを再選択するpackage aliasへ置き換えない。廃止したRelease manifest署名を通常手順へ戻さない。
+
+`doctor --isolation` は分割保存に診断のHost操作を記録します。Taskは作りません。現行の保存がなければ通常の初回準備を行います。現行の保存先を観測できない、または準備を確定できない場合は `docker_probe_storage_unavailable` で新しい診断を始めません。旧データの存在や内容を調べず、自動で移行・削除しません。処置が不明で回復参照が返った場合は、新しい診断を繰り返さず、その参照で `recovery inspect` と `recovery resume` を使います。
+
+受動・能動どちらの診断でも、結果の `dockerTaskRecovery` は分割保存の準備状態だけを示します。利用可能と表示されても、個別試行の受付、回復の成立、実行中の資源やロックがないことまでは示しません。
 
 保存用Workerを利用するAPIの局所診断も、通常の`.ts`ファイルとして起動する。`node --input-type=module -e`からimportすると、親の`--input-type`がファイル型Workerへ継承され、`ERR_INPUT_TYPE_NOT_ALLOWED`で起動できない。これを保存競合・記録破損と決めつけず、まず通常入口の起動条件へ戻す。診断用の短命ファイルはRepository-localの一時領域に置き、結果記録後に回収する。製品の排他・保存条件を緩めて代替しない。
 
 
+<a id="workspace-task-verification"></a>
+
 ### 選択したCheckoutによる一般Task・経路別検証
 
-一般Task・四経路Matrix・二経路Reviewer検証はCRDD署名を要求しない。Script名と公開識別子の` signed `はTool群移行中の暫定名であり、署名成立を示さない。Runnerの固定Source範囲とGit改訂を開始前／全settlement後に確認し、異なるSourceの経路結果を成功として集約しない。
+作業領域の手動検証はCRDD署名を要求しない。事前確認と実行は、選択した検証済みのCheckoutを現在ディレクトリにして、同じCheckout内の検証スクリプトで行う。検証結果の `crddCommit` と `crddTree` は開始時のGit改訂を示す。終了時にその改訂と観測範囲内のソースが一致しなければ成功としない。組合せごとの確認を同一版の結果として扱う場合は、Checkout全体の変更状態も別に照合する。
 
-入力元は選択したCheckoutと許可された検証対象Repositoryである。期待結果は対象契約の`completed`と終了コード0、Source照合、検証用Workspaceの破棄と資源回収の成立。非0または結果不明なら、その固定版の結果を保持して原因・必要な回復を確認し、同じ操作を無条件に繰り返さない。Sourceの観測状態と作業対象Repositoryの変更・ProviderのEffect観測は別の情報として読む。
+実行は承認された組合せのコマンドだけを選ぶ。承認前に、提供元、合成ファイルと試験指示の送信、1組合せにつきDirect／Isolationの合計最大8起動、失敗・回復不明・取消を受けた場合の停止条件を示す。事前確認はProviderを起動しないがDockerの状態を読むため、利用環境のDocker確認に関する許可を適用する。終了コード0に加え、両作業領域の試行の完了、役割・提供元の一致、試験先の片付けと資源回収を確認する。非0または結果不明なら元の結果と回復参照を保持し、無条件に繰り返さない。
 
-この固定検証では、上記の汎用stdin入口へShellからJSONを組み立てて渡さない。対象Repositoryを現在Directoryにした対話端末から、選択したCheckout内の固定Runnerを直接起動する。実Providerへの依頼には、その対象・送信について別途許可が必要である。
+途中で止めるにはCtrl+Cを押す。起動済みなら同じ試行へ取消を送り、元の結果を待つ。別の作業領域の試行・新しいマージ・残る試験先の削除には進まない。取消や終了シグナルの解除を確認できない場合も成功として扱わず、出力に元の結果、得られた回復参照、取消または監視解除の不明を記録する。
 
 ```powershell
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-general-task.ts"
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-general-task.ts" --route reverse
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-general-task.ts" --route same-codex
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-general-task.ts" --route same-claude
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-route-matrix.ts"
+& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --preflight
+& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --external-send-confirmed
+& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\crdd-server\tests\system\manual\verify-workspace-ai.ts" --external-send-confirmed-claude-executor
 ```
 
-`<absolute-preverified-node-24.12+-executable>`は、絶対Path、version 24.12.0以上および実体を直前に確認したNode実行ファイルで置き換える。PATH上の裸の`node`、version判定不能または未対応Nodeを使用しない。Runner自身はNode versionをPackage／Release検証とTask開始より前に再確認する。独立したconsole availability preflightは行わず、初回同意が必要な場合だけTask Runtimeが[設計に定める単一Console lifecycle](../06_Architecture/Details/coordinator/01_Architecture.md#14-consoletask内部搬送回収の実装契約)を実行する。有効な同意の再利用時はconsoleを要求しない。
+`<absolute-preverified-node-24.12+-executable>`は、絶対Path、version 24.12.0以上および実体を直前に確認したNode実行ファイルで置き換える。手動検証はServerと同じ版判定を使い、未対応または版不明ならリポジトリやDockerを調べる前に停止する。PATH上の別のNodeへ切り替えない。
 
+
+<a id="fixed-worker-recovery-verification"></a>
 
 ### 固定Workerの回復Matrix検証
 
-固定Workerの復旧検証であり、実Providerの認証・通信を使う試験ではない。CRDD署名は不要で、選択したCheckoutの既存Node／隔離・Host境界を使う。期待結果は全要求シナリオの成立と回収確認。未達・回収不明なら残るIDと影響を保持し、回復成立と扱わない。結果改訂2は署名不要を明示する。Script名は`verify-recovery-matrix.ts`へ整理した。既存の結果識別子・内部子のroleに残る` signed `は機械契約として維持し、署名検証済みの意味には使わない。
+固定Workerの復旧検証であり、実Providerの認証・通信を使う試験ではない。CRDD署名は不要で、選択したCheckoutの既存Node／隔離・Host境界を使う。固定Workerの準備は現行のDoctorと同じ分割保存に記録し、親プロセス喪失や回収不明からは、記録された元の回復IDで公開の回復処理を使う。未達・回収不明なら残るIDと影響を保持し、回復成立と扱わない。現行の結果改訂は3。既存の結果識別子・内部子のroleに残る `signed` は機械契約として維持し、署名検証済みの意味には使わない。
 
 ```powershell
 & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-recovery-matrix.ts"
@@ -254,71 +283,46 @@ $principalId = "local.email.$($gitUser.email)"
 Repository・Workspace・追加通信Allowlistは認証へ接続しない。実CLIの認証手順・端末対話・固定Imageの動作は合成試験から成立とせず、最後の実境界確認で別に評価する。
 
 
-## 正常なDockerで作成結果不明のTaskを回復するとき
+## 保存された回復記録を確認する
 
-処置前に`coordinator recovery inspect <exact-recovery-id> --json`で現在の保存記録を取得できる。Probeでは保存記録と所在・Directory実体も照合するが、Docker資源の現在状態は観測又は操作しない。`not_recorded`でも資源不存在・回復完了とは判断せず、`unknown`では停止理由を確認する。保存済みの資源観測は現在の実体証明ではなく、回復時の既存Ownerによる再照合を省略しない。
+処置前に`coordinator recovery inspect <exact-recovery-id> --json`で現在の分割保存の記録を取得できる。照会はDocker資源の現在状態を観測又は操作しない。`not_recorded`でも資源不存在・回復完了とは判断せず、`unknown`では停止理由を確認する。旧形式の記録だけがある場合は、このCLIで読み替えず、[切替手順](#split-work-storage-cutover)に従い当時の版で確認する。保存済みの資源観測は現在の実体証明ではなく、回復時の既存Ownerによる再照合を省略しない。
 
-この経路のv0.20.0における正式4経路E2EとRecovery Matrixは当時の方式の履歴であり、新経路の成立根拠へ流用しない。現在の設計は選択Checkout／Packageの固定入口と必要Artifact同一性、現在の介入許可、同じexact Recovery Identity、現在のDocker状態および下表の段階的完了を再確認する。Source切替と新経路の実測は未完了である。全Docker Desktop版、全OSおよび任意の破損状態を一般保証せず、観測不能または契約外の状態ではEffect 0で停止する。状態と必要な観測は[取消と回復の設計](../06_Architecture/Details/coordinator/01_Architecture.md#7-cleanup依存順)を参照する。
+`recovery resume` は、技術資源の回収と元の試行の終端確定を分けて表示する。回復対象を確認できず `coordinator_recovery_current_operation_unconfirmed` で止まった場合は、表示された回復IDで記録を照会し、同じ処置を繰り返さない。旧保存は調べず、Taskも再実行しない。
 
-| 順序 | 操作 | 完了の意味 |
-|---|---|---|
-| 1 | `recovery resume <docker-task-recovery-id> --restart-docker --json` | 同じ対象のための停止・起動・記録確定。Task回復完了ではない |
-| 2 | `recovery resume <same-docker-task-recovery-id> --json` | 現在状態の同じ再起動checkpointと対象資源を再確認し、Task固有の回復を行う |
+Objectiveの受付・一時停止・継続・終端に関する `work-write` の回復IDを照会すると、対象のObjective IDが分かる。受付ではWorkspace IDも示す。調停操作では遷移の記録がある場合に限り、Workspace IDと遷移先（`intendedState`）を示す。遷移先は現在状態の確認結果ではなく、照会は処置や再開を行わない。
 
-- 順序1の前に、同じDockerを使う別リポジトリ・別Provider Homeを含む他の実行・回復を停止し、再起動の完了まで新しく開始しない運用を確保する。Docker全体への停止影響を含む許可範囲を確認する。該当する他Taskや残存CLIがある、排他が成立しない、または確認できない場合は再起動せず、他の対象を勝手に終了・削除しない。
-- Coordinatorは対象操作とProvider Homeを保護し、DIはDesktop操作同士を排他する。AppDataの旧`RuntimeState`共有ロックは使わず、別リポジトリ・別Homeの資源回復との重複を自動拒否する保証はない。
-- 順序1の`restartCompleted`と`cleanupConfirmed`がともに成立した場合だけ順序2へ進む。旧障害修復の引数と混在させない。
-- 記録後専用flagは廃止し、通常の回復入口へ統一する。旧flagは引数不正として処置前に拒否し、旧記録の互換入口として受理しない。
-- 正常なrun Directoryを退避・削除しない。署名鍵入力や元Taskの再実行は、この操作に含まない。
-- 途中失敗では同じ回復IDと記録を保持する。初回操作を繰り返すことで未知のEffectを再発行せず、停止理由に従って再入場条件を確認する。
-- 旧署名形式の部分記録は現在の回復へ採用せず、フロントAI移行表へ戻す。旧記録の手動修正・削除、旧Release chainの機械コピーで再開しない。移行未確認・観測不能ではEffect 0で停止し、元のunknownと未解決参照を保持する。
-- 正常停止は公式Desktop CLIを使い、強制停止・detach・旧障害修復へのfallbackはしない。子Processの取消・回収とDocker全体の停止確認は別々に判定する。
+分割保存のHost・Dockerの記録は、対応するHost記録に元の試行が結び付いている場合、`attempt` にTask ID・Attempt ID・Workspace IDを表示する。Dockerの終端・回収済みの表示だけで、Taskの終端保存やWorkspace実行枠の解放を推定しない。照会ではTaskの更新、ロックの削除、再実行は行わない。
+
+同じ照会の `dispatch` は、元の起動にひも付く実行枠の現在の観測を返す。同じ世代が見つかった場合だけ、`.crdd/lock/` 内のファイル名と世代を表示する。不存在・別世代・観測不能は区別する。該当する世代が存在しても、稼働中か残存か、削除できるかは判断しない。停止下の処置は[既存の明示回復手順](#wx-lock-stopped-recovery)に従う。
+
+分割保存のTaskでDocker開始記録がないと確認できる場合は、`host-operation.*` の元の回復参照で、専用Host領域を回収できる。Dockerの確定記録・途中記録、排他競合、元の領域との不一致や観測不能があれば処置しない。Host回収だけではTaskの終了を示さない。同じ回復コマンドによる試行の中断確定とは区別し、待機行列や残存する実行枠は変更しない。
+
+分割保存でDocker・Hostの終端と清掃が確定し、その結果が試行全体の終端を表すがTaskに未反映の場合は、リポジトリの正本作業ツリーから `coordinator recovery resume <exact-recovery-id> --json` を実行する。Taskには同じTask・Attempt・Workspace・起動世代の結果だけを反映し、同じ結果が保存済みなら書き直さない。条件が揃えば技術記録の完了証跡を保存する。編集やレビューなど個別段階の回収済み記録から、試行全体の結果は確定しない。元の実行枠が残っている場合は解除せず停止する。Docker・AIの再実行、実行履歴の書込み、後続Taskの投入は行わない。
+
+中断した独立作業領域の破棄は、Coordinatorの回復コマンドではなく、Workbenchの「破棄を再試行」、同じRESTのDELETE、または同じ `crdd.delete_workspace` で続けます。手順は[共有ServerとMCP](04_MCP_Server.md)を参照してください。残存ロックの点検・回復は別に行います。
+
+<a id="docker-restart-system-preconditions"></a>
+## Dockerを明示再起動する前の確認
+
+同じDockerを使う他の実行・回復は、別リポジトリ・別Provider Homeも含めて止め、再起動が完了するまで新規開始しない。Docker全体への停止影響を含む許可範囲を確認する。他のTaskやCLIが残っている、排他が成立しない、または確認できない場合は再起動せず、他の対象を勝手に終了・削除しない。
+
+Coordinatorは対象操作とProvider Homeを保護し、Docker IsolationはDesktop操作同士を排他する。分割保存で同じリポジトリの新しいDocker開始と修復は抑止されるが、別リポジトリの処置や既に始まった資源回復は止まらない。再起動が成功しても、元の試行の回復が完了したことにはならない。
+
+再起動が確定した失敗で終わった場合も、元の回復参照で技術回収を続けられる。再起動結果と試行の結果は変えず、元の資源を処置する。再起動の結果や回収が未確定な間は、その参照での技術回収は進めない。
+
+再起動が必要な場合は、現行のDocker回復参照を指定して `coordinator recovery resume <docker-task-recovery-id> --restart-docker --json` を実行する。再起動とその後片付けが確認できたら、同じ回復IDで通常の回復を行う。理由が `docker_restart_record_recovered` の場合、確定したのは途中の保存だけであり、Dockerは再起動していない。同じIDを `recovery inspect` で確認し、結果不明の要求を繰り返さない。
+
+## 保存領域がないリポジトリで初めて修復するとき
+
+保存領域がまだないリポジトリで `coordinator maintenance repair` を初めて実行すると、既存のGit除外を登録し、分割保存を初期化する。途中の準備・残存ロック・技術回復記録があれば修復を開始しない。JSONに `workRecoveryId` がある場合はDocker修復を発行する前の保存領域の回復参照なので、`coordinator recovery inspect <id>` で確認する。途中のDirect初期化の再開は `coordinator recovery finish-direct-initialization` を使い、修復コマンドの再実行で旧状態を上書きしない。
 
 ## 現在の修復で退避領域を保持するとき
 
-採用済みの目標は、通常の不要な退避物を安全確認後に回収し、調査用の明示保持だけ既定7日で利用者管理へ引き渡す方式である。期限時は削除・延長を判断し、期限だけで自動削除しない。物理回収と期限付き引渡しは現在未実装であり、以下の現行CLIを引渡し完了の操作と解釈しない。Image・Volume・認証領域は対象外。実装上の条件は[修復退避物の後続処置](../06_Architecture/Details/coordinator/01_Architecture.md#repair-directory-disposition)を正本とする。
+採用済みの目標は、通常の不要な退避物を安全確認後に回収し、調査用の明示保持だけ既定7日で利用者管理へ引き渡す方式である。期限時は削除・延長を判断し、期限だけで自動削除しない。見直し期限の保存と退避物の扱いは区別し、実環境での成立をCLIの表示だけで判断しない。Image・Volume・認証領域は対象外。実装上の条件は[修復退避物の後続処置](../06_Architecture/Details/coordinator/01_Architecture.md#repair-directory-disposition)を正本とする。
 
 現在の修復が保持判断待ちになり、その退避物を残すと人間が判断した場合は、同じRepositoryで`coordinator maintenance repair --retain <exact-repair-id> --json`を実行する。修復が返した現在形式のIDをそのまま指定し、別IDや任意Pathを補完しない。他のdoctor操作と混在させない。
 
-この操作は修復技術Sessionを再取得せず、必要な既存metadataの出版とstate marker清掃を確定した上で、保持判断と既存履歴を保存する。Docker／Native技術処置を再取得せず、退避物を削除しない。保持確認と履歴確認が成立しても「保持済み・終了整理待ち」／exit 2であり、退避物の引渡し・状態除去・Task回復の完了ではない。開始前取消では判断を保存せず、保存成立後の取消で既存判断を巻き戻さない。保存や現在状態が不明なら同じIDを保持し、記録の手動編集や新しい修復で上書きしない。
-
-## 実行モデルの保存形式を切り替えるとき
-
-確定マージ専用の記録に切り替えた物理保存形式は `.crdd/execution-model/state.json` の `crdd-execution-model/state/v12`。開発中に作成した旧 `state/v11` 以前は読み込まず、自動移行・上書きもしない。旧データが不要と確認したうえで、旧保存領域を現行の処理から分離し、新規に初期化する。Coordinatorが使う内部投影の `project-snapshot/v9` とは別の版番号である。仕様は[実行モデルの保存設計](../06_Architecture/Details/execution-model/03_Repository_Storage.md)を正本とする。旧 `state/v6` は過去版の形式であり、以下の旧署名に関する記録を現行手順へ流用しない。
-
-同じ保存先の `state/v9` は新版では読めず、空の状態として再初期化もしない。切替の前に対象Repositoryと新旧版を固定し、受付を停止して、旧版で未解決の実行・回復・履歴確定を処置する。所有者の生存や資源の所在、元Queueとの相関が不明なら切り替えない。全Writerを停止した状態で、終了済みQueueのID・要求照合値、未解決参照、履歴と必要な結果を保持できる別途承認済みの移行だけを行う。形式名の書換え、空状態への置換、新旧Writerの併用は行わない。
-
-新版の初回書込み前なら、全Writerの停止と旧正本が不変であることを確認して旧版へ戻せる。書込み後は旧版をそのまま再起動せず、新版の履歴を保全したうえで逆移行を別判断とする。状態照会・未知IDの `resume` から初期化しない。既存保存物の変換・退避・削除はこの実装の承認に含めず、合成試験の成功を実移行済みの根拠にしない。
-
-## Docker Desktopの旧復旧記録（当時の手順）
-
-以下は旧署名・Docker復旧のための運用履歴であり、現行の保存形式の切替には使用しない。[当時の縮小設計の処置表](../06_Architecture/Details/coordinator/01_Architecture.md#正常復帰後の検証付き再起動)に対応する。現行版に旧形式Reader、旧Release chain採用または旧Container再利用は追加しない。
-
-| 順序 | 移行時の確認・処置 | 停止条件 |
-|---|---|---|
-| 1 | 対象Repository Rootと、現在の操作・Owner・未確定要求を確認する。対象に新規受付を行わせない。 | Root、対象集合または稼働状態を確認できない。 |
-| 2 | 対象Process／Container／Network等を現在の実境界で確認し、必要な通常回収を行う。旧Workspaceを新試行から参照させない。 | 不存在と観測不能を区別できない、遅延要求が残る、別の稼働Ownerと競合する。 |
-| 3 | 未受理結果、候補Patch、認証情報、署名鍵／Manifest、正式Evidenceと未解決参照を識別する。新Runtimeへ必要な設定値だけを検証する。 | 保全対象や結果受理の状態を判断できない。 |
-| 4 | 終了を確認できた旧Runtime状態・通常ログ・一時物をexactな対象ごとに清掃する。旧Snapshotや回復chainを新形式へ機械コピーしない。 | 参照中・由来不明・実体Identity差・削除後不存在の観測不能。 |
-| 5 | `.crdd/coordinator/`だけを新形式で明示初期化し、Tool別設定を新Pathへ適用する。旧`.crdd/orchestrator/`は段階1〜4で非使用・保全／清掃対象として処置し、新形式の保存先として初期化しない。保持すべき未受理結果や未解決参照がある場合は、その処置を先に確定する。 | 未解決情報を捨てなければ初期化できない。人間判断へ戻し、空stateで覆い隠さない。 |
-| 6 | 新しいWriter・公開入口・設定Readerで読戻しと通常操作を確認し、旧Path探索・旧Workspace再利用・暗黙再送がないことを確認する。 | 保存、結果搬送、資源回収または利用側の接続が未確認。 |
-
-フロントAIの移行完了は、実RuntimeのRecovery成功または過去unknownの解消を意味しない。過去に不明だった事実は終了要約に必要最小限で保持する。移行先が未実装の間はこの表を実処置へ使わず、段階5の固定候補と必要な独立確認後に適用する。
-
-### 切替前Runtimeの運用履歴（比較専用・現在実行禁止）
-
-この小節のadopt／Release chain／継続closeは旧Runtimeの比較記録である。旧修復本体・Record Store・Continuation Store・hardlink出版は現行Sourceから撤去済みであり、記載commandを現在の運用手順として実行しない。現在の処置は直前のフロントAI移行表へ限定し、移行未確認または観測不能ならEffect 0で停止する。旧全域Inventory自体は撤去済みであり、旧領域を現在保存形式として読み込まない。現在修復はRepository内のstate／historyとDocker Isolationの技術処理を使い、旧履歴の自動変換は行わない。
-
-当時のDocker Desktop最終復旧の起動環境と旧記録の処置は、[専用のHome・作業Directoryと検証境界](../06_Architecture/Details/coordinator/01_Architecture.md#22-docker-desktop最終復旧時の起動環境)に従った。署名配布Rootを作業Directoryとして継承させず、旧版の復旧記録は、対象IDと発行元の署名済み配布Rootを明示する旧adopt入口で由来を検証し、既存ID・記録・退避物を保持して引き継いだ。これはDocker Taskの生成元Root指定や過去のEffectの再実行ではなかった。現在binaryではこの入口と署名Root引数を廃止しており、実行しない。現在の移行は本節前のフロントAI移行手順に従う。
-
-旧Runtime当時は、旧記録のsettledな起動Effectが新しい失敗世代を作っていた場合、当時の署名版が同じ修復IDへ追記専用の継続記録を作った。現在binaryではこの記録作成を行わず、以下は当時の比較説明に限る。対象は`Docker/run`と`docker-secrets-engine`の既知2領域だけであり、各領域のIdentityとlockを別々に確認する。個別socketを削除せず、各Directoryを同一親へ段階退避し、両方の結果を耐久化した後にDesktopを一回だけ再起動する。
-
-各退避と再起動の直前には、Engine停止、Docker Desktop Process不在、対象Identity、lock、退避先不存在および先行Effectの結果をfreshに再確認する。意図記録後にDockerが再起動した場合もEffectを発行しない。途中で閉じた端末、intent後中断、部分退避または起動結果不明では、同じコマンドの反復でEffectを盲目的に再発行せず、同じ修復IDと停止理由を保持する。
-
-当時の回復済み表示と明示closeは、実行Releaseへ結合した継続記録、3 Effectのconfirmed settlement、両領域の退避済み旧世代と別Identityの新世代、Engine readyおよびProcess安全性を再確認した。一領域の新世代欠落、部分記録、改変または別Release結合ではcloseせず、全条件が成立した場合だけ当時の明示close入口で履歴を保持して終了した。現在binaryではこの入口を廃止しており、実行しない。開発実装の試験と、実機の中断記録への適用・正式E2Eは別の根拠として扱う。
-
-以下も旧Runtime当時の専用処置であり、現在binaryでは実行できない。Docker資源の作成要求を耐久化した後、結果を受け取る前にProcessを失ったTaskは、空のDocker一覧だけでは回復済みにしない。そのTaskより後に開始され、署名済みの元配布から由来を確認でき、Process世代を切る停止とEngine再起動を完了して明示終了したDocker Desktop復旧記録がある場合だけ、上記の専用形を使える。RuntimeはTaskと復旧の順序、同じ選択ユーザー・保護Root・Policy、終了済み復旧記録および対象名のexactな不存在を再確認し、不存在確認をTask自身の耐久記録へ残してから通常回復を続ける。これは元Taskの自動再実行、旧配布への実行Authority付与、任意のDocker再起動による義務消去または保護記録の手動削除を許可しない。
-
+明示保持では、修復の技術処理を再開せず、退避物も削除しない。保持と終端が修復記録で確定し、CLIの後片付けも済めば「保持引渡し完了」／終了コード0となる。履歴への書込みは完了条件ではなく、Task回復の完了を意味しない。開始前の取消では判断を保存せず、保存後の取消で既存判断を巻き戻さない。保存や現在状態が不明なら同じIDを保ち、記録を手動編集したり新しい修復で上書きしたりしない。再開・保持は、指定した現行記録が確認できる場合だけ進める。切替前の記録は[切替手順](#split-work-storage-cutover)に従い保全する。
 
 ## Coordinator固有署名方式の廃止
 
@@ -413,7 +417,7 @@ npm run typecheck --prefix 40_Develop/coordinator
 
 [内部ツール・コーディング規約](../06_Architecture/99_Coding_Standards.md#21-実装言語と実行境界)で固定したNode.js、TypeScriptおよびRustの実行境界を前提とする。上記の`typecheck`はproductionとtestの型検査を実行するが、Runtime実行や他の検査軸の合格を代替しない。
 
-日常の開発反復ではRelease manifestを作り直さない。`npm run development-e2e:verify --prefix 40_Develop/coordinator`が、4経路、一般Task、Candidate、独立Review、一回是正およびRecovery Matrixのproduction契約を固定Fake／契約・結合試験で検査する。この入口はRelease鍵、passphrase、実Provider、Provider Credential、Network EffectまたはRelease Authorityを使わない。実Provider E2Eは、機械確認を通過した固定候補と許可済みの送信範囲で実施する。Coordinator固有の署名を挟むデバッグ手順は使用しない。正式配布の署名は必要時に配布Ownerが別判断し、通常Runtimeや一般利用者へRelease鍵を要求しない。
+日常の開発反復ではRelease manifestを作り直さない。`npm run development-e2e:verify --prefix 40_Develop/coordinator`はCoordinatorの起動、検証結果、隔離実行計画、取消、回復などを代役で検査する。分割保存の編集と独立レビューの両組合せは、Serverの作業領域検証の契約試験で確認する。通常回帰では実Providerへの送信を行わない。実Providerの検証は機械確認を通過した固定版と許可済みの送信範囲で実施する。
 
 LintとFormatterの版、設定および依存境界は[内部ツール・コーディング規約](../06_Architecture/99_Coding_Standards.md#21-実装言語と実行境界)に従う。Coordinatorは`npm run lint --prefix 40_Develop/coordinator`、`npm run format:check --prefix 40_Develop/coordinator`および`npm run check --prefix 40_Develop/coordinator`で確認し、意図的な書換え時だけ`npm run format --prefix 40_Develop/coordinator`を使う。
 
@@ -421,17 +425,7 @@ Coordinator固有の署名・配布Tree固定AST／body SHA検査と専用試験
 
 ### Task実Provider検証の実行Source
 
-`verify-task-real-providers.ts`は自身を含むCheckoutの公開MCP入口を使い、別の署名配布Root引数は受け取らない。送信範囲・認証・実行許可と検証対象Repositoryの準備を確認した後、そのRepositoryを作業Directoryとして次を実行する。
-
-```shell
-node <selected-verified-checkout-root>/40_Develop/crdd-server/tests/system/manual/verify-task-real-providers.ts
-```
-
-対応範囲はWindowsでの固定実Provider試験であり、このコマンド自体が外部送信の許可を与えるものではない。結果改訂13では対象Repositoryの改訂を`executionIdentity`、実行Sourceの観測を`runtimeSource`に分ける。Source／入口の欠測は最初のMCP起動前に拒否し、終了時不一致は既知の回収事実を変更せず検証不成立とする。入口Hashは既存Readerが返したUTF8文字列のHashである。旧署名結果を新版のE2E根拠として扱わない。
-
-フロントAIは実行前に、対象Repositoryの既存AI設定へ検証分類`verification-codex`と`verification-claude`を用意する。両分類の`independent_reviewer`上書きはそれぞれClaude、Codexとし、既定Reviewerからの補完で済ませない。ToolはCodex `gpt-5.5 / medium`、Claude `opus / medium`を明示選択し、起動前に既存ReaderとResolverで二つのProvider対を確認する。Tool自身は設定を作成・更新しない。実行中は設定を編集しない。
-
-終了時の`aiSelectionObservationStatus`は`matched / changed / unavailable`だけを返す。前後で同じ設定を確認できない場合は検証不成立にするが、Task・取消・回復の一次結果、exact参照、cleanup観測は上書きしない。これは前後二時点の確認であり、途中で変更して元へ戻した場合の検出や、全実行中のModel／Effortの原子的固定を保証するものではない。
+分割保存の実Provider検証は、公開MCPでTask試行を受け付け、同じTask IDとAttempt IDで実行結果・明示取消・回復を確認できる手順に切り替える。通信のEOFを受け付け済み試行の取消として使わない。旧スナップショットを使う検証脚本は公開入口の撤去後は使用せず、その結果を分割保存の実環境の根拠に流用しない。実行は、送信範囲と回数、認証、対象リポジトリ、実行の許可がそろい、新しい検証手順を確認してから行う。
 
 Checkerの実装配置と配布境界は[内部ツール・コーディング規約](../06_Architecture/99_Coding_Standards.md)に従う。Checker packageの開発確認は次を使用する。
 

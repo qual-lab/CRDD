@@ -4,7 +4,9 @@
 
 既存MCP入口はToolとstdio／Streamable HTTPの契約を維持する。[CRDD Serverの標準入口](../../Definitions/ARCH-000012/architecture_definition.md#crdd-server共通入口の公開契約)に非秘密配置設定とTopic／Meetingの操作対象構成を委譲し、MCPへの認証・Tool入力検査・応答分類はTransportとToolのOwnerに残す。許可集合を要求間で再利用しない。
 
-通常コミットの取り込みは `crdd.merge_workspace` を使う。対象のWorkspaceで確定したコミットIDを指定する。HTTPと同様に競合時は待機・自動再送せず停止する。同じWorkspace・キュー・コミットの再要求には確定済みの結果を返す。ToolはStage・Commit・Pushを発行せず、Task完了から自動で取り込まない。旧候補の固定・差分取得・採用・終了はToolとして公開しない。取込先・認可・保存と回復は[Workbench Serverのマージ契約](../workbench-server/01_Architecture.md)と共通とする。
+接続時の `server/discover` では、公式SDKの `instructions` に、構成済みの作業管理・試行・レビュー中の継続判断・Git操作の流れを案内する。ツール名は公開操作の定義を参照する。単体のPushは確認案内だけで、共有では現在の本人のGitホスト資格で送信する。案内は秘密を持たない固定文であり、リポジトリの参照、権限の付与、試行・外部送信の発行は行わない。共有では従来どおり認証の通過後に応答する。
+
+通常コミットの取り込みは `crdd.merge_workspace` を使う。リポジトリ・登録済みWorkspace・取込元の `sourceCommit` を指定する。HTTPと同様に競合時は待機・自動再送せず停止する。ToolはStage・Commit・Pushを発行せず、Task完了から自動で取り込まない。取込先・認可と結果確認は[Workbench Serverのマージ契約](../workbench-server/01_Architecture.md)と共通とする。
 
 共有MCPの組込みOAuthでは、発行側がインスタンスごとに一つの有界な一時状態を生成・所有する。起動設定はクライアント・署名材料等だけを渡し、新しい発行側は同じ設定でも古い認可状態を引き継がない。検証側は標準のトークン照会を使い、内部状態を直接読まない。リポジトリへの現在認可はアクセス管理が判定し、OAuthの照会結果だけで許可しない。
 
@@ -14,7 +16,7 @@ Git利用では、MCPは認可済みの対象と操作を搬送する。Gitコ�
 
 ## Objectiveの新規・再開区分
 
-`crdd.start_run`と`crdd.resume_run`を別のツールとして提供する。どちらも元の実行要求を識別するために実行IDと計画を受け取るが、引数の`operation`は受け付けない。MCPはツール名で決まる固定の操作をCoordinatorへ搬送する。Objective結果はv4へ追従する。新規／再送／再開の判断と保存・実行のOwnerはCoordinatorであり、MCPは独自の再開台帳や再送を追加しない。受付世代は要求・状態照会の双方から撤去した。状態照会はv2で、内部初期化を発行しない。
+Objectiveの調停とTaskの実行を分ける。Objectiveの開始・継続はObjective IDを、試行の個別照会と取消はTask IDと試行IDを使う。試行の開始はTask IDと作業領域を使う。単発Taskに同じ作業領域の未引渡し試行があれば、元の待機行列へ同じ試行を登録し、試行IDと `resumed: true` を返す。該当する試行がなければ新規受付とし、実行中や引渡し後に結果が不明な試行は重ねて起動しない。保存と処置はRESTと共通の責務を持つ実装へ委譲し、MCPは独自の台帳や自動再送を持たない。試行照会とObjective進捗は、RESTと同じく、回収未確認の `executionObservation: "interrupted"` と回収後に確定した終端の `outcome: "interrupted"` を区別する。
 
 設定済みのローカル・共有入口は、計画をCoordinatorの正式なObjective受付に一度だけ渡す。受付成功時に限りServerが対象を選び、現在認可と必要なWorkspace観測を行う。Workspaceの遅延読込みから戻った後は、取消確認・現在認可・Workspace観測を実行直前に続けて行う。応答の公開前にも共有認可を再確認する。不正計画は対象の選択や保存へ進まない。
 
@@ -30,7 +32,7 @@ runtime-activity-adapter ITは、実Coordinator受付・保存・有限Provider�
 
 ## 公開MCP実行の検証Tool所有 — 2026-11-14
 
-`tests/system/manual/verify-task-real-providers.ts`と`task-real-provider-contract.ts`は、公開MCP入口の応答・取消・親終了後の再入場を検証するToolとしてMCPが所有する。対応する48試験と専用の有限Node fixtureも同じPackageへ置く。Coordinatorは下位の業務実行Ownerとして利用し、CoordinatorのscriptからMCPの公開結果Parserを逆参照しない。旧Pathに転送入口は残さない。
+公開MCPの実Provider検証はMCP側が所有する。分割保存では、通信の応答と、同じTask試行の実行・資源回収・再入場を別々に確認する。旧スナップショット用の検証脚本は現行入口には接続せず、結果を現在の実環境検証に流用しない。Coordinatorは下位の業務実行を担当し、MCPの公開結果の解析には依存しない。
 
 Reportの契約ID・改訂13・試験対象Repositoryの固定marker Path・取消／回復順序と期限は維持する。Source観測はCoordinatorの`scripts/benchmark.ts`から直接取得し、受付は現Producerのv5だけに合わせ、旧v2／v3／v4を拒否する。旧Hashを補完・変換しない。対象集合・二読取りの正本は[Coordinator設計](../coordinator/01_Architecture.md)とし、MCPで再構築しない。公開にはHashと非秘密の改訂情報だけを返し、内部実体情報・Source本文は返さない。新規Objectiveを構築する検証Tool自身が`operation: "start"`を明示し、受付側に省略補完を追加しない。
 
@@ -46,37 +48,95 @@ MCPはdocument-model／execution-model／configuration-modelを各操作のOwner
 
 Coordinatorの正常な回復ID／義務の集合は、公開結果の捕捉で独自128件上限を設けず全件返す。個々のID形式、義務種別、未知field・Getter／Proxy拒否、一意性、両集合のexact対応と結果のCleanup／Effect相関は維持する。これは結果DTOの件数拒否の撤去であり、MCP受信量・Tool要求Schema・認証／認可の拡大ではない。
 
-## 継続判断のState接続 — 2026-11-12
+## 判断の保存と適用
 
-`crdd.request_decision`、`crdd.answer_decision`、`crdd.apply_decision`、`crdd.close_decision` は、ツール名に対応する固定の操作としてCoordinatorの判断契約（v2）へ接続する。引数の `operation` は受け付けない。対象Project・Milestoneは共通とし、元世代とRepository Revisionは提案を作る要求だけで指定する。回答・適用・閉鎖では保存済みの判断を使用する。要求には明示blockerId・Queue・質問・選択肢、回答には選択と任意comment、閉鎖にはinvalidatedと理由を指定する。回答だけでは実行を再開しない。同じ問題への再提案は同じblockerIdと新しいdecisionIdを使い、判断IDからBlockerを推測しない。判断の期限は設けず、旧lifetimeMs・expiresAt・expiredは未知入力として拒否する。回答先Principalは現在の認証ContextからCoordinatorへ搬送し、Tool入力で指定しない。再提案でも元回答先との一致をDomainの同Owner内で確認する。
+`crdd.request_decision`、`crdd.answer_decision`、`crdd.apply_decision`、`crdd.close_decision` はRESTと同じ分割保存の判断を扱う。要求にはリポジトリ・対象・根拠の試行・質問を指定し、回答・適用・閉鎖には保存済みの判断IDを使う。元の起動世代はServerが保存済みの試行から確定する。回答だけでは実行を再開せず、初回適用で再開を受け付けた場合だけ同じ試行を引き渡す。適用済みの再送では実行を再発行しない。現在の本人と認可を基準に結果を公開する。
 
-結果の`decision`と`history`を分けて搬送し、回答保存済み・未適用、適用済み・履歴未確定、明示閉鎖を成功推定へ畳まない。旧continuationCapability・再発行・Host保存Rootを受け付けず、MCP独自の判断Storeや認可を追加しない。公開結果もDomainの閉形式検査を利用し、認証・現在の内容認可・返却前再認可は既存入口で維持する。
+分割保存の `crdd.list_decisions` と `crdd.get_decision` は読取り専用で、RESTのリポジトリ直下の判断一覧・個別取得と同じ結果を返す。対象の指定、状態、ページングの意味、本人以外の個別取得を不存在と区別しない規則も共通とする。内部の起動世代や適用IDはTool結果に含めない。
+
+`crdd.request_decision` では、継続判断は停止した試行のTaskに付ける。Objective配下の試行でも対象はTaskで、`basis.taskId` は対象のTask IDと一致する。独立レビュー上限のために停止した試行では、RESTと同じく、元の回答者が同じTask・試行を指定すると現在の停止に保存された判断と設問を返す。入力の設問で置き換えず、前の周の判断は再度開かない。Objectiveに要求できる判断は成果受入だけとする。
 
 ## Core実行依頼定義の直接接続 — 2026-10-28
 
-配布入口 `template/tools/crdd-server.ts` は、単体stdioと共有HTTPで、Objective実行・判断送信・実行状態照会を同じツールとして提供する。単体は起動リポジトリとローカル主体、共有は明示された `repositoryId` に対する開発権限と、MCP OAuthトークンに結び付いたアクセス管理上の主体を使う。Nodeの既存24.12.0下限は当入口の現在プロセスで検査し、Coordinator診断の読込みを必要としない。
+配布入口 `template/tools/crdd-server.ts` は、単体stdioと共有HTTPで、Taskの実行試行の受付・照会・取消と、Objective実行・判断送信・実行状態照会を提供する。単体は起動リポジトリとローカル主体、共有は明示された `repositoryId` に対する開発権限と、MCP OAuthトークンに結び付いたアクセス管理上の主体を使う。Nodeの既存24.12.0下限は当入口の現在プロセスで検査し、Coordinator診断の読込みを必要としない。
 
-MCPの起動・discover・Tool一覧はCoordinator／Executorを読み込まない。実行系Toolの定義・処理は内部の `transport/mcp-server.ts` が持ち、該当Toolの呼出し時だけ固定したCoordinator公開入口を読み込む。待機前に引数を独立捕捉し、待機後に取消を確認し、現在の主体とRepositoryを下位操作へ結合する。Objectiveの同期結果捕捉はCoordinatorの完成受付を直接呼ぶ。Workspaceの実処置・実行状況検査も該当CallだけでCoordinatorを読む。読込み欠測は呼出し単位で非開示の失敗を返し、他のToolや待受けを停止せず、実行へfallbackしない。汎用loader・Router・Registryは追加しない。
+分割保存によるObjectiveの開始Tool `crdd.start_objective` は、リポジトリ・Objective・Workspaceを指定し、先頭Taskの待機行列登録だけを結果に返す。読取り専用の `crdd.get_objective_progress` は、同じ対象の現在の調停と各Task試行をHTTPと同じ形で返す。旧Objective経路の状態照会・判断操作や、単発試行の再開を分割Objectiveへ流用しない。`crdd.cancel_work_attempt` は現在実行中のObjective配下の試行にも使える。別のTaskや同じ試行の古い起動への通知を、新しい起動へ届けない。
+
+`crdd.pause_objective` はリポジトリとObjectiveのみを指定し、HTTPと同じ権限で新しいTaskの引渡しを一時停止する。引渡し済みのAttemptと待機順は変えない。
+
+`crdd.resume_objective` は同じ項目で継続を受け付ける。元の調停と末尾を使用し、先頭からはやり直さない。成功の結果は受付のみを示し、進捗ToolがTaskの状態を返す。
+
+`crdd.end_objective` は `repositoryId` と `objectiveId` だけを受け、HTTPの明示終了と同じ結果を返す。今回の試行に未完了がなければ作業領域の論理所有を解放する。試行の取消、結果の書換え、成果の達成・受入判断は行わない。確認不能を成功にせず、元の回復参照は現在認可の範囲に限る。
+
+Objective配下の失敗・取消・中断で終端確定した末尾のやり直しは `crdd.resume_objective` で受け付ける。HTTPと同じ調停処理で末尾を特定し、同じ作業領域に新しい試行を登録する。回収未確認の中断観測だけでは継続しない。結果は進捗で確認する。単発Taskのやり直しは `crdd.start_work_attempt` で新しい試行を開始する。
+
+読取り専用の `crdd.list_workspaces` は、同じリポジトリ認可で、実行先として指定するWorkspace IDと表示名の一覧を取得する。任意の `limit`・`cursor` と結果はRESTの `GET …/workspaces` にそろえ、保存方式がまだ作られていないと確認できる場合だけ、準備せず空の一覧を返す。`crdd.create_workspace` はRESTと同じ条件で、最初の独立作業領域の登録時に必要な保存先を準備する。旧Queue一覧や実行可否は返さない。
+
+`crdd.get_workspace` はDirect・IsolationのIDと表示名、`crdd.update_workspace` は同じ対象の表示名だけを扱う。作業ツリーや待機行列は更新しない。改名時に作業領域の実行枠が使用中か、破棄中なら同じ理由で拒否する。
+
+登録済みのDirect・Isolationの変更は、読取り専用の `crdd.list_workspace_changes` と `crdd.get_workspace_diff` で確認する。DirectはWorkspace IDに `direct` を指定する。差分にはリポジトリ、Workspace、相対パス、`working` または `committed` を指定する。比較基準と応答はRESTと共通で、Directは未コミット分を自身のHEADと比較する。認可や観測を確認できないときはファイル情報を返さない。
+
+`crdd.merge_workspace` はリポジトリ、Workspace、取り込む `sourceCommit` を指定して、RESTと同じ通常のGitマージを行う。未コミットの変更は取り込まず、競合は正本の作業ツリーに残す。競合を単発Taskで直す場合も通常の `crdd.start_work_attempt` を使う。Objectiveに属するTaskでは開始できない。解消後は競合していたファイルをステージし、通常のコミットでマージを確定する。
+
+`crdd.stage_workspace_files` と `crdd.unstage_workspace_files` は、リポジトリ・作業領域・相対パス `path` を指定して、RESTと同じGitインデックス操作を行う。対象は `direct` または登録済みIsolationとし、コミットやプッシュは行わない。
+
+`crdd.list_tasks` はリポジトリを指定し、Task IDと所属ObjectiveのIDを返す。既定20件・最大50件で、`continuation` を次の `cursor` に使う。定義本文・試行・待機行列は含めない。認可と保存観測は同じRESTの一覧と共通とする。
+
+Task・Objectiveの一覧は、作成途中の行と観測できない確定済み行を区別する。どちらの通信入口も[実行モデルの一覧規則](../execution-model/03_Repository_Storage.md)に従う。
+
+分割保存の `crdd.list_objectives`、`crdd.create_objective`、`crdd.create_task`、`crdd.get_objective`、`crdd.get_task` は、RESTと同じ保存操作・定義項目・認可・公開結果を使う。Toolは対象リポジトリと操作に必要なID・定義値だけを受け取る。保存先は最初のObjective・単発Task作成が必要に応じて準備する。作成では現在の書込み認可、一覧と個別取得では現在の読取り認可が必要で、結果の公開前にも確認する。Objective一覧のカーソルと件数はRESTと同じで、旧計画・Queue IDを入力に取らない。
+
+`crdd.update_objective` と `crdd.update_task` は対象IDと `definition` の部分更新を受け付ける。ID・所属・Graph・試行・Queueは変更せず、使用中の定義はRESTと同じ理由 `definition_in_use` で拒否する。
+
+ObjectiveとTaskの一覧はRESTと同じ `milestoneId` を受け取る。省略時は全件、版ラベルはObjectiveの保存値との一致、`none` は未割当だけとし、`current` は拒否する。Taskは所属Objectiveの値を使い、絞り込みはページ分割の前に行う。版ラベルの登録・更新はObjectiveだけで行い、`definition.milestoneId` の部分更新時の `null` は割当解除を表す。
+
+ロードマップの版は `crdd.list_milestones` と `crdd.get_milestone` で照会する。リポジトリを明示し、個別取得では `milestoneId` に版ラベルまたは `current` を指定する。`current` はロードマップの現在指定を読む。リリース計画は指定と対象IDが一致するときだけ応答に含める。RESTと同じ権限・データで照会し、読めない場合を空の一覧に置き換えない。
+
+`crdd.get_workspace_diff` はRESTと同じ作業領域の差分を返す。`staging` はステージ済み差分と未ステージ差分、`working` は現在HEAD基準の正味、`committed` はIsolationのコミット済み差分を表す。未追跡ファイルの本文は返さない。Manifestなしで起動した単体Workbenchの閲覧はブラウザー専用の起動対象照合であり、MCPにはこの例外を適用しない。
+
+定義の受信量は通信の制約として別に扱う。MCPはJSON-RPCメッセージ全体128KiBを上限とし、RESTの分割定義のJSON本文4MiBとは異なる。
+
+`crdd.create_workspace` と `crdd.delete_workspace` は、RESTと同じ作業領域の作成・削除を同じ書込み認可で呼ぶ。作成は新しい作業領域のID・表示名・基点のブランチとコミットを受け付け、同じIDが削除中なら拒否する。削除は指定IDの独立作業領域を未コミット変更ごと消す。Direct、旧Queue ID、Project IDは指定しない。拒否と結果不明は `isError: true` と共通の固定理由で返し、現行の認可を失った呼出元へ内部パスや回復参照は返さない。
+
+登録が途中で止まった作業領域も、[保存設計](../execution-model/03_Repository_Storage.md)に従い対象を確認できれば `crdd.delete_workspace` で破棄できる。破棄自体が中断したときは同じ `repositoryId` と `workspaceId` で明示的に再送する。いずれもRESTのDELETEと同じ処理を使い、残存ロックの回収や自動再送は行わない。
+
+Task試行のToolは `transport/mcp-work-attempt.ts` が持ち、実行はRESTと同じServer所有者へ渡す。受付はQueueへの保存確定までを表し、Tool応答後のSDK終了やJSON-RPCの取消をTask取消に変えない。明示取消は同じTask・Attemptに限り、実行中は通知と停止確定を区別する。Tool結果の本人・対象は公開直前にも確認する。
+
+Objectiveの個別取得・進捗、Taskの個別取得、個別・最新の試行取得で返す `availableActions` はRESTと共通とする。保存状態と、本人・対象・試行を照合した実行の状態から案内できる操作を含め、書込み不可なら空配列とする。Taskの `start` は作業領域を指定する前の新規試行の案内であり、試行の `start` は観測時点で待機中の同じ試行の引渡しを案内する。開始要求はその時点での認可、状態、作業領域を確認し、そのときに同じ試行の引渡しか新規開始かを決める。
+
+`crdd.get_work_attempt` と `crdd.get_latest_work_attempt` は、終端の試行に保存された最後のレビューの要約と指摘を、現在の読取り認可に従って `reviewDetails` に返す。成功結果の出力スキーマと、本文を返さない条件は[公開HTTP契約](../workbench-server/01_Architecture.md#work-attempt-review-details)と共通とする。Objective進捗は判定・指摘件数・周回数だけを返す。
+
+実行を引き継ぐ管理機能が未構成でも、定義・試行の公開Tool集合は同じとする。起動を伴う操作はHTTPと同じ保存前の拒否を返す。保存済みの新しい試行を引渡し登録できなかった場合は、公開可能なら元の受付結果と同じ試行IDを返す。
+
+RESTとMCPに公開する同じ業務操作では、入力の意味・既定値・対象認可・状態遷移・公開結果を共用する。状態競合・観測不能について処置に使える詳細があるときは、認可済みの同じ固定理由と公開可能な回復情報を、RESTは `details`、MCPは失敗したToolの結果に載せる。試行だけでなく、Task・Workspace登録の一覧と登録済み作業領域の変更・差分にも適用する。通信形式の検査・要求の取消と、公開時の認可失効は、この変換の前に処理する。
+
+対象と本人の解決はRESTと共用する。観測不能を権限がないという確定結果にせず、調停の内部完了も今回の受付・照会の成功に読み替えない。
+
+試行の公開直前の現在認可もRESTと共用する。受付済みかどうかを示せない場合は、元の結果や回復参照を公開せず、詳細のない確認不能のTool結果を返す。要求の取消は別に扱う。
+
+MCPの起動・discover・Tool一覧はCoordinator／Executorを読み込まない。判断Toolは `transport/mcp-server.ts`、分割保存の試行・作業領域のToolは `transport/mcp-work-attempt.ts` で共通の業務操作へ接続する。待機後は取消を確認し、現在の主体とリポジトリを下位操作へ結び付ける。調停・試行の実行を受け付けた後はServerが引き継ぎ、Tool応答は実行の完了まで待たない。業務操作を読み込めない場合は、その呼出しだけ非開示の失敗とし、別の実行経路へ切り替えない。
 
 共有では `repositoryId` をMCP受付で分離し、アクセス管理が確認した本人の紐付け・登録先と、Gitホストにおける本人の実効権限を要求のProjectに結び付ける。状態照会は読み取り、判断・開始・再開・取消は書き込みの許可を確認する。同じ対象を処置前と公開前に再確認し、対象不明に起動Repositoryや旧認可を代用しない。開始済みの共有Objectiveは、受付資格の寿命とは分けて[共通の実行受付](../workbench-server/01_Architecture.md)が監視する。失効や取消要求から、既に行った処置の巻戻しや回復完了を推定しない。
 
-実行系3操作・実行定義・認可済みプロジェクト一覧は、HTTP APIと同じ実行・Projectの操作元を使う。入口は既存の操作Ownerへ直接つなぎ、対象・主体の確認、Coordinatorへの委譲、応答公開前の再確認を二重実装しない。Toolの入力、接続の認証・取消とJSON-RPC応答はMCP固有の責務とする。MCPには管理書込みを公開せず、現在のロールで許可された管理読取りだけを公開する。
+判断の要求・回答・適用・閉鎖、Objectiveの調停とTask試行、実行定義、認可済みプロジェクト一覧は、対応するHTTP APIと同じ業務操作へつなぐ。対象・主体の確認、Coordinatorへの委譲、応答公開前の再確認を二重実装しない。通信上の入力・認証・要求取消とJSON-RPC応答はMCPの責務とする。利用者とリポジトリの管理一覧・書込みはWorkbenchのHTTPに限る。
 
-Workspaceの入出力契約は `service/workspace-request.ts` が持ち、操作受付時だけ `service/workspace-dispatch.ts` から `service/workspace.ts` を読み込む。MCPはProjectの明示指定を維持し、登録先と本人のGitホスト権限・実体の再照合はHTTPと同じ `service/access.ts` を使う。Tool入力・取消・エラー応答は通信側、Workspaceの操作・Git処置の調停はServer、記録・状態遷移はExecution Modelが担当する。
+現在のWorkspace Toolは `transport/mcp-work-attempt.ts` から `service/workspace.ts` の共通操作へ接続する。登録先と本人のGitホスト権限・実体の再照合はHTTPと同じ `service/access.ts` を使う。Tool入力・取消・エラー応答は通信側、Workspaceの操作・Git処置の調停はServer、記録・状態遷移はExecution Modelが担当する。
 
-`transport/mcp-server.ts`はHTTPと同じ実行定義の受付を経由してExecution Modelの一般定義CRUDへ接続する。`crdd.get_execution_plan`、`crdd.list_objectives`、`crdd.list_tasks`、`crdd.initialize_execution_definition`、`crdd.save_execution_plan`、Objective／Taskの作成・更新・削除をそれぞれ独立したツールとして登録する。共有では本人のGitホスト実効権限を読み取り・書き込み別に確認し、GitHubではAppの権限も確認する。外部照会は保存ロックの前に完了し、結果は現在の接続と対象を再確認した後に返す。入力は`repositoryId`、`projectId`、`milestoneId`と操作固有の項目であり、Root・主体・認可関数をClientから受け取らない。Plan等の意味・DAG・参照・CASはDomainが検査する。 実行定義の初期化は不存在の申告を受け付けず、HTTPと同じ保存処理が既存状態を確認する。
+MCPはHTTPと同じ実行定義の受付を経由する。Objective・Taskの一覧・登録・個別取得・部分更新・削除は分割保存を使う。`crdd.delete_objective` と `crdd.delete_task` は `repositoryId` と対象IDだけを受け付け、成功時は対象IDを返す。拒否・結果不明はRESTと同じ理由または回復参照をTool結果として返す。共有では本人とGitホストの実効権限を確認し、GitHubではAppの権限も確認する。外部照会は保存ロックの前に完了し、結果は現在の接続と対象を再確認した後に返す。
+
+中断したObjectiveの削除も `crdd.delete_objective` を使い、対象IDだけを指定する。応答が失われた場合は先に `crdd.list_objectives` を確認する。削除中の行は現在の書込み権限を持つ利用側だけに、`objectiveId` と `deleting: true` を返す。対象の有無と削除中の印の扱いはRESTと同じで、同じIDを再登録した後の要求は現在の対象に作用する。
 
 応答はDomain結果を`structuredContent`と表示用textへ同じ内容で搬送する。unknown、競合、公開可能なexact回復参照を保持し、通信失敗を無保存又は再送許可に変換しない。独立する定義・照会系Toolの動作と、実行系Toolの呼出し・結果を別々に確認する。実Provider検証Toolは同じ配布入口を `--mcp-stdio` で起動する。
 
 ## Core API接続の目標 — 2026-10-27
 
-[Domain API入出力](../execution-model/05_Runtime_Domain.md#runtime-domain-api)へ直接接続する。Coreの定義CRUD・QueryはCoordinatorをloadせず提供し、管理実行は明示導入時だけ既存実行Ownerへ接続する。現在認証・対象認可を検証済みRootと区別し、Host専用ContextをMCP入力から再構成しない。2026-10-27時点ではSourceと通信契約の追従・独立起動試験は未実施だった。現在の限定接続・検証は上節を参照し、保存先変更・Executor分離・実AI境界の成立とは区別する。
+定義・判断のToolは[実行モデルの公開契約](../execution-model/01_Architecture.md#public-api)に接続する。MCPは確認済みのリポジトリと現在の主体・操作認可を別々に確認し、Host専用情報をTool入力から再構成しない。定義・照会だけの操作ではProviderやDockerを起動しない。試行を受け付けるToolと完了状態の照会は分け、Transport以外の処理はHTTPと共通とする。
 
 ## 公式SDK移行の実装境界 — 2026-10-20
 
 ### Coordinator統合後の通信名 — 2026-10-22
 
-Task状態のTool名は`crdd.get_execution_state`、起動構成の依存keyは`coordinator`とする。旧Tool名は一覧・Call受付から除き、旧構成keyは値が未定義でも拒否する。互換aliasを追加しない。Adapterの説明契約は`crdd-mcp/coordinator-adapter/v6`とし、Objective要求は`operation`、`plan`と`taskInputs`を必須とする。`projectModelOwnership`は調停側の`coordinator`を表す。Protocol版`2026-07-28`、認証・取消・終了の意味は変更しない。
+Taskの状態照会は `crdd.get_work_attempt` または `crdd.get_latest_work_attempt` に接続する。照会と調停・試行の操作は別のToolとし、対象や実行条件を推定して補完しない。
 
 MCP内部の診断reasonは`mcp_*`へ統一する。ただし、Coordinatorから返る保存契約・Task結果reasonは別の移行単位として維持する。旧通信名の撤去は、保存Schemaや保持中の回復参照を変更する根拠にはしない。
 
@@ -94,11 +154,15 @@ SDKとの境界再確認（2026-10-21）: Content-Typeの意味判定はSDK公�
 
 終了では従来の要求Controllerと未終了処理の集合を使い、SDKの終了だけで下位処理の終了を判断しない。HTTP切断は当該要求の取消をTool callbackへ伝える。ただし、最初のTaskが認可された共有Objectiveは、切断だけを理由に停止しない。Server終了は実行の監督を含め、開始済み処理とSDK資源の回収を待つ。
 
-MCPの内部組立て・Tool登録、認証後の要求構成は `transport/mcp-server.ts` に置く。HTTPは `transport/mcp-http.ts`、標準入出力は `transport/mcp-stdio.ts`、共通の要求受付とSDK接続は `transport/mcp-protocol.ts`、共用型は `transport/mcp-types.ts` が所有する。一度受理したTool名・引数を各操作へ渡す。HTTPとstdioは共通のJSON-RPC形式、一要求のSDK接続、開始済みOwnerを待ってからSDKを閉じる処理を共用する。HTTPのBearer／Originと切断時の非開示、stdioの有界逐次処理・EOF取消・出力完了は区別し、継承型のTransportを追加しない。Workspaceは `transport/mcp-workspace.ts`、Topic／Meetingは `transport/mcp-records.ts` から、HTTPと同じ機能所有元へ接続する。Topic／Meetingの一覧入力不正は文書モデルの結果で判定し、例外の文言と照合しない。
+MCPの内部組立て・Tool登録、認証後の要求構成は `transport/mcp-server.ts` に置く。HTTPは `transport/mcp-http.ts`、標準入出力は `transport/mcp-stdio.ts`、共通の要求受付とSDK接続は `transport/mcp-protocol.ts`、共用型は `transport/mcp-types.ts` が所有する。一度受理したTool名・引数を各操作へ渡す。HTTPとstdioは共通のJSON-RPC形式、一要求のSDK接続、開始済みOwnerを待ってからSDKを閉じる処理を共用する。HTTPのBearer／Originと切断時の非開示、stdioの有界逐次処理・EOF取消・出力完了は区別し、継承型のTransportを追加しない。実行試行と作業領域の登録・操作は `transport/mcp-work-attempt.ts`、Topic／Meetingは `transport/mcp-records.ts` から、HTTPと同じ機能所有元へ接続する。Topic／Meetingの一覧入力不正は文書モデルの結果で判定し、例外の文言と照合しない。
 
 HTTPとstdioでは、SDKが対応版を判定してから、`transport/mcp-protocol.ts` の共通受付で受付条件を確認する。`tools/call` のCRDD独自検査は非対応の `params` キーを拒否するところまでとし、`_meta` の型や必須項目はSDKだけが検査する。通常要求の外枠とメタデータの未知キーは使わず、重複キーは `transport/parse-json.ts` が先に拒否する。`tools/list` は現在の認可で得た全件を一度に返し、カーソルを使わず `nextCursor` を発行しない。この取扱いはページ分割するTool自体の引数に適用しない。`createMcpServerFactory` は検査済み要求・現在の取消・開始済み処理の観測先を要求別SDK Serverへ結び付け、外枠を再検査しない。一要求のServerや認可結果は後続要求へ再利用しない。許可済みToolと実行先を公式の `McpServer` へ登録し、公開スキーマの検査はSDK、業務上の整合と実行時の認可は既存の処理が担う。本番Toolの契約試験も同じ受付とFactoryを使う。
 
-RESTのすべての経路をMCPのToolにはしない。AI依頼・AI選定は画面からの依頼と管理設定、作業ツリー・ステージ・コミット・pushはWorkbenchの確認付きGit操作としてHTTPに留める。Project横断詳細・変更記録・公開対象文書はWorkbenchのリソース表示用とし、MCPには認可済み一覧と指定RepositoryのProject Contextを公開する。これらはv0.22で意図した公開範囲であり、旧名の別名登録や不足Toolの自動追加は行わない。
+RESTのすべての経路をMCPのToolにはしない。AI選定と作業領域のGit状態はWorkbenchのHTTPで提供する。`crdd.commit_workspace` とRESTは、単体・共有ともに作業領域のコミットを同じ処理へ渡す。共有の `crdd.push_workspace` は、RESTと同じく、登録済みのHTTPS `origin` へ本人のGitホスト資格で送信する。単体では確認対象を案内し、送信はWorkbenchのHTTP操作が行う。`crdd.get_current_access` は共有モードだけで提供する。公開名の総数は61種で、単体モードの一覧は60種、共有モードの一覧は61種となる。相談の会話はMCPクライアントが所有し、Serverは相談用の履歴や専用セッションを持たない。横断Project詳細・変更記録・公開対象文書は画面用であり、MCPには認可済み一覧と指定RepositoryのProject Contextを公開する。
+
+共有のコミットで書込みは許可されても本人の名義を確認できない場合は、`git_commit_identity_unavailable` をTool失敗の理由に返し、コミットしない。
+
+共有のリポジトリ個別Toolは、入力・CRDDログイン確認の後、有効なGitHub連携がないときに `isError: true` と `reason: "git_host_link_required"` を返す。要求のIDや登録の有無によって応答を変えず、GitHubへの権限照会も行わない。リポジトリ横断の一覧は未連携なら従来どおり空を返す。
 
 通常のJSON-RPC要求では、最上位と `_meta` の未知項目と、メソッド別の `params` を区別する。前者は処理に使わない。後者の非対応項目は `-32602` で拒否する。`tools/call` ではSDKの検査後に `_meta` の内容や `clientCapabilities` の必須性を再検査しない。取消通知でも未知のメタデータは無視する。版の照合は維持し、進捗・ログ通知は生成しない。
 
@@ -106,17 +170,21 @@ RESTのすべての経路をMCPのToolにはしない。AI依頼・AI選定は�
 
 認可済みの操作結果はTool結果として返し、操作が非成功なら `isError: true` とする。RESTが同じ結果を `details` で返す場合、構造化Tool結果の中身は同じであり、`reason` が共通の判定鍵となる。RESTの固定コード `error` はMCPに割り当てない。
 
+分割保存の書込みで処置を始める前に短期ロックが競合したときは `reason: "lock_contended"` のTool失敗とする。実行中などの状態衝突や元の回復参照を持つ結果不明とは区別する。RESTの `Retry-After` はHTTPの案内であり、Tool結果の項目やMCP通信の失敗には変換しない。
+
 共有OAuthの保護対象メタデータ（Protected Resource Metadata）は、事前に確認した対象と認可サーバーのURLから公式SDKで生成する。対象は `/mcp`、利用できるスコープとヘッダーでのBearer搬送の案内は従来どおりである。公開情報の生成は、トークン照会や現在認可とは別の処理である。組込み認可サーバーの通信・発行・照会は `transport/mcp-oauth.ts`、要求で共有する保存部品・同意・失効は `transport/mcp-oauth-store.ts` が所有し、保存部品を二重に作らない。
 
 共有HTTPのBearer検証と認証エラー応答は公式SDKに委譲する。Authorizationの重複・余剰語はSDKの解釈前に拒否する。照会側は有効なBearer、正しい発行者、単一かつ完全一致する `/mcp` 宛先、期限、外部クライアントと主体を確認し、SDKがスコープを判定する。SDKの資源照合で許可できる子パス、末尾スラッシュ違い、複数宛先をCRDDの許可範囲に広げない。トークンの拒否は401、スコープ不足は403で、認証の案内に保護対象メタデータのURLを付ける。照会サービスの障害は500とし、資格が無効だったとは扱わない。認証結果は当該SDK要求だけに渡し、Toolの実行前にSDKコンテキストの主体と現在認可に用いる主体を照合する。アクセス管理・Gitホストによる操作ごとの現在認可と、実行開始後の監視は別に維持する。
 
 共有HTTPは、認証とアクセス管理による本人の受付判定を本文読取り前に行う。SDKはその要求の認証結果からServerを新規に組み立てる。トークンをキーにハンドラーや認可結果を保持しない。Server生成中に終了を開始した場合はToolを実行せず、生成物を閉じるまで待つ。非POSTと未対応Content-Typeは本文を待たずに405・415を返し、405には `Allow: POST` を付ける。通常はSDKの応答を使い、Fetch Requestに変換できない `CONNECT`・`TRACE`・`TRACK` だけはHTTP受付で405を返す。
 
-本文前の照合では、OAuth主体が現在もCRDDの利用者に結び付いているかを確認する。本文を受け取った後のTool一覧・登録では現在のロールを確認し、管理一覧の実行時はアクセス管理が現在のロールと取得結果を同じ保存読取りで判定する。受信待ちの間に紐付けやロールが変わり得るため、本文前の結果を一覧・実行の許可として使い回さない。逆に、実行時の判定を理由に、未認証の本文を先に読む方式へ変更しない。
+本文前の照合では、OAuth主体が現在もCRDDの利用者に結び付いているかを確認する。本文を受け取った後も一覧と本人照会の現在の主体を確認するが、管理ロールで登録するToolは増やさない。受信待ちの間に紐付けやロールが変わり得るため、本文前の結果を一覧・実行の許可として使い回さない。未認証の本文を先に読む方式にも変更しない。
 
 HTTPとstdioの受付はFactoryのみを受け取り、一般の関数を低水準SDKへ接続する本番分岐を持たない。通信故障の試験に必要な合成ハンドラーは、試験側でFactoryに適合させる。合成の低水準SDK応答を、本番Toolの応答契約の証明には用いない。
 
-Workspace再編のMachine入口は[横断契約](../coordinator/05_Workspace.md)へ接続する。`crdd.list_workspaces`・`crdd.get_workspace`・`crdd.inspect_workspace`を読み取りとし、作成・選択・改名・保留・マージ・破棄をそれぞれ別Toolとする。入力はRepository IDと操作別の閉じた欄で、`operation`や`command`を受理しない。作成・選択・改名・保留・解除・破棄は利用者の世代指定を受け取らず、保存側で現在世代と競合を検査する。Root・認可関数・参照解放の自己申告を受けない。通常Launcherは固定RepositoryのManifest、共有HTTPは要求毎のAM現在development許可から同じCoordinatorのTask／Objective公開Ownerを解決する。内容領域のworkspaceIdsをGit Workspace UUIDへ流用せず、鍵操作非公開・Repository登録Workbench限定の既存境界を変更しない。通常Objectiveには任意の`workspaceId`を搬送できるが、既存Queueの同Project所属・ready・保持なしを実Writerが再確認し、不明時にDirectへfallbackしない。公開接続の実装・検証中であり、実Provider全体の完成主張ではない。 GitHub付き登録のWorkspaceでは、GitHub照会を既存の実行Lease・保存Lockより前に終える。既存の認可確認点ではAM・連携・配置と接続先を同期で確認し、ネットワークを呼ばない。認可喪失で公開を止めても、確定済み意図・回復義務を消さない。
+作業領域（Workspace）の操作は[横断契約](../coordinator/05_Workspace.md)へ接続する。登録・一覧・個別取得・改名・差分・マージ・破棄は分割保存の契約を使い、保留や破棄完了を別に確定するツールは設けない。入力はRepository IDと操作別の欄に限り、`operation`、`command`、Root、認可関数、参照解放の自己申告を受け取らない。競合は保存側で検査し、利用者に世代の指定を求めない。
+
+通常Launcherは固定RepositoryのManifest、共有HTTPは要求ごとの現在の開発権限から対象を決める。Objectiveに指定されたWorkspaceが確認できない場合はDirectへ切り替えない。GitHub照会は実行Lease・保存Lockの取得前に行い、既存の再認可ではAM・連携・配置と接続先を同期で確認する。認可喪失で応答の公開を止めても、確定済みの意図と回復義務は残す。公開接続の実装・検証中であり、実Providerでの成立を示すものではない。
 
 切替前の横断Relationでは、構成が認可済み同Project集合を選び、Domainの`federateTopicMeetingRelations`へ渡していた。現在の共有MCPは、この旧公開範囲を使う横断経路へ接続しない。
 
@@ -128,13 +196,13 @@ Workspace再編のMachine入口は[横断契約](../coordinator/05_Workspace.md)
 |---|---|---|
 | Tool構成 | `createMcpServerFactory`、`McpServerDependencies`、`McpServerFactory` | 要求ごとのSDK Server。現在認可と元入力を後続要求へ共有しない |
 | 現在認証 | `createOAuthMcpResolver` | トークンの確認結果から要求別の処理を解決する。現在認可を満たさない要求には対象を開示しない |
-| stdio | `runMcpStdio` | 通常要求は有界の逐次実行。Objective実行中の状態照会・明示取消だけ並行枠1件。両枠とも同じSDK登録と現在認可に接続する。EOFで両方を取り消して終了を待つ。外部Streamを破棄しない |
+| stdio | `runMcpStdio` | 有界の逐次受付。通信の取消通知は実行中の要求へ別に渡す。EOFでは進行中の要求を取り消して終了を待つ。受付確定済みのTaskの取消にはならず、外部の入出力ストリームは破棄しない |
 | HTTP | `createMcpHttpRequestHandler` | 共有Serverの待受へ接続する認証付き要求処理。Origin・現在認可・切断取消・終了待ち |
 | 構成・終了 | `readMcpServerConfiguration`、CRDD Serverの起動処理 | 共有HTTPと同じ待受の停止・取消・終了待ち。単独のHTTP MCP起動処理は持たない |
 | Tool契約 | `transport/mcp-server.ts`の明示公開定義と専門Ownerへの接続 | 専門Ownerの既存入力・結果を維持。汎用Protocol補助は内部のみ |
 | 配布コマンド | `crdd-server [--port <port>]`、`--shared`、`--mcp-stdio` | HTTPは常にloopback。stdioは単体に限りMCPだけを切替 |
 
-判断Toolは、起動時に指定したローカルRepositoryか、共有認証で許可されたRepositoryに対してのみ正式な`submitDecision`を呼ぶ。起動側が判断処理や結果を差し替えるコールバックは受け取らない。判断の完全な記録はEMが保存操作内で検査し、`submitDecision`が結果区分と履歴・回復の相関を確認する。Transportは保存物を再読取りせず、共有接続の公開前認可と、結果未確認時の停止を維持する。
+判断Toolは、起動時に指定したローカルRepositoryか、共有認証で許可されたRepositoryだけを対象とする。判断処理と結果の射影はRESTと同じ `executeRepositoryWorkDecision` を経由し、正式な判断の検査と保存は実行モデルが所有する。旧単一Snapshotの判断操作は呼ばない。Transportは保存物を直接読まず、共有接続では結果の公開前に現在認可を確認する。
 
 `routeMcpRequest` と `McpRequestRoutingDependencies` は撤去し、互換Routerを残さない。Task／Objective固有Schemaは `transport/mcp-server.ts`、閉じた共通通信入力の検査は `transport/mcp-protocol.ts` が所有する。生JSONの重複キー拒否は維持する。同一プロセスの直接呼び出しはJSON相当の値を渡す契約とし、getter・Proxyを呼ばずに拒否する保証は持たない。待機後まで使う値だけを操作側で確定する。認証結果および下位からの結果の検査は別境界で維持する。
 
@@ -170,7 +238,7 @@ Routed Adapterは明示Repository IDを分離し、共通Adapterへ要求専用�
 
 旧 `createAccessMcpResolver` は、旧接続鍵を照合して要求別Handlerを構成していた。現行Serverからはこの入口・照合分岐を撤去した。現行のOAuthでは、検証済みの主体を現在のアクセス管理と結び付け、許可済みの資料だけを公開する。文書未確認・競合を認可済み資料の失敗として区別し、認可未確認を正常な空集合に読み替えない。
 
-Bearerは当該HTTP要求のclosureだけに保持し、保存・共有・応答・下位例外本文へ渡さない。文字列の消去保証は主張しない。開始前取消では集合・本文を読まず、同期Reader開始後は読取り終了を待って結果公開を止める。HTTP終了の資源所有・joinは既存Transportを利用し、新Session・State・Lockを追加しない。
+Bearerは当該HTTP要求の認可と、受付済みTask試行の元資格を検査する内部処理だけに保持する。他の要求や試行の認可に使い回さず、保存・応答・下位例外本文へ渡さない。文字列の消去保証は主張しない。開始前取消では集合・本文を読まず、同期Reader開始後は読取り終了を待って結果公開を止める。HTTP終了の資源所有・joinは既存Transportを利用し、新Session・State・Lockを追加しない。
 
 この構成の公開ToolはProject Context一覧・取得とTopic／Meetingの既存12操作である。Topic／Meetingは完全入力検査と開始前取消の後に現在許可集合を取得し、指定Repositoryが非許可なら固定Invalid params、集合・Root・構成不明なら固定Internal errorへ閉じる。同Projectの全RootをVersion Control公開入口で再観測し、manifest Project拘束付きDomain操作とRelation判定へ渡す。構成中に保存せず、書込みは指定Sourceだけ、Relation探索は同Project許可集合だけとする。一件不明でも部分集合へ後退しない。
 
@@ -180,7 +248,7 @@ AI選定の管理と利用者・登録の管理書込みはMCPへ公開しない
 
 | Architecture定義 | この領域が具体化する責務 | Relation状態 |
 |---|---|---|
-| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | 標準Project Contextから得た読取り専用のProject／Portfolio ProjectionをMCP DTOへ写し、五つの観点、欠測・制限・根拠を失わず返す。Transportは独自のProject状態StoreやObjective／Milestone受入判断Authorityを生成しない。 | Partial |
+| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | 標準Project Contextから得た読取り専用のProject／Portfolio ProjectionをMCP DTOへ写し、五つの観点、欠測・制限・根拠を失わず返す。Transportは独自のProject状態StoreやObjective受入判断Authorityを生成しない。 | Partial |
 | [ARCH-000012](../../Definitions/ARCH-000012/architecture_definition.md) | stdioとHTTPを同じPublic Application Contractへ接続し、Transport間の意味同一性を保つ。 | Covered |
 | [ARCH-000013](../../Definitions/ARCH-000013/architecture_definition.md) | Access Managementが現在認証・認可した要求だけを実Ownerへ渡し、許可範囲をTransportで拡張しない。鍵操作は一覧・Schema・登録・dispatchの全てで非公開とする。 | Partial |
 | [ARCH-000015](../../Definitions/ARCH-000015/architecture_definition.md) | 外部情報の入力・結果をMCP wireへ運ぶが、送信許可や候補採用Authorityは所有しない。 | Partial |
@@ -239,7 +307,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 | 対象 | 反証と観測 | 段階・終了後条件 | 未確認 |
 |---|---|---|---|
-| 共有MCPの管理境界 | 現在のOAuth資格と管理ロールで、一覧と直接呼出しの両方を確認する。管理書込み・内部管理状態・Host初期化は公開しない。 | 管理書込みの配送・保存変更・秘密返却0。許可済み管理読取りを正対照とする。 | 実クライアント検証と正式な品質評価は別に記録する。 |
+| 共有MCPの管理境界 | 現在のOAuth資格で本人照会を提供し、管理ロールによって公開Toolを増やさない。管理一覧・管理書込み・内部管理状態・Host初期化は公開しない。 | 未登録操作の直接呼出しで内容返却・保存変更0。全ロールの本人照会を正対照とする。 | 実クライアント検証と正式な品質評価は別に記録する。 |
 | 認可Ownerの分離 | AMが現在認可した集合だけをDomainへ渡す。管理可否から内容参照を生成せず、DomainのCredential／Role／Grant解釈0を反証 | IT／ST、Direct Boundary。非許可Source読取り・情報開示0。単体の検証済み一Repositoryは資格不要 | 具体公開型、保存Schema、本番構成 |
 
 ## 現行実装との照合
@@ -338,11 +406,11 @@ Project Contextを返す場合も同じ原則を適用する。`crdd.list_projec
 
 共有MCPでは、要求のBearerをMCP宛てOAuthトークンとして照会し、検証済みの主体だけをアクセス管理へ渡す。MCPはCRDDが以前発行した接続鍵を照合しない。現在の利用者・紐付け・ロールを操作に応じて確認し、内容操作は対象Gitホストにおける本人の現在の実効権限へ接続する。
 
-要求別HandlerはOAuth照会と現在の主体の確認に成功した場合だけ構成する。Tool一覧・本人照会・管理の読取りは、同じ主体に対する現在のアクセス管理を使い、旧鍵のRole判定へ戻らない。本文待機後に権限を確認し、認可未確認を成功として公開しない。
+要求別HandlerはOAuth照会と現在の主体の確認に成功した場合だけ構成する。Tool一覧と本人照会は、同じ主体に対する現在のアクセス管理を使い、管理ロールによってToolを追加しない。本文待機後に権限を確認し、認可未確認を成功として公開しない。
 
 本段落は公開入口切替前の局所確認履歴である。現在の公開入口接続と旧MCP Resolver／Shared Host撤去は§3を参照する。この接続は`createAccessMcpResolver`の実HTTP搬送契約で段階確認する。現在はContext二操作、Topic／Meeting十二操作と活動一操作に、Catalog構成時のProfile四操作を加えた局所候補であり、現在Role／Exposure／失効、固定拒否、manifest Project拘束と同Project Relationへ接続する。先行段階のContext専用・十四Tool・活動を含む十五Tool構成と、現在の条件付き十五／十九Tool候補を区別する。Catalog依存を構成した局所候補ではmanager／administratorが19 Tool、developerが15 Tool、Catalog未構成時は15 Toolとする。旧Resolver／Shared Hostは公開Launcher／Workbenchを含む全能力の本番代替が成立するまで撤去せず、新旧認証のfallback合成は行わない。鍵は非公開、Profileは現在AM認可と実HTTPの局所候補に接続済み。本番Launcher／Workbenchへの切替は未完了。Root能力・Token・内部Path・管理改訂を公開結果へ追加せず、同期Reader開始後の取消をI/O中断やEffect 0と表示しない。要求前の取消は内容読取りを開始せず、開始後は同期処理の終了を待って結果公開を停止する。本段落は本番切替済み・AM全体完成の表示ではない。
 
-Coordinatorの実行状態を返すToolは`crdd.get_execution_state`とする。旧名`crdd.get_project_state`はProject全体のCurrent Projectionと誤認し得るため、v0.22の公開候補へ残さない。Project Contextは`crdd.list_projects`と`crdd.get_project_context`で取得し、Runtime DTOを再利用しない。
+Objectiveの調停進捗とTask試行の状態は別のToolで取得する。Project Contextは `crdd.list_projects` と `crdd.get_project_context` で取得し、実行結果の応答型は再利用しない。
 
 Repository単体MCPでは、Topic／Meetingの一覧、取得、登録、編集、削除およびMeeting Outcome処置ToolをProject Operationの共通Application契約へ接続する。一覧は同契約の検索、状態、Owner、期間、Relation、未処置Outcome、並び順およびID Cursor Paginationをそのまま搬送する。削除では対象を指定し、理由・確認フラグ・期待改訂は受け付けない。保存側は他の記録から参照されている対象を削除しない。Topic／Meetingの更新・昇格・Outcome処置も利用者の期待改訂を受け付けず、保存側が排他内で判定する。Outcome処置は完了・移管・昇格・理由付き不採用を区別し、全件処置済みの場合だけ同じCommandでMeetingを閉じられる。
 
@@ -350,7 +418,7 @@ Repository単体MCPでは、Topic／Meetingの一覧、取得、登録、編集�
 
 単体は起動時に確認したリポジトリに固定し、兄弟リポジトリを探索しない。共有は有効なMCP OAuth資格と、登録済みの対象についてGitホストが返す本人の実効権限を使う。管理ロールは内容の権限にならない。明示指定を要求する操作では、そのIDだけを使い、別リポジトリへ切り替えない。対象IDは配送情報であり、提示だけで読取りを許可しない。設定不正や初期化不明で共有を単体へ切り替えない。
 
-共有モードの初回管理者はHostの対話操作で外部ログイン主体と紐付ける。未初期化、管理者の紐付けなし、OAuth設定不足では共有を起動しない。単体stdioに共有の資格は要求せず、`--shared --mcp-stdio` は受け付けない。共有のOAuthトークンはHTTPの認証ヘッダーで受け、Tool引数には含めない。本文受信後にトークンと同意がまだ有効か共有Server内の状態で確認する。管理読取りでは待機後と結果公開前にも確認し、別の外部照会はしない。開始済み実行の監督は、この受付資格の寿命から分離する。
+共有モードの初回管理者はHostの対話操作で外部ログイン主体と紐付ける。未初期化、管理者の紐付けなし、OAuth設定不足では共有を起動しない。単体stdioに共有の資格は要求せず、`--shared --mcp-stdio` は受け付けない。共有のOAuthトークンはHTTPの認証ヘッダーで受け、Tool引数には含めない。本文受信後にトークンと同意がまだ有効か共有Server内の状態で確認する。本人照会では待機後と結果公開前にも確認し、別の外部照会はしない。開始済み実行の監督は、この受付資格の寿命から分離する。
 
 AI設定の管理はWorkbenchからリポジトリ別の専門APIを使い、MCPには公開しない。管理ロール用の登録一覧と、個人に許可された内容の一覧は別に扱う。旧構想の独立した `crdd.list_repositories` は現行の公開Toolではない。
 
@@ -368,7 +436,7 @@ AI設定の管理はWorkbenchからリポジトリ別の専門APIを使い、MCP
 
 Project一覧・Context取得とTopic／Meetingの既存Tool名・安定IDは維持する。Host管理者CLIの初期化と再紐付けはMCPから実行しない。新しい管理操作を一部登録しただけで共有アクセス管理全体を完成としない。
 
-活動の入力スキーマはMCPが所有し、RESTとMCPで共有する操作名は `transport/operation-catalog.ts` に定義する。単体・共有の製品経路は、対象と現在認可をServerで確定し、[Coordinatorの認可済み活動読取り](../coordinator/03_Task_Architecture.md#73-認可済みrepositoryの活動読取り--新owner接続候補)が結果を一度解析する。Serverの共通読取りがManifest由来のProject IDと出所を照合し、MCPは結果を再解析せず取消を確認する。試験などでReaderを差し替える場合は、その結果をMCPが検査する。共有で対象のリポジトリIDが省略された要求は受理しない。開始後の取消はReaderの終了を待つ。資格・管理ロール・紐付けを観測結果へ渡さない。
+活動の入力スキーマはMCPが所有し、RESTとMCPで共有する操作名は `transport/operation-catalog.ts` に定義する。単体・共有の製品経路は、対象と現在認可をServerで確定し、[Coordinatorの認可済み活動読取り](../coordinator/03_Task_Architecture.md#activity-read-contract)が結果を一度解析する。Serverの共通読取りがManifest由来のProject IDと出所を照合し、MCPは結果を再解析せず取消を確認する。試験などでReaderを差し替える場合は、その結果をMCPが検査する。共有で対象のリポジトリIDが省略された要求は受理しない。開始後の取消はReaderの終了を待つ。資格・管理ロール・紐付けを観測結果へ渡さない。
 
 ### 3.2. Portfolioの一覧・詳細契約
 
@@ -378,7 +446,7 @@ Project一覧・Context取得とTopic／Meetingの既存Tool名・安定IDは維
 
 ### 3.3. 鍵管理のMCP非公開境界
 
-共有MCPで受け付ける認証はMCP宛てOAuthだけとする。現在の本人に許可された管理の読取りは提供するが、利用者・リポジトリの管理書込みや旧鍵の発行・提示・失効・交換は公開しない。廃止した旧方式を互換Toolとして残さない。初回の管理者登録と再紐付けはServerのHost管理CLIが担当する。
+共有MCPで受け付ける認証はMCP宛てOAuthだけとする。アクセス管理で公開するのは現在の本人照会だけで、利用者・リポジトリの管理一覧・管理書込みや旧鍵の発行・提示・失効・交換は公開しない。初回の管理者登録と再紐付けはServerのHost管理CLIが担当する。
 
 以下四段落は非鍵管理の公開接続前に固定した契約の履歴であり、当時の「未確定」「今回Source不変更」「公開接続・QA未実行」を現在状態へ流用しない。現在の公開API・Tool／Schema・dispatch・本番Consumer接続は§3.3.1に従う。
 
@@ -390,26 +458,19 @@ Repository登録解除の非鍵結果は、同じ受理済み操作・採用改�
 
 入力・現在認可・必要状態不明の拒否と、保存後の読戻し／応答不明を別結果として投影する。後者から未保存・rollback・Effect0や完了を生成せず、通常管理へ交換Recoveryを足さない。これらは公開能力の制約であり、今回SourceのTool集合やProtocolを変更しない。Qualityは既存AMの認可・可視性・通常管理の導出キーから、要求搬送と許可外情報／Effect0、固定分担、解除の両読戻し・保持範囲・取消非証明、結果軸の保持を具体化する。鍵は一覧・Schema・登録・dispatchと鍵Recovery参照0だけを負観測し、鍵処置をMCPの試験対象操作として新設しない。固定8分担・登録解除・通常鍵3分岐の前回伝播候補は契約・品質の限定独立レビュー済み・残指摘0で、公開接続・QA実行済みではない。
 
-#### 3.3.1. 非鍵管理Toolの具体化候補
+<a id="mcp-current-access"></a>
+
+#### 3.3.1. 現在の本人照会
 
 通常接続は、全ロールに本人照会 `crdd.get_current_access` を提供する。HTTPの本人照会と同じ本人・現在ロール・改訂を返し、他の利用者・資格・管理操作候補・リポジトリの内容権限・保存先は返さない。
 
-| 管理の読取り | 入力 | 成功時の投影 |
-|---|---|---|
-| `crdd.list_access_users` | 空オブジェクト | 改訂、利用者ID・表示名・ロール |
-| `crdd.list_registered_repositories` | 空オブジェクト | 改訂、登録リポジトリID |
-
-管理の読取り2件は、要求時に有効な `manager` または `administrator` にだけ一覧表示する。直接呼出しでも、アクセス管理が現在の認証主体・ロール・読取り範囲を確認する。一覧取得時の許可を使い回さない。個々の読取りは別の改訂を返し得る。拒否・観測不能を空一覧へ変えない。ロール別内容範囲と公開範囲のツールは一覧・入力定義・呼出しに含めない。
-
-アクセス管理の書込みはロールにかかわらず一覧・入力定義・登録・呼出しに存在しない。利用者の登録・表示名変更・管理ロール変更、リポジトリの登録・登録解除はWorkbenchが受け付ける。通常の開発操作は本人のGitホストでの実効権限に従い、この管理操作の制限とは別である。
-
-読取り結果はアクセス管理の非秘密投影を `structuredContent` へ搬送する。成功は `status: completed` と改訂・操作別配列のみ。現在ロールで提供しないToolは一覧に載せず、未登録Toolと同じ `-32602 / Tool unavailable` で拒否する。登録後も実行時の認可を維持し、以後の拒否は `management_read_rejected`、観測・清掃・解放不明は `management_read_unavailable` とする。保存先、資格、内部例外は公開しない。読取り前と応答前に取消を確認し、自動再送しない。結果の大きさだけを理由に既知の結果を未取得へ置換しない。
+本人照会の入力は空オブジェクトとし、現在の本人確認の結果を `structuredContent` に返す。読取り前と公開前に現在の資格と取消を確認する。保存先、資格、内部例外は公開しない。利用者一覧と登録リポジトリ一覧を含む管理操作は、管理ロールであってもMCPに登録せず、直接指定しても未登録Toolと同じ `-32602 / Tool unavailable` を返す。Workbenchの管理操作と、本人のGitホスト権限に基づく開発操作は維持する。
 
 ### 3.4. 初回Host設定の非公開境界
 
 旧初回資格の限定接続は切替前の仕様であり、MCPからは撤去した。共有MCPではOAuthの同意を使い、旧資格で通信能力の照会やツール一覧を送っても、接続確認の保存を行わない。[AM保存設計§2.5](../access-management/02_Management_State_and_API.md#25-初回限定接続の具体契約)にある旧方式の保存契約は、切替前の検証と内部実装の撤去対象として区別する。
 
-現行の[管理者の初回設定と復旧](../access-management/01_Architecture.md#5-管理者の初回設定と復旧)は信頼端末のServer CLIから行う。MCPには初期化・再紐付けのToolを公開せず、認可済みの管理読取りだけを提供する。
+現行の[管理者の初回設定と復旧](../access-management/01_Architecture.md#5-管理者の初回設定と復旧)は信頼端末のServer CLIから行う。MCPには初期化・再紐付けのToolを公開しない。
 
 MCP起動・`--shared`・設定File存在・Remote要求は初回設定の明示開始やHost Authorityではない。未初期化・破損・観測不能では既存起動契約に従い停止し、自動Bootstrap、別Root、新資格、単体fallbackを生成しない。未認証／非許可Clientへ管理ユーザーや試行の存在を結果・エラー・件数等で開示しない。独立したWorkbenchにも初期化操作・初回秘密提示を追加せず、Hostの操作はローカル対話入口で扱う。
 

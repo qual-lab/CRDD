@@ -37,14 +37,14 @@ export function createFixtureOAuthResolver(
   hostAccess?: NonNullable<OAuthAccessParameters[3]> & {
     hasCurrentToken: OAuthAccessParameters[2];
   },
-  objectiveRuns?: OAuthAccessParameters[4],
+  workAttemptRuns?: OAuthAccessParameters[4],
 ): FixtureResolver {
   const access = createOAuthMcpAccess(
     root,
     verify,
     hostAccess?.hasCurrentToken ?? (() => true),
     hostAccess,
-    objectiveRuns,
+    workAttemptRuns,
   );
   return async (token, signal) => {
     if (signal.aborted) return null;

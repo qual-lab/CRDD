@@ -2,7 +2,7 @@
 
 ## 保存設定Readerと完成出力の内部量制約撤去 — 2026-11-12
 
-WB／MCPのpublicOrigin保存設定を旧16KiB超でも読み取り、Schema・非Link・実体と読取り後照合・close失敗の扱いを維持する。MCP完成管理結果の16MiB置換を撤去して同じ公開結果を保持する一方、HTTP／MCP受信byte・Field上限・Credential／ID形式は変更しない。検証Inventoryは257件と末尾不正を、Lifecycle診断は17通知・旧4,096byte超と不正通知を対照する。実Docker観測や実AI送信を行わず、局所・合成境界として記録する。
+WB／MCPのpublicOrigin保存設定を旧16KiB超でも読み取り、Schema・非Link・実体と読取り後照合・close失敗の扱いを維持する。HTTP／MCP受信byte・Field上限・Credential／ID形式は変更しない。検証Inventoryは257件と末尾不正を、Lifecycle診断は17通知・旧4,096byte超と不正通知を対照する。実Docker観測や実AI送信を行わず、局所・合成境界として記録する。
 
 B2のReader移管では、`EST-ST-003`の技術入力・子Process・取消と終了観測をPA内の`terminal-reader`System試験へ移す。Coordinator側はRoot APIへの本番接続、Task標準入力との分離、上位poisonと送信許可を確認する。六桁は搬送文法であり、コード生成・期待値一致・同意をPAの責務へ移さない。過去の試験結果を移管先の現在Passへ流用しない。
 
@@ -44,8 +44,8 @@ Windows端末出力の低層二Caseと、固定OS端末の取得・回収の低�
 | [SPEC-000021](../../../05_SPEC/Definitions/SPEC-000021/spec_definition.md) | `spec-000021.qa-000009` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: 送信前検査と送信Effectを区別し、利用した同意範囲を結果へ結合する。境界: 同意範囲内／範囲外、有効／期限切れ／不明を分け、範囲外では送信Effectを発行しない。失敗: 期限切れ・範囲変更・不明な同意ではEffect 0で停止する。観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「許可範囲の外部送信Effectを発行し、送信時の依頼識別情報と同意範囲を結果へ結合する」と矛盾する結果を返さない。失敗: 期限切れ・範囲変更・不明な同意ではEffect 0で停止する。副作用: 許可範囲の外部送信Effectを発行し、送信時の依頼識別情報と同意範囲を結果へ結合する。本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す | IT／ST／UAT | `EST-ST-005`、`EST-IT-004`、`EST-ST-003`、`EST-UAT-006` |
 | [SPEC-000026](../../../05_SPEC/Definitions/SPEC-000026/spec_definition.md) | `spec-000026.qa-000009` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: 結果受領と候補採用を分け、元の依頼と出所に結合した未信頼候補を返す。境界: 依頼Identity一致／欠落／曖昧を分け、結合不能な応答を採用可能候補へしない。失敗: 送信時の識別情報へ結合できない結果は採用可能な候補へしない。観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「受領した結果を元Taskへ結合し、未信頼候補として返す。Provider Effectを再発行しない」と矛盾する結果を返さない。失敗: 送信時の識別情報へ結合できない結果は採用可能な候補へしない。副作用: 受領した結果を元Taskへ結合し、未信頼候補として返す。Provider Effectを再発行しない。本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す | IT／ST／UAT | `EST-IT-004`、`EST-ST-005`、`EST-ST-003`、`EST-UAT-006` |
 | [ARCH-000012](../../../06_Architecture/Definitions/ARCH-000012/architecture_definition.md) | `arch-000012.qa-000009` | Architecture Definition（責務・境界・状態・故障） | 受付前／受付済／Effect前後の失敗／結果ありを入口間で同じ意味に保つ。Transport固有Schemaを公開意味契約として再定義しない。所有する責務: decode／encode、接続Lifecycle、公開Application Contractへの搬送。所有しない責務: Orchestratorの意味契約、Authority追加、Provider実行。主な外部境界: CLI、MCP stdio、localhost HTTP、将来のWorkbench。SPEC-000011: Transport固有値を意味契約へ混入せず、未対応入口を成立済みと表示しない。Effect: Transport自体は意味を変更しない。下流Effectは同じApplication契約で制御する。入力SPECが固有Recoveryを定義しない場合、Architectureから追加しない。結果には最後に確認できた状態、観測時点、不足および次の安全な行動を、入力契約が必要とする範囲で含める | IT／UAT | `EST-IT-001`、`EST-IT-002`、`EST-IT-004`、`EST-UAT-007`、`EST-IT-014` |
-| [ARCH-000015](../../../06_Architecture/Definitions/ARCH-000015/architecture_definition.md) | `arch-000015.qa-000009` | Architecture Definition（責務・境界・状態・故障） | not_authorized→authorized→sent→returned→candidate→adoptedを別AuthorityとEffectにし、送信、受領、採用を相互流用しない。所有する責務: 目的限定の送信同意、最小化送信、同じ依頼への結果帰還、候補隔離、採否。所有しない責務: 送信同意からの結果採用、外部AIへの決定権限移譲、所有正本の無断更新。主な外部境界: 外部AI／API／MCP、Candidate Store、所有正本、人間判断。SPEC-000021: 期限切れ・範囲変更・不明な同意ではEffect 0で停止する。Effect: 許可範囲の外部送信Effectを発行し、送信時の依頼識別情報と同意範囲を結果へ結合する。SPEC-000026: 送信時の識別情報へ結合できない結果は採用可能な候補へしない。Effect: 受領した結果を元Taskへ結合し、未信頼候補として返す。Provider Effectを再発行しない。SPEC-000027: 結果受領や送信許可を候補採用Authorityへ流用しない。Effect: 採用時だけ所有正本を更新する。却下・保留では正本Effect 0。入力SPECが固有Recoveryを定義しない場合、Architectureから追加しない。結果には最後に確認できた状態、観測時点、不足および次の安全な行動を、入力契約が必要とする範囲で含める | IT／ST／UAT | `EST-ST-003`、`EST-IT-004`、`EST-IT-001`、`EST-UAT-006` |
-| [ARCH-000013](../../../06_Architecture/Definitions/ARCH-000013/architecture_definition.md) | `arch-000013.qa-000009` | Architecture Definition（公開境界） | MCPに旧接続鍵の発行・交換・初回確認と、管理状態の内部読取り・管理書込み・Host初期化を公開しない。共有MCPは現在のOAuth認可で許可された非管理操作と管理読取りだけを受け付ける | ST | `EST-ST-015` |
+| [ARCH-000015](../../../06_Architecture/Definitions/ARCH-000015/architecture_definition.md) | `arch-000015.qa-000009` | Architecture Definition（責務・境界・状態・故障） | 送信許可、外部送信、結果受領、正本への反映を別々に判断する。Task試行では目的と情報範囲を限定し、結果は元の試行に結び付ける。内蔵相談、旧Workspace候補、Git操作や業務の採否をこの責務に含めない。SPEC-000021: 期限切れ・範囲変更・不明な同意ではEffect 0で停止する。Effect: 許可範囲の外部送信Effectを発行し、送信時の依頼識別情報と同意範囲を結果へ結合する。SPEC-000026: 送信時の識別情報へ結合できない結果は採用可能な候補へしない。Effect: 受領した結果を元Taskへ結合し、未信頼候補として返す。Provider Effectを再発行しない。SPEC-000027: 結果受領や送信許可を候補採用Authorityへ流用しない。Effect: 採用時だけ所有正本を更新する。却下・保留では正本Effect 0。入力SPECが固有Recoveryを定義しない場合、Architectureから追加しない。結果には最後に確認できた状態、観測時点、不足および次の安全な行動を、入力契約が必要とする範囲で含める | IT／ST／UAT | `EST-ST-003`、`EST-IT-004`、`EST-IT-001`、`EST-UAT-006` |
+| [ARCH-000013](../../../06_Architecture/Definitions/ARCH-000013/architecture_definition.md) | `arch-000013.qa-000009` | Architecture Definition（公開境界） | MCPに旧接続鍵の発行・交換・初回確認と、管理状態の内部読取り・管理書込み・Host初期化を公開しない。共有MCPは現在のOAuth認可で許可された非管理操作と本人照会だけを受け付ける | ST | `EST-ST-015` |
 
 ### Architecture詳細設計入力
 
@@ -53,7 +53,7 @@ Windows端末出力の低層二Caseと、固定OS端末の取得・回収の低�
 |---|---|
 | [coordinator](../../../06_Architecture/Details/coordinator/01_Architecture.md) | 実行編成、Authority、外部Effect、候補、回収・回復と[Task詳細](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md)のObjective、Task、判断、取消、公開結果 |
 | [mcp-server](../../../06_Architecture/Details/mcp-server/01_Architecture.md) | Transport変換、公開Schema、Session、結果搬送 |
-| [workbench-server](../../../06_Architecture/Details/workbench-server/01_Architecture.md) | リポジトリ単体／共有CRDD Serverの入口差とAI依頼の外部送信境界 |
+| [workbench-server](../../../06_Architecture/Details/workbench-server/01_Architecture.md) | リポジトリ単体／共有CRDD Serverの入口差と外部送信境界 |
 
 
 退役領域の旧検証単位と保持義務は[統合表の処置](../../04_Quality_Integration.md#31-退役した設計単位の処置)に残す。現行詳細のCoverageへ混ぜず、上位の未接続を免除しない。
@@ -154,19 +154,19 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 ## 非鍵管理の通信接続の検証具体化候補 — 2026-10-13
 
-対象は[独立MCP詳細§3.3.1](../../../06_Architecture/Details/mcp-server/01_Architecture.md#331-非鍵管理toolの具体化候補)とWorkbenchの直接AM接続を分ける。現行の共有WorkbenchとMCPの管理読取りは、現在権限で許可された利用者一覧と登録済みリポジトリ一覧に限る。旧四種類の読取りと旧管理書込みは切替前の検証対象であり、現行の公開範囲には数えない。WorkbenchからMCPを呼ぶ契約は持たない。鍵・Host・初回操作と全管理書込みはMCP非公開、内容操作は既存契約を保持する。新Local Itemを追加せず、正式評価はNot Run。
+対象は[共有MCPの本人照会](../../../06_Architecture/Details/mcp-server/01_Architecture.md#mcp-current-access)とWorkbenchのHTTP管理とを分ける。利用者一覧と登録リポジトリ一覧は管理権限のあるWorkbench利用者だけに返す。WorkbenchはMCPを呼び出さない。MCPには管理一覧・管理書込み・初回設定を公開しない。内容操作の認可は変更しない。
 
 | 既存項目 | 接続する観測とOracle |
 |---|---|
 | EST-IT-002 | 採用Tool名の全数・非衝突、tools/listとdispatchの同集合、操作別閉Schema、必須／未知／重複field・型・境界値。不正入力後のAM呼出し0。Bearer・管理Rootの引数0、Path／Binding／秘密の応答0 |
-| EST-IT-010 | WorkbenchとMCPは同じAM読取り結果を使う。利用者一覧と登録済みリポジトリ一覧は各応答の改訂を保ち、別の改訂を一つに合成しない。Workbenchの管理書込みは保存確定・後処理・一次失敗を区別し、MCPには公開しない。拒否・観測不能を空成功にしない。 |
+| EST-IT-010 | 本人照会はWorkbenchとMCPで同じ現在の本人を返す。Workbenchの利用者一覧と登録済みリポジトリ一覧は各応答の改訂を保ち、別の改訂を一つに合成しない。Workbenchの管理書込みは保存確定・後処理・一次失敗を区別し、MCPには公開しない。拒否・観測不能を空成功にしない。 |
 | EST-ST-013 | 実HTTPの開始前取消はAM呼出し0、開始後は同期処理の終了待ちと応答抑止。保存後切断／出力失敗の自動再送0、次要求でfresh状態観測。Server終了後の所有Listener／Request／Socket終了を確認 |
 
-現在manager／administratorの管理Tool追加とdeveloper追加0を実HTTPで確認し、Role変更／失効後の次list／callを反証する。AM Rootと要求Bearerを持たないstdio／Local依存では追加0・fallback0。独立MCPは全管理書込みを非公開に固定し、採用Toolの閉集合を実際の構成と照合する。Workbenchの管理操作数からMCP Tool数を推定しない。RFD-IT-021／ST-022は管理・保存・表示の意味Ownerであり、この通信検査だけから七保存や利用者理解の成立を主張しない。
+有効なOAuth資格を持つ全ロールで同じ公開Tool一覧を返す。利用者一覧・登録リポジトリ一覧の直接呼出しは未登録として拒否し、状態を変更しない。本人照会ではロール変更と失効を次の要求へ反映する。単体stdioには共有の本人照会を追加しない。RFD-IT-021／ST-022の管理・保存・表示義務は変更しない。
 
-非鍵管理候補のEST-IT-010では、Workbench HTTPの管理書込み結果Unionの全field／literalと固定理由mappingを閉検査し、未知reasonはstorage_unavailableへ、publication／observedRevision／cleanupConfirmedは不変とする。先行pending処置はprevious_materials_unavailable、新出版準備はprepare_failed。出版成功後のLock終了不明がprimaryFailureへ到達する場合はrelease_unknown、既知失敗に付随する非公開secondaryは捏造しない。EST-IT-002ではdeveloperの通常認証／用途解決を許容しつつ、一覧には管理読取りを追加せず、直接呼出しはAMで現在権限を確認して情報を返さない。旧管理書込みは全ロールで登録・呼出し・保存0を確認する。管理状態Root／Bindingは常に入力外、応答Path／Bindingは0。Repository登録の対象Root入力はWorkbenchだけに許可し、MCPの管理書込みfield／Toolは0とする。
+非鍵管理候補のEST-IT-010では、Workbench HTTPの管理書込み結果Unionの全field／literalと固定理由mappingを閉検査し、未知reasonはstorage_unavailableへ、publication／observedRevision／cleanupConfirmedは不変とする。先行pending処置はprevious_materials_unavailable、新出版準備はprepare_failed。出版成功後のLock終了不明がprimaryFailureへ到達する場合はrelease_unknown、既知失敗に付随する非公開secondaryは捏造しない。EST-IT-002では全ロールに管理一覧・書込みを登録せず、直接呼出しに管理情報を返さず、保存を変更しないことを確認する。管理状態Root／Bindingは常に入力外、応答Path／Bindingは0。Repository登録の対象Root入力はWorkbenchだけに許可し、MCPの管理書込みfield／Toolは0とする。
 
-通常本人Tool crdd.get_current_accessはEST-IT-002／010で三Role、初回非提供、空閉入力、不正入力と事前取消のread0、要求毎fresh本人、失効／Role変更、Root／資格／他User／managementOperations非公開を確認する。WorkbenchとMCPの同じ管理読取り投影、MCP管理書込みの非公開、拒否／不明の非成功化、Workbenchの保存後切断と自動再送0を同項目へ接続する。公開Process終了・Listener／Request／Socket終端はEST-ST-013の別義務として維持し、局所Handler試験だけで成立としない。
+通常本人Tool crdd.get_current_accessはEST-IT-002／010で三Role、初回非提供、空閉入力、不正入力と事前取消のread0、要求毎fresh本人、失効／Role変更、Root／資格／他User／managementOperations非公開を確認する。WorkbenchとMCPの同じ本人照会の投影、MCP管理一覧と書込みの非公開、拒否／不明の非成功化、Workbenchの保存後切断と自動再送0を同項目へ接続する。公開Process終了・Listener／Request／Socket終端はEST-ST-013の別義務として維持し、局所Handler試験だけで成立としない。
 
 ### Workbench Browser接続の反証範囲 — 2026-10-13
 

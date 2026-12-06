@@ -7,24 +7,24 @@ Architecture ID: `ARCH-000015`
 
 ## 1. 責務と境界
 
-v0.22のRuntimeでは、本書の目的限定の送信許可を、認証・認可済みRepository依頼と現在のRepository送信Policyによって成立させる。専用の確認コード・永続同意・送信Grantは要求しない。依頼の用途、情報分類、送信範囲、選定、秘密情報拒否、結果相関および候補採否の権限分離は維持する。表示時の通信設定は参考情報とし、Task実行開始時に最新の追加Hostを一度捕捉する。後続Stageでは再読取りせず、DIが技術Policyを構成・強制する。
+v0.22では、Task試行の外部送信を、認証・認可済みの実行入力と現在のRepository送信Policyに限定する。専用の確認コード・永続同意・送信Grantは要求しない。用途、情報分類、送信範囲、選定、秘密情報の拒否、元の試行への結果相関を維持する。表示時の通信設定は参考情報とし、Task実行開始時に最新の追加Hostを一度捕捉し、後続段階では再読取りしない。Docker Isolationが技術上の通信方針を強制する。
 
-[Workspace方式](../../Details/coordinator/05_Workspace.md)では、Isolatedのコード変更を通常のGitコミットから明示的に正本へマージする。送信同意をコミットやマージの書込み許可へ流用しない。Topic／Meetingの提案や判断候補一般はGitコミットへ変換しない。旧候補専用の処置は公開しない。既存Refと記録の扱いはWorkspace方式に従う。
+[Workspace方式](../../Details/coordinator/05_Workspace.md)では、作業領域のコード変更を通常のGitコミットとして扱い、明示のマージで取り込む。送信許可や試行の結果をコミット・マージの書込み許可へ流用しない。旧Workspace候補の固定・採否・終了・回復入口は廃止した。Topic／Meetingの提案や判断候補は各業務契約に従い、旧Workspace候補やGitコミットに読み替えない。
 
-not_authorized→authorized→sent→returned→candidate→adoptedを別AuthorityとEffectにし、送信、受領、採用を相互流用しない。
+送信許可、実際の外部送信、結果の受領、正本への反映は別々に判断する。Taskの結果が返っただけではGitの変更を取り込まず、業務上の採否も確定しない。
 
 | 区分 | 内容 |
 |---|---|
 | 状態Owner | External Information Boundary |
-| 所有する責務 | 目的限定の送信同意、読取り助言／変更候補の分離、最小化送信、同じ依頼への結果帰還、候補隔離、採否 |
-| 所有しない責務 | 送信同意からの結果採用、外部AIへの決定権限移譲、所有正本の無断更新 |
-| 主な外部境界 | 外部AI／API／MCP、候補保持先、所有正本、人間判断。コード変更はWorkspaceの通常のコミットで保持できる。旧Candidate Storeは履歴上の方式 |
+| 所有する責務 | 目的に限った送信、必要最小限の情報、元の試行への結果相関、書込み権限との分離 |
+| 所有しない責務 | 内蔵の相談、Git操作、業務上の採否、外部AIへの決定権限移譲 |
+| 主な外部境界 | 外部の提供元、情報の正本、Task試行、作業領域、人間の判断 |
 
-基準実装では候補本体の隔離・読取り・破棄と下位実行がCoordinatorに残る。Workspace目標ではコード候補の寿命・採否記録・正本反映の調整はOrchestrator、Git保持・読取り・除去の技術操作はVersion Control、単発実行調整はCoordinator、隔離資源はDocker Isolationへ分ける。AI AdapterはProvider固有の搬送・抽出を行うが、送信同意、候補採用、Repository更新Authorityを発行しない。人間の採用判断はOrchestratorによる自動選択で代替しない。Topic／Meetingの候補処置は各Domain APIの業務契約を維持し、同じ候補という語だけで全用途を汎用採用機構へ統合しない。
+CoordinatorはTask実行を調整し、AI Adapterは提供元ごとの搬送・結果の抽出、Docker Isolationは隔離資源と通信の制御、Version ControlはGitの技術操作を担当する。AI AdapterはRepositoryの書込み権限を発行しない。Workbenchに相談用の依頼・結果の入口はなく、対話はMCPクライアントが所有する。
 
-読取り助言は所有正本Effect 0の結果として帰還させる。変更候補は未信頼候補として隔離し、人間判断による採用と所有正本更新を別Authorityにする。入口、TransportまたはProfile変更を理由に依頼種別を暗黙変更しない。
+Taskの実行指示を元の操作、選定、許可済みの範囲に結び付け、結果は元の試行へ返す。結果に含まれる記述や参照は新しい実行指示でも読取り権限でもない。結果不明を未送信とみなさず、外部処理を自動再送しない。
 
-結果は、確認済み事実、共有済み分析、追加推論および次の選択肢を区分し、各項目を本文と一件以上の正本参照の組として帰還させる。読取り助言では、利用者依頼、選択Profileおよび許可済み読取り投影を内容Hash付きの専用Task Packetへ固定してから送信Authorityへ渡す。Packet生成は外部Effect 0であり、投影本文を指示またはAuthorityとして扱わない。結果境界は型宣言だけに依存せず閉じたSchemaを実行時検証し、根拠参照のない項目、余分なKeyまたは過大な値を部分採用しない。参照はProvenanceであり、Repository読取りAuthorityではない。
+以下のUI／SPEC対応表にある「候補」「採用」は、各入力が扱う一般の外部結果と業務判断を示す。退役したWorkspace候補の保存、専用の採否API、内蔵相談、またはそれらの実装済み判定を表さない。
 
 ## 2. UI観点の入力
 
@@ -131,15 +131,15 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| v0.20.1の外部送信同意・結果隔離 | 基準版のCoordinator external-send／candidate store。現行は借用Workspace | External Information Boundary | 送信境界を保持し、保存本体は上位Worktreeへ置換 | [coordinator:unit:network-policy-catalog](../../../07_Quality/Registry/test-catalog.json)、[coordinator:integration:repository-workspace-runtime](../../../07_Quality/Registry/test-catalog.json) | 共有MCP経由の外部Agentは未検証 |
+| v0.20.1の外部送信同意・結果隔離 | 基準版の外部送信受付とWorkspace候補の保存 | Task実行時の外部送信境界とVersion Controlの通常Git操作 | 送信と書込みの権限分離を保持。内蔵相談とWorkspace候補の専用処理は退役 | [試験台帳](../../../07_Quality/Registry/test-catalog.json)の通信方針と作業領域の試験 | 旧処理の試験は現行機能の成立に算入せず、共有MCP経由の外部Agentは未検証 |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 
 ## 10. 実装と検証への引き渡し
 
-- 実装は「目的限定の送信同意、最小化送信、同じ依頼への結果帰還、候補隔離、採否」を所有するCoreと、外部境界を扱うPort／Adapterを分ける。
-- 同意→最小化→送信→帰還→隔離→人間判断→採用時だけ正本更新を段階的な結合試験で確認する。
-- Secret送信、同意の目的外流用、別依頼への結果混入、生結果の正本化、自動採用を理由別に反証する。
+- 現在の送信許可、情報の最小化、提供元への搬送、元のTask試行への結果相関を別々に確認する。
+- 通常のGitコミットと明示のマージを、外部送信や結果搬送から独立した操作として検証する。Topic／Meetingなどの業務上の判断は、それぞれの契約で確認する。
+- 秘密情報の送信、送信許可の目的外流用、別試行への結果混入、結果を根拠とする無断の正本更新を理由別に反証する。
 - なし。外部Effectと正本Effectを含むため完全Lifecycleを必要とする。
 
 ## 11. 情報源と現行照合

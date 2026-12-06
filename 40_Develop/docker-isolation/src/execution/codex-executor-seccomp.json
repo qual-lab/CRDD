@@ -222,8 +222,6 @@
         "mincore",
         "mkdir",
         "mkdirat",
-        "mknod",
-        "mknodat",
         "mlock",
         "mlock2",
         "mlockall",

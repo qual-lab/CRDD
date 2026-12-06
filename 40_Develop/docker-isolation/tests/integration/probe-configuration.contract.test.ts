@@ -410,16 +410,16 @@ test("共通Container回収は実ID・三軸・現在Ownerを保持する", (t) 
 });
 
 /**
- * 入力捕捉・容量・不正応答を実操作前後で拒否する。
+ * 入力捕捉と子プロセスの出力回収の成否を、JSON解析と区別する。
  * @responsibility Proxy・accessor・余剰・後発変更の既存境界を保持する。
  * @trace ERB-IT-004
  * @precondition 有限Process代役のみ。
- * @stimulus 不正構成と可変構成、容量超過・Signal・stderr・非0。
+ * @stimulus 不正構成と可変構成、大きな有効JSON、回収失敗・Signal・stderr・非0。
  * @observation 要求数と観測結果。
- * @oracle 不正入力は要求0、後発変更を採用せず観測失敗はnull。
+ * @oracle 不正入力は要求0、後発変更を採用しない。回収済みJSONに独自の上限はなく、観測失敗はnull。
  * @cleanup Builtinを復元し自己生成領域だけ回収する。
  */
-test("共通Container観測は動的入力・容量超過を成功化しない", (t) => {
+test("共通Container観測は大きな有効JSONと出力回収失敗を区別する", (t) => {
   const f = fixture(t);
   let calls = 0;
   let response = {
@@ -474,12 +474,24 @@ test("共通Container観測は動的入力・容量超過を成功化しない",
     inspectDockerContainer(binding, mutable)?.runningConfirmed,
     false,
   );
+  const large = JSON.stringify([
+    { ...f.inspect, State: { Running: true }, Extra: "x".repeat(65_537) },
+  ]);
+  response = { ...response, stdout: large };
+  assert.equal(
+    inspectDockerContainer(binding, f.expected)?.runningConfirmed,
+    true,
+  );
   for (const patch of [
     { status: 1 },
     { signal: "SIGTERM" },
     { error: Error("failed") },
     { stderr: "warning" },
-    { stdout: "x".repeat(64 * 1024 + 1) },
+    {
+      stdout: large,
+      error: Object.assign(new Error("fixture"), { code: "ENOBUFS" }),
+    },
+    { stdout: "not JSON" },
     { stdout: "[]" },
   ]) {
     response = {

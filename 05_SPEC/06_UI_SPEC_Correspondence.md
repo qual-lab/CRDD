@@ -26,7 +26,8 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 項目 | 対象 |
 |---|---|
-| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
+| 対象改訂版 | UI／SPEC Definition集合 SHA-256: `ff3d640597f978e5fcc554674bb55b87a40c8b4e5b2408197b8ddee1f06455b9`。共有Git送信の差分確認はUI-000006とSPEC-000031の宛先・認可・表示の対応を対象とした。Objectiveの成果受入はUI-000004とSPEC-000002の8観点を再照合した。 |
+| MCP管理一覧撤去の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `43d8e1ee0dca695e1a454bfaa7420ed6c37d9cec588ca12336a5afd0bc3355ae` |
 | D-61の削除契約の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f604800f5758a02e8e01f3b6a1cfd77c1c6a8f0c0ecf6dc87b6f4d6a16120ce0`。変更はSPEC-000013のみ。UI-000009の影響確認・対象限定削除と、Serverが現在の参照を検査する条件を照合した。 |
 | v0.22差分確認前の集合（履歴） | UI／SPEC Definition集合 SHA-256: `c3df7b81b2df596870138afdb7163d485a72cbc3d6e3f181eadbcf4ba0edf81c` |
 | 管理入口の差分確認の基準版 | UI／SPEC Definition集合 SHA-256: `f25586612b21f4e3a733c4e2319f58ba27cf464d6406d3e9aab77c47648d285d` |
@@ -98,7 +99,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
-| State | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000002）「準備中／許可待ち／実行中／停止。権限発行前後を分ける」／SPEC事実（SPEC-000002）「目的、範囲、担い手、決定権限、節目を検証し、実行可能な依頼だけを受理する。」／対応: UIの準備中と許可待ちは提案を確認する利用者向けLifecycle、実行中は受付済みTaskのLifecycle、停止は実行を続けられない状態を示す。SPECの提案、受理可能、受付済み、拒否はLifecycleと一対一対応させず、別の受付Feedbackとして示す。 |
+| State | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000002）「準備中／許可待ち／実行中／停止。権限発行前後を分ける」／SPEC事実（SPEC-000002）「目的、範囲、担い手、決定権限を確認し、実行可能な依頼だけを受理する。」／対応: UIの準備中と許可待ちは提案を確認する利用者向けLifecycle、実行中は受付済みTaskのLifecycle、停止は実行を続けられない状態を示す。SPECの提案、受理可能、受付済み、拒否はLifecycleと一対一対応させず、別の受付Feedbackとして示す。 |
 | Trigger | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000002）「複数AIへ任せる範囲と権限を理解する」／SPEC事実（SPEC-000002）「目的・受入条件・対象範囲を委任する時／事前条件: 目的、受入条件、許可範囲、担い手候補、判断主体を確認できる」／対応: 委任操作は目的・範囲・受入条件・担い手・判断主体が確認できる場合だけ受理へ進める。 |
 | Result | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000002）「提案、受付可能、受付済み、拒否の受付Feedbackを分ける」／SPEC事実（SPEC-000002）「受理結果から実行対象・未委任判断・完了条件を一意に確認できる。」／対応: 受理時は発行Taskと未委任判断を受付Feedbackとして返し、拒否時はTask未発行を同じFeedback軸で確認できるようにする。 |
 | Failure | [UI-000002](../04_UI/Definitions/UI-000002/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000002）「暗黙の範囲拡張、拒否後の別依頼化、回復不能」／SPEC事実（SPEC-000002）「不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。」／対応: SPECの不足・競合・未承認範囲による停止と明示拒否を、UIでは受付前の停止または拒否として示す。暗黙補完によるTask発行を行わず、拒否後は同じ提案の範囲見直しへ戻す。 |
@@ -188,13 +189,13 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 | 観点 | UI側の根拠 | SPEC側の根拠 | 判定 | 理由 |
 |---|---|---|---|---|
-| State | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000004）「Task完了／Objective受入／Milestone受入を別にする」／SPEC事実（SPEC-000002）「Task完了、Objective受入、Milestone受入を別の判断として保持する。」／対応: Task完了・Objective受入済み／差戻し／判断待ち・Milestone受入済み／差戻し／判断待ちを別状態として一対一に扱う。 |
-| Trigger | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「Task根拠と受入条件を確認し、Objective／Milestoneを受け入れる・差し戻す・判断待ちにする」／SPEC事実（SPEC-000002）「Task完了からObjective受入判断へ進み、Objective受入済みからMilestone受入判断へ進む」／対応: Task完了後だけObjective判断を、Objective受入後だけMilestone判断を許し、それぞれ根拠と受入条件を要求する。 |
-| Result | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000004）「Task根拠、統合、品質、受入条件、判断主体および三段階の受入状態を分けて示す」／SPEC事実（SPEC-000002）「Task完了、Objective受入、Milestone受入を別の判断として保持する。」／対応: 受入・差戻し・判断待ちを対象Objective／Milestoneへ結合して表示し、下位結果から上位結果を推定しない。 |
-| Failure | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「Task完了やObjective受入だけからMilestone受入を推定しない」／SPEC事実（SPEC-000002）「判断待ちは未完了として保持する。」／対応: 下位完了を上位受入へ推定する要求をEffect 0で止め、判断待ちを未完了として保つ。 |
-| Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「Milestone→目的と受入条件→Task根拠→受入判断」／SPEC事実（SPEC-000002）「Task完了後の受入判断待ちは対応するObjectiveまたはMilestoneの判断へ戻す。」／対応: Objective差戻しは同じObjectiveのTask根拠へ、Milestone差戻しは同じMilestoneのObjective根拠へ戻す。 |
-| Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「Objectiveを受け入れる・差し戻す・判断待ちにする／Milestoneを受け入れる・差し戻す・判断待ちにする」／SPEC事実（SPEC-000002）「Project運営者がObjective受入およびMilestone受入を判断する。RuntimeはTask完了から上位受入を推定しない」／対応: Project運営者の対象別受入Authorityだけを許し、Runtimeや表示層に受入判断を与えない。 |
-| Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「節目、目的、作業、決定権限、受入条件を別の対象として示す」／SPEC事実（SPEC-000002）「完成段階: Task完了、Objective受入、Milestone受入を別の状態・判断として保持し、下位完了から上位受入を推定しない」／対応: Task、Objective、Milestoneごとに根拠、受入条件、判断主体、現在状態を分けて示す。 |
+| State | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000004）「Task完了とObjectiveの成果受入を区別する」／SPEC事実（SPEC-000002）「Taskの完了とObjectiveの成果受入を別に保持する」／対応: Taskの完了と成果受入を別状態で表示する。Milestoneは受入状態を持たない。 |
+| Trigger | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「Objectiveの調停終了後、成果受入へ進む直前」／SPEC事実（SPEC-000002）「Objectiveの調停終了後に成果受入を判断する時」／対応: 終了した調停が判断の対象。受入を適用するときは全Taskの試行完了を確認する。 |
+| Result | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000004）「Taskの根拠、受入条件と判断主体、Taskの完了とObjectiveの受入状態を分けて示す」／SPEC事実（SPEC-000002）「Taskの完了とObjectiveの成果受入を別に保持する」／対応: Taskの根拠と判断主体、回答、適用結果を区別する。 |
+| Failure | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#操作とfeedback) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「Task完了だけからObjectiveの成果受入を推定する」／SPEC事実（SPEC-000002）「対象、根拠または認可を確認できなければ判断を適用しない」／対応: 根拠または権限がなければ適用せず、Task完了を受入済みと表示しない。 |
+| Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「該当するObjectiveの判断へ戻る導線を示す」／SPEC事実（SPEC-000002）「結果不明なら同じ判断を照会し、新たな判断や試行を自動で作らない」／対応: 同じObjectiveの根拠、受入条件と、その判断の結果に戻る。 |
+| Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「対象ごとの受入Authorityを持つProject運営者にだけ示す」／SPEC事実（SPEC-000002）「現在の権限を持つProject運営者が委任範囲とObjectiveの成果受入を判断する」／対応: 権限のある人だけが判断し、表示や実行処理は代行しない。 |
+| Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「対象リポジトリのロードマップ上のラベル」／SPEC事実（SPEC-000002）「Milestoneの進行状態はロードマップから読み、成果受入の結果で変更しない」／対応: 関連するMilestoneは、Taskの実行結果やObjectiveの成果受入と別に表示する。 |
 | Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000002](Definitions/SPEC-000002/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000002）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 委任の提案・受付はUI-000002との組に限定し、受入判断の表示から新しい業務規則を作らない。 |
 
 ### UI-000004／SPEC-000006
@@ -210,7 +211,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「プロジェクト→現在投影→不足・競合→情報源→次の判断へ戻れる」／SPEC事実（SPEC-000006）「失敗理由と安全な戻り先を返す。」／対応: 不完全な投影から不足・競合・Source確認へ戻し、受入判断には流用しない。 |
 | Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「プロジェクトの現在地を根拠と不完全性付きで理解し、UIだけに正本変更権限を持たせない」／SPEC事実（SPEC-000006）「Project情報を閲覧できる主体。投影は正本変更Authorityを持たない」／対応: Project情報の読取りAuthorityだけを使い、投影から正本変更や受入権限を発行しない。 |
 | Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「プロジェクト、リポジトリ、読取り投影、対象範囲を別の対象として示す」／SPEC事実（SPEC-000006）「正常: 部分成功を完成へ畳まず、Source・Coverage・Freshnessへ戻れる／境界: Project一致／不一致、完全／欠測／古い／競合を分け、別Projectの情報を混ぜない」／対応: UIのProject・Repository・Projection・Coverageを、SPECのProject一致、Source、Coverage、Freshnessの確認へ接続する。別Projectの情報を混ぜず、正本にない非開示規則は追加しない。 |
-| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000006）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: 三段階受入はSPEC-000002との組へ限定し、投影UIへ混ぜない。 |
+| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000006](Definitions/SPEC-000006/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000006）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Objectiveの成果受入はSPEC-000002との組へ限定し、投影UIへ混ぜない。 |
 
 ### UI-000004／SPEC-000007
 
@@ -225,7 +226,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | Recovery | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#状態と表示差) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000004）「Portfolio→差→対象範囲（Coverage）→Project→情報源（Source）」／SPEC事実（SPEC-000007）「本SPEC固有の回復経路は設けず、失敗理由と安全な戻り先を返す。」／対応: 比較不能時は対象Project、Coverage、Sourceの確認へ戻す。 |
 | Authority | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000004）「複数プロジェクトを根拠付きで比較する。UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000007）「各Projectを閲覧できる主体。比較から優先順位の決定を自動発行しない」／対応: 各Projectの読取りAuthorityだけを使い、比較から優先順位を自動決定しない。 |
 | Visibility | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#表示面と情報の優先順位) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000004）「プロジェクト（Project）: 論理的な案件・活動／リポジトリ（Repository）: Projectの一部を所有する正本境界／結合情報（Binding）: Repositoryと検証済みRootの結合／プロジェクト項目: リポジトリが正本として所有する文書その他の項目／読取り投影（Projection）: 正本から導出した読取りView／対象範囲（Coverage）: 投影が扱えた範囲」／SPEC事実（SPEC-000007）「正常: 比較不能な項目を単一Scoreへ丸めず、掘り下げ可能な根拠を示す／境界: 閲覧可能／非開示、Coverage同等／相違を分け、非開示Projectの存在を漏らさない／観測不能: 不明を正常・不存在・完了へ丸めず、実際の副作用「読取り投影だけを返し、非開示Projectを探索・変更しない」と矛盾する結果を返さない」／対応: 値だけでなくCoverage、観測時点、根拠、比較不能理由を並べる。 |
-| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000007）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Project比較とObjective／Milestone受入判断を分離し、表示から意思決定を自動発行しない。 |
+| Constraint | [UI-000004](../04_UI/Definitions/UI-000004/ui_definition.md#制約) | [SPEC-000007](Definitions/SPEC-000007/spec_definition.md#制約) | 一致 | UI事実（UI-000004）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。／表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。／視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。」／SPEC事実（SPEC-000007）「API、Process、保存方式、画面、部品または実装技術を本定義で確定しない。現行実装は独立した照合対象であり、望ましい振る舞いの根拠として自動採用しない。」／対応: Project比較とObjective受入判断を分離し、表示から意思決定を自動発行しない。 |
 
 ### UI-000005／SPEC-000008
 
@@ -283,8 +284,8 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | Result | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#振る舞い状態結果) | 一致 | UI事実（UI-000006）「Remote、Branch、送信Commit、各Effectの結果を別々に示す」／SPEC事実（SPEC-000031）「Commit作成とRemote反映を同一視しない。」／対応: LocalとRemoteの各Effectを同じ完了へ畳まず示す。 |
 | Failure | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#操作とfeedback) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「Conflict、Push拒否、認証失敗、通信断、結果不明を成功へ畳む」／SPEC事実（SPEC-000031）「失敗: Conflict、無効な差分選択、Commit失敗、Push拒否、認証失敗、Remote結果不明。」／対応: 誤対象へ送らず、失敗段階と結果不明を保つ。 |
 | Recovery | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#状態と表示差) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#失敗回復副作用) | 一致 | UI事実（UI-000006）「既知のTreeとCommitを保ち、再観測先と次の選択を示す」／SPEC事実（SPEC-000031）「既知のTreeとCommitを保持し、再観測後に利用者が再試行または別入口を選べるようにする。」／対応: 同じ対象を再観測し、自動再送せず人間の選択へ戻す。 |
-| Authority | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000006）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000031）「Stage、Unstage、Commit、Pushは人間の選択に基づく。Pushは送信対象の明示確認を必要とする」／対応: UIは確認結果を渡すだけでAuthorityを拡張しない。 |
-| Visibility | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#表示面と情報の優先順位) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000006）「外部共有対象: Push前に確認するRemote、Branch、Commit集合」／SPEC事実（SPEC-000031）「境界: 空変更、Untracked、Conflict、Upstreamなし、Remote差分ありを区別する」／対応: 送信前後に対象と状態差を確認できる。 |
+| Authority | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#契機事前条件authority) | 一致 | UI事実（UI-000006）「UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。」／SPEC事実（SPEC-000031）「単体のPushは利用者が送信対象を確認する。共有は本人のGitホスト資格で登録済み宛先への書込み認可を確認する」／対応: 単体の確認と共有の認可を区別し、UIは権限を拡張しない。 |
+| Visibility | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#表示面と情報の優先順位) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#受入条件と検証義務) | 一致 | UI事実（UI-000006）「共有では指定Commitを実行時点の登録済み `origin` の上流へ送信する」／SPEC事実（SPEC-000031）「共有では指定Commitを登録済み `origin` の上流へ通常Pushし、終了後状態を返す」／対応: 共有の画面では表示時のBranchを送信先として保証しない。 |
 | Constraint | [UI-000006](../04_UI/Definitions/UI-000006/ui_definition.md#制約) | [SPEC-000031](Definitions/SPEC-000031/spec_definition.md#制約) | 一致 | UI事実（UI-000006）「Force Push、Branch作成、Merge、RebaseおよびRemote設定管理を暗黙に追加せず、履歴管理実装をGit CLIへ固定しない。」／SPEC事実（SPEC-000031）「Force Push、Branch作成、Merge、RebaseおよびRemote設定管理は対象外とする。」／対応: 対象外操作をUIから暗黙に追加せず、実装境界も固定しない。 |
 
 ### UI-000007／SPEC-000011
@@ -625,7 +626,7 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 | 可視性（Visibility） | 自身表示可、非認証User情報0、現在他ユーザー参照を許可されていない主体の他User一覧・存在・件数0。Secret非保存・非再表示 | 同じ三境界と非開示Repositoryの保護、発行／鍵交換後だけSecret一度返却 | 一致。理由・履歴・Evidenceにも秘密や非開示情報を複製しない |
 | 制約（Constraint） | ユーザー情報・Role権限・Repository登録・Product Dataを保持。単体利用は資格不要 | 同じ保持境界。特別ユーザー・追加権限・回復専用Bootstrap・認可破損修復を追加せず、初回設定は不変 | 一致。採用済み入口の具体表示・案内・期限・Schemaは未確定、開始済み取消・過去Effect 0は別契約 |
 
-入力・設定・利用可否・取消・競合・不明・内容・検証の懸念は上の対象相関、現行認可、処置前停止、部分結果・再観測と両定義の検証意図へ接続する。新しいUIテーマ、部品、モード切替、投影同期、AI依頼は今回の変更対象ではなく既存契約を変更しない。操作／状態／結果の対応図は[SCR-000008](../04_UI/Details/Areas/configuration-trust/SCR-000008/screen.md)と[BHV-000012](Details/BHV-000012/behavior.md)、[Detail対応](Details/02_UI_SPEC_Detail_Correspondence.md)の最新判断は限定再伝播・限定独立レビュー済み・残指摘0であり、以前の確認結果は履歴として扱う。
+入力・設定・利用可否・取消・競合・不明・内容・検証の懸念は上の対象相関、現行認可、処置前停止、部分結果・再観測と両定義の検証意図へ接続する。Workbench内蔵の相談は廃止し、この設定画面から相談を開始しない。操作／状態／結果の対応図は[SCR-000008](../04_UI/Details/Areas/configuration-trust/SCR-000008/screen.md)と[BHV-000012](Details/BHV-000012/behavior.md)を参照する。[Detail対応](Details/02_UI_SPEC_Detail_Correspondence.md)にある以前の確認結果は履歴として扱う。
 
 未確認は両定義の対象識別・確認負担、採用済みWorkbench／Host CLIの具体表示・案内と実利用評価に残る。今回の作成者照合で人間判断やUI工程Exitを代替しない。Architecture／Quality／Source・保存Schema・移行・実証は未追従。
 
@@ -707,9 +708,9 @@ UI-000008／SPEC-000012の最小ユーザー管理への更新により、下記
 
 <a id="current-initialization-pair"></a>
 
-### UI-000008／SPEC-000012の差分照合 — 管理書込みの入口
+### UI-000008／SPEC-000012の差分照合 — 管理一覧と書込みの入口
 
-[UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md)と[SPEC-000012](Definitions/SPEC-000012/spec_definition.md)が同じ境界を明示する。通常の管理書込みはWorkbenchだけが受け付け、MCPは本人照会と現在の権限で許可された管理読取りに限る。影響は操作入口・認可・可視性／非対象に閉じ、状態、保存結果、失敗と回復、Hostの限定操作、既存ロール分担を変更しない。他の31組のDefinition差分はない。既存の組別根拠と旧固定改訂版は保持し、この差分確認から実画面・工程Exitの成立を推定しない。
+[UI-000008](../04_UI/Definitions/UI-000008/ui_definition.md)と[SPEC-000012](Definitions/SPEC-000012/spec_definition.md)を照合した。利用者一覧と登録リポジトリ一覧、通常の管理書込みはWorkbenchのHTTPに限る。MCPで利用するアクセス管理の操作は本人照会だけとし、通常の開発操作は変えない。保存状態、失敗と回復、信頼端末の限定操作、既存ロール分担は変更しない。この差分照合を実画面・工程Exitの成立とはみなさない。
 
 ### UI-000008／SPEC-000012の現行対応 — 初回Host設定
 

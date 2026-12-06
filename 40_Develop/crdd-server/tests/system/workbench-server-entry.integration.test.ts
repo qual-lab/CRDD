@@ -841,7 +841,6 @@ test("CRDD Server CLIは終了eventの重複後もOwnerの確定を待つ", () =
       const entry = pathToFileURL(process.argv[1]).href;
       const complete = ${!fail};
       const app = \`
-        export const readProjectViewData = () => {};
         export const readWorkbenchServerConfiguration = () => {};
         export const startCrddServer = () => { throw new Error('unexpected mode'); };
         export async function startWorkbench() {
@@ -1343,22 +1342,21 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         assert.match(second.stderr, /shared_server_lock_occupied/u);
         assert.deepEqual(await readFile(serverLock), lockBytes);
       }
-      const response = await requestEntry(`${url}/api/workbench/context`, {
+      const response = await requestEntry(`${url}/api/session`, {
         ca: tls?.ca,
         headers: requestHeaders,
         signal: AbortSignal.timeout(5000),
       });
-      assert.equal(response.status, 200);
+      assert.equal(response.status, 401);
       const context = await response.json();
-      assert.equal(context.mode, "shared");
-      const model = context.access;
-      assert.equal(model.view, "access");
-      assert.equal(model.authenticated, false);
+      assert.equal(context.error, "login_required");
+      const model = context.details;
+      assert.equal(model.mode, "shared");
       assert.equal(Object.hasOwn(model, "portfolio"), false);
       assert.equal("project" in model, false);
       if (tls) {
         await assert.rejects(
-          requestEntry(`${url}/api/workbench/context`, {
+          requestEntry(`${url}/api/session`, {
             ca: Buffer.alloc(0),
             signal: AbortSignal.timeout(5000),
           }),
@@ -1368,7 +1366,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
               "SELF_SIGNED_CERT_IN_CHAIN",
             ].includes((error as NodeJS.ErrnoException).code ?? ""),
         );
-        const overwritten = await requestEntry(`${url}/api/workbench/context`, {
+        const overwritten = await requestEntry(`${url}/api/session`, {
           ca: tls.ca,
           headers: {
             "x-forwarded-proto": "http",
@@ -1377,20 +1375,20 @@ for (const mode of ["localhost", "public", "tls"] as const) {
           },
           signal: AbortSignal.timeout(5000),
         });
-        assert.equal(overwritten.status, 200);
-        assert.equal((await overwritten.json()).access.authenticated, false);
+        assert.equal(overwritten.status, 401);
+        assert.equal((await overwritten.json()).error, "login_required");
       }
       const selected = await requestEntry(
-        `${url}/api/workbench/overview?repositoryId=repository.unavailable`,
+        `${url}/api/repositories/repository.unavailable/context`,
         {
           ca: tls?.ca,
           headers: requestHeaders,
           signal: AbortSignal.timeout(5000),
         },
       );
-      assert.equal(selected.status, 403);
+      assert.equal(selected.status, 401);
       assert.deepEqual(await selected.json(), {
-        error: "workbench_context_unavailable",
+        error: "login_required",
       });
       const metadata = await requestEntry(
         `${url}/.well-known/oauth-protected-resource/mcp`,
@@ -1406,7 +1404,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         ...requestHeaders,
         authorization: "Bearer synthetic-invalid-bearer",
       };
-      const oldHttp = await requestEntry(`${url}/api/workbench/overview`, {
+      const oldHttp = await requestEntry(`${url}/api/session`, {
         ca: tls?.ca,
         headers: oldHeaders,
         signal: AbortSignal.timeout(5000),
@@ -1485,7 +1483,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         assert.equal(await readFile(serverLock, "utf8"), retained);
       }
       await assert.rejects(
-        fetch(`${internalUrl}/api/workbench/overview`, {
+        fetch(`${internalUrl}/api/session`, {
           signal: AbortSignal.timeout(2000),
         }),
       );
@@ -1515,7 +1513,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
       ) {
         if (listeningUrl)
           await assert.rejects(
-            fetch(`${listeningUrl}/api/workbench/overview`, {
+            fetch(`${listeningUrl}/api/session`, {
               signal: AbortSignal.timeout(2000),
             }),
           );

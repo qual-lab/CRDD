@@ -324,6 +324,10 @@ export function createBrowserSessions({
           : null;
       },
       readToken: (host) => activeHostToken(entry.session, host),
+      readCommitIdentity: (host, reference) =>
+        gitHosts
+          .get(host)
+          ?.links.readCommitIdentity(reference, entry.session.binding) ?? null,
       open: (host, reference) =>
         openGitHostExecutionAccess(
           gitHosts.get(host),

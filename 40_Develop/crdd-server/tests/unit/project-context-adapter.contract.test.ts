@@ -258,35 +258,29 @@ test("Project Context MCP lists only the supplied portfolio", async () => {
 });
 
 /**
- * 合成AdapterがRuntimeとContextを同じTool一覧へ公開することを検証する。
+ * 分割保存とProjectの文脈を同じTool一覧へ公開することを検証する。
  *
  * @responsibility Capability追加後もTool一覧とRouting対象が一致することを検証する。
  * @trace PPR-UT-006
- * @precondition Runtime依存はTool一覧では呼び出されない。
+ * @precondition 一覧取得では分割保存・Project本文を読まない。
  * @stimulus tools/listを合成Adapterへ渡す。
  * @observation 公開Tool名を取得する。
- * @oracle Project Context二ToolとCoordinator三Toolが一度ずつ存在する。
+ * @oracle Projectの二Toolと分割保存の判断Toolが重複せず、操作種別が一致する。
  * @cleanup N/A: 外部資源を作成しない。
  * @boundary PPR-UT-006=Direct Boundary: mcp Test Source→対象契約
  */
-test("MCP application publishes runtime and context tools without conflating them", async () => {
-  const calls = { authentication: 0, objective: 0, decision: 0, state: 0 };
+test("MCPはProjectの文脈と分割保存の操作を重複せずに公開する", async () => {
+  let projections = 0;
   const dependencies = {
-    coordinator: {
-      resolvePrincipalId: () => {
-        calls.authentication += 1;
-        return null;
-      },
-      runObjective: async () => {
-        calls.objective += 1;
-        return {};
-      },
-      getProjectState: async () => {
-        calls.state += 1;
-        return {};
+    workAttempts: {
+      repository: { kind: "local", directory: "unused-in-tool-list" },
+    },
+    projectContext: {
+      readPortfolio: async () => {
+        projections += 1;
+        return portfolio();
       },
     },
-    projectContext: { readPortfolio: async () => portfolio() },
   } satisfies McpServerDependencies;
   const response = await invokeMcpRequest(
     Object.freeze({
@@ -305,45 +299,28 @@ test("MCP application publishes runtime and context tools without conflating the
       }[];
     }
   ).tools;
-  assert.deepEqual(
-    tools.map(({ name }) => name).sort(),
-    [
-      MCP_PROJECT_CONTEXT_LIST_TOOL,
-      MCP_PROJECT_CONTEXT_GET_TOOL,
-      "crdd.start_run",
-      "crdd.resume_run",
-      "crdd.request_decision",
-      "crdd.answer_decision",
-      "crdd.apply_decision",
-      "crdd.close_decision",
-      "crdd.get_execution_state",
-    ].sort(),
+  const all = new Map(
+    tools.map((tool) => [tool.name, tool.annotations.readOnlyHint]),
   );
-  assert.ok(tools.some(({ name }) => name === MCP_PROJECT_CONTEXT_LIST_TOOL));
-  assert.ok(tools.some(({ name }) => name === MCP_PROJECT_CONTEXT_GET_TOOL));
-  const reads = new Set<string>([
-    MCP_PROJECT_CONTEXT_LIST_TOOL,
-    MCP_PROJECT_CONTEXT_GET_TOOL,
-    "crdd.get_execution_state",
-  ]);
-  for (const { name, annotations } of tools) {
-    assert.equal(annotations.readOnlyHint, reads.has(name), name);
-  }
-  assert.equal(
-    tools.filter(({ name }) => name === "crdd.get_execution_state").length,
-    1,
-  );
+  assert.equal(all.size, tools.length);
+  assert.equal(all.get(MCP_PROJECT_CONTEXT_LIST_TOOL), true);
+  assert.equal(all.get(MCP_PROJECT_CONTEXT_GET_TOOL), true);
+  assert.equal(all.get("crdd.list_decisions"), true);
+  assert.equal(all.get("crdd.get_work_attempt"), true);
+  for (const name of [
+    "crdd.request_decision",
+    "crdd.answer_decision",
+    "crdd.apply_decision",
+    "crdd.close_decision",
+    "crdd.start_work_attempt",
+  ])
+    assert.equal(all.get(name), false, name);
   const unregistered = await invokeMcpRequest(
     call("crdd.not_registered", {}),
     dependencies,
   );
   assert.equal(unregistered.error?.code, -32602);
-  assert.deepEqual(calls, {
-    authentication: 0,
-    objective: 0,
-    decision: 0,
-    state: 0,
-  });
+  assert.equal(projections, 0);
 });
 
 /**

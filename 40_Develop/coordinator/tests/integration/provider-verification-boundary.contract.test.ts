@@ -10,40 +10,6 @@ import fs from "node:fs";
 import test from "node:test";
 
 /**
- * 利用側の単段接続を同じSource Oracleで照合する。
- * @responsibility 元Sourceと旧Path変異へ同じexact参照条件を適用する。
- * @trace ERB-IT-004
- * @precondition Source本文だけを受け取る。
- * @stimulus 共通開始の現Ownerと旧Ownerからの移管操作importを調べる。
- * @observation 開始宣言とTask・助言の呼出し数。
- * @oracle 同じ開始処理に両用途を接続し、旧Ownerへ委譲しない。
- * @cleanup N/A: 同期の文字列検査のみ。
- * @boundary Source配線だけ。実資源や実行Authorityを証明しない。
- */
-function assertProviderExecutorConsumer(source: string, name: string) {
-  assert.equal(
-    [...source.matchAll(/\bfunction startDockerProcessController\(/gu)].length,
-    1,
-    name,
-  );
-  assert.equal(
-    [...source.matchAll(/(?<!function )\bstartDockerProcessController\(/gu)]
-      .length,
-    2,
-    name,
-  );
-  for (const match of source.matchAll(
-    /import\s*\{([^}]+)\}\s*from\s*["']\.\/(?:observation|controller)\.ts["']/g,
-  )) {
-    assert.doesNotMatch(
-      match[1] ?? "",
-      /verifyDocker(?:ProviderSubmissionNotice|UnissuedNotice|CleanupOutcome)|borrowDockerTerminalObservations/,
-      name,
-    );
-  }
-}
-
-/**
  * 本番SourceのOwner境界を検査する。
  * @responsibility 逆依存・二重観測Owner・生状態の公開を防ぐ。
  * @trace ERB-IT-004
@@ -67,19 +33,18 @@ test("固定Host接続は一つであり保存利用側はExecutorへ逆照会�
       /(?:from\s*|import\s*\()["'][^"']*(?:coordinator|domain-model|document-model|execution-model|configuration-model)\//,
     );
   }
-  const coordinator = new URL(
-    "../../../coordinator/src/execution/",
-    import.meta.url,
-  );
+  const coordinatorSource = new URL("../../src/", import.meta.url);
   const composition = fs.readFileSync(
-    new URL("../lifecycle/selection.ts", coordinator),
+    new URL("lifecycle/selection.ts", coordinatorSource),
     "utf8",
   );
   assert.equal([...composition.matchAll(/createExecutor\(/g)].length, 1);
-  const coordinatorSource = new URL(
-    "../../../coordinator/src/",
-    import.meta.url,
+  const attempt = fs.readFileSync(
+    new URL("lifecycle/workspace.ts", coordinatorSource),
+    "utf8",
   );
+  assert.match(attempt, /\bprepareProviderAttempt\(/u);
+  assert.doesNotMatch(attempt, /\bcreateExecutor\(/u);
   for (const file of fs.readdirSync(coordinatorSource, { recursive: true })) {
     if (typeof file !== "string" || !file.endsWith(".ts")) continue;
     const source = fs.readFileSync(
@@ -97,34 +62,18 @@ test("固定Host接続は一つであり保存利用側はExecutorへ逆照会�
       file,
     );
   }
-  for (const name of ["lifecycle/execution.ts"]) {
-    const source = fs.readFileSync(new URL(name, coordinatorSource), "utf8");
-    assertProviderExecutorConsumer(source, name);
-  }
-  for (const name of [
-    "persistence",
-    "observation",
-    "provider-executor",
-    "preparation",
-    "operation",
-    "controller",
-  ])
-    assert.equal(fs.existsSync(new URL(`${name}.ts`, coordinator)), false);
   // 元の終了観測のOwnerと、保存が実行制御を逆参照しないことを確認する。
   for (const name of [
     "lifecycle/host.ts",
     "lifecycle/environment.ts",
-    "lifecycle/execution.ts",
+    "lifecycle/workspace.ts",
   ]) {
     const source = fs.readFileSync(new URL(name, coordinatorSource), "utf8");
     assert.doesNotMatch(source, /createProviderObservationOwner/);
     if (name === "lifecycle/host.ts")
-      assert.doesNotMatch(
-        source,
-        /from\s+["'](?:\.\.\/execution\/recovery|\.\/execution)\.ts["']/,
-      );
+      assert.doesNotMatch(source, /from\s+["']\.\/workspace\.ts["']/);
     if (name === "lifecycle/environment.ts")
-      assert.doesNotMatch(source, /from\s+["']\.\/execution\.ts["']/);
+      assert.doesNotMatch(source, /from\s+["']\.\/workspace\.ts["']/);
     for (const symbol of [
       "verifyDockerProviderSubmissionNotice",
       "verifyDockerUnissuedNotice",
@@ -217,7 +166,7 @@ test("実試験ToolとSymbol管理情報は現行Sourceへ接続する", () => {
   assert.match(host, /createExecutor\(request,/);
   assert.doesNotMatch(host, /acquireLock/);
   for (const pkg of ["executor", "docker-isolation", "coordinator"]) {
-    const root = new URL("../../../" + pkg + "/", import.meta.url);
+    const root = new URL(`../../../${pkg}/`, import.meta.url);
     const manifest = JSON.parse(
       fs.readFileSync(new URL("symbol.json", root), "utf8"),
     ) as { symbols: { symbolId: string; path: string }[] };
@@ -228,7 +177,7 @@ test("実試験ToolとSymbol管理情報は現行Sourceへ接続する", () => {
       assert.equal(
         fs.statSync(new URL(symbol.path, root)).isFile(),
         true,
-        pkg + ":" + symbol.symbolId,
+        `${pkg}:${symbol.symbolId}`,
       );
     }
   }

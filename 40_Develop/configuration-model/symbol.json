@@ -121,9 +121,8 @@
         "RDL-IT-001"
       ],
       "verifies": [
-        "domain-model.runtime-area-result",
-        "domain-model.runtime-data-area-writer",
-        "domain-model.runtime-data-path-reader",
+        "configuration-model.source.src.storage.configuration-directory",
+        "configuration-model.source.src.storage.file-snapshot",
         "version-control.source.src.repository.location"
       ]
     },
@@ -162,7 +161,7 @@
     {
       "symbolId": "domain-model.tool-runtime-config",
       "kind": "module",
-      "path": "src/history/crud.ts",
+      "path": "src/tool-settings/crud.ts",
       "archIds": [
         "ARCH-000011"
       ]
@@ -170,7 +169,7 @@
     {
       "symbolId": "domain-model.test.integration.tool-runtime-config",
       "kind": "test-suite",
-      "path": "tests/integration/history-retention-config.contract.test.ts",
+      "path": "tests/integration/tool-settings.contract.test.ts",
       "qaIds": [
         "QA-000008"
       ],
@@ -260,17 +259,17 @@
       ]
     },
     {
-      "symbolId": "configuration-model.source.src.history.types",
+      "symbolId": "configuration-model.source.src.tool-settings.types",
       "kind": "file",
-      "path": "src/history/types.ts",
+      "path": "src/tool-settings/types.ts",
       "archIds": [
         "ARCH-000011"
       ]
     },
     {
-      "symbolId": "configuration-model.source.src.history.validation",
+      "symbolId": "configuration-model.source.src.tool-settings.validation",
       "kind": "file",
-      "path": "src/history/validation.ts",
+      "path": "src/tool-settings/validation.ts",
       "archIds": [
         "ARCH-000011"
       ]

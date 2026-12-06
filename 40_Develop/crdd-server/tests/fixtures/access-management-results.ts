@@ -36,10 +36,8 @@ if (mode === "timeout") {
   });
 }
 assert.equal(mode, "normal");
-let readResult: actualAccess.ManagementReadOutcome;
 let mutationResult: actualAccess.ManagementOperationOutcome;
 let currentResult: actualAccess.CurrentAccessOutcome;
-const read = mock.fn(() => readResult);
 const update = mock.fn(() => mutationResult);
 const current = mock.fn(() => currentResult);
 const replacement = mock.module(
@@ -47,7 +45,6 @@ const replacement = mock.module(
   {
     namedExports: {
       ...actualAccess,
-      readManagementState: read,
       updateUserName: update,
       readCurrentAccess: current,
     },
@@ -105,12 +102,12 @@ try {
     assert.equal(response.status, status);
     return response.json();
   };
-  const readRequest = {
+  const currentRequest = {
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
     params: {
-      name: "crdd.list_access_users",
+      name: MCP_CURRENT_ACCESS_TOOL,
       arguments: {},
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
@@ -162,40 +159,8 @@ try {
   } finally {
     await http.close();
   }
-  for (const reason of [
-    "management_read_rejected",
-    "management_read_unavailable",
-  ] as const) {
-    readResult = { status: "unavailable", reason };
-    const response: McpResponse = await invokeMcpSource(
-      handler,
-      readRequest,
-      new AbortController().signal,
-    );
-    assert.deepEqual(
-      (response.result as { structuredContent: unknown }).structuredContent,
-      {
-        status: "unavailable",
-        reason,
-      },
-    );
-  }
-  assert.equal(read.mock.callCount(), 2);
   const cancelled = new AbortController();
   cancelled.abort();
-  const beforeRead = read.mock.callCount();
-  const beforeAuthentication = current.mock.callCount();
-  assert.equal(
-    (await invokeMcpSource(handler, readRequest, cancelled.signal)).error?.code,
-    -32800,
-  );
-  assert.equal(read.mock.callCount(), beforeRead);
-  assert.equal(current.mock.callCount(), beforeAuthentication);
-
-  const currentRequest = {
-    ...readRequest,
-    params: { ...readRequest.params, name: MCP_CURRENT_ACCESS_TOOL },
-  };
   const beforeCurrentReads = current.mock.callCount();
   for (const role of ["developer", "manager", "administrator"] as const) {
     currentResult = {
@@ -256,56 +221,6 @@ try {
   );
   assert.equal(current.mock.callCount(), beforeCurrentReads + 8);
 
-  // 合成Owner結果で最終JSON-RPCのUTF-8境界を検査する。AM容量成立の主張ではない。
-  const users: { userId: string; username: string; role: "developer" }[] = [];
-  currentResult = {
-    status: "completed",
-    revision: 8,
-    user: { userId, username: "本人", role: "manager" },
-  };
-  readResult = {
-    status: "completed",
-    revision: 8,
-    users,
-  };
-  const empty = await invokeMcpSource(
-    handler,
-    readRequest,
-    new AbortController().signal,
-  );
-  const limit = 16_777_216;
-  const baseBytes = Buffer.byteLength(JSON.stringify(empty), "utf8");
-  const example = { userId, username: "あ", role: "developer" as const };
-  const perUserBytes = Buffer.byteLength(JSON.stringify(example), "utf8") + 1;
-  const count = Math.floor((limit - baseBytes + 1) / perUserBytes);
-  for (let index = 0; index < count; index++) {
-    users.push({
-      ...example,
-      userId: `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
-    });
-  }
-  const last = users.at(-1);
-  assert.ok(last);
-  last.username += "x".repeat(limit - (baseBytes + count * perUserBytes - 1));
-  const exact = await invokeMcpSource(
-    handler,
-    readRequest,
-    new AbortController().signal,
-  );
-  assert.equal(Buffer.byteLength(JSON.stringify(exact), "utf8"), limit);
-  assert.equal((exact.result as { isError: boolean }).isError, false);
-  last.username += "x";
-  const over = await invokeMcpSource(
-    handler,
-    readRequest,
-    new AbortController().signal,
-  );
-  assert.deepEqual(
-    (over.result as { structuredContent: unknown }).structuredContent,
-    readResult,
-  );
-  assert.equal((over.result as { isError: boolean }).isError, false);
-  assert.equal(Buffer.byteLength(JSON.stringify(over), "utf8"), limit + 1);
   assert.equal(update.mock.callCount(), failureReasons.length + 1);
 } finally {
   replacement.restore();

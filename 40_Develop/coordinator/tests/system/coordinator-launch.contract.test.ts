@@ -8,12 +8,12 @@
  * @boundary PRL-ST-001=System: 公開入口と正式API。
  */
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { resolveCoordinatorLaunch } from "../../src/cli/command.ts";
 import * as coordinatorRoot from "../../src/index.ts";
 
@@ -54,7 +54,7 @@ watch(fs,"readFileSync",(fd)=>{if(fd===0){counts.stdin++;return true;}return fal
 for(const key of ["on","once","addListener"])watch(process,key,(signal)=>{if(signal==="SIGINT"||signal==="SIGTERM"){counts.signals++;return true;}return false;});
 for(const key of ["read","setEncoding"])watch(process.stdin,key,()=>{counts.stdin++;return true;});
 for(const stream of [process.stdout,process.stderr])watch(stream,"write",()=>{counts.output++;return true;});
-let failure=null;try{await import(${JSON.stringify(command + "?passive-import")});}catch(error){failure=error instanceof Error?error.message:"unknown";}finally{for(const cleanup of restore.reverse())cleanup();module.restore();}
+let failure=null;try{await import(${JSON.stringify(`${command}?passive-import`)});}catch(error){failure=error instanceof Error?error.message:"unknown";}finally{for(const cleanup of restore.reverse())cleanup();module.restore();}
 stdout.call(process.stdout,JSON.stringify({counts,failure}));if(failure)process.exitCode=1;`;
   const child = spawnSync(
     process.execPath,
@@ -125,40 +125,19 @@ await import(${JSON.stringify(command)});assert.equal(calls,0);`;
  * @boundary PRL-ST-001=System: CLIと正式APIの接続。
  */
 test("新文法は対象と操作を一意に解決し機械出力条件を維持する", () => {
-  for (const args of [
-    [
-      "run",
-      "advice",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-    [
-      "run",
-      "task",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-    [
-      "run",
-      "objective",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-  ]) {
-    assert.equal(resolveCoordinatorLaunch(args, terminal).status, "blocked");
-    const result = resolveCoordinatorLaunch(args, {
-      ...terminal,
-      stdoutIsTty: false,
-    });
-    assert.equal(result.status, "ready");
-    if (result.status === "ready") assert.deepEqual(result.forwardedArgs, args);
-  }
+  const task = [
+    "run",
+    "task",
+    "--request-stdin",
+    "--json",
+    "--principal-id",
+    "local.email.fixture@example.invalid",
+  ];
+  assert.equal(resolveCoordinatorLaunch(task, terminal).status, "blocked");
+  assert.deepEqual(
+    resolveCoordinatorLaunch(task, { ...terminal, stdoutIsTty: false }),
+    { status: "ready", forwardedArgs: task },
+  );
   assert.equal(
     resolveCoordinatorLaunch(["project", "init", "--json"], terminal).status,
     "blocked",
@@ -188,7 +167,6 @@ test("新文法は対象と操作を一意に解決し機械出力条件を維�
       "local.email.fixture@example.invalid",
     ],
     ["run", "task", "--request-stdin", "--json"],
-    ["run", "objective", "--request-stdin", "--json"],
     ["project", "--initialize", "--json"],
     ["automation", "capabilities", "--json"],
     ["interactive", "doctor"],
@@ -198,6 +176,26 @@ test("新文法は対象と操作を一意に解決し機械出力条件を維�
     ["promote-release"],
   ])
     assert.equal(resolveCoordinatorLaunch(args, terminal).status, "blocked");
+});
+
+test("旧Objective CLIは引数がそろっていても標準入力の解析前に拒否する", () => {
+  const child = spawnSync(
+    process.execPath,
+    [
+      launcher,
+      "run",
+      "objective",
+      "--request-stdin",
+      "--json",
+      "--principal-id",
+      "local.email.fixture@example.invalid",
+    ],
+    { input: "{", encoding: "utf8", windowsHide: true, timeout: 15_000 },
+  );
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 64, child.stderr || child.stdout);
+  assert.equal(child.stdout, "");
+  assert.match(child.stderr, /coordinator_launch_arguments_invalid/u);
 });
 
 /**
@@ -267,14 +265,8 @@ test("公開helpと能力一覧は新文法だけを案内する", () => {
   );
   assert.equal(child.status, 0, child.stderr);
   const value = JSON.parse(child.stdout);
-  assert.equal(value.contractRevision, 11);
+  assert.equal(value.contractRevision, 13);
   assert.equal(value.executionAuthorityIssued, false);
-  assert.ok(value.operations.includes("runTask"));
-  assert.ok(
-    value.commands.some(
-      (command: { command: string }) => command.command === "run advice",
-    ),
-  );
   assert.equal(value.operations.includes("readRepositoryAiSelection"), false);
   assert.equal(value.operations.includes("saveRepositoryAiSelection"), false);
   for (const operation of value.operations)
@@ -383,14 +375,11 @@ test("同一Processの配送はPID・引数・stdin・cwdを維持し例外を�
   for (const { fail, operation } of [
     { fail: false, operation: "task" },
     { fail: true, operation: "task" },
-    { fail: false, operation: "advice" },
-    { fail: true, operation: "advice" },
   ]) {
     const script = `import {getCapabilities,isSupportedNodeRuntime} from ${JSON.stringify(apiUrl)};
  import {isPrincipalId} from ${JSON.stringify(modelUrl)};
  ${declarations}
- const runProjectCommand=async()=>{};
- const runSingleTaskCommand=async(args)=>{if(${fail})throw Error("PRIVATE_FIXTURE_DETAIL");const chunks=[];for await(const c of process.stdin)chunks.push(c);console.log(JSON.stringify({pid:process.pid,args,cwd:process.cwd(),input:Buffer.concat(chunks).toString("hex")}));process.exitCode=37;};
+ const runTaskCommand=async(args)=>{if(${fail})throw Error("PRIVATE_FIXTURE_DETAIL");const chunks=[];for await(const c of process.stdin)chunks.push(c);console.log(JSON.stringify({pid:process.pid,args,cwd:process.cwd(),input:Buffer.concat(chunks).toString("hex")}));process.exitCode=37;};
  await runCoordinatorCommand(["run",${JSON.stringify(operation)},"--request-stdin", "--json", "--principal-id", "local.email.fixture@example.invalid"]);`;
     const input = Buffer.from('{"text":"日本語"}\n');
     const child = spawnSync(

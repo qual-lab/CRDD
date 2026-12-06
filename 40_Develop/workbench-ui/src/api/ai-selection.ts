@@ -9,7 +9,7 @@ import type { AiSelectionSaveResult } from "@qual-lab/crdd-configuration-model";
 import { requestWorkbench } from "./connection.ts";
 import { workbenchPath } from "./path.ts";
 import {
-  validateAiSelectionResponse,
+  validateAiSelectionResource,
   validateAiSelectionSnapshot,
 } from "./response.ts";
 
@@ -27,11 +27,11 @@ export async function requestAiSelection(
     browserSession,
   );
   if (response.status !== 200) throw new Error("ai_selection_unavailable");
-  const result = validateAiSelectionResponse(await response.json());
+  const result = validateAiSelectionResource(await response.json());
   if (
-    result.status === "blocked" &&
-    result.reason !== "ai_selection_file_invalid" &&
-    result.reason !== "ai_selection_config_invalid"
+    result.selection.status === "blocked" &&
+    result.selection.reason !== "ai_selection_file_invalid" &&
+    result.selection.reason !== "ai_selection_config_invalid"
   )
     throw new Error("ai_selection_unavailable");
   return result;

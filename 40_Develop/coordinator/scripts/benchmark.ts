@@ -18,24 +18,25 @@ import fs, {
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { ExecutionStorageBlockedError } from "@qual-lab/crdd-execution-model";
+import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
+import {
+  ExecutionStorageBlockedError,
+  isPrincipalId,
+} from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
   type RepositoryResult,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import {
-  runTask,
-  type TaskRunResult,
-  type TaskSessionContext,
-} from "../src/index.ts";
+import { readStableFileSnapshot } from "../src/cli/command.ts";
+import { executeLocalTask } from "../src/cli/task.ts";
 import {
   RepositoryDataBlockedError,
   ensureRepositoryExecutionDataArea,
   requireReadyRepositoryExecutionDataArea,
 } from "../src/lifecycle/host.ts";
 import {
-  snapshotJsonValue,
+  inspectTaskRunRequest,
   snapshotPlainArray,
   snapshotPlainRecord,
 } from "../src/lifecycle/validation.ts";
@@ -45,13 +46,16 @@ import { assertSupportedCoordinatorNodeRuntime } from "../src/lifecycle/environm
  * 通常Task二件を外側から計測するための局所依存。
  * @responsibility 実行・観測・時計・期限だけを既存Ownerへ接続する。
  * @trace ARCH-000004
- * @shape 通常runTaskと固定Source観測、時計、Timer。
+ * @shape 通常の単発Task実行と固定Source観測、時計、Timer。
  * @boundary 開発Scriptだけの試験接続。製品Rootへ公開しない。
  * @security 新しいAuthorityやSessionを発行しない。
  */
+type MeasuredTaskResult = Awaited<ReturnType<typeof executeLocalTask>>;
+
 type Dependencies = Readonly<{
-  runTask: typeof runTask;
+  executeTask: typeof executeLocalTask;
   getRepository: (candidate: unknown) => RepositoryResult;
+  readProjectId: (root: string) => string | null;
   observeSource: typeof observeDevelopmentSource;
   now: () => number;
   wallNow: () => number;
@@ -60,8 +64,14 @@ type Dependencies = Readonly<{
 }>;
 
 const productionDependencies: Dependencies = Object.freeze({
-  runTask,
+  executeTask: executeLocalTask,
   getRepository,
+  readProjectId: (root) =>
+    parseRepositoryProjectContextMarkdown(
+      readStableFileSnapshot(
+        path.join(root, "PROJECT_CONTEXT.md"),
+      ).bytes.toString("utf8"),
+    ).result?.projectId ?? null,
   observeSource: observeDevelopmentSource,
   now: () => performance.now(),
   wallNow: Date.now,
@@ -76,8 +86,8 @@ const productionDependencies: Dependencies = Object.freeze({
  * @input 明示Project・Principal・期限・Source期待値・通常Task二件、検証済みRootと取消。
  * @returns 各Taskの元結果、経過時間、Source前後観測と計測状態。
  * @precondition 起動できるローカル利用者が通常操作の入力を明示する。
- * @postcondition runTaskの終了・取消joinを待ち、TimerとListenerを解放する。
- * @effect 通常runTaskの保存・実行だけを発行する。再送・自動回復は追加しない。
+ * @postcondition 元の試行の終了・取消を待ち、TimerとListenerを解放する。
+ * @effect 通常の単発Taskの保存・実行だけを発行する。再送・自動回復は追加しない。
  * @failure 不正入力は実行前拒否。開始後例外・回収不明は後続を停止する。
  * @invariant 計測成功を採用・公開・品質保証へ拡張しない。
  * @boundary 開発Scriptと通常Taskの完成操作。
@@ -91,7 +101,7 @@ async function executeMeasurement(
   dependencies: Dependencies,
 ) {
   const results: Array<
-    Readonly<{ elapsedMs: number | null; result: TaskRunResult }>
+    Readonly<{ elapsedMs: number | null; result: MeasuredTaskResult }>
   > = [];
   let before: ReturnType<typeof observeDevelopmentSource> = null;
   let after: ReturnType<typeof observeDevelopmentSource> = null;
@@ -122,8 +132,8 @@ async function executeMeasurement(
       Object.keys(fixed).length !== 5 ||
       typeof fixed.projectId !== "string" ||
       !fixed.projectId ||
-      typeof fixed.principalId !== "string" ||
-      !fixed.principalId ||
+      !isPrincipalId(fixed.principalId) ||
+      !fixed.principalId.startsWith("local.email.") ||
       !Number.isSafeInteger(fixed.expiresAtMs) ||
       !Number.isFinite(remaining) ||
       remaining <= 0 ||
@@ -134,24 +144,21 @@ async function executeMeasurement(
       tasks.value.length !== 2
     )
       throw new Error("measurement_input_invalid");
-    // 要求の意味検査はrunTaskのOwnerに任せ、ここでは独立捕捉と二IDの相異だけを扱う。
-    const commands = tasks.value.map(
-      (value) => snapshotJsonValue(value) as Record<string, unknown>,
-    );
+    const [first, second] = tasks.value.map(inspectTaskRunRequest);
     if (
-      commands.some(
-        (command) =>
-          !command ||
-          typeof command !== "object" ||
-          typeof command.requestId !== "string" ||
-          !command.requestId,
-      ) ||
-      commands[0]?.requestId === commands[1]?.requestId
+      !first ||
+      !second ||
+      first.requestId === second.requestId ||
+      [first, second].some(
+        (command) => command.workType !== null || command.choice !== undefined,
+      )
     )
       throw new Error("measurement_input_invalid");
     const repository = dependencies.getRepository(repositoryRoot);
     if (repository.status !== "completed" || !repository.capability)
       throw new Error("measurement_repository_invalid");
+    if (dependencies.readProjectId(repositoryRoot) !== fixed.projectId)
+      throw new Error("measurement_project_unconfirmed");
     before = dependencies.observeSource();
     if (!before || before.sourceSha256 !== fixed.expectedSourceSha256)
       throw new Error("measurement_source_unconfirmed");
@@ -161,16 +168,7 @@ async function executeMeasurement(
       cancel,
       Math.max(0, (fixed.expiresAtMs as number) - dependencies.wallNow()),
     );
-    const context: TaskSessionContext = Object.freeze({
-      rootCapability: repository.capability,
-      projectId: fixed.projectId,
-      principalId: fixed.principalId,
-      consumer: "coordinator_cli",
-      // 信頼されたローカル入口の閲覧・操作許可。AM認証の代替ではない。
-      // 取消・期限はSignalと開始条件で扱い、終了結果の閲覧認可を失効させない。
-      authorize: () => true,
-    });
-    for (const command of commands) {
+    for (const command of [first, second]) {
       if (
         cancellation.signal.aborted ||
         dependencies.wallNow() >= (fixed.expiresAtMs as number)
@@ -180,13 +178,14 @@ async function executeMeasurement(
       }
       const startedAt = dependencies.now();
       started = true;
-      const result = await dependencies.runTask(
-        context,
+      const result = await dependencies.executeTask(
+        repository.capability,
+        fixed.principalId,
         command,
         cancellation.signal,
       );
       started = false;
-      cleanupConfirmed = cleanupConfirmed && result.cleanupConfirmed === true;
+      cleanupConfirmed = cleanupConfirmed && result.status !== "unknown";
       let elapsedMs: number | null = null;
       try {
         const elapsed = dependencies.now() - startedAt;
@@ -206,10 +205,9 @@ async function executeMeasurement(
       }
       if (
         !cleanupConfirmed ||
-        result.recoveryIds?.length ||
-        result.secondaryFailures.length ||
-        result.status === "unknown" ||
-        result.status === "cancelled"
+        "recoveryId" in result ||
+        result.status === "cancelled" ||
+        result.status === "paused"
       ) {
         reason = "measurement_task_unsettled";
         break;
@@ -237,7 +235,7 @@ async function executeMeasurement(
   ).length;
   return Object.freeze({
     contract: "crdd-coordinator/development-provider-measurement",
-    contractRevision: 4,
+    contractRevision: 5,
     status:
       reason === null && completedCount === 2 && cleanupConfirmed
         ? "completed"
@@ -271,11 +269,14 @@ async function executeMeasurement(
           }),
     cleanupConfirmed,
     recoveryIds: Object.freeze([
-      ...new Set(results.flatMap((entry) => entry.result.recoveryIds ?? [])),
+      ...new Set(
+        results.flatMap(({ result }) =>
+          "recoveryId" in result ? [result.recoveryId] : [],
+        ),
+      ),
     ]),
     manualRecoveryRequired:
-      !cleanupConfirmed ||
-      results.some((entry) => !!entry.result.recoveryIds?.length),
+      !cleanupConfirmed || results.some(({ result }) => "recoveryId" in result),
     taskRetryAllowed: false,
     timeToHumanAcceptedResultMeasured: false,
   });

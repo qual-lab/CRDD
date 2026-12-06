@@ -10,6 +10,7 @@ import {
   type TopicMeetingAccess,
   type TopicMeetingListQuery,
 } from "@qual-lab/crdd-document-model";
+import { GitHostLinkRequired } from "../service/access.ts";
 import {
   executeRecordWrite,
   type RecordActionName,
@@ -19,18 +20,18 @@ import {
 import { protocolComplete, protocolError } from "./mcp-protocol.ts";
 import type { McpResponse, McpToolCall } from "./mcp-types.ts";
 import {
-  MCP_TOPIC_LIST_TOOL,
-  MCP_TOPIC_GET_TOOL,
-  MCP_TOPIC_CREATE_TOOL,
-  MCP_TOPIC_UPDATE_TOOL,
-  MCP_TOPIC_DELETE_TOOL,
-  MCP_TOPIC_PROMOTE_TOOL,
-  MCP_MEETING_LIST_TOOL,
-  MCP_MEETING_GET_TOOL,
   MCP_MEETING_CREATE_TOOL,
-  MCP_MEETING_UPDATE_TOOL,
   MCP_MEETING_DELETE_TOOL,
+  MCP_MEETING_GET_TOOL,
+  MCP_MEETING_LIST_TOOL,
   MCP_MEETING_TREAT_OUTCOME_TOOL,
+  MCP_MEETING_UPDATE_TOOL,
+  MCP_TOPIC_CREATE_TOOL,
+  MCP_TOPIC_DELETE_TOOL,
+  MCP_TOPIC_GET_TOOL,
+  MCP_TOPIC_LIST_TOOL,
+  MCP_TOPIC_PROMOTE_TOOL,
+  MCP_TOPIC_UPDATE_TOOL,
 } from "./operation-catalog.ts";
 
 export type McpRecordOperationsResolver = (
@@ -225,7 +226,8 @@ export async function dispatchTopicMeetingCall(
         isError: record === null,
       });
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof GitHostLinkRequired) throw error;
     if (records && signal.aborted)
       return protocolError(params.id, -32800, "Request cancelled");
     return protocolError(params.id, -32603, "Internal error");

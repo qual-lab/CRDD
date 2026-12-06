@@ -16,30 +16,30 @@ Behavior ID: `BHV-000002`
 
 | 観点 | 判定 | 契約／理由 |
 |---|---|---|
-| Trigger | Applicable | 目的・受入条件・対象範囲を委任する時、Task完了後にObjectiveを判断する時、またはObjective受入後にMilestoneを判断する時 |
-| Precondition | Applicable | 委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。Objective判断時は対象Taskの完了根拠とObjective受入条件を、Milestone判断時は対象Objectiveの受入根拠とMilestone受入条件を確認できる |
-| Authority | Applicable | Project運営者が委任範囲、Objective受入およびMilestone受入を判断する。Runtimeは範囲を拡張せず、Task完了から上位受入を推定しない |
+| Trigger | Applicable | 目的・受入条件・対象範囲を委任する時、Objectiveの調停終了後に成果受入を判断する時 |
+| Precondition | Applicable | 委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。判断の対象は終了した調停に限る。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行が完了していることを求める |
+| Authority | Applicable | 現在の権限を持つProject運営者が委任範囲とObjectiveの成果受入を判断する。Runtimeは範囲を拡張せず、Task完了から上位受入を推定しない |
 | Input | Applicable | 委任範囲と権限を確定して受理するに必要な対象Identity、入力値、出所および観測時点 |
 | Validation | Applicable | 前提条件、Authority、対象Identity、入力完全性および現在性をEffect前に確認する |
-| State／Transition | Applicable | 目的、範囲、担い手、決定権限、節目を検証し、実行可能な依頼だけを受理する。 |
+| State／Transition | Applicable | 目的、範囲、担い手、決定権限を確認し、実行可能な依頼だけを受理する。 |
 | Sequence | Applicable | Trigger→Precondition／Authority／Validation→State／Effect→Resultの順を保つ |
-| Effect | Applicable | 受理前はEffect 0。受理後はTask作成だけを許し、Provider Effectは別状態とする。 |
-| Output | Applicable | 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Task完了、Objective受入、Milestone受入を別の判断として保持する。 |
-| Failure | Applicable | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Task完了をObjective受入へ、Objective受入をMilestone受入へ推定した場合は契約違反としてEffect 0で停止する。 |
+| Effect | Applicable | 委任は受理された場合だけTaskを作成できる。成果受入は対象Objectiveの判断だけを記録し、回答と適用を分ける。どちらの操作もProviderの起動やGit操作を直接発行しない。 |
+| Output | Applicable | 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Taskの完了とObjectiveの成果受入を別に保持する。 |
+| Failure | Applicable | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Taskの完了だけを根拠に受入済みとしてはならない。対象、根拠または認可を確認できなければ判断を適用しない。 |
 | Recovery | Applicable | 失敗・観測不能時は新しいEffectを暗黙に発行せず、同じIdentityと未解消義務を保持して安全な再確認先を返す。 |
 
 ## 3. Behavior Flow
 
 ```text
-目的・受入条件・対象範囲を委任する時、Task完了後にObjectiveを判断する時、またはObjective受入後にMilestoneを判断する時
+目的・受入条件・対象範囲を委任する時、Objectiveの調停終了後に成果受入を判断する時
   ↓
-委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。Objective判断時は対象Taskの完了根拠とObjective受入条件を、Milestone判断時は対象Objectiveの受入根拠とMilestone受入条件を確認できる
+委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。判断の対象は終了した調停に限る。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行が完了していることを求める
   ↓
 Authority・対象Identity・入力を検証
   ├─ 不足／不一致 → Effect 0で理由と戻り先
   └─ 成立
        ↓
-目的、範囲、担い手、決定権限、節目を検証し、実行可能な依頼だけを受理する。
+目的、範囲、担い手、決定権限を確認し、実行可能な依頼だけを受理する。
        ↓
 Success／Reject／Failure／Unknownを同じContextで返す
 ```
@@ -57,9 +57,9 @@ Success／Reject／Failure／Unknownを同じContextで返す
 
 | Condition | 観測可能な成立／不成立 | Qualityへの引き渡し |
 |---|---|---|
-| Normal | 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Task完了、Objective受入、Milestone受入を別の判断として保持する。 | Source SPECと同じ正常義務へ統合 |
+| Normal | 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Taskの完了とObjectiveの成果受入を別に保持する。 | Source SPECと同じ正常義務へ統合 |
 | Boundary | 対象、Authority、現在性または入力の境界を越えず、対象外へEffectを発行しない | 境界条件を独立観測する |
-| Failure | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Task完了をObjective受入へ、Objective受入をMilestone受入へ推定した場合は契約違反としてEffect 0で停止する。 | 失敗を成功・未実行・不存在へ畳まない |
+| Failure | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Taskの完了だけを根拠に受入済みとしてはならない。対象、根拠または認可を確認できなければ判断を適用しない。 | 失敗を成功・未実行・不存在へ畳まない |
 | Unknown | 不足を既定値で補完せず、新しいEffectを発行せず現在状態と未解消義務を保持する | 観測不能を正常値へ畳まず再観測可能にする |
 | Recovery | 失敗・観測不能時は新しいEffectを暗黙に発行せず、同じIdentityと未解消義務を保持して安全な再確認先を返す。 | Recoveryが非該当の場合も安全な戻り先を確認する |
 

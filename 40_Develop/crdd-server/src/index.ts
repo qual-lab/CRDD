@@ -7,22 +7,27 @@
  * @boundary パッケージの型専用入口。実行時の公開入口は ./cli に限る。
  */
 export type { ExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
+export type {
+  WorkAttemptReviewDetails,
+  WorkObjectivePage,
+  WorkObjectiveProgress,
+  WorkTaskPage,
+} from "@qual-lab/crdd-execution-model";
 export type { ManagementResult, ManagementView } from "./service/access.ts";
 export type { AiSelectionView } from "./service/configuration.ts";
 export type {
-  AiRequestMode,
-  AiRequestSnapshot,
-  AiResultItem,
-} from "./service/ai-request.ts";
-export type {
   OwnerArtifactCatalog,
   ProjectPageResponse,
-  ProjectPlanObservation,
-  ProjectQualityObservation,
 } from "./service/project-context.ts";
-export type { RepositoryFilesResponse } from "./service/repository.ts";
+export type { WorkspaceGitStatus } from "./service/repository.ts";
 export type {
-  WorkbenchHttpRoute,
-  WorkspaceHttpRoutes,
-} from "./transport/api-server.ts";
-export type { ViewResponse } from "./transport/api-types.ts";
+  RegisteredWorkspaceChanges,
+  RegisteredWorkspaceDiff,
+  RegisteredWorkspaceTree,
+  WorkspaceStagingDiffResponse,
+} from "./service/workspace.ts";
+export type { WorkbenchHttpRoute } from "./transport/api-server.ts";
+export type {
+  AiSelectionResourceResponse,
+  ViewResponse,
+} from "./transport/api-types.ts";

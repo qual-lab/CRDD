@@ -16,7 +16,7 @@ import {
   inspectRecordResponse,
   inspectTopicMeetingActionResult,
 } from "../../src/api/record.ts";
-import { createSelectedWorkbenchViewUrl } from "../../src/api/view.ts";
+import { createRepositoryContextUrl } from "../../src/api/view.ts";
 
 /**
  * Form操作をRESTのリソース・メソッドへ固定する。
@@ -272,26 +272,25 @@ test("内容結果は五fieldと操作・種別・Effectを相関検査する", 
  * @cleanup N/A: URL値のみ。
  * @boundary 通信後の応答相関はCallerの確認対象。
  */
-test("fresh概要URLは選択だけを搬送し記録検索条件は混ぜない", () => {
+test("リポジトリ文脈URLには画面の検索条件を送らない", () => {
   const current = new URL(
     "http://localhost/?repositoryId=repo-a&topicQuery=abc#topics",
   );
   const next = new URL(
-    createSelectedWorkbenchViewUrl(current, "repo-a"),
+    createRepositoryContextUrl(current, "repo-a", "repo-a"),
     current,
   );
-  assert.equal(next.pathname, "/api/workbench/overview");
-  assert.equal(next.searchParams.get("repositoryId"), "repo-a");
-  assert.equal(next.searchParams.has("route"), false);
-  assert.deepEqual([...next.searchParams.keys()], ["repositoryId"]);
-  assert.throws(() => createSelectedWorkbenchViewUrl(current, "repo-b"));
+  assert.equal(next.pathname, "/api/repositories/repo-a/context");
+  assert.equal(next.search, "");
+  assert.throws(() => createRepositoryContextUrl(current, "repo-b", "repo-b"));
+  assert.throws(() => createRepositoryContextUrl(current, "repo-a", "repo-b"));
   current.searchParams.append("repositoryId", "repo-a");
-  assert.throws(() => createSelectedWorkbenchViewUrl(current, "repo-a"));
+  assert.throws(() => createRepositoryContextUrl(current, "repo-a", "repo-a"));
   assert.equal(
     new URL(
-      createSelectedWorkbenchViewUrl(new URL("http://localhost/"), null),
+      createRepositoryContextUrl(new URL("http://localhost/"), null, "repo-a"),
       current,
-    ).searchParams.get("route"),
-    null,
+    ).pathname,
+    "/api/repositories/repo-a/context",
   );
 });

@@ -60,7 +60,6 @@ function config() {
       executor: { ...task },
       independent_reviewer: { ...task },
       result_integration: { ...advice },
-      advice: { ...advice },
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},

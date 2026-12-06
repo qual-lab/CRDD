@@ -12,11 +12,13 @@ import {
   getAuthenticationDefinition,
   parseProviderResult,
   planExecution,
+  readProviderTaskReviewSummary,
   resolveModelSelection,
   type ExecutionResult,
   type ExecutionPlan,
 } from "@qual-lab/crdd-ai-adapter";
 import {
+  buildWorkspaceSubmoduleMountPair,
   describeIsolationConfiguration,
   executeIsolation,
   type IsolationExecutionResult,
@@ -26,7 +28,12 @@ import {
   type IsolationCommandResult,
 } from "@qual-lab/crdd-docker-isolation";
 import { acquireLock, type LockResult } from "@qual-lab/crdd-lock";
-import { releaseHomeLease } from "./cleanup.ts";
+import {
+  rememberAttemptResourcesClosed,
+  rememberReleasedAttemptCompletion,
+  releaseHomeLease,
+  settleAttemptHomeLease,
+} from "./cleanup.ts";
 import { createLifecycleControl } from "./execute.ts";
 import type {
   Executor,
@@ -194,6 +201,7 @@ async function executeAttempt(
     null;
   let providerTurnObservation: Readonly<Record<string, unknown>> | null = null;
   let reviewFindings: readonly TaskReviewFinding[] | null = null;
+  let reviewSummary: string | null = null;
   let isSubscriptionAuthConfirmed = false;
   let wasProviderContainerCreationObserved = false;
   let wasProviderProcessCompletionObserved = false;
@@ -293,6 +301,7 @@ async function executeAttempt(
       Array.isArray(providerResult.reviewFindings)
         ? (providerResult.reviewFindings as readonly TaskReviewFinding[])
         : null;
+    reviewSummary = readProviderTaskReviewSummary(providerResult);
     resultBytes = output.resultBytes;
     resultSha256 = output.resultSha256;
     return true;
@@ -751,18 +760,25 @@ async function executeAttempt(
         networksAbsent;
       if (resourcesClosed) {
         try {
+          rememberAttemptResourcesClosed(
+            observation,
+            record.homeLease,
+            plan.stableLogicalHomeBindingHash,
+          );
           await state.callbacks.onResourcesClosed?.(observation);
         } catch {
           reject("docker_process_controller_execution_failed_closed");
         }
       }
       record.homeLeaseReleaseAttempted = resourcesClosed;
-      homeLeaseReleased = resourcesClosed && releaseHomeLease(record.homeLease);
+      completedObservation = settleAttemptHomeLease(
+        record.homeLease,
+        observation,
+        plan.stableLogicalHomeBindingHash,
+        resourcesClosed,
+      );
+      homeLeaseReleased = completedObservation.homeLeaseReleased;
       record.homeLeaseReleased = homeLeaseReleased;
-      completedObservation = Object.freeze({
-        ...observation,
-        homeLeaseReleased,
-      });
       try {
         await state.callbacks.onCleanupCompleted?.(completedObservation);
       } catch {
@@ -841,6 +857,11 @@ async function executeAttempt(
   }
   try {
     if (completedObservation) {
+      rememberReleasedAttemptCompletion(
+        finalResult,
+        completedObservation,
+        reviewSummary ?? undefined,
+      );
       const pending = state.callbacks.onCompleted?.(
         finalResult,
         completedObservation,
@@ -1211,6 +1232,9 @@ export function prepareAttempt(
       ? ["workspaceProtection"]
       : []),
     ...(Object.hasOwn(rawTarget, "reviewerMasks") ? ["reviewerMasks"] : []),
+    ...(Object.hasOwn(rawTarget, "workspaceSubmodules")
+      ? ["workspaceSubmodules"]
+      : []),
   ]);
   if (!targetData || paths.tmp !== targetData.temporarySourcePath) return null;
   for (const key of [
@@ -1273,6 +1297,39 @@ export function prepareAttempt(
     }
     reviewerMasks = Object.freeze(copied);
   }
+  let workspaceSubmodules: AttemptRequest["target"]["workspaceSubmodules"];
+  if (Object.hasOwn(targetData, "workspaceSubmodules")) {
+    const raw = targetData.workspaceSubmodules;
+    if (
+      captured.purpose !== "task" ||
+      !protection ||
+      !Array.isArray(raw) ||
+      types.isProxy(raw) ||
+      Object.getPrototypeOf(raw) !== Array.prototype ||
+      Reflect.ownKeys(raw).length !== raw.length + 1
+    )
+      return null;
+    const copied: NonNullable<typeof workspaceSubmodules>[number][] = [];
+    for (let i = 0; i < raw.length; i++) {
+      const child = copyPlainDataRecord(readOwnDataProperty(raw, String(i)), [
+        "relativePath",
+        "gitKind",
+      ]);
+      if (
+        !child ||
+        typeof child.relativePath !== "string" ||
+        (child.gitKind !== "file" && child.gitKind !== "directory")
+      )
+        return null;
+      copied.push(
+        Object.freeze({
+          relativePath: child.relativePath,
+          gitKind: child.gitKind,
+        }),
+      );
+    }
+    workspaceSubmodules = Object.freeze(copied);
+  }
   if (
     captured.purpose === "task" &&
     captured.taskRole === "reviewer" &&
@@ -1285,6 +1342,7 @@ export function prepareAttempt(
       ...targetData,
       ...(protection ? { workspaceProtection: protection } : {}),
       ...(reviewerMasks ? { reviewerMasks } : {}),
+      ...(workspaceSubmodules ? { workspaceSubmodules } : {}),
     }),
   }) as AttemptRequest;
   const { target, selection: modelSelection } = request;
@@ -1400,6 +1458,7 @@ export function prepareAttempt(
     providerInput: task?.input ?? advice?.input ?? null,
     workspaceSourcePath: task ? target.workspaceSourcePath : null,
     ...(reviewerMasks ? { reviewerMasks } : {}),
+    ...(workspaceSubmodules ? { workspaceSubmodules } : {}),
     ...(target.workspaceProtection
       ? { workspaceProtection: target.workspaceProtection }
       : {}),
@@ -1422,6 +1481,7 @@ export function prepareAttempt(
   );
   if (!configuration || paths.tmp !== target.temporarySourcePath) return null;
   const isolationRequest = createIsolationRequest(plan, paths, configuration);
+  if (!isolationRequest) return null;
   const completedPlan = {
     ...plan,
     additionalHosts: isolationRequest.proxy?.additionalHosts ?? null,
@@ -1595,7 +1655,7 @@ function acquireHomeLease(
  * @responsibility 認証確認・Proxy・入力搬送の差を固定し、技術生涯は再実装しない。
  * @trace ARCH-000008
  * @input plan: 同じFactoryの元構成。paths: 上位が確定した二所在。c: 検査済み用途構成。
- * @returns 固定五資源と九操作。構成不成立は例外。
+ * @returns 固定五資源と九操作。子Mountを安全に構成できない場合はnull。
  * @effect N/A: 値構築のみ。
  * @invariant 元の期限・環境・Mount・stdin・seccomp・initを維持する。
  */
@@ -1603,7 +1663,7 @@ function createIsolationRequest(
   plan: Omit<AttemptPlan, "isolationRequest">,
   paths: DockerIsolationRuntimeOptions["paths"],
   c: DockerIsolationCommandInput,
-): IsolationRequest {
+): IsolationRequest | null {
   if (c.proxy.port !== 8080) throw Error("docker_isolation_proxy_port_invalid");
   const additionalHosts = c.proxy.additionalHosts ?? null;
   const environment: Record<string, string> = {
@@ -1611,6 +1671,19 @@ function createIsolationRequest(
     TMPDIR: "/tmp",
   };
   Object.assign(environment, c.execution.environment);
+  const submoduleMounts: NonNullable<
+    ReturnType<typeof buildWorkspaceSubmoduleMountPair>
+  >[number][] = [];
+  for (const { relativePath, gitKind } of plan.workspaceSubmodules ?? []) {
+    const pair = buildWorkspaceSubmoduleMountPair(
+      c.workspace?.sourcePath,
+      paths.management,
+      relativePath,
+      gitKind,
+    );
+    if (!pair) return null;
+    submoduleMounts.push(...pair);
+  }
   const auth = {
     kind: "container",
     key: "create_subscription_auth_probe",
@@ -1672,6 +1745,7 @@ function createIsolationRequest(
               },
             ]
           : []),
+        ...submoduleMounts,
         ...(plan.reviewerMasks ?? []).map(({ relativePath, kind }) => ({
           source: path.join(paths.management, "reviewer-masks", kind),
           target: `/work/${relativePath}`,
@@ -1992,8 +2066,9 @@ export function resolveIsolationCommandInput(
       : null,
   );
   if (!authenticationEnvironment) return null;
+  // Task用のCodex・Claudeは、Provider自身のbwrap隔離に必要な固定Seccompを共有する。
   const seccompProfile =
-    plan.provider === "codex" && purpose === "task"
+    purpose === "task"
       ? {
           sha256:
             describeIsolationConfiguration("codex").assets.identity
@@ -2088,8 +2163,7 @@ export function resolveIsolationCommandInput(
           ].includes(name) ||
           typeof value !== "string" ||
           value.includes("\0"),
-      ) ||
-      Buffer.byteLength(JSON.stringify(payload), "utf8") > 128 * 1024
+      )
     )
       return null;
   }

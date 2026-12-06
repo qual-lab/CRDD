@@ -147,6 +147,8 @@ test("CLI計画は配置を外から受け、Docker固定資産とは上位で�
 const PROVIDER_ASSET_PATHS: Readonly<Record<string, string>> = Object.freeze({
   "claude-managed-settings.json": "src/claude/claude-managed-settings.json",
   "claude-task-settings.json": "src/claude/claude-task-settings.json",
+  "claude-bash-isolation-hook.py": "src/claude/claude-bash-isolation-hook.py",
+  "claude-bash-isolation-shell.sh": "src/claude/claude-bash-isolation-shell.sh",
   "codex-result-schema.json": "src/codex/codex-result.json",
   "codex-executor-result-schema.json": "src/codex/codex-executor-result.json",
   "codex-reviewer-result-schema.json": "src/codex/codex-reviewer-result.json",
@@ -193,9 +195,12 @@ test("Dockerビルド入力は隔離レシピとProvider設定を明示的に組
       "0:0 0444 codex-reviewer-result-schema.json /etc/crdd/codex-reviewer-result-schema.json",
     ],
     "claude-provider.Dockerfile": [
-      "0:0 0555 claude /opt/crdd/providers/claude/2.1.310/claude",
+      "0:0 0555 claude /opt/crdd/providers/claude/2.1.332/claude",
+      "0:0 0555 bwrap /opt/crdd/sandbox/bwrap",
+      "0:0 0555 claude-bash-isolation-shell.sh /opt/crdd/sandbox/claude-shell",
       "0:0 0444 claude-managed-settings.json /etc/claude-code/managed-settings.json",
       "0:0 0444 claude-task-settings.json /etc/crdd/claude-task-settings.json",
+      "0:0 0444 claude-bash-isolation-hook.py /etc/crdd/claude-bash-isolation-hook.py",
     ],
     "codex-advice-provider.Dockerfile": [
       "0:0 0555 codex /opt/crdd/providers/codex/0.164.0/codex",
@@ -345,6 +350,14 @@ test("隔離レシピはDocker Isolationの実行物とAI設定へ結合する",
   for (const [name, expected] of [
     ["claude-managed-settings.json", buildInputs.claude.managedSettingsSha256],
     ["claude-task-settings.json", buildInputs.claude.taskSettingsSha256],
+    [
+      "claude-bash-isolation-hook.py",
+      buildInputs.claude.bashIsolationHookSha256,
+    ],
+    [
+      "claude-bash-isolation-shell.sh",
+      buildInputs.claude.bashIsolationShellSha256,
+    ],
     ["codex-result-schema.json", codex.resultSchemaSha256],
     ["codex-executor-result-schema.json", codex.executorSchemaSha256],
     ["codex-reviewer-result-schema.json", codex.reviewerSchemaSha256],
@@ -361,6 +374,49 @@ test("隔離レシピはDocker Isolationの実行物とAI設定へ結合する",
       name,
     );
   }
+  // ClaudeのBash隔離はCodex公式配布と同じbwrapを使い、固定の隔離シェルから起動する。
+  assert.equal(
+    buildInputs.claude.bwrapBinarySha256,
+    buildInputs.codex.identity.bwrapBinarySha256,
+  );
+  const claudeRecipeLines = source(
+    "40_Develop/docker-isolation/images/claude-provider.Dockerfile",
+  ).split(/\r?\n/u);
+  for (const [basename, target] of [
+    ["bwrap", buildInputs.claude.bwrapBinaryPath],
+    [
+      "claude-bash-isolation-shell.sh",
+      buildInputs.claude.bashIsolationShellPath,
+    ],
+  ] as const)
+    assert.ok(
+      claudeRecipeLines.some(
+        (line) =>
+          line.startsWith("COPY ") && line.endsWith(` ${basename} ${target}`),
+      ),
+      basename,
+    );
+  const shell = source(
+    "40_Develop/ai-adapter/src/claude/claude-bash-isolation-shell.sh",
+  );
+  assert.ok(shell.includes(`  ${buildInputs.claude.bwrapBinaryPath} `));
+  const managed = JSON.parse(
+    source("40_Develop/ai-adapter/src/claude/claude-managed-settings.json"),
+  );
+  assert.equal(managed.allowManagedHooksOnly, true);
+  assert.deepEqual(managed.hooks.PreToolUse, [
+    {
+      hooks: [
+        {
+          command:
+            "/usr/local/bin/python3 -I /etc/crdd/claude-bash-isolation-hook.py",
+          timeout: 10,
+          type: "command",
+        },
+      ],
+      matcher: "Bash",
+    },
+  ]);
 });
 
 /**

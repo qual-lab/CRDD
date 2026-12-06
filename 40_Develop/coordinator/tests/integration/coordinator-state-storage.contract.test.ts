@@ -1,3836 +1,5366 @@
 /**
- * Coordinator最新現在状態の実Filesystem保存を自己生成Repositoryで確認する。
+ * Coordinatorの分割保存の受付・Host・Docker資源記録と終端を検証する。
  * @packageDocumentation
- * @responsibility 固定配置、pending再入場、拒否時の保全とOwner失効を検証する。
+ * @responsibility 元試行、同じ保存版、認可と物理排他を観測する。
  * @trace ERB-IT-003
  * @trace ERB-IT-014
+ * @trace PRL-IT-013
  * @level IT
- * @scope Coordinator現在状態、fresh回収Owner、Host清掃後保存、Repository-local Filesystem。
- * @boundary ERB-IT-003=Direct Boundary: 現在状態Writer→Repository-local Filesystem。
- * @boundary ERB-IT-014=Related 2 Blocks: 現在準備Owner・Kernel排他→現在状態Writer／Filesystem。
+ * @boundary 自己生成Repository・実Filesystem・有限のExecutorとDocker代役。
  */
 
 import assert from "node:assert/strict";
-import {
-  prepareFixtureRecovery,
-  useFixtureProviderHomeDirectory,
-} from "../support/recovery-repository.ts";
-import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import childProcess, { execFileSync, spawnSync } from "node:child_process";
+import crypto, { createHash } from "node:crypto";
 import fs from "node:fs";
-import {
-  parseStoredExecutionFixture,
-  readStoredExecutionFixture,
-} from "../../../execution-model/tests/fixtures/stored-execution.ts";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  applyResourceCleanup,
-  applyResourceEvent,
-  completeOperation,
-  completeRecovery,
-  type ExecutionOperationRecord,
-  type OperationRecord,
-  type OperationResources,
-  readState,
-  saveOperationCheckpoint,
-  saveOperationStart,
-  saveRecoveryCheckpoint,
-  saveRecoveryHistory,
+  admitAuthorizedWorkAttempt,
+  cancelAuthorizedWorkAttempt,
+  createAuthorizedWorkDefinition,
+  type DockerOperationCheckpoint,
+  prepareAuthorizedWorkHandoff,
+  publishPausedWorkReviewDecision,
+  readAuthorizedWorkAttempt,
+  readAuthorizedWorkAttemptDetail,
+  readAuthorizedWorkDecision,
+  readAuthorizedWorkObjectiveProgress,
+  readLatestAuthorizedWorkAttemptDetail,
+  readWorkWriteRecovery,
+  saveDockerOperationCheckpoint,
+  setAuthorizedWorkObjectivePaused,
+  type WorkDecisionResume,
 } from "@qual-lab/crdd-execution-model";
-import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { getRepository } from "@qual-lab/crdd-version-control";
+import { acquireLock } from "@qual-lab/crdd-lock";
 import {
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
-  historyRepositoryInput,
-  requireReadyRepositoryExecutionDataArea,
-  withHistoryRetention,
-} from "../../src/lifecycle/host.ts";
-import { providerHomesDirectoryCandidate } from "../../src/lifecycle/environment.ts";
-import { acquireProviderHomeLock } from "../../src/lifecycle/host.ts";
+  createWorktree,
+  getRepository,
+  workspaceWorktreeTarget,
+} from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import {
+  createResourceBookFixture,
+  createResourceOperationFixture,
+} from "../../../execution-model/tests/support/resource-operation.ts";
+import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
+import {
+  createAttemptExecutionFixture,
+  prepareFixtureAttemptHomeRelease,
+} from "../../../executor/tests/fixtures/attempt-execution.ts";
+import { executeRepositoryWorkDecision } from "../../src/api.ts";
+import { readRecovery } from "../../src/index.ts";
+import {
+  inspectWindowsProviderHomeCandidate,
+  providerHomesDirectoryCandidate,
+  registerWorkDockerStart,
+} from "../../src/lifecycle/environment.ts";
+import {
+  EXTERNAL_SEND_POLICY_FILE,
+  resolveExternalSendPolicy,
+} from "../../src/lifecycle/external-send-policy.ts";
 import {
   abandonOwnedHostOperationGenerationLock,
-  bindRepositoryOperation,
-  borrowCoordinatorRecoveryRepository,
-  borrowCoordinatorStateRepository,
+  acquireProviderHomeLock,
+  bindWorkExternalSendPolicySource,
+  borrowOwnedDockerExecutionPaths,
+  classifyOwnedOperationDirectoryCreationFailure,
   cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
   createOwnedOperationDirectories,
-  createOwnedOperationManagementCapability,
-  readOwnedHostOperation,
-  acquireHostOperationRecoveryGeneration,
-  releaseHostOperationRecoveryGeneration,
-  recoverOwnedOperationDirectories,
-  operationStartInput,
-  operationStateInput,
+  finishWorkDockerResources,
+  finishWorkDockerStageResources,
+  observeWorkDockerRecordFailure,
+  observeWorkHostFailure,
+  persistWorkDockerCheckpoint,
+  persistWorkDockerCompletion,
+  persistWorkDockerHomeRelease,
+  prepareExecutionStorageIgnore,
+  prepareReviewerWorkspace,
+  prepareWorkDockerSettlement,
+  readOwnedReviewerWorkspace,
+  verifyOwnedMountCapability,
+  verifyOwnedOperationCleanupOutcome,
+  verifyOwnedOperationManagementCapability,
+  verifyRepositoryBindingCapability,
 } from "../../src/lifecycle/host.ts";
 import {
-  persistDockerTaskRecoveryCheckpoint,
-  prepareDockerTaskRecovery,
-  prepareRepositoryDockerOperationIdentity,
-  recoverDockerTaskFromCurrentRepository,
-  releaseDockerRestartPreparation,
-  releaseDockerTaskRecoveryPreparation,
-  verifyDockerRestartPreparation,
-} from "../../src/lifecycle/environment.ts";
-import { executionSelection } from "../fixtures/ai-selection.ts";
+  consumeProviderTaskPacket,
+  issueProviderTaskPacket,
+  prepareProviderAttempt,
+  verifyProviderOperationMount,
+} from "../../src/lifecycle/selection.ts";
+import { prepareWorkspaceWorkAttempt } from "../../src/lifecycle/workspace.ts";
 import {
-  canonicalJson,
-  restartRequestIdFixture,
-} from "../support/contract-assertions.ts";
+  executionSelection,
+  taskExecutionSelections,
+} from "../fixtures/ai-selection.ts";
+import { dockerTaskResourceKeys } from "../support/contract-assertions.ts";
+import { useFixtureProviderHomeDirectory } from "../support/recovery-repository.ts";
 
-const RESOURCE_KEYS = [
-  "create_egress_network",
-  "create_internal_network",
-  "create_provider",
-  "create_proxy",
-  "create_subscription_auth_probe",
-] as const;
-const emptyTaskSections = {
-  repositoryBindingId: null,
-  projects: [],
-  planVersions: [],
-  managedExecutions: [],
-  queueEntries: [],
-  workspaces: [],
-  leaseEvidence: [],
-  leaseIntents: [],
-  results: [],
-  historyPending: [],
-  decisions: [],
-  blockers: [],
-};
-
-/** 自己生成の未発行断面だけを正規Lifecycleで閉じ、Host清掃へ渡す。
- * @trace ERB-IT-003
- * @precondition 外部Effectを発行していないfixtureの同じ管理Owner。
- * @oracle 未要求資源以外は拒否し、保存の三確認を要求する。
- */
-function closeUnissuedFixtureOperations(management: object) {
-  const repository = borrowCoordinatorStateRepository(management);
-  assert.ok(repository);
-  const current = readState(operationStateInput(management), {
-    scope: "operation",
+function workHostFixture(
+  t: test.TestContext,
+  canCleanup: () => boolean = () => true,
+) {
+  const directory = createRepositoryTestDirectory("work-host-writer-");
+  t.after(() => {
+    if (canCleanup()) directory.cleanup();
   });
-  assert.equal(current.status, "completed");
-  assert.ok(current.value);
-  for (const operation of current.value.snapshot.operations) {
-    if (
-      operation.kind !== "docker_task" ||
-      JSON.parse(operation.identityJson).operationId !== repository.operationId
-    )
-      continue;
-    assert.ok(
-      operation.resources === null ||
-        operation.resources.snapshot.resources.every(
-          (resource) => resource.request === "not_issued",
-        ),
-    );
-    const saved = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
+  const root = directory.path;
+  execFileSync("git", ["init", "--quiet", "--template="], {
+    cwd: root,
+    windowsHide: true,
+  });
+  const info = path.join(root, ".git", "info");
+  fs.mkdirSync(info, { recursive: true });
+  fs.writeFileSync(path.join(info, "exclude"), "# fixture\n");
+  const repository = getRepository(root);
+  assert.equal(repository.status, "completed");
+  assert.deepEqual(
+    prepareFixtureWorkStorage(
       {
-        kind: "lifecycle",
-        value: {
-          phase: "settling",
-          lease: "released",
-          execution: { ...operation.execution, ownerEffect: "disabled" },
-          primaryFailure: operation.primaryFailure,
-          outcome: operation.outcome,
-          summarySha256: operation.summarySha256,
-        },
+        root: { directory: root },
+        principalId: "principal-a",
+        revalidate: () => true,
       },
-    );
-    assert.equal(saved.status, "completed", saved.reason);
-    assert.equal(saved.snapshotConfirmed, true);
-    assert.equal(saved.lockReleased, true);
-  }
+      () => prepareExecutionStorageIgnore(repository.capability),
+    ),
+    { status: "ready" },
+  );
+  const area = path.join(root, ".crdd");
+  let current = true;
+  let nextCheck: (() => void) | undefined;
+  const input = {
+    root: repository.capability,
+    purpose: "task",
+    recordingCurrent: () => {
+      const observe = nextCheck;
+      nextCheck = undefined;
+      observe?.();
+      return current;
+    },
+  } as const;
+  return {
+    area,
+    input,
+    revoke: () => {
+      current = false;
+    },
+    restore: () => {
+      current = true;
+    },
+    onNextCheck: (observe: () => void) => {
+      nextCheck = observe;
+    },
+  };
 }
 
-/**
- * 固定二File保存と同じ更新の再入場、保全停止を確認する。
- * @responsibility 自己生成Repositoryで実保存・現在回収Owner・拒否境界を観測する。
- * @trace ERB-IT-003
- * @trace ERB-IT-014
- * @precondition Windowsの実効排他とRepository内試験領域だけを使う。
- * @stimulus 初回・次版・pending再入場、不一致・hardlink・Owner失効、実CLIの単一Host／Probe・重複・別Repository・旧token拒否と、実準備Map／Kernel排他／Writerで再起動要求の全保存段階を処置する。技術完了入力は合成としNative／Docker要求を発行しない。
- * @observation 本文、pendingとlock不存在、拒否結果、再起動欄とReader／Writer境界の排他・Owner再確認。
- * @oracle 同じ更新だけ成功し、別pendingや不正入力を上書きしない。再起動保存の拒否は本文不変・Host要求0とし、排他終了不明を保持する。
- * @cleanup 所有操作を閉じ、自己生成した子Repositoryだけを削除する。
- * @boundary ERB-IT-003=Direct Boundary: Writer→実FilesystemとOS排他。
- * @boundary ERB-IT-014=Related 2 Blocks: 現在準備Owner・Kernel排他→現在状態Writer／Filesystem。
- */
-test("Host Windows: Coordinator現在状態の保存とpending再入場", async (t) => {
-  assert.equal(process.platform, "win32");
-  const tests = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      import.meta.dirname,
-      "tests",
-    ),
-    "test_root",
+test("Git HEADを確定できないDirectでは最初のAttemptを消費しない", async (t) => {
+  const { area, input } = workHostFixture(t);
+  const root = path.dirname(area);
+  const access = {
+    root: { directory: root },
+    principalId: "principal-a",
+    revalidate: input.recordingCurrent,
+  };
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      access,
+      {
+        kind: "task",
+        id: "unborn-task",
+        objectiveId: null,
+        definition: {
+          instruction: "確認",
+          acceptanceCriteria: ["完了"],
+          allowedPaths: ["src/example.ts"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
   );
-  const root = fs.mkdtempSync(path.join(tests.directory, "coordinator-state-"));
-  let owned: ReturnType<typeof createOwnedOperationDirectories> | null = null;
-  let isCleaned = false;
-  t.after(() => {
-    if (owned && !isCleaned) cleanupOwnedOperationDirectories(owned);
-    fs.rmSync(root, { recursive: true });
-    if (fs.readdirSync(tests.directory).length === 0)
-      fs.rmdirSync(tests.directory);
+  assert.equal(
+    admitAuthorizedWorkAttempt(access, {
+      kind: "task",
+      taskId: "unborn-task",
+      workspaceId: "direct",
+    }).status,
+    "queued",
+  );
+  const files = [
+    path.join(area, "workspaces", "direct", "queue.json"),
+    path.join(area, "works", "tasks", "unborn-task.json"),
+  ];
+  const before = files.map((file) => fs.readFileSync(file));
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(access, "direct"), {
+    status: "blocked",
+    reason: "workspace_unavailable",
   });
-  useFixtureProviderHomeDirectory(t, root, providerHomesDirectoryCandidate);
-  execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
+  assert.deepEqual(
+    files.map((file) => fs.readFileSync(file)),
+    before,
+  );
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+});
+
+test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspaceごとに一件を渡す", async (t) => {
+  const { area, input, revoke, restore } = workHostFixture(t);
+  const root = path.dirname(area);
+  const authority = {
+    root: { directory: root },
+    principalId: "principal-a",
+    revalidate: input.recordingCurrent,
+  };
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      windowsHide: true,
+      encoding: "utf8",
+    }).trim();
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "base",
+  );
+  const head = git("rev-parse", "HEAD");
+  const isolation = "12345678-0000-4000-8000-000000000001";
+  const target = workspaceWorktreeTarget(isolation);
+  assert.equal(
+    createWorktree(input.root, { ...target, baseCommit: head }).status,
+    "completed",
+  );
+  const isolationTree = path.join(root, target.relativePath);
+  fs.writeFileSync(
+    path.join(path.dirname(isolationTree), "workspace.json"),
+    `${JSON.stringify({ name: "試験用Isolation" }, null, 2)}\n`,
+  );
+  fs.writeFileSync(
+    path.join(path.dirname(isolationTree), "queue.json"),
+    "[]\n",
+  );
+  for (const [taskId, workspaceId] of [
+    ["direct-task", "direct"],
+    ["isolated-task", isolation],
+  ] as const) {
+    assert.equal(
+      createAuthorizedWorkDefinition(
+        authority,
+        {
+          kind: "task",
+          id: taskId,
+          objectiveId: null,
+          definition: {
+            instruction: "有限の試験",
+            acceptanceCriteria: ["完了"],
+            allowedPaths: ["src/example.ts"],
+            readPaths: [],
+          },
+        },
+        () => true,
+      ).status,
+      "created",
+    );
+    assert.equal(
+      admitAuthorizedWorkAttempt(authority, {
+        kind: "task",
+        taskId,
+        workspaceId,
+      }).status,
+      "queued",
+    );
+  }
+  revoke();
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, "direct"), {
+    status: "blocked",
+    reason: "not_authorized",
+  });
+  restore();
+  const merge = path.join(root, ".git", "MERGE_HEAD");
+  fs.writeFileSync(merge, `${head}\n`);
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, "direct"), {
+    status: "blocked",
+    reason: "workspace_unavailable",
+  });
+  fs.rmSync(merge);
+  git("worktree", "lock", isolationTree);
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, isolation), {
+    status: "blocked",
+    reason: "workspace_unavailable",
+  });
+  git("worktree", "unlock", isolationTree);
+  const direct = await prepareWorkspaceWorkAttempt(authority, "direct");
+  assert.equal(direct.status, "prepared");
+  assert.deepEqual(direct.observeExecutionTarget(), {
+    workspaceId: "direct",
+    ownerRepositoryRoot: root,
+    executionTree: root,
+    baseCommit: null,
+    head,
+  });
+  assert.equal(direct.item.taskId, "direct-task");
+  revoke();
+  assert.equal(direct.observeExecutionTarget(), null);
+  restore();
+  assert.equal(direct.observeExecutionTarget()?.head, head);
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, "direct"), {
+    status: "blocked",
+    reason: "workspace_busy",
+  });
+  git(
+    "-C",
+    isolationTree,
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "isolation moved since creation",
+  );
+  const isolationHead = git("-C", isolationTree, "rev-parse", "HEAD");
+  assert.notEqual(isolationHead, head);
+  const isolated = await prepareWorkspaceWorkAttempt(authority, isolation);
+  assert.equal(isolated.status, "prepared");
+  assert.deepEqual(isolated.observeExecutionTarget(), {
+    workspaceId: isolation,
+    ownerRepositoryRoot: root,
+    executionTree: isolationTree,
+    baseCommit: null,
+    head: isolationHead,
+  });
+  assert.equal(isolated.item.taskId, "isolated-task");
+  assert.equal(isolated.launch.assertLive(), true);
+  git("worktree", "lock", isolationTree);
+  assert.equal(isolated.observeExecutionTarget(), null);
+  git("worktree", "unlock", isolationTree);
+  assert.equal(isolated.observeExecutionTarget()?.head, isolationHead);
+  const signal = new AbortController().signal;
+  assert.equal(isolated.openHost(signal).status, "opened");
+  const isolationMount = isolated.prepareExecutionMount();
+  assert.equal(isolationMount.status, "prepared");
+  const mounted = verifyProviderOperationMount(
+    isolationMount.managementCapability,
+    isolationMount.mountCapability,
+  );
+  assert.equal(mounted.mounts.workspace, isolationTree);
+  assert.ok(mounted.workspaceProtection);
+  assert.equal(
+    fs.statSync(mounted.workspaceProtection.gitSourcePath).isFile(),
+    true,
+  );
+  assert.deepEqual(fs.readdirSync(path.join(isolationTree, ".crdd")), []);
+  git("worktree", "lock", isolationTree);
+  assert.throws(
+    () => verifyOwnedMountCapability(isolationMount.mountCapability),
+    /work_execution_mount_unavailable/u,
+  );
+  git("worktree", "unlock", isolationTree);
+  assert.equal(
+    (await isolated.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  assert.equal(isolated.observeExecutionTarget(), null);
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "new head",
+  );
+  assert.notEqual(git("rev-parse", "HEAD"), head);
+  assert.equal(direct.observeExecutionTarget(), null);
+  assert.equal(direct.launch.assertLive(), true);
+  assert.equal(
+    (await direct.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, {
+      kind: "task",
+      taskId: "isolated-task",
+      workspaceId: isolation,
+    }).status,
+    "queued",
+  );
+  const replaced = await prepareWorkspaceWorkAttempt(authority, isolation);
+  assert.equal(replaced.status, "prepared");
+  assert.equal(replaced.openHost(signal).status, "opened");
+  const replacedMount = replaced.prepareExecutionMount();
+  assert.equal(replacedMount.status, "prepared");
+  fs.renameSync(isolationTree, `${isolationTree}-original`);
+  fs.mkdirSync(isolationTree);
+  assert.equal(replaced.observeExecutionTarget(), null);
+  assert.throws(
+    () => verifyOwnedMountCapability(replacedMount.mountCapability),
+    /work_execution_mount_unavailable/u,
+  );
+  assert.equal(replaced.launch.assertLive(), false);
+  assert.equal(
+    (await replaced.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "unconfirmed",
+  );
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        replaced.launch.reference.directory,
+        replaced.launch.reference.name,
+      ),
+    ),
+    true,
+  );
+});
+
+test("分割Directのマウントは一回だけ元のAttemptに発行し、取消後は回収だけを許す", async (t) => {
+  const { root, attempt, revoke, restore } = await preparedWorkHost(t);
+  const controller = new AbortController();
+  assert.equal(attempt.prepareExecutionMount().status, "blocked");
+  assert.equal(attempt.openHost(controller.signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const { managementCapability, mountCapability } = mount;
+  assert.equal(attempt.prepareExecutionMount().status, "blocked");
+  const target = verifyProviderOperationMount(
+    managementCapability,
+    mountCapability,
+  );
+  assert.equal(target.mounts.workspace, root);
+  assert.ok(target.workspaceProtection);
+  assert.equal(
+    fs.statSync(target.workspaceProtection.gitSourcePath).isDirectory(),
+    true,
+  );
+  assert.throws(
+    () => verifyOwnedMountCapability({ ...mountCapability }),
+    /mount_capability_required/u,
+  );
+  assert.throws(
+    () => verifyOwnedOperationManagementCapability({ ...managementCapability }),
+    /management_binding_required/u,
+  );
+  revoke();
+  assert.throws(
+    () => verifyOwnedOperationManagementCapability(managementCapability),
+    /work_execution_mount_unavailable/u,
+  );
+  restore();
+  controller.abort();
+  assert.throws(
+    () => borrowOwnedDockerExecutionPaths(managementCapability),
+    /work_execution_mount_unavailable/u,
+  );
+  assert.throws(
+    () => verifyProviderOperationMount(managementCapability, mountCapability),
+    /work_execution_mount_unavailable/u,
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+  assert.equal(fs.existsSync(target.workspaceProtection.gitSourcePath), false);
+});
+
+function stageWorkPolicy(root: string, enabled: boolean) {
+  const example = JSON.parse(
+    fs.readFileSync(
+      new URL(
+        "../../../../template/.crdd/config/external-send-policy.example.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const file = path.join(root, EXTERNAL_SEND_POLICY_FILE);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      ...example,
+      policyId: "test-work-policy",
+      informationClassification: "public",
+      enabled,
+    }),
+  );
+  execFileSync("git", ["add", "-f", "--", EXTERNAL_SEND_POLICY_FILE], {
+    cwd: root,
+    windowsHide: true,
+  });
+}
+
+async function preparedWorkHost(
+  t: test.TestContext,
+  options: {
+    policy?: boolean;
+    isolationPolicy?: boolean;
+    instruction?: string;
+    coordinated?: boolean;
+    canCleanup?: () => boolean;
+  } = {},
+) {
+  const fixture = workHostFixture(t, options.canCleanup);
+  const root = path.dirname(fixture.area);
+  if (options.policy !== undefined) stageWorkPolicy(root, options.policy);
   execFileSync(
     "git",
     [
-      "-C",
-      root,
       "-c",
-      "user.name=CRDD Test",
+      "user.name=Fixture",
       "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
+      "user.email=fixture@example.test",
       "commit",
       "--allow-empty",
-      "--quiet",
-      "-m",
-      "fixture",
+      "-qm",
+      "work host",
     ],
-    { windowsHide: true },
+    { cwd: root, windowsHide: true },
   );
-  owned = createOwnedOperationDirectories({
-    root:
-      getRepository(root).capability ??
-      assert.fail("fixture_repository_missing"),
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    createOwnedMountCapability(owned),
-  );
-  const binding = bindRepositoryOperation(management, root);
-  assert.ok(binding);
-  const repository = borrowCoordinatorStateRepository(management);
-  assert.ok(repository);
-  const verifiedRoot = getRepository(root);
-  assert.equal(verifiedRoot.status, "completed");
-  assert.ok(verifiedRoot.capability);
-  const initialHostState = readState(
-    prepareFixtureRecovery(verifiedRoot.capability),
-    {
-      scope: "recovery",
-    },
-  );
-  assert.equal(initialHostState.status, "completed");
-  assert.ok(initialHostState.value);
-  const first = readStoredExecutionFixture(
-    root,
-    initialHostState.value.payloadSha256,
-  );
-  const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      root,
-      "execution-model",
-    ),
-    "state_root",
-  );
-  const second = {
-    ...first,
-    revision: first.revision + 1,
-    previous: {
-      revision: first.revision,
-      payloadSha256: createHash("sha256")
-        .update(`${canonicalJson(first)}\n`, "utf8")
-        .digest("hex"),
-    },
+  const access = {
+    root: { directory: root },
+    principalId: "principal-a",
+    revalidate: fixture.input.recordingCurrent,
   };
-  const secondBytes = Buffer.from(`${canonicalJson(second)}\n`);
-  // 純粋な保存反例はDomainへ移管済み。Host結合Caseには同じ改訂2の合成元版を置く。
-  // Schema検査はEM側で実施し、このCaseでは後続の公開操作と保存本文を検証する。
-  fs.writeFileSync(path.join(area.directory, "state.json"), secondBytes);
-  const readFirst = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  assert.equal(readFirst.status, "completed");
-  assert.equal(readFirst.lockReleased, true);
-  assert.equal(readFirst.kind, "state");
-  assert.ok(readFirst.value);
-  assert.deepEqual(Object.keys(readFirst.value.snapshot).sort(), [
-    "operations",
-    "revision",
-    "unresolvedRecoveries",
-  ]);
+  const workspaceId =
+    options.isolationPolicy === undefined
+      ? "direct"
+      : "12345678-0000-4000-8000-000000000003";
+  let executionRoot = root;
+  if (workspaceId !== "direct") {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      windowsHide: true,
+      encoding: "utf8",
+    }).trim();
+    const target = workspaceWorktreeTarget(workspaceId);
+    assert.equal(
+      createWorktree(fixture.input.root, { ...target, baseCommit: head })
+        .status,
+      "completed",
+    );
+    executionRoot = path.join(root, target.relativePath);
+    fs.writeFileSync(
+      path.join(path.dirname(executionRoot), "workspace.json"),
+      `${JSON.stringify({ name: "試験用Isolation" }, null, 2)}\n`,
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(executionRoot), "queue.json"),
+      "[]\n",
+    );
+    assert.notEqual(options.isolationPolicy, undefined);
+    stageWorkPolicy(executionRoot, options.isolationPolicy === true);
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "isolated policy",
+      ],
+      { cwd: executionRoot, windowsHide: true },
+    );
+  }
+  const taskId = "attempt-host-task";
+  const objectiveId = options.coordinated ? "attempt-host-objective" : null;
+  if (objectiveId)
+    assert.equal(
+      createAuthorizedWorkDefinition(
+        access,
+        {
+          kind: "objective",
+          id: objectiveId,
+          definition: { purpose: "確認", acceptanceCriteria: ["結果"] },
+        },
+        () => true,
+      ).status,
+      "created",
+    );
   assert.equal(
-    readFirst.value?.payloadSha256,
-    createHash("sha256")
-      .update(`${canonicalJson(second)}\n`, "utf8")
-      .digest("hex"),
+    createAuthorizedWorkDefinition(
+      access,
+      {
+        kind: "task",
+        id: taskId,
+        objectiveId,
+        definition: {
+          instruction: options.instruction ?? "確認",
+          acceptanceCriteria: ["結果"],
+          allowedPaths: ["sample.txt"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
   );
-  const sameVersion = readState(
-    prepareFixtureRecovery(verifiedRoot.capability),
+  assert.equal(
+    admitAuthorizedWorkAttempt(
+      access,
+      objectiveId
+        ? { kind: "objective", objectiveId, workspaceId }
+        : { kind: "task", taskId, workspaceId },
+    ).status,
+    "queued",
+  );
+  const attempt = await prepareWorkspaceWorkAttempt(access, workspaceId);
+  assert.equal(attempt.status, "prepared");
+  return {
+    ...fixture,
+    root,
+    executionRoot,
+    access,
+    objectiveId,
+    attempt,
+    signal: new AbortController().signal,
+  };
+}
+
+test("分割Taskの実行計画はIsolation側ではなく正本の送信方針で準備する", async (t) => {
+  const { area, root, executionRoot, attempt, signal } = await preparedWorkHost(
+    t,
     {
-      scope: "recovery",
+      policy: true,
+      isolationPolicy: false,
     },
   );
-  assert.deepEqual(sameVersion.value, readFirst.value);
-  assert.ok(sameVersion.value);
+  assert.notEqual(root, executionRoot);
+  assert.equal(attempt.openHost(signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const source = bindWorkExternalSendPolicySource(mount.managementCapability);
+  assert.ok(source);
   assert.equal(
-    readFirst.value.versionEvidence.matches(sameVersion.value.versionEvidence),
+    verifyRepositoryBindingCapability(source, mount.managementCapability),
+    null,
+  );
+  const recorded = attempt.prepareTaskDocker(executionSelection(), {
+    provider: "codex",
+    providerHomeSourcePath: path.join(area, "fixture-home"),
+    providerHomeIdentityHash: "a".repeat(64),
+    stableLogicalHomeBindingHash: "d".repeat(64),
+  });
+  assert.equal(
+    recorded.status,
+    "recorded",
+    "reason" in recorded ? recorded.reason : undefined,
+  );
+  const notifications = attempt.bindDockerNotifications();
+  assert.ok(notifications);
+  const recovery = path.join(area, "recovery");
+  const docker = fs
+    .readdirSync(recovery)
+    .find((name) => name.startsWith("docker-task."));
+  assert.ok(docker);
+  const dockerFile = path.join(recovery, docker);
+  const planned = fs.readFileSync(dockerFile);
+  assert.equal(
+    JSON.parse(planned.toString()).operation.execution.providerStart,
+    "not_started",
+  );
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "policy root revised after planning",
+    ],
+    { cwd: root, windowsHide: true },
+  );
+  assert.throws(
+    () => notifications.callbacks.onProviderSubmitting(),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  assert.deepEqual(fs.readFileSync(dockerFile), planned);
+});
+
+/** 分割Hostの正本と保護済みのWorktreeから読み取り専用のレビュー計画を作る。 @trace ERB-IT-014 */
+async function verifyWorkReviewerProjection(
+  t: test.TestContext,
+  workspace: "direct" | "isolation",
+) {
+  const { area, root, executionRoot, attempt, signal } = await preparedWorkHost(
+    t,
+    {
+      policy: true,
+      ...(workspace === "isolation" ? { isolationPolicy: false } : {}),
+    },
+  );
+  assert.equal(root === executionRoot, workspace === "direct");
+  const privateContent = "-----BEGIN PRIVATE KEY-----\nfixture\n";
+  fs.writeFileSync(
+    path.join(executionRoot, "private-content.txt"),
+    privateContent,
+  );
+  fs.writeFileSync(
+    path.join(executionRoot, ".gitignore"),
+    "/private-content.txt\n",
+  );
+  assert.equal(
+    execFileSync("git", ["check-ignore", "--", "private-content.txt"], {
+      cwd: executionRoot,
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim(),
+    "private-content.txt",
+  );
+  fs.writeFileSync(path.join(executionRoot, ".env"), "ordinary fixture text\n");
+  const nested = path.join(executionRoot, "nested");
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(nested, ".git"), "gitdir: not-an-authority\n");
+  fs.writeFileSync(path.join(nested, "document.md"), "fixture\n");
+  const observeGit = () =>
+    [
+      [executionRoot, "rev-parse", "HEAD"],
+      [executionRoot, "ls-files", "--stage"],
+      [root, "for-each-ref", "--format=%(refname) %(objectname)"],
+      [root, "count-objects", "-v"],
+    ].map(([cwd, ...args]) =>
+      execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }),
+    );
+  const gitBefore = observeGit();
+  assert.equal(attempt.openHost(signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const { managementCapability, mountCapability } = mount;
+  const source = bindWorkExternalSendPolicySource(managementCapability);
+  assert.ok(source);
+  assert.equal(
+    prepareReviewerWorkspace({}, managementCapability, mountCapability),
+    null,
+  );
+  const project = () => {
+    const starts: unknown[] = [];
+    const intercept =
+      <Args extends [string, ...unknown[]], Result>(
+        start: (...args: Args) => Result,
+      ) =>
+      (...args: Args) => {
+        if (/^git(?:\.exe)?$/iu.test(path.basename(args[0])))
+          starts.push(args[1]);
+        return Reflect.apply(start, childProcess, args);
+      };
+    const spawn = t.mock.method(
+      childProcess,
+      "spawnSync",
+      intercept(childProcess.spawnSync),
+    );
+    const exec = t.mock.method(
+      childProcess,
+      "execFileSync",
+      intercept(childProcess.execFileSync),
+    );
+    syncBuiltinESMExports();
+    try {
+      return prepareReviewerWorkspace(
+        source,
+        managementCapability,
+        mountCapability,
+      );
+    } finally {
+      exec.mock.restore();
+      spawn.mock.restore();
+      syncBuiltinESMExports();
+      // Isolationの配置確認はGitを使う。レビュー対象をGitで絞り込まない。
+      const fileSelection = new Set(["ls-files", "ls-tree", "check-ignore"]);
+      for (const command of starts) {
+        assert.ok(Array.isArray(command));
+        assert.ok(command.every((arg) => typeof arg === "string"));
+        assert.deepEqual(
+          command.filter((arg) => fileSelection.has(arg)),
+          [],
+        );
+      }
+    }
+  };
+  const previous = project();
+  assert.equal(previous?.status, "projected");
+  assert.deepEqual(previous.files, []);
+  const replacement = project();
+  assert.equal(replacement?.status, "projected");
+  assert.notEqual(
+    replacement.candidateSnapshotId,
+    previous.candidateSnapshotId,
+  );
+  assert.equal(replacement.withheldFileCount, 2);
+  assert.equal(
+    readOwnedReviewerWorkspace(
+      managementCapability,
+      previous.candidateSnapshotId,
+    ),
+    null,
+  );
+  const reviewer = readOwnedReviewerWorkspace(
+    managementCapability,
+    replacement.candidateSnapshotId,
+  );
+  assert.equal(reviewer?.directory, executionRoot);
+  assert.ok(
+    reviewer.masks.some(
+      ({ relativePath }) => relativePath === "private-content.txt",
+    ),
+  );
+  assert.ok(reviewer.masks.some(({ relativePath }) => relativePath === ".env"));
+  assert.ok(
+    reviewer.masks.some(
+      ({ relativePath, kind }) =>
+        relativePath === "nested/.git" ||
+        (relativePath === "nested" && kind === "directory"),
+    ),
+  );
+  const policy = resolveExternalSendPolicy(managementCapability, source);
+  assert.equal(policy?.status, "resolved");
+  const selection = taskExecutionSelections("claude").reviewer;
+  const packet = issueProviderTaskPacket(
+    managementCapability,
+    source,
+    selection.provider,
+    "reviewer",
+    1,
+    policy.capability,
+    null,
+    selection,
+    {
+      objective: attempt.definition.instruction,
+      acceptanceCriteria: attempt.definition.acceptanceCriteria,
+      allowedPaths: attempt.definition.allowedPaths,
+      readPaths: attempt.definition.readPaths,
+      reviewerReadProjection: replacement,
+    },
+  );
+  assert.equal(packet?.status, "issued");
+  const prepared = prepareProviderAttempt(selection.provider, {
+    purpose: "task",
+    managementCapability,
+    mountCapability,
+    providerHome: {
+      provider: selection.provider,
+      providerHomeSourcePath: path.join(area, "fixture-home"),
+      providerHomeIdentityHash: "a".repeat(64),
+      stableLogicalHomeBindingHash: "d".repeat(64),
+    },
+    taskAttempt: 1,
+    recoveryCorrelationId: attempt.item.attemptId,
+    consumer: "coordinator",
+    packetCapability: packet.useCapability,
+    packetRef: packet.taskPacketRef,
+  });
+  assert.equal(
+    prepared.status,
+    "prepared",
+    "reason" in prepared ? prepared.reason : undefined,
+  );
+  assert.equal(prepared.plan.taskRole, "reviewer");
+  assert.equal(prepared.plan.workspaceMountMode, "read_only");
+  const secretName = path.join(
+    executionRoot,
+    "OPENAI_API_KEY=synthetic-fixture-value",
+  );
+  fs.writeFileSync(secretName, "synthetic fixture\n");
+  assert.equal(project(), null);
+  assert.equal(
+    readOwnedReviewerWorkspace(
+      managementCapability,
+      replacement.candidateSnapshotId,
+    ),
+    null,
+  );
+  assert.equal(fs.readFileSync(secretName, "utf8"), "synthetic fixture\n");
+  assert.equal(
+    fs.readFileSync(path.join(executionRoot, "private-content.txt"), "utf8"),
+    privateContent,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(nested, ".git"), "utf8"),
+    "gitdir: not-an-authority\n",
+  );
+  assert.deepEqual(observeGit(), gitBefore);
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+  assert.deepEqual(observeGit(), gitBefore);
+}
+
+test("分割Workのレビューは正本の認可で機密を除外し、読み取り専用の計画だけを使う", async (t) => {
+  for (const workspace of ["direct", "isolation"] as const) {
+    await t.test(workspace, (s) => verifyWorkReviewerProjection(s, workspace));
+  }
+});
+
+test("分割Workの発行済みPacketは正本だけが進みIsolationが同じでも消費しない", async (t) => {
+  const { root, attempt, signal } = await preparedWorkHost(t, {
+    policy: true,
+    isolationPolicy: true,
+  });
+  assert.equal(attempt.openHost(signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const { managementCapability } = mount;
+  const source = bindWorkExternalSendPolicySource(managementCapability);
+  assert.ok(source);
+  const policy = resolveExternalSendPolicy(managementCapability, source);
+  assert.equal(policy?.status, "resolved");
+  const selected = executionSelection();
+  const scope = {
+    objective: attempt.definition.instruction,
+    acceptanceCriteria: attempt.definition.acceptanceCriteria,
+    allowedPaths: attempt.definition.allowedPaths,
+    readPaths: attempt.definition.readPaths,
+    reviewerReadProjection: null,
+  };
+  const issue = (rawScope: unknown) =>
+    issueProviderTaskPacket(
+      managementCapability,
+      source,
+      selected.provider,
+      "executor",
+      0,
+      policy.capability,
+      null,
+      selected,
+      rawScope,
+    );
+  assert.equal(issue({ ...scope, objective: "別の指示" }), null);
+  assert.equal(issue({ ...scope, readPaths: ["another.txt"] }), null);
+  assert.equal(issue({ ...scope, allowedPaths: ["another.txt"] }), null);
+  assert.equal(issue({ ...scope, acceptanceCriteria: ["別の受入条件"] }), null);
+  const packet = issue(scope);
+  assert.equal(packet?.status, "issued");
+  const head = attempt.observeExecutionTarget()?.head;
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "owner changed",
+    ],
+    { cwd: root, windowsHide: true },
+  );
+  assert.ok(head);
+  assert.equal(attempt.observeExecutionTarget()?.head, head);
+  assert.equal(bindWorkExternalSendPolicySource(managementCapability), null);
+  assert.equal(
+    consumeProviderTaskPacket(packet.useCapability, managementCapability),
+    null,
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+});
+
+test("分割Taskの保存定義に認識済み秘密があれば計画とDocker記録を作らない", async (t) => {
+  const { area, attempt, signal } = await preparedWorkHost(t, {
+    policy: true,
+    instruction: `合成値 sk-${"A".repeat(24)} は送信しない`,
+  });
+  assert.equal(attempt.openHost(signal).status, "opened");
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  assert.deepEqual(
+    attempt.prepareTaskDocker(executionSelection(), {
+      provider: "codex",
+      providerHomeSourcePath: path.join(area, "fixture-home"),
+      providerHomeIdentityHash: "a".repeat(64),
+      stableLogicalHomeBindingHash: "d".repeat(64),
+    }),
+    { status: "blocked", reason: "work_task_docker_plan_unavailable" },
+  );
+  assert.equal(attempt.bindDockerNotifications(), null);
+  assert.ok(
+    fs
+      .readdirSync(path.join(area, "recovery"))
+      .every((name) => !name.startsWith("docker-task.")),
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+});
+
+test("Mountと保護マスクの読取り中に認可を失えば元のパスを返さない", async (t) => {
+  const { attempt, signal, revoke, restore } = await preparedWorkHost(t);
+  assert.equal(attempt.openHost(signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const { mountCapability, managementCapability } = mount;
+  const obtained = verifyProviderOperationMount(
+    managementCapability,
+    mountCapability,
+  );
+  assert.ok(obtained.workspaceProtection);
+  const hostPaths = verifyOwnedMountCapability(mountCapability);
+  const lstat = fs.lstatSync;
+  let childRead = false;
+  const first = t.mock.method(
+    fs,
+    "lstatSync",
+    (...args: Parameters<typeof lstat>) => {
+      const result = Reflect.apply(lstat, fs, args);
+      if (args[0] === hostPaths.tmp) {
+        childRead = true;
+        revoke();
+      }
+      return result;
+    },
+  );
+  try {
+    assert.throws(
+      () => verifyOwnedMountCapability(mountCapability),
+      /work_execution_mount_unavailable/u,
+    );
+  } finally {
+    first.mock.restore();
+  }
+  assert.equal(childRead, true);
+  restore();
+  const readdir = fs.readdirSync;
+  let maskRead = false;
+  const second = t.mock.method(
+    fs,
+    "readdirSync",
+    (...args: Parameters<typeof readdir>) => {
+      const result = Reflect.apply(readdir, fs, args);
+      if (args[0] === obtained.workspaceProtection?.internalSourcePath) {
+        maskRead = true;
+        revoke();
+      }
+      return result;
+    },
+  );
+  try {
+    assert.throws(
+      () => verifyProviderOperationMount(managementCapability, mountCapability),
+      /work_execution_mount_unavailable/u,
+    );
+  } finally {
+    second.mock.restore();
+  }
+  assert.equal(maskRead, true);
+  restore();
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+});
+
+test("マウント準備の途中で認可を失うと参照を発行せず元Hostの部分作成だけを回収する", async (t) => {
+  const { attempt, signal, revoke, restore } = await preparedWorkHost(t);
+  const started = attempt.openHost(signal);
+  assert.equal(started.status, "opened");
+  const mkdir = fs.mkdirSync;
+  let partial: string | undefined;
+  const fault = t.mock.method(
+    fs,
+    "mkdirSync",
+    (...args: Parameters<typeof mkdir>) => {
+      const result = Reflect.apply(mkdir, fs, args);
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]) === "workspace-masks"
+      ) {
+        partial = args[0];
+        revoke();
+      }
+      return result;
+    },
+  );
+  try {
+    assert.deepEqual(attempt.prepareExecutionMount(), {
+      status: "blocked",
+      reason: "work_execution_mount_unavailable",
+    });
+  } finally {
+    fault.mock.restore();
+  }
+  assert.ok(partial);
+  assert.deepEqual(fs.readdirSync(partial), []);
+  restore();
+  assert.equal(attempt.prepareExecutionMount().status, "blocked");
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+  assert.equal(fs.existsSync(partial), false);
+});
+
+test("分割Workの元Attemptから一つのHostを作り、同じ回復記録の回収後だけ実行枠を解放する", async (t) => {
+  const { area, input, attempt, signal, revoke, restore } =
+    await preparedWorkHost(t);
+  const recovery = path.join(area, "recovery");
+  const cancelled = new AbortController();
+  cancelled.abort();
+  assert.deepEqual(attempt.openHost(cancelled.signal), {
+    status: "blocked",
+    reason: "work_execution_target_unavailable",
+  });
+  assert.deepEqual(fs.readdirSync(recovery), []);
+  revoke();
+  assert.equal(attempt.openHost(signal).status, "blocked");
+  assert.deepEqual(fs.readdirSync(recovery), []);
+  restore();
+  const opened = attempt.openHost(signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.equal(attempt.openHost(signal).status, "blocked");
+  const file = path.join(recovery, `${opened.recoveryId}.json`);
+  const moduleRef = { ...attempt.item, workspaceId: attempt.workspaceId };
+  const stored = {
+    ...moduleRef,
+    launchGeneration: attempt.launch.reference.generation,
+  };
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).attempt, stored);
+  const result = readRecovery(
+    { recoveryId: opened.recoveryId },
+    { rootCapability: input.root },
+    signal,
+  );
+  assert.equal(result.record?.kind, "host_operation");
+  assert.deepEqual(result.record.attempt, moduleRef);
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  const terminal = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(terminal.attempt, stored);
+  assert.equal(terminal.record.phase, "terminal");
+  assert.equal(terminal.record.cleanup, "confirmed");
+  assert.equal(
+    fs.existsSync(path.join(area, "coordinator", terminal.record.operationId)),
+    false,
+  );
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+});
+
+test("分割WorkのHost部分作成失敗は回収の成否を区別する", async (t) => {
+  for (const cleanupFails of [false, true]) {
+    await t.test(
+      cleanupFails ? "回収不明なら元の参照を保持" : "回収済みなら失敗を確定",
+      async (s) => {
+        const { area, input, access, attempt, signal, revoke, restore } =
+          await preparedWorkHost(s);
+        const hostParent = path.join(area, "coordinator");
+        const recovery = path.join(area, "recovery");
+        const lock = path.join(area, "lock");
+        const { directory, name } = attempt.launch.reference;
+        const dispatchLock = path.join(directory, name);
+        const mkdir = fs.mkdirSync;
+        const remove = fs.rmSync;
+        let ownedRoot: string | undefined;
+        function identity(target: string) {
+          const observed = fs.lstatSync(target, { bigint: true });
+          assert.equal(observed.isDirectory(), true);
+          return [observed.dev, observed.ino, observed.birthtimeNs];
+        }
+        let partialIdentity: bigint[][] | undefined;
+        const creationFault = s.mock.method(
+          fs,
+          "mkdirSync",
+          (...args: Parameters<typeof mkdir>) => {
+            const target = args[0];
+            if (
+              typeof target === "string" &&
+              path.dirname(target) === hostParent
+            )
+              ownedRoot = target;
+            if (ownedRoot && target === path.join(ownedRoot, "provider-home")) {
+              assert.deepEqual(fs.readdirSync(ownedRoot), ["workspace"]);
+              partialIdentity = [
+                identity(ownedRoot),
+                identity(path.join(ownedRoot, "workspace")),
+              ];
+              throw Error("fixture_work_host_partial_creation");
+            }
+            return Reflect.apply(mkdir, fs, args);
+          },
+        );
+        let cleanupAttempts = 0;
+        const cleanupFault = s.mock.method(
+          fs,
+          "rmSync",
+          (...args: Parameters<typeof remove>) => {
+            if (ownedRoot && args[0] === ownedRoot) {
+              cleanupAttempts++;
+              if (cleanupFails)
+                throw Error("fixture_work_host_partial_cleanup");
+            }
+            return Reflect.apply(remove, fs, args);
+          },
+        );
+        const opened = (() => {
+          try {
+            return attempt.openHost(signal);
+          } finally {
+            cleanupFault.mock.restore();
+            creationFault.mock.restore();
+          }
+        })();
+        assert.ok(partialIdentity);
+        assert.equal(cleanupAttempts, 1);
+        const capturedRoot = ownedRoot;
+        assert.ok(capturedRoot);
+        const recoveryId = `host-operation.${path.basename(capturedRoot)}`;
+        const published = fs.readdirSync(recovery);
+        assert.deepEqual(
+          published.filter((entry) => entry.startsWith("host-operation.")),
+          [`${recoveryId}.json`],
+        );
+        assert.equal(
+          published.some((entry) => entry.startsWith("docker-task.")),
+          false,
+        );
+        const record = JSON.parse(
+          fs.readFileSync(path.join(recovery, `${recoveryId}.json`), "utf8"),
+        );
+        assert.equal(record.record.recoveryId, recoveryId);
+        assert.deepEqual(record.attempt, {
+          ...attempt.item,
+          workspaceId: attempt.workspaceId,
+          launchGeneration: attempt.launch.reference.generation,
+        });
+        assert.equal(attempt.prepareExecutionMount().status, "blocked");
+        assert.equal(fs.existsSync(dispatchLock), true);
+        if (!cleanupFails) {
+          assert.deepEqual(opened, {
+            status: "blocked",
+            reason: "work_host_creation_failed",
+          });
+          assert.equal(attempt.observeHostRecoveryId(), null);
+          assert.throws(() => fs.lstatSync(capturedRoot), { code: "ENOENT" });
+          assert.equal(record.record.phase, "terminal");
+          assert.equal(record.record.cleanup, "confirmed");
+          assert.equal(
+            (await attempt.settle({ cleanup: "confirmed", outcome: "failed" }))
+              .status,
+            "settled",
+          );
+          assert.deepEqual(fs.readdirSync(lock), []);
+          const outcome = readAuthorizedWorkAttempt(
+            access,
+            attempt.item.taskId,
+            attempt.item.attemptId,
+          );
+          assert.equal(outcome.status, "available");
+          assert.equal(outcome.value.state, "terminal");
+          assert.equal(outcome.value.outcome, "failed");
+        } else {
+          assert.equal(opened.status, "unconfirmed");
+          assert.equal(opened.settlement.status, "unconfirmed");
+          assert.equal(opened.recoveryId, recoveryId);
+          assert.equal(record.record.phase, "preparing");
+          assert.notEqual(record.record.cleanup, "confirmed");
+          assert.deepEqual(
+            [
+              identity(capturedRoot),
+              identity(path.join(capturedRoot, "workspace")),
+            ],
+            partialIdentity,
+          );
+          const physical = attempt.observeHostUncertainty()?.physical;
+          assert.ok(physical);
+          assert.equal(
+            JSON.parse(
+              fs.readFileSync(
+                path.join(physical.directory, physical.name),
+                "utf8",
+              ),
+            ).generation,
+            physical.generation,
+          );
+          revoke();
+          assert.equal(attempt.observeHostRecoveryId(), null);
+          assert.equal(attempt.observeHostUncertainty(), null);
+          restore();
+          assert.equal(attempt.observeHostRecoveryId(), recoveryId);
+          assert.equal(
+            readRecovery({ recoveryId }, { rootCapability: input.root }, signal)
+              .record?.kind,
+            "host_operation",
+          );
+          const task = JSON.parse(
+            fs.readFileSync(
+              path.join(area, "works", "tasks", `${attempt.item.taskId}.json`),
+              "utf8",
+            ),
+          );
+          assert.equal(task.attempts[0].state, "dispatching");
+        }
+      },
+    );
+  }
+});
+
+test("分割WorkのHost回収が止まれば完了を保存せず元のWorkspace実行枠と回復IDを残す", async (t) => {
+  const { area, access, attempt, signal } = await preparedWorkHost(t);
+  const opened = attempt.openHost(signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  const recoveryFile = path.join(area, "recovery", `${opened.recoveryId}.json`);
+  const before = JSON.parse(fs.readFileSync(recoveryFile, "utf8"));
+  const ownedRoot = path.join(area, "coordinator", before.record.operationId);
+  const remove = fs.rmSync;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (args[0] === ownedRoot)
+        throw Error("fixture_work_host_cleanup_failed");
+      return remove(...args);
+    },
+  );
+  try {
+    const settlement = await attempt.settle({
+      cleanup: "confirmed",
+      outcome: "completed",
+    });
+    assert.equal(settlement.status, "unconfirmed");
+  } finally {
+    fault.mock.restore();
+  }
+  assert.equal(attempt.observeHostRecoveryId(), opened.recoveryId);
+  assert.equal(fs.existsSync(ownedRoot), true);
+  const retained = JSON.parse(fs.readFileSync(recoveryFile, "utf8"));
+  assert.deepEqual(retained.attempt, before.attempt);
+  assert.notEqual(retained.record.cleanup, "confirmed");
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        attempt.launch.reference.directory,
+        attempt.launch.reference.name,
+      ),
+    ),
     true,
   );
   assert.equal(
-    readFirst.value.versionEvidence.matches({
-      payloadSha256: readFirst.value.payloadSha256,
-    }),
-    false,
+    (await prepareWorkspaceWorkAttempt(access, attempt.workspaceId)).status,
+    "blocked",
   );
-  const identity = {
-    schema: "crdd-coordinator/operation-identity/v6",
-    operationNonce: "b".repeat(64),
+  const task = JSON.parse(
+    fs.readFileSync(
+      path.join(area, "works", "tasks", `${attempt.item.taskId}.json`),
+      "utf8",
+    ),
+  );
+  assert.equal(task.attempts[0].state, "dispatching");
+});
+
+test("分割WorkのHost意図を確定できなければ資源を作らず元の回復IDを保持する", async (t) => {
+  const { area, root, attempt, signal, revoke, restore } =
+    await preparedWorkHost(t);
+  const recovery = path.join(area, "recovery");
+  const rename = fs.renameSync;
+  const fault = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      const destination = args[1];
+      if (
+        typeof destination === "string" &&
+        path.dirname(destination) === recovery &&
+        path.basename(destination).startsWith("host-operation.")
+      ) {
+        throw Error("fixture_work_host_publication_failed");
+      }
+      return rename(...args);
+    },
+  );
+  const opened = (() => {
+    try {
+      return attempt.openHost(signal);
+    } finally {
+      fault.mock.restore();
+    }
+  })();
+  assert.equal(opened.status, "unconfirmed");
+  assert.equal(opened.settlement.status, "unconfirmed");
+  assert.ok(opened.recoveryId);
+  const pending = path.join(recovery, `${opened.recoveryId}.json.pending`);
+  assert.deepEqual(JSON.parse(fs.readFileSync(pending, "utf8")).attempt, {
+    ...attempt.item,
+    workspaceId: attempt.workspaceId,
+    launchGeneration: attempt.launch.reference.generation,
+  });
+  assert.equal(fs.existsSync(path.join(area, "coordinator")), false);
+  assert.equal(attempt.observeHostUncertainty()?.recoveryId, opened.recoveryId);
+  revoke();
+  assert.equal(attempt.observeHostRecoveryId(), null);
+  assert.equal(attempt.observeHostUncertainty(), null);
+  restore();
+  assert.equal(attempt.observeHostRecoveryId(), opened.recoveryId);
+  const moved = `${root}.moved`;
+  fs.renameSync(root, moved);
+  try {
+    fs.mkdirSync(root);
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+      assert.equal(getRepository(root).status, "completed");
+      assert.equal(attempt.observeHostRecoveryId(), null);
+      assert.equal(attempt.observeHostUncertainty(), null);
+    } finally {
+      fs.rmSync(path.join(root, ".git"), { recursive: true });
+      fs.rmdirSync(root);
+    }
+  } finally {
+    fs.renameSync(moved, root);
+  }
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "blocked",
+  );
+});
+
+test("分割Host記録は実ディレクトリの作成前から回収後まで同じ回復IDで更新される", (t) => {
+  const { area, input } = workHostFixture(t);
+  const recovery = path.join(area, "recovery");
+  const parent = path.join(area, "coordinator");
+  assert.throws(
+    () =>
+      createOwnedOperationDirectories({
+        ...input,
+        workAttempt: {
+          taskId: "fixture-task",
+          attemptId: "fixture-attempt",
+          workspaceId: "direct",
+          launchGeneration: "fixture-launch",
+        },
+      }),
+    /work_host_operation_not_bound/u,
+  );
+  assert.deepEqual(fs.readdirSync(recovery), []);
+  assert.equal(fs.existsSync(parent), false);
+  const mkdir = fs.mkdirSync;
+  let verified = false;
+  const hook = t.mock.method(
+    fs,
+    "mkdirSync",
+    (...args: Parameters<typeof mkdir>) => {
+      if (typeof args[0] === "string" && path.dirname(args[0]) === parent) {
+        const [published] = fs
+          .readdirSync(recovery)
+          .filter((file) => /^host-operation\..*\.json$/u.test(file));
+        assert.ok(published);
+        const saved = JSON.parse(
+          fs.readFileSync(path.join(recovery, published), "utf8"),
+        );
+        assert.equal(saved.revision, 1);
+        assert.equal(saved.record.phase, "preparing");
+        assert.equal(saved.record.rootIdentity, null);
+        assert.equal(saved.record.operationId, path.basename(args[0]));
+        verified = true;
+      }
+      return Reflect.apply(mkdir, fs, args);
+    },
+  );
+  const owned = (() => {
+    try {
+      return createOwnedOperationDirectories(input);
+    } finally {
+      hook.mock.restore();
+    }
+  })();
+  assert.equal(verified, true);
+  const file = path.join(recovery, `${owned.hostRecoveryId}.json`);
+  const active = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(active.record.recoveryId, owned.hostRecoveryId);
+  assert.equal(active.record.phase, "active");
+  const observe = () => {
+    assert.ok(owned.hostRecoveryId);
+    const result = readRecovery(
+      { recoveryId: owned.hostRecoveryId },
+      { rootCapability: input.root },
+      new AbortController().signal,
+    );
+    assert.equal(result.observationState, "recorded");
+    assert.equal(result.record?.kind, "host_operation");
+    return result.record.phase;
+  };
+  assert.equal(observe(), "active");
+  assert.equal(Object.keys(active.record.childIdentities).length, 6);
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(
+      cleanupOwnedOperationDirectories(owned),
+      owned,
+    ),
+    "completed",
+  );
+  assert.equal(fs.existsSync(owned.root), false);
+  const completed = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(completed.record.recoveryId, owned.hostRecoveryId);
+  assert.equal(completed.record.phase, "terminal");
+  assert.equal(completed.record.cleanup, "confirmed");
+  assert.equal(observe(), "terminal");
+  assert.ok(completed.revision > active.revision);
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+});
+
+/** 作成前に拒否された場合と、発行済みIntentを処置なしで閉じた場合を区別する。 @trace ERB-IT-003 */
+test("分割Hostは作成前の拒否・取消と作成不能を資源なしで閉じる", async (t) => {
+  for (const mode of [
+    "invalid_repository",
+    "revoked_before_intent",
+    "cancelled_before_intent",
+    "cancelled_after_intent",
+    "mkdir_refused",
+  ] as const) {
+    await t.test(mode, (s) => {
+      const { area, input, revoke } = workHostFixture(s);
+      const recovery = path.join(area, "recovery");
+      const lock = path.join(area, "lock");
+      const parent = path.join(area, "coordinator");
+      const originalLocks = fs.readdirSync(lock).sort();
+      const controller = new AbortController();
+      const mkdir = fs.mkdirSync;
+      const rename = fs.renameSync;
+      const publications: string[] = [];
+      let attemptedRoot: string | undefined;
+      let mkdirCalls = 0;
+      const write = s.mock.method(
+        fs,
+        "renameSync",
+        (source: fs.PathLike, target: fs.PathLike) => {
+          const isRecord =
+            typeof target === "string" &&
+            path.dirname(target) === recovery &&
+            /^host-operation\.OP-[0-9]+\.json$/u.test(path.basename(target));
+          rename(source, target);
+          if (!isRecord) return;
+          publications.push(target);
+          if (mode === "cancelled_after_intent" && publications.length === 1)
+            controller.abort();
+        },
+      );
+      const create = s.mock.method(
+        fs,
+        "mkdirSync",
+        (...args: Parameters<typeof mkdir>) => {
+          const target = args[0];
+          if (typeof target === "string" && path.dirname(target) === parent) {
+            mkdirCalls++;
+            attemptedRoot = target;
+            if (mode === "mkdir_refused")
+              throw Object.assign(Error("fixture_host_mkdir_refused"), {
+                code: "EACCES",
+              });
+          }
+          return Reflect.apply(mkdir, fs, args);
+        },
+      );
+      if (mode === "revoked_before_intent") revoke();
+      if (mode === "cancelled_before_intent") controller.abort();
+      const reachedIntent =
+        mode === "cancelled_after_intent" || mode === "mkdir_refused";
+      try {
+        assert.throws(
+          () =>
+            createOwnedOperationDirectories({
+              ...input,
+              root:
+                mode === "invalid_repository"
+                  ? (path.dirname(area) as unknown as typeof input.root)
+                  : input.root,
+              signal: controller.signal,
+            }),
+          (error: unknown) => {
+            assert.ok(error instanceof Error);
+            if (mode === "invalid_repository") {
+              assert.equal(
+                error.message,
+                "owned_operation_repository_required",
+              );
+              return true;
+            }
+            if (!reachedIntent) {
+              assert.equal(
+                error.message,
+                "owned_operation_creation_cancelled_or_unavailable",
+              );
+              return true;
+            }
+            assert.deepEqual(
+              classifyOwnedOperationDirectoryCreationFailure(error),
+              {
+                cleanupConfirmed: true,
+                manualRecoveryRequired: false,
+                hostRecoveryId: null,
+              },
+            );
+            return true;
+          },
+        );
+      } finally {
+        write.mock.restore();
+        create.mock.restore();
+      }
+      assert.equal(mkdirCalls, mode === "mkdir_refused" ? 1 : 0);
+      assert.deepEqual(fs.readdirSync(lock).sort(), originalLocks);
+      if (!reachedIntent) {
+        assert.deepEqual(publications, []);
+        assert.deepEqual(fs.readdirSync(recovery), []);
+        assert.throws(() => fs.lstatSync(parent), { code: "ENOENT" });
+        return;
+      }
+      const [published] = publications;
+      assert.ok(published);
+      assert.deepEqual(publications, [published, published]);
+      const { record } = JSON.parse(fs.readFileSync(published, "utf8"));
+      assert.equal(record.recoveryId, `host-operation.${record.operationId}`);
+      assert.equal(record.phase, "terminal");
+      assert.equal(record.cleanup, "confirmed");
+      assert.equal(record.rootIdentity, null);
+      assert.deepEqual(record.childIdentities, {});
+      assert.deepEqual(fs.readdirSync(recovery), [`${record.recoveryId}.json`]);
+      const candidate = path.join(parent, record.operationId);
+      if (mode === "mkdir_refused") assert.equal(attemptedRoot, candidate);
+      assert.throws(() => fs.lstatSync(candidate), { code: "ENOENT" });
+    });
+  }
+});
+
+test("分割Hostの開始記録の確定中に認可が切れたら元の回復IDを保全しHostを作らない", (t) => {
+  const { area, input, revoke, restore } = workHostFixture(t);
+  const recovery = path.join(area, "recovery");
+  const rename = fs.renameSync;
+  const hook = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      rename(...args);
+      if (typeof args[1] === "string" && path.dirname(args[1]) === recovery)
+        revoke();
+    },
+  );
+  let exact: string | null = null;
+  try {
+    assert.throws(
+      () => createOwnedOperationDirectories(input),
+      (error) => {
+        const failure = classifyOwnedOperationDirectoryCreationFailure(error);
+        assert.ok(failure);
+        assert.equal(failure.cleanupConfirmed, false);
+        assert.equal(failure.manualRecoveryRequired, true);
+        exact = failure.hostRecoveryId;
+        assert.ok(exact);
+        assert.equal(observeWorkHostFailure(input, error), null);
+        restore();
+        const evidence = observeWorkHostFailure(input, error);
+        assert.equal(evidence?.recoveryId, exact);
+        assert.equal(evidence?.record?.publication, "unconfirmed");
+        return true;
+      },
+    );
+  } finally {
+    hook.mock.restore();
+  }
+  assert.deepEqual(fs.readdirSync(recovery), [`${exact}.json`]);
+  assert.equal(fs.existsSync(path.join(area, "coordinator")), false);
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+});
+
+test("分割Hostの開始記録ロックを解放できなければ、元の記録とロックを残しHostを作らない", (t) => {
+  const { area, input } = workHostFixture(t);
+  const lock = path.join(area, "lock");
+  const recovery = path.join(area, "recovery");
+  const remove = fs.rmSync;
+  let retained: string | undefined;
+  const hook = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.dirname(target) === lock &&
+        path.basename(target).startsWith("execution-model.host-record.")
+      ) {
+        retained = target;
+        throw Error("fixture_host_record_lock_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  let exact: string | null = null;
+  let generation: string | undefined;
+  try {
+    assert.throws(
+      () => createOwnedOperationDirectories(input),
+      (error) => {
+        const failure = classifyOwnedOperationDirectoryCreationFailure(error);
+        assert.ok(failure);
+        assert.equal(failure.cleanupConfirmed, false);
+        exact = failure.hostRecoveryId;
+        assert.ok(exact);
+        const evidence = observeWorkHostFailure(input, error);
+        assert.equal(evidence?.recoveryId, exact);
+        assert.equal(evidence?.record?.publication, "confirmed");
+        generation = evidence?.record?.lockReference?.generation;
+        assert.ok(generation);
+        return true;
+      },
+    );
+  } finally {
+    hook.mock.restore();
+  }
+  assert.ok(retained);
+  assert.equal(
+    JSON.parse(fs.readFileSync(retained, "utf8")).generation,
+    generation,
+  );
+  assert.deepEqual(fs.readdirSync(recovery), [`${exact}.json`]);
+  assert.equal(fs.existsSync(path.join(area, "coordinator")), false);
+});
+
+test("分割Hostの物理ロック解放不明では元世代を内部に保持する", (t) => {
+  // 物理解放不明は本番と同じくProcessを再利用不可にするので、試験も分離する。
+  const childKey = "CRDD_TEST_SPLIT_HOST_PHYSICAL_LOCK";
+  if (process.env[childKey] !== "1") {
+    const env: NodeJS.ProcessEnv = { ...process.env, [childKey]: "1" };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--experimental-test-module-mocks",
+        "--test",
+        "--test-reporter=spec",
+        "--test-name-pattern=^分割Hostの物理ロック解放不明",
+        fileURLToPath(import.meta.url),
+      ],
+      {
+        env,
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 30_000,
+      },
+    );
+    assert.ifError(child.error);
+    assert.equal(child.status, 0, child.stdout + child.stderr);
+    assert.match(child.stdout, /pass 1/u);
+    return;
+  }
+  const { area, input, revoke } = workHostFixture(t);
+  const other = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const lock = path.join(area, "lock");
+  const remove = fs.rmSync;
+  let retained: string | undefined;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.dirname(target) === lock &&
+        path.basename(target).startsWith("coordinator.host-operation.")
+      ) {
+        retained = target;
+        throw Error("fixture_physical_lock_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  try {
+    assert.throws(
+      () => cleanupOwnedOperationDirectories(owned),
+      (error) => {
+        const evidence = observeWorkHostFailure(input, error);
+        assert.equal(evidence?.recoveryId, owned.hostRecoveryId);
+        assert.equal(evidence?.record, null);
+        assert.ok(retained);
+        assert.equal(
+          evidence?.physical?.generation,
+          JSON.parse(fs.readFileSync(retained, "utf8")).generation,
+        );
+        assert.equal(observeWorkHostFailure(other.input, error), null);
+        revoke();
+        assert.equal(observeWorkHostFailure(input, error), null);
+        return true;
+      },
+    );
+  } finally {
+    fault.mock.restore();
+  }
+});
+
+function workDockerPlan(
+  owned: Pick<
+    ReturnType<typeof createOwnedOperationDirectories>,
+    "hostRecoveryId"
+  >,
+): Parameters<typeof registerWorkDockerStart>[0] {
+  assert.ok(owned.hostRecoveryId);
+  const { identity } = createResourceOperationFixture();
+  return {
     provider: "claude",
     consumer: "coordinator",
-    operationId: repository.operationId,
-    recoveryCorrelationId: "task-operation-a",
+    operationId: owned.hostRecoveryId.slice("host-operation.".length),
     executionSelection: executionSelection("executor", {
       provider: "claude",
       model: "opus",
       effort: "low",
     }),
-    taskAttempt: 0 as const,
-    stableLogicalHomeBindingHash: "c".repeat(64),
-    providerHomeIdentityHash: "8".repeat(64),
-    repositoryBinding: repository.repositoryBinding,
-    ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+    taskAttempt: 0,
+    stableLogicalHomeBindingHash: identity.stableLogicalHomeBindingHash,
+    providerHomeIdentityHash: identity.providerHomeIdentityHash,
+    authContainerName: "fixture-auth",
+    providerContainerName: "fixture-provider",
+    proxyContainerName: "fixture-proxy",
+    internalNetworkName: "fixture-internal",
+    egressNetworkName: "fixture-egress",
+    ownershipLabel: identity.ownershipLabel,
+    providerImageDigest: `sha256:${"a".repeat(64)}`,
+    proxyImageDigest: `sha256:${"b".repeat(64)}`,
     operationMode: "isolated_task",
     workspaceMountMode: "read_write",
   };
-  const resourceFrame = createResourceBookFixture(
-    identity.ownershipLabel,
-    "planned",
-    RESOURCE_KEYS,
-  );
-  const resourceName = (key: string) => {
-    const resource = resourceFrame.snapshot.resources.find(
-      (r) => r.key === key,
-    );
-    assert.ok(resource);
-    return resource.identity.name;
-  };
-  const operationStarted = saveOperationStart(
-    operationStartInput(management, () => null),
-    `${JSON.stringify(identity)}\n`,
-  );
-  assert.equal(operationStarted.status, "completed", operationStarted.reason);
-  assert.equal(
-    operationStarted.startSaved &&
-      operationStarted.snapshotConfirmed &&
-      operationStarted.lockReleased,
-    true,
-  );
-  const operationBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  const startedState = JSON.parse(operationBytes.toString("utf8"));
-  assert.equal(startedState.revision, second.revision + 1);
-  assert.deepEqual(startedState.previous, {
-    revision: second.revision,
-    payloadSha256: createHash("sha256").update(secondBytes).digest("hex"),
-  });
-  assert.deepEqual(
-    {
-      ...startedState,
-      revision: second.revision,
-      previous: second.previous,
-      operations: first.operations,
-    },
-    second,
-  );
-  assert.equal(startedState.operations.length, first.operations.length + 1);
-  assert.equal(
-    startedState.operations.find(
-      (item: { kind: string }) => item.kind === "docker_task",
-    ).recoveryId,
-    operationStarted.recoveryId,
-  );
-  assert.equal(
-    startedState.operations.find(
-      (item: { kind: string }) => item.kind === "docker_task",
-    ).identityJson,
-    `${JSON.stringify(identity)}\n`,
-  );
-  assert.deepEqual(fs.readdirSync(area.directory), ["state.json"]);
-  // CLI自身と実Readerを使い、処置境界だけを無Effectの観測へ置き換える。
-  const cliBase = JSON.parse(secondBytes.toString("utf8"));
-  const fixtureHost = readOwnedHostOperation(management).record;
-  const cliHost = {
-    ...fixtureHost,
-    operationId: "OP-999999",
-    recoveryId: "host-operation.OP-999999",
-  };
-  const token = cliHost.recoveryId;
-  const singleCliBytes = Buffer.from(
-    canonicalJson({
-      ...cliBase,
-      operations: [...cliBase.operations, cliHost],
-    }) + "\n",
-  );
-  const duplicateCliBytes = Buffer.from(
-    canonicalJson({
-      ...cliBase,
-      operations: [...cliBase.operations, cliHost, cliHost],
-    }) + "\n",
-  );
-  const probeCliBytes = Buffer.from(
-    canonicalJson({
-      ...cliBase,
-      operations: [
-        ...cliBase.operations,
-        { ...cliHost, purpose: "isolation_probe" },
-      ],
-    }) + "\n",
-  );
-  const probeToken = token;
-  const cliRoot = path.join(root, ".crdd", "coordinator", cliHost.operationId);
-  const cliModule = new URL("../../bin/coordinator.ts", import.meta.url).href;
-  const hostModule = new URL("../../src/lifecycle/host.ts", import.meta.url)
-    .href;
-  const probeModule = new URL(
-    "../../src/lifecycle/environment.ts",
-    import.meta.url,
-  ).href;
-  const otherRoot = path.join(root, "other-repository");
-  fs.mkdirSync(otherRoot);
-  execFileSync("git", ["init", "--quiet", otherRoot], { windowsHide: true });
-  execFileSync(
-    "git",
-    [
-      "-C",
-      otherRoot,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "other fixture",
-    ],
-    { windowsHide: true },
-  );
-  for (const [bytes, recoveryId, expectedKind, workingDirectory = root] of [
-    [singleCliBytes, token, "host"],
-    [probeCliBytes, probeToken, "probe"],
-    [secondBytes, token, null],
-    [duplicateCliBytes, token, null],
-    [singleCliBytes, "host-operation.OP-888888", null],
-    [singleCliBytes, "host.retired-token", null],
-    [singleCliBytes, token, null, otherRoot],
-  ] as const) {
-    const cliState = path.join(
-      workingDirectory,
-      ".crdd",
-      "execution-model",
-      "state.json",
-    );
-    if (workingDirectory === otherRoot)
-      fs.mkdirSync(path.dirname(cliState), { recursive: true });
-    fs.writeFileSync(cliState, bytes);
-    const valid: ReturnType<typeof readState> = readState(
-      prepareFixtureRecovery(verifiedRoot.capability),
-      { scope: "recovery" },
-    );
-    assert.equal(
-      valid.status,
-      bytes === duplicateCliBytes ? "blocked" : "completed",
-    );
-    assert.equal(valid.lockReleased, true);
-    const child = spawnSync(
-      process.execPath,
-      [
-        "--experimental-test-module-mocks",
-        "-e",
-        `(async()=>{
-         const { mock } = await import("node:test");
-         const { createHash } = await import("node:crypto");
-         const path=await import("node:path");
-         const calls = [];
-         // CLIを評価する前にHostとProbeの処置だけを有限代役へ結合する。
-         const vc = await import(${JSON.stringify(new URL(import.meta.resolve("@qual-lab/crdd-version-control")).href)});
-         const store = await import(${JSON.stringify(new URL(import.meta.resolve("@qual-lab/crdd-execution-model")).href)});
-         const verified = vc.getRepository(process.cwd());
-         const host = await import(${JSON.stringify(hostModule)});
-         const before = store.readState(host.recoveryStorageInput(host.borrowCoordinatorRecoveryRepository(verified.capability)),{scope:"recovery"});
-         const probe = await import(${JSON.stringify(probeModule)});
-         /**
-          * 回復CLIの配送先とRootのHashを記録して処置を拒否する。
-          * @responsibility 回復CLIの配送先とRootのHashを記録して処置を拒否する。
-          * @trace ERB-IT-003
-          * @trace ERB-IT-014
-          * @precondition 子Process内の回復先を有限代役へ置換済み。
-          * @stimulus kind・id・rootを受け取り観測packetを返す。
-          * @observation kind、元回復ID、RootのHashとfixture_no_effect理由。
-          * @oracle CLIが同じ対象を一回配送し実処置へ進まない。
-          * @cleanup 所有子をCaseが終了待機して自己生成Rootを回収する。
-          * @boundary 実CLI子と回復代役。HostやDockerの回収成功は主張しない。
-          */
-         const observe = (kind, id) => {
-           const root=path.join(vc.resolveVerifiedRepositoryRoot(verified.capability),".crdd","coordinator",id.slice("host-operation.".length));
-           calls.push({kind, id, rootHash:createHash("sha256").update(root).digest("hex")});
-           return {status:"blocked",reason:"fixture_no_effect",recoveryId:id,hostCleanupCompleted:false};
-         };
-         await mock.module(${JSON.stringify(hostModule)}, {namedExports:{...host,
-           recoverOwnedOperationDirectories:(id, generation)=>{if(!generation)throw Error("fixture_generation_missing");return observe("host",id);}}});
-         await mock.module(${JSON.stringify(probeModule)}, {namedExports:{...probe,
-           recoverDockerIsolationProbe:(id,capability)=>{if(vc.resolveVerifiedRepositoryRoot(capability)!==process.cwd())throw Error("fixture_root_mismatch");return observe("probe",id);}}});
-         process.argv=[process.execPath,"coordinator","recovery","resume",${JSON.stringify(recoveryId)},"--json"];
-         await import(${JSON.stringify(cliModule)});
-         const cliExitCode=process.exitCode;
-         process.stdout.write("\\nCLI_ROOT_OBSERVATION="+JSON.stringify({calls,cliExitCode,readerStatus:before.status,readerReason:before.reason,readerReleased:before.lockReleased})+"\\n");
-         process.exitCode=0;
-         })().catch(error=>{console.error(error);process.exitCode=1;});`,
-      ],
-      {
-        cwd: workingDirectory,
-        encoding: "utf8",
-        timeout: 30_000,
-        windowsHide: true,
-      },
-    );
-    assert.equal(child.error, undefined);
-    assert.equal(child.signal, null);
-    assert.equal(child.status, 0, child.stderr);
-    assert.equal(child.stdout.includes(root), false);
-    assert.equal(child.stderr.includes(root), false);
-    const observation = JSON.parse(
-      child.stdout.split("CLI_ROOT_OBSERVATION=")[1]?.trim() ?? "null",
-    );
-    assert.ok(observation);
-    assert.equal(observation.cliExitCode, 2);
-    assert.deepEqual(
-      observation.calls,
-      expectedKind === null
-        ? []
-        : [
-            {
-              kind: expectedKind,
-              id: recoveryId,
-              rootHash: createHash("sha256").update(cliRoot).digest("hex"),
-            },
-          ],
-      child.stdout,
-    );
-    if (expectedKind === null)
-      assert.ok(
-        child.stdout.includes(
-          "coordinator_recovery_current_operation_unconfirmed",
-        ),
-      );
-    assert.deepEqual(fs.readFileSync(cliState), bytes);
-  }
-  fs.writeFileSync(path.join(area.directory, "state.json"), secondBytes);
-  const recoveryOwned = createOwnedOperationDirectories({
-    root:
-      getRepository(root).capability ??
-      assert.fail("fixture_repository_missing"),
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  const recoveryManagement = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(recoveryOwned),
-    createOwnedMountCapability(recoveryOwned),
-  );
-  const recoveryHostBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  let recoveryPreparation: object | null = null;
-  let recoveryOwnerAbandoned = false;
-  try {
-    assert.ok(bindRepositoryOperation(recoveryManagement, root));
-    const recoveryRepository =
-      borrowCoordinatorStateRepository(recoveryManagement);
-    assert.ok(recoveryRepository);
-    const recoveryIdentity = {
-      ...identity,
-      operationId: recoveryRepository.operationId,
-      operationNonce: "2".repeat(64),
-      stableLogicalHomeBindingHash: "1".repeat(64),
-    };
-    const recoveryStarted = saveOperationStart(
-      operationStartInput(recoveryManagement, () => null),
-      `${JSON.stringify(recoveryIdentity)}\n`,
-    );
-    assert.equal(recoveryStarted.status, "completed", recoveryStarted.reason);
-    assert.ok(recoveryStarted.recoveryId);
-    const initialRecoveryBytes = fs.readFileSync(
-      path.join(area.directory, "state.json"),
-    );
-    const activeHost = prepareDockerTaskRecovery(
-      recoveryStarted.recoveryId,
-      verifiedRoot.capability,
-    );
-    assert.equal(activeHost.status, "blocked");
-    assert.equal(
-      activeHost.reason,
-      "docker_task_recovery_host_active_or_unknown",
-    );
-    assert.equal(activeHost.cleanupConfirmed, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      initialRecoveryBytes,
-    );
-    assert.equal(
-      await abandonOwnedHostOperationGenerationLock(recoveryManagement),
-      true,
-    );
-    recoveryOwnerAbandoned = true;
-    const activeHomeAcquisition = acquireProviderHomeLock(
-      "1".repeat(64),
-      providerHomesDirectoryCandidate(),
-    );
-    assert.ok(activeHomeAcquisition.status === "acquired");
-    const activeHome = activeHomeAcquisition.lock;
-    assert.ok(activeHome);
-    try {
-      const refusedHome = prepareDockerTaskRecovery(
-        recoveryStarted.recoveryId,
-        verifiedRoot.capability,
-      );
-      assert.equal(refusedHome.status, "blocked");
-      assert.equal(
-        refusedHome.reason,
-        "docker_task_recovery_home_active_or_unknown",
-      );
-      assert.equal(refusedHome.cleanupConfirmed, false);
-    } finally {
-      assert.equal(activeHome.release(), true);
-    }
-    // 実Driverの最初の待機後に退役を実保存し、次の待機中に取消する。
-    // Dockerへ到達させず、実Kernel排他・Writer・読戻しと解放を確認する。
-    for (const ownerEffect of ["active", "unknown"] as const) {
-      const fixture = JSON.parse(initialRecoveryBytes.toString("utf8"));
-      const oldOperation = fixture.operations.find(
-        (item: { recoveryId: string }) =>
-          item.recoveryId === recoveryStarted.recoveryId,
-      );
-      assert.ok(oldOperation);
-      oldOperation.execution.ownerEffect = ownerEffect;
-      const fixtureBytes = Buffer.from(`${canonicalJson(fixture)}\n`);
-      fs.writeFileSync(path.join(area.directory, "state.json"), fixtureBytes);
-      const prior: ReturnType<typeof readState> = readState(
-        prepareFixtureRecovery(verifiedRoot.capability),
-        { scope: "recovery" },
-      );
-      assert.equal(prior.status, "completed");
-      assert.ok(prior.value);
-      assert.equal(
-        prior.value.payloadSha256,
-        createHash("sha256").update(fixtureBytes).digest("hex"),
-      );
-      const cancellation = new AbortController();
-      const recovering = recoverDockerTaskFromCurrentRepository(
-        recoveryStarted.recoveryId,
-        verifiedRoot.capability,
-        cancellation.signal,
-      );
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      cancellation.abort();
-      const cancelled = await recovering;
-      assert.equal(cancelled.reason, "docker_task_recovery_cancelled");
-      assert.equal(cancelled.dockerCleanupConfirmed, false);
-      assert.equal(cancelled.hostCleanupConfirmed, false);
-      assert.equal(cancelled.locksReleased, true);
-      const actual: ReturnType<typeof readState> = readState(
-        prepareFixtureRecovery(verifiedRoot.capability),
-        { scope: "recovery" },
-      );
-      assert.equal(actual.status, "completed");
-      assert.ok(actual.value);
-      const expected = JSON.parse(fixtureBytes.toString("utf8"));
-      expected.revision++;
-      expected.previous = {
-        revision: prior.value.snapshot.revision,
-        payloadSha256: prior.value.payloadSha256,
-      };
-      const retired = expected.operations.find(
-        (item: { recoveryId: string }) =>
-          item.recoveryId === recoveryStarted.recoveryId,
-      );
-      retired.phase = "settling";
-      retired.execution.ownerEffect = "disabled";
-      assert.deepEqual(
-        readStoredExecutionFixture(root, actual.value.payloadSha256),
-        expected,
-      );
-      assert.equal(
-        actual.value.payloadSha256,
-        createHash("sha256")
-          .update(`${canonicalJson(expected)}\n`, "utf8")
-          .digest("hex"),
-      );
-    }
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      initialRecoveryBytes,
-    );
-    // 実保存中断と同じ資源Receipt pairをfresh回収Ownerへ接続する。
-    const resourceStart = readState(operationStateInput(management), {
-      scope: "operation",
-    }).value;
-    assert.ok(resourceStart);
-    const resourceOperation = resourceStart.snapshot.operations.find(
-      (item): item is ExecutionOperationRecord =>
-        item.kind === "docker_task" &&
-        item.recoveryId === recoveryStarted.recoveryId,
-    );
-    assert.ok(resourceOperation);
-    assert.equal(resourceOperation.resources, null);
-    const providerResource = {
-      key: "create_provider",
-      snapshot: resourceFrame.snapshot,
-      cleanup: resourceFrame.cleanup,
-    };
-    const submitted = applyResourceEvent(resourceOperation.resources, {
-      ...providerResource,
-      event: "submission",
-    });
-    assert.ok(submitted);
-    const receiptBefore = Buffer.from(
-      `${canonicalJson({
-        ...readStoredExecutionFixture(root, resourceStart.payloadSha256),
-        revision: resourceStart.snapshot.revision + 1,
-        previous: {
-          revision: resourceStart.snapshot.revision,
-          payloadSha256: resourceStart.payloadSha256,
-        },
-        operations: resourceStart.snapshot.operations.map((item) =>
-          item.recoveryId === recoveryStarted.recoveryId
-            ? { ...item, resources: submitted }
-            : item,
-        ),
-      })}\n`,
-    );
-    const received = applyResourceEvent(submitted, {
-      ...providerResource,
-      event: "receipt",
-      snapshot: {
-        resources: providerResource.snapshot.resources.map((r) =>
-          r.key === providerResource.key
-            ? {
-                ...r,
-                request: "issued",
-                identity: { ...r.identity, dockerId: "d".repeat(64) },
-              }
-            : r,
-        ),
-      },
-    });
-    assert.ok(received);
-    const submittedState = {
-      snapshot: JSON.parse(
-        Buffer.from(
-          receiptBefore ?? assert.fail("missing_fixture_bytes"),
-        ).toString("utf8"),
-      ) as import("../../../execution-model/tests/fixtures/stored-execution.ts").StoredExecutionFixture,
-      payloadSha256: createHash("sha256")
-        .update(receiptBefore ?? assert.fail("missing_fixture_bytes"))
-        .digest("hex"),
-    };
-    assert.ok(submittedState);
-    const receiptPending = Buffer.from(
-      `${canonicalJson({
-        ...submittedState.snapshot,
-        revision: submittedState.snapshot.revision + 1,
-        previous: {
-          revision: submittedState.snapshot.revision,
-          payloadSha256: submittedState.payloadSha256,
-        },
-        operations: submittedState.snapshot.operations.map((item) =>
-          item.recoveryId === recoveryStarted.recoveryId
-            ? { ...item, resources: received }
-            : item,
-        ),
-      })}\n`,
-    );
-    // Schema検査はEM側で実施し、このCaseでは後続の公開操作と保存本文を検証する。
-    fs.writeFileSync(path.join(area.directory, "state.json"), receiptBefore);
-    fs.writeFileSync(
-      path.join(area.directory, "state.pending.json"),
-      receiptPending,
-      { flag: "wx" },
-    );
-    assert.equal(
-      readState(prepareFixtureRecovery(verifiedRoot.capability), {
-        scope: "recovery",
-      }).reason,
-      "coordinator_state_reentry_required",
-    );
-    const markerPath = path.join(area.directory, "state.lock");
-    const recoveryBinding = borrowCoordinatorRecoveryRepository(
-      verifiedRoot.capability,
-    );
-    assert.ok(recoveryBinding);
-    const publicationRead = readState(
-      prepareFixtureRecovery(verifiedRoot.capability),
-      {
-        scope: "recovery",
-        input: {
-          kind: "resource_publication",
-          recoveryId: recoveryStarted.recoveryId,
-        },
-      },
-    );
-    assert.equal(publicationRead.status, "completed", publicationRead.reason);
-    assert.equal(publicationRead.lockReleased, true);
-    const publication = publicationRead.resourcePublication;
-    assert.ok(publication);
-    assert.equal(Object.hasOwn(publication, "before"), false);
-    assert.equal(Object.hasOwn(publication, "candidate"), false);
-    assert.ok(publicationRead.value);
-    assert.equal(
-      publication.matchesCandidate(publicationRead.value.versionEvidence),
-      false,
-    );
-    for (const failAt of [1, 2, 3]) {
-      for (const shouldThrow of [false, true]) {
-        let ownerChecks = 0;
-        const rejectedReceipt: ReturnType<typeof saveRecoveryCheckpoint> =
-          saveRecoveryCheckpoint(
-            { ...recoveryBinding, operationId: recoveryRepository.operationId },
-            recoveryStarted.recoveryId,
-            null,
-            {
-              kind: "resource_publication",
-              publication,
-              assertOwner: () => {
-                ownerChecks++;
-                if (ownerChecks !== failAt) return true;
-                if (shouldThrow) throw new Error("fixture_owner_lost");
-                return false;
-              },
-            },
-          );
-        assert.equal(ownerChecks, failAt);
-        assert.equal(rejectedReceipt.status, "blocked");
-        assert.equal(rejectedReceipt.filesystemEffectIssued, false);
-        assert.equal(rejectedReceipt.snapshotConfirmed, false);
-        assert.deepEqual(
-          fs.readFileSync(path.join(area.directory, "state.json")),
-          receiptBefore,
-        );
-        assert.deepEqual(
-          fs.readFileSync(path.join(area.directory, "state.pending.json")),
-          receiptPending,
-        );
-      }
-    }
-    for (const badMarker of [
-      Buffer.alloc(0),
-      Buffer.from("different-marker"),
-    ]) {
-      fs.writeFileSync(markerPath, badMarker);
-      assert.equal(
-        readState(prepareFixtureRecovery(verifiedRoot.capability), {
-          scope: "recovery",
-          input: {
-            kind: "resource_publication" as const,
-            recoveryId: recoveryStarted.recoveryId,
-          },
-        }).status,
-        "blocked",
-      );
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        receiptBefore,
-      );
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.pending.json")),
-        receiptPending,
-      );
-      assert.deepEqual(fs.readFileSync(markerPath), badMarker);
-      fs.unlinkSync(markerPath);
-    }
-    // 読取り直後の候補差替えは元pairと一致せず、Writerへ渡らない。
-    for (const fileName of ["state.json", "state.pending.json"] as const) {
-      let checks = 0;
-      const rejectedReceipt: ReturnType<typeof saveRecoveryCheckpoint> =
-        saveRecoveryCheckpoint(
-          { ...recoveryBinding, operationId: recoveryRepository.operationId },
-          recoveryStarted.recoveryId,
-          null,
-          {
-            kind: "resource_publication",
-            publication,
-            assertOwner: () => {
-              checks++;
-              if (checks === 1)
-                fs.writeFileSync(
-                  path.join(area.directory, fileName),
-                  "fixture_changed",
-                );
-              return true;
-            },
-          },
-        );
-      assert.equal(rejectedReceipt.status, "blocked");
-      assert.equal(rejectedReceipt.filesystemEffectIssued, false);
-      assert.equal(
-        fs.readFileSync(path.join(area.directory, fileName), "utf8"),
-        "fixture_changed",
-      );
-      fs.writeFileSync(
-        path.join(area.directory, fileName),
-        fileName === "state.json" ? receiptBefore : receiptPending,
-      );
-    }
-    const receiptReentry = prepareDockerTaskRecovery(
-      recoveryStarted.recoveryId,
-      verifiedRoot.capability,
-    );
-    assert.equal(receiptReentry.status, "prepared");
-    assert.ok(receiptReentry.capability);
-    try {
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        receiptPending,
-      );
-      const persisted = readState(
-        prepareFixtureRecovery(verifiedRoot.capability),
-        {
-          scope: "recovery",
-        },
-      );
-      assert.ok(persisted.value);
-      assert.equal(
-        publication.matchesCandidate(persisted.value.versionEvidence),
-        true,
-      );
-      assert.equal(
-        fs.existsSync(path.join(area.directory, "state.pending.json")),
-        false,
-      );
-      assert.equal(
-        fs.existsSync(path.join(area.directory, "state.lock")),
-        false,
-      );
-    } finally {
-      assert.equal(
-        releaseDockerTaskRecoveryPreparation(receiptReentry.capability),
-        true,
-      );
-    }
-    // 以下の既存反証は元fixtureから開始する。実製品記録は変更しない。
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      initialRecoveryBytes,
-    );
-    const preparedRecovery = prepareDockerTaskRecovery(
-      recoveryStarted.recoveryId,
-      verifiedRoot.capability,
-    );
-    assert.equal(preparedRecovery.status, "prepared");
-    assert.ok(preparedRecovery.capability);
-    recoveryPreparation = preparedRecovery.capability;
-    assert.equal(verifyDockerRestartPreparation(recoveryPreparation), false);
-    assert.equal(releaseDockerRestartPreparation(recoveryPreparation), false);
-    const recoveryCurrent = readState(
-      prepareFixtureRecovery(verifiedRoot.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.ok(recoveryCurrent.value);
-    const recoveryOperation = recoveryCurrent.value.snapshot.operations.find(
-      (value) => value.recoveryId === recoveryStarted.recoveryId,
-    );
-    assert.ok(recoveryOperation && recoveryOperation.kind === "docker_task");
-    const lifecycleValue = {
-      phase: "settling",
-      lease: recoveryOperation.lease,
-      execution: { ...recoveryOperation.execution, ownerEffect: "disabled" },
-      primaryFailure: recoveryOperation.primaryFailure,
-      outcome: recoveryOperation.outcome,
-      summarySha256: recoveryOperation.summarySha256,
-    };
-    const firstRecoveryResource = resourceFrame.snapshot.resources[0];
-    assert.ok(firstRecoveryResource);
-    const intendedResource = {
-      event: "submission",
-      key: firstRecoveryResource.key,
-      snapshot: resourceFrame.snapshot,
-      cleanup: resourceFrame.cleanup,
-    };
-    const intendedResources = applyResourceEvent(
-      recoveryOperation.resources,
-      intendedResource,
-    );
-    assert.ok(intendedResources);
-    const cleanupPayload = {
-      snapshot: {
-        resources: intendedResources.snapshot.resources.map((r) =>
-          r.key === firstRecoveryResource.key
-            ? { ...r, request: "unknown" as const }
-            : r,
-        ),
-      },
-      observations: intendedResources.checkpoints.map((c) => ({
-        key: c.key,
-        observation:
-          c.key === firstRecoveryResource.key ? "unknown" : "not_requested",
-      })),
-    };
-    const cleanupResources = applyResourceCleanup(
-      intendedResources,
-      cleanupPayload.snapshot,
-      cleanupPayload.observations,
-      {
-        recoveryId: recoveryStarted.recoveryId,
-        previousPayloadSha256: "e".repeat(64),
-      },
-    );
-    assert.ok(cleanupResources);
-    const expectedResourceOperation = {
-      ...recoveryOperation,
-      resources: intendedResources,
-    };
-    const expectedCleanupOperation = {
-      ...expectedResourceOperation,
-      resources: cleanupResources,
-    };
-    for (const [kind, value, expectedOperation] of [
-      ["resource", intendedResource, expectedResourceOperation],
-      ["cleanup", cleanupPayload, expectedCleanupOperation],
-    ] as const) {
-      const beforeFixed: ReturnType<typeof readState> = readState(
-        prepareFixtureRecovery(verifiedRoot.capability),
-        { scope: "recovery" },
-      );
-      assert.equal(beforeFixed.status, "completed");
-      assert.equal(beforeFixed.lockReleased, true);
-      assert.ok(beforeFixed.value);
-      const beforeSnapshot = readStoredExecutionFixture(
-        root,
-        beforeFixed.value.payloadSha256,
-      );
-      assert.equal(
-        persistDockerTaskRecoveryCheckpoint(recoveryPreparation, kind, value),
-        true,
-      );
-      const afterFixed: ReturnType<typeof readState> = readState(
-        prepareFixtureRecovery(verifiedRoot.capability),
-        { scope: "recovery" },
-      );
-      assert.equal(afterFixed.status, "completed");
-      assert.equal(afterFixed.lockReleased, true);
-      assert.ok(afterFixed.value);
-      const afterSnapshot = readStoredExecutionFixture(
-        root,
-        afterFixed.value.payloadSha256,
-      );
-      assert.equal(
-        afterFixed.value.snapshot.revision,
-        beforeFixed.value.snapshot.revision + 1,
-      );
-      assert.deepEqual(afterSnapshot.previous, {
-        revision: beforeFixed.value.snapshot.revision,
-        payloadSha256: beforeFixed.value.payloadSha256,
-      });
-      assert.equal(afterSnapshot.schema, beforeSnapshot.schema);
-      assert.equal(
-        afterSnapshot.repositoryBinding,
-        beforeSnapshot.repositoryBinding,
-      );
-      assert.deepEqual(
-        afterFixed.value.snapshot.operations,
-        beforeFixed.value.snapshot.operations.map(
-          (operation): OperationRecord =>
-            operation.recoveryId === recoveryStarted.recoveryId
-              ? expectedOperation
-              : operation,
-        ),
-      );
-      assert.equal(Object.hasOwn(afterSnapshot, "pendingDeliveries"), false);
-      assert.equal(Object.hasOwn(beforeSnapshot, "pendingDeliveries"), false);
-      assert.deepEqual(
-        afterFixed.value.snapshot.unresolvedRecoveries,
-        beforeFixed.value.snapshot.unresolvedRecoveries,
-      );
-    }
-    const beforeLifecycle = readState(
-      prepareFixtureRecovery(verifiedRoot.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.ok(beforeLifecycle.value);
-    const beforeSnapshot = readStoredExecutionFixture(
-      root,
-      beforeLifecycle.value.payloadSha256,
-    );
-    for (const invalid of [null, {}, { ...recoveryPreparation }]) {
-      assert.equal(
-        persistDockerTaskRecoveryCheckpoint(
-          invalid,
-          "lifecycle",
-          lifecycleValue,
-        ),
-        false,
-      );
-      assert.equal(releaseDockerTaskRecoveryPreparation(invalid), false);
-    }
-    assert.equal(
-      persistDockerTaskRecoveryCheckpoint(
-        recoveryPreparation,
-        "lifecycle",
-        lifecycleValue,
-      ),
-      true,
-    );
-    const afterRecovery = readState(
-      prepareFixtureRecovery(verifiedRoot.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.equal(afterRecovery.status, "completed");
-    assert.ok(afterRecovery.value);
-    const afterSnapshot = readStoredExecutionFixture(
-      root,
-      afterRecovery.value.payloadSha256,
-    );
-    assert.equal(
-      afterRecovery.value.snapshot.revision,
-      beforeLifecycle.value.snapshot.revision + 1,
-    );
-    assert.equal(afterRecovery.lockReleased, true);
-    assert.deepEqual(afterSnapshot.previous, {
-      revision: beforeLifecycle.value.snapshot.revision,
-      payloadSha256: beforeLifecycle.value.payloadSha256,
-    });
-    assert.equal(afterSnapshot.schema, beforeSnapshot.schema);
-    assert.equal(
-      afterSnapshot.repositoryBinding,
-      beforeSnapshot.repositoryBinding,
-    );
-    assert.deepEqual(
-      afterRecovery.value.snapshot.operations,
-      beforeLifecycle.value.snapshot.operations.map((operation) =>
-        operation.recoveryId === recoveryStarted.recoveryId
-          ? { ...expectedCleanupOperation, ...lifecycleValue }
-          : operation,
-      ),
-    );
-    assert.equal(Object.hasOwn(afterSnapshot, "pendingDeliveries"), false);
-    assert.equal(Object.hasOwn(beforeSnapshot, "pendingDeliveries"), false);
-    assert.deepEqual(
-      afterRecovery.value.snapshot.unresolvedRecoveries,
-      beforeLifecycle.value.snapshot.unresolvedRecoveries,
-    );
-    const otherBefore = recoveryCurrent.value.snapshot.operations.filter(
-      (value) => value.recoveryId !== recoveryStarted.recoveryId,
-    );
-    assert.deepEqual(
-      afterRecovery.value.snapshot.operations.filter(
-        (value) => value.recoveryId !== recoveryStarted.recoveryId,
-      ),
-      otherBefore,
-    );
-    const savedRecoveryBytes = fs.readFileSync(
-      path.join(area.directory, "state.json"),
-    );
-    // Lease解放を、この途中Ownerで偽装できない。
-    assert.equal(
-      persistDockerTaskRecoveryCheckpoint(recoveryPreparation, "lifecycle", {
-        ...lifecycleValue,
-        lease: "released",
-      }),
-      false,
-    );
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      savedRecoveryBytes,
-    );
-    assert.equal(
-      releaseDockerTaskRecoveryPreparation(recoveryPreparation),
-      true,
-    );
-    assert.equal(
-      releaseDockerTaskRecoveryPreparation(recoveryPreparation),
-      false,
-    );
-    assert.equal(
-      persistDockerTaskRecoveryCheckpoint(
-        recoveryPreparation,
-        "lifecycle",
-        lifecycleValue,
-      ),
-      false,
-    );
-    recoveryPreparation = null;
-    const reentered = prepareDockerTaskRecovery(
-      recoveryStarted.recoveryId,
-      verifiedRoot.capability,
-    );
-    assert.equal(reentered.status, "prepared");
-    assert.ok(reentered.capability);
-    assert.equal(
-      releaseDockerTaskRecoveryPreparation(reentered.capability),
-      true,
-    );
-  } finally {
-    if (recoveryPreparation)
-      releaseDockerTaskRecoveryPreparation(recoveryPreparation);
-    if (!recoveryOwnerAbandoned)
-      await abandonOwnedHostOperationGenerationLock(recoveryManagement);
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      recoveryHostBytes,
-    );
-    const cleanupGeneration = acquireHostOperationRecoveryGeneration(
-      verifiedRoot.capability,
-      recoveryOwned.hostRecoveryId,
-      () => true,
-    );
-    assert.ok(cleanupGeneration);
-    try {
-      assert.equal(
-        recoverOwnedOperationDirectories(
-          recoveryOwned.hostRecoveryId,
-          cleanupGeneration,
-        ).status,
-        "recovered",
-      );
-    } finally {
-      assert.equal(
-        releaseHostOperationRecoveryGeneration(cleanupGeneration),
-        true,
-      );
-    }
-    assert.equal(fs.existsSync(recoveryOwned.root), false);
-    fs.writeFileSync(path.join(area.directory, "state.json"), secondBytes);
-  }
-  const started = saveOperationStart(
-    operationStartInput(management, (result, id, ref) =>
-      terminalObservation(result, id, ref),
-    ),
-    `${JSON.stringify(identity)}\n`,
-  );
-  assert.equal(started.status, "completed");
-  assert.equal(started.snapshotConfirmed, true);
-  assert.equal(started.lockReleased, true);
-  assert.deepEqual(
-    fs.readFileSync(path.join(area.directory, "state.json")),
-    operationBytes,
-  );
-  const legacyIdentity = { ...identity } as Record<string, unknown>;
-  delete legacyIdentity.consumer;
-  const legacyState = JSON.parse(operationBytes.toString("utf8"));
-  const legacyJson = `${JSON.stringify(legacyIdentity)}\n`;
-  const legacyHash = createHash("sha256").update(legacyJson).digest("hex");
-  legacyState.operations.find(
-    (item: { kind?: unknown }) => item.kind === "docker_task",
-  ).identityJson = legacyJson;
-  legacyState.operations.find(
-    (item: { kind?: unknown }) => item.kind === "docker_task",
-  ).identitySha256 = legacyHash;
-  legacyState.operations.find(
-    (item: { kind?: unknown }) => item.kind === "docker_task",
-  ).recoveryId =
-    `docker-task.${identity.stableLogicalHomeBindingHash}.${identity.operationNonce}.${legacyHash}`;
-  const legacyBytes = Buffer.from(`${canonicalJson(legacyState)}\n`);
-  for (const fixtureName of ["state.json", "state.pending.json"]) {
-    const fixturePath = path.join(area.directory, fixtureName);
-    fs.writeFileSync(fixturePath, legacyBytes);
-    try {
-      const refusedLegacy = saveOperationStart(
-        operationStartInput(management, () => null),
-        `${JSON.stringify(identity)}\n`,
-      );
-      assert.equal(refusedLegacy.status, "blocked");
-      assert.deepEqual(fs.readFileSync(fixturePath), legacyBytes);
-    } finally {
-      if (fixtureName === "state.json")
-        fs.writeFileSync(fixturePath, operationBytes);
-      else fs.unlinkSync(fixturePath);
-    }
-  }
-  const duplicatedStart = saveOperationStart(
-    operationStartInput(management, () => null),
-    `${JSON.stringify(identity)}\n`,
-  );
-  assert.equal(duplicatedStart.status, "blocked");
-  assert.equal(duplicatedStart.filesystemEffectIssued, false);
-  assert.equal(duplicatedStart.recoveryId, started.recoveryId);
-  assert.deepEqual(
-    fs.readFileSync(path.join(area.directory, "state.json")),
-    operationBytes,
-  );
-  const beforeCheckpoint = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  assert.ok(beforeCheckpoint.value);
-  const restartBefore = beforeCheckpoint.value.versionEvidence;
-  const restartOperation = beforeCheckpoint.value.snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(restartOperation);
-  const restartScope = "e".repeat(64);
-  const restartRequest = {
-    requestId: restartRequestIdFixture(
-      repository.repositoryBinding,
-      restartOperation.identitySha256,
-      restartOperation.recoveryId,
-      restartScope,
-    ),
-    scopeSha256: restartScope,
-    request: "not_issued",
-    cleanup: "not_required",
-    result: null,
-  };
-  // 保存値だけを刺激する。Host再起動・Scope承認の実証には使用しない。
-  const restartBeforeBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  try {
-    for (const [owner, reference, value] of [
-      [{}, restartOperation.recoveryId, restartRequest],
-      [management, "wrong-recovery", restartRequest],
-      [
-        management,
-        restartOperation.recoveryId,
-        { ...restartRequest, requestId: "f".repeat(64) },
-      ],
-    ]) {
-      const refused = saveOperationCheckpoint(
-        operationStateInput(owner),
-        reference,
-        {
-          kind: "restart",
-          value: value,
-        },
-      );
-      assert.equal(refused.status, "blocked");
-      assert.equal(refused.filesystemEffectIssued, false);
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        restartBeforeBytes,
-      );
-    }
-    // 同じ実Ownerの保存接続だけを確認する。fresh Host排他の取得証明ではない。
-    for (const [target, before, live] of [
-      [repository, restartBefore, () => false],
-      [
-        repository,
-        restartBefore,
-        () => {
-          throw new Error("private owner failure");
-        },
-      ],
-      [
-        { ...repository, operationId: "wrong-operation" },
-        restartBefore,
-        () => true,
-      ],
-      [repository, readFirst.value.versionEvidence, () => true],
-    ] as const) {
-      const refused: ReturnType<typeof saveRecoveryCheckpoint> =
-        saveRecoveryCheckpoint(target, restartOperation.recoveryId, before, {
-          kind: "restart",
-          value: restartRequest,
-          assertOwner: live,
-        });
-      assert.equal(refused.status, "blocked");
-      assert.equal(refused.filesystemEffectIssued, false);
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        restartBeforeBytes,
-      );
-    }
-    for (const failure of ["false", "throw"] as const) {
-      let ownerChecks = 0;
-      const refused: ReturnType<typeof saveRecoveryCheckpoint> =
-        saveRecoveryCheckpoint(
-          repository,
-          restartOperation.recoveryId,
-          restartBefore,
-          {
-            kind: "restart",
-            value: restartRequest,
-            assertOwner: () => {
-              if (++ownerChecks <= 2) return true;
-              if (failure === "throw")
-                throw new Error("private late owner failure");
-              return false;
-            },
-          },
-        );
-      assert.ok(ownerChecks > 2);
-      assert.equal(refused.status, "blocked");
-      assert.equal(refused.filesystemEffectIssued, false);
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        restartBeforeBytes,
-      );
-    }
-    let successfulOwnerChecks = 0;
-    const saved = saveRecoveryCheckpoint(
-      repository,
-      restartOperation.recoveryId,
-      restartBefore,
-      {
-        kind: "restart",
-        value: restartRequest,
-        assertOwner: () => {
-          successfulOwnerChecks++;
-          return repository.revalidate();
-        },
-      },
-    );
-    assert.ok(successfulOwnerChecks > 2);
-    assert.equal(saved.status, "completed");
-    assert.equal(saved.snapshotConfirmed, true);
-    assert.equal(saved.lockReleased, true);
-    assert.deepEqual(
-      readState(operationStateInput(management), {
-        scope: "operation",
-      }).value?.snapshot.operations.find((item) => item.kind === "docker_task")
-        ?.dockerRestart,
-      restartRequest,
-    );
-    const pendingRestart = {
-      ...restartRequest,
-      request: "unknown",
-      cleanup: "pending",
-    };
-    assert.equal(
-      saveOperationCheckpoint(
-        operationStateInput(management),
-        restartOperation.recoveryId,
-        {
-          kind: "restart",
-          value: pendingRestart,
-        },
-      ).status,
-      "completed",
-    );
-    const blockedRestart = {
-      ...pendingRestart,
-      result: {
-        status: "blocked",
-        reason: "docker_restart_test_cancelled",
-        request: "unknown",
-        effectOutcomeUnknown: true,
-      },
-    };
-    assert.equal(
-      saveOperationCheckpoint(
-        operationStateInput(management),
-        restartOperation.recoveryId,
-        {
-          kind: "restart",
-          value: blockedRestart,
-        },
-      ).status,
-      "completed",
-    );
-    assert.equal(
-      saveOperationCheckpoint(
-        operationStateInput(management),
-        restartOperation.recoveryId,
-        {
-          kind: "restart",
-          value: {
-            ...blockedRestart,
-            cleanup: "confirmed",
-          },
-        },
-      ).status,
-      "completed",
-    );
-    const restartAfter = readState(operationStateInput(management), {
-      scope: "operation",
-    });
-    assert.deepEqual(
-      restartAfter.value?.snapshot.operations.find(
-        (item) => item.kind === "docker_task",
-      ),
-      {
-        ...restartOperation,
-        dockerRestart: { ...blockedRestart, cleanup: "confirmed" },
-      },
-    );
-    const restartRefusalBefore = fs.readFileSync(
-      path.join(area.directory, "state.json"),
-    );
-    const restartRefusal = saveOperationCheckpoint(
-      operationStateInput(management),
-      restartOperation.recoveryId,
-      { kind: "restart", value: restartRequest },
-    );
-    assert.equal(restartRefusal.status, "blocked");
-    assert.equal(restartRefusal.filesystemEffectIssued, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      restartRefusalBefore,
-    );
-    assert.deepEqual(fs.readdirSync(area.directory), ["state.json"]);
-  } finally {
-    // 次の独立した故障注入へ、自己生成fixtureの元版を明示的に戻す。
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      restartBeforeBytes,
-    );
-  }
-  const operation = beforeCheckpoint.value.snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(operation && operation.kind === "docker_task");
-  assert.equal(
-    readState(operationStateInput(management), {
-      scope: "operation",
-    }).value?.snapshot.operations.find(
-      (item): item is ExecutionOperationRecord =>
-        item.kind === "docker_task" && item.recoveryId === operation.recoveryId,
-    )?.resources ?? null,
-    null,
-    "初回Snapshot未受領は不存在ではない",
-  );
-  assert.equal(
-    readState(operationStateInput({}), {
-      scope: "operation",
-    }).value?.snapshot.operations.find(
-      (item): item is ExecutionOperationRecord =>
-        item.kind === "docker_task" && item.recoveryId === operation.recoveryId,
-    )?.resources ?? null,
-    null,
-  );
-  assert.equal(
-    readState(operationStateInput(management), {
-      scope: "operation",
-    }).value?.snapshot.operations.find(
-      (item): item is ExecutionOperationRecord =>
-        item.kind === "docker_task" && item.recoveryId === "other-recovery",
-    )?.resources ?? null,
-    null,
-  );
-  const resource = {
-    event: "submission",
-    key: "create_provider",
-    snapshot: resourceFrame.snapshot,
-    cleanup: resourceFrame.cleanup,
-  };
-  const readerInitialBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  try {
-    assert.equal(
-      saveRecoveryCheckpoint(
-        operationStateInput(management),
-        operation.recoveryId,
-        null,
-        { kind: "resource_not_issued", purpose: resource.key },
-      ).filesystemEffectIssued,
-      false,
-    );
-    const saved = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      {
-        kind: "resource",
-        value: resource,
-      },
-    );
-    assert.equal(saved.status, "completed");
-    const intentBytes = fs.readFileSync(
-      path.join(area.directory, "state.json"),
-    );
-    for (const [owner, id, key] of [
-      [{}, operation.recoveryId, resource.key],
-      [management, "other", resource.key],
-      [management, operation.recoveryId, "unknown"],
-    ]) {
-      assert.equal(
-        saveRecoveryCheckpoint(operationStateInput(owner), id, null, {
-          kind: "resource_not_issued",
-          purpose: key,
-        }).filesystemEffectIssued,
-        false,
-      );
-      assert.deepEqual(
-        fs.readFileSync(path.join(area.directory, "state.json")),
-        intentBytes,
-      );
-    }
-    assert.equal(
-      saveOperationCheckpoint(
-        operationStateInput(management),
-        operation.recoveryId,
-        {
-          kind: "resource",
-          value: {
-            event: "not_issued",
-            key: resource.key,
-          },
-        },
-      ).filesystemEffectIssued,
-      false,
-      "通常入口では専用未発行許可を代替しない",
-    );
-    const notIssued = saveRecoveryCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      null,
-      { kind: "resource_not_issued", purpose: resource.key },
-    );
-    assert.equal(notIssued.status, "completed");
-    const book =
-      readState(operationStateInput(management), {
-        scope: "operation",
-      }).value?.snapshot.operations.find(
-        (item): item is ExecutionOperationRecord =>
-          item.kind === "docker_task" &&
-          item.recoveryId === operation.recoveryId,
-      )?.resources ?? null;
-    assert.ok(book);
-    assert.equal(
-      book.checkpoints.find((c) => c.key === resource.key)?.submission,
-      "not_issued",
-    );
-    assert.equal(
-      book.snapshot.resources.find((r) => r.key === resource.key)?.identity
-        .dockerId,
-      null,
-    );
-    assert.equal(
-      saveOperationCheckpoint(
-        operationStateInput(management),
-        operation.recoveryId,
-        {
-          kind: "resource",
-          value: resource,
-        },
-      ).filesystemEffectIssued,
-      false,
-    );
-  } finally {
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      readerInitialBytes,
-    );
-  }
-  const intentSaved = saveOperationCheckpoint(
-    operationStateInput(management),
-    operation.recoveryId,
-    {
-      kind: "resource",
-      value: {
-        ...resource,
-        snapshot: {
-          resources: resource.snapshot.resources.map((r) =>
-            r.key === resource.key ? { ...r, request: "unknown" } : r,
-          ),
-        },
-      },
-    },
-  );
-  assert.equal(intentSaved.status, "completed");
-  assert.equal(intentSaved.snapshotConfirmed, true);
-  assert.equal(intentSaved.lockReleased, true);
-  const checkpoint = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  const checkpointOperation = checkpoint.value?.snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(
-    checkpoint.value &&
-      checkpointOperation?.kind === "docker_task" &&
-      checkpointOperation.resources,
-  );
-  assert.equal(
-    checkpointOperation.resources.checkpoints.find(
-      (c) => c.key === resource.key,
-    )?.submission,
-    "intent_saved",
-  );
-  assert.equal(
-    checkpointOperation.resources.snapshot.resources.find(
-      (r) => r.key === resource.key,
-    )?.request,
-    "unknown",
-  );
-  const resourceReaderBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  assert.equal(
-    checkpoint.value.payloadSha256,
-    createHash("sha256").update(resourceReaderBytes).digest("hex"),
-  );
-  const checkpointSnapshot = parseStoredExecutionFixture(
-    resourceReaderBytes.toString("utf8"),
-  );
-  try {
-    for (const selected of RESOURCE_KEYS)
-      for (const state of [
-        "none",
-        "intent_saved",
-        "not_issued",
-        "receipt",
-      ] as const) {
-        const planned = createResourceBookFixture(
-          identity.ownershipLabel,
-          "planned",
-          RESOURCE_KEYS,
-        );
-        const book: OperationResources = {
-          ...planned,
-          snapshot: {
-            resources: planned.snapshot.resources.map((r) =>
-              r.key === selected
-                ? {
-                    ...r,
-                    request:
-                      state === "receipt"
-                        ? "issued"
-                        : state === "intent_saved"
-                          ? "unknown"
-                          : "not_issued",
-                    identity: {
-                      ...r.identity,
-                      dockerId: state === "receipt" ? "a".repeat(64) : null,
-                    },
-                  }
-                : r,
-            ),
-          },
-          checkpoints: planned.checkpoints.map((c) =>
-            c.key === selected
-              ? {
-                  ...c,
-                  submission: state === "receipt" ? "intent_saved" : state,
-                  receiptSource:
-                    state === "receipt" ? "docker_create_result" : null,
-                }
-              : c,
-          ),
-        };
-        fs.writeFileSync(
-          path.join(area.directory, "state.json"),
-          `${canonicalJson({
-            ...checkpointSnapshot,
-            operations: checkpoint.value.snapshot.operations.map((item) =>
-              item.recoveryId === checkpointOperation.recoveryId
-                ? { ...checkpointOperation, resources: book }
-                : item,
-            ),
-          })}\n`,
-        );
-        assert.deepEqual(
-          readState(operationStateInput(management), {
-            scope: "operation",
-          }).value?.snapshot.operations.find(
-            (item): item is ExecutionOperationRecord =>
-              item.kind === "docker_task" &&
-              item.recoveryId === operation.recoveryId,
-          )?.resources ?? null,
-          book,
-        );
-      }
-    const original = checkpointOperation.resources;
-    for (const invalid of [
-      {
-        ...original,
-        snapshot: { resources: original.snapshot.resources.slice(1) },
-      },
-      {
-        ...original,
-        checkpoints: original.checkpoints.map((c, i) =>
-          i === 1 ? original.checkpoints[0] : c,
-        ),
-      },
-      {
-        ...original,
-        snapshot: {
-          resources: original.snapshot.resources.map((r, i) =>
-            i === 0
-              ? { ...r, identity: { ...r.identity, dockerId: "invalid" } }
-              : r,
-          ),
-        },
-      },
-    ]) {
-      fs.writeFileSync(
-        path.join(area.directory, "state.json"),
-        `${canonicalJson({
-          ...checkpointSnapshot,
-          operations: checkpoint.value.snapshot.operations.map((item) =>
-            item.recoveryId === checkpointOperation.recoveryId
-              ? { ...checkpointOperation, resources: invalid }
-              : item,
-          ),
-        })}\n`,
-      );
-      assert.equal(
-        readState(operationStateInput(management), {
-          scope: "operation",
-        }).value?.snapshot.operations.find(
-          (item): item is ExecutionOperationRecord =>
-            item.kind === "docker_task" &&
-            item.recoveryId === operation.recoveryId,
-        )?.resources ?? null,
-        null,
-      );
-    }
-  } finally {
-    fs.writeFileSync(
-      path.join(area.directory, "state.json"),
-      resourceReaderBytes,
-    );
-  }
-  const cleanupObservations = checkpointOperation.resources.checkpoints.map(
-    (c) => ({
-      key: c.key,
-      observation:
-        c.submission === "intent_saved" ? "unknown" : "not_requested",
-    }),
-  );
-  const cleanupSaved = saveOperationCheckpoint(
-    operationStateInput(management),
-    operation.recoveryId,
-    {
-      kind: "cleanup",
-      value: {
-        snapshot: checkpointOperation.resources.snapshot,
-        observations: cleanupObservations,
-      },
-    },
-  );
-  assert.equal(cleanupSaved.status, "completed");
-  assert.equal(cleanupSaved.snapshotConfirmed, true);
-  assert.equal(cleanupSaved.lockReleased, true);
-  const afterCleanup = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  assert.equal(
-    afterCleanup.value?.snapshot.revision,
-    checkpoint.value.snapshot.revision + 1,
-  );
-  const afterHost = afterCleanup;
-  const lifecycle = {
-    phase: "settling",
-    lease: operation.lease,
-    execution: {
-      ...operation.execution,
-      providerStart: "unknown",
-      externalSend: "unknown",
-      sharedWrite: "unknown",
-      ownerEffect: "unknown",
-    },
-    primaryFailure: {
-      purpose: "create_provider",
-      stage: "command_wait",
-      reason: "provider_result_invalid",
-      exceptionCode: null,
-      commandObservation: { exitCode: 1, stdoutBytes: 12, stderrBytes: 7 },
-      commandHandleObtained: true,
-      responseObserved: true,
-      receiptRecorded: false,
-    },
-    outcome: {
-      status: "blocked",
-      reason: "provider_result_invalid",
-      cleanupConfirmed: false,
-    },
-    summarySha256: null,
-  };
-  const savedLifecycle = saveOperationCheckpoint(
-    operationStateInput(management),
-    operation.recoveryId,
-    { kind: "lifecycle", value: lifecycle },
-  );
-  assert.equal(savedLifecycle.status, "completed");
-  assert.equal(savedLifecycle.snapshotConfirmed, true);
-  assert.equal(savedLifecycle.lockReleased, true);
-  const afterLifecycle = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  assert.equal(
-    afterLifecycle.value?.snapshot.revision,
-    (afterHost.value?.snapshot.revision ?? 0) + 1,
-  );
-  assert.deepEqual(
-    afterLifecycle.value?.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    )?.primaryFailure,
-    lifecycle.primaryFailure,
-  );
-  assert.deepEqual(
-    afterLifecycle.value?.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    )?.resources,
-    afterHost.value?.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    )?.resources,
-  );
-  assert.deepEqual(
-    afterLifecycle.value?.snapshot.operations.filter(
-      (item) => item.kind === "host_operation",
-    ),
-    afterHost.value?.snapshot.operations.filter(
-      (item) => item.kind === "host_operation",
-    ),
-  );
-  const references = {
-    recovery: {
-      operationNonce: identity.operationNonce,
-      recoveryId: operation.recoveryId,
-      reason: "provider_result_invalid",
-      obligations: ["docker_resources"],
-    },
-    deliveries: [
-      {
-        operationNonce: identity.operationNonce,
-        recoveryId: operation.recoveryId,
-        resultId: "b".repeat(64),
-        consumer: "coordinator",
-        acceptanceSha256: null as string | null,
-      },
-    ],
-  };
-  const acceptedReferences = {
-    ...references,
-    deliveries: references.deliveries.map((item) => ({
-      ...item,
-      acceptanceSha256: "c".repeat(64),
-    })),
-  };
-  const beforeReferenceUpdates = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  for (const value of [references, acceptedReferences]) {
-    const savedReferences = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      { kind: "references", value: value },
-    );
-    assert.equal(savedReferences.status, "blocked");
-    assert.equal(savedReferences.snapshotConfirmed, false);
-    assert.equal(savedReferences.filesystemEffectIssued, false);
-    assert.equal(savedReferences.lockReleased, true);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      beforeReferenceUpdates,
-    );
-  }
-  const savedRecoveryOnly = saveOperationCheckpoint(
-    operationStateInput(management),
-    operation.recoveryId,
-    {
-      kind: "references",
-      value: { recovery: references.recovery },
-    },
-  );
-  assert.equal(savedRecoveryOnly.status, "completed", savedRecoveryOnly.reason);
-  assert.equal(savedRecoveryOnly.snapshotConfirmed, true);
-  assert.equal(savedRecoveryOnly.lockReleased, true);
-  const afterReferences = readState(operationStateInput(management), {
-    scope: "operation",
-  });
-  assert.equal(
-    afterReferences.value?.snapshot.revision,
-    (afterLifecycle.value?.snapshot.revision ?? 0) + 1,
-  );
-  assert.equal(
-    Object.hasOwn(
-      readStoredExecutionFixture(root, afterReferences.value.payloadSha256),
-      "pendingDeliveries",
-    ),
-    false,
-  );
-  assert.deepEqual(
-    afterReferences.value?.snapshot.operations,
-    afterLifecycle.value?.snapshot.operations,
-  );
-  const checkpointBytes = fs.readFileSync(
-    path.join(area.directory, "state.json"),
-  );
-  for (const [owner, ref, update] of [
-    [{}, operation.recoveryId, resource],
-    [management, `${operation.recoveryId}0`, resource],
-    [management, operation.recoveryId, resource],
-  ]) {
-    const rejectedCheckpoint = saveOperationCheckpoint(
-      operationStateInput(owner),
-      ref,
-      {
-        kind: "resource",
-        value: update,
-      },
-    );
-    assert.equal(rejectedCheckpoint.status, "blocked");
-    assert.equal(rejectedCheckpoint.filesystemEffectIssued, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      checkpointBytes,
-    );
-  }
-  for (const invalidValues of [
-    null,
-    cleanupObservations.slice(1),
-    cleanupObservations.map((item) => ({ ...item, observation: "absent" })),
-  ]) {
-    const rejected = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      {
-        kind: "cleanup",
-        value: invalidValues,
-      },
-    );
-    assert.equal(rejected.status, "blocked");
-    assert.equal(rejected.filesystemEffectIssued, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      checkpointBytes,
-    );
-  }
-  for (const invalid of [
-    { ...lifecycle, primaryFailure: null },
-    { ...lifecycle, execution: operation.execution },
-    { phase: "settling" },
-    { ...lifecycle, recoveryId: operation.recoveryId },
-  ]) {
-    const rejected = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      {
-        kind: "lifecycle",
-        value: invalid,
-      },
-    );
-    assert.equal(rejected.status, "blocked");
-    assert.equal(rejected.filesystemEffectIssued, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      checkpointBytes,
-    );
-  }
-  for (const invalid of [
-    { recovery: null, deliveries: [] },
-    references,
-    {
-      ...acceptedReferences,
-      deliveries: acceptedReferences.deliveries.map((item) => ({
-        ...item,
-        resultId: "d".repeat(64),
-      })),
-    },
-  ]) {
-    const rejected = saveOperationCheckpoint(
-      operationStateInput(management),
-      operation.recoveryId,
-      {
-        kind: "references",
-        value: invalid,
-      },
-    );
-    assert.equal(rejected.status, "blocked");
-    assert.equal(rejected.filesystemEffectIssued, false);
-    assert.deepEqual(
-      fs.readFileSync(path.join(area.directory, "state.json")),
-      checkpointBytes,
-    );
-  }
-  assert.deepEqual(fs.readdirSync(area.directory), ["state.json"]);
-  const simulatedCompletion = Object.freeze({
-    fixture: "docker-terminal",
-    status: "blocked",
-    reason: "provider_result_invalid",
-    cleanupConfirmed: true,
-  });
-  const transientRecoveryIds = new Set<string>();
-  const terminalObservation = (result: unknown, id: unknown, ref: unknown) => {
-    if (
-      result !== simulatedCompletion ||
-      id !== repository.operationId ||
-      (ref !== operation.recoveryId &&
-        (typeof ref !== "string" || !transientRecoveryIds.has(ref)))
-    )
-      return null;
-    return Object.freeze({
-      // この正常終端fixtureはSnapshot受領も外部要求もない元版を使う。
-      resourceSnapshot: null,
-      resources: resourceFrame.checkpoints.map((item) => ({
-        key: item.key,
-        observation: "not_requested",
-      })),
-      homeLeaseReleased: true,
-      recoveryCompleted: true,
-      primaryFailure: lifecycle.primaryFailure,
-    });
-  };
+}
 
-  // 開始時に元Ownerへ固定した同じ終端Contextを使用する。
-  fs.writeFileSync(path.join(area.directory, "state.json"), operationBytes);
-  const settlement = started.completionContext;
-  assert.ok(settlement);
-  closeUnissuedFixtureOperations(management);
-  const cleanupOutcome = await cleanupOwnedOperationDirectories(owned);
-  isCleaned = true;
-  const settled = completeOperation(
-    settlement,
-    cleanupOutcome,
-    simulatedCompletion,
-  );
-  assert.equal(settled.status, "completed", settled.reason);
-  assert.equal(settled.snapshotConfirmed, true);
-  assert.equal(settled.lockReleased, true);
-  assert.equal(Object.hasOwn(settled, "deliveryPending"), false);
-  const settledRead = readState(
-    prepareFixtureRecovery(verifiedRoot.capability),
+function prepareTestWorkDocker(
+  attempt: Awaited<ReturnType<typeof preparedWorkHost>>["attempt"],
+  area: string,
+) {
+  return attempt.prepareTaskDocker(
+    executionSelection("executor", {
+      provider: "claude",
+      model: "opus",
+      effort: "low",
+    }),
     {
-      scope: "recovery",
-      input: {
-        kind: "history",
-      },
+      provider: "claude",
+      providerHomeSourcePath: path.join(area, "fixture-home"),
+      providerHomeIdentityHash: "a".repeat(64),
+      stableLogicalHomeBindingHash: "d".repeat(64),
     },
   );
-  assert.equal(settledRead.status, "completed");
-  assert.equal(settledRead.lockReleased, true);
-  const settledOperation = settledRead.value?.snapshot.operations.find(
-    (item) => item.recoveryId === operation.recoveryId,
-  );
-  assert.equal(settledOperation, undefined);
-  assert.equal(settledRead.historyRows?.[0]?.recoveryId, operation.recoveryId);
-  assert.equal(
-    Object.hasOwn(
-      readStoredExecutionFixture(root, settledRead.value.payloadSha256),
-      "pendingDeliveries",
-    ),
-    false,
-  );
-  const historyFile = path.join(area.directory, "history.jsonl");
-  assert.equal(settledRead.historyRows?.length, 1);
-  assert.equal(
-    readState(operationStateInput(management), { scope: "operation" }).status,
-    "blocked",
-  );
-  const settledAgain = completeOperation(
-    settlement,
-    cleanupOutcome,
-    simulatedCompletion,
-  );
-  assert.equal(settledAgain.status, "completed");
-  assert.equal(settledAgain.snapshotConfirmed, true);
-  assert.equal(settledAgain.lockReleased, true);
-  assert.equal(Object.hasOwn(settledAgain, "deliveryPending"), false);
-  assert.deepEqual(
-    readState(prepareFixtureRecovery(verifiedRoot.capability), {
-      scope: "recovery",
-    }).value,
-    settledRead.value,
-  );
-  fs.unlinkSync(historyFile);
-  // 終端観測の区間を閉じてから、同じOwnerの清掃証拠を別区間で差し替える。
-  // 初回開始は空Snapshotを別保存せず、同じ操作を含む初版を確定する。
-  const freshRoot = path.join(root, "fresh-start");
-  execFileSync("git", ["init", "--quiet", freshRoot], { windowsHide: true });
-  execFileSync(
-    "git",
-    [
-      "-C",
-      freshRoot,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "fixture",
-    ],
-    { windowsHide: true },
-  );
-  let freshValidBytes: Buffer | null = null;
-  let freshManagementForCleanup: object | null = null;
-  const freshOwned = createOwnedOperationDirectories({
-    root:
-      getRepository(freshRoot).capability ??
-      assert.fail("fixture_repository_missing"),
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  try {
-    const freshManagement = createOwnedOperationManagementCapability(
-      createOwnedOperationContextCapability(freshOwned),
-      createOwnedMountCapability(freshOwned),
+}
+
+function readFixtureWorkDockerIdentity(area: string, recoveryId?: string) {
+  const root = path.join(area, "recovery");
+  const file = fs
+    .readdirSync(root)
+    .find(
+      (name) =>
+        name.startsWith("docker-task.") &&
+        name.endsWith(".json") &&
+        (!recoveryId ||
+          JSON.parse(fs.readFileSync(path.join(root, name), "utf8")).operation
+            .recoveryId === recoveryId),
     );
-    freshManagementForCleanup = freshManagement;
-    assert.ok(bindRepositoryOperation(freshManagement, freshRoot));
-    const freshRepository = borrowCoordinatorStateRepository(freshManagement);
-    assert.ok(freshRepository);
-    const startPlan = {
-      provider: "claude" as const,
-      consumer: "coordinator" as const,
-      operationId: freshRepository.operationId,
-      executionSelection: identity.executionSelection,
-      taskAttempt: identity.taskAttempt,
-      stableLogicalHomeBindingHash: identity.stableLogicalHomeBindingHash,
-      providerHomeIdentityHash: identity.providerHomeIdentityHash,
-      authContainerName: resourceName("create_subscription_auth_probe"),
-      providerContainerName: resourceName("create_provider"),
-      proxyContainerName: resourceName("create_proxy"),
-      internalNetworkName: resourceName("create_internal_network"),
-      egressNetworkName: resourceName("create_egress_network"),
-      ownershipLabel: identity.ownershipLabel,
-      providerImageDigest: `sha256:${"a".repeat(64)}`,
-      proxyImageDigest: `sha256:${"b".repeat(64)}`,
-      operationMode: "isolated_task" as const,
-      workspaceMountMode: "read_write" as const,
-    };
-    const freshIdentity = prepareRepositoryDockerOperationIdentity(
-      startPlan,
-      freshManagement,
-      () => "b".repeat(64),
-    );
-    assert.ok(freshIdentity);
-    assert.equal(freshIdentity.operationNonce, "b".repeat(64));
-    const freshIdentityValue = JSON.parse(freshIdentity.identityJson);
-    assert.equal(freshIdentityValue.consumer, startPlan.consumer);
-    assert.equal(
-      freshIdentityValue.operationId,
-      readOwnedHostOperation(freshManagement).record.operationId,
-    );
-    assert.equal(
-      path.relative(freshRoot, freshOwned.root).startsWith(".."),
-      false,
-    );
-    assert.equal(
-      freshIdentityValue.repositoryBinding,
-      freshRepository.repositoryBinding,
-    );
-    assert.equal(
-      Object.hasOwn(freshIdentityValue, "runtimeStateBinding"),
-      false,
-    );
-    assert.equal(
-      Object.hasOwn(freshIdentityValue, "initialHostRecoveryId"),
-      false,
-    );
-    assert.equal(Object.hasOwn(freshIdentityValue, "hostPaths"), false);
-    for (const [plan, owner, nonce] of [
-      [startPlan, null, "b".repeat(64)],
-      [startPlan, { ...freshManagement }, "b".repeat(64)],
-      [
-        { ...startPlan, operationId: "OP-999999" },
-        freshManagement,
-        "b".repeat(64),
-      ],
-      [startPlan, freshManagement, "invalid"],
-      ...[
-        "authContainerName",
-        "providerContainerName",
-        "proxyContainerName",
-        "internalNetworkName",
-        "egressNetworkName",
-        "ownershipLabel",
-        "providerImageDigest",
-        "proxyImageDigest",
-      ].map(
-        (key) =>
-          [
-            // この境界は所在文字列の欠測を拒否し、Docker構成の検査はDIが所有する。
-            { ...startPlan, [key]: null },
-            freshManagement,
-            "b".repeat(64),
-          ] as const,
-      ),
-      [
-        {
-          ...startPlan,
-          executionSelection: {
-            ...startPlan.executionSelection,
-            provider: "codex" as const,
-          },
-        },
-        freshManagement,
-        "b".repeat(64),
-      ],
-    ] as const) {
-      assert.equal(
-        prepareRepositoryDockerOperationIdentity(plan, owner, () => nonce),
-        null,
-      );
-    }
-    // Identity構築は値の搬送だけを行い、資源Labelの形式は保存受付で拒否する。
-    const invalidLabelIdentity = prepareRepositoryDockerOperationIdentity(
-      { ...startPlan, ownershipLabel: "invalid" },
-      freshManagement,
-      () => "b".repeat(64),
-    );
-    assert.ok(invalidLabelIdentity);
-    const beforeInvalidLabel = readState(operationStateInput(freshManagement), {
-      scope: "operation",
-    });
-    assert.equal(beforeInvalidLabel.status, "completed");
-    const invalidLabelStart = saveOperationStart(
-      operationStartInput(freshManagement, () => null),
-      invalidLabelIdentity.identityJson,
-    );
-    assert.equal(invalidLabelStart.status, "blocked");
-    assert.equal(invalidLabelStart.filesystemEffectIssued, false);
-    assert.deepEqual(
-      readState(operationStateInput(freshManagement), { scope: "operation" }),
-      beforeInvalidLabel,
-    );
-    for (const consumer of [undefined, null, "unknown"]) {
-      assert.equal(
-        prepareRepositoryDockerOperationIdentity(
-          { ...startPlan, consumer } as never,
-          freshManagement,
-          () => "b".repeat(64),
-        ),
-        null,
-      );
-    }
-    const freshBeforeStart = readState(operationStateInput(freshManagement), {
-      scope: "operation",
-    }).value;
-    assert.ok(freshBeforeStart);
-    const freshBeforeSnapshot = readStoredExecutionFixture(
-      freshRoot,
-      freshBeforeStart.payloadSha256,
-    );
-    const freshStarted = saveOperationStart(
-      operationStartInput(freshManagement, () => null),
-      freshIdentity.identityJson,
-    );
-    assert.equal(freshStarted.status, "completed", freshStarted.reason);
-    assert.equal(
-      freshStarted.snapshotConfirmed,
-      true,
-      JSON.stringify(freshStarted),
-    );
-    assert.equal(freshStarted.lockReleased, true, JSON.stringify(freshStarted));
-    assert.ok(freshStarted.recoveryId);
-    const freshArea = requireReadyRepositoryExecutionDataArea(
-      ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-        freshRoot,
-        "execution-model",
-      ),
-      "fresh_state_root",
-    );
-    const freshStateFile = path.join(freshArea.directory, "state.json");
-    freshValidBytes = fs.readFileSync(freshStateFile);
-    const freshState = JSON.parse(freshValidBytes.toString("utf8"));
-    assert.deepEqual(freshState, {
-      ...freshBeforeSnapshot,
-      revision: freshBeforeStart.snapshot.revision + 1,
-      previous: {
-        revision: freshBeforeStart.snapshot.revision,
-        payloadSha256: freshBeforeStart.payloadSha256,
-      },
-      operations: [
-        ...freshBeforeStart.snapshot.operations,
-        {
-          kind: "docker_task",
-          dockerRestart: null,
-          identityJson: freshIdentity.identityJson,
-          identitySha256: createHash("sha256")
-            .update(freshIdentity.identityJson)
-            .digest("hex"),
-          recoveryId: freshStarted.recoveryId,
-          phase: "executing",
-          resources: null,
-          lease: "held",
-          execution: {
-            providerStart: "not_started",
-            externalSend: "not_issued",
-            sharedWrite: "not_issued",
-            ownerEffect: "active",
-            workspaceReusable: false,
-          },
-          primaryFailure: null,
-          outcome: null,
-          summarySha256: null,
-          history: null,
-        },
-      ],
-      unresolvedRecoveries: [],
-    });
-    assert.equal(
-      readState(operationStateInput(freshManagement), { scope: "operation" })
-        .value?.snapshot.revision,
-      freshBeforeStart.snapshot.revision + 1,
-    );
-    assert.deepEqual(fs.readdirSync(freshArea.directory), ["state.json"]);
-    // Identityに技術資源を復元せず、現在の公開通知保存で同じFrameを登録する。
-    for (const resource of resourceFrame.snapshot.resources) {
-      assert.equal(
-        resource.identity.ownershipLabel,
-        freshIdentityValue.ownershipLabel,
-      );
-      assert.equal(resource.identity.dockerId, null);
-      assert.equal(resource.request, "not_issued");
-      const submitted = saveOperationCheckpoint(
-        operationStateInput(freshManagement),
-        freshStarted.recoveryId,
-        {
-          kind: "resource",
-          value: {
-            event: "submission",
-            key: resource.key,
-            snapshot: resourceFrame.snapshot,
-            cleanup: resourceFrame.cleanup,
-          },
-        },
-      );
-      assert.equal(submitted.status, "completed");
-      assert.equal(submitted.snapshotConfirmed, true);
-      assert.equal(submitted.lockReleased, true);
-    }
-    fs.writeFileSync(freshStateFile, "invalid-state");
-    const unreadableStarted = saveOperationStart(
-      operationStartInput(freshManagement, () => null),
-      `${JSON.stringify({ ...identity, operationId: freshRepository.operationId, repositoryBinding: freshRepository.repositoryBinding, operationNonce: "e".repeat(64) })}\n`,
-    );
-    assert.equal(unreadableStarted.status, "blocked");
-    assert.equal(unreadableStarted.filesystemEffectIssued, false);
-    assert.equal(unreadableStarted.snapshotConfirmed, false);
-    assert.ok(unreadableStarted.recoveryId);
-    assert.equal(fs.readFileSync(freshStateFile, "utf8"), "invalid-state");
-    assert.deepEqual(fs.readdirSync(freshArea.directory), ["state.json"]);
-  } finally {
-    if (freshValidBytes)
-      fs.writeFileSync(
-        path.join(freshRoot, ".crdd", "execution-model", "state.json"),
-        freshValidBytes,
-      );
-    // 全Effectが代役のこの区間だけ、正常な未発行断面を復元して閉じる。
-    closeUnissuedFixtureOperations(
-      freshManagementForCleanup ?? assert.fail("fixture_management_missing"),
-    );
-    cleanupOwnedOperationDirectories(freshOwned);
-  }
-  const failedRoot = path.join(root, "failed-start");
-  execFileSync("git", ["init", "--quiet", failedRoot], { windowsHide: true });
-  execFileSync(
-    "git",
-    [
-      "-C",
-      failedRoot,
-      "-c",
-      "user.name=CRDD Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "fixture",
-    ],
-    { windowsHide: true },
-  );
-  const failedOwned = createOwnedOperationDirectories({
-    root:
-      getRepository(failedRoot).capability ??
-      assert.fail("fixture_repository_missing"),
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  const originalFailedRename = fs.renameSync;
-  const failedArea = path.join(failedRoot, ".crdd", "execution-model");
-  const failedStateFile = path.join(failedArea, "state.json");
-  const failedHostBytes = fs.readFileSync(failedStateFile);
-  let failedPendingBytes: Buffer | null = null;
-  let isWriterRefused = false;
-  try {
-    const failedManagement = createOwnedOperationManagementCapability(
-      createOwnedOperationContextCapability(failedOwned),
-      createOwnedMountCapability(failedOwned),
-    );
-    assert.ok(bindRepositoryOperation(failedManagement, failedRoot));
-    const failedRepository = borrowCoordinatorStateRepository(failedManagement);
-    assert.ok(failedRepository);
-    const failedIdentity = `${JSON.stringify({ ...identity, operationId: failedRepository.operationId, repositoryBinding: failedRepository.repositoryBinding })}\n`;
-    fs.renameSync = new Proxy(originalFailedRename, {
-      apply: (fn, receiver, args) => {
-        if (args[1] === failedStateFile) {
-          isWriterRefused = true;
-          failedPendingBytes = fs.readFileSync(String(args[0]));
-          throw Object.assign(Error("fixture_publication_refused"), {
-            code: "EIO",
-          });
-        }
-        return Reflect.apply(fn, receiver, args);
-      },
-    });
-    const failedStart = saveOperationStart(
-      operationStartInput(failedManagement, () => null),
-      failedIdentity,
-    );
-    assert.equal(isWriterRefused, true);
-    assert.equal(failedStart.status, "blocked");
-    assert.equal(failedStart.snapshotConfirmed, false);
-    assert.equal(failedStart.filesystemEffectIssued, true);
-    assert.equal(failedStart.lockReleased, true);
-    assert.ok(failedStart.recoveryId);
-    assert.deepEqual(fs.readFileSync(failedStateFile), failedHostBytes);
-    const observedPending: unknown = failedPendingBytes;
-    assert.ok(Buffer.isBuffer(observedPending));
-    const pending = JSON.parse(observedPending.toString("utf8"));
-    const before = JSON.parse(failedHostBytes.toString("utf8"));
-    assert.equal(pending.revision, before.revision + 1);
-    assert.deepEqual(pending.previous, {
-      revision: before.revision,
-      payloadSha256: createHash("sha256").update(failedHostBytes).digest("hex"),
-    });
-    assert.deepEqual(
-      pending.operations.filter(
-        (item: { kind: string }) => item.kind === "host_operation",
-      ),
-      before.operations,
-    );
-    assert.equal(
-      pending.operations.find(
-        (item: { kind: string }) => item.kind === "docker_task",
-      )?.identityJson,
-      failedIdentity,
-    );
-  } finally {
-    fs.renameSync = originalFailedRename;
-    if (failedPendingBytes) {
-      const pendingFile = path.join(failedArea, "state.pending.json");
-      assert.deepEqual(fs.readFileSync(pendingFile), failedPendingBytes);
-      fs.unlinkSync(pendingFile);
-    }
-    // この故障区間はDocker未発行。元のHost-only断面を戻して試験物だけを閉じる。
-    fs.writeFileSync(failedStateFile, failedHostBytes);
-    cleanupOwnedOperationDirectories(failedOwned);
-  }
-  assert.deepEqual(fs.readdirSync(failedArea), ["state.json"]);
+  assert.ok(file);
+  return JSON.parse(
+    JSON.parse(fs.readFileSync(path.join(root, file), "utf8")).operation
+      .identityJson,
+  ) as {
+    operationId: string;
+    operationNonce: string;
+    ownershipLabel: string;
+    stableLogicalHomeBindingHash: string;
+  };
+}
+
+/** 分割試行が、現在の段階の解放と元のレビューからだけ完了することを確認する。 @trace ERB-IT-014 */
+test("分割試行の古い段階の解放では後続レビューを確定できない", async (t) => {
+  await verifyWorkReviewStages(t, 0);
 });
 
-/**
- * 保存済み上位受理の同期Readerを固定されたTask結合で確認する。
- * @responsibility 上位Readerの戻り値を模擬し、受理本文・世代・Attempt照合を検証する。
- * @trace ERB-IT-003
- * @precondition 上位保存結果だけを模擬し、DockerやProviderを起動しない。
- * @stimulus 新形式ACK、後続世代、別Task、旧形式、読取り失敗を与える。
- * @observation 固定された読取り引数、返却本文、null拒否、入力の非変更。
- * @oracle 保存確認済みの同じAttemptの十一項目だけを返す。
- * @cleanup 試験スコープのModule mockを復元する。
- * @boundary ERB-IT-003=Direct Boundary: 上位保存Reader→終端受理Reader。
- */
-/**
- * 専用auth不存在の候補を実Root・既存Kernel・固定File保存へ結合する。
- * @responsibility 模擬した過去観測を実保存の成立と区別し、CAS・Owner拒否と読戻しを確認する。
- * @trace ERB-IT-003
- * @trace ERB-IT-014
- * @precondition Repository-localの自己生成Git Rootと合成したcodec合法状態だけを使う。
- * @stimulus 別operationId、Owner失効、元版差、rename故障と再入場後、本番Driver本文の観測順と保存停止を確認する。
- * @observation state全文、revision、Hash、短命File不存在、Kernel排他解放と実履歴・transient終了出版。
- * @oracle 拒否時の本文不変、成功時のauth以外全文不変とunknown維持。
- * @cleanup 自作Rootだけを回収し不存在を確認する。
- * @boundary 実Root／Kernel／Filesystemと本番Driver本文・履歴／終了出版。Owner生存・Host終了値・Docker観測・再起動結果・Driver Readerは代役で実Daemon／公開Consumerの証明ではない。
- */
-for (const consumer of ["workbench", "coordinator_cli"] as const) {
-  /**
-   * 専用auth不存在の候補を実Root・既存Kernel・固定File保存へ結合する。
-   * @responsibility 模擬した過去観測を実保存の成立と区別し、CAS・Owner拒否と読戻しを確認する。
-   * @trace ERB-IT-003
-   * @trace ERB-IT-014
-   * @precondition Repository-localの自己生成Git Rootと合成したcodec合法状態だけを使う。
-   * @stimulus 別operationId、Owner失効、元版差、rename故障と再入場後、本番Driver本文の観測順と保存停止を確認する。
-   * @observation state全文、revision、Hash、短命File不存在、Kernel排他解放と実履歴・transient終了出版。
-   * @oracle 拒否時の本文不変、成功時のauth以外全文不変とunknown維持。
-   * @cleanup 自作Rootだけを回収し不存在を確認する。
-   * @boundary 実Root／Kernel／Filesystemと本番Driver本文・履歴／終了出版。Owner生存・Host終了値・Docker観測・再起動結果・Driver Readerは代役で実Daemon／公開Consumerの証明ではない。
-   */
-  test(`Host Windows: 認証unknownの専用Writerを実保存へ接続する ${consumer}`, async (t) => {
-    assert.equal(process.platform, "win32");
-    const area = requireReadyRepositoryExecutionDataArea(
-      ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-        import.meta.dirname,
-        "tests",
-      ),
-      "authentication_closure_store",
-    );
-    const root = fs.mkdtempSync(
-      path.join(area.directory, "auth-closure-store-"),
-    );
-    let genericOwned: ReturnType<
-      typeof createOwnedOperationDirectories
-    > | null = null;
-    t.after(() => {
-      if (genericOwned && fs.existsSync(genericOwned.root)) {
-        cleanupOwnedOperationDirectories(genericOwned);
-        assert.equal(fs.existsSync(genericOwned.root), false);
-      }
-      assert.equal(fs.realpathSync(root), root);
-      assert.equal(path.dirname(root), area.directory);
-      fs.rmSync(root, { recursive: true, force: true });
-      assert.equal(fs.existsSync(root), false);
-    });
-    execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
-    execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "--allow-empty",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { windowsHide: true },
-    );
-    const verified = getRepository(root);
-    assert.equal(verified.status, "completed");
-    assert.ok(verified.capability);
-    const borrowed = borrowCoordinatorRecoveryRepository(verified.capability);
-    assert.ok(borrowed);
-    genericOwned = createOwnedOperationDirectories({
-      root:
-        getRepository(root).capability ??
-        assert.fail("fixture_repository_missing"),
-      purpose: "task",
-      recordingCurrent: () => true,
-    });
-    const genericManagement = createOwnedOperationManagementCapability(
-      createOwnedOperationContextCapability(genericOwned),
-      createOwnedMountCapability(genericOwned),
-    );
-    assert.ok(bindRepositoryOperation(genericManagement, root));
-    const genericRepository =
-      borrowCoordinatorStateRepository(genericManagement);
-    assert.ok(genericRepository);
-    assert.equal(
-      genericRepository.repositoryBinding,
-      borrowed.repositoryBinding,
-    );
-    const repository = {
-      ...borrowed,
-      root: verified.capability,
-      operationId: genericRepository.operationId,
-    };
-    const hostRecord = readOwnedHostOperation(genericManagement).record;
-    const identityJson = `${JSON.stringify({
-      schema: "crdd-coordinator/operation-identity/v6",
-      operationNonce: "b".repeat(64),
-      provider: "claude",
-      consumer,
-      operationId: repository.operationId,
-      recoveryCorrelationId: "task-operation-a",
-      executionSelection: executionSelection("executor", {
-        provider: "claude",
-        model: "opus",
-        effort: "low",
-      }),
-      taskAttempt: 0 as const,
-      stableLogicalHomeBindingHash: "c".repeat(64),
-      providerHomeIdentityHash: "8".repeat(64),
-      repositoryBinding: repository.repositoryBinding,
-      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
-      operationMode: "workbench_advice",
-      workspaceMountMode: null,
-    })}\n`;
-    const identitySha256 = createHash("sha256")
-      .update(identityJson)
-      .digest("hex");
-    const recoveryId = `docker-task.${"c".repeat(64)}.${"b".repeat(64)}.${identitySha256}`;
-    const requestId = restartRequestIdFixture(
-      repository.repositoryBinding,
-      identitySha256,
-      recoveryId,
-      "f".repeat(64),
-    );
-    assert.ok(requestId);
-    const snapshot = {
-      ...emptyTaskSections,
-      schema: "crdd-execution-model/state/v12",
-      revision: 1,
-      previous: null,
-      repositoryBinding: repository.repositoryBinding,
-      operations: [
-        hostRecord,
-        {
-          kind: "docker_task",
-          identityJson,
-          identitySha256,
-          recoveryId,
-          phase: "settling",
-          resources: (() => {
-            const book = createResourceBookFixture(
-              "crdd.coordinator.runtime=0123456789abcdef",
-              "planned",
-              RESOURCE_KEYS,
-            );
-            return {
-              ...book,
-              snapshot: {
-                resources: book.snapshot.resources.map((r) => ({
-                  ...r,
-                  identity: {
-                    ...r.identity,
-                    name: r.identity.name.replaceAll("_", "-"),
-                  },
-                  request:
-                    r.key === "create_subscription_auth_probe"
-                      ? ("unknown" as const)
-                      : r.request,
-                })),
-              },
-              checkpoints: book.checkpoints.map((c) =>
-                c.key === "create_subscription_auth_probe"
-                  ? { ...c, submission: "intent_saved" }
-                  : c,
-              ),
-            };
-          })(),
-          lease: "held",
-          execution: {
-            providerStart: "not_started",
-            externalSend: "not_issued",
-            sharedWrite: "not_issued",
-            ownerEffect: "disabled",
-            workspaceReusable: false,
-          },
-          dockerRestart: {
-            requestId,
-            scopeSha256: "f".repeat(64),
-            request: "confirmed",
-            cleanup: "confirmed",
-            result: {
-              status: "completed",
-              reason: "docker_restart_settled",
-              request: "confirmed",
-              effectOutcomeUnknown: false,
-            },
-          },
-          primaryFailure: null,
-          outcome: null,
-          summarySha256: null,
-          history: null,
-        },
-      ],
-      unresolvedRecoveries: [],
-    };
-    const before = Buffer.from(`${canonicalJson(snapshot)}\n`);
-    const decodedBefore = {
-      snapshot: JSON.parse(
-        Buffer.from(before ?? assert.fail("missing_fixture_bytes")).toString(
-          "utf8",
-        ),
-      ) as import("../../../execution-model/tests/fixtures/stored-execution.ts").StoredExecutionFixture,
-      payloadSha256: createHash("sha256")
-        .update(before ?? assert.fail("missing_fixture_bytes"))
-        .digest("hex"),
-    };
-    assert.ok(decodedBefore);
-    const directory = path.join(root, ".crdd", "execution-model");
-    fs.mkdirSync(directory, { recursive: true });
-    const file = path.join(directory, "state.json");
-    fs.writeFileSync(file, before);
-    const intake = readState(prepareFixtureRecovery(verified.capability), {
-      scope: "recovery",
-    });
-    assert.equal(intake.status, "completed", intake.reason);
-    assert.equal(intake.lockReleased, true);
-    assert.ok(intake.value);
-    const priorEvidence = intake.value.versionEvidence;
-    const differentBytes = Buffer.from(
-      `${canonicalJson({
-        ...decodedBefore.snapshot,
-        revision: decodedBefore.snapshot.revision + 1,
-        previous: {
-          revision: decodedBefore.snapshot.revision,
-          payloadSha256: decodedBefore.payloadSha256,
-        },
-      })}\n`,
-    );
-    fs.writeFileSync(file, differentBytes);
-    const differentRead = readState(
-      prepareFixtureRecovery(verified.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.ok(differentRead.value);
-    const staleEvidence = differentRead.value.versionEvidence;
-    assert.equal(priorEvidence.matches(staleEvidence), false);
-    fs.writeFileSync(file, before);
-    const observations = [
-      { round: 1, name: "absent", name_label: "absent" },
-      { round: 2, name: "absent", name_label: "absent" },
-    ];
-    let candidate: Buffer | null = null;
-    for (const refusal of [
-      "other_owner",
-      "owner_lost",
-      "stale_before",
-    ] as const) {
-      const result = saveRecoveryCheckpoint(
-        refusal === "other_owner"
-          ? { ...repository, operationId: "OP-654321" }
-          : repository,
-        recoveryId,
-        refusal === "stale_before" ? staleEvidence : priorEvidence,
-        {
-          kind: "authentication_unknown_closure",
-          observations: observations,
-          assertOwner: () => refusal !== "owner_lost",
-        },
-      );
-      assert.equal(result.status, "blocked", refusal);
-      assert.equal(result.snapshotConfirmed, false, refusal);
-      assert.equal(result.filesystemEffectIssued, false, refusal);
-      assert.equal(result.lockReleased, true, refusal);
-      assert.ok(fs.readFileSync(file).equals(before), refusal);
-      assert.deepEqual(fs.readdirSync(directory), ["state.json"], refusal);
-    }
-    const originalRename = fs.renameSync;
-    let interrupted = 0;
-    const renameFailure = t.mock.method(
-      fs,
-      "renameSync",
-      (from: fs.PathLike, to: fs.PathLike) => {
-        if (
-          String(from) === path.join(directory, "state.pending.json") &&
-          String(to) === file
-        ) {
-          interrupted++;
-          throw new Error(
-            "synthetic_authentication_closure_publication_failure",
-          );
-        }
-        return originalRename(from, to);
-      },
-    );
-    try {
-      const failed = saveRecoveryCheckpoint(
-        repository,
-        recoveryId,
-        priorEvidence,
-        {
-          kind: "authentication_unknown_closure",
-          observations: observations,
-          assertOwner: () => true,
-        },
-      );
-      assert.equal(interrupted, 1, JSON.stringify(failed));
-      assert.equal(failed.status, "blocked");
-      assert.equal(failed.snapshotConfirmed, false);
-      assert.equal(failed.filesystemEffectIssued, true);
-      assert.equal(failed.lockReleased, true);
-      assert.ok(fs.readFileSync(file).equals(before));
-      candidate = fs.readFileSync(path.join(directory, "state.pending.json"));
-      const pending = {
-        snapshot: JSON.parse(
-          Buffer.from(
-            candidate ?? assert.fail("missing_fixture_bytes"),
-          ).toString("utf8"),
-        ) as import("../../../execution-model/tests/fixtures/stored-execution.ts").StoredExecutionFixture,
-      };
-      assert.ok(pending);
-      assert.equal(
-        pending.snapshot.revision,
-        decodedBefore.snapshot.revision + 1,
-      );
-      assert.deepEqual(pending.snapshot.previous, {
-        revision: decodedBefore.snapshot.revision,
-        payloadSha256: decodedBefore.payloadSha256,
-      });
-    } finally {
-      renameFailure.mock.restore();
-    }
-    assert.ok(candidate);
-    const saved = saveRecoveryCheckpoint(
-      repository,
-      recoveryId,
-      priorEvidence,
-      {
-        kind: "authentication_unknown_closure",
-        observations: observations,
-        assertOwner: () => true,
-      },
-    );
-    assert.equal(saved.status, "completed", saved.reason);
-    assert.equal(saved.snapshotConfirmed, true);
-    assert.equal(saved.filesystemEffectIssued, true);
-    assert.equal(saved.lockReleased, true);
-    assert.ok(fs.readFileSync(file).equals(candidate));
-    const read = readState(prepareFixtureRecovery(verified.capability), {
-      scope: "recovery",
-    });
-    assert.equal(read.status, "completed");
-    assert.equal(read.lockReleased, true);
-    assert.ok(read.value);
-    assert.equal(read.value.snapshot.revision, 2);
-    assert.deepEqual(
-      readStoredExecutionFixture(root, read.value.payloadSha256).previous,
-      {
-        revision: 1,
-        payloadSha256: decodedBefore.payloadSha256,
-      },
-    );
-    const operation = read.value.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    );
-    assert.ok(operation?.kind === "docker_task");
-    assert.ok(
-      read.value.operationStates.some(
-        (state) =>
-          state.kind === "docker_task" &&
-          state.operation === operation &&
-          state.resourcesSettled,
-      ),
-    );
-    assert.deepEqual(
-      {
-        ...operation,
-        resources: snapshot.operations.find(
-          (item) => item.kind === "docker_task",
-        )?.resources,
-      },
-      snapshot.operations.find((item) => item.kind === "docker_task"),
-    );
-    /**
-     * 保存後資源の許可差分だけを独立比較する。
-     * @responsibility authの観測差分で他資源の変更を隠さない。
-     * @trace ERB-IT-003
-     * @trace ERB-IT-014
-     * @precondition 正常fixtureの元五資源を閉包から使う。
-     * @stimulus 実読戻し資源またはその単独変更コピーを受ける。
-     * @observation purpose順序・全文とauthのunknown／null／null。
-     * @oracle auth observation／absence以外の差はassertion失敗になる。
-     * @cleanup N/A: メモリ比較だけ。
-     * @boundary 物理読戻しの資源別保全Oracle。
-     */
-    const assertPreservedResources = (
-      resources: ExecutionOperationRecord["resources"],
-    ) => {
-      const originals = snapshot.operations.find(
-        (item) => item.kind === "docker_task",
-      )?.resources;
-      assert.ok(originals);
-      assert.ok(resources);
-      assert.deepEqual(resources.snapshot, originals.snapshot);
-      assert.deepEqual(resources.cleanup, originals.cleanup);
-      assert.deepEqual(
-        resources.checkpoints.map((c) => ({
-          ...c,
-          ...(c.key === "create_subscription_auth_probe"
-            ? { observation: "unobserved", absenceEvidenceSha256: null }
-            : {}),
-        })),
-        originals.checkpoints,
-      );
-    };
-    assertPreservedResources(operation.resources);
-    for (const purpose of [
-      "create_internal_network",
-      "create_subscription_auth_probe",
-    ] as const) {
-      assert.ok(operation.resources);
-      const changed = {
-        ...operation.resources,
-        snapshot: {
-          resources: operation.resources.snapshot.resources.map((r) =>
-            r.key === purpose
-              ? { ...r, identity: { ...r.identity, dockerId: "0".repeat(64) } }
-              : r,
-          ),
-        },
-      };
+test("分割試行は同じ試行IDのまま元の指摘を2周是正する", async (t) => {
+  await verifyWorkReviewStages(t, 2);
+});
 
-      assert.throws(() => assertPreservedResources(changed));
-    }
-    assert.equal(
-      operation.resources?.snapshot.resources.find(
-        (resource) => resource.key === "create_subscription_auth_probe",
-      )?.request,
-      "unknown",
-    );
-    assert.deepEqual(fs.readdirSync(directory), ["state.json"]);
-    requireReadyRepositoryExecutionDataArea(
-      ensureRepositoryExecutionDataAreaFromWorkingDirectory(root, "tests"),
-      "authentication_child_fixture",
-    );
-    for (const scenario of [
-      "normal",
-      "known_id",
-      "known_id_mutant",
-      "first_absence_unknown",
-      "second_absence_unknown",
-      "first_owner_lost",
-      "second_owner_lost",
-      "writer_refused",
-      "writer_throw",
-      "readback_mismatch",
-      "release_unknown",
-      "saved_reentry",
-      "inner_close_failed",
-      "outer_close_failed",
-    ] as const) {
-      fs.writeFileSync(file, scenario === "saved_reentry" ? candidate : before);
-      const child = spawnSync(
-        process.execPath,
-        [
-          "--experimental-test-module-mocks",
-          fileURLToPath(
-            new URL("../fixtures/snapshot-recovery-owner.ts", import.meta.url),
-          ),
-          root,
-          repository.operationId,
-          recoveryId,
-          scenario,
-        ],
-        {
-          cwd: root,
-          encoding: "utf8",
-          windowsHide: true,
-          timeout: 30000,
-          maxBuffer: 1024 * 1024,
-        },
-      );
-      assert.equal(child.error, undefined, scenario);
-      assert.equal(child.signal, null, scenario);
-      assert.equal(child.status, 0, `${scenario}: ${child.stderr}`);
-      const result = JSON.parse(child.stdout);
-      assert.equal(result.scenario, scenario);
-      assert.equal(result.recoveryId, recoveryId);
-      assert.deepEqual(fs.readdirSync(directory), ["state.json"]);
-    }
-    const last = readState(prepareFixtureRecovery(verified.capability), {
-      scope: "recovery",
-    }).value;
-    const lastOperation = last?.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    );
-    assert.ok(last && lastOperation?.kind === "docker_task");
-    const terminalTask: ExecutionOperationRecord = {
-      ...lastOperation,
-      lease: "released",
-      outcome: {
-        status: "blocked",
-        reason: "docker_setup_create_subscription_auth_probe_failed",
-        cleanupConfirmed: true,
-      },
-    };
-    const beforeHostCleanup = Buffer.from(
-      canonicalJson({
-        ...readStoredExecutionFixture(root, last.payloadSha256),
-        operations: last.snapshot.operations.map((item) =>
-          item.recoveryId === recoveryId ? terminalTask : item,
-        ),
-      }) + "\n",
-    );
-    fs.writeFileSync(file, beforeHostCleanup);
-    assert.ok(genericOwned);
-    cleanupOwnedOperationDirectories(genericOwned);
-    const cleanedRoot = genericOwned.root;
-    assert.throws(() => fs.lstatSync(cleanedRoot), { code: "ENOENT" });
-    genericOwned = null;
-    const terminalRead = readState(
-      prepareFixtureRecovery(verified.capability),
-      { scope: "recovery" },
-    );
-    assert.equal(terminalRead.status, "completed");
-    assert.ok(terminalRead.value);
-    const terminalBytes = fs.readFileSync(file);
-    assert.equal(
-      terminalRead.value.payloadSha256,
-      createHash("sha256").update(terminalBytes).digest("hex"),
-    );
-    const terminalHost = terminalRead.value.snapshot.operations.find(
-      (item) => item.kind === "host_operation",
-    );
-    assert.deepEqual(terminalHost, {
-      ...hostRecord,
-      phase: "terminal",
-      cleanup: "confirmed",
+test("最終レビュー要約に機密があれば前周の本文も保存しない", async (t) => {
+  await verifyWorkReviewStages(t, 2, { omitReviewSummaryAt: 2 });
+});
+
+test("次の編集段階の取消後は古いレビュー本文を復活させずに終端する", async (t) => {
+  await verifyWorkReviewStages(t, 2, { cancelNextEdit: true });
+});
+
+test("レビュー要約だけに機密があれば安全な所見で継続判断を公開する", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "after_rename",
+    omitReviewSummaryAt: 1,
+  });
+});
+
+test("分割試行は遮蔽ありの変更要求から是正へ進まない", async (t) => {
+  await verifyWorkReviewStages(t, 1, { withheld: true });
+});
+
+test("上限で停止した分割試行は同じ継続判断を一度だけ公開する", async (t) => {
+  await verifyWorkReviewStages(t, 2, { pauseFault: "after_rename" });
+});
+
+test("レビュー待ちの保存後に止まっても通常の判断要求が同じ設問を公開する", async (t) => {
+  await verifyWorkReviewStages(t, 2, { pauseFault: "before_decision_open" });
+});
+
+test("Objective配下のレビュー待ちは調停の停止とWorkspaceの所有を維持する", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "before_rename",
+    coordinated: true,
+  });
+});
+
+test("実行枠の解放が未確定なら新しく実行枠を取れても継続判断を公開しない", async (t) => {
+  await verifyWorkReviewStages(t, 2, { pauseFault: "after_unlock" });
+});
+
+test("レビューの停止判断は各保存中断から復帰し同じ試行だけを失敗にする", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "after_rename",
+    coordinated: true,
+    applyStop: true,
+  });
+});
+
+test("レビュー継続は中断後も同じ判断と試行だけを次周へ再搬送する", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "after_rename",
+    coordinated: true,
+    applyResume: true,
+  });
+});
+
+test("レビュー停止の最終確定で解放を失ったら元の判断とロック世代を保全する", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "after_rename",
+    coordinated: true,
+    applyStop: "unlock",
+  });
+});
+
+test("レビュー停止の最終確定で認可も失ったら回復参照を公開せず保全する", async (t) => {
+  await verifyWorkReviewStages(t, 2, {
+    pauseFault: "after_rename",
+    coordinated: true,
+    applyStop: "unlock_revoked",
+  });
+});
+
+async function verifyWorkReviewStages(
+  t: test.TestContext,
+  approvedRound: number,
+  {
+    withheld = false,
+    pauseFault,
+    coordinated = false,
+    applyStop = false,
+    applyResume = false,
+    omitReviewSummaryAt,
+    cancelNextEdit = false,
+  }: {
+    withheld?: boolean;
+    pauseFault?:
+      | "before_decision_open"
+      | "before_rename"
+      | "after_rename"
+      | "after_unlock";
+    coordinated?: boolean;
+    applyStop?: boolean | "unlock" | "unlock_revoked";
+    applyResume?: boolean;
+    omitReviewSummaryAt?: number;
+    cancelNextEdit?: boolean;
+  } = {},
+) {
+  const { area, access, attempt, executionRoot, objectiveId, signal } =
+    await preparedWorkHost(t, {
+      policy: true,
+      coordinated,
     });
-    // Schema検査はEM側で実施し、このCaseでは後続の公開操作と保存本文を検証する。
-    const corruptTask: ExecutionOperationRecord = {
-      ...terminalTask,
-      resources: terminalTask.resources && {
-        ...terminalTask.resources,
-        checkpoints: terminalTask.resources.checkpoints.map((c) =>
-          c.key === "create_subscription_auth_probe"
-            ? { ...c, absenceEvidenceSha256: "0".repeat(64) }
-            : c,
-        ),
-      },
-    };
-    const corruptBytes = Buffer.from(
-      `${canonicalJson({ ...parseStoredExecutionFixture(terminalBytes.toString("utf8")), operations: terminalRead.value.snapshot.operations.map((item) => (item.recoveryId === recoveryId ? corruptTask : item)) })}\n`,
-    );
-    // Schema検査はEM側で実施し、このCaseでは後続の公開操作と保存本文を検証する。
-    fs.writeFileSync(file, corruptBytes);
-    const refusedHistory = readState(
-      prepareFixtureRecovery(historyRepositoryInput(verified.capability)),
+  if (withheld) fs.writeFileSync(path.join(executionRoot, ".env"), "fixture\n");
+  assert.equal(attempt.openHost(signal).status, "opened");
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  const selections = taskExecutionSelections("claude");
+  const message = "受入条件の結果を確認できない";
+  const summaryOf = (round: number) => `レビュー${round}周目の確認結果`;
+  const sensitiveSummary = "-----BEGIN PRIVATE KEY----- fixture placeholder";
+  const finding = {
+    severity: "medium",
+    path: "sample.txt",
+    category: "acceptance_criterion_not_met",
+    criterionNumber: 1,
+    messageSha256: createHash("sha256").update(message).digest("hex"),
+  } as const;
+  const providerHome = (role: "executor" | "reviewer") => ({
+    provider: selections[role].provider,
+    providerHomeSourcePath: path.join(area, `fixture-${role}-home`),
+    providerHomeIdentityHash: "a".repeat(64),
+    stableLogicalHomeBindingHash: (role === "executor" ? "d" : "e").repeat(64),
+  });
+  const finishStage = (role: "executor" | "reviewer", round: number) => {
+    const selection = selections[role];
+    const registered = attempt.prepareTaskDocker(
+      selection,
+      providerHome(role),
       {
-        scope: "recovery",
-        input: { kind: "execution_history", recoveryId: recoveryId },
+        round,
+        ...(role === "executor" &&
+          round === 0 && { initialSelections: selections }),
       },
     );
-    assert.equal(refusedHistory.status, "blocked");
-    assert.equal(refusedHistory.lockReleased, true);
-    assert.ok(fs.readFileSync(file).equals(corruptBytes));
-    assert.deepEqual(fs.readdirSync(directory), ["state.json"]);
-    fs.writeFileSync(file, terminalBytes);
-    let fixedHistory: NonNullable<ExecutionOperationRecord["history"]> | null =
-      null;
-    if (consumer === "coordinator_cli") {
-      // 実際の終端Writerを通す。もう一方のケースでは旧来のno-op経路を維持する。
-      assert.ok(terminalTask.outcome);
-      const unfinalized = {
-        ...terminalTask,
-        outcome: { ...terminalTask.outcome, cleanupConfirmed: false },
-      };
-      fs.writeFileSync(
-        file,
-        `${canonicalJson({
-          ...parseStoredExecutionFixture(terminalBytes.toString("utf8")),
-          operations: terminalRead.value.snapshot.operations.map((item) =>
-            item.recoveryId === recoveryId ? unfinalized : item,
-          ),
-        })}\n`,
+    assert.equal(registered.status, "recorded");
+    const { recoveryId } = registered;
+    const plan = readFixtureWorkDockerIdentity(area, recoveryId);
+    const stage = attempt.bindDockerNotifications();
+    assert.ok(stage);
+    const { callbacks } = stage;
+    const { snapshot, cleanup } = createResourceBookFixture(
+      plan.ownershipLabel,
+      "planned",
+      dockerTaskResourceKeys,
+    );
+    callbacks.onCommandSubmitting("create_provider", { snapshot, cleanup });
+    const key = "create_provider";
+    const dockerId = "8".repeat(64);
+    const resourceSnapshot = {
+      resources: snapshot.resources.map((resource) =>
+        resource.key === key
+          ? {
+              ...resource,
+              request: "issued" as const,
+              identity: { ...resource.identity, dockerId },
+            }
+          : resource,
+      ),
+    };
+    callbacks.onResourceCreated(key, dockerId, {
+      snapshot: resourceSnapshot,
+      cleanup,
+    });
+    const before = Object.freeze({
+      operationId: plan.operationId,
+      recoveryId,
+      resourceSnapshot,
+      resources: resourceSnapshot.resources.map((resource) => ({
+        key: resource.key,
+        observation:
+          resource.key === key
+            ? ("absent" as const)
+            : ("not_requested" as const),
+      })),
+      processTreeTerminationConfirmed: true,
+      containersAbsent: true,
+      networksAbsent: true,
+      primaryFailure: null,
+      homeLeaseReleased: false,
+    });
+    const home = acquireProviderHomeLock(
+      plan.stableLogicalHomeBindingHash,
+      path.join(area, "lock"),
+    );
+    assert.equal(home.status, "acquired");
+    const release = prepareFixtureAttemptHomeRelease(
+      before,
+      home.lock,
+      plan.stableLogicalHomeBindingHash,
+      cancelNextEdit && role === "executor" && round === 1
+        ? "cancelled"
+        : "completed",
+      role === "reviewer"
+        ? round === approvedRound
+          ? { decision: "approved", findingCount: 0, findingDiagnostics: [] }
+          : {
+              decision: "changes_requested",
+              findingCount: 1,
+              findingDiagnostics: [finding],
+            }
+        : null,
+      role === "reviewer" && round < approvedRound
+        ? [{ ...finding, message }]
+        : null,
+      role === "reviewer"
+        ? round === omitReviewSummaryAt
+          ? sensitiveSummary
+          : summaryOf(round)
+        : undefined,
+    );
+    callbacks.onResourcesClosed(before);
+    const { after, completion } = release();
+    callbacks.onCleanupCompleted(after);
+    const proof = stage.finish(completion);
+    assert.equal(proof.status, "stage_released");
+    return { reference: proof.reference, callbacks };
+  };
+  const edit = finishStage("executor", 0);
+  assert.equal(
+    attempt.finishReviewedTask(edit.reference, "completed").status,
+    "blocked",
+  );
+  assert.equal(
+    attempt.prepareTaskDocker(
+      { ...selections.reviewer, modelIdentifier: "replacement-model" },
+      providerHome("reviewer"),
+      { round: 0 },
+    ).status,
+    "blocked",
+  );
+  let review = finishStage("reviewer", 0);
+  if (withheld) {
+    assert.equal(
+      attempt.prepareTaskDocker(selections.executor, providerHome("executor"), {
+        round: 1,
+      }).status,
+      "blocked",
+    );
+    assert.equal(
+      attempt.finishReviewedTask(review.reference, "paused").status,
+      "blocked",
+    );
+    assert.equal(attempt.launch.assertLive(), true);
+    assert.equal(
+      attempt.finishReviewedTask(review.reference, "failed").status,
+      "settled",
+    );
+    const task = JSON.parse(
+      fs.readFileSync(
+        path.join(area, "works", "tasks", `${attempt.item.taskId}.json`),
+        "utf8",
+      ),
+    );
+    assert.equal(task.attempts[0].outcome, "failed");
+    assert.deepEqual(task.attempts[0].review, {
+      decision: "changes_requested",
+      findingCount: 1,
+      roundCount: 0,
+    });
+    return;
+  }
+  for (let round = 1; round <= approvedRound; round++) {
+    assert.equal(
+      attempt.finishReviewedTask(review.reference, "completed").status,
+      "blocked",
+    );
+    const edited = finishStage("executor", round);
+    if (cancelNextEdit) {
+      assert.equal(
+        attempt.finishReviewedTask(edited.reference, "cancelled").status,
+        "settled",
       );
-      const prior = readState(prepareFixtureRecovery(verified.capability), {
-        scope: "recovery",
-      });
-      assert.ok(prior.value, prior.reason);
-      const original = fs.readFileSync(file);
-      const originalRename = fs.renameSync;
-      const pendingFile = path.join(directory, "state.pending.json");
-      let renameAttempts = 0;
+      const read = readAuthorizedWorkAttemptDetail(
+        access,
+        attempt.item.taskId,
+        attempt.item.attemptId,
+      );
+      assert.equal(read.status, "available");
+      assert.equal("outcome" in read.value && read.value.outcome, "cancelled");
+      assert.equal(Object.hasOwn(read.value, "reviewDetails"), false);
+      return;
+    }
+    review = finishStage("reviewer", round);
+    if (pauseFault) {
+      const decide = path.join(area, "works", "decisions");
+      const originalRemoval = fs.rmSync;
+      const target = {
+        ...attempt.item,
+        workspaceId: attempt.workspaceId,
+        launchGeneration: attempt.launch.reference.generation,
+      };
+      const question = "利用者が送信した照会用の文言";
+      const request = (caller = access, basis = attempt.item) =>
+        executeRepositoryWorkDecision(caller, {
+          kind: "request",
+          input: {
+            kind: "continuation",
+            target: { kind: "task", id: attempt.item.taskId },
+            basis,
+            question,
+          },
+        });
+      if (pauseFault === "after_unlock") {
+        const dispatchFile = path.join(
+          area,
+          "lock",
+          attempt.launch.reference.name,
+        );
+        const loss = t.mock.method(
+          fs,
+          "rmSync",
+          (...args: Parameters<typeof originalRemoval>) => {
+            originalRemoval(...args);
+            if (args[0] === dispatchFile)
+              throw Error("fixture_dispatch_release_unconfirmed");
+          },
+        );
+        try {
+          assert.equal(
+            attempt.finishReviewedTask(review.reference, "paused", 1).status,
+            "unconfirmed",
+          );
+        } finally {
+          loss.mock.restore();
+        }
+        assert.equal(fs.existsSync(dispatchFile), false);
+        assert.ok(
+          fs
+            .readdirSync(path.join(area, "recovery"))
+            .some((name) => name.startsWith("work-write.")),
+        );
+        assert.equal(
+          publishPausedWorkReviewDecision(access, target, () => true).status,
+          "blocked",
+        );
+        assert.equal(request().status, "blocked");
+        assert.deepEqual(fs.readdirSync(decide), []);
+        return;
+      }
+      const objectiveFile =
+        objectiveId &&
+        path.join(area, "works", "objectives", `${objectiveId}.json`);
+      const runningObjective = objectiveFile
+        ? fs.readFileSync(objectiveFile)
+        : null;
+      const rename = fs.renameSync;
+      const open = fs.openSync;
+      const faultBeforeOpen =
+        pauseFault === "before_decision_open" &&
+        t.mock.method(fs, "openSync", (...args: Parameters<typeof open>) => {
+          if (args[1] === "wx" && path.dirname(String(args[0])) === decide)
+            throw Error("fixture_stopped_before_publishing_decision");
+          return open(...args);
+        });
       const fault = t.mock.method(
         fs,
         "renameSync",
-        (from: fs.PathLike, to: fs.PathLike) => {
-          if (from === pendingFile && to === file) {
-            renameAttempts++;
-            throw new Error("test_terminal_rename");
-          }
-          return originalRename(from, to);
-        },
-      );
-      const terminalRequest = {
-        kind: "terminal" as const,
-        assertOwner: () => true,
-      };
-      let lockAcquisitions = 0;
-      let stateOpens = 0;
-      const pendingOpenModes: (string | number | undefined)[] = [];
-      const originalOpen = fs.openSync;
-      const targetLock = path.join(
-        root,
-        ".crdd",
-        "lock",
-        "execution-model.state.lock",
-      );
-      const lockObservation = t.mock.method(
-        fs,
-        "openSync",
-        (...args: Parameters<typeof fs.openSync>) => {
-          if (args[0] === targetLock && args[1] === "wx+") lockAcquisitions++;
-          if (args[0] === file) stateOpens++;
-          if (args[0] === pendingFile) pendingOpenModes.push(args[1]);
-          return originalOpen(...args);
+        (...args: Parameters<typeof rename>) => {
+          if (
+            pauseFault === "before_rename" &&
+            path.dirname(String(args[1])) === decide
+          )
+            throw Error("fixture_decision_stopped_before_rename");
+          rename(...args);
+          if (path.dirname(String(args[1])) === decide)
+            throw Error("fixture_decision_response_lost");
         },
       );
       try {
-        const heldDirectory = path.join(root, ".crdd", "terminal-held-fixture");
-        let movedArea = false;
-        try {
-          const replaced = saveRecoveryCheckpoint(
-            repository,
-            recoveryId,
-            prior.value.versionEvidence,
-            {
-              ...terminalRequest,
-              assertOwner: () => {
-                if (!movedArea && fs.existsSync(pendingFile)) {
-                  fs.renameSync(directory, heldDirectory);
-                  movedArea = true;
-                  fs.mkdirSync(directory);
-                }
-                return true;
-              },
-            },
-          );
-          assert.equal(movedArea, true);
-          assert.equal(replaced.status, "blocked");
-          assert.equal(renameAttempts, 0);
-          assert.deepEqual(fs.readdirSync(directory), []);
-          assert.ok(
-            fs
-              .readFileSync(path.join(heldDirectory, "state.json"))
-              .equals(original),
-          );
-          assert.ok(
-            fs.existsSync(path.join(heldDirectory, "state.pending.json")),
-          );
-        } finally {
-          if (movedArea) {
-            if (fs.existsSync(directory)) fs.rmdirSync(directory);
-            fs.renameSync(heldDirectory, directory);
-            fs.unlinkSync(pendingFile);
-          }
-        }
-        let changedAfterSync = false;
-        const changed = saveRecoveryCheckpoint(
-          repository,
-          recoveryId,
-          prior.value.versionEvidence,
-          {
-            ...terminalRequest,
-            assertOwner: () => {
-              if (!changedAfterSync && fs.existsSync(pendingFile)) {
-                fs.appendFileSync(pendingFile, " ");
-                changedAfterSync = true;
-              }
-              return true;
-            },
-          },
+        const paused = attempt.finishReviewedTask(
+          review.reference,
+          "paused",
+          1,
         );
-        assert.equal(changedAfterSync, true);
-        assert.equal(changed.status, "blocked");
+        assert.equal(paused.status, "settled");
+        assert.equal(paused.state, "paused");
         assert.equal(
-          renameAttempts,
-          0,
-          "late pending change must stop before rename",
+          "decisionPublication" in paused && paused.decisionPublication,
+          "unconfirmed",
         );
-        assert.ok(fs.readFileSync(file).equals(original));
-        fs.unlinkSync(pendingFile);
-        lockAcquisitions = 0;
-        stateOpens = 0;
-        pendingOpenModes.length = 0;
-        const interrupted = saveRecoveryCheckpoint(
-          repository,
-          recoveryId,
-          prior.value.versionEvidence,
-          terminalRequest,
-        );
-        assert.equal(interrupted.status, "blocked");
-        assert.equal(interrupted.filesystemEffectIssued, true);
-        assert.equal(renameAttempts, 1);
-        assert.equal(stateOpens, 2);
-        assert.deepEqual(pendingOpenModes, ["wx", fs.constants.O_RDONLY]);
-        assert.ok(fs.readFileSync(file).equals(original));
-        assert.equal(lockAcquisitions, 1);
       } finally {
         fault.mock.restore();
+        if (faultBeforeOpen) faultBeforeOpen.mock.restore();
       }
-      const pending = fs.readFileSync(pendingFile);
-      const premature = saveRecoveryHistory(
-        {
-          ...repository,
-          ...withHistoryRetention(repository, verified.capability),
-        },
-        recoveryId,
-        () => true,
-        "docker_task",
+      assert.equal(attempt.launch.assertLive(), false);
+      const taskFile = path.join(
+        area,
+        "works",
+        "tasks",
+        `${attempt.item.taskId}.json`,
       );
-      assert.equal(premature.status, "blocked");
-      assert.equal(premature.filesystemEffectIssued, false);
-      assert.ok(fs.readFileSync(pendingFile).equals(pending));
-      const mismatched = Buffer.concat([pending, Buffer.from(" ")]);
-      fs.writeFileSync(pendingFile, mismatched);
-      lockAcquisitions = 0;
-      const refused = saveRecoveryCheckpoint(
-        repository,
-        recoveryId,
-        prior.value.versionEvidence,
-        terminalRequest,
+      const saved = JSON.parse(fs.readFileSync(taskFile, "utf8")).attempts[0];
+      assert.equal(saved.state, "paused");
+      assert.equal(saved.outcome, undefined);
+      assert.equal(saved.review, undefined);
+      assert.equal(saved.reviewWait.review.roundCount, 1);
+      assert.equal(
+        saved.reviewWait.reviewSummary,
+        omitReviewSummaryAt === 1 ? undefined : summaryOf(1),
       );
-      assert.equal(refused.status, "blocked");
-      assert.equal(refused.filesystemEffectIssued, false);
-      assert.equal(lockAcquisitions, 1);
-      assert.ok(fs.readFileSync(pendingFile).equals(mismatched));
-      assert.ok(fs.readFileSync(file).equals(original));
-      fs.writeFileSync(pendingFile, pending);
-      lockAcquisitions = 0;
-      stateOpens = 0;
-      pendingOpenModes.length = 0;
-      const resumed = saveRecoveryCheckpoint(
-        repository,
-        recoveryId,
-        prior.value.versionEvidence,
-        terminalRequest,
-      );
-      assert.equal(resumed.status, "completed", resumed.reason);
-      assert.equal(lockAcquisitions, 1);
-      assert.equal(stateOpens, 3);
-      assert.equal(pendingOpenModes.filter((mode) => mode === "r+").length, 1);
-      assert.ok(!pendingOpenModes.includes("wx"));
-      lockObservation.mock.restore();
-      assert.equal(resumed.revision, prior.value.snapshot.revision + 1);
-      assert.ok(fs.readFileSync(file).equals(pending));
-      assert.deepEqual(fs.readdirSync(directory), ["state.json"]);
-      const saved = parseStoredExecutionFixture(pending.toString("utf8"));
-      fixedHistory =
-        saved.operations.find(
-          (item): item is ExecutionOperationRecord =>
-            item.kind === "docker_task" && item.recoveryId === recoveryId,
-        )?.history ?? null;
-      assert.ok(fixedHistory);
-      assert.equal(fixedHistory.confirmed, false);
-    }
-    const historyStart = readState(
-      prepareFixtureRecovery(historyRepositoryInput(verified.capability)),
-      {
-        scope: "recovery",
-        input: { kind: "execution_history", recoveryId: recoveryId },
-      },
-    );
-    assert.equal(historyStart.status, "completed", historyStart.reason);
-    assert.equal(historyStart.lockReleased, true);
-    assert.ok(historyStart.historyPublicationStage);
-    const retention = historyRepositoryInput(verified.capability);
-    const historyRepository = {
-      ...repository,
-      historyRetentionDays: retention.historyRetentionDays,
-      revalidateRetention: retention.revalidate,
-    } satisfies Parameters<typeof saveRecoveryHistory>[0];
-    if (fixedHistory) {
-      const historyFile = path.join(directory, "history.jsonl");
-      const pendingFile = path.join(directory, "history.pending.jsonl");
-      const pendingStateFile = path.join(directory, "state.pending.json");
-      const unconfirmed = fs.readFileSync(file);
-      const replacedHistory = Buffer.from("late canonical history");
-      const list = fs.readdirSync;
-      let observedHistoryBoundary = false;
-      let changedAfterReader = false;
-      let listings = 0;
-      const observeListing = t.mock.method(
-        fs,
-        "readdirSync",
-        (...args: Parameters<typeof list>) => {
-          const result = list(...args);
-          if (args[0] === directory && ++listings === 2)
-            observedHistoryBoundary = true;
-          return result;
-        },
-      );
-      try {
-        const refused = saveRecoveryHistory(
-          historyRepository,
-          recoveryId,
-          () => {
-            if (observedHistoryBoundary && !changedAfterReader) {
-              changedAfterReader = true;
-              fs.writeFileSync(historyFile, replacedHistory, { flag: "wx" });
-            }
-            return true;
-          },
-          "docker_task",
+      if (pauseFault === "before_rename" && objectiveFile && runningObjective) {
+        // Taskだけ確定し、Objectiveと判断がrename前で止まった断面を再構成する。
+        const paused = fs.readFileSync(objectiveFile);
+        const pending = `${objectiveFile}.pending`;
+        fs.writeFileSync(objectiveFile, runningObjective);
+        fs.writeFileSync(pending, runningObjective, { flag: "wx" });
+        assert.equal(
+          publishPausedWorkReviewDecision(access, target, () => true).status,
+          "unconfirmed",
         );
-        assert.equal(changedAfterReader, true);
-        assert.equal(refused.status, "blocked");
-        assert.equal(refused.filesystemEffectIssued, false);
-        assert.equal(refused.lockReleased, true);
-        assert.ok(fs.readFileSync(file).equals(unconfirmed));
-        assert.ok(fs.readFileSync(historyFile).equals(replacedHistory));
-        assert.equal(fs.existsSync(pendingFile), false);
-        assert.equal(fs.existsSync(pendingStateFile), false);
-      } finally {
-        observeListing.mock.restore();
+        assert.deepEqual(fs.readFileSync(objectiveFile), runningObjective);
+        assert.deepEqual(fs.readFileSync(pending), runningObjective);
+        assert.deepEqual(fs.readdirSync(decide), [
+          `${saved.reviewWait.decisionId}.json.pending`,
+        ]);
+        fs.writeFileSync(pending, paused);
       }
-      fs.unlinkSync(historyFile);
-      let checkedPendingState = false;
-      let inserted = false;
-      let writerListedFiles = false;
-      let writerCheckedPendingState = false;
-      const unexpectedState = Buffer.from("late state pending");
-      const observePending = t.mock.method(
-        fs,
-        "lstatSync",
-        new Proxy(fs.lstatSync, {
-          apply(target, receiver, args) {
-            if (args[0] === pendingStateFile) checkedPendingState = true;
-            if (writerListedFiles && args[0] === pendingStateFile)
-              writerCheckedPendingState = true;
-            return Reflect.apply(target, receiver, args);
-          },
-        }),
+      const publicationBefore = fs.readdirSync(decide);
+      if (pauseFault === "before_decision_open")
+        assert.deepEqual(publicationBefore, []);
+      assert.equal(
+        request({ ...access, principalId: "another-principal" }).status,
+        "blocked",
       );
-      try {
-        const refused = saveRecoveryHistory(
-          historyRepository,
-          recoveryId,
-          () => {
-            if (checkedPendingState && !inserted) {
-              fs.writeFileSync(pendingStateFile, unexpectedState, {
-                flag: "wx",
-              });
-              inserted = true;
-            }
-            return true;
-          },
-          "docker_task",
+      assert.equal(
+        request({ ...access, revalidate: () => false }).status,
+        "blocked",
+      );
+      assert.equal(
+        request(access, { ...attempt.item, attemptId: "unrelated-attempt" })
+          .status,
+        "blocked",
+      );
+      assert.deepEqual(fs.readdirSync(decide), publicationBefore);
+      const observed = request();
+      if (observed.status !== "created" && observed.status !== "saved")
+        assert.fail(`予約済みの判断を公開できなかった: ${observed.status}`);
+      assert.equal(
+        observed.status,
+        pauseFault === "after_rename" ? "saved" : "created",
+      );
+      assert.equal(observed.decision.id, saved.reviewWait.decisionId);
+      assert.equal(observed.decision.kind, "continuation");
+      assert.deepEqual(observed.decision.target, {
+        kind: "task",
+        id: attempt.item.taskId,
+      });
+      assert.match(
+        observed.decision.question,
+        /sample\.txt: 受入条件の結果を確認できない/u,
+      );
+      assert.equal(observed.decision.question.includes(question), false);
+      assert.ok(!JSON.stringify(observed).includes(sensitiveSummary));
+      assert.equal(fs.readdirSync(decide).length, 1);
+      assert.equal(
+        publishPausedWorkReviewDecision(
+          { ...access, principalId: "another-principal" },
+          target,
+          () => true,
+        ).status,
+        "blocked",
+      );
+      assert.equal(
+        publishPausedWorkReviewDecision(
+          access,
+          { ...target, launchGeneration: "different-launch" },
+          () => true,
+        ).status,
+        "blocked",
+      );
+      assert.equal(
+        readAuthorizedWorkDecision(access, observed.decision.id, "display")
+          .status,
+        "available",
+      );
+      assert.deepEqual(request(), {
+        status: "saved",
+        decision: observed.decision,
+      });
+      assert.equal(fs.readdirSync(decide).length, 1);
+      assert.equal(
+        admitAuthorizedWorkAttempt(access, {
+          kind: "task",
+          taskId: attempt.item.taskId,
+          workspaceId: attempt.workspaceId,
+        }).status,
+        "blocked",
+      );
+      if (objectiveId) {
+        const objectiveFile = path.join(
+          area,
+          "works",
+          "objectives",
+          `${objectiveId}.json`,
         );
-        assert.equal(inserted, true);
-        assert.equal(refused.status, "blocked");
-        assert.equal(refused.filesystemEffectIssued, false);
-        assert.equal(fs.existsSync(pendingFile), false);
-        assert.ok(fs.readFileSync(pendingStateFile).equals(unexpectedState));
-        assert.ok(fs.readFileSync(file).equals(unconfirmed));
-        fs.unlinkSync(pendingStateFile);
-
-        // 候補を導出した後で保持設定が変わっても、新規の途中履歴を作らない。
-        let listingsForRetention = 0;
-        const observeWriterListing = t.mock.method(
-          fs,
-          "readdirSync",
-          (...args: Parameters<typeof list>) => {
-            const result = list(...args);
-            if (args[0] === directory && ++listingsForRetention === 3)
-              writerListedFiles = true; // Readerの入口・末尾に続くWriterの入口。
-            return result;
-          },
+        const pausedObjective = fs.readFileSync(objectiveFile, "utf8");
+        assert.equal(JSON.parse(pausedObjective).state, "paused");
+        assert.equal(
+          setAuthorizedWorkObjectivePaused(access, objectiveId, false).status,
+          "blocked",
         );
-        let retentionChanged = false;
-        let writerSettingsChecks = 0;
-        const changedRetention = (() => {
+        assert.equal(fs.readFileSync(objectiveFile, "utf8"), pausedObjective);
+        assert.equal(
+          (await prepareWorkspaceWorkAttempt(access, attempt.workspaceId))
+            .status,
+          "blocked",
+        );
+      }
+      if (applyResume) {
+        const id = observed.decision.id;
+        const queueFile = path.join(area, "workspaces", "direct", "queue.json");
+        const decisionFile = path.join(decide, `${id}.json`);
+        assert.equal(
+          executeRepositoryWorkDecision(access, {
+            kind: "answer",
+            id,
+            input: { selectedOption: "resume", comment: null },
+          }).status,
+          "saved",
+        );
+        const notifications: WorkDecisionResume[] = [];
+        const apply = () =>
+          executeRepositoryWorkDecision(
+            access,
+            { kind: "apply", id },
+            {
+              canQueue: true,
+              onQueued: (receipt) => notifications.push(receipt),
+            },
+          );
+        const objectiveFile = path.join(
+          area,
+          "works",
+          "objectives",
+          `${objectiveId}.json`,
+        );
+        const rename = fs.renameSync;
+        for (const targetFile of [
+          taskFile,
+          objectiveFile,
+          queueFile,
+          decisionFile,
+        ]) {
+          let injected = false;
+          const fault = t.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof rename>) => {
+              if (args[1] === targetFile) {
+                injected = true;
+                throw Error("fixture_review_resume_rename");
+              }
+              rename(...args);
+            },
+          );
           try {
-            return saveRecoveryHistory(
-              {
-                ...historyRepository,
-                revalidateRetention(days: number) {
-                  if (writerListedFiles) writerSettingsChecks++;
-                  if (writerCheckedPendingState) {
-                    retentionChanged = true;
-                    return false;
-                  }
-                  return historyRepository.revalidateRetention(days);
-                },
-              },
-              recoveryId,
-              () => true,
-              "docker_task",
+            const uncertain = apply();
+            assert.equal(
+              uncertain.status,
+              "unconfirmed",
+              `${targetFile}: ${JSON.stringify(uncertain)}`,
             );
           } finally {
-            observeWriterListing.mock.restore();
+            fault.mock.restore();
           }
-        })();
-        assert.equal(retentionChanged, true);
-        assert.equal(writerSettingsChecks, 1);
-        assert.equal(changedRetention.status, "blocked");
-        assert.equal(changedRetention.filesystemEffectIssued, false);
-        assert.equal(changedRetention.historyConfirmed, false);
-        assert.equal(changedRetention.lockReleased, true);
-        assert.equal(fs.existsSync(pendingFile), false);
-        assert.equal(fs.existsSync(historyFile), false);
-        assert.ok(fs.readFileSync(file).equals(unconfirmed));
-      } finally {
-        observePending.mock.restore();
-      }
-      const originalOpen = fs.openSync;
-      const originalSync = fs.fsyncSync;
-      const originalRename = fs.renameSync;
-      // 最初の履歴途中ファイルを同期した後の設定編集は、次の保存だけに反映する。
-      const configDirectory = path.join(root, ".crdd", "config");
-      const configFile = path.join(configDirectory, "coordinator.json");
-      const initialDays = historyRepository.historyRetentionDays;
-      assert.ok(initialDays !== null);
-      assert.equal(fs.existsSync(configFile), false);
-      fs.mkdirSync(configDirectory, { recursive: true });
-      let firstHistoryDescriptor: number | null = null;
-      let changedAfterSync = false;
-      let settingsChecksAfterSync = 0;
-      const observeFirstHistory = t.mock.method(
-        fs,
-        "openSync",
-        (...args: Parameters<typeof originalOpen>) => {
-          const fd = originalOpen(...args);
-          if (args[0] === pendingFile && args[1] === "wx")
-            firstHistoryDescriptor = fd;
-          return fd;
-        },
-      );
-      const changeConfigAfterSync = t.mock.method(
-        fs,
-        "fsyncSync",
-        (fd: number) => {
-          originalSync(fd);
-          if (fd !== firstHistoryDescriptor || changedAfterSync) return;
-          changedAfterSync = true;
-          fs.writeFileSync(
-            configFile,
-            JSON.stringify({
-              schemaRevision: 1,
-              historyRetentionDays: initialDays + 1,
-            }),
-            { flag: "wx" },
+          assert.equal(injected, true);
+          assert.ok(fs.existsSync(`${targetFile}.pending`));
+          assert.deepEqual(notifications, []);
+        }
+        assert.equal(apply().status, "applied");
+        assert.equal(apply().status, "applied");
+        assert.equal(notifications.length, 2);
+        const receipt = notifications[0];
+        assert.ok(receipt?.coordination && receipt.reviewDecisionId);
+        assert.deepEqual(receipt, notifications[1]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(queueFile, "utf8")), [
+          attempt.item,
+        ]);
+        const dispatch = (reviewDecisionId?: string) =>
+          prepareAuthorizedWorkHandoff(
+            { ...access, confirmWorkspace: () => true },
+            receipt.workspaceId,
+            attempt.item,
+            receipt.coordination,
+            undefined,
+            receipt.previousLaunchGeneration,
+            reviewDecisionId,
           );
-        },
+        assert.equal((await dispatch()).status, "blocked");
+        assert.equal(
+          (await dispatch("10000000-0000-4000-8000-000000000000")).status,
+          "blocked",
+        );
+        assert.ok(objectiveId);
+        assert.equal(
+          setAuthorizedWorkObjectivePaused(access, objectiveId, true).status,
+          "saved",
+        );
+        assert.equal(
+          (await dispatch(receipt.reviewDecisionId)).status,
+          "blocked",
+        );
+        assert.equal(apply().status, "applied");
+        assert.equal(
+          (await dispatch(receipt.reviewDecisionId)).status,
+          "blocked",
+        );
+        assert.equal(
+          setAuthorizedWorkObjectivePaused(access, objectiveId, false).status,
+          "saved",
+        );
+        const resumed = await dispatch(receipt.reviewDecisionId);
+        assert.equal(resumed.status, "prepared");
+        assert.equal(resumed.reviewResume?.nextRound, 2);
+        assert.equal(resumed.reviewResume?.roundLimit, 1);
+        assert.deepEqual(resumed.reviewResume?.selections, selections);
+        assert.deepEqual(resumed.reviewResume?.findings, [
+          { ...finding, message },
+        ]);
+        assert.notEqual(
+          resumed.launch.reference.generation,
+          receipt.previousLaunchGeneration,
+        );
+        assert.equal(apply().status, "applied");
+        assert.equal(notifications.length, 3);
+        assert.equal(
+          resumed.bindCleanup(() => true)?.settleBeforeHost("cancelled").result
+            .status,
+          "settled",
+        );
+        return;
+      }
+      if (applyStop) {
+        const id = observed.decision.id;
+        const decisionFile = path.join(decide, `${id}.json`);
+        const readState = (file: string) =>
+          JSON.parse(fs.readFileSync(file, "utf8"));
+        assert.equal(
+          executeRepositoryWorkDecision(access, {
+            kind: "answer",
+            id,
+            input: { selectedOption: "cancel", comment: null },
+          }).status,
+          "saved",
+        );
+        const queueFile = path.join(area, "workspaces", "direct", "queue.json");
+        const beforeQueue = fs.readFileSync(queueFile);
+        let decisionCurrent = true;
+        const decisionAccess = {
+          ...access,
+          revalidate: () => decisionCurrent && access.revalidate(),
+        };
+        const finishStop = () =>
+          executeRepositoryWorkDecision(
+            decisionAccess,
+            { kind: "apply", id },
+            {
+              canQueue: false,
+              onQueued: () => assert.fail("停止で試行を起動してはならない"),
+            },
+          );
+        if (applyStop === "unlock" || applyStop === "unlock_revoked") {
+          const originalRemoval = fs.rmSync;
+          const originalRename = fs.renameSync;
+          const originalOpen = fs.openSync;
+          let coldDecision: Buffer | undefined;
+          let restoredUnderLock = false;
+          const replaceColdRead = t.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof originalRename>) => {
+              originalRename(...args);
+              if (applyStop !== "unlock_revoked" || args[1] !== taskFile)
+                return;
+              coldDecision = fs.readFileSync(decisionFile);
+              const applying = JSON.parse(coldDecision.toString("utf8"));
+              fs.writeFileSync(
+                decisionFile,
+                `${JSON.stringify({ ...applying, basis: { ...applying.basis, attemptId: "other-attempt" } }, null, 2)}\n`,
+              );
+            },
+          );
+          const restoreBeforeLock = t.mock.method(
+            fs,
+            "openSync",
+            (...args: Parameters<typeof originalOpen>) => {
+              if (
+                coldDecision &&
+                typeof args[0] === "string" &&
+                args[1] === "wx+" &&
+                path.basename(args[0]).startsWith("execution-model.objective.")
+              ) {
+                fs.writeFileSync(decisionFile, coldDecision);
+                coldDecision = undefined;
+                restoredUnderLock = true;
+              }
+              return originalOpen(...args);
+            },
+          );
+          let generation: string | undefined;
+          const injection = t.mock.method(
+            fs,
+            "rmSync",
+            (...args: Parameters<typeof originalRemoval>) => {
+              if (
+                !generation &&
+                typeof args[0] === "string" &&
+                path
+                  .basename(args[0])
+                  .startsWith("execution-model.objective.") &&
+                readState(decisionFile).status === "applied"
+              ) {
+                generation = readState(args[0]).generation;
+                if (applyStop === "unlock_revoked") decisionCurrent = false;
+                throw Error("fixture_applied_decision_unlock_unconfirmed");
+              }
+              return originalRemoval(...args);
+            },
+          );
+          const result = (() => {
+            try {
+              return finishStop();
+            } finally {
+              injection.mock.restore();
+              restoreBeforeLock.mock.restore();
+              replaceColdRead.mock.restore();
+            }
+          })();
+          assert.equal(result.status, "unconfirmed");
+          assert.ok(generation);
+          const recoveryDirectory = path.join(area, "recovery");
+          const names = fs
+            .readdirSync(recoveryDirectory)
+            .filter((name) => name.startsWith("work-write."));
+          assert.equal(names.length, 1);
+          const [recoveryFile] = names;
+          assert.ok(recoveryFile);
+          const recoveryId = path.basename(recoveryFile, ".json");
+          if (applyStop === "unlock_revoked") {
+            assert.equal(restoredUnderLock, true);
+            assert.deepEqual(result, { status: "unconfirmed" });
+            assert.equal(
+              readWorkWriteRecovery(
+                { ...decisionAccess, purpose: "recovery" },
+                recoveryId,
+              ).status,
+              "unconfirmed",
+            );
+            decisionCurrent = true;
+          } else
+            assert.equal(
+              "recoveryId" in result && result.recoveryId,
+              recoveryId,
+            );
+          assert.equal(
+            readWorkWriteRecovery(
+              { ...decisionAccess, purpose: "recovery" },
+              recoveryId,
+            ).status,
+            "recorded",
+          );
+          const retained = readState(
+            path.join(recoveryDirectory, recoveryFile),
+          );
+          assert.equal(retained.source.decisionApplicationId, id);
+          assert.equal(retained.source.attemptId, attempt.item.attemptId);
+          assert.ok(
+            retained.locks.some(
+              (item: { generation: string }) => item.generation === generation,
+            ),
+          );
+          assert.deepEqual(fs.readFileSync(queueFile), beforeQueue);
+          return;
+        }
+        const interrupted = (file: string, stateKey: string, state: string) => {
+          const originalRename = fs.renameSync;
+          let hit = false;
+          const injection = t.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof originalRename>) => {
+              if (
+                args[1] === file &&
+                (file === taskFile ||
+                  readState(`${file}.pending`)[stateKey] === state)
+              ) {
+                hit = true;
+                throw Error("fixture_review_stop_publication_interrupted");
+              }
+              originalRename(...args);
+            },
+          );
+          try {
+            assert.equal(finishStop().status, "unconfirmed");
+          } finally {
+            injection.mock.restore();
+          }
+          assert.equal(hit, true);
+          assert.ok(fs.existsSync(`${file}.pending`));
+        };
+        interrupted(decisionFile, "status", "applying");
+        assert.equal(readState(decisionFile).status, "answered");
+        assert.equal(readState(taskFile).attempts[0].state, "paused");
+        interrupted(taskFile, "state", "terminal");
+        assert.equal(readState(decisionFile).applicationId, id);
+        assert.equal(readState(taskFile).attempts[0].state, "paused");
+        interrupted(decisionFile, "status", "applied");
+        assert.equal(readState(decisionFile).status, "applying");
+        const terminal = readState(taskFile).attempts[0];
+        assert.equal(terminal.id, attempt.item.attemptId);
+        assert.equal(terminal.outcome, "failed");
+        assert.deepEqual(terminal.review, {
+          decision: "changes_requested",
+          findingCount: 1,
+          roundCount: 1,
+        });
+        assert.equal(terminal.reviewWait, undefined);
+        assert.equal(terminal.reviewStop.decisionId, id);
+        const decisionPending = `${decisionFile}.pending`;
+        const savedPending = fs.readFileSync(decisionPending);
+        fs.unlinkSync(decisionPending);
+        fs.copyFileSync(
+          taskFile,
+          `${taskFile}.pending`,
+          fs.constants.COPYFILE_EXCL,
+        );
+        try {
+          // 次のTask書込みが観測不能でも、確定済みの元停止を別結果として扱わない。
+          assert.equal(finishStop().status, "unconfirmed");
+          assert.equal(readState(decisionFile).status, "applying");
+          assert.equal(readState(decisionFile).applicationId, id);
+        } finally {
+          fs.unlinkSync(`${taskFile}.pending`);
+          fs.writeFileSync(decisionPending, savedPending, { flag: "wx" });
+        }
+        const lock = acquireLock({
+          directory: path.join(area, "lock"),
+          name: attempt.launch.reference.name,
+          identity: "fixture-stop-contention",
+        });
+        assert.equal(lock.status, "acquired");
+        try {
+          assert.equal(finishStop().status, "blocked");
+          assert.equal(readState(decisionFile).status, "applying");
+          assert.equal(readState(decisionFile).applicationId, id);
+        } finally {
+          assert.equal(lock.lock.release(), true);
+        }
+        assert.equal(finishStop().status, "applied");
+        assert.equal(finishStop().status, "applied");
+        const resolvedDecision = fs.readFileSync(decisionFile);
+        try {
+          for (const mismatch of [
+            { applicationId: "11f402c9-55f4-4452-8914-ca240cb38ab3" },
+            { appliedAt: "2026-01-01T00:00:00.000Z" },
+          ]) {
+            fs.writeFileSync(
+              decisionFile,
+              `${JSON.stringify({ ...JSON.parse(resolvedDecision.toString("utf8")), ...mismatch }, null, 2)}\n`,
+            );
+            assert.equal(finishStop().status, "blocked");
+          }
+        } finally {
+          fs.writeFileSync(decisionFile, resolvedDecision);
+        }
+        assert.equal(
+          readState(decisionFile).appliedAt,
+          terminal.reviewStop.stoppedAt,
+        );
+        assert.equal(
+          fs
+            .readdirSync(path.join(area, "recovery"))
+            .some((entry) => entry.startsWith("work-write.")),
+          false,
+        );
+        assert.deepEqual(fs.readFileSync(queueFile), beforeQueue);
+        const published = readAuthorizedWorkAttempt(
+          access,
+          attempt.item.taskId,
+          attempt.item.attemptId,
+        );
+        assert.equal(published.status, "available");
+        assert.equal(published.value.reason, "independent_review_not_approved");
+        assert.equal(Object.hasOwn(published.value, "reviewStop"), false);
+        if (objectiveId) {
+          const progress = readAuthorizedWorkObjectiveProgress(
+            access,
+            objectiveId,
+            () => true,
+            true,
+          );
+          assert.equal(progress.status, "available");
+          assert.equal(progress.value.coordinationState, "paused");
+          assert.ok(progress.value.availableActions?.includes("resume"));
+          const latest = progress.value.tasks[0]?.attempt;
+          assert.equal(latest?.state, "terminal");
+          assert.equal(latest.reason, "independent_review_not_approved");
+        }
+        return;
+      }
+      assert.equal(
+        cancelAuthorizedWorkAttempt(access, target).status,
+        "cancelled",
       );
-      try {
-        const saved = saveRecoveryHistory(
-          {
-            ...historyRepository,
-            revalidateRetention(days: number) {
-              if (changedAfterSync) settingsChecksAfterSync++;
-              return historyRepository.revalidateRetention(days);
+      const cancelled = JSON.parse(fs.readFileSync(taskFile, "utf8"))
+        .attempts[0];
+      assert.equal(cancelled.outcome, "cancelled");
+      assert.equal(cancelled.reviewWait, undefined);
+      assert.deepEqual(cancelled.review, {
+        decision: "changes_requested",
+        findingCount: 1,
+        roundCount: 1,
+      });
+      assert.equal(
+        publishPausedWorkReviewDecision(access, target, () => true).status,
+        "blocked",
+      );
+      return;
+    }
+  }
+  assert.throws(
+    () => edit.callbacks.onProviderSubmitting(),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  assert.equal(
+    attempt.finishReviewedTask(edit.reference, "failed").status,
+    "blocked",
+  );
+  assert.equal(
+    attempt.finishReviewedTask(review.reference, "paused").status,
+    "blocked",
+  );
+  assert.equal(attempt.launch.assertLive(), true);
+  assert.equal(
+    attempt.finishReviewedTask(review.reference, "completed").status,
+    "settled",
+  );
+  const task = JSON.parse(
+    fs.readFileSync(
+      path.join(area, "works", "tasks", `${attempt.item.taskId}.json`),
+      "utf8",
+    ),
+  );
+  assert.equal(task.attempts[0].outcome, "completed");
+  assert.deepEqual(task.attempts[0].review, {
+    decision: "approved",
+    findingCount: 0,
+    roundCount: approvedRound,
+  });
+  const expectedDetails =
+    approvedRound === omitReviewSummaryAt
+      ? undefined
+      : { summary: summaryOf(approvedRound), findings: [] };
+  assert.deepEqual(task.attempts[0].reviewDetails, expectedDetails);
+  const reads = [
+    readAuthorizedWorkAttemptDetail(
+      access,
+      attempt.item.taskId,
+      attempt.item.attemptId,
+    ),
+    readLatestAuthorizedWorkAttemptDetail(access, attempt.item.taskId),
+  ];
+  for (const detail of reads) {
+    assert.equal(detail.status, "available");
+    assert.deepEqual(
+      "reviewDetails" in detail.value ? detail.value.reviewDetails : undefined,
+      expectedDetails,
+    );
+  }
+  const general = readAuthorizedWorkAttempt(
+    access,
+    attempt.item.taskId,
+    attempt.item.attemptId,
+  );
+  assert.equal(general.status, "available");
+  assert.equal(Object.hasOwn(general.value, "reviewDetails"), false);
+  for (const file of fs.readdirSync(path.join(area, "recovery"))) {
+    const body = fs.readFileSync(path.join(area, "recovery", file), "utf8");
+    assert.equal(body.includes(sensitiveSummary), false);
+    for (let round = 0; round <= approvedRound; round++)
+      assert.equal(body.includes(summaryOf(round)), false);
+  }
+}
+
+test("分割AttemptのDocker準備は同じHostに限り、早すぎる終端で実行枠を失わない", async (t) => {
+  const { area, attempt, signal } = await preparedWorkHost(t, { policy: true });
+  const stageInvalid = { status: "blocked", reason: "stage_invalid" };
+  assert.deepEqual(attempt.prepareExecutionMount(), stageInvalid);
+  const opened = attempt.openHost(signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.deepEqual(attempt.openHost(signal), stageInvalid);
+  assert.equal(Object.hasOwn(attempt, "prepareDocker"), false);
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  assert.deepEqual(attempt.prepareExecutionMount(), stageInvalid);
+  const started = prepareTestWorkDocker(attempt, area);
+  assert.equal(started.status, "recorded");
+  const files = fs.readdirSync(path.join(area, "recovery"));
+  const dockerRecords = files.filter((file) => file.startsWith("docker-task."));
+  assert.equal(dockerRecords.length, 1);
+  const [dockerFile] = dockerRecords;
+  assert.ok(dockerFile);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(area, "recovery", dockerFile), "utf8"))
+      .operation.recoveryId,
+    started.recoveryId,
+  );
+  assert.deepEqual(prepareTestWorkDocker(attempt, area), stageInvalid);
+  assert.deepEqual(
+    await attempt.settle({ cleanup: "confirmed", outcome: "completed" }),
+    stageInvalid,
+  );
+  assert.equal(attempt.launch.assertLive(), true);
+});
+
+test("分割AttemptのDocker記録の保存後にHEADが変わっても元記録と実行枠を残す", async (t) => {
+  const { root, area, attempt, signal, revoke, restore } =
+    await preparedWorkHost(t, {
+      policy: true,
+    });
+  const opened = attempt.openHost(signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  let changed = false;
+  const remove = fs.rmSync;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const result = remove(...args);
+      if (
+        !changed &&
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("execution-model.docker-home.")
+      ) {
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "changed head",
+          ],
+          { cwd: root, windowsHide: true },
+        );
+        changed = true;
+      }
+      return result;
+    },
+  );
+  try {
+    assert.deepEqual(prepareTestWorkDocker(attempt, area), {
+      status: "blocked",
+      reason: "work_execution_target_changed_after_docker_record",
+    });
+  } finally {
+    fault.mock.restore();
+  }
+  assert.equal(changed, true);
+  const recovery = path.join(area, "recovery");
+  const file = fs
+    .readdirSync(recovery)
+    .find((name) => name.startsWith("docker-task."));
+  assert.ok(file);
+  const recoveryId = JSON.parse(
+    fs.readFileSync(path.join(recovery, file), "utf8"),
+  ).operation.recoveryId;
+  assert.equal(attempt.observeDockerRecoveryId(), recoveryId);
+  assert.equal(
+    (await attempt.settle({ cleanup: "unconfirmed" })).status,
+    "blocked",
+  );
+  assert.equal(attempt.launch.assertLive(), true);
+  revoke();
+  assert.equal(attempt.observeDockerRecoveryId(), null);
+  restore();
+  assert.equal(attempt.observeDockerRecoveryId(), recoveryId);
+});
+
+test("分割Attemptの起動はHome取得不明で元記録と実行枠を保持し二度開始しない", async (t) => {
+  if (process.platform !== "win32")
+    return t.skip("requires Windows Home observation");
+  const { area, attempt, signal } = await preparedWorkHost(t, { policy: true });
+  assert.equal(attempt.openHost(signal).status, "opened");
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  useFixtureProviderHomeDirectory(t, area, providerHomesDirectoryCandidate);
+  const parent = providerHomesDirectoryCandidate();
+  assert.ok(parent);
+  fs.mkdirSync(path.join(parent, "claude"));
+  const observed = inspectWindowsProviderHomeCandidate("claude");
+  assert.equal(observed.status, "candidate");
+  assert.ok(observed.providerHome);
+  const saved = attempt.prepareTaskDocker(
+    executionSelection("executor", {
+      provider: "claude",
+      model: "opus",
+      effort: "low",
+    }),
+    observed.providerHome,
+  );
+  assert.equal(saved.status, "recorded");
+  const recovery = path.join(area, "recovery");
+  const [file] = fs
+    .readdirSync(recovery)
+    .filter((name) => name.startsWith("docker-task."));
+  assert.ok(file);
+  const original = fs.readFileSync(path.join(recovery, file));
+  const open = fs.openSync;
+  let homeAttempts = 0;
+  const fault = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("executor.provider-home.")
+      ) {
+        homeAttempts++;
+        throw Object.assign(Error("fixture_home_unavailable"), {
+          code: "EACCES",
+        });
+      }
+      return open(...args);
+    },
+  );
+  try {
+    assert.deepEqual(attempt.startTaskDocker(), {
+      status: "blocked",
+      reason: "docker_process_controller_recovery_unavailable",
+      recoveryId: saved.recoveryId,
+    });
+    assert.equal(attempt.startTaskDocker().status, "blocked");
+  } finally {
+    fault.mock.restore();
+  }
+  assert.equal(homeAttempts, 1);
+  assert.deepEqual(fs.readFileSync(path.join(recovery, file)), original);
+  assert.equal(attempt.launch.assertLive(), true);
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "failed" })).status,
+    "blocked",
+  );
+});
+
+test("分割Attemptは正規でないHomeの計画で物理ロックを触らない", async (t) => {
+  if (process.platform !== "win32")
+    return t.skip("requires Windows Home observation");
+  const { area, attempt, signal } = await preparedWorkHost(t, { policy: true });
+  assert.equal(attempt.openHost(signal).status, "opened");
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  useFixtureProviderHomeDirectory(t, area, providerHomesDirectoryCandidate);
+  const parent = providerHomesDirectoryCandidate();
+  assert.ok(parent);
+  fs.mkdirSync(path.join(parent, "claude"));
+  const observed = inspectWindowsProviderHomeCandidate("claude");
+  assert.equal(observed.status, "candidate");
+  const saved = prepareTestWorkDocker(attempt, area);
+  assert.equal(saved.status, "recorded");
+  const open = fs.openSync;
+  let homeAttempts = 0;
+  const fault = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("executor.provider-home.")
+      ) {
+        homeAttempts++;
+        throw Object.assign(Error("unexpected_home_lock"), { code: "EACCES" });
+      }
+      return open(...args);
+    },
+  );
+  try {
+    assert.deepEqual(attempt.startTaskDocker(), {
+      status: "blocked",
+      reason: "work_docker_start_unavailable",
+      recoveryId: saved.recoveryId,
+    });
+  } finally {
+    fault.mock.restore();
+  }
+  assert.equal(homeAttempts, 0);
+  assert.equal(attempt.launch.assertLive(), true);
+});
+
+test("分割AttemptのDocker保存不明は取消後も元の認可で照会できる", async (t) => {
+  const { area, attempt, revoke, restore } = await preparedWorkHost(t, {
+    policy: true,
+  });
+  const controller = new AbortController();
+  const opened = attempt.openHost(controller.signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  const rename = fs.renameSync;
+  let destination: string | undefined;
+  const fault = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      if (
+        typeof args[1] === "string" &&
+        path.basename(args[1]).startsWith("docker-task.")
+      ) {
+        destination = args[1];
+        controller.abort();
+        revoke();
+        throw Error("fixture_work_docker_publication_failed");
+      }
+      return rename(...args);
+    },
+  );
+  const result = (() => {
+    try {
+      return prepareTestWorkDocker(attempt, area);
+    } finally {
+      fault.mock.restore();
+    }
+  })();
+  assert.equal(result.status, "unconfirmed");
+  assert.equal(result.recoveryId, null);
+  assert.equal(attempt.observeDockerUncertainty(), null);
+  restore();
+  assert.ok(destination);
+  const evidence = attempt.observeDockerUncertainty();
+  assert.ok(evidence);
+  assert.equal(evidence.publication, "unconfirmed");
+  assert.equal(
+    JSON.parse(fs.readFileSync(`${destination}.pending`, "utf8")).operation
+      .recoveryId,
+    evidence.recoveryId,
+  );
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        attempt.launch.reference.directory,
+        attempt.launch.reference.name,
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    fs.existsSync(
+      path.join(
+        area,
+        "coordinator",
+        opened.recoveryId.slice("host-operation.".length),
+      ),
+    ),
+    true,
+  );
+  assert.equal(attempt.launch.assertLive(), false);
+});
+
+/** 不正な値を観測・採番・保存より先に拒否する。 @trace PRL-IT-013 */
+test("分割Docker開始は不正な計画・利用形態をHost観測前に拒否する", (t) => {
+  const { area, input, onNextCheck } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const plan = workDockerPlan(owned);
+  const recovery = path.join(area, "recovery");
+  const names = fs.readdirSync(recovery).sort();
+  const before = names.map((name) =>
+    fs.readFileSync(path.join(recovery, name)),
+  );
+  let conversions = 0;
+  let hostChecks = 0;
+  onNextCheck(() => hostChecks++);
+  const opens = t.mock.method(fs, "openSync");
+  const stats = t.mock.method(fs, "lstatSync");
+  const nonceUnavailable = Error("fixture_nonce_unavailable");
+  const nonces = t.mock.method(crypto, "randomBytes", () => {
+    throw nonceUnavailable;
+  });
+  syncBuiltinESMExports();
+  const reject = (candidate: unknown) =>
+    assert.equal(
+      registerWorkDockerStart(candidate as typeof plan, owned),
+      null,
+    );
+  try {
+    for (const key of [
+      "authContainerName",
+      "providerContainerName",
+      "proxyContainerName",
+      "internalNetworkName",
+      "egressNetworkName",
+      "ownershipLabel",
+      "providerImageDigest",
+      "proxyImageDigest",
+    ] as const) {
+      const field = plan[key];
+      reject({ ...plan, [key]: new String(field) });
+      reject({
+        ...plan,
+        [key]: {
+          toJSON() {
+            conversions++;
+            return field;
+          },
+        },
+      });
+    }
+    reject({
+      ...plan,
+      get executionSelection() {
+        conversions++;
+        return plan.executionSelection;
+      },
+    });
+    reject({
+      ...plan,
+      executionSelection: new Proxy(plan.executionSelection, {
+        ownKeys() {
+          conversions++;
+          return [];
+        },
+      }),
+    });
+    const { consumer: _consumer, ...withoutConsumer } = plan;
+    reject(withoutConsumer);
+    for (const consumer of [undefined, null, "unknown", 1, {}, true])
+      reject({ ...plan, consumer });
+    reject({ operationId: plan.operationId });
+    reject({ ...plan, operationMode: "boolean_probe" });
+    reject({ ...plan, operationMode: "workbench_advice" });
+    assert.equal(conversions, 0);
+    assert.equal(hostChecks, 0);
+    assert.equal(opens.mock.callCount(), 0);
+    assert.equal(stats.mock.callCount(), 0);
+    assert.equal(nonces.mock.callCount(), 0);
+
+    // 同じ本物のHostへ形式上は有効な別操作の計画を渡すとHost照合まで進む。
+    const otherOperation =
+      plan.operationId === "OP-000001" ? "OP-000002" : "OP-000001";
+    reject({ ...plan, operationId: otherOperation });
+    assert.equal(hostChecks, 1);
+    assert.ok(opens.mock.callCount() > 0);
+    assert.equal(nonces.mock.callCount(), 0);
+    assert.throws(
+      () => registerWorkDockerStart(plan, owned),
+      (error) => error === nonceUnavailable,
+    );
+    assert.equal(nonces.mock.callCount(), 1);
+  } finally {
+    opens.mock.restore();
+    stats.mock.restore();
+    nonces.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(fs.readdirSync(recovery).sort(), names);
+  assert.deepEqual(
+    names.map((name) => fs.readFileSync(path.join(recovery, name))),
+    before,
+  );
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(
+      cleanupOwnedOperationDirectories(owned),
+      owned,
+    ),
+    "completed",
+  );
+  assert.throws(() => fs.lstatSync(owned.root), { code: "ENOENT" });
+});
+
+test("分割Docker開始は元Work Hostだけに記録し、保存中と保存後はHostを回収しない", (t) => {
+  const { area, input, revoke, restore, onNextCheck } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const other = workHostFixture(t);
+  const otherHost = createOwnedOperationDirectories(other.input);
+  const plan = workDockerPlan(owned);
+  const recovery = path.join(area, "recovery");
+  const initial = fs.readdirSync(recovery);
+  assert.equal(registerWorkDockerStart(plan, { ...owned }), null);
+  assert.equal(registerWorkDockerStart(plan, otherHost), null);
+  revoke();
+  assert.equal(registerWorkDockerStart(plan, owned), null);
+  restore();
+  assert.deepEqual(fs.readdirSync(recovery), initial);
+  assert.deepEqual(
+    registerWorkDockerStart(
+      { ...workDockerPlan(otherHost), ownershipLabel: "invalid" },
+      otherHost,
+    ),
+    { status: "blocked", reason: "invalid_input" },
+  );
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(
+      cleanupOwnedOperationDirectories(otherHost),
+      otherHost,
+    ),
+    "completed",
+  );
+  let observed = false;
+  let checked = false;
+  onNextCheck(() => {
+    assert.equal(
+      registerWorkDockerStart(
+        { ...plan, stableLogicalHomeBindingHash: "d".repeat(64) },
+        owned,
+      ),
+      null,
+    );
+    assert.throws(
+      () => cleanupOwnedOperationDirectories(owned),
+      /work_host_docker_recovery_required/u,
+    );
+    checked = true;
+  });
+  const rename = fs.renameSync;
+  const reenter = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      const target = args[1];
+      if (
+        typeof target === "string" &&
+        path.dirname(target) === recovery &&
+        path.basename(target).startsWith("docker-task.")
+      ) {
+        assert.throws(
+          () => cleanupOwnedOperationDirectories(owned),
+          /work_host_docker_recovery_required/u,
+        );
+        assert.ok(fs.statSync(owned.root).isDirectory());
+        observed = true;
+      }
+      return rename(...args);
+    },
+  );
+  const saved = (() => {
+    try {
+      return registerWorkDockerStart(plan, owned);
+    } finally {
+      reenter.mock.restore();
+    }
+  })();
+  assert.equal(observed, true);
+  assert.equal(checked, true);
+  assert.equal(saved?.status, "saved");
+  assert.equal(saved.record.operation.execution.providerStart, "not_started");
+  assert.equal(saved.record.operation.resources, null);
+  assert.equal(
+    JSON.parse(saved.record.operation.identityJson).operationId,
+    plan.operationId,
+  );
+  assert.equal(Object.hasOwn(saved, "recoveryCapability"), false);
+  assert.equal(registerWorkDockerStart(plan, owned), null);
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+  const read = readRecovery(
+    { recoveryId: saved.record.operation.recoveryId },
+    { rootCapability: input.root },
+    new AbortController().signal,
+  );
+  assert.equal(read.observationState, "recorded");
+  assert.equal(read.dockerResourcesObserved, false);
+});
+
+test("分割Docker開始の出版後に認可と短期ロック解放が不明なら元を保持する", (t) => {
+  const { area, input, revoke, restore } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const plan = workDockerPlan(owned);
+  const recovery = path.join(area, "recovery");
+  let lockedFile: string | undefined;
+  const remove = fs.rmSync;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.basename(target).startsWith("execution-model.docker-home.")
+      ) {
+        lockedFile = target;
+        revoke();
+        throw Error("fixture_docker_start_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  const result = (() => {
+    try {
+      return registerWorkDockerStart(plan, owned);
+    } finally {
+      fault.mock.restore();
+    }
+  })();
+  assert.deepEqual(result, {
+    status: "unconfirmed",
+    reason: "authorization_changed",
+  });
+  assert.ok(result?.status === "unconfirmed");
+  assert.equal(observeWorkDockerRecordFailure(owned, result), null);
+  restore();
+  const evidence = observeWorkDockerRecordFailure(owned, result);
+  assert.ok(evidence);
+  assert.equal(evidence.publication, "confirmed");
+  assert.ok(lockedFile);
+  const generation = JSON.parse(fs.readFileSync(lockedFile, "utf8")).generation;
+  assert.equal(evidence.locks[0]?.generation, generation);
+  const [docker] = fs
+    .readdirSync(recovery)
+    .filter((file) => file.startsWith("docker-task."));
+  assert.ok(docker);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(recovery, docker), "utf8")).operation
+      .recoveryId,
+    evidence.recoveryId,
+  );
+  assert.equal(observeWorkDockerRecordFailure({ ...owned }, result), null);
+  assert.equal(observeWorkDockerRecordFailure(owned, { ...result }), null);
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+});
+
+test("分割Docker開始の準備読取りが短期ロックを解放できないと開始記録を書かない", (t) => {
+  const { area, input } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const recoveryDirectory = path.join(area, "recovery");
+  const original = fs.readdirSync(recoveryDirectory);
+  const plan = workDockerPlan(owned);
+  const remove = fs.rmSync;
+  let retained: string | undefined;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.basename(target).startsWith("execution-model.host-record.")
+      ) {
+        retained = target;
+        throw Error("fixture_host_start_preflight_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  try {
+    assert.throws(
+      () => registerWorkDockerStart(plan, owned),
+      (error) => {
+        const evidence = observeWorkHostFailure(input, error);
+        assert.equal(evidence?.recoveryId, owned.hostRecoveryId);
+        assert.equal(evidence?.record?.publication, "not_issued");
+        assert.ok(retained);
+        assert.equal(
+          evidence?.record?.lockReference?.generation,
+          JSON.parse(fs.readFileSync(retained, "utf8")).generation,
+        );
+        return true;
+      },
+    );
+  } finally {
+    fault.mock.restore();
+  }
+  assert.deepEqual(fs.readdirSync(recoveryDirectory), original);
+  assert.ok(fs.statSync(owned.root).isDirectory());
+});
+
+test("分割Dockerの途中記録は同じHostの直前の元応答だけを更新し、終端や解放を確定しない", (t) => {
+  const { area, input, onNextCheck, revoke, restore } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const plan = workDockerPlan(owned);
+  const started = registerWorkDockerStart(plan, owned);
+  assert.equal(started?.status, "saved");
+  const update = {
+    kind: "cleanup",
+    value: {
+      snapshot: null,
+      observations: [{ key: "container", observation: "not_requested" }],
+    },
+  } as const;
+  assert.equal(
+    persistWorkDockerCheckpoint({ ...owned }, started, update),
+    null,
+  );
+  assert.equal(
+    persistWorkDockerCheckpoint(owned, { ...started }, update),
+    null,
+  );
+  revoke();
+  assert.deepEqual(persistWorkDockerCheckpoint(owned, started, update), {
+    status: "blocked",
+    reason: "not_authorized",
+  });
+  restore();
+  const rechecked = persistWorkDockerCheckpoint(owned, started, update);
+  assert.equal(rechecked?.status, "saved");
+  assert.notEqual(rechecked, started);
+  assert.deepEqual(rechecked.version, started.version);
+  assert.equal(persistWorkDockerCheckpoint(owned, started, update), null);
+  const { phase, lease, execution, primaryFailure, outcome } =
+    rechecked.record.operation;
+  const lifecycle = { phase, lease, execution, primaryFailure, outcome };
+  for (const value of [
+    { ...lifecycle, phase: "terminal" },
+    { ...lifecycle, lease: "released" },
+  ]) {
+    assert.deepEqual(
+      persistWorkDockerCheckpoint(owned, rechecked, {
+        kind: "lifecycle",
+        value,
+      }),
+      { status: "blocked", reason: "invalid_checkpoint" },
+    );
+  }
+  const { snapshot, cleanup } = createResourceBookFixture(
+    plan.ownershipLabel,
+    "planned",
+    ["container"],
+  );
+  const submission = {
+    kind: "resource",
+    value: { key: "container", event: "submission", snapshot, cleanup },
+  } as const;
+  let reentered = false;
+  onNextCheck(() => {
+    assert.equal(
+      persistWorkDockerCheckpoint(owned, rechecked, submission),
+      null,
+    );
+    reentered = true;
+  });
+  const submitted = persistWorkDockerCheckpoint(owned, rechecked, submission);
+  assert.equal(submitted?.status, "saved");
+  assert.equal(reentered, true);
+  assert.equal(submitted.version.revision, started.version.revision + 1);
+  assert.equal(
+    submitted.record.operation.resources?.checkpoints[0]?.submission,
+    "intent_saved",
+  );
+  assert.equal(submitted.record.operation.lease, "held");
+  assert.equal(submitted.record.operation.phase, "executing");
+  assert.equal(submitted.record.operation.execution.ownerEffect, "active");
+  assert.equal(persistWorkDockerCheckpoint(owned, rechecked, submission), null);
+
+  const hostRecoveryId = owned.hostRecoveryId;
+  const dockerRecoveryId = submitted.record.operation.recoveryId;
+  assert.ok(hostRecoveryId);
+  assert.notEqual(hostRecoveryId, dockerRecoveryId);
+  const recoveryDirectory = path.join(area, "recovery");
+  const dockerFiles = fs
+    .readdirSync(recoveryDirectory)
+    .filter(
+      (name) => name.startsWith("docker-task.") && name.endsWith(".json"),
+    );
+  assert.equal(dockerFiles.length, 1);
+  const [dockerName] = dockerFiles;
+  assert.ok(dockerName);
+  const dockerFile = path.join(recoveryDirectory, dockerName);
+  const persistedOperation = JSON.parse(
+    fs.readFileSync(dockerFile, "utf8"),
+  ).operation;
+  assert.equal(persistedOperation.recoveryId, dockerRecoveryId);
+  assert.equal(persistedOperation.execution.ownerEffect, "active");
+  const hostLock = path.join(
+    area,
+    "lock",
+    `coordinator.host-operation.${plan.operationId}.lock`,
+  );
+  const records = [
+    path.join(recoveryDirectory, `${hostRecoveryId}.json`),
+    dockerFile,
+    hostLock,
+  ];
+  const before = records.map((file) => fs.readFileSync(file));
+  const protectedPaths = [
+    owned.root,
+    path.join(owned.root, "workspace"),
+    hostLock,
+  ];
+  const identities = () =>
+    protectedPaths.map((file) => {
+      const { dev, ino, birthtimeNs } = fs.lstatSync(file, { bigint: true });
+      return { dev, ino, birthtimeNs };
+    });
+  const originalIdentities = identities();
+  let removalCalls = 0;
+  const remove = fs.rmSync;
+  const observeRemoval = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (
+        typeof args[0] === "string" &&
+        (args[0] === owned.root ||
+          args[0].startsWith(`${owned.root}${path.sep}`))
+      ) {
+        removalCalls += 1;
+        throw Error("fixture_host_removal_issued");
+      }
+      return remove(...args);
+    },
+  );
+  try {
+    assert.throws(
+      () => cleanupOwnedOperationDirectories(owned),
+      /work_host_docker_recovery_required/u,
+    );
+  } finally {
+    observeRemoval.mock.restore();
+  }
+  assert.equal(removalCalls, 0);
+  assert.deepEqual(identities(), originalIdentities);
+  assert.deepEqual(
+    records.map((file) => fs.readFileSync(file)),
+    before,
+  );
+  const signal = new AbortController().signal;
+  for (const [recoveryId, kind] of [
+    [hostRecoveryId, "host_operation"],
+    [dockerRecoveryId, "docker_task"],
+  ] as const) {
+    const observed = readRecovery(
+      { recoveryId },
+      { rootCapability: input.root },
+      signal,
+    );
+    assert.equal(observed.observationState, "recorded");
+    assert.equal(observed.recoveryId, recoveryId);
+    assert.ok(observed.record);
+    assert.equal(observed.record.kind, kind);
+    if (observed.record.kind === "host_operation") {
+      assert.equal(observed.record.phase, "active");
+      assert.equal(observed.record.hostCleanup, "not_requested");
+    } else if (observed.record.kind === "docker_task") {
+      assert.equal(observed.record.phase, "executing");
+      assert.equal(observed.record.lease, "held");
+      assert.equal(observed.record.resources?.[0]?.submission, "intent_saved");
+    }
+  }
+});
+
+test("分割Dockerの途中記録が未確定なら後続を止めて同じ回復IDとロック世代を保全する", (t) => {
+  const { input } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const plan = workDockerPlan(owned);
+  const started = registerWorkDockerStart(plan, owned);
+  assert.equal(started?.status, "saved");
+  const { snapshot, cleanup } = createResourceBookFixture(
+    plan.ownershipLabel,
+    "planned",
+    ["container"],
+  );
+  const update = {
+    kind: "resource",
+    value: { key: "container", event: "submission", snapshot, cleanup },
+  } as const;
+  let lockFile: string | undefined;
+  const remove = fs.rmSync;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.basename(target).startsWith("execution-model.docker-home.")
+      ) {
+        lockFile = target;
+        throw Error("fixture_checkpoint_lock_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  const result = (() => {
+    try {
+      return persistWorkDockerCheckpoint(owned, started, update);
+    } finally {
+      fault.mock.restore();
+    }
+  })();
+  assert.equal(result?.status, "unconfirmed");
+  assert.equal(persistWorkDockerCheckpoint(owned, started, update), null);
+  assert.equal(persistWorkDockerCheckpoint(owned, result, update), null);
+  const evidence = observeWorkDockerRecordFailure(owned, result);
+  assert.ok(evidence);
+  assert.equal(evidence.recoveryId, started.record.operation.recoveryId);
+  assert.equal(evidence.publication, "confirmed");
+  assert.ok(lockFile);
+  assert.equal(
+    evidence.locks[0]?.generation,
+    JSON.parse(fs.readFileSync(lockFile, "utf8")).generation,
+  );
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+});
+
+test("分割Dockerの途中記録は永続版が予期せず進んだ場合、元応答を再利用しない", (t) => {
+  const { area, input } = workHostFixture(t);
+  const owned = createOwnedOperationDirectories(input);
+  const plan = workDockerPlan(owned);
+  const started = registerWorkDockerStart(plan, owned);
+  assert.equal(started?.status, "saved");
+  const { snapshot, cleanup } = createResourceBookFixture(
+    plan.ownershipLabel,
+    "planned",
+    ["container"],
+  );
+  const update = {
+    kind: "resource",
+    value: { key: "container", event: "submission", snapshot, cleanup },
+  } as const;
+  // 別の保存利用側が実Writerで版を進め、Coordinatorには元応答だけが残る場面を作る。
+  const competing = saveDockerOperationCheckpoint(
+    {
+      observeRepository: () => ({
+        purpose: "execution",
+        root: { directory: path.dirname(area) },
+        operationId: plan.operationId,
+        revalidate: () => true,
+      }),
+    },
+    started.record.operation.recoveryId,
+    started.version,
+    update,
+  );
+  assert.equal(competing.status, "saved");
+  const recovery = path.join(area, "recovery");
+  const [file] = fs
+    .readdirSync(recovery)
+    .filter((name) => name.startsWith("docker-task."));
+  assert.ok(file);
+  const bytes = fs.readFileSync(path.join(recovery, file));
+  assert.deepEqual(persistWorkDockerCheckpoint(owned, started, update), {
+    status: "blocked",
+    reason: "revision_conflict",
+  });
+  assert.equal(persistWorkDockerCheckpoint(owned, started, update), null);
+  assert.equal(persistWorkDockerCheckpoint(owned, competing, update), null);
+  assert.deepEqual(fs.readFileSync(path.join(recovery, file)), bytes);
+});
+
+async function prepareWorkDockerCompletionFixture(t: test.TestContext) {
+  const { area, attempt } = await preparedWorkHost(t, { policy: true });
+  const controller = new AbortController();
+  const opened = attempt.openHost(controller.signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  const started = prepareTestWorkDocker(attempt, area);
+  assert.equal(started.status, "recorded");
+  const plan = readFixtureWorkDockerIdentity(area);
+  const notifications = attempt.bindDockerNotifications();
+  assert.ok(notifications);
+  assert.equal(attempt.bindDockerNotifications(), null);
+  const { callbacks } = notifications;
+  const keys = [
+    "create_subscription_auth_probe",
+    "create_provider",
+    "create_proxy",
+    "create_internal_network",
+    "create_egress_network",
+  ];
+  const { snapshot, cleanup } = createResourceBookFixture(
+    plan.ownershipLabel,
+    "planned",
+    keys,
+  );
+  const createdKey = "create_provider";
+  callbacks.onCommandSubmitting("create_provider", { snapshot, cleanup });
+  const resourceSnapshot = {
+    resources: snapshot.resources.map((resource) =>
+      resource.key === createdKey
+        ? {
+            ...resource,
+            request: "issued" as const,
+            identity: { ...resource.identity, dockerId: "8".repeat(64) },
+          }
+        : resource,
+    ),
+  };
+  callbacks.onCommandSubmitting("create_proxy", { snapshot, cleanup });
+  assert.equal(Object.hasOwn(attempt, "recordDockerCheckpoint"), false);
+  const recovery = path.join(area, "recovery");
+  const docker = fs
+    .readdirSync(recovery)
+    .find((name) => name.startsWith("docker-task."));
+  assert.ok(docker);
+  const dockerFile = path.join(recovery, docker);
+  const beforeNotIssued = fs.readFileSync(dockerFile);
+  const version = {
+    revision: JSON.parse(beforeNotIssued.toString()).revision,
+    payloadSha256: createHash("sha256").update(beforeNotIssued).digest("hex"),
+  };
+  const access = {
+    observeRepository: () => ({
+      root: { directory: path.dirname(area) },
+      operationId: plan.operationId,
+      purpose: "execution",
+      revalidate: () => true,
+    }),
+  };
+  for (const refused of [
+    { kind: "resource", value: { event: "not_issued", key: "create_proxy" } },
+    {
+      kind: "resource_not_issued",
+      value: "create_proxy",
+    } as unknown as DockerOperationCheckpoint,
+  ] as const) {
+    assert.deepEqual(
+      saveDockerOperationCheckpoint(
+        access,
+        started.recoveryId,
+        version,
+        refused,
+      ),
+      { status: "blocked", reason: "invalid_checkpoint" },
+    );
+    assert.deepEqual(fs.readFileSync(dockerFile), beforeNotIssued);
+  }
+  callbacks.onProviderSubmitting();
+  const observations = resourceSnapshot.resources.map(({ key }) => ({
+    key,
+    observation:
+      key === createdKey ? ("absent" as const) : ("not_requested" as const),
+  }));
+  controller.abort();
+  assert.throws(
+    () =>
+      callbacks.onCommandSubmitting("create_provider", { snapshot, cleanup }),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  assert.throws(
+    () => callbacks.onProviderSubmitting(),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  callbacks.onResourceCreated(createdKey, "8".repeat(64), {
+    snapshot: resourceSnapshot,
+    cleanup,
+  });
+  assert.throws(
+    () => callbacks.onCommandNotIssued("create_egress_network"),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  callbacks.onCommandNotIssued("create_proxy");
+  const checkpoint = JSON.parse(fs.readFileSync(dockerFile, "utf8")).operation;
+  assert.equal(checkpoint.execution.providerStart, "unknown");
+  assert.equal(checkpoint.execution.externalSend, "unknown");
+  assert.equal(checkpoint.execution.sharedWrite, "unknown");
+  assert.equal(
+    checkpoint.resources.checkpoints.find(
+      ({ key }: { key: string }) => key === "create_proxy",
+    ).submission,
+    "not_issued",
+  );
+  const before = Object.freeze({
+    operationId: plan.operationId,
+    recoveryId: started.recoveryId,
+    resourceSnapshot,
+    resources: observations,
+    processTreeTerminationConfirmed: true,
+    containersAbsent: true,
+    networksAbsent: true,
+    primaryFailure: null,
+    homeLeaseReleased: false,
+  } as const);
+  const home = acquireProviderHomeLock(
+    plan.stableLogicalHomeBindingHash,
+    path.join(area, "lock"),
+  );
+  assert.equal(home.status, "acquired");
+  const release = prepareFixtureAttemptHomeRelease(
+    before,
+    home.lock,
+    plan.stableLogicalHomeBindingHash,
+  );
+  assert.throws(
+    () => callbacks.onResourcesClosed({ ...before }),
+    /work_docker_checkpoint_unconfirmed/u,
+  );
+  callbacks.onResourcesClosed(before);
+  const { after, completion } = release();
+  assert.equal(notifications.finish(completion).status, "blocked");
+  callbacks.onCleanupCompleted(after);
+  return {
+    area,
+    attempt,
+    plan,
+    after,
+    completion,
+    notifications,
+    dockerRecoveryId: started.recoveryId,
+  };
+}
+
+test("分割試行のDocker資源通知は不正な値を評価・保存せず、同じ操作の正しい通知を受け付ける", async (t) => {
+  let cleanupConfirmed = false;
+  const { area, attempt } = await preparedWorkHost(t, {
+    policy: true,
+    canCleanup: () => cleanupConfirmed,
+  });
+  const controller = new AbortController();
+  const opened = attempt.openHost(controller.signal);
+  assert.equal(opened.status, "opened");
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  const started = prepareTestWorkDocker(attempt, area);
+  assert.equal(started.status, "recorded");
+  const { recoveryId } = started;
+  const plan = readFixtureWorkDockerIdentity(area, recoveryId);
+  const notifications = attempt.bindDockerNotifications();
+  assert.ok(notifications);
+  const { callbacks } = notifications;
+  const provider = "create_provider";
+  const proxy = "create_proxy";
+  const {
+    snapshot,
+    cleanup,
+    checkpoints: initialCheckpoints,
+  } = createResourceBookFixture(plan.ownershipLabel, "planned", [
+    "create_subscription_auth_probe",
+    provider,
+    proxy,
+    "create_internal_network",
+    "create_egress_network",
+  ]);
+  const book = { snapshot, cleanup };
+  const recovery = path.join(area, "recovery");
+  const docker = fs.readdirSync(recovery).find((name) => {
+    return name.startsWith("docker-task.") && name.endsWith(".json");
+  });
+  assert.ok(docker);
+  const record = path.join(recovery, docker);
+  const pending = `${record}.pending`;
+  let writes = 0;
+  let publications = 0;
+  const open = fs.openSync;
+  const rename = fs.renameSync;
+  t.mock.method(fs, "openSync", (...args: Parameters<typeof open>) => {
+    if (args[0] === pending && args[1] === "wx") writes += 1;
+    return open(...args);
+  });
+  t.mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => {
+    if (args[1] === record) publications += 1;
+    return rename(...args);
+  });
+
+  type Resources = Parameters<typeof callbacks.onCommandSubmitting>[1];
+  function verify(
+    name: string,
+    resources: Resources,
+    notify: (value: Resources) => void,
+    expected: {
+      key: string;
+      dockerId: string | null;
+      receiptSource: string | null;
+      observation: string;
+    },
+  ): void {
+    let evaluations = 0;
+    const observe = () => {
+      evaluations += 1;
+    };
+    const cycle = { resources: [] as unknown[] };
+    cycle.resources.push(cycle);
+    const invalid: ReadonlyArray<readonly [string, unknown]> = [
+      [
+        "getter",
+        {
+          get snapshot() {
+            observe();
+            return resources.snapshot;
+          },
+          cleanup: resources.cleanup,
+        },
+      ],
+      [
+        "Proxy",
+        new Proxy(resources, {
+          ownKeys(target) {
+            observe();
+            return Reflect.ownKeys(target);
+          },
+        }),
+      ],
+      ["toJSON", { ...resources, toJSON: observe }],
+      ["cycle", { ...resources, snapshot: cycle }],
+      [
+        "nested getter",
+        {
+          ...resources,
+          snapshot: {
+            get resources() {
+              observe();
+              return resources.snapshot.resources;
             },
           },
-          recoveryId,
-          () => true,
-          "docker_task",
-        );
-        assert.equal(changedAfterSync, true);
-        assert.equal(settingsChecksAfterSync, 0);
-        assert.equal(saved.status, "completed", saved.reason);
-        assert.equal(saved.historyConfirmed, true);
-        assert.equal(saved.lockReleased, true);
-        assert.equal(fs.existsSync(pendingFile), false);
-        assert.equal(fs.existsSync(pendingStateFile), false);
-        assert.equal(
-          createHash("sha256")
-            .update(fs.readFileSync(historyFile))
-            .digest("hex"),
-          fixedHistory.lineSha256,
-        );
-        assert.equal(
-          historyRepositoryInput(verified.capability).historyRetentionDays,
-          initialDays + 1,
-        );
-      } finally {
-        observeFirstHistory.mock.restore();
-        changeConfigAfterSync.mock.restore();
-        if (changedAfterSync) fs.unlinkSync(configFile);
-      }
-      // 後続の不正差替え試験を同じ初回追記断面から続ける。
-      fs.unlinkSync(historyFile);
-      fs.writeFileSync(file, unconfirmed);
+        },
+      ],
+      [
+        "nested Proxy",
+        {
+          ...resources,
+          snapshot: new Proxy(resources.snapshot, {
+            ownKeys(target) {
+              observe();
+              return Reflect.ownKeys(target);
+            },
+          }),
+        },
+      ],
+    ];
+    const before = fs.readFileSync(record);
+    const beforeWrites = writes;
+    const beforePublications = publications;
+    for (const [label, value] of invalid) {
+      const context = `${name}: ${label}`;
+      assert.throws(
+        () => notify(value as Resources),
+        /work_docker_checkpoint_unconfirmed/u,
+        context,
+      );
+      assert.equal(evaluations, 0, context);
+      assert.equal(writes, beforeWrites, context);
+      assert.equal(publications, beforePublications, context);
+      assert.throws(() => fs.lstatSync(pending), { code: "ENOENT" }, context);
+      assert.deepEqual(fs.readFileSync(record), before, context);
+    }
+    notify(resources);
+    assert.equal(writes, beforeWrites + 1, name);
+    assert.equal(publications, beforePublications + 1, name);
+    assert.throws(() => fs.lstatSync(pending), { code: "ENOENT" }, name);
+    const saved = JSON.parse(fs.readFileSync(record, "utf8")).operation;
+    assert.equal(saved.recoveryId, recoveryId, name);
+    const { checkpoints } = saved.resources;
+    assert.deepEqual(
+      checkpoints.find(({ key }: { key: string }) => key === expected.key),
+      {
+        key: expected.key,
+        submission: "intent_saved",
+        receiptSource: expected.receiptSource,
+        observation: expected.observation,
+        absenceEvidenceSha256: null,
+      },
+      name,
+    );
+    assert.deepEqual(saved.resources.snapshot, resources.snapshot, name);
+    assert.equal(
+      saved.resources.snapshot.resources.find(
+        ({ key }: { key: string }) => key === expected.key,
+      ).identity.dockerId,
+      expected.dockerId,
+      name,
+    );
+    const otherRows = (rows: { key: string }[]) =>
+      rows.filter(({ key }) => key !== expected.key);
+    assert.deepEqual(
+      otherRows(checkpoints),
+      otherRows(
+        JSON.parse(before.toString()).operation.resources?.checkpoints ??
+          initialCheckpoints,
+      ),
+      name,
+    );
+  }
 
-      const foreignPending = Buffer.from("late history pending");
-      const renameChecks: string[] = [];
-      let pendingDescriptor: number | null = null;
-      let historyDescriptor: number | null = null;
-      let observingRenameChecks = false;
-      let insertedAfterSync = false;
-      const observeHistoryOpen = t.mock.method(
-        fs,
-        "openSync",
-        (...args: Parameters<typeof originalOpen>) => {
-          const fd = originalOpen(...args);
-          if (args[0] === pendingFile && args[1] === "wx")
-            pendingDescriptor = fd;
-          if (args[0] === historyFile && args[1] === "r+")
-            historyDescriptor = fd;
-          return fd;
-        },
+  verify(
+    "submission",
+    book,
+    (value) => {
+      callbacks.onCommandSubmitting(provider, value);
+    },
+    {
+      key: provider,
+      dockerId: null,
+      receiptSource: null,
+      observation: "unobserved",
+    },
+  );
+  callbacks.onCommandSubmitting(proxy, book);
+  const dockerId = "8".repeat(64);
+  const receipt = {
+    ...book,
+    snapshot: {
+      resources: book.snapshot.resources.map((resource) =>
+        resource.key === provider
+          ? {
+              ...resource,
+              request: "issued" as const,
+              identity: { ...resource.identity, dockerId },
+            }
+          : resource,
+      ),
+    },
+  };
+  verify(
+    "receipt",
+    receipt,
+    (value) => {
+      callbacks.onResourceCreated(provider, dockerId, value);
+    },
+    {
+      key: provider,
+      dockerId,
+      receiptSource: "docker_create_result",
+      observation: "unobserved",
+    },
+  );
+  const identifiedId = "9".repeat(64);
+  const identified = {
+    ...receipt,
+    snapshot: {
+      resources: receipt.snapshot.resources.map((resource) =>
+        resource.key === proxy
+          ? {
+              ...resource,
+              request: "issued" as const,
+              identity: { ...resource.identity, dockerId: identifiedId },
+            }
+          : resource,
+      ),
+    },
+  };
+  verify(
+    "identified",
+    identified,
+    (value) => callbacks.onResourceIdentified(proxy, value),
+    {
+      key: proxy,
+      dockerId: identifiedId,
+      receiptSource: "docker_observation",
+      observation: "present",
+    },
+  );
+  controller.abort();
+  const beforeCleanup = Object.freeze({
+    operationId: plan.operationId,
+    recoveryId,
+    resourceSnapshot: identified.snapshot,
+    resources: identified.snapshot.resources.map(({ key }) => ({
+      key,
+      observation:
+        key === provider || key === proxy
+          ? ("absent" as const)
+          : ("not_requested" as const),
+    })),
+    processTreeTerminationConfirmed: true,
+    containersAbsent: true,
+    networksAbsent: true,
+    primaryFailure: null,
+    homeLeaseReleased: false,
+  } as const);
+  const lock = path.join(area, "lock");
+  const home = acquireProviderHomeLock(plan.stableLogicalHomeBindingHash, lock);
+  assert.equal(home.status, "acquired");
+  const release = prepareFixtureAttemptHomeRelease(
+    beforeCleanup,
+    home.lock,
+    plan.stableLogicalHomeBindingHash,
+  );
+  callbacks.onResourcesClosed(beforeCleanup);
+  const { after, completion } = release();
+  callbacks.onCleanupCompleted(after);
+  assert.equal(notifications.finish(completion).status, "settled");
+  assert.deepEqual(fs.readdirSync(lock), []);
+  assert.throws(
+    () => fs.lstatSync(path.join(area, "coordinator", plan.operationId)),
+    { code: "ENOENT" },
+  );
+  cleanupConfirmed = true;
+});
+
+test("Executorは分割Attemptの要求前の保存が不明ならDocker要求を一件も発行しない", async (t) => {
+  const { area, attempt } = await preparedWorkHost(t, { policy: true });
+  const opened = attempt.openHost(new AbortController().signal);
+  assert.equal(opened.status, "opened");
+  assert.ok(opened.recoveryId);
+  assert.equal(attempt.prepareExecutionMount().status, "prepared");
+  const started = prepareTestWorkDocker(attempt, area);
+  assert.equal(started.status, "recorded");
+  const plan = readFixtureWorkDockerIdentity(area);
+  const fixture = createAttemptExecutionFixture(
+    plan.operationId,
+    plan.ownershipLabel,
+  );
+  const notifications = attempt.bindDockerNotifications();
+  assert.ok(notifications);
+  let publicationAttempted = false;
+  const rename = fs.renameSync;
+  const fault = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      if (
+        typeof args[1] === "string" &&
+        path.basename(args[1]).startsWith("docker-task.")
+      ) {
+        publicationAttempted = true;
+        throw Error("fixture_docker_checkpoint_pre_effect_unconfirmed");
+      }
+      return rename(...args);
+    },
+  );
+  try {
+    const completion = await fixture.run(
+      notifications.callbacks,
+      undefined,
+      started.recoveryId,
+    );
+    assert.equal(completion.status, "blocked");
+    assert.equal(notifications.finish(completion).status, "blocked");
+  } finally {
+    fault.mock.restore();
+  }
+  assert.equal(publicationAttempted, true);
+  assert.equal(fixture.calls(), 1);
+  assert.deepEqual(fixture.issuedSteps(), []);
+  assert.equal(
+    attempt.observeDockerUncertainty()?.recoveryId,
+    started.recoveryId,
+  );
+  const task = path.join(area, "works", "tasks", `${attempt.item.taskId}.json`);
+  assert.equal(
+    JSON.parse(fs.readFileSync(task, "utf8")).attempts[0].state,
+    "dispatching",
+  );
+});
+
+/** 認証資源の発行・受領と本体の発行判断を確認する。 @trace ERB-IT-003 */
+test("分割試行の認証資源が途中で止まっても元記録を保全して本体を起動しない", async (t) => {
+  for (const boundary of [
+    "before_issue",
+    "before_receipt",
+    "receipt_before_rename",
+    "receipt_after_rename",
+    "before_provider",
+  ] as const) {
+    await t.test(boundary, async (t) => {
+      let verified = false;
+      const { area, attempt, signal } = await preparedWorkHost(t, {
+        policy: true,
+        canCleanup: () => verified,
+      });
+      const opened = attempt.openHost(signal);
+      assert.equal(opened.status, "opened");
+      assert.ok(opened.recoveryId);
+      const mount = attempt.prepareExecutionMount();
+      assert.equal(mount.status, "prepared");
+      const started = prepareTestWorkDocker(attempt, area);
+      assert.equal(started.status, "recorded");
+      const { recoveryId } = started;
+      const plan = readFixtureWorkDockerIdentity(area, recoveryId);
+      const fixture = createAttemptExecutionFixture(
+        plan.operationId,
+        plan.ownershipLabel,
       );
-      const insertAfterHistorySync = t.mock.method(
-        fs,
-        "fsyncSync",
-        (fd: number) => {
-          originalSync(fd);
-          if (fd === pendingDescriptor) {
-            observingRenameChecks = true;
-            pendingDescriptor = null;
-          }
-          if (fd === historyDescriptor && !insertedAfterSync) {
-            insertedAfterSync = true;
-            fs.writeFileSync(pendingFile, foreignPending, { flag: "wx" });
-          }
-        },
+      fixture.reportNotificationFailureWithUnconfirmedCleanup();
+      const bound = attempt.bindDockerNotifications();
+      assert.ok(bound);
+      const { callbacks } = bound;
+      const auth = "create_subscription_auth_probe";
+      const storage = path.join(area, "recovery");
+      const record = path.join(
+        storage,
+        `docker-task.${plan.operationNonce}.${plan.stableLogicalHomeBindingHash}.json`,
       );
-      const observeHistoryRename = t.mock.method(
+      const pending = `${record}.pending`;
+      const hostRecord = path.join(storage, `${opened.recoveryId}.json`);
+      const hostDirectory = path.join(area, "coordinator", plan.operationId);
+      const task = path.join(
+        area,
+        "works",
+        "tasks",
+        `${attempt.item.taskId}.json`,
+      );
+      const queue = path.join(area, "workspaces", "direct", "queue.json");
+      const protectedFiles = [hostRecord, task, queue];
+      const original = protectedFiles.map((file) => fs.readFileSync(file));
+      const hostIdentity = () => {
+        const entry = fs.lstatSync(hostDirectory, { bigint: true });
+        return [entry.dev, entry.ino, entry.birthtimeNs];
+      };
+      const originalHost = hostIdentity();
+      const locks = path.join(area, "lock");
+      const home = acquireProviderHomeLock(
+        plan.stableLogicalHomeBindingHash,
+        locks,
+      );
+      assert.equal(home.status, "acquired");
+      const homeFile = path.join(
+        home.lock.reference.directory,
+        home.lock.reference.name,
+      );
+      const observeAuthRecord = (bytes: Buffer) => {
+        const { resources, recoveryId } = JSON.parse(
+          bytes.toString("utf8"),
+        ).operation;
+        const checkpoint = resources.checkpoints.find(
+          ({ key }: { key: string }) => key === auth,
+        );
+        const resource = resources.snapshot.resources.find(
+          ({ key }: { key: string }) => key === auth,
+        );
+        return { recoveryId, checkpoint, resource };
+      };
+      let faultCount = 0;
+      let before: Buffer | undefined;
+      let candidate: Buffer | undefined;
+      let authDockerId: string | undefined;
+      let receiptArmed = false;
+      const terminal: Array<
+        Parameters<typeof callbacks.onCleanupCompleted>[0]
+      > = [];
+      const verifyDockerBytes = () => {
+        assert.ok(before);
+        const saved = fs.readFileSync(record);
+        if (boundary === "receipt_before_rename") {
+          assert.deepEqual(fs.readFileSync(pending), candidate);
+          assert.deepEqual(saved, before);
+        } else {
+          assert.throws(() => fs.lstatSync(pending), { code: "ENOENT" });
+          assert.deepEqual(
+            saved,
+            boundary === "receipt_after_rename" ? candidate : before,
+          );
+        }
+        assert.equal(observeAuthRecord(saved).recoveryId, recoveryId);
+      };
+      const fail = () => {
+        faultCount++;
+        throw Error(`fixture_auth_boundary:${boundary}`);
+      };
+      const rename = fs.renameSync;
+      const publication = t.mock.method(
         fs,
         "renameSync",
-        (...args: Parameters<typeof originalRename>) => {
-          if (args[0] === pendingFile && args[1] === historyFile)
-            observingRenameChecks = false;
-          return originalRename(...args);
+        (...args: Parameters<typeof rename>) => {
+          if (receiptArmed && args[0] === pending && args[1] === record) {
+            candidate = fs.readFileSync(pending);
+            if (boundary === "receipt_after_rename") rename(...args);
+            fail();
+          }
+          return rename(...args);
         },
       );
       try {
-        const refused = saveRecoveryHistory(
+        const completion = await fixture.run(
           {
-            ...historyRepository,
-            revalidate() {
-              if (observingRenameChecks) renameChecks.push("current");
-              return historyRepository.revalidate();
+            ...callbacks,
+            onCommandSubmitting(purpose, resources) {
+              callbacks.onCommandSubmitting(purpose, resources);
+              if (purpose === auth && boundary === "before_issue") {
+                before = fs.readFileSync(record);
+                fail();
+              }
             },
-            revalidateRetention(days: number) {
-              if (observingRenameChecks) renameChecks.push("settings");
-              return historyRepository.revalidateRetention(days);
+            onResourceCreated(purpose, dockerId, resources) {
+              if (purpose !== auth)
+                return callbacks.onResourceCreated(
+                  purpose,
+                  dockerId,
+                  resources,
+                );
+              authDockerId = dockerId;
+              if (boundary === "before_provider")
+                return callbacks.onResourceCreated(
+                  purpose,
+                  dockerId,
+                  resources,
+                );
+              before = fs.readFileSync(record);
+              if (boundary === "before_receipt") fail();
+              receiptArmed = true;
+              try {
+                callbacks.onResourceCreated(purpose, dockerId, resources);
+              } finally {
+                receiptArmed = false;
+              }
+            },
+            onProviderSubmitting() {
+              assert.equal(boundary, "before_provider");
+              before = fs.readFileSync(record);
+              fail();
+            },
+            onCleanupCompleted(observation) {
+              terminal.push(observation);
+              callbacks.onCleanupCompleted(observation);
             },
           },
+          () => home,
           recoveryId,
-          () => {
-            if (observingRenameChecks) renameChecks.push("owner");
-            return true;
-          },
-          "docker_task",
         );
-        assert.equal(insertedAfterSync, true, refused.reason);
-        assert.deepEqual(renameChecks, ["owner", "current"]);
-        assert.equal(refused.status, "blocked");
-        assert.equal(refused.filesystemEffectIssued, true);
-        assert.equal(refused.historyConfirmed, false);
-        assert.equal(refused.lockReleased, true);
-        assert.ok(fs.readFileSync(file).equals(unconfirmed));
-        assert.ok(fs.readFileSync(pendingFile).equals(foreignPending));
-        assert.equal(fs.existsSync(pendingStateFile), false);
+        assert.equal(faultCount, 1);
+        assert.equal(completion.status, "blocked");
+        assert.equal(completion.recoveryId, recoveryId);
+        assert.equal(completion.providerRequestStarted, false);
+        assert.equal(completion.homeLeaseReleased, false);
+        assert.equal(terminal.length, 1);
+        const [observed] = terminal;
+        assert.ok(observed);
+        assert.equal(observed.recoveryId, recoveryId);
+        assert.equal(observed.processTreeTerminationConfirmed, true);
+        assert.equal(observed.containersAbsent, boundary === "before_issue");
         assert.equal(
-          createHash("sha256")
-            .update(fs.readFileSync(historyFile))
-            .digest("hex"),
-          fixedHistory.lineSha256,
+          observed.resources?.find(({ key }) => key === auth)?.observation,
+          boundary === "before_issue" ? "not_requested" : "unknown",
         );
+        const beforeCommand =
+          boundary === "before_issue" || boundary === "before_provider";
+        assert.deepEqual(observed.primaryFailure?.isolationFailure, {
+          stepKey:
+            boundary === "before_provider" ? "start_provider_attached" : auth,
+          stage: "notification",
+          reason: "docker_isolation_notification_failed",
+          notification: beforeCommand ? "onSubmitting" : "onCreated",
+          kind: "threw",
+          commandHandleObtained: !beforeCommand,
+          responseObserved: !beforeCommand,
+          exceptionCode: "unclassified_exception",
+        });
+        assert.equal(
+          observed.resourceSnapshot?.resources.find(({ key }) => key === auth)
+            ?.identity.dockerId,
+          authDockerId ?? null,
+        );
+        assert.equal(bound.finish(completion).status, "blocked");
+        assert.equal(fixture.calls(), 1);
+        const steps = fixture.issuedSteps();
+        assert.equal(
+          steps.filter((key) => key === auth).length,
+          boundary === "before_issue" ? 0 : 1,
+        );
+        assert.equal(steps.includes("start_provider_attached"), false);
+        assert.equal(home.lock.assertLive(), true);
+        assert.equal(
+          acquireProviderHomeLock(plan.stableLogicalHomeBindingHash, locks)
+            .status,
+          "blocked",
+        );
+        assert.deepEqual(hostIdentity(), originalHost);
+        assert.deepEqual(
+          protectedFiles.map((file) => fs.readFileSync(file)),
+          original,
+        );
+        assert.equal(attempt.observeDockerRecoveryId(), recoveryId);
+        assert.ok(before);
+        const previous = observeAuthRecord(before);
+        assert.equal(previous.checkpoint.submission, "intent_saved");
+        const accepted = boundary === "before_provider";
+        assert.equal(
+          previous.checkpoint.receiptSource,
+          accepted ? "docker_create_result" : null,
+        );
+        assert.equal(
+          previous.resource.request,
+          accepted ? "issued" : "not_issued",
+        );
+        assert.equal(
+          previous.resource.identity.dockerId,
+          accepted ? authDockerId : null,
+        );
+        if (
+          boundary === "receipt_before_rename" ||
+          boundary === "receipt_after_rename"
+        ) {
+          assert.ok(candidate);
+          assert.ok(authDockerId);
+          const receipt = observeAuthRecord(candidate);
+          assert.equal(
+            receipt.checkpoint.receiptSource,
+            "docker_create_result",
+          );
+          assert.equal(receipt.resource.request, "issued");
+          assert.equal(receipt.resource.identity.dockerId, authDockerId);
+          assert.equal(
+            attempt.observeDockerUncertainty()?.recoveryId,
+            recoveryId,
+          );
+        }
+        verifyDockerBytes();
       } finally {
-        observeHistoryOpen.mock.restore();
-        insertAfterHistorySync.mock.restore();
-        observeHistoryRename.mock.restore();
+        publication.mock.restore();
       }
-      // 自己生成fixtureの初回追記断面を戻し、既存の置換前CAS・再入場試験を続ける。
-      fs.unlinkSync(pendingFile);
-      fs.unlinkSync(historyFile);
-      let candidate: Buffer | null = null;
-      const blocked = saveRecoveryHistory(
-        historyRepository,
-        recoveryId,
-        () => {
-          if (!candidate && fs.existsSync(pendingFile)) {
-            candidate = fs.readFileSync(pendingFile);
-            fs.appendFileSync(file, " ");
-          }
-          return true;
-        },
-        "docker_task",
+
+      // 未確認のまま保全した後で、試験が作ったOwnerのハンドルだけを明示的に閉じる。
+      assert.equal(
+        await abandonOwnedHostOperationGenerationLock(
+          mount.managementCapability,
+        ),
+        true,
       );
-      assert.ok(candidate);
-      assert.equal(blocked.status, "blocked");
-      assert.equal(blocked.filesystemEffectIssued, true);
-      assert.equal(blocked.historyConfirmed, false);
-      assert.equal(fs.existsSync(historyFile), false);
-      assert.ok(fs.readFileSync(pendingFile).equals(candidate));
+      assert.equal(fixture.abandon(), true);
+      assert.throws(() => fs.lstatSync(homeFile), { code: "ENOENT" });
+      assert.throws(
+        () =>
+          fs.lstatSync(
+            path.join(locks, `coordinator.${opened.recoveryId}.lock`),
+          ),
+        { code: "ENOENT" },
+      );
+      assert.equal(attempt.retainExecutionSlot().status, "unconfirmed");
+      const launch = attempt.launch.reference;
       assert.ok(
-        fs
-          .readFileSync(file)
-          .equals(Buffer.concat([unconfirmed, Buffer.from(" ")])),
+        fs.lstatSync(path.join(launch.directory, launch.name)).isFile(),
       );
-      fs.writeFileSync(file, unconfirmed);
-    }
-    const advanced = saveRecoveryHistory(
-      historyRepository,
-      recoveryId,
-      () => true,
-      "docker_task",
-    );
-    assert.equal(advanced.status, "completed", advanced.reason);
-    assert.equal(advanced.snapshotConfirmed, true);
-    assert.equal(advanced.lockReleased, true);
-    assert.equal(advanced.historyConfirmed, true);
-    if (fixedHistory) {
-      assert.ok(historyStart.value);
-      assert.equal(advanced.revision, historyStart.value.snapshot.revision + 1);
-      const published = fs.readFileSync(path.join(directory, "history.jsonl"));
-      assert.equal(
-        JSON.parse(published.toString("utf8")).occurredAt,
-        fixedHistory.occurredAt,
+      const reacquired = acquireProviderHomeLock(
+        plan.stableLogicalHomeBindingHash,
+        locks,
       );
-      assert.equal(
-        createHash("sha256").update(published).digest("hex"),
-        fixedHistory.lineSha256,
+      assert.equal(reacquired.status, "acquired");
+      assert.equal(reacquired.lock.release(), true);
+      assert.throws(() => fs.lstatSync(homeFile), { code: "ENOENT" });
+      assert.deepEqual(
+        protectedFiles.map((file) => fs.readFileSync(file)),
+        original,
       );
-    }
-    const completionReady = readState(
-      prepareFixtureRecovery(verified.capability),
-      {
-        scope: "recovery",
-        input: {
-          kind: "execution_completion",
-          recoveryId: recoveryId,
-        },
-      },
-    );
-    assert.equal(completionReady.status, "completed", completionReady.reason);
-    assert.equal(completionReady.lockReleased, true);
-    const finished = completeRecovery(
-      prepareFixtureRecovery(verified.capability),
-      recoveryId,
-      () => true,
-      "docker_task",
-    );
-    assert.equal(finished.status, "completed", finished.reason);
-    assert.equal(finished.snapshotConfirmed, true);
-    assert.equal(finished.lockReleased, true);
-    const finishedSnapshot = readState(
-      prepareFixtureRecovery(verified.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.equal(finishedSnapshot.status, "completed");
-    assert.equal(finishedSnapshot.lockReleased, true);
-    assert.ok(finishedSnapshot.value);
-    assert.deepEqual(finishedSnapshot.value.snapshot.operations, [
-      terminalHost,
-    ]);
+      assert.deepEqual(hostIdentity(), originalHost);
+      verifyDockerBytes();
+      verified = true;
+    });
+  }
+});
+
+test("分割Attemptは元DockerとHostの終端を確認してからTaskを終端する", async (t) => {
+  const { area, attempt, plan, notifications, completion, dockerRecoveryId } =
+    await prepareWorkDockerCompletionFixture(t);
+  assert.equal(attempt.observeDockerRecoveryId(), dockerRecoveryId);
+  assert.deepEqual(notifications.finish({ ...completion }), {
+    status: "blocked",
+    reason: "stage_invalid",
+  });
+  assert.equal(
+    fs.existsSync(path.join(area, "coordinator", plan.operationId)),
+    true,
+  );
+  const taskFile = path.join(
+    area,
+    "works",
+    "tasks",
+    `${attempt.item.taskId}.json`,
+  );
+  const taskKey = createHash("sha256")
+    .update(attempt.item.taskId.toLowerCase())
+    .digest("hex");
+  const competing = path.join(
+    area,
+    "lock",
+    `execution-model.task.${taskKey}.lock`,
+  );
+  fs.writeFileSync(competing, "fixture contention", { flag: "wx" });
+  try {
+    assert.deepEqual(notifications.finish(completion), {
+      status: "blocked",
+      reason: "work_contended",
+    });
     assert.equal(
-      Object.hasOwn(
-        readStoredExecutionFixture(root, finishedSnapshot.value.payloadSha256),
-        "pendingDeliveries",
-      ),
+      JSON.parse(fs.readFileSync(taskFile, "utf8")).attempts[0].state,
+      "dispatching",
+    );
+    assert.equal(attempt.launch.assertLive(), true);
+    assert.equal(attempt.observeDockerRecoveryId(), null);
+    assert.equal(attempt.observeHostRecoveryId(), null);
+    assert.equal(
+      fs.existsSync(path.join(area, "coordinator", plan.operationId)),
       false,
     );
-    assert.deepEqual(finishedSnapshot.value.snapshot.unresolvedRecoveries, []);
-    const historyRows = fs
-      .readFileSync(path.join(directory, "history.jsonl"), "utf8")
-      .trim()
-      .split("\n");
-    assert.equal(historyRows.length, 1);
-    const historyRow = JSON.parse(historyRows[0] ?? "null");
-    assert.equal(historyRow.summary.recoveryId, recoveryId);
-    assert.equal(historyRow.summary.outcome.status, "blocked");
+    const recovery = path.join(area, "recovery");
+    const docker = fs
+      .readdirSync(recovery)
+      .find((name) => name.startsWith("docker-task."));
+    assert.ok(docker);
     assert.equal(
-      historyRow.summary.schema,
-      "crdd-execution-model/operation-summary/v7",
+      JSON.parse(fs.readFileSync(path.join(recovery, docker), "utf8")).operation
+        .phase,
+      "terminal",
     );
-    assert.equal(Object.hasOwn(historyRow.summary, "consumer"), false);
+  } finally {
+    fs.rmSync(competing);
+  }
+  assert.equal(notifications.finish(completion).status, "settled");
+  const [stored] = JSON.parse(fs.readFileSync(taskFile, "utf8")).attempts;
+  assert.equal(stored.state, "terminal");
+  assert.equal(stored.outcome, "cancelled");
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+});
+
+for (const [stage, nth] of [
+  ["Home解放保存", 1],
+  ["Host回収前の読取り", 2],
+  ["Docker終端保存", 3],
+] as const) {
+  test(`分割Attemptの${stage}で解放が不明なら元のロックと実行枠を保持する`, async (t) => {
+    const { area, attempt, plan, after, completion, notifications } =
+      await prepareWorkDockerCompletionFixture(t);
+    let releases = 0;
+    let retained: string | undefined;
+    const remove = fs.rmSync;
+    const fault = t.mock.method(
+      fs,
+      "rmSync",
+      (...args: Parameters<typeof remove>) => {
+        const target = args[0];
+        if (
+          typeof target === "string" &&
+          path.basename(target).startsWith("execution-model.docker-home.") &&
+          ++releases === nth
+        ) {
+          retained = target;
+          throw Error("fixture_docker_settlement_release_failed");
+        }
+        return remove(...args);
+      },
+    );
+    try {
+      assert.equal(notifications.finish(completion).status, "unconfirmed");
+    } finally {
+      fault.mock.restore();
+    }
+    assert.ok(retained);
+    const evidence = attempt.observeDockerUncertainty();
+    assert.equal(evidence?.recoveryId, after.recoveryId);
     assert.equal(
-      readState(prepareFixtureRecovery(verified.capability), {
-        scope: "recovery",
-        input: {
-          kind: "completion",
-          recoveryId: recoveryId,
-          correlationId: "task-operation-a",
-        },
-      }).operationCompletionConfirmed,
+      evidence?.locks[0]?.generation,
+      JSON.parse(fs.readFileSync(retained, "utf8")).generation,
+    );
+    const task = path.join(
+      area,
+      "works",
+      "tasks",
+      `${attempt.item.taskId}.json`,
+    );
+    assert.equal(
+      JSON.parse(fs.readFileSync(task, "utf8")).attempts[0].state,
+      "dispatching",
+    );
+    assert.equal(
+      fs.existsSync(
+        path.join(
+          attempt.launch.reference.directory,
+          attempt.launch.reference.name,
+        ),
+      ),
       true,
     );
     assert.equal(
-      readState(prepareFixtureRecovery(verified.capability), {
-        scope: "recovery",
-        input: {
-          kind: "completion",
-          recoveryId: recoveryId,
-          correlationId: "another-operation",
-        },
-      }).operationCompletionConfirmed,
-      false,
+      fs.existsSync(path.join(area, "coordinator", plan.operationId)),
+      nth !== 3,
     );
-    const historyFile = path.join(directory, "history.jsonl");
-    const originalHistory = fs.readFileSync(historyFile);
-    for (const mutation of [
-      "consumer",
-      "correlation",
-      "legacy",
-      "duplicate",
-      "missing",
-      "restart_null",
-      "restart_pending",
-      "restart_unknown_shape",
-    ] as const) {
-      const row = structuredClone(historyRow);
-      if (mutation === "consumer")
-        row.summary.consumer =
-          consumer === "workbench" ? "coordinator_cli" : "workbench";
-      if (mutation === "correlation")
-        row.summary.recoveryCorrelationId = "other";
-      if (mutation === "legacy") {
-        row.summary.schema = "crdd-coordinator/operation-summary/v2";
-        delete row.summary.consumer;
-        delete row.summary.recoveryCorrelationId;
-      }
-      if (mutation === "restart_null") row.summary.dockerRestart = null;
-      if (mutation === "restart_pending")
-        row.summary.dockerRestart = {
-          request: "issued",
-          cleanup: "unknown",
-          result: null,
-        };
-      if (mutation === "restart_unknown_shape")
-        row.summary.dockerRestart = { unexpected: true };
-      const line = `${canonicalJson(row)}\n`;
-      fs.writeFileSync(
-        historyFile,
-        mutation === "missing"
-          ? ""
-          : mutation === "duplicate"
-            ? line + line
-            : line,
-      );
-      const beforeInspection = fs.readFileSync(
-        path.join(directory, "state.json"),
-      );
-      const history: ReturnType<typeof readState> = readState(
-        prepareFixtureRecovery(verified.capability),
-        {
-          scope: "recovery",
-          input: {
-            kind: "history",
-          },
-        },
-      );
-      assert.equal(history.lockReleased, true, mutation);
-      if (
-        mutation.startsWith("restart_") ||
-        ["consumer", "legacy", "duplicate", "missing"].includes(mutation)
-      ) {
-        assert.equal(history.status, "blocked", mutation);
-        assert.equal(history.historyRows, null, mutation);
-      } else {
-        assert.equal(history.status, "completed", mutation);
-        assert.equal(history.historyRows?.length, 1, mutation);
-        assert.equal(history.historyRows?.[0]?.line, line, mutation);
-      }
-      assert.equal(
-        readState(prepareFixtureRecovery(verified.capability), {
-          scope: "recovery",
-          input: {
-            kind: "completion",
-            recoveryId: recoveryId,
-            correlationId: "task-operation-a",
-          },
-        }).operationCompletionConfirmed,
-        false,
-        mutation,
-      );
-      assert.deepEqual(
-        fs.readFileSync(path.join(directory, "state.json")),
-        beforeInspection,
-        mutation,
-      );
-      assert.deepEqual(
-        fs.readdirSync(directory).sort(),
-        ["history.jsonl", "state.json"],
-        mutation,
-      );
+    if (nth !== 3) {
+      assert.equal(attempt.launch.assertLive(), false);
+      const before = fs.readFileSync(retained);
+      assert.deepEqual(notifications.finish(completion), {
+        status: "blocked",
+        reason: "work_docker_terminal_unavailable",
+      });
+      assert.deepEqual(fs.readFileSync(retained), before);
+      assert.deepEqual(attempt.observeDockerUncertainty(), evidence);
+      return;
     }
-    fs.writeFileSync(historyFile, originalHistory);
+    const recovery = path.join(area, "recovery");
+    const docker = fs
+      .readdirSync(recovery)
+      .find((name) => name.startsWith("docker-task."));
+    assert.ok(docker);
+    const dockerFile = path.join(recovery, docker);
+    const atTerminal = fs.readFileSync(dockerFile);
+    assert.equal(JSON.parse(atTerminal.toString()).operation.phase, "terminal");
+    assert.equal(notifications.finish({ ...completion }).status, "blocked");
+    fs.rmSync(retained);
+    assert.equal(notifications.finish(completion).status, "settled");
+    assert.deepEqual(fs.readFileSync(dockerFile), atTerminal);
     assert.equal(
-      historyRow.summary.outcome.reason,
-      "docker_setup_create_subscription_auth_probe_failed",
+      JSON.parse(fs.readFileSync(task, "utf8")).attempts[0].outcome,
+      "cancelled",
     );
-    assert.deepEqual(fs.readdirSync(directory).sort(), [
-      "history.jsonl",
-      "state.json",
-    ]);
+    assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
   });
+}
+
+function recordFixtureWorkDockerResourcesClosed(
+  owned: ReturnType<typeof createOwnedOperationDirectories>,
+  plan: ReturnType<typeof workDockerPlan>,
+  started: Extract<
+    NonNullable<ReturnType<typeof registerWorkDockerStart>>,
+    { record: unknown }
+  >,
+) {
+  const recoveryId = started.record.operation.recoveryId;
+  const keys = [
+    "create_subscription_auth_probe",
+    "create_provider",
+    "create_proxy",
+    "create_internal_network",
+    "create_egress_network",
+  ];
+  const { snapshot, cleanup } = createResourceBookFixture(
+    plan.ownershipLabel,
+    "planned",
+    keys,
+  );
+  const submission = {
+    event: "submission",
+    key: "create_provider",
+    snapshot,
+    cleanup,
+  } as const;
+  const submitted = persistWorkDockerCheckpoint(owned, started, {
+    kind: "resource",
+    value: submission,
+  });
+  assert.equal(submitted?.status, "saved");
+  const resourceSnapshot = {
+    resources: snapshot.resources.map((resource) =>
+      resource.key === submission.key
+        ? {
+            ...resource,
+            request: "issued" as const,
+            identity: { ...resource.identity, dockerId: "8".repeat(64) },
+          }
+        : resource,
+    ),
+  };
+  const received = persistWorkDockerCheckpoint(owned, submitted, {
+    kind: "resource",
+    value: { ...submission, event: "receipt", snapshot: resourceSnapshot },
+  });
+  assert.equal(received?.status, "saved");
+  const observations = resourceSnapshot.resources.map(({ key }) => ({
+    key,
+    observation:
+      key === submission.key ? ("absent" as const) : ("not_requested" as const),
+  }));
+  const cleaned = persistWorkDockerCheckpoint(owned, received, {
+    kind: "cleanup",
+    value: { snapshot: resourceSnapshot, observations },
+  });
+  assert.equal(cleaned?.status, "saved");
+  const before = Object.freeze({
+    operationId: plan.operationId,
+    recoveryId,
+    resourceSnapshot,
+    resources: observations,
+    processTreeTerminationConfirmed: true,
+    containersAbsent: true,
+    networksAbsent: true,
+    primaryFailure: null,
+    homeLeaseReleased: false,
+  } as const);
+  return { before, cleaned, received };
+}
+
+test("分割Dockerは元Homeの解放・同じHostの回収・元Executorの終了を確認して終端を保存する", (t) => {
+  const { area, input, revoke, restore } = workHostFixture(t);
+  const stop = new AbortController();
+  const owned = createOwnedOperationDirectories({
+    ...input,
+    signal: stop.signal,
+  });
+  const plan = workDockerPlan(owned);
+  const started = registerWorkDockerStart(plan, owned);
+  assert.equal(started?.status, "saved");
+  const recoveryId = started.record.operation.recoveryId;
+  const { before, cleaned, received } = recordFixtureWorkDockerResourcesClosed(
+    owned,
+    plan,
+    started,
+  );
+  const home = acquireProviderHomeLock(
+    plan.stableLogicalHomeBindingHash,
+    path.join(area, "lock"),
+  );
+  assert.equal(home.status, "acquired");
+  const release = prepareFixtureAttemptHomeRelease(
+    before,
+    home.lock,
+    plan.stableLogicalHomeBindingHash,
+  );
+  assert.equal(
+    prepareWorkDockerSettlement(owned, cleaned, { ...before }),
+    null,
+  );
+  assert.equal(prepareWorkDockerSettlement(owned, received, before), null);
+  const prepared = prepareWorkDockerSettlement(owned, cleaned, before);
+  assert.ok(prepared);
+  assert.equal(
+    persistWorkDockerHomeRelease(owned, prepared, {
+      ...before,
+      homeLeaseReleased: true,
+    }),
+    null,
+  );
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+  assert.equal(home.lock.assertLive(), true);
+  stop.abort();
+  const { after, completion } = release();
+  assert.equal(after.homeLeaseReleased, true);
+  assert.equal(
+    fs.existsSync(
+      path.join(home.lock.reference.directory, home.lock.reference.name),
+    ),
+    false,
+  );
+  assert.equal(
+    persistWorkDockerHomeRelease(owned, { ...prepared }, after),
+    null,
+  );
+  assert.equal(
+    persistWorkDockerHomeRelease(owned, prepared, { ...after }),
+    null,
+  );
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+  assert.deepEqual(
+    finishWorkDockerStageResources(
+      owned,
+      prepared,
+      after,
+      { ...completion },
+      () => true,
+    ),
+    { status: "invalid" },
+  );
+  assert.deepEqual(
+    finishWorkDockerStageResources(
+      owned,
+      prepared,
+      after,
+      completion,
+      () => false,
+    ),
+    { status: "settlement_unavailable" },
+  );
+  assert.deepEqual(
+    finishWorkDockerStageResources(
+      owned,
+      prepared,
+      after,
+      completion,
+      () => true,
+    ),
+    { status: "released" },
+  );
+  const records = path.join(area, "recovery");
+  const file = fs
+    .readdirSync(records)
+    .find((name) => name.startsWith("docker-task."));
+  assert.ok(file);
+  const released = JSON.parse(
+    fs.readFileSync(path.join(records, file), "utf8"),
+  ).operation;
+  assert.equal(released.lease, "released");
+  assert.equal(released.phase, "settling");
+  assert.equal(released.execution.ownerEffect, "disabled");
+  assert.equal(released.outcome, null);
+  assert.equal(fs.existsSync(owned.root), true);
+  assert.equal(registerWorkDockerStart(plan, owned, { ...prepared }), null);
+  assert.equal(registerWorkDockerStart(plan, owned, prepared), null);
+  assert.equal(registerWorkDockerStart(plan, owned), null);
+  const other = workHostFixture(t);
+  const otherOwned = createOwnedOperationDirectories(other.input);
+  const otherOutcome = cleanupOwnedOperationDirectories(otherOwned);
+  assert.equal(
+    verifyOwnedOperationCleanupOutcome(otherOutcome, otherOwned),
+    "completed",
+  );
+  assert.equal(
+    persistWorkDockerCompletion(owned, prepared, otherOutcome, completion),
+    null,
+  );
+  revoke();
+  assert.throws(
+    () => cleanupOwnedOperationDirectories(owned),
+    /work_host_docker_recovery_required/u,
+  );
+  restore();
+  const outcome = cleanupOwnedOperationDirectories(owned);
+  assert.equal(verifyOwnedOperationCleanupOutcome(outcome, owned), "completed");
+  assert.equal(fs.existsSync(owned.root), false);
+  assert.equal(persistWorkDockerHomeRelease(owned, prepared, after), null);
+  assert.equal(
+    persistWorkDockerCompletion(owned, prepared, { ...outcome }, completion),
+    null,
+  );
+  assert.equal(
+    persistWorkDockerCompletion(owned, prepared, outcome, { ...completion }),
+    null,
+  );
+  revoke();
+  assert.equal(
+    persistWorkDockerCompletion(owned, prepared, outcome, completion)?.status,
+    "blocked",
+  );
+  restore();
+  let lockFile: string | undefined;
+  const remove = fs.rmSync;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      const target = args[0];
+      if (
+        typeof target === "string" &&
+        path.basename(target).startsWith("execution-model.docker-home.")
+      ) {
+        lockFile = target;
+        throw Error("fixture_terminal_lock_release_failed");
+      }
+      return remove(...args);
+    },
+  );
+  const uncertain = (() => {
+    try {
+      return persistWorkDockerCompletion(owned, prepared, outcome, completion);
+    } finally {
+      fault.mock.restore();
+    }
+  })();
+  assert.equal(uncertain?.status, "unconfirmed");
+  const evidence = observeWorkDockerRecordFailure(owned, uncertain);
+  assert.equal(evidence?.recoveryId, recoveryId);
+  assert.equal(evidence?.publication, "confirmed");
+  assert.ok(lockFile);
+  assert.equal(
+    evidence?.locks[0]?.generation,
+    JSON.parse(fs.readFileSync(lockFile, "utf8")).generation,
+  );
+  assert.equal(
+    persistWorkDockerCompletion(owned, prepared, outcome, completion)?.status,
+    "blocked",
+  );
+  // 試験で解放を止めた元ロックだけを除き、同じ参照での読戻しを確認する。
+  fs.rmSync(lockFile);
+  const completed = persistWorkDockerCompletion(
+    owned,
+    prepared,
+    outcome,
+    completion,
+  );
+  assert.equal(completed?.status, "saved");
+  assert.equal(completed.record.operation.phase, "terminal");
+  assert.equal(completed.record.operation.outcome?.status, "cancelled");
+  assert.deepEqual(
+    persistWorkDockerCompletion(owned, prepared, outcome, completion),
+    completed,
+  );
+  const final = readRecovery(
+    { recoveryId },
+    { rootCapability: input.root },
+    new AbortController().signal,
+  );
+  assert.equal(final.record?.kind, "docker_task");
+  assert.equal(final.record.hostCleanup, "confirmed");
+  assert.equal(final.record.phase, "terminal");
+});
+
+/** 実Work記録とHostに、代役のExecutor終了だけを接続する。 @trace ERB-IT-014 */
+test("分割Dockerの次段階は前段階の解放を使い、同期再入と先行記録が不明な清掃を拒否する", (t) =>
+  verifyWorkDockerStageChain(t, "complete"));
+
+test("分割Dockerの次段階の保存が不明なら前段階の解放を使ってHostを削除しない", (t) =>
+  verifyWorkDockerStageChain(t, "start_unconfirmed"));
+
+test("分割Dockerの全段階の読取り後に途中版が現れてもHostを削除しない", (t) =>
+  verifyWorkDockerStageChain(t, "late_pending"));
+
+test("分割Dockerの変更要求を承認として保存できない", (t) =>
+  verifyWorkDockerStageChain(t, "changes_requested"));
+
+test("継続判断の指摘は同じ件数でも元のレビューから付け替えられない", (t) =>
+  verifyWorkDockerStageChain(t, "forged_findings"));
+
+async function verifyWorkDockerStageChain(
+  t: test.TestContext,
+  scenario:
+    | "complete"
+    | "start_unconfirmed"
+    | "late_pending"
+    | "changes_requested"
+    | "forged_findings",
+) {
+  const { area, input, onNextCheck } = workHostFixture(t);
+  const access = {
+    root: { directory: path.dirname(area) },
+    principalId: "principal-a",
+    revalidate: input.recordingCurrent,
+    confirmWorkspace: () => true,
+  };
+  const taskId = "stage-chain-task";
+  const workspaceId = "direct";
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      access,
+      {
+        kind: "task",
+        id: taskId,
+        objectiveId: null,
+        definition: {
+          instruction: "動作を確認",
+          acceptanceCriteria: ["検証できる"],
+          allowedPaths: ["target.txt"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
+  );
+  const accepted = admitAuthorizedWorkAttempt(access, {
+    kind: "task",
+    taskId,
+    workspaceId,
+  });
+  assert.equal(accepted.status, "queued");
+  const attemptId = accepted.attemptId;
+  const handoff = await prepareAuthorizedWorkHandoff(access, workspaceId, {
+    taskId,
+    attemptId,
+  });
+  assert.equal(handoff.status, "prepared");
+  const lease = handoff.bindCleanup(() => true);
+  assert.ok(lease);
+  const owned = createOwnedOperationDirectories({
+    ...input,
+    workAttempt: {
+      taskId,
+      attemptId,
+      workspaceId,
+      launchGeneration: handoff.launch.reference.generation,
+    },
+    workDefinition: handoff.definition,
+    bindWorkHostOperation: lease.bindHostOperation,
+    recordingCurrent: lease.isCurrent,
+    executionCurrent: handoff.launch.assertLive,
+  });
+  const selections = taskExecutionSelections("claude");
+  const edit = {
+    ...workDockerPlan(owned),
+    executionSelection: selections.executor,
+    recoveryCorrelationId: attemptId,
+  };
+  const review = {
+    ...edit,
+    provider: selections.reviewer.provider,
+    executionSelection: selections.reviewer,
+    workspaceMountMode: "read_only" as const,
+    stableLogicalHomeBindingHash: "d".repeat(64),
+    providerHomeIdentityHash: "e".repeat(64),
+  };
+  const observedReview =
+    scenario === "changes_requested" || scenario === "forged_findings"
+      ? ({ decision: "changes_requested", findingCount: 1 } as const)
+      : ({ decision: "approved", findingCount: 0 } as const);
+  const diagnostic = {
+    severity: "medium",
+    path: "target.txt",
+    category: "implementation_defect",
+    criterionNumber: 1,
+    messageSha256: "c".repeat(64),
+  } as const;
+  const finding = { ...diagnostic, message: "検証結果に不足があります" };
+  const settleStage = (
+    plan: typeof edit,
+    start: Extract<
+      NonNullable<ReturnType<typeof registerWorkDockerStart>>,
+      { record: unknown }
+    >,
+  ) => {
+    const { before, cleaned } = recordFixtureWorkDockerResourcesClosed(
+      owned,
+      plan,
+      start,
+    );
+    const home = acquireProviderHomeLock(
+      plan.stableLogicalHomeBindingHash,
+      path.join(area, "lock"),
+    );
+    assert.equal(home.status, "acquired");
+    const release = prepareFixtureAttemptHomeRelease(
+      before,
+      home.lock,
+      plan.stableLogicalHomeBindingHash,
+      "completed",
+      plan.workspaceMountMode === "read_only"
+        ? {
+            ...observedReview,
+            findingDiagnostics: observedReview.findingCount ? [diagnostic] : [],
+          }
+        : null,
+      plan.workspaceMountMode === "read_only" && observedReview.findingCount
+        ? [finding]
+        : null,
+    );
+    const token = prepareWorkDockerSettlement(owned, cleaned, before);
+    assert.ok(token);
+    return { token, ...release() };
+  };
+  const first = registerWorkDockerStart(edit, owned);
+  assert.equal(first?.status, "saved");
+  const edited = settleStage(edit, first);
+  assert.deepEqual(
+    finishWorkDockerStageResources(
+      owned,
+      edited.token,
+      edited.after,
+      edited.completion,
+      lease.isCurrent,
+    ),
+    { status: "released" },
+  );
+  if (scenario === "start_unconfirmed") {
+    const recovery = path.join(area, "recovery");
+    const rename = fs.renameSync;
+    const fault = t.mock.method(
+      fs,
+      "renameSync",
+      (...args: Parameters<typeof rename>) => {
+        const destination = String(args[1]);
+        if (
+          path.dirname(destination) === recovery &&
+          path.basename(destination).startsWith("docker-task.")
+        )
+          throw Error("fixture_next_stage_publication_interrupted");
+        return rename(...args);
+      },
+    );
+    try {
+      const uncertain = registerWorkDockerStart(review, owned, edited.token);
+      assert.equal(uncertain?.status, "unconfirmed");
+      assert.ok(observeWorkDockerRecordFailure(owned, uncertain)?.recoveryId);
+    } finally {
+      fault.mock.restore();
+    }
+    assert.deepEqual(
+      finishWorkDockerResources(
+        owned,
+        edited.token,
+        edited.after,
+        edited.completion,
+        lease.isCurrent,
+        () => assert.fail(),
+      ),
+      { status: "settlement_unavailable" },
+    );
+    assert.equal(fs.existsSync(owned.root), true);
+    assert.equal(handoff.launch.assertLive(), true);
+    return;
+  }
+  let attemptedDuringStart = false;
+  onNextCheck(() => {
+    attemptedDuringStart = true;
+    assert.equal(registerWorkDockerStart(review, owned, edited.token), null);
+    assert.throws(
+      () => cleanupOwnedOperationDirectories(owned),
+      /work_host_docker_recovery_required/u,
+    );
+  });
+  const next = registerWorkDockerStart(review, owned, edited.token);
+  assert.equal(next?.status, "saved");
+  assert.equal(attemptedDuringStart, true);
+  assert.deepEqual(
+    finishWorkDockerResources(
+      owned,
+      edited.token,
+      edited.after,
+      edited.completion,
+      lease.isCurrent,
+      () => assert.fail(),
+    ),
+    { status: "settlement_unavailable" },
+  );
+  assert.equal(fs.existsSync(owned.root), true);
+
+  const reviewed = settleStage(review, next);
+  if (scenario === "forged_findings") {
+    const release = ({
+      token,
+      after,
+      completion,
+    }: ReturnType<typeof settleStage>) =>
+      assert.equal(
+        finishWorkDockerStageResources(
+          owned,
+          token,
+          after,
+          completion,
+          lease.isCurrent,
+        ).status,
+        "released",
+      );
+    release(reviewed);
+    const correction = { ...edit, taskAttempt: 1 };
+    const editing = registerWorkDockerStart(correction, owned, reviewed.token);
+    assert.equal(editing?.status, "saved");
+    const corrected = settleStage(correction, editing);
+    release(corrected);
+    const repeat = { ...review, taskAttempt: 1 };
+    const reviewing = registerWorkDockerStart(repeat, owned, corrected.token);
+    assert.equal(reviewing?.status, "saved");
+    const rereviewed = settleStage(repeat, reviewing);
+    const closed = finishWorkDockerResources(
+      owned,
+      rereviewed.token,
+      rereviewed.after,
+      rereviewed.completion,
+      lease.isCurrent,
+      () => {},
+    );
+    assert.equal(closed.status, "recorded");
+    const summary = { ...observedReview, roundCount: 1 };
+    const task = path.join(area, "works", "tasks", `${taskId}.json`);
+    const original = fs.readFileSync(task);
+    assert.equal(
+      lease.settleReviewedDocker(closed.stages, "paused", summary, {
+        roundLimit: 1,
+        selections,
+        findings: [{ ...finding, message: "すり替えた指摘" }],
+      }).result.status,
+      "blocked",
+    );
+    assert.deepEqual(fs.readFileSync(task), original);
+    assert.equal(handoff.launch.assertLive(), true);
+    assert.equal(
+      lease.settleReviewedDocker(closed.stages, "paused", summary, {
+        roundLimit: 1,
+        selections,
+        findings: [finding],
+      }).result.status,
+      "settled",
+    );
+    return;
+  }
+  const directory = path.join(area, "recovery");
+  const dockerFiles = fs
+    .readdirSync(directory)
+    .filter((name) => name.startsWith("docker-task."))
+    .map((name) => path.join(directory, name));
+  assert.equal(dockerFiles.length, 2);
+  const firstFile = dockerFiles.find(
+    (file) =>
+      JSON.parse(fs.readFileSync(file, "utf8")).operation.recoveryId ===
+      first.record.operation.recoveryId,
+  );
+  assert.ok(firstFile);
+  const firstBefore = fs.readFileSync(firstFile);
+  let hostCleanups = 0;
+  const finish = () =>
+    finishWorkDockerResources(
+      owned,
+      reviewed.token,
+      reviewed.after,
+      reviewed.completion,
+      lease.isCurrent,
+      () => hostCleanups++,
+    );
+  if (scenario === "late_pending") {
+    const lastFile = dockerFiles.find((file) => file !== firstFile);
+    assert.ok(lastFile);
+    const lastPending = `${lastFile}.pending`;
+    const hostFile = path.join(directory, `${owned.hostRecoveryId}.json`);
+    let inserted = false;
+    const rename = fs.renameSync;
+    const fault = t.mock.method(
+      fs,
+      "renameSync",
+      (...args: Parameters<typeof rename>) => {
+        rename(...args);
+        if (
+          !inserted &&
+          String(args[1]) === hostFile &&
+          JSON.parse(fs.readFileSync(hostFile, "utf8")).record.cleanup ===
+            "pending"
+        ) {
+          fs.copyFileSync(lastFile, lastPending, fs.constants.COPYFILE_EXCL);
+          inserted = true;
+        }
+      },
+    );
+    try {
+      assert.equal(finish().status, "cleanup_unconfirmed");
+      assert.equal(inserted, true);
+      assert.equal(hostCleanups, 0);
+      assert.equal(fs.existsSync(owned.root), true);
+      assert.deepEqual(fs.readFileSync(firstFile), firstBefore);
+    } finally {
+      fault.mock.restore();
+      if (inserted) fs.unlinkSync(lastPending);
+    }
+    return;
+  }
+  const pending = `${firstFile}.pending`;
+  fs.writeFileSync(pending, firstBefore, { flag: "wx" });
+  try {
+    assert.equal(finish().status, "cleanup_unconfirmed");
+    assert.equal(hostCleanups, 0);
+    assert.equal(fs.existsSync(owned.root), true);
+    assert.deepEqual(fs.readFileSync(firstFile), firstBefore);
+  } finally {
+    fs.unlinkSync(pending);
+  }
+  const closed = finish();
+  assert.equal(closed.status, "recorded");
+  assert.equal(hostCleanups, 1);
+  assert.equal(fs.existsSync(owned.root), false);
+  assert.deepEqual(finish(), closed);
+  assert.equal(hostCleanups, 1);
+  for (const file of dockerFiles)
+    assert.equal(
+      JSON.parse(fs.readFileSync(file, "utf8")).operation.phase,
+      "terminal",
+    );
+  assert.equal(handoff.launch.assertLive(), true);
+  const reviewSummary = {
+    ...observedReview,
+    roundCount: 0,
+  } as const;
+  assert.equal(lease.settleDocker(closed.terminal).result.status, "blocked");
+  assert.equal(
+    lease.settleReviewedDocker(closed.stages.slice(0, 1), "failed").result
+      .status,
+    "blocked",
+  );
+  assert.equal(
+    lease.settleReviewedDocker(closed.stages, "completed", {
+      ...reviewSummary,
+      roundCount: 1,
+    }).result.status,
+    "blocked",
+  );
+  assert.equal(
+    lease.settleReviewedDocker(closed.stages, "completed", {
+      decision: "changes_requested",
+      findingCount: 2,
+      roundCount: 0,
+    }).result.status,
+    "blocked",
+  );
+  const outcome = scenario === "changes_requested" ? "failed" : "completed";
+  if (outcome === "failed") {
+    assert.equal(
+      lease.settleReviewedDocker(closed.stages, "completed", {
+        decision: "approved",
+        findingCount: 0,
+        roundCount: 0,
+      }).result.status,
+      "blocked",
+    );
+    assert.equal(handoff.launch.assertLive(), true);
+  }
+  assert.equal(
+    lease.settleReviewedDocker(closed.stages, outcome, reviewSummary).result
+      .status,
+    "settled",
+  );
+  const file = path.join(area, "works", "tasks", `${taskId}.json`);
+  const attempt = JSON.parse(fs.readFileSync(file, "utf8")).attempts[0];
+  assert.equal(attempt.outcome, outcome);
+  assert.deepEqual(attempt.review, reviewSummary);
 }

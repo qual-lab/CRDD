@@ -8,7 +8,47 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import type { OperationResources } from "../../src/index.ts";
+import type {
+  ExecutionOperationRecord,
+  OperationResources,
+} from "../../src/index.ts";
+
+/** 代役の再起動が終了した直後の記録を試験用に作る。 */
+export function createSettledRestartFixture(
+  operation: Pick<
+    ExecutionOperationRecord,
+    "identityJson" | "identitySha256" | "recoveryId"
+  >,
+) {
+  const scopeSha256 = "f".repeat(64);
+  const { repositoryBinding } = JSON.parse(operation.identityJson);
+  // 公開結果を組み立て、製品内部の検証関数へ試験補助から依存しない。
+  const requestId = createHash("sha256")
+    .update(
+      JSON.stringify({
+        schema: "crdd-coordinator/docker-restart-request/v1",
+        purpose: "docker_restart",
+        repositoryBinding,
+        identitySha256: operation.identitySha256,
+        recoveryId: operation.recoveryId,
+        scopeSha256,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+  return {
+    requestId,
+    scopeSha256,
+    request: "confirmed",
+    cleanup: "confirmed",
+    result: {
+      status: "completed",
+      reason: "docker_restart_settled",
+      request: "confirmed",
+      effectOutcomeUnknown: false,
+    },
+  } as const;
+}
 
 /** 新形式の有限入力。旧資源行の変換や実体不存在の推測は行わない。 */
 export function createResourceBookFixture(
@@ -104,86 +144,55 @@ export function createResourceOperationFixture() {
     createHash("sha256").update(identityJson).digest("hex"),
     identitySha256,
   );
-  // 固定fixtureは宣言順を保存JSONの正規順へ揃える。汎用codecを借用しない。
-  const snapshot: import("../fixtures/stored-execution.ts").StoredExecutionFixture =
-    {
-      blockers: [],
-      decisions: [],
-      historyPending: [],
-      leaseEvidence: [],
-      leaseIntents: [],
-      managedExecutions: [],
-      operations: [
-        {
-          childIdentities: Object.fromEntries(
-            [
-              "events",
-              "management",
-              "projection",
-              "providerHome",
-              "tmp",
-              "workspace",
-            ].map((key, index) => [
-              key,
-              { birthtimeNs: "4", dev: "1", ino: String(index + 3) },
-            ]),
-          ),
-          cleanup: "not_requested",
-          createdAt: "2026-08-25T00:00:00.000Z",
-          kind: "host_operation",
-          operationId: "OP-123456",
-          phase: "active",
-          purpose: "task",
-          recoveryId: "host-operation.OP-123456",
-          resources: null,
-          rootIdentity: { birthtimeNs: "3", dev: "1", ino: "2" },
-        },
-        {
-          dockerRestart: null,
-          execution: {
-            externalSend: "not_issued",
-            ownerEffect: "active",
-            providerStart: "not_started",
-            sharedWrite: "not_issued",
-            workspaceReusable: false,
-          },
-          history: null,
-          identityJson: identityJson,
-          identitySha256: identitySha256,
-          kind: "docker_task",
-          lease: "held",
-          outcome: null,
-          phase: "executing",
-          primaryFailure: null,
-          recoveryId: `docker-task.${"c".repeat(64)}.${"b".repeat(64)}.${identitySha256}`,
-          resources: null,
-          summarySha256: null,
-        },
-      ],
-      planVersions: [],
-      previous: null,
-      projects: [],
-      queueEntries: [],
-      repositoryBinding: binding,
-      repositoryBindingId: null,
-      results: [],
-      revision: 1,
-      schema: "crdd-execution-model/state/v12",
-      unresolvedRecoveries: [],
-      workspaces: [],
-    };
-  const bytes = Buffer.from(`${JSON.stringify(snapshot)}\n`);
-  const operation = snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(operation?.kind === "docker_task");
-  assert.equal(operation.resources, null);
+  const host = {
+    childIdentities: Object.fromEntries(
+      [
+        "events",
+        "management",
+        "projection",
+        "providerHome",
+        "tmp",
+        "workspace",
+      ].map((key, index) => [
+        key,
+        { birthtimeNs: "4", dev: "1", ino: String(index + 3) },
+      ]),
+    ),
+    cleanup: "not_requested",
+    createdAt: "2026-08-25T00:00:00.000Z",
+    kind: "host_operation",
+    operationId: "OP-123456",
+    phase: "active",
+    purpose: "task",
+    recoveryId: "host-operation.OP-123456",
+    resources: null,
+    rootIdentity: { birthtimeNs: "3", dev: "1", ino: "2" },
+  } as const;
+  const operation = {
+    dockerRestart: null,
+    execution: {
+      externalSend: "not_issued",
+      ownerEffect: "active",
+      providerStart: "not_started",
+      sharedWrite: "not_issued",
+      workspaceReusable: false,
+    },
+    identityJson: identityJson,
+    identitySha256: identitySha256,
+    kind: "docker_task",
+    lease: "held",
+    outcome: null,
+    phase: "executing",
+    primaryFailure: null,
+    recoveryId: `docker-task.${"c".repeat(64)}.${"b".repeat(64)}.${identitySha256}`,
+    resources: null,
+  } as const;
   return {
-    bytes,
     binding,
     ownershipLabel,
     recoveryId: operation.recoveryId,
     operation,
     identity,
+    host,
   };
 }

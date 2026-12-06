@@ -154,7 +154,7 @@ function confirmSynchronousRestartBoundary(confirm: () => unknown) {
  * @failure 未対応環境、確認拒否、取消、実処置不明と回収不明を区別する。
  * @invariant 通常Runtime署名、過去phaseや現在readyから許可を生成しない。
  * @boundary 上位の相関済み状態と下位技術運用。
- * @security 現在Artifactの同一性・Hashと固定Publisher条件を下位で照合する。
+ * @security 固定CLIの実体と内容Hashを下位で照合する。
  * @concurrency 上位の既存排他を各Effect前に再確認し、取消後の資源joinを省略しない。
  */
 export function restartDesktop(

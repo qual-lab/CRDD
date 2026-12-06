@@ -1006,7 +1006,7 @@ test("不明または予算超過の作業量を旧固定値へfallbackしない
     null,
     {},
     { ...TASK_WORKLOAD, extra: 1 },
-    ...[-1, 0, 1.5, NaN, Infinity].map((readPathCount) => ({
+    ...[-1, 1.5, NaN, Infinity].map((readPathCount) => ({
       ...TASK_WORKLOAD,
       readPathCount,
     })),
@@ -1051,6 +1051,7 @@ test("不明または予算超過の作業量を旧固定値へfallbackしない
   }
   assert.equal(trapCount, 0);
   for (const workload of [
+    { ...TASK_WORKLOAD, readPathCount: 0 },
     { ...TASK_WORKLOAD, acceptanceCriterionCount: 17 },
     { ...TASK_WORKLOAD, readPathCount: 12 },
   ]) {

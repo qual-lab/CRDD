@@ -15,145 +15,17 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import {
+  validateDockerRestartCheckpointTransition,
+  validHostOperationTransition,
+} from "../../../src/attempt/transition.ts";
+import {
   createDockerRestartRequestId,
   decodeDockerRestartCheckpoint,
   decodeHostOperation,
   isDockerRestartCheckpointSettled,
-  parseDockerTaskRecoveryId,
 } from "../../../src/attempt/validation.ts";
-import {
-  validHostOperationTransition,
-  validateDockerRestartCheckpointTransition,
-} from "../../../src/attempt/transition.ts";
-import { decodeStateSnapshot } from "../../../src/composition/transition.ts";
-import {
-  isSha256Hex,
-  snapshotStateRecord,
-} from "../../../src/composition/validation.ts";
 import { createResourceOperationFixture } from "../../support/resource-operation.ts";
 import { sourceDeclaration } from "../../support/source-declaration.ts";
-
-/**
- * 再起動の既存再読取りが同じ操作からだけ要求IDを返すことを確認する。
- * @responsibility 追加読取り・保存なしで元IDとScopeを結合し、異なるfenceや不正要求を準備成功へ補完しない。
- * @trace PRL-UT-006
- * @precondition 値Readerは有限代役。入力捕捉・ID規則・対象選択は本番関数を使用する。
- * @stimulus 正常、Scope違い、別ID、余剰field、Getterと不正Scopeを渡す。
- * @observation 読取り回数、同じ操作参照、要求IDと準備なしの結果。
- * @oracle 一読取りの同版操作だけ準備値を返し、不正入力はRepository観測0。
- * @cleanup N/A: Process内の値のみ。
- * @boundary 実資源の排他・再起動や保存成立はこの試験の対象外。
- */
-test("再起動準備Readerは同版操作・Scopeと要求IDを結合する", () => {
-  const fixture = createResourceOperationFixture();
-  const decoded = decodeStateSnapshot(fixture.bytes, fixture.binding);
-  assert.ok(decoded);
-  const operation = decoded.snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(operation?.kind === "docker_task");
-  const scopeSha256 = "e".repeat(64);
-  let reads = 0,
-    observations = 0;
-  let value = { ...decoded, sourceText: fixture.bytes.toString("utf8") };
-  const inputFailure = {
-    status: "blocked",
-    reason: "input_invalid",
-    lockReleased: true,
-    value: null,
-  };
-  const invoke = runInNewContext(
-    `(dependencies) => { const {snapshotStateRecord,parseDockerTaskRecoveryId,isSha256Hex,observeExecutionRecoveryRepository,readStateSnapshot,createDockerRestartRequestId} = dependencies; ${sourceDeclaration(fs.readFileSync(new URL("../../../src/composition/crud.ts", import.meta.url), "utf8"), "readRecoveryState")} return readRecoveryState; }`,
-  )({
-    snapshotStateRecord,
-    parseDockerTaskRecoveryId,
-    isSha256Hex,
-    createDockerRestartRequestId,
-    observeExecutionRecoveryRepository: () => {
-      observations++;
-      return { repositoryBinding: fixture.binding };
-    },
-    readStateSnapshot: (repository: unknown) => {
-      if (!repository) return inputFailure;
-      reads++;
-      return {
-        status: "completed",
-        reason: "read_confirmed",
-        lockReleased: true,
-        value,
-      };
-    },
-  });
-  const request = {
-    kind: "restart_preparation",
-    recoveryId: operation.recoveryId,
-    scopeSha256,
-  };
-  const result = invoke({}, request);
-  assert.equal(result.status, "completed");
-  assert.equal(result.restartPreparation.operation, operation);
-  assert.equal(
-    result.restartPreparation.requestId,
-    createDockerRestartRequestId(
-      fixture.binding,
-      operation.identitySha256,
-      operation.recoveryId,
-      scopeSha256,
-    ),
-  );
-  assert.equal(reads, 1);
-  const priorRequestId = createDockerRestartRequestId(
-    fixture.binding,
-    operation.identitySha256,
-    operation.recoveryId,
-    "f".repeat(64),
-  );
-  assert.ok(priorRequestId);
-  const prior = {
-    requestId: priorRequestId,
-    scopeSha256: "f".repeat(64),
-    request: "not_issued" as const,
-    cleanup: "not_required" as const,
-    result: null,
-  };
-  value = {
-    ...value,
-    snapshot: {
-      ...value.snapshot,
-      operations: [{ ...operation, dockerRestart: prior }],
-    },
-  };
-  assert.equal(invoke({}, request).restartPreparation, null);
-  assert.equal(reads, 2);
-  assert.equal(
-    invoke(
-      {},
-      {
-        ...request,
-        recoveryId: `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`,
-      },
-    ).restartPreparation,
-    null,
-  );
-  const before = observations;
-  let getters = 0;
-  const accessor = Object.defineProperty({ ...request }, "scopeSha256", {
-    enumerable: true,
-    get() {
-      getters++;
-      throw Error("must_not_read");
-    },
-  });
-  for (const invalid of [
-    accessor,
-    { ...request, scopeSha256: "bad" },
-    { ...request, extra: true },
-    { kind: "current", recoveryId: operation.recoveryId, scopeSha256 },
-  ])
-    assert.equal(invoke({}, invalid).status, "blocked");
-  assert.equal(observations, before);
-  assert.equal(getters, 0);
-});
 
 const repositoryBinding = "a".repeat(64);
 const identitySha256 = "b".repeat(64);
@@ -587,11 +459,7 @@ test("再起動終了判定はEffect不明条件の省略を検出する", () =>
  * @boundary 純粋値契約。実LockとFilesystemは結合試験が所有する。
  */
 test("Hostの回収遷移は同じ操作とReceiptを保持する", () => {
-  const fixture = createResourceOperationFixture();
-  const current = decodeStateSnapshot(fixture.bytes, fixture.binding);
-  const host = current?.snapshot.operations.find(
-    (item) => item.kind === "host_operation",
-  );
+  const { host } = createResourceOperationFixture();
   assert.ok(host);
   const pending = { ...host, cleanup: "pending" as const };
   const terminal = {
@@ -609,22 +477,18 @@ test("Hostの回収遷移は同じ操作とReceiptを保持する", () => {
 });
 
 /**
- * 別操作・偽状態・実体差・旧Token混入を拒否する。
+ * 別操作・偽状態・実体差・余剰欄を拒否する。
  * @responsibility 操作相関とReceiptの巻戻し禁止を単独反証する。
  * @trace PRL-UT-006
  * @precondition 各負例は同じ不変Hostから独立生成する。
  * @stimulus ID、回復参照、phase、Root、子Receipt、余剰fieldを単独変更する。
  * @observation decode又は遷移の拒否。
- * @oracle 旧保存形式を補完せず、別実体へすり替えない。
+ * @oracle 確定した相関・状態・実体を別のものへすり替えない。
  * @cleanup N/A: メモリ値のみ。
  * @boundary 値契約。物理所有・実不存在はここから推定しない。
  */
-test("Hostは別操作・偽状態・Receipt差と旧Tokenを拒否する", () => {
-  const fixture = createResourceOperationFixture();
-  const current = decodeStateSnapshot(fixture.bytes, fixture.binding);
-  const host = current?.snapshot.operations.find(
-    (item) => item.kind === "host_operation",
-  );
+test("Hostは別操作・偽状態・Receipt差と余剰欄を拒否する", () => {
+  const { host } = createResourceOperationFixture();
   assert.ok(host?.rootIdentity);
   for (const changed of [
     {
@@ -637,7 +501,6 @@ test("Hostは別操作・偽状態・Receipt差と旧Tokenを拒否する", () =
     { ...host, rootIdentity: { ...host.rootIdentity, ino: "999999" } },
     { ...host, childIdentities: {} },
     { ...host, extra: true },
-    { ...host, currentToken: "host.old-format" },
   ]) {
     const captured = decodeHostOperation(changed);
     assert.equal(

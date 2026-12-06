@@ -8,12 +8,13 @@
  * @scope coordinator、claude、delegation
  * @boundary PRL-IT-005=Related 2 Blocks: Task選定→Provider準備・実行→回収
  */
-import { createAttemptPreparation } from "../fixtures/attempt-preparation.ts";
-import assert from "node:assert/strict";
-import { executionSelection } from "../fixtures/ai-selection.ts";
-import test from "node:test";
 
+import assert from "node:assert/strict";
+import test from "node:test";
 import { createExecutorTestCandidate } from "../../../executor/tests/support/executor-test.ts";
+import { bindIsolationSteps } from "../../../executor/tests/support/isolation-steps.ts";
+import { executionSelection } from "../fixtures/ai-selection.ts";
+import { createAttemptPreparation } from "../fixtures/attempt-preparation.ts";
 
 /**
  * Codex frontから選定理由付きClaude委譲をcleanup済みResultまで接続するを検証する。
@@ -104,13 +105,16 @@ test("Codex frontから選定理由付きClaude委譲をcleanup済みResultま�
     recoveryCorrelationId: null,
     consumer: "coordinator_cli",
   });
-  assert.equal(prepared.status, "prepared");
+  assert.equal(
+    prepared.status,
+    "prepared",
+    prepared.status === "blocked" ? prepared.reason : undefined,
+  );
   assert.equal(prepared.plan.executionSelection.modelIdentifier, "opus");
   assert.equal(prepared.plan.executionSelection.reasoningEffort, "low");
 
   const purposes: string[] = [];
   const controller = createExecutorTestCandidate({
-    effectExecutorAvailable: true,
     verifyRevision: (candidate) => candidate === managementCapability,
     beginRecovery: () =>
       Object.freeze({
@@ -129,69 +133,64 @@ test("Codex frontから選定理由付きClaude委譲をcleanup済みResultま�
         `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}` &&
       management === managementCapability &&
       stableHomeHash === "1".repeat(64),
-    startCommand: (command) => {
-      purposes.push(command.purpose);
-      return Object.freeze({
-        started: async () => true,
-        wait: async () =>
-          Object.freeze({
-            status: 0,
-            signal: null,
-            stdout: command.purpose.startsWith("create_")
-              ? String(purposes.length).repeat(64)
-              : command.purpose === "start_provider_attached"
-                ? `${JSON.stringify({
-                    type: "result",
-                    subtype: "success",
-                    is_error: false,
-                    num_turns: 2,
-                    total_cost_usd: 0.04699,
-                    structured_output: {
-                      status: "completed",
-                      summary: "fixture complete",
-                      changedPaths: [],
-                      verification: ["fixture checked"],
-                    },
-                  })}\n`
-                : command.purpose === "start_subscription_auth_probe_attached"
-                  ? JSON.stringify({
-                      loggedIn: true,
-                      authMethod: "claude.ai",
-                      apiProvider: "firstParty",
-                      forcedLoginMethod: "claudeai",
-                      subscriptionType: "max",
-                    })
-                  : "",
-            stderr: "",
-            outputExceeded: false,
+    isolation: bindIsolationSteps({
+      start: (step) => {
+        purposes.push(step.key);
+        return Object.freeze({
+          started: async () => true,
+          wait: async () =>
+            Object.freeze({
+              status: 0,
+              signal: null,
+              stdout:
+                step.action === "create"
+                  ? String(purposes.length).repeat(64)
+                  : step.key === "start_provider_attached"
+                    ? `${JSON.stringify({
+                        type: "result",
+                        subtype: "success",
+                        is_error: false,
+                        num_turns: 2,
+                        total_cost_usd: 0.04699,
+                        structured_output: {
+                          status: "completed",
+                          summary: "fixture complete",
+                          changedPaths: [],
+                          verification: ["fixture checked"],
+                        },
+                      })}\n`
+                    : step.key === "start_subscription_auth_probe_attached"
+                      ? JSON.stringify({
+                          loggedIn: true,
+                          authMethod: "claude.ai",
+                          apiProvider: "firstParty",
+                          forcedLoginMethod: "claudeai",
+                          subscriptionType: "max",
+                        })
+                      : "",
+              stderr: "",
+              outputExceeded: false,
+            }),
+          terminateAndWait: async () => true,
+        });
+      },
+      cleanup: (snapshot, terminated) => {
+        assert.equal(terminated, true);
+        assert.equal(snapshot.resources.length, 5);
+        return {
+          confirmed: true,
+          configCleanupConfirmed: true,
+          observations: snapshot.resources.map(({ key, request, identity }) => {
+            assert.equal(request, "issued");
+            assert.equal(
+              identity.dockerId,
+              String(purposes.indexOf(key) + 1).repeat(64),
+            );
+            return { key, observation: "absent" };
           }),
-        terminateAndWait: async () => true,
-      });
-    },
-    cleanupOwnedResources: async (plan) =>
-      Object.freeze({
-        confirmed: true,
-        processTreeTerminated: true,
-        containersAbsent: true,
-        networksAbsent: true,
-        resourceObservations: (
-          [
-            ["create_subscription_auth_probe", "authContainerName"],
-            ["create_internal_network", "internalNetworkName"],
-            ["create_egress_network", "egressNetworkName"],
-            ["create_proxy", "proxyContainerName"],
-            ["create_provider", "providerContainerName"],
-          ] as const
-        ).map(([purpose, field]) => ({
-          purpose,
-          plannedResourceName: plan[field],
-          dockerId: String(
-            plan.commands.findIndex((command) => command.purpose === purpose) +
-              1,
-          ).repeat(64),
-          observation: "absent" as const,
-        })),
-      }),
+        };
+      },
+    }),
     completeRecovery: (capability: unknown, management: unknown) => {
       assert.equal(capability, recoveryCapability);
       assert.equal(management, managementCapability);

@@ -59,7 +59,7 @@ HTTPとMCPは同じCRDD機能への別の公開入口とする。共通接続だ
 
 製品のコマンド起動は `./cli` が指す [`bin/crdd-server.ts`](../../../40_Develop/crdd-server/bin/crdd-server.ts) が受け付ける。パッケージのルートは [クライアント向け応答型](../../../40_Develop/crdd-server/src/index.ts) だけを公開する。MCPのToolは既存のMCP通信入口から利用する。HTTPおよびMCPの実装を直接インポートするパッケージ入口は設けない。
 
-サーバーのSourceは `src/<責務>/<ファイル>` までとする。両通信方式は[実行・実行定義](../../../40_Develop/crdd-server/src/service/execution.ts)、[作業領域の入力・実行準備](../../../40_Develop/crdd-server/src/service/workspace-request.ts)、[認可済みプロジェクト](../../../40_Develop/crdd-server/src/service/project-context.ts)の各所有元を直接使う。起動組立ては `app.ts`、Expressルート・操作別受付・Workbench静的配信は `transport/api-server.ts`、HTTP接続・取消と共通の応答・Origin・フォーム読取りは `transport/api-http.ts`、開発用のOpenAPIとSwagger UIは `transport/api-document.ts` が所有する。実行系のHTTPメソッドとPathはExpress登録とOpenAPIで共用し、入力検査は生成しない。MCP固有の認証・搬送・Tool受付も `transport/` に置く。Workbenchが受信する応答の検査からServerの起動や保存処理へ実行依存しない。通信方式に固有の認可・取消・応答は各入口に残す。公開Subpathには物理配置を露出しない。
+サーバーのSourceは `src/<責務>/<ファイル>` までとする。両通信方式は[実行定義](../../../40_Develop/crdd-server/src/service/execution-definition.ts)、[Task試行](../../../40_Develop/crdd-server/src/service/work-attempt-execution.ts)、[作業領域の入力・実行準備](../../../40_Develop/crdd-server/src/service/workspace-request.ts)、[認可済みプロジェクト](../../../40_Develop/crdd-server/src/service/project-context.ts)の各所有元を直接使う。起動組立ては `app.ts`、Expressルート・操作別受付・Workbench静的配信は `transport/api-server.ts`、HTTP接続・取消と共通の応答・Origin・フォーム読取りは `transport/api-http.ts`、開発用のOpenAPIとSwagger UIは `transport/api-document.ts` が所有する。実行系のHTTPメソッドとPathはExpress登録とOpenAPIで共用し、入力検査は生成しない。MCP固有の認証・搬送・Tool受付も `transport/` に置く。Workbenchが受信する応答の検査からServerの起動や保存処理へ実行依存しない。通信方式に固有の認可・取消・応答は各入口に残す。公開Subpathには物理配置を露出しない。
 
 | 共通の内部操作 | 利用側と結果 |
 |---|---|
@@ -71,19 +71,19 @@ HTTPとMCPは同じCRDD機能への別の公開入口とする。共通接続だ
 
 | 操作単位 | HTTP受付 | MCP受付 | 共通接続の所有者 |
 |---|---|---|---|
-| 実行定義 | `/api/repositories/{repositoryId}/milestones/{milestoneId}` 配下の定義・計画・Objective・Task | 計画・Objective・Taskの読取り3件と、初期化・保存・作成・更新・削除8件の個別ツール | `service/execution.ts` |
-| 実行 | リポジトリ配下の `/runs/{requestId}` と `/resume`・`/cancel`、Milestone配下の `/runs` と `/decisions`。ProjectはManifestで確定 | `crdd.get_execution_state`、`crdd.start_run`、`crdd.resume_run`、`crdd.cancel_run` と判断の個別Tool | `service/execution.ts` |
-| 実行アクティビティ | `GET /api/repositories/{repositoryId}/activity` | `crdd.get_execution_activity` | `service/execution.ts` とCoordinator |
+| 実行定義 | リポジトリ直下の `/objectives`・`/tasks` とその個別リソース | Objective・Taskの一覧、登録、取得、更新、削除の個別Tool | `service/execution-definition.ts` |
+| 調停・Task試行・判断 | Objectiveの開始・停止・再開・終了・進捗、Task配下の `/attempts`、リポジトリ配下の `/decisions`。ProjectはManifestで確定 | `crdd.start_objective`、`crdd.start_work_attempt` などの操作別Tool、判断の個別Tool | `service/work-attempt-execution.ts` とCoordinator／実行モデル |
+| 実行履歴 | `GET /api/repositories/{repositoryId}/activity` | `crdd.get_execution_activity` | `service/execution-activity.ts` とCoordinator |
 | Project | `/api/projects` と横断詳細 `/api/projects/{projectId}`、リポジトリ個別の `/context` | Project一覧・指定リポジトリの文脈取得 | `service/project-context.ts` とDocument Model |
-| 作業領域（Workspace） | `/api/repositories/{repositoryId}/workspaces` と下位リソース。Workbenchも同じ入口を使う。Projectは対象のManifestから決め、操作に必要な `queueId` は受け付ける。作成確定は `201`、競合は `409`、操作結果未確定は `503` | `crdd.list_workspaces`、`crdd.get_workspace` など、操作別のツール | `service/workspace.ts` とCoordinator |
+| 作業領域（Workspace） | 一覧・作成・破棄・差分・マージは `/api/repositories/{repositoryId}/workspaces` と下位リソース。Workbenchも同じ入口を使う。個別取得・改名は `/workspaces/{workspaceId}`、変更一覧は `/workspaces/{workspaceId}/changes` を使い、保留は公開しない。作成確定は `201`、競合は `409`、操作結果未確定は `503` | `crdd.list_workspaces`、`crdd.delete_workspace` など、操作別のツール | `service/workspace.ts` とCoordinator |
 | Topic／Meeting | `/api/repositories/{repositoryId}/topics`・`/meetings` のリソース別HTTP | Topic・Meetingの個別Tool | `service/records.ts` とDocument Model |
 | アクセス管理 | `GET /api/access/me`、`GET /api/users`、`GET /api/repositories`。管理書込みは短命の管理セッションを使うHTTPのみ | 本人の現在権限、管理権限で許可された利用者一覧・登録済みリポジトリ一覧。管理書込みなし | `service/access.ts` とAM |
 
-AI依頼はリポジトリ配下で、現在照会と元の依頼の選択を `/ai-request` のGET／PUT、個別照会を `GET /ai-requests/{requestId}`、開始を `POST /ai-requests`、取消を `POST /ai-requests/{requestId}/cancel` とする。現在の依頼の選択は実行を開始しない。AI選定は `/api/repositories/{repositoryId}/ai-selection` のGET／PUTで受け付ける。AI選定のHEADはGETと同じ対象・認可を確認し、本文を返さない。ブラウザー用セッション操作やGit作業ツリー操作はHTTPの用途に留め、MCPには公開しない。入力とTool引数の検査は各受付に置く。
+Workbench内蔵の相談用RESTは提供しない。作業領域の編集はTaskの試行へ接続する。AI選定は `/api/repositories/{repositoryId}/ai-selection` のGET／PUTに残す。HEADはGETと同じ対象・認可を確認し、本文を返さない。セッション操作などブラウザー専用の経路をMCPに公開しない。入力とTool引数の検査は各受付に置く。
 
 概要、記録、実行活動は別々の資源から取得する。リポジトリ単位の `/activity` の結果は概要に含めない。入力と継続位置は各資源の契約に従う。記録の書込み結果は各操作の応答で返し、Meeting Outcomeの処置は `/treat` へのPOSTで開始する。改名前の入口やJSON形式に対する互換受付は設けない。
 
-Workbench用のAI依頼（開始・選択・照会・取消）とAI選定、Git作業ツリー・差分・ステージ・コミット・pushはHTTP専用とする。画面が保持する選択と、利用者が内容を確認して行う操作の境界をMCPへ持ち込まない。横断のProject詳細は複数リポジトリをまとめる画面向けの投影、変更記録と所有成果物は画面の参照先の取得であり、MCPでは対象リポジトリを明示する既存の文脈・記録操作と区別する。
+作業領域を明示するファイルツリー・差分・ステージ・解除・コミットは、RESTとMCPで同じ操作とする。共有ではRESTと `crdd.push_workspace` が同じGit送信処理を使い、登録済みの `origin` に本人のGitホスト資格で送信する。単体では送信をHTTPから行い、MCPは確認対象を案内する。MCPへ画面の選択状態は持ち込まない。横断のProject詳細、変更記録と所有成果物の画面用投影は、MCPの文脈・記録操作と区別する。
 
 設定領域の実体観測とHTTP／MCPの内部受付は公開しない。CLIは [内部の起動本体](../../../40_Develop/crdd-server/src/app.ts) からHTTPおよびMCPへ接続する。Workbenchの表示前検査は [UIの応答検査](../../../40_Develop/workbench-ui/src/api/response.ts) が所有し、応答型はパッケージの型専用ルートからだけ参照する。Serverの `./browser` 公開は設けない。ReactとViteは `workbench-ui` が所有し、Serverは生成済みBundleのみ固定URLで配信する。
 

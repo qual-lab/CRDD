@@ -10,31 +10,192 @@
  */
 
 import assert from "node:assert/strict";
-import { prepareFixtureRecovery } from "../support/recovery-repository.ts";
-import cp, {
-  execFileSync,
-  type SpawnSyncReturns,
-  spawnSync,
-} from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
-import { mock } from "node:test";
-import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import * as dockerEnvironmentOperations from "../../../docker-isolation/src/docker-cli/environment.ts";
-import * as dockerTrustOperations from "../../../docker-isolation/src/docker-cli/trust.ts";
-import * as dockerRestartOperations from "../../../docker-isolation/src/docker-desktop/restart.ts";
-import type { ExecutionOperationRecord } from "@qual-lab/crdd-execution-model";
-import type { StoredExecutionFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
-import { getIsolationSettings } from "../../src/lifecycle/environment.ts";
+import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
+import {
+  planWorkDockerRecovery,
+  readWorkDockerRecovery,
+  readWorkHostRecovery,
+} from "@qual-lab/crdd-execution-model";
+import { plannedResourceSnapshot } from "../../../docker-isolation/src/execution/preparation.ts";
+import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
+import {
+  type borrowCoordinatorRecoveryRepository,
+  recoveryStorageInput,
+} from "../../src/lifecycle/host.ts";
 
 const fixedImage =
   "python@sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047";
-const fixedImageId =
-  "sha256:d67a7b66b989ad6b6d6b10d428dcc5e0bfc3e5f88906e67d490c4d3daac57047";
-const endpoint = "npipe:////./pipe/dockerDesktopLinuxEngine";
+
+/** 固定Imageと空の専用Homeだけを使う、認証作成刺激の構成。 @trace PRL-IT-013 */
+export function prepareAuthCreateRequest(
+  directories: Readonly<{ management: string; providerHome: string }>,
+  name: string,
+  ownershipLabel: string,
+) {
+  const resource = {
+    kind: "container",
+    key: "create_subscription_auth_probe",
+    name,
+    ownershipLabel,
+    image: fixedImage,
+    argv: ["python", "-c", "pass"],
+    environment: { HOME: "/provider-home" },
+    mounts: [
+      {
+        source: directories.providerHome,
+        target: "/provider-home",
+        readOnly: true,
+      },
+    ],
+    network: null,
+    networkAlias: null,
+    user: "65532:65532",
+    workingDirectory: null,
+    entrypoint: null,
+    tmpfsBytes: null,
+    interactive: false,
+    tty: false,
+    init: false,
+    seccomp: null,
+  } satisfies IsolationRequest["resources"][number];
+  const request = {
+    managementDirectory: directories.management,
+    resources: [resource],
+    steps: [
+      {
+        key: "create",
+        action: "create",
+        resource: resource.key,
+        timeoutMs: 15000,
+      },
+    ],
+    cleanupOrder: [resource.key],
+    setupTimeoutMs: 15000,
+    unreceiptedAbsence: "retain",
+    verifyLabelAbsence: true,
+  } satisfies IsolationRequest;
+  return { resource, request };
+}
+
+/** 分割回復が要求する全資源のうち、実際に発行する認証の1件だけを発行不明にする。 @trace PRL-IT-013 */
+export function prepareWorkAuthCreateSubmission(request: IsolationRequest) {
+  const authKey = "create_subscription_auth_probe";
+  const planned = plannedResourceSnapshot(request);
+  const [auth] = planned.resources;
+  assert.equal(planned.resources.length, 1);
+  assert.equal(auth?.key, authKey);
+  const label = auth.identity.ownershipLabel;
+  const book = createResourceBookFixture(label, "planned", [
+    "create_provider",
+    "create_proxy",
+    "create_internal_network",
+    "create_egress_network",
+  ]);
+  // 回復用の記録には未発行を明示する。認証以外の要求を構築・発行しない。
+  const unused = book.snapshot.resources.map((row) => ({
+    ...row,
+    identity: {
+      ...row.identity,
+      name: `crdd-${row.key.replaceAll("_", "-")}-${label.slice(-16)}`,
+    },
+  }));
+  return {
+    kind: "resource",
+    value: {
+      key: authKey,
+      event: "submission",
+      snapshot: { resources: [{ ...auth, request: "unknown" }, ...unused] },
+      cleanup: {
+        cleanupOrder: [...request.cleanupOrder, ...book.cleanup.cleanupOrder],
+        setupTimeoutMs: request.setupTimeoutMs,
+        unreceiptedAbsence: request.unreceiptedAbsence,
+        verifyLabelAbsence: request.verifyLabelAbsence,
+      },
+    },
+  } as const;
+}
+
+/** 元のHost・試行・保存版を同じ回復IDに結び付け、発行前後の照合に使う。 @trace PRL-IT-013 */
+export function observeWorkAuthCreateIntent(
+  repository: NonNullable<
+    ReturnType<typeof borrowCoordinatorRecoveryRepository>
+  >,
+  expected: Readonly<{
+    recoveryId: string;
+    hostRecoveryId: string;
+    taskId: string;
+    attemptId: string;
+    workspaceId: string;
+    stateSha256: string;
+  }>,
+) {
+  const { recoveryId, taskId, attemptId, workspaceId } = expected;
+  const access = recoveryStorageInput(repository);
+  const host = readWorkHostRecovery(access, expected.hostRecoveryId, true);
+  assert.equal(host.status, "recorded");
+  assert.equal(host.record.purpose, "task");
+  assert.equal(host.record.phase, "active");
+  assert.equal(host.record.cleanup, "not_requested");
+  const { operationId } = host.record;
+  assert.equal(host.record.recoveryId, `host-operation.${operationId}`);
+  const observed = readWorkDockerRecovery(access, recoveryId, true);
+  assert.equal(observed.status, "recorded");
+  assert.deepEqual(observed.attempt, { taskId, attemptId, workspaceId });
+  assert.deepEqual(observed.attempt, {
+    taskId: host.attempt?.taskId,
+    attemptId: host.attempt?.attemptId,
+    workspaceId: host.attempt?.workspaceId,
+  });
+  assert.equal(observed.hostCleanup, host.record.cleanup);
+  const operation = observed.record;
+  assert.equal(operation.recoveryId, recoveryId);
+  const identity = JSON.parse(operation.identityJson);
+  assert.equal(identity.operationId, operationId);
+  assert.equal(identity.workspaceMountMode, "read_write");
+  assert.equal(operation.execution.providerStart, "not_started");
+  assert.equal(operation.execution.externalSend, "not_issued");
+  assert.equal(operation.execution.sharedWrite, "not_issued");
+  const plan = planWorkDockerRecovery(access, recoveryId);
+  assert.ok(plan?.status === "ready" && plan.step === "resources");
+  assert.equal(plan.pending, null);
+  assert.equal(plan.operationId, operationId);
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.keys(operation).map((key) => [
+        key,
+        plan.operation[key as keyof AuthCreateOperation],
+      ]),
+    ),
+    operation,
+  );
+  assert.equal(plan.version.payloadSha256, expected.stateSha256);
+  assert.equal(plan.checkCurrent(), true);
+  const checkpoint = operation.resources?.checkpoints.find(
+    ({ key }) => key === "create_subscription_auth_probe",
+  );
+  const resource = operation.resources?.snapshot.resources.find(
+    ({ key }) => key === "create_subscription_auth_probe",
+  );
+  assert.ok(resource);
+  assert.equal(resource.request, "unknown");
+  assert.equal(resource.configuration.image, fixedImage);
+  assert.equal(resource?.identity.dockerId, null);
+  assert.equal(checkpoint?.submission, "intent_saved");
+  assert.equal(checkpoint?.receiptSource, null);
+  assert.equal(checkpoint?.observation, "unobserved");
+  assert.equal(checkpoint?.absenceEvidenceSha256, null);
+  return { host, operation, version: plan.version };
+}
+
+// 親が照合するのは技術記録だけ。単一保存の履歴や終了要約を検証入力にしない。
+type AuthCreateOperation = Extract<
+  ReturnType<typeof readWorkDockerRecovery>,
+  { status: "recorded" }
+>["record"];
 
 /**
  * 自己生成試験Rootの削除前実体を上限付きで捕捉する。
@@ -82,6 +243,7 @@ export function captureAuthCreateCleanupTree(root: string) {
       names = fs.readdirSync(location).sort();
       for (const name of names) pending.push(path.join(relative ?? "", name));
     } else {
+      assert.equal(before.nlink, 1n);
       totalBytes += Number(before.size);
       assert.ok(totalBytes <= 16 * 1024 * 1024);
       const bytes = fs.readFileSync(location);
@@ -95,6 +257,7 @@ export function captureAuthCreateCleanupTree(root: string) {
     );
     assert.equal(after.size, before.size);
     assert.equal(after.mtimeNs, before.mtimeNs);
+    if (before.isFile()) assert.equal(after.nlink, 1n);
     entries.push({
       relative: relative ?? "",
       kind: before.isDirectory() ? "directory" : "file",
@@ -107,20 +270,21 @@ export function captureAuthCreateCleanupTree(root: string) {
 }
 
 /**
- * 現在本文だけから一意な認証作成対象を選ぶ。
- * @responsibility packet欠測時も名前からIDを捏造せず、診断できるexact参照だけを返す。
+ * 現行の受領記録と元資源の実IDを削除の直前に照合する。
+ * @responsibility 通知や予定名だけで削除を許さない。
  * @trace PRL-IT-013
  * @trace ERB-IT-003
  * @precondition 呼出し元が実Readerのcodec・Root・解放確認を完了している。
- * @stimulus 資源要求と未開始／未送信の共同条件を照合する。
- * @observation 一意なTask操作または拒否。
- * @oracle 対象0件・複数・固定Image差・開始済みを拒否する。
+ * @stimulus 資源、受領元、現在の存在、元IDを照合する。
+ * @observation 元資源の受領が確認できない場合は拒否する。
+ * @oracle 受領前、別ID、観測不能または不存在を拒否する。
  * @cleanup N/A: 値の観測のみ。
  * @boundary 実Readerの検証済みSnapshotと試験相関。
  */
 export function assertRecordedAuthReceipt(
-  operation: ExecutionOperationRecord,
+  operation: Pick<AuthCreateOperation, "resources">,
   dockerId: string,
+  expectedRequest: "issued" | "unknown",
 ) {
   assert.ok(operation.resources);
   const resource = operation.resources.snapshot.resources.find(
@@ -128,7 +292,7 @@ export function assertRecordedAuthReceipt(
   );
   assert.ok(resource);
   assert.equal(resource.identity.dockerId, dockerId);
-  assert.equal(resource.request, "issued");
+  assert.equal(resource.request, expectedRequest);
   assert.deepEqual(
     operation.resources.checkpoints.find((c) => c.key === resource.key),
     {
@@ -139,109 +303,6 @@ export function assertRecordedAuthReceipt(
       absenceEvidenceSha256: null,
     },
   );
-}
-
-/** 元Snapshotと発行前記録が相関する一つの操作だけを選ぶ。 @trace ERB-IT-014 */
-export function selectAuthCreateTarget(
-  snapshot: Pick<StoredExecutionFixture, "operations">,
-) {
-  const candidates = snapshot.operations.filter(
-    (value): value is ExecutionOperationRecord =>
-      value.kind === "docker_task" &&
-      (value.resources?.checkpoints.some(
-        (resource) =>
-          resource.key === "create_subscription_auth_probe" &&
-          resource.submission === "intent_saved",
-      ) ??
-        false),
-  );
-  assert.equal(candidates.length, 1);
-  const operation = candidates[0];
-  assert.ok(operation);
-  assert.equal(operation.execution.providerStart, "not_started");
-  assert.equal(operation.execution.externalSend, "not_issued");
-  assert.equal(operation.execution.sharedWrite, "not_issued");
-  const identity = JSON.parse(operation.identityJson);
-  assert.equal(
-    operation.resources?.snapshot.resources.find(
-      (r) => r.key === "create_subscription_auth_probe",
-    )?.configuration.image,
-    fixedImage,
-  );
-  assert.equal(identity.workspaceMountMode, null);
-  return operation;
-}
-
-/**
- * 同期Producer終端と通知本文を、現在保存へ結合する。
- * @responsibility kill境界の正対照と保存済みunknownを共同で要求する。
- * @trace PRL-IT-013
- * @trace ERB-IT-003
- * @precondition 実Readerで選んだ同じ操作と現在本文bytesを受ける。
- * @stimulus 子結果、packet全field、同exact資源を照合する。
- * @observation 検証済みContainer IDまたは例外。
- * @oracle timeout・signal・packet欠測・ID差・保存差では先へ進まない。
- * @cleanup N/A: 失敗時も削除・再起動を発行しない。
- * @boundary 子Process通知と現在保存の間。
- */
-export function verifyAuthCreateProducer(
-  child: SpawnSyncReturns<string>,
-  operation: ExecutionOperationRecord,
-  stateBytes: Buffer,
-) {
-  assert.equal(child.error, undefined);
-  assert.equal(child.signal, null);
-  assert.equal(child.status, 1);
-  assert.ok(Number.isSafeInteger(child.pid) && child.pid > 0);
-  const packet = JSON.parse(child.stdout);
-  const identity = JSON.parse(operation.identityJson);
-  assert.equal(packet.pid, child.pid);
-  assert.equal(packet.recoveryId, operation.recoveryId);
-  assert.equal(packet.phase, "auth_create_unknown");
-  assert.equal(packet.hostStarts, 1);
-  assert.equal(packet.receiptRegistered, false);
-  assert.equal(packet.providerStarted, false);
-  const resource = operation.resources?.snapshot.resources.find(
-    (r) => r.key === "create_subscription_auth_probe",
-  );
-  assert.ok(resource);
-  assert.equal(packet.containerName, resource.identity.name);
-  assert.equal(packet.ownershipLabel, identity.ownershipLabel);
-  assert.equal(packet.image, fixedImage);
-  assert.match(packet.dockerId, /^[a-f0-9]{64}$/u);
-  assert.ok(
-    Number.isSafeInteger(packet.createCli.pid) && packet.createCli.pid > 0,
-  );
-  assert.equal(packet.createCli.status, 0);
-  assert.equal(packet.createCli.signal, null);
-  assert.equal(packet.createCli.stderrBytes, 0);
-  assert.ok([64, 65, 66].includes(packet.createCli.stdoutBytes));
-  assert.equal(
-    packet.stateSha256,
-    createHash("sha256").update(stateBytes).digest("hex"),
-  );
-  assert.deepEqual(
-    operation.resources?.checkpoints.find(
-      (value) => value.key === "create_subscription_auth_probe",
-    ),
-    {
-      key: "create_subscription_auth_probe",
-      submission: "intent_saved",
-      receiptSource: null,
-      observation: "unobserved",
-      absenceEvidenceSha256: null,
-    },
-  );
-  assert.ok(
-    operation.resources?.checkpoints.every(
-      (value) =>
-        value.key === "create_subscription_auth_probe" ||
-        value.submission === "none",
-    ),
-  );
-  assert.equal(resource.request, "not_issued");
-  assert.equal(resource.identity.dockerId, null);
-  return packet.dockerId as string;
 }
 
 /**
@@ -348,1002 +409,21 @@ export function projectAuthCreateDefaultBridge(
   return { id: Id as string, configuration };
 }
 
-/**
- * 一回の承認済み実証だけを既存Runtimeへ接続する。
- * @responsibility 既存資源の保全と実操作前Gateを満たす時だけ次段へ進める。
- * @trace PRL-IT-013
- * @trace ERB-IT-003
- * @precondition 明示承認引数、Windows、新品exact Root、停止済み既存資源である。
- * @stimulus 固定子、既存再起動一回、実DI回収と二回のfresh不存在を直列実行する。
- * @observation 同ID、保存順、再起動通知、全排他解放、Hostと資源集合の終了状態。
- * @oracle どの段階の不明でも後続Effectを止め、同Rootを保持する。
- * @cleanup 全確認後だけ自己生成Rootを削除し、失敗Rootは削除しない。
- * @boundary 実CLIと本番同等Owner。既存永続データの削除・Provider依頼は行わない。
- */
-async function executeApprovedAuthCreateClosure() {
-  const absentAuth = process.argv[3] === "--verify-absent-auth";
-  assert.deepEqual(
-    process.argv.slice(2),
-    absentAuth
-      ? ["--execute-approved", "--verify-absent-auth"]
-      : ["--execute-approved"],
-  );
-  assert.equal(process.platform, "win32");
-  assert.ok(process.execArgv.includes("--experimental-test-module-mocks"));
-  const distribution = fs.realpathSync(
-    fileURLToPath(new URL("../../../..", import.meta.url)),
-  );
-  const root = path.join(distribution, ".crdd", "tests", "auth-create-closure");
-  const vc = await import("@qual-lab/crdd-version-control");
-  const distributionVerified = vc.getRepository(distribution);
-  assert.equal(distributionVerified.status, "completed");
-  assert.equal(
-    vc.resolveVerifiedRepositoryRoot(distributionVerified.capability),
-    distribution,
-  );
-  const areas = await import("../../src/lifecycle/host.ts");
-  const area = areas.requireReadyRepositoryExecutionDataArea(
-    areas.ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      distribution,
-      "tests",
-    ),
-    "auth_create_closure",
-  );
-  assert.equal(area.directory, path.dirname(root));
-  assert.equal(fs.realpathSync(area.directory), area.directory);
-  assert.equal(fs.lstatSync(area.directory).isSymbolicLink(), false);
-  assert.throws(() => fs.lstatSync(root), { code: "ENOENT" });
-  fs.mkdirSync(root);
-  const rootStat = fs.lstatSync(root, { bigint: true });
-  const rootIdentity = [rootStat.dev, rootStat.ino, rootStat.birthtimeNs].map(
-    String,
-  );
-  let stage = "prepare";
-  let recoveryId: string | null = null;
-  let verificationCompleted = false;
-  let rootCleanupConfirmed = false;
-  let recoverObservedCalls = 0;
-  let rmRequests = 0;
-  let rmSuccesses = 0;
-  let restartCalls = 0;
-  let restartResultClass = "not_observed";
-  let restartStopFailure: string | null = null;
-  let restartStartFailure: string | null = null;
-  let preparationRmRequests = 0;
-  let preparationRmSuccesses = 0;
-  let absenceRounds = 0;
-  let closureSaves = 0;
-  const abort = new AbortController();
-  const cancel = () => abort.abort();
-  process.on("SIGINT", cancel);
-  const recoveryOperations = await import(
-    "../../../docker-isolation/src/cleanup/execute.ts"
-  );
-  const store = await import("@qual-lab/crdd-execution-model");
-  let recoveryMock: { restore(): void } | null = null;
-  let restartMock: { restore(): void } | null = null;
-  let lifecycleMock: { restore(): void } | null = null;
-  let storeMock: { restore(): void } | null = null;
-  const originalSpawnSync = cp.spawnSync;
-  let processObserverInstalled = false;
-  try {
-    execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
-    execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=CRDD Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "--allow-empty",
-        "--quiet",
-        "-m",
-        "fixture",
-      ],
-      { windowsHide: true },
-    );
-    const verified = vc.getRepository(root);
-    assert.equal(verified.status, "completed");
-    assert.ok(verified.capability);
-    const rootCapability = verified.capability;
-    assert.equal(vc.resolveVerifiedRepositoryRoot(rootCapability), root);
-    const config = path.join(root, "docker-config");
-    fs.mkdirSync(config);
-    const configIdentity =
-      recoveryOperations.observeDockerRecoveryConfigIdentity(config);
-    const trust = dockerTrustOperations.observeTrustedDockerCli(
-      getIsolationSettings(),
-    );
-    const env = dockerEnvironmentOperations.createDockerCliEnvironment(
-      getIsolationSettings(),
-      {
-        dockerConfig: null,
-        dockerHome: null,
-      },
-    );
-    assert.ok(env);
-    const environment = env;
-    /**
-     * 親の固定観測と明示準備回収を最小環境で実行する。
-     * @responsibility CLI／空config／Rootと取消を各要求直前に照合する。
-     * @trace PRL-IT-013
-     * @precondition argvはこのfixture内の固定観測と自己生成exact ID回収だけが構築する。
-     * @stimulus shellなし、有界同期CLIを一回実行する。
-     * @observation 元error・signal・statusと本文。
-     * @oracle 非成功・stderr・Root差・取消を拒否し空集合に変換しない。
-     * @cleanup 自己生成Containerは明示準備段階で一回だけ回収し、configは正常最終処置で回収する。
-     * @boundary 親の観測から固定Docker Engine。
-     */
-    function readDocker(argv: readonly string[]) {
-      assert.equal(abort.signal.aborted, false);
-      assert.equal(vc.resolveVerifiedRepositoryRoot(rootCapability), root);
-      assert.equal(
-        recoveryOperations.observeDockerRecoveryConfigIdentity(config),
-        configIdentity,
-      );
-      const executable =
-        dockerTrustOperations.verifyTrustedDockerCliSnapshot(trust);
-      const result = spawnSync(
-        executable,
-        ["--host", endpoint, "--config", config, ...argv],
-        {
-          shell: false,
-          windowsHide: true,
-          encoding: "utf8",
-          env: environment,
-          timeout: 10_000,
-          maxBuffer: 1_048_576,
-        },
-      );
-      assert.equal(result.error, undefined);
-      assert.equal(result.signal, null);
-      assert.equal(result.status, 0);
-      assert.equal(result.stderr, "");
-      return result.stdout;
-    }
-    let bridgeBaseline: ReturnType<
-      typeof projectAuthCreateDefaultBridge
-    > | null = null;
-    let initialBridgeId = "";
-    let producerBridgeAccepted = false;
-    let bridgeRestartAccepted = false;
-    /**
-     * 全資源集合と既存Containerの非秘密投影を捕捉する。
-     * @responsibility 試験対象一件以外の追加・消失・状態差を検出する。
-     * @trace PRL-IT-013
-     * @precondition 専用configとCLIを再照合できる。
-     * @stimulus 全一覧と既存Containerの固定fieldだけを読む。
-     * @observation ID集合、名前・Image ID・状態・稼働boolean。
-     * @oracle 稼働中Container、一覧不明、不正IDを拒否する。
-     * @cleanup N/A: 観測だけ。Volume内容無変更の証明にはしない。
-     * @boundary Engine資源の集合観測。
-     */
-    function baseline(
-      exclude: string | null = null,
-      afterRestart = false,
-      afterProducer = false,
-    ) {
-      const containers = readDocker([
-        "container",
-        "ls",
-        "--all",
-        "--no-trunc",
-        "--format",
-        "{{.ID}}",
-      ])
-        .trim()
-        .split(/\r?\n/u)
-        .filter(Boolean)
-        .sort();
-      assert.ok(containers.every((id) => /^[a-f0-9]{64}$/u.test(id)));
-      const networks = readDocker([
-        "network",
-        "ls",
-        "--no-trunc",
-        "--format",
-        "{{.ID}}",
-      ])
-        .trim()
-        .split(/\r?\n/u)
-        .filter(Boolean)
-        .sort();
-      assert.ok(networks.length > 0 && networks.length <= 128);
-      assert.equal(new Set(networks).size, networks.length);
-      assert.ok(networks.every((id) => /^[a-f0-9]{64}$/u.test(id)));
-      const bridge = projectAuthCreateDefaultBridge(
-        networks.map((id) => ({
-          id,
-          value: JSON.parse(
-            readDocker(["network", "inspect", id, "--format", "{{json .}}"]),
-          ),
-        })),
-      );
-      if (bridgeBaseline === null) {
-        assert.equal(afterRestart, false);
-        assert.equal(afterProducer, false);
-        bridgeBaseline = bridge;
-        initialBridgeId = bridge.id;
-      } else {
-        assert.deepEqual(bridge.configuration, bridgeBaseline.configuration);
-        if (afterProducer) {
-          assert.equal(afterRestart, false);
-          assert.equal(stage, "restart");
-          assert.equal(restartCalls, 0);
-          assert.equal(producerBridgeAccepted, false);
-          producerBridgeAccepted = true;
-          bridgeBaseline = bridge;
-        } else if (afterRestart) {
-          assert.equal(producerBridgeAccepted, true);
-          assert.equal(stage, "recover");
-          assert.equal(restartCalls, 1);
-          assert.equal(restartResultClass, "completed");
-          assert.equal(bridgeRestartAccepted, false);
-          bridgeRestartAccepted = true;
-          bridgeBaseline = bridge;
-        } else assert.equal(bridge.id, bridgeBaseline.id);
-      }
-      return {
-        containers: containers
-          .filter((id) => id !== exclude)
-          .map((id) => {
-            const item = JSON.parse(
-              readDocker([
-                "container",
-                "inspect",
-                id,
-                "--format",
-                "[{{json .Id}},{{json .Name}},{{json .Image}},{{json .State.Status}},{{json .State.Running}}]",
-              ]),
-            );
-            assert.equal(item.length, 5);
-            assert.equal(item[0], id);
-            assert.equal(item[4], false);
-            return item;
-          }),
-        networks: networks
-          .map((id) => (id === bridge.id ? initialBridgeId : id))
-          .sort(),
-        volumes: readDocker(["volume", "ls", "--format", "{{.Name}}"])
-          .trim()
-          .split(/\r?\n/u)
-          .filter(Boolean)
-          .sort(),
-        images: [
-          ...new Set(
-            readDocker(["image", "ls", "--quiet", "--no-trunc"])
-              .trim()
-              .split(/\r?\n/u)
-              .filter(Boolean),
-          ),
-        ].sort(),
-      };
-    }
-    assert.equal(
-      readDocker([
-        "image",
-        "inspect",
-        fixedImage,
-        "--format",
-        "{{.Id}}",
-      ]).trim(),
-      fixedImageId,
-    );
-    const before = baseline();
-    stage = "producer";
-    assert.deepEqual(baseline(), before);
-    const child = spawnSync(
-      process.execPath,
-      [
-        "--experimental-test-module-mocks",
-        fileURLToPath(
-          new URL("./docker-recovery-abandon-worker.ts", import.meta.url),
-        ),
-        "auth_create_unknown",
-      ],
-      {
-        cwd: root,
-        shell: false,
-        windowsHide: true,
-        encoding: "utf8",
-        timeout: 90_000,
-        maxBuffer: 64 * 1024,
-      },
-    );
-    await setImmediate();
-    const saved = store.readState(prepareFixtureRecovery(rootCapability), {
-      scope: "recovery",
-    });
-    assert.equal(saved.status, "completed");
-    assert.equal(saved.lockReleased, true);
-    assert.ok(saved.value);
-    const target = selectAuthCreateTarget(saved.value.snapshot);
-    recoveryId = target.recoveryId;
-    const statePath = path.join(root, ".crdd", "execution-model", "state.json");
-    const dockerId = verifyAuthCreateProducer(
-      child,
-      target,
-      fs.readFileSync(statePath),
-    );
-    assert.throws(() => fs.lstatSync(path.join(root, "unexpected-finally")), {
-      code: "ENOENT",
-    });
-    const identity = JSON.parse(target.identityJson);
-    const hosts = saved.value.snapshot.operations.filter(
-      (item) =>
-        item.kind === "host_operation" &&
-        item.operationId === identity.operationId,
-    );
-    assert.equal(hosts.length, 1);
-    const selectedHost = hosts[0];
-    assert.ok(selectedHost && selectedHost.kind === "host_operation");
-    const host = selectedHost;
-    assert.equal(host.recoveryId, `host-operation.${identity.operationId}`);
-    assert.equal(host.purpose, "authentication");
-    assert.ok(host.rootIdentity);
-    const hostRoot = path.join(root, ".crdd", "coordinator", host.operationId);
-    const otherOperations = saved.value.snapshot.operations.filter(
-      (item) =>
-        item.recoveryId !== recoveryId && item.recoveryId !== host.recoveryId,
-    );
-    let discovered = false;
-    let discoveries = 0;
-    const restartEvents: string[] = [];
-    /**
-     * fresh Readerで同exact操作を取得する。
-     * @responsibility 保存不明を旧Snapshotやpacketで代替しない。
-     * @trace PRL-IT-013
-     * @precondition 現在Root Capabilityが有効である。
-     * @stimulus 本番Readerと短期排他を使用する。
-     * @observation 対象操作と非対象全文。
-     * @oracle Reader／解放不明・非対象差は拒否する。
-     * @cleanup Readerが短期排他を解放する。
-     * @boundary 親観測と現在保存。
-     */
-    function currentTarget() {
-      const current = store.readState(prepareFixtureRecovery(rootCapability), {
-        scope: "recovery",
-      });
-      assert.equal(current.status, "completed");
-      assert.equal(current.lockReleased, true);
-      assert.ok(current.value);
-      assert.deepEqual(
-        current.value.snapshot.operations.filter(
-          (item) =>
-            item.recoveryId !== recoveryId &&
-            item.recoveryId !== host.recoveryId,
-        ),
-        otherOperations,
-      );
-      const currentHosts = current.value.snapshot.operations.filter(
-        (item) =>
-          item.kind === "host_operation" &&
-          item.operationId === host.operationId,
-      );
-      assert.equal(currentHosts.length, 1);
-      const currentHost = currentHosts[0];
-      assert.ok(currentHost && currentHost.kind === "host_operation");
-      for (const key of [
-        "kind",
-        "operationId",
-        "recoveryId",
-        "purpose",
-        "createdAt",
-        "rootIdentity",
-        "childIdentities",
-        "git",
-      ] as const)
-        assert.deepEqual(currentHost[key], host[key]);
-      const item = current.value.snapshot.operations.find(
-        (item): item is ExecutionOperationRecord =>
-          item.kind === "docker_task" && item.recoveryId === recoveryId,
-      );
-      assert.ok(item);
-      return item;
-    }
-    cp.spawnSync = ((...args: unknown[]) => {
-      if (args[0] === trust.executablePath) {
-        assert.ok(Array.isArray(args[1]));
-        const argv = args[1] as string[];
-        if (argv[2] === "container") {
-          assert.deepEqual(argv, [
-            "--host",
-            endpoint,
-            "container",
-            "ls",
-            "--quiet",
-            "--no-trunc",
-          ]);
-          return Reflect.apply(originalSpawnSync, cp, args);
-        }
-        if (argv[2] === "version") {
-          assert.deepEqual(argv, [
-            "--host",
-            endpoint,
-            "version",
-            "--format",
-            "{{json .Server}}",
-          ]);
-          return Reflect.apply(originalSpawnSync, cp, args);
-        }
-        assert.deepEqual(argv.slice(0, 3), ["--host", endpoint, "--config"]);
-        assert.equal(typeof argv[3], "string");
-        assert.ok(path.isAbsolute(argv[3] ?? ""));
-        const command = argv.slice(4);
-        const readOnly =
-          command[0] === "version" ||
-          command[0] === "info" ||
-          (["container", "network", "image", "volume"].includes(
-            command[0] ?? "",
-          ) &&
-            ["ls", "inspect"].includes(command[1] ?? ""));
-        if (!readOnly) {
-          assert.deepEqual(command, ["container", "rm", "--force", dockerId]);
-          if (absentAuth && stage === "prepare_absence") {
-            preparationRmRequests++;
-            assert.equal(preparationRmRequests, 1);
-            const result = Reflect.apply(originalSpawnSync, cp, args);
-            if (
-              !result.error &&
-              result.status === 0 &&
-              result.signal === null &&
-              result.stderr === ""
-            )
-              preparationRmSuccesses++;
-            return result;
-          }
-          assert.equal(absentAuth, false);
-          assert.equal(discovered, true);
-          assertRecordedAuthReceipt(currentTarget(), dockerId);
-          rmRequests++;
-          assert.equal(rmRequests, 1);
-          const result = Reflect.apply(originalSpawnSync, cp, args);
-          if (
-            !result.error &&
-            result.status === 0 &&
-            result.signal === null &&
-            result.stderr === ""
-          )
-            rmSuccesses++;
-          return result;
-        }
-      }
-      return Reflect.apply(originalSpawnSync, cp, args);
-    }) as typeof cp.spawnSync;
-    processObserverInstalled = true;
-    syncBuiltinESMExports();
-    restartMock = mock.module(
-      new URL(
-        "../../../docker-isolation/src/docker-desktop/restart.ts",
-        import.meta.url,
-      ).href,
-      {
-        namedExports: {
-          ...dockerRestartOperations,
-          restartDesktop: async (
-            input: Parameters<typeof dockerRestartOperations.restartDesktop>[0],
-          ) => {
-            restartCalls++;
-            assert.equal(restartCalls, 1);
-            return dockerRestartOperations.restartDesktop(
-              {
-                ...input,
-                onRequesting: () => {
-                  const result = input.onRequesting();
-                  assert.equal(result, undefined);
-                  restartEvents.push("before_request");
-                  return result;
-                },
-                onEvent: (event) => {
-                  input.onEvent?.(event);
-                  restartEvents.push(event.event);
-                  currentTarget();
-                },
-              },
-              getIsolationSettings(),
-            );
-          },
-        },
-      },
-    );
-    recoveryMock = mock.module(
-      new URL(
-        "../../../docker-isolation/src/cleanup/execute.ts",
-        import.meta.url,
-      ).href,
-      {
-        namedExports: {
-          ...recoveryOperations,
-          createTrustedDockerRecoveryExecutor: (
-            input: Parameters<
-              typeof recoveryOperations.createTrustedDockerRecoveryExecutor
-            >[0],
-            request: Parameters<
-              typeof recoveryOperations.createTrustedDockerRecoveryExecutor
-            >[1],
-          ) => {
-            const created =
-              recoveryOperations.createTrustedDockerRecoveryExecutor(
-                input,
-                request,
-              );
-            if (created.status !== "ready") return created;
-            return {
-              ...created,
-              executor: {
-                ...created.executor,
-                discoverSubmitted: (
-                  expectation: Parameters<
-                    typeof created.executor.discoverSubmitted
-                  >[0],
-                ) => {
-                  assert.equal(
-                    expectation.expectedName,
-                    target.resources?.snapshot.resources.find(
-                      (r) => r.key === "create_subscription_auth_probe",
-                    )?.identity.name,
-                  );
-                  const found = created.executor.discoverSubmitted(expectation);
-                  assert.equal(found, absentAuth ? null : dockerId);
-                  discoveries++;
-                  assert.equal(discoveries, 1);
-                  discovered = !absentAuth;
-                  return found;
-                },
-                observeAbsent: (
-                  ...args: Parameters<typeof created.executor.observeAbsent>
-                ) => {
-                  assert.equal(absentAuth, true);
-                  assert.equal(args[0], "container");
-                  assert.equal(
-                    args[1],
-                    target.resources?.snapshot.resources.find(
-                      (r) => r.key === "create_subscription_auth_probe",
-                    )?.identity.name,
-                  );
-                  assert.equal(args[2], identity.ownershipLabel);
-                  assert.equal(args.length, 3);
-                  const observed = created.executor.observeAbsent(...args);
-                  assert.equal(observed, true);
-                  absenceRounds++;
-                  assert.ok(absenceRounds <= 2);
-                  currentTarget();
-                  return observed;
-                },
-                recoverObserved: (
-                  ...args: Parameters<typeof created.executor.recoverObserved>
-                ) => {
-                  assert.equal(discovered, true);
-                  assert.equal(args[0].key, "create_subscription_auth_probe");
-                  assert.equal(args[0].dockerId, dockerId);
-                  assertRecordedAuthReceipt(currentTarget(), dockerId);
-                  recoverObservedCalls++;
-                  assert.equal(recoverObservedCalls, 1);
-                  return created.executor.recoverObserved(...args);
-                },
-              },
-            };
-          },
-        },
-      },
-    );
-    if (absentAuth)
-      storeMock = mock.module(
-        import.meta.resolve("@qual-lab/crdd-execution-model"),
-        {
-          namedExports: {
-            ...store,
-            saveRecoveryCheckpoint: (
-              ...args: Parameters<typeof store.saveRecoveryCheckpoint>
-            ) => {
-              if (args[3].kind !== "authentication_unknown_closure")
-                return store.saveRecoveryCheckpoint(...args);
-              assert.equal(args[1], recoveryId);
-              assert.equal(absenceRounds, 2);
-              const result = store.saveRecoveryCheckpoint(...args);
-              assert.equal(result.status, "completed");
-              assert.equal(result.snapshotConfirmed, true);
-              assert.equal(result.lockReleased, true);
-              const closed = currentTarget();
-              assert.ok(closed.resources);
-              const auth = closed.resources.checkpoints.find(
-                (c) => c.key === "create_subscription_auth_probe",
-              );
-              assert.ok(auth);
-              assert.equal(auth.submission, "intent_saved");
-              assert.equal(auth.receiptSource, null);
-              assert.equal(auth.observation, "absent");
-              assert.ok(auth.absenceEvidenceSha256);
-              assert.equal(
-                closed.resources.snapshot.resources.find(
-                  (r) => r.key === auth.key,
-                )?.identity.dockerId,
-                null,
-              );
-              closureSaves++;
-              assert.equal(closureSaves, 1);
-              return result;
-            },
-          },
-        },
-      );
-    const lifecycle = (await import(
-      new URL(
-        "../../src/lifecycle/environment.ts?auth-create-parent",
-        import.meta.url,
-      ).href
-    )) as typeof import("../../src/lifecycle/environment.ts");
-    lifecycleMock = mock.module(
-      new URL("../../src/lifecycle/environment.ts", import.meta.url).href,
-      { namedExports: { ...lifecycle } },
-    );
-    const { readRecoveryResourceSnapshots } = await import(
-      "./recovery-resource-expectations.ts"
-    );
-    const expectation = readRecoveryResourceSnapshots(target).find(
-      (value) => value.key === "create_subscription_auth_probe",
-    );
-    assert.ok(expectation);
-    const authExpectation = expectation;
-    /**
-     * 同じ停止Containerが存在し、元隔離構成を満たすことを確認する。
-     * @responsibility 再起動による消失を回収成功の正対照にしない。
-     * @trace PRL-IT-013
-     * @precondition 同じpacket IDと現在保存から期待値を導出済みである。
-     * @stimulus ID指定inspectをfresh実行する。
-     * @observation 単一ID・固定構成・created状態。
-     * @oracle ID差・欠測・構成差・起動済みは拒否する。
-     * @cleanup N/A: 読取りのみ。
-     * @boundary 実Engineの正対照。
-     */
-    function positiveControl() {
-      const values = JSON.parse(readDocker(["container", "inspect", dockerId]));
-      assert.equal(values.length, 1);
-      assert.deepEqual(
-        [values[0].Id, values[0].Name, values[0].Config?.Labels],
-        [
-          dockerId,
-          "/" + authExpectation.identity.name,
-          Object.fromEntries([
-            authExpectation.identity.ownershipLabel.split("="),
-          ]),
-        ],
-      );
-      assert.equal(values[0].State.Status, "created");
-    }
-    stage = "restart";
-    positiveControl();
-    currentTarget();
-    assert.deepEqual(baseline(dockerId, false, true), before);
-    const restart = (await import(
-      new URL(
-        "../../src/lifecycle/environment.ts?auth-create-parent",
-        import.meta.url,
-      ).href
-    )) as typeof import("../../src/lifecycle/environment.ts");
-    const restarted = await restart.executeDockerRestartForRecovery(
-      recoveryId,
-      abort.signal,
-      rootCapability,
-    );
-    restartStopFailure = restarted.stopFailure;
-    restartStartFailure = restarted.startFailure;
-    restartResultClass =
-      restarted.status === "completed"
-        ? "completed"
-        : restarted.status === "blocked"
-          ? "blocked"
-          : "invalid_joint_result";
-    assert.equal(restarted.status, "completed");
-    assert.equal(restarted.restartCompleted, true);
-    assert.equal(restarted.cleanupConfirmed, true);
-    assert.equal(restarted.primaryFailure, null);
-    assert.equal(restarted.cleanupFailure, null);
-    assert.equal(restartCalls, 1);
-    assert.deepEqual(restartEvents, [
-      "before_request",
-      "request_accepted",
-      "settled",
-    ]);
-    const restartCheckpoint = currentTarget().dockerRestart;
-    assert.ok(restartCheckpoint);
-    assert.equal(restartCheckpoint.request, "confirmed");
-    assert.equal(restartCheckpoint.cleanup, "confirmed");
-    assert.equal(restartCheckpoint.result?.status, "completed");
-    if (absentAuth) {
-      assert.equal(restarted.recoveryId, recoveryId);
-      assert.equal(restartCheckpoint.result?.request, "confirmed");
-      assert.equal(restartCheckpoint.result?.effectOutcomeUnknown, false);
-    }
-    stage = "recover";
-    positiveControl();
-    assert.deepEqual(baseline(dockerId, true), before);
-    if (absentAuth) {
-      stage = "prepare_absence";
-      const currentAuth = currentTarget().resources?.checkpoints.find(
-        (value) => value.key === "create_subscription_auth_probe",
-      );
-      assert.deepEqual(
-        currentAuth,
-        target.resources?.checkpoints.find(
-          (value) => value.key === "create_subscription_auth_probe",
-        ),
-      );
-
-      positiveControl();
-      assert.deepEqual(baseline(dockerId), before);
-      const stateBefore = fs.lstatSync(statePath, { bigint: true });
-      assert.equal(stateBefore.isSymbolicLink(), false);
-      assert.equal(stateBefore.isFile(), true);
-      const preservedBefore = {
-        identity: [
-          stateBefore.dev,
-          stateBefore.ino,
-          stateBefore.birthtimeNs,
-        ].map(String),
-        bytes: fs.readFileSync(statePath),
-        operation: currentTarget(),
-      };
-      assert.equal(
-        readDocker(["container", "rm", "--force", dockerId]).trim(),
-        dockerId,
-      );
-      assert.equal(preparationRmRequests, 1);
-      assert.equal(preparationRmSuccesses, 1);
-      for (const filters of [
-        [`id=${dockerId}`],
-        [
-          `name=^/${target.resources?.snapshot.resources.find((r) => r.key === "create_subscription_auth_probe")?.identity.name}$`,
-          `label=${identity.ownershipLabel}`,
-        ],
-      ])
-        assert.equal(
-          readDocker([
-            "container",
-            "ls",
-            "--all",
-            "--no-trunc",
-            ...filters.flatMap((value) => ["--filter", value]),
-            "--format",
-            "{{.ID}}",
-          ]).trim(),
-          "",
-        );
-      assert.deepEqual(baseline(), before);
-      const stateAfter = fs.lstatSync(statePath, { bigint: true });
-      assert.equal(stateAfter.isSymbolicLink(), false);
-      assert.equal(stateAfter.isFile(), true);
-      const preservedAfter = {
-        identity: [stateAfter.dev, stateAfter.ino, stateAfter.birthtimeNs].map(
-          String,
-        ),
-        bytes: fs.readFileSync(statePath),
-        operation: currentTarget(),
-      };
-      assert.deepEqual(preservedAfter, preservedBefore);
-      stage = "recover";
-    }
-    const recovered = await lifecycle.recoverDockerTaskForCurrentConsumer(
-      recoveryId,
-      rootCapability,
-      abort.signal,
-    );
-    assert.equal(recovered.status, "recovered");
-    assert.equal(recovered.taskRecoveryCompleted, true);
-    assert.equal(recovered.dockerCleanupConfirmed, true);
-    assert.equal(recovered.hostCleanupConfirmed, true);
-    assert.equal(recovered.locksReleased, true);
-    assert.equal(recovered.historyConfirmed, true);
-    assert.equal(discoveries, 1);
-    assert.equal(recoverObservedCalls, absentAuth ? 0 : 1);
-    assert.equal(rmRequests, absentAuth ? 0 : 1);
-    assert.equal(rmSuccesses, absentAuth ? 0 : 1);
-    if (absentAuth) {
-      assert.equal(absenceRounds, 2);
-      assert.equal(closureSaves, 1);
-    }
-    stage = "absence";
-    for (let sample = 0; sample < 2; sample++) {
-      if (sample) await setTimeout(250);
-      for (const filters of [
-        [`id=${dockerId}`],
-        [
-          `name=^/${target.resources?.snapshot.resources.find((r) => r.key === "create_subscription_auth_probe")?.identity.name}$`,
-        ],
-        [
-          `name=^/${target.resources?.snapshot.resources.find((r) => r.key === "create_subscription_auth_probe")?.identity.name}$`,
-          `label=${identity.ownershipLabel}`,
-        ],
-      ])
-        assert.equal(
-          readDocker([
-            "container",
-            "ls",
-            "--all",
-            "--no-trunc",
-            ...filters.flatMap((value) => ["--filter", value]),
-            "--format",
-            "{{.ID}}",
-          ]).trim(),
-          "",
-        );
-    }
-    assert.deepEqual(baseline(), before);
-    const final = store.readState(prepareFixtureRecovery(rootCapability), {
-      scope: "recovery",
-    });
-    assert.equal(final.status, "completed");
-    assert.equal(final.lockReleased, true);
-    assert.ok(final.value);
-    assert.deepEqual(
-      final.value.snapshot.operations.filter(
-        (item) => item.recoveryId !== host.recoveryId,
-      ),
-      otherOperations,
-    );
-    const finalHosts = final.value.snapshot.operations.filter(
-      (item) => item.recoveryId === host.recoveryId,
-    );
-    assert.equal(finalHosts.length, 1);
-    assert.deepEqual(finalHosts[0], {
-      ...host,
-      phase: "terminal",
-      cleanup: "confirmed",
-    });
-    assert.throws(() => fs.lstatSync(hostRoot), { code: "ENOENT" });
-    verificationCompleted = true;
-    stage = "root_cleanup";
-    const cleanupTree = captureAuthCreateCleanupTree(root);
-    assert.deepEqual(captureAuthCreateCleanupTree(root), cleanupTree);
-    assert.equal(abort.signal.aborted, false);
-    assert.equal(path.dirname(root), area.directory);
-    assert.equal(fs.realpathSync(area.directory), area.directory);
-    assert.equal(fs.realpathSync(root), root);
-    const currentRoot = fs.lstatSync(root, { bigint: true });
-    assert.deepEqual(
-      [currentRoot.dev, currentRoot.ino, currentRoot.birthtimeNs].map(String),
-      rootIdentity,
-    );
-    fs.rmSync(root, { recursive: true, force: true });
-    assert.throws(() => fs.lstatSync(root), { code: "ENOENT" });
-    rootCleanupConfirmed = true;
-    process.stdout.write(
-      `${JSON.stringify({ contract: "crdd-coordinator/auth-create-closure-verification", status: "completed", recoveryId, restartCalls, recoverObservedCalls, rmRequests, rmSuccesses, ...(absentAuth ? { mode: "absent_auth", preparationRmRequests, preparationRmSuccesses, absenceRounds, closureSaves } : {}), absenceSamples: 2, verificationCompleted, rootCleanupConfirmed, providerRequestIssued: false, preexistingPersistentDataDeleted: false, genericUnknownClosureVerified: false })}\n`,
-    );
-  } catch (error) {
-    process.exitCode = 2;
-    let failureClass = "unknown";
-    let failureCode: string | null = null;
-    let failureLine: number | null = null;
-    let baselineDifference: string[] = [];
-    let networkSetDifference: {
-      addedIds: string[];
-      removedIds: string[];
-    } | null = null;
-    try {
-      if (error instanceof Error) {
-        failureClass =
-          error instanceof assert.AssertionError ? "assertion" : "exception";
-        const code = (error as Error & { code?: unknown }).code;
-        if (
-          typeof code === "string" &&
-          [
-            "ERR_ASSERTION",
-            "ERR_MODULE_NOT_FOUND",
-            "ERR_MODULE_NOT_MOCKED",
-            "ERR_INVALID_ARG_VALUE",
-          ].includes(code)
-        )
-          failureCode = code;
-        const ownUrl = import.meta.url;
-        const frame = error.stack
-          ?.split("\n")
-          .find(
-            (line) =>
-              line.trim().startsWith("at ") &&
-              (line.includes(`(${ownUrl}:`) ||
-                line.trim().startsWith(`at ${ownUrl}:`)),
-          );
-        const suffix = frame?.slice(frame.indexOf(ownUrl) + ownUrl.length);
-        const match = suffix && /^:(\d+):\d+\)?$/u.exec(suffix);
-        if (match) failureLine = Number(match[1]);
-        if (error instanceof assert.AssertionError) {
-          const actual =
-            typeof error.actual === "object" && error.actual !== null
-              ? (error.actual as Record<string, unknown>)
-              : null;
-          const expected =
-            typeof error.expected === "object" && error.expected !== null
-              ? (error.expected as Record<string, unknown>)
-              : null;
-          const fields = ["containers", "networks", "volumes", "images"];
-          if (
-            actual &&
-            expected &&
-            fields.every(
-              (field) =>
-                Object.hasOwn(actual, field) &&
-                Object.hasOwn(expected, field) &&
-                Array.isArray(actual[field]) &&
-                Array.isArray(expected[field]),
-            ) &&
-            Object.keys(actual).length === fields.length &&
-            Object.keys(expected).length === fields.length
-          ) {
-            baselineDifference = fields.filter(
-              (field) =>
-                JSON.stringify(actual[field]) !==
-                JSON.stringify(expected[field]),
-            );
-            // 診断だけの上限。超過時も元の停止理由・比較結果は維持する。
-            try {
-              const snapshots: string[][] = [];
-              for (const value of [actual.networks, expected.networks]) {
-                if (!Array.isArray(value)) throw new Error("network_shape");
-                const length = value.length;
-                if (!Number.isInteger(length) || length < 0 || length > 128)
-                  throw new Error("network_bound");
-                const ids: string[] = [];
-                for (let index = 0; index < length; index++) {
-                  const descriptor = Object.getOwnPropertyDescriptor(
-                    value,
-                    String(index),
-                  );
-                  if (
-                    !descriptor ||
-                    !Object.hasOwn(descriptor, "value") ||
-                    typeof descriptor.value !== "string" ||
-                    !/^[a-f0-9]{64}$/u.test(descriptor.value)
-                  )
-                    throw new Error("network_id");
-                  ids.push(descriptor.value);
-                }
-                snapshots.push(ids);
-              }
-              const actualIds = new Set(snapshots[0]);
-              const expectedIds = new Set(snapshots[1]);
-              if (baselineDifference.includes("networks"))
-                networkSetDifference = {
-                  addedIds: [...actualIds]
-                    .filter((id) => !expectedIds.has(id))
-                    .sort(),
-                  removedIds: [...expectedIds]
-                    .filter((id) => !actualIds.has(id))
-                    .sort(),
-                };
-            } catch {
-              networkSetDifference = null;
-            }
-          }
-        }
-      }
-    } catch {
-      failureClass = "unknown";
-      failureCode = null;
-      failureLine = null;
-    }
-    process.stdout.write(
-      `${JSON.stringify({ contract: "crdd-coordinator/auth-create-closure-verification", status: "blocked", stage, recoveryId, verificationCompleted, rootCleanupConfirmed, rootMayRemain: !rootCleanupConfirmed, containerMayRemain: !verificationCompleted && stage !== "prepare", automaticRetryIssued: false, diagnostic: { failureClass, failureCode, failureLine, restartResultClass, restartStopFailure, restartStartFailure, restartCalls, recoverObservedCalls, rmRequests, rmSuccesses, ...(baselineDifference.length ? { baselineDifference } : {}), ...(networkSetDifference ? { networkSetDifference } : {}), ...(absentAuth ? { preparationRmRequests, preparationRmSuccesses, absenceRounds, closureSaves } : {}) } })}\n`,
-    );
-  } finally {
-    lifecycleMock?.restore();
-    storeMock?.restore();
-    recoveryMock?.restore();
-    restartMock?.restore();
-    if (processObserverInstalled) {
-      cp.spawnSync = originalSpawnSync;
-      syncBuiltinESMExports();
-    }
-    process.off("SIGINT", cancel);
-  }
-}
-
 if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
-  await executeApprovedAuthCreateClosure();
+) {
+  const args = process.argv.slice(2);
+  assert.deepEqual(
+    args,
+    args[1] === "--verify-absent-auth"
+      ? ["--execute-approved", "--verify-absent-auth"]
+      : ["--execute-approved"],
+  );
+  const { executeApprovedWorkAuthCreateClosure } = await import(
+    "./docker-work-auth-create-closure.ts"
+  );
+  await executeApprovedWorkAuthCreateClosure(
+    args[1] === "--verify-absent-auth",
+  );
+}

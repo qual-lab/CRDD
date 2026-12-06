@@ -16,6 +16,12 @@ const HOST_WINDOWS_PREFIX = "Host Windows:";
 const portableTestDirectories = ["unit", "integration", "system"] as const;
 const gateFiles = [
   {
+    file: "integration/work-attempt-execution.contract.test.ts",
+    prefixOccurrences: 2,
+    expandedCases: 45,
+    expansion: /test\("Host Windows:/,
+  },
+  {
     file: "integration/development-native-observation.integration.test.ts",
     prefixOccurrences: 1,
     expandedCases: 1,
@@ -28,22 +34,11 @@ const gateFiles = [
     expansion: /test\("Host Windows:/,
   },
   {
-    file: "integration/coordinator-state-storage.contract.test.ts",
-    prefixOccurrences: 2,
-    expandedCases: 3,
-    expansion: /for \(const consumer of \[/,
-  },
-  {
-    file: "integration/docker-restart-recovery-storage.contract.test.ts",
-    prefixOccurrences: 1,
-    expandedCases: 2,
-    expansion: /for \(const issuedFailure of \[false, true\]\)/,
-  },
-  {
-    file: "integration/docker-recovery-owner-reentry.contract.test.ts",
+    file: "integration/docker-probe-completion.contract.test.ts",
     prefixOccurrences: 3,
-    expandedCases: 13,
-    expansion: /for \(const \{ repeatCount, retained \} of \[/,
+    expandedCases: 10,
+    expansion:
+      /for \(const mode of \["host", "docker", "docker-exit", "auth"\] as const\)/,
   },
   {
     file: "integration/docker-auth-create-closure.contract.test.ts",
@@ -53,21 +48,9 @@ const gateFiles = [
   },
   {
     file: "integration/host-recovery-record.contract.test.ts",
-    prefixOccurrences: 1,
-    expandedCases: 38,
-    expansion: /for \(const scenario of \[/,
-  },
-  {
-    file: "integration/current-host-transition.integration.test.ts",
-    prefixOccurrences: 1,
-    expandedCases: 21,
-    expansion: /for \(const publicationFault of \[/,
-  },
-  {
-    file: "integration/coordinator-task-process.integration.test.ts",
-    prefixOccurrences: 1,
-    expandedCases: 2,
-    expansion: /for \(const cleanupConfirmed of \[true, false\]\)/,
+    prefixOccurrences: 2,
+    expandedCases: 24,
+    expansion: /for \(const \[scenario, absence\] of \[/,
   },
   {
     file: "integration/codex-executor-sandbox.integration.test.ts",
@@ -80,18 +63,6 @@ const gateFiles = [
     prefixOccurrences: 1,
     expandedCases: 2,
     expansion: /for \(const dockerCleanupConfirmed of \[true, false\]\)/,
-  },
-  {
-    file: "integration/task-durable-foundation.contract.test.ts",
-    prefixOccurrences: 6,
-    expandedCases: 6,
-    expansion: /test\("Host Windows:/,
-  },
-  {
-    file: "integration/docker-repair-owner.contract.test.ts",
-    prefixOccurrences: 13,
-    expandedCases: 13,
-    expansion: /test\("Host Windows:/,
   },
 ] as const;
 
@@ -138,7 +109,7 @@ function countHostTestRegistrations(source: string): number {
  * @precondition 現行package設定を読む。
  * @stimulus 旧aliasと通常checkを照合する。
  * @observation 旧aliasの不存在と現行checkの維持。
- * @oracle 通常の整形・型・lint・台帳確認を保持する。
+ * @oracle 通常の整形・型・lintを保持する。
  * @cleanup N/A: 読取りだけ。
  * @boundary 実行Profileの配置回帰。
  */
@@ -153,7 +124,7 @@ test("旧署名graphの任意実行入口を残さず通常checkを維持する"
     assert.equal(scripts[name], undefined, name);
   assert.equal(
     scripts.check,
-    "npm run format:check && npm run typecheck && npm run lint && npm run execution-traceability:check && npm run task-design-traceability:check",
+    "npm run format:check && npm run typecheck && npm run lint",
   );
 });
 
@@ -200,7 +171,7 @@ test("Portable試験とHost Windows試験は同じ実環境専用の閉集合を
   );
   assert.equal(
     scripts["test:host-windows"],
-    'node --experimental-test-module-mocks --test --test-concurrency=1 "--test-name-pattern=^Host Windows:" ./tests/integration/docker-effect-dispatch.contract.test.ts ./tests/integration/coordinator-state-storage.contract.test.ts ./tests/integration/docker-restart-recovery-storage.contract.test.ts ./tests/integration/docker-recovery-owner-reentry.contract.test.ts ./tests/integration/host-recovery-record.contract.test.ts ./tests/integration/current-host-transition.integration.test.ts ./tests/integration/coordinator-task-process.integration.test.ts ./tests/integration/codex-executor-sandbox.integration.test.ts ./tests/integration/docker-process-controller.contract.test.ts ./tests/integration/task-durable-foundation.contract.test.ts ./tests/integration/docker-repair-owner.contract.test.ts ./tests/integration/docker-auth-create-closure.contract.test.ts ./tests/integration/development-native-observation.integration.test.ts',
+    'node --experimental-test-module-mocks --test --test-concurrency=1 "--test-name-pattern=^Host Windows:" ./tests/integration/docker-effect-dispatch.contract.test.ts ./tests/integration/docker-probe-completion.contract.test.ts ./tests/integration/host-recovery-record.contract.test.ts ./tests/integration/codex-executor-sandbox.integration.test.ts ./tests/integration/docker-process-controller.contract.test.ts ./tests/integration/docker-auth-create-closure.contract.test.ts ./tests/integration/development-native-observation.integration.test.ts ./tests/integration/work-attempt-execution.contract.test.ts',
   );
   assert.equal(scripts.test, "npm run check && npm run test:run");
   assert.equal(scripts["test:run"], "npm run test:portable");
@@ -236,87 +207,88 @@ test("Portable試験とHost Windows試験は同じ実環境専用の閉集合を
     const occurrences = countHostTestRegistrations(source);
     assert.equal(occurrences, prefixOccurrences, file);
     assert.match(source, expansion);
+    if (file === "integration/work-attempt-execution.contract.test.ts") {
+      const modes = source.match(
+        /test\(\s*"Host Windows: 分割Taskの起動・取消・回収と終端保存を確認する"[\s\S]*?^\s*for \(const mode of \[([\s\S]*?)\] as const\) \{/mu,
+      );
+      assert.ok(modes);
+      const names = [...(modes[1] ?? "").matchAll(/"([a-z_]+)"/gu)].map(
+        (match) => match[1],
+      );
+      assert.equal(names.length + 1, expandedCases);
+      assert.equal(new Set(names).size, names.length);
+      for (const name of [
+        "provider_nonzero",
+        "cancel_receipt_late",
+        "cancel_receipt_rejected",
+        "cancel_termination_unknown",
+        "cancel_cleanup_unknown",
+        "process_cleanup_unknown",
+      ])
+        assert.ok(names.includes(name), name);
+    }
     if (file === "integration/host-recovery-record.contract.test.ts") {
       const cases = source.match(
-        /^for \(const scenario of \[([\s\S]*?)\]\) \{/mu,
+        /^const probeScenarios = \[([\s\S]*?)\] as const;/mu,
       );
       assert.ok(cases);
       const names = [...(cases[1] ?? "").matchAll(/"([a-z_]+)"/gu)].map(
         (match) => match[1],
       );
-      assert.equal(names.length, expandedCases);
-      assert.equal(new Set(names).size, expandedCases);
-    }
-    if (file === "integration/current-host-transition.integration.test.ts") {
-      const cases = source.match(
-        /^for \(const publicationFault of \[([\s\S]*?)\] as const\) \{/mu,
+      const absentCases = source.match(
+        /^const absentBeforeCleanupScenarios = \[([\s\S]*?)\] as const satisfies/mu,
       );
-      assert.ok(cases);
-      const names = [...(cases[1] ?? "").matchAll(/"([a-z_]+)"/gu)].map(
+      assert.ok(absentCases);
+      const absent = [...(absentCases[1] ?? "").matchAll(/"([a-z_]+)"/gu)].map(
         (match) => match[1],
       );
-      assert.equal(names.length, expandedCases);
-      assert.equal(new Set(names).size, expandedCases);
-    }
-    if (file === "integration/coordinator-state-storage.contract.test.ts") {
-      assert.match(
-        source,
-        /for \(const consumer of \["workbench", "coordinator_cli"\] as const\)/u,
-      );
-    }
-    if (file === "integration/docker-recovery-owner-reentry.contract.test.ts") {
-      const ownerLoop = executableTestSource(source).match(
-        /for \(const \{ repeatCount, retained \} of \[([\s\S]*?)\]\)/u,
-      );
-      assert.ok(ownerLoop);
-      assert.deepEqual(
-        [
-          ...(ownerLoop[1] ?? "").matchAll(
-            /\{ repeatCount: (\d+), retained: (true|false) \}/gu,
-          ),
-        ].map((match) => [Number(match[1]), match[2] === "true"]),
-        [
-          [1, false],
-          [1, true],
-          [2, false],
-        ],
-      );
-      const producerLoop = source.match(
-        /^for \(const producerMode of \[([\s\S]*?)\] as const\)/mu,
-      );
-      assert.ok(producerLoop);
-      assert.deepEqual(
-        [...(producerLoop[1] ?? "").matchAll(/"([^"]+)"/gu)].map(
-          (match) => match[1],
-        ),
-        [
-          "producer",
-          "state_saved",
-          "host_started",
-          "cleanup_withheld",
-          "parent_terminated",
-        ],
-      );
-      const faultLoop = executableTestSource(source).match(
-        /for \(const fault of \[([\s\S]*?)\]\)\s*\{\s*test\(`Host Windows: 認証create通常例外/u,
-      );
-      assert.ok(faultLoop);
-      const faultValues = [...(faultLoop[1] ?? "").matchAll(/"([^"]+)"/gu)].map(
-        (match) => match[1],
-      );
-      assert.deepEqual(faultValues, [
-        "image",
-        "inspect",
-        "before_unknown",
-        "after_unknown",
-        "packet",
+      assert.deepEqual(absent, [
+        "probe_cleanup_intent_refused",
+        "probe_cleanup_intent_response_lost",
+        "probe_cleanup_intent_authorization_lost",
       ]);
-      assert.equal(new Set(faultValues).size, 5);
+      for (const name of absent) {
+        assert.ok(names.includes(name), name);
+        names.push(`${name} (Root不在)`);
+      }
+      const interruptionModes = source.match(
+        /for \(const \[mode, exit, children, confirmed, pending\] of \[([\s\S]*?)\] as const\) \{/u,
+      );
+      assert.ok(interruptionModes);
+      const interrupted = [
+        ...(interruptionModes[1] ?? "").matchAll(/\["([a-z_]+)",/gu),
+      ].map((match) => match[1]);
+      assert.deepEqual(interrupted, [
+        "crash_after_root",
+        "crash_after_child",
+        "root_receipt_refused",
+        "child_receipt_refused",
+        "root_receipt_response_lost",
+      ]);
+      names.push(...interrupted);
+      assert.equal(names.length, expandedCases);
+      assert.equal(new Set(names).size, expandedCases);
+    }
+    if (file === "integration/docker-probe-completion.contract.test.ts") {
+      const faults = source.match(
+        /分割回復CLIはHost清掃の保存・物理処置・終端の境界を区別する"[\s\S]*?for \(const fault of \[([\s\S]*?)\] as const\)/u,
+      );
+      assert.ok(faults);
+      assert.deepEqual(
+        [...(faults[1] ?? "").matchAll(/"([^"]+)"/gu)].map((match) => match[1]),
+        [
+          "intent_blocked",
+          "intent_saved",
+          "host_removed",
+          "host_relocated",
+          "terminal_blocked",
+        ],
+      );
     }
     gateCount += expandedCases;
     assert.match(scripts["test:host-windows"] ?? "", new RegExp(file));
   }
-  assert.equal(gateCount, 105);
+  assert.equal(gateCount, 86);
 });
 
 /**

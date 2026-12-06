@@ -287,6 +287,7 @@ test("必要な隔離技術APIは公開し内部生成Primitiveは公開しな�
     "cleanupIsolation",
     "inspectIsolation",
     "describeIsolationConfiguration",
+    "buildWorkspaceSubmoduleMountPair",
   ] as const)
     assert.equal(typeof namespace[name], "function", name);
   for (const name of [
@@ -340,8 +341,7 @@ test("固定Probe記述は共通Image正本へ移しても公開値を維持す�
     runtimeProfile: {
       backend: "docker_desktop_linux",
       endpoint: "local_named_pipe",
-      dockerCliTrust:
-        "fixed_path_valid_windows_authenticode_docker_inc_and_operation_snapshot",
+      dockerCliTrust: "fixed_path_and_operation_identity",
       imagePinnedByDigest: true,
       networkMode: "none",
     },

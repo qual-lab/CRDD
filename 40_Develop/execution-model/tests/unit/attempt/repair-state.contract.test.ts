@@ -9,7 +9,21 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
+import {
+  prepareRepairCheckpointRecord,
+  prepareRepairDisposalProgressRecord,
+  prepareRepairDisposalRecord,
+  prepareRepairOperationRecord,
+  prepareRepairRetentionRecord,
+  prepareRepairSessionRecord,
+} from "../../../src/attempt/repair.ts";
+import {
+  validateEnvironmentRepairCheckpointTransition,
+  validateEnvironmentRepairDisposalTransition,
+  validateEnvironmentRepairSessionCheckpoint,
+} from "../../../src/attempt/transition.ts";
 import {
   createEnvironmentRepairDisposalCheckpoint,
   decodeEnvironmentRepairCheckpoint,
@@ -19,11 +33,129 @@ import {
   isRepairDisposalSettled,
   prepareEnvironmentRepairSessionCheckpoint,
 } from "../../../src/attempt/validation.ts";
-import {
-  validateEnvironmentRepairCheckpointTransition,
-  validateEnvironmentRepairDisposalTransition,
-  validateEnvironmentRepairSessionCheckpoint,
-} from "../../../src/attempt/transition.ts";
+
+/**
+ * 保存形式を使わず、一件の修復候補に同じ回復参照と既存の拒否条件を適用する。
+ * @trace ERB-UT-036
+ * @boundary 合成値。修復・ファイル読取り・認可を行わない。
+ */
+test("修復候補は同じ回復参照を維持し、判断や発行の飛び越しを拒否する", () => {
+  const binding = "b".repeat(64);
+  const nonce = "e".repeat(64);
+  const identity = `${JSON.stringify({
+    schema: "crdd-coordinator/docker-repair-identity/v3",
+    kind: "docker_repair",
+    operationNonce: nonce,
+    operationId: "OP-100004",
+    repositoryBinding: binding,
+    consumer: "coordinator_cli",
+  })}\n`;
+  const started = prepareRepairOperationRecord(identity, binding);
+  const hash = createHash("sha256").update(identity).digest("hex");
+  assert.ok(started);
+  assert.equal(started.recoveryId, `docker-repair.${nonce}.${hash}`);
+  assert.equal(prepareRepairOperationRecord(identity, "c".repeat(64)), null);
+  assert.equal(prepareRepairOperationRecord(identity.trimEnd(), binding), null);
+  const update = {
+    phase: "repairing",
+    disposition: "not_applicable",
+    checkpoint: null,
+    primaryFailure: null,
+    outcome: null,
+  };
+  assert.deepEqual(
+    prepareRepairCheckpointRecord(started, update, binding),
+    started,
+  );
+  assert.equal(
+    prepareRepairCheckpointRecord(
+      started,
+      { ...update, recoveryId: "other" },
+      binding,
+    ),
+    null,
+  );
+  assert.equal(
+    prepareRepairCheckpointRecord(
+      started,
+      { ...update, phase: "terminal" },
+      binding,
+    ),
+    null,
+  );
+  assert.equal(prepareRepairSessionRecord(started, binding), null);
+  assert.equal(prepareRepairRetentionRecord(started, {}, binding), null);
+  assert.equal(
+    prepareRepairDisposalRecord(started, "2026-12-03T00:00:00.000Z", binding),
+    null,
+  );
+  assert.equal(
+    prepareRepairDisposalProgressRecord(
+      started,
+      "primary",
+      createEnvironmentRepairDisposalCheckpoint(),
+      binding,
+    ),
+    null,
+  );
+  const observed = initial();
+  for (const key of actionNames)
+    observed.actions[key] = {
+      intent: "saved",
+      request: "issued",
+      result: "confirmed",
+    };
+  for (const [index, key] of directoryNames.entries()) {
+    const identity = { ...id, ino: String(index + 2) };
+    observed.directories[key] = {
+      expected: identity,
+      source: { state: "absent", identity: null },
+      retained: { state: "present", identity },
+    };
+  }
+  const checkpoint = decodeEnvironmentRepairCheckpoint({
+    ...observed,
+    engine: "ready",
+    stale: "retained",
+    hostSafety: "safe",
+    cleanup: "confirmed",
+  });
+  assert.ok(checkpoint);
+  const decision = prepareRepairDisposalRecord(
+    {
+      ...started,
+      phase: "awaiting_disposition",
+      disposition: "pending_human_decision",
+      checkpoint,
+      outcome: {
+        status: "recovered",
+        reason: "docker_repair_recovered",
+        cleanupConfirmed: true,
+      },
+    },
+    "2026-12-03T00:00:00.000Z",
+    binding,
+  );
+  assert.ok(decision?.disposal);
+  assert.equal(
+    prepareRepairDisposalProgressRecord(
+      decision,
+      "primary",
+      decision.disposal.checkpoint,
+      binding,
+    ),
+    decision,
+  );
+  assert.equal(
+    prepareRepairDisposalProgressRecord(
+      decision,
+      "primary",
+      decision.disposal.checkpoint,
+      "c".repeat(64),
+    ),
+    null,
+  );
+});
 
 /**
  * 保持対象の形検査を元checkpointや実観測と分離する。
@@ -860,97 +992,5 @@ test("修復checkpoint: 三用途の実体固定と保持を検査する", () =>
     const malformed = structuredClone(before);
     malformed.directories[key].source.state = "unknown";
     assert.equal(decodeEnvironmentRepairCheckpoint(malformed), null);
-  }
-});
-
-/**
- * 統合回復保存の用途と必須証拠を閉じた入力で区別する。
- * @responsibility 不正要求でOwner確認や保存Effectを発行しない。
- * @trace ERB-UT-036
- * @precondition 不正Repositoryとメモリ入力だけを使用する。
- * @stimulus Getter・Proxy・未知kind・用途違いの証拠を渡す。
- * @observation trap、Owner呼出し、拒否と保存確認を取得する。
- * @oracle すべて拒否、trap0、Owner0、保存未確定。
- * @cleanup N/A: 外部資源なし。
- * @boundary 回復保存の公開Request捕捉。
- */
-test("回復保存は用途別の必須証拠を混同せず実行Propertyを評価しない", async () => {
-  const { saveRecoveryCheckpoint } = await import("../../../src/index.ts");
-  let traps = 0,
-    owners = 0;
-  const owner = () => {
-    owners++;
-    return true;
-  };
-  const getter = {
-    kind: "terminal",
-    get assertOwner() {
-      traps++;
-      return owner;
-    },
-  };
-  const proxy = new Proxy(
-    { kind: "terminal", assertOwner: owner },
-    {
-      get() {
-        traps++;
-        throw Error("get");
-      },
-      getPrototypeOf() {
-        traps++;
-        throw Error("prototype");
-      },
-      ownKeys() {
-        traps++;
-        throw Error("keys");
-      },
-    },
-  );
-  const invalid = [
-    getter,
-    proxy,
-    { kind: "unknown", value: null, assertOwner: owner },
-    { kind: "terminal", value: null, assertOwner: owner },
-    { kind: "resource", assertOwner: owner },
-    { kind: "restart", assertOwner: owner },
-    { kind: "host_cleanup", assertOwner: owner, publication: null },
-    { kind: "host_cleanup", assertAbsentOwner: owner },
-    { kind: "resource_publication", assertOwner: owner },
-    { kind: "resource_publication", publication: null, assertOwner: owner },
-    {
-      kind: "resource_publication",
-      publication: { before: Buffer.alloc(0), candidate: Buffer.alloc(0) },
-      assertOwner: owner,
-    },
-    {
-      kind: "terminal",
-      publication: { before: Buffer.alloc(0), candidate: Buffer.alloc(0) },
-      assertOwner: owner,
-    },
-    {
-      kind: "resource_publication",
-      publication: {
-        get before() {
-          traps++;
-          return Buffer.alloc(0);
-        },
-        candidate: Buffer.alloc(0),
-      },
-      assertOwner: owner,
-    },
-  ];
-  for (const request of invalid) {
-    for (const before of [null, Buffer.alloc(0)]) {
-      const result = Reflect.apply(saveRecoveryCheckpoint, undefined, [
-        null,
-        "exact",
-        before,
-        request,
-      ]);
-      assert.equal(result.status, "blocked");
-      assert.equal(result.snapshotConfirmed, false);
-      assert.equal(traps, 0);
-      assert.equal(owners, 0);
-    }
   }
 });

@@ -10,11 +10,418 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { readViewResponse } from "../../src/api/view.ts";
 import {
   inspectWorkbenchManagementUsers,
   readManagementPermissions,
 } from "../../src/api/access.ts";
+import {
+  validateCurrentMilestone,
+  validateWorkObjectiveProgress,
+  validateWorkTaskAttempt,
+  validateWorkWorkspacePage,
+} from "../../src/api/response.ts";
+import {
+  readViewResponse,
+  readWorkTaskStartAvailability,
+} from "../../src/api/view.ts";
+
+test("新規試行は選択中のTaskの明示的な開始案内だけを表示に使う", async () => {
+  const fetchBefore = globalThis.fetch;
+  const locationBefore = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "location",
+  );
+  const origin = "http://127.0.0.1:12345";
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin },
+  });
+  try {
+    const task = { kind: "task", id: "task-one", availableActions: ["start"] };
+    for (const [body, allowed] of [
+      [task, true],
+      [{ ...task, id: "another-task" }, false],
+      [{ ...task, kind: "objective" }, false],
+      [{ ...task, availableActions: [] }, false],
+      [{ ...task, availableActions: ["cancel", "start"] }, false],
+      [{ kind: "task", id: "task-one" }, false],
+    ] as const) {
+      globalThis.fetch = async (input) => {
+        assert.equal(
+          String(input),
+          `${origin}/api/repositories/repo-one/tasks/task-one`,
+        );
+        return Response.json(body);
+      };
+      assert.equal(
+        await readWorkTaskStartAvailability(
+          "repo-one",
+          "task-one",
+          new AbortController().signal,
+          true,
+        ),
+        allowed,
+      );
+    }
+  } finally {
+    globalThis.fetch = fetchBefore;
+    if (locationBefore)
+      Object.defineProperty(globalThis, "location", locationBefore);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});
+
+test("中断の観測と確定を区別し、観測段階の試行操作とプロセス識別情報を受け付けない", () => {
+  const summary = {
+    attemptId: "attempt-one",
+    state: "dispatching",
+    executionObservation: "interrupted",
+  };
+  const standalone = {
+    ...summary,
+    taskId: "task-one",
+    workspaceId: "direct",
+    availableActions: [],
+  };
+  assert.deepEqual(validateWorkTaskAttempt(standalone, "task-one"), standalone);
+  const terminal = {
+    taskId: standalone.taskId,
+    workspaceId: standalone.workspaceId,
+    attemptId: summary.attemptId,
+    availableActions: [],
+    state: "terminal",
+    outcome: "interrupted",
+  };
+  assert.deepEqual(validateWorkTaskAttempt(terminal, "task-one"), terminal);
+  for (const invalid of [
+    { ...standalone, availableActions: ["cancel"] },
+    { ...standalone, state: "paused" },
+    { ...standalone, executionObservation: "failed" },
+    { ...standalone, launchProcess: { pid: 1 } },
+  ])
+    assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
+  const progress = {
+    objectiveId: "objective-one",
+    coordinationState: "running",
+    workspaceId: "direct",
+    availableActions: ["pause"],
+    tasks: [{ taskId: "task-one", attempt: summary }],
+  };
+  assert.deepEqual(
+    validateWorkObjectiveProgress(progress, "objective-one"),
+    progress,
+  );
+  for (const invalid of [
+    { ...summary, availableActions: ["cancel"] },
+    { ...summary, state: "terminal", outcome: "interrupted" },
+    { ...summary, launchGeneration: "generation-one" },
+  ]) {
+    assert.throws(() =>
+      validateWorkObjectiveProgress(
+        {
+          ...progress,
+          tasks: [{ taskId: "task-one", attempt: invalid }],
+        },
+        "objective-one",
+      ),
+    );
+  }
+});
+
+test("個別試行だけが最終レビューの本文を受け付ける", () => {
+  const attempt = {
+    attemptId: "attempt-one",
+    state: "terminal",
+    outcome: "failed",
+    review: { decision: "changes_requested", findingCount: 2, roundCount: 2 },
+  };
+  const standalone = {
+    taskId: "task-one",
+    workspaceId: "direct",
+    availableActions: [],
+    ...attempt,
+  };
+  assert.deepEqual(validateWorkTaskAttempt(standalone, "task-one"), standalone);
+  const finding = {
+    severity: "high",
+    path: "src/index.ts",
+    category: "implementation_defect",
+    criterionNumber: 1,
+    message: "確認した指摘",
+  };
+  const details = {
+    summary: "最終レビューの要約",
+    findings: [finding, { ...finding, criterionNumber: 2 }],
+  };
+  const failed = { ...standalone, reviewDetails: details };
+  const approved = {
+    ...standalone,
+    outcome: "completed",
+    review: { decision: "approved", findingCount: 0, roundCount: 2 },
+    reviewDetails: { ...details, findings: [] },
+  };
+  for (const value of [failed, approved]) {
+    assert.deepEqual(validateWorkTaskAttempt(value, "task-one"), value);
+  }
+  const progress = {
+    objectiveId: "objective-one",
+    coordinationState: "running",
+    workspaceId: "direct",
+    availableActions: [],
+    tasks: [{ taskId: "task-one", attempt }],
+  };
+  assert.deepEqual(
+    validateWorkObjectiveProgress(progress, progress.objectiveId),
+    progress,
+  );
+  for (const invalid of [
+    { ...attempt, state: "dispatching" },
+    { ...attempt, outcome: "completed" },
+    { ...attempt, review: { ...attempt.review, findingCount: -1 } },
+    { ...attempt, review: { ...attempt.review, roundCount: -1 } },
+    { ...attempt, review: { ...attempt.review, roundCount: 1.5 } },
+    { ...attempt, review: { ...attempt.review, findings: ["private"] } },
+    { ...attempt, review: { ...attempt.review, decision: "approved" } },
+  ]) {
+    assert.throws(() =>
+      validateWorkTaskAttempt({ ...standalone, ...invalid }, "task-one"),
+    );
+    assert.throws(() =>
+      validateWorkObjectiveProgress(
+        {
+          ...progress,
+          tasks: [{ taskId: "task-one", attempt: invalid }],
+        },
+        progress.objectiveId,
+      ),
+    );
+  }
+  assert.throws(() =>
+    validateWorkObjectiveProgress(
+      {
+        ...progress,
+        tasks: [
+          {
+            taskId: "task-one",
+            attempt: { ...attempt, reviewDetails: details },
+          },
+        ],
+      },
+      progress.objectiveId,
+    ),
+  );
+  for (const invalid of [
+    { ...failed, review: undefined },
+    { ...failed, reviewDetails: { ...details, summary: " " } },
+    { ...failed, reviewDetails: { ...details, findings: [finding] } },
+    { ...failed, reviewDetails: { ...details, privateHash: "secret" } },
+    {
+      ...failed,
+      reviewDetails: {
+        ...details,
+        findings: [finding, { ...finding, cause: "invalid key" }],
+      },
+    },
+    { ...approved, reviewDetails: details },
+  ]) {
+    assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
+  }
+});
+
+/** 機械向けのレビュー本文は画面上で文字列として扱う。 @trace ARCH-000012 */
+test("試行パネルは同じ内容の所見も残し、HTMLやリンクとして解釈しない", async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    oxc: { jsx: { runtime: "automatic" } },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { optimizeDeps: { noDiscovery: true, include: [] } },
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: "custom",
+  });
+  t.after(() => vite.close());
+  const { WorkAttemptReviewReport, workAttemptStatusLabel } =
+    (await vite.ssrLoadModule(
+      "/src/components/task-attempt-panel.tsx",
+    )) as typeof import("../../src/components/task-attempt-panel.tsx");
+  const interrupted = {
+    attemptId: "attempt-one",
+    state: "terminal",
+    outcome: "interrupted",
+  } as const;
+  const observed = {
+    attemptId: "attempt-one",
+    state: "dispatching",
+    executionObservation: "interrupted",
+  } as const;
+  assert.equal(workAttemptStatusLabel(interrupted), "中断確定（回収済み）");
+  assert.equal(
+    workAttemptStatusLabel(observed),
+    "実行プロセスの中断を検出（回収未確認）",
+  );
+  const finding = {
+    severity: "high",
+    path: "src/index.ts",
+    category: "implementation_defect",
+    criterionNumber: 2,
+    message: "<script>detected</script> https://example.invalid/",
+  } as const;
+  const html = renderToStaticMarkup(
+    createElement(WorkAttemptReviewReport, {
+      report: {
+        summary: "最終要約 <img src=review>",
+        findings: [finding, { ...finding }],
+      },
+    }),
+  );
+  assert.match(html, /最終要約 &lt;img/u);
+  assert.match(html, /実装の不備 \/ 受入条件 2/u);
+  assert.match(html, /<code>src\/index\.ts<\/code>/u);
+  assert.match(html, /&lt;script&gt;detected&lt;\/script&gt;/u);
+  assert.equal([...html.matchAll(/<li>/gu)].length, 2);
+  assert.doesNotMatch(html, /<(?:a|img|script)\b/u);
+});
+
+test("レビュー停止理由は変更要求で終えた失敗だけに表示し、判断の内部情報は受け付けない", () => {
+  const attempt = {
+    attemptId: "attempt-one",
+    state: "terminal",
+    outcome: "failed",
+    reason: "independent_review_not_approved",
+    review: { decision: "changes_requested", findingCount: 1, roundCount: 3 },
+  };
+  const progress = {
+    objectiveId: "objective-one",
+    coordinationState: "paused",
+    workspaceId: "direct",
+    availableActions: ["resume"],
+    tasks: [{ taskId: "task-one", attempt }],
+  };
+  const standalone = {
+    ...attempt,
+    taskId: "task-one",
+    workspaceId: "direct",
+    availableActions: [],
+  };
+  assert.deepEqual(validateWorkTaskAttempt(standalone, "task-one"), standalone);
+  assert.deepEqual(
+    validateWorkObjectiveProgress(progress, progress.objectiveId),
+    progress,
+  );
+  for (const invalid of [
+    { ...standalone, outcome: "cancelled" },
+    { ...standalone, reason: "anything" },
+    { ...standalone, review: { ...attempt.review, findingCount: 0 } },
+    { ...standalone, reviewStop: { decisionId: "private" } },
+  ])
+    assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
+  const pending = {
+    ...progress,
+    availableActions: [],
+    tasks: [
+      {
+        taskId: "task-one",
+        attempt: {
+          attemptId: "attempt-one",
+          state: "paused",
+          availableActions: ["cancel"],
+        },
+      },
+    ],
+  };
+  assert.deepEqual(
+    validateWorkObjectiveProgress(pending, progress.objectiveId),
+    pending,
+  );
+});
+
+test("補足計画がない場合もロードマップの現在のマイルストーンを表示する", async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    oxc: { jsx: { runtime: "automatic" } },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { optimizeDeps: { noDiscovery: true, include: [] } },
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: "custom",
+  });
+  t.after(() => vite.close());
+  const { CurrentMilestonePanel } = (await vite.ssrLoadModule(
+    "/src/components/current-milestone-panel.tsx",
+  )) as typeof import("../../src/components/current-milestone-panel.tsx");
+  const response = {
+    repositoryId: "repository.one",
+    state: "current",
+    milestone: {
+      milestoneId: "Phase1",
+      outcome: "作業を一覧にする",
+      foundations: "定義を先に登録する",
+      outOfScope: "自動開始",
+    },
+    plan: null,
+  };
+  const observation = validateCurrentMilestone(response, "repository.one");
+  assert.deepEqual(observation, {
+    state: "available",
+    milestone: response.milestone,
+    releasePlan: null,
+  });
+  const html = renderToStaticMarkup(
+    createElement(CurrentMilestonePanel, {
+      observation,
+      selectedRepositoryId: "repository.one",
+      ownerArtifacts: {
+        state: "available",
+        reason: null,
+        artifacts: [
+          {
+            relativePath: "99_Roadmap/01_Roadmap.md",
+            title: "ロードマップ",
+            category: "project_plan",
+            origin: "fixed",
+            sourceSection: null,
+          },
+        ],
+      },
+    }),
+  );
+  for (const value of Object.values(response.milestone))
+    assert.ok(html.includes(value));
+  assert.doesNotMatch(html, /未指定|確認不能|リリース計画/u);
+  assert.match(
+    html,
+    /href="\/owner-artifact\?path=99_Roadmap%2F01_Roadmap\.md&amp;repositoryId=repository\.one"/u,
+  );
+  assert.throws(
+    () => validateCurrentMilestone(response, "repository.other"),
+    /workbench_current_milestone_unavailable/u,
+  );
+});
+
+test("作業領域の選択一覧は公開IDと現在ページに含まれる継続だけを受け付ける", () => {
+  const id = "12345678-0000-0000-0000-000000000001";
+  const direct = { workspaceId: "direct", name: "Direct" };
+  const isolated = { workspaceId: id, name: "調査用" };
+  const page = { workspaces: [isolated, direct], continuation: "direct" };
+  assert.deepEqual(validateWorkWorkspacePage(page, ""), page);
+  for (const invalid of [
+    { ...page, queueId: "queue-1" },
+    { ...page, workspaces: [direct, direct] },
+    { ...page, workspaces: [direct, isolated] },
+    { ...page, workspaces: [{ ...direct, workspaceId: "unknown" }] },
+    { ...page, workspaces: [{ ...direct, name: "" }] },
+    { ...page, continuation: id },
+    { ...page, workspaces: [] },
+    { ...page, continuation: undefined },
+  ]) {
+    assert.throws(
+      () => validateWorkWorkspacePage(invalid, ""),
+      /workbench_workspace_page_invalid/u,
+    );
+  }
+  assert.throws(
+    () => validateWorkWorkspacePage(page, id),
+    /workbench_workspace_page_invalid/u,
+  );
+});
 
 test("管理画面はAMの操作許可を使い、欠落や不正な許可から推測しない", () => {
   const permissions = {
@@ -137,7 +544,6 @@ function selectionConfig() {
       executor: task,
       independent_reviewer: task,
       result_integration: advice,
-      advice,
     },
     workTypes: { coding: { label: "Coding" } },
     overrides: {},
@@ -168,10 +574,15 @@ function mainResponse() {
       },
       topics: collection,
       meetings: collection,
-      plan: {
+      currentMilestone: {
         state: "available",
-        reason: null,
-        projection: {
+        milestone: {
+          milestoneId: "v2",
+          outcome: "実装対象を明示する",
+          foundations: "版ごとの設計",
+          outOfScope: "自動再送",
+        },
+        releasePlan: {
           publishedBaseline: "v1",
           targetVersion: "v2",
           targetReleaseDate: null,
@@ -180,20 +591,6 @@ function mainResponse() {
           scheduleRisk: "unknown",
           scope: [],
           dependencies: [],
-        },
-      },
-      quality: {
-        state: "available",
-        reason: null,
-        projection: {
-          overallState: "unknown",
-          target: "fixture",
-          observed: "",
-          unobserved: "",
-          knownGap: "",
-          nextGate: "",
-          humanDecision: "",
-          rationale: {},
         },
       },
       ownerArtifacts: {
@@ -226,6 +623,7 @@ function mainResponse() {
           status: "not_configured",
           reason: "fixture",
           destination: null,
+          destinationIdentity: null,
           branch: null,
           localBranch: null,
           revisionIdentity: null,
@@ -253,19 +651,13 @@ function mainResponse() {
       },
     },
     aiSelectionManagement: { allowed: false, result: null, snapshot: null },
-    aiRequest: {
-      configured: false,
-      additionalHosts: null,
-      snapshot: null,
-      notice: null,
-    },
   });
   assert.equal(response.view, "main");
   return response;
 }
 
 /** @trace ERB-IT-021 */
-test("概要と専用資源から表示を組み立て、別リポジトリには問い合わせない", async () => {
+test("セッションと専用資源から表示を組み立て、別リポジトリには問い合わせない", async () => {
   const fetchBefore = globalThis.fetch;
   const locationBefore = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -278,39 +670,101 @@ test("概要と専用資源から表示を組み立て、別リポジトリに�
   });
   try {
     const model = mainResponse();
-    const omitted = new Set([
-      "topicPage",
-      "topicQuery",
-      "meetingPage",
-      "meetingQuery",
-      "aiSelection",
-    ]);
-    const overview = {
-      ...Object.fromEntries(
-        Object.entries(model).filter(([key]) => !omitted.has(key)),
-      ),
-      projectData: Object.fromEntries(
-        Object.entries(model.projectData).filter(
-          ([key]) => key !== "topics" && key !== "meetings",
-        ),
-      ),
-      aiSelectionCatalog: model.aiSelection?.catalog,
-      aiSelectionManagement: { allowed: false },
-    };
-    const repositoryId = model.projectData.context.repositoryId;
+    const { context } = model.projectData;
+    const { repositoryId, projectId, repositoryRole } = context;
     const reads: string[] = [];
     const requests = `/api/repositories/${repositoryId}`;
+    let worktreeRepositoryId = repositoryId;
+    let milestoneStatus = 200;
+    let includeReleasePlan = true;
+    let workspaceAccess: string | undefined;
+    let contextFailure: string | undefined;
     globalThis.fetch = async (input) => {
       const { pathname, search } = new URL(String(input));
       reads.push(pathname + search);
-      if (pathname === "/api/workbench/overview")
-        return Response.json(overview);
+      if (pathname === "/api/session")
+        return Response.json(
+          workspaceAccess !== undefined
+            ? {
+                mode: "shared",
+                actionToken: model.actionToken,
+                loginProviders: [{ id: "google", displayName: "Google" }],
+                username: "fixture",
+                role: "developer",
+                management: {},
+              }
+            : {
+                mode: "single",
+                repositoryId,
+                actionToken: model.actionToken,
+                recordActionsConfigured: true,
+                repositoryActions: [],
+              },
+        );
+      if (pathname === `${requests}/context` && contextFailure)
+        return Response.json({ error: contextFailure }, { status: 403 });
+      if (pathname === `${requests}/context`)
+        return Response.json(
+          {
+            projectId,
+            state: "complete",
+            sources: [
+              {
+                repositoryId,
+                repositoryRole,
+                context,
+                state: "complete",
+                revision: "fixture",
+              },
+            ],
+          },
+          workspaceAccess === undefined
+            ? undefined
+            : { headers: { "x-crdd-workspace-access": workspaceAccess } },
+        );
       if (pathname === `${requests}/topics`)
         return Response.json(model.topicPage);
       if (pathname === `${requests}/meetings`)
         return new Response(null, { status: 503 });
       if (pathname === `${requests}/ai-selection`)
-        return Response.json(model.aiSelection?.selection);
+        return Response.json({
+          ...model.aiSelection,
+          additionalHosts: ["policy.example.invalid"],
+          canSave: true,
+        });
+      if (pathname === `${requests}/workspaces/direct/status`)
+        return Response.json({
+          kind: "status",
+          workspaceId: "direct",
+          repositoryId: worktreeRepositoryId,
+          worktree: model.projectData.repository,
+        });
+      if (pathname === `${requests}/artifacts`)
+        return Response.json({
+          repositoryId,
+          catalog: model.projectData.ownerArtifacts,
+        });
+      if (pathname === `${requests}/milestones/current`) {
+        if (milestoneStatus !== 200)
+          return Response.json(
+            { error: "milestone_unavailable" },
+            { status: milestoneStatus },
+          );
+        const milestone = model.projectData.currentMilestone;
+        assert.equal(milestone.state, "available");
+        return Response.json({
+          repositoryId,
+          state: "current",
+          milestone: milestone.milestone,
+          plan: includeReleasePlan
+            ? {
+                state: "available",
+                reason: null,
+                projection: milestone.releasePlan,
+              }
+            : null,
+        });
+      }
       throw new Error("unexpected_resource");
     };
     const signal = new AbortController().signal;
@@ -325,17 +779,84 @@ test("概要と専用資源から表示を組み立て、別リポジトリに�
     assert.equal(page.topicQuery.query, "abc");
     assert.equal(page.projectData.meetings.state, "unknown");
     assert.equal(page.aiSelection?.selection.status, "missing");
+    assert.equal(page.aiSelectionManagement.allowed, true);
+    assert.equal(page.projectData.repository.state, "available");
+    assert.deepEqual(
+      page.projectData.currentMilestone,
+      model.projectData.currentMilestone,
+    );
+    assert.deepEqual(
+      page.projectData.ownerArtifacts,
+      model.projectData.ownerArtifacts,
+    );
     assert.deepEqual(reads, [
-      `/api/workbench/overview?repositoryId=${repositoryId}`,
+      "/api/session",
+      `${requests}/context`,
       `${requests}/topics?limit=20&sort=id_asc&query=abc&states=open`,
       `${requests}/meetings?limit=20&sort=occurred_desc&pendingOnly=true`,
       `${requests}/ai-selection`,
+      `${requests}/workspaces/direct/status`,
+      `${requests}/artifacts`,
+      `${requests}/milestones/current`,
     ]);
+    includeReleasePlan = false;
+    const roadmapOnly = await readViewResponse(
+      new URL(`/?repositoryId=${repositoryId}`, origin),
+      signal,
+    );
+    assert.equal(roadmapOnly.view, "main");
+    assert.deepEqual(roadmapOnly.projectData.currentMilestone, {
+      ...model.projectData.currentMilestone,
+      releasePlan: null,
+    });
+    worktreeRepositoryId = "other";
+    milestoneStatus = 503;
+    const incomplete = await readViewResponse(
+      new URL(`/?repositoryId=${repositoryId}`, origin),
+      signal,
+    );
+    assert.equal(incomplete.view, "main");
+    assert.equal(incomplete.projectData.repository.state, "unknown");
+    assert.equal(incomplete.projectData.repository.changeSet, null);
+    assert.equal(incomplete.projectData.currentMilestone.state, "unknown");
+    milestoneStatus = 404;
+    const notConfigured = await readViewResponse(
+      new URL(`/?repositoryId=${repositoryId}`, origin),
+      signal,
+    );
+    assert.equal(notConfigured.view, "main");
+    assert.equal(
+      notConfigured.projectData.currentMilestone.state,
+      "not_configured",
+    );
     reads.length = 0;
     await assert.rejects(
       readViewResponse(new URL("/?repositoryId=other", origin), signal),
     );
-    assert.deepEqual(reads, ["/api/workbench/overview?repositoryId=other"]);
+    assert.deepEqual(reads, ["/api/session"]);
+    const selected = new URL(`/?repositoryId=${repositoryId}`, origin);
+    for (const access of ["read", "write"] as const) {
+      workspaceAccess = access;
+      const shared = await readViewResponse(selected, signal);
+      assert.equal(shared.view, "main");
+      assert.equal(shared.workspaceAccess, access);
+      assert.equal(shared.selectedRepositoryId, repositoryId);
+      assert.deepEqual(
+        shared.repositoryActions,
+        access === "write"
+          ? ["prepare", "unprepare", "create_commit", "push_commit"]
+          : [],
+      );
+    }
+    contextFailure = "git_host_link_required";
+    assert.equal((await readViewResponse(selected, signal)).view, "access");
+    contextFailure = "project_context_unavailable";
+    await assert.rejects(readViewResponse(selected, signal));
+    contextFailure = undefined;
+    reads.length = 0;
+    workspaceAccess = "read, write";
+    await assert.rejects(readViewResponse(selected, signal));
+    assert.deepEqual(reads, ["/api/session", `${requests}/context`]);
   } finally {
     globalThis.fetch = fetchBefore;
     if (locationBefore)
@@ -419,9 +940,21 @@ test("通常ログインと招待は提供元の表示名と個別の送り先�
   const { AccessWorkbench } = (await vite.ssrLoadModule(
     "/src/pages/access.tsx",
   )) as typeof import("../../src/pages/access.tsx");
-  const { ExternalLoginOptions } = (await vite.ssrLoadModule(
+  const { ExternalLoginOptions, GitHostLinkNotice } = (await vite.ssrLoadModule(
     "/src/components/connection.tsx",
   )) as typeof import("../../src/components/connection.tsx");
+  await t.test("一覧のGitHub案内は連携状態だけで決まる", () => {
+    const github = { id: "github", host: "github.com", displayName: "GitHub" };
+    const render = (connected: boolean) =>
+      renderToStaticMarkup(
+        createElement(GitHostLinkNotice, {
+          connections: [{ ...github, connected }],
+        }),
+      );
+    assert.match(render(false), /このセッションではGitHubが未連携です/u);
+    assert.match(render(false), /href="(#git-host-connect-github)"/u);
+    assert.equal(render(true), "");
+  });
   const priorWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", {
     configurable: true,
@@ -480,7 +1013,7 @@ test("通常ログインと招待は提供元の表示名と個別の送り先�
   assert.match(forms[1] ?? "", /招待を使って提供元Bでログイン/u);
 });
 
-test("Google共有画面の作業領域権限を、単体や通常Gitの書込みへ読み替えない", () => {
+test("Google共有画面では書込み権限のある作業領域だけにGitの操作を表示する", () => {
   const main = mainResponse();
   const hosted = {
     ...main,
@@ -496,7 +1029,12 @@ test("Google共有画面の作業領域権限を、単体や通常Gitの書込�
     validateViewResponse({
       ...hosted,
       workspaceAccess: "write",
-      repositoryActions: ["prepare", "unprepare"],
+      repositoryActions: [
+        "prepare",
+        "unprepare",
+        "create_commit",
+        "push_commit",
+      ],
     }).view,
     "main",
   );
@@ -507,7 +1045,7 @@ test("Google共有画面の作業領域権限を、単体や通常Gitの書込�
     { ...hosted, workspaceAccess: "read", repositoryActions: ["prepare"] },
     {
       ...hosted,
-      workspaceAccess: "write",
+      workspaceAccess: "read",
       repositoryActions: ["create_commit", "push_commit"],
     },
     {
@@ -586,7 +1124,6 @@ test("Workbench Clientは契約不正JSONを描画前に拒否する", () => {
       meetingPage: {},
       meetingQuery: {},
       credentials: {},
-      aiRequest: {},
     },
     {
       contract: "crdd/workbench/view/v1",
@@ -665,48 +1202,29 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
     /workbench_client_model_invalid/u,
   );
 
-  const invalidQuality = structuredClone(model) as unknown as {
-    projectData: {
-      quality: {
-        projection: { rationale: Record<string, unknown> } | null;
-      };
-    };
-  };
-  assert.notEqual(invalidQuality.projectData.quality.projection, null);
-  if (invalidQuality.projectData.quality.projection !== null) {
-    invalidQuality.projectData.quality.projection.rationale.既知Gap = {
-      unsafe: true,
-    };
-  }
-  assert.throws(
-    () => validateViewResponse(invalidQuality),
-    /workbench_client_model_invalid/u,
-  );
-
   const invalidPlan = structuredClone(model) as unknown as {
     projectData: {
-      plan: {
-        projection: { scope: unknown[] } | null;
+      currentMilestone: {
+        releasePlan: { scope: unknown[] };
       };
     };
   };
-  assert.notEqual(invalidPlan.projectData.plan.projection, null);
-  if (invalidPlan.projectData.plan.projection !== null) {
-    invalidPlan.projectData.plan.projection.scope = [
-      { item: { unsafe: true }, disposition: "in_scope", rationale: "x" },
-    ];
-  }
+  invalidPlan.projectData.currentMilestone.releasePlan.scope = [
+    { item: { unsafe: true }, disposition: "in_scope", rationale: "x" },
+  ];
   assert.throws(
     () => validateViewResponse(invalidPlan),
     /workbench_client_model_invalid/u,
   );
 
-  const invalidPlanReason = structuredClone(model) as unknown as {
-    projectData: { plan: { reason: unknown } };
+  const mismatchedPlan = structuredClone(model) as unknown as {
+    projectData: {
+      currentMilestone: { releasePlan: { targetVersion: string } };
+    };
   };
-  invalidPlanReason.projectData.plan.reason = { unsafe: true };
+  mismatchedPlan.projectData.currentMilestone.releasePlan.targetVersion = "v3";
   assert.throws(
-    () => validateViewResponse(invalidPlanReason),
+    () => validateViewResponse(mismatchedPlan),
     /workbench_client_model_invalid/u,
   );
 
@@ -967,22 +1485,6 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
   });
   assert.equal(isFederatedProject(nullComplete), false);
 
-  const invalidQualityState = structuredClone(model) as unknown as {
-    projectData: {
-      quality: {
-        state: string;
-        projection: unknown;
-        reason: unknown;
-      };
-    };
-  };
-  invalidQualityState.projectData.quality.state = "unknown";
-  invalidQualityState.projectData.quality.reason = "observation_failed";
-  assert.throws(
-    () => validateViewResponse(invalidQualityState),
-    /workbench_client_model_invalid/u,
-  );
-
   const invalidOwnerState = structuredClone(model) as unknown as {
     projectData: {
       ownerArtifacts: { state: string; reason: unknown };
@@ -1049,36 +1551,14 @@ test("Main表示は未信頼JSONの状態と相関を検証する", () => {
 });
 
 /** @trace ERB-IT-021 */
-test("活動APIの応答は投影・履歴・実行選択の相関を保つ", () => {
+test("活動APIの応答は履歴とリポジトリの相関を保つ", () => {
   const base = {
     projectId: "PRJ-001",
-    sources: [{ repositoryId: "repo-a", revision: null }],
-    currentSourceRepositoryId: null,
-    state: "unknown",
-    reason: "runtime_activity_state_unknown",
-    projection: null,
+    sources: [{ repositoryId: "repo-a" }],
     eventState: "observed",
     eventReason: "runtime_activity_events_observed",
     events: [],
     eventContinuation: null,
-  };
-  const graph = {
-    repositoryId: "repo-a",
-    queueId: "queue-a",
-    workspaceId: "workspace-a",
-    milestoneId: "MILESTONE-1",
-    progress: {
-      milestoneState: "executing",
-      workProgress: "in_progress",
-      nextAction: "wait_for_task",
-    },
-  };
-  const projection = {
-    projectId: "PRJ-001",
-    milestoneId: "MILESTONE-1",
-    milestoneState: "active",
-    workProgress: "進行中",
-    nextAction: "継続",
   };
   const event = {
     repositoryId: "repo-a",
@@ -1092,39 +1572,18 @@ test("活動APIの応答は投影・履歴・実行選択の相関を保つ", ()
   const read = (input: unknown) =>
     validateExecutionActivity(input, "PRJ-001", "repo-a");
   assert.equal(
-    read({
-      ...base,
-      graphs: [graph, { ...graph, queueId: "queue-b", progress: null }],
-    }).graphs?.length,
-    2,
-  );
-  assert.equal(
-    read({
-      ...base,
-      state: "observed",
-      reason: "runtime_activity_state_observed",
-      currentSourceRepositoryId: "repo-a",
-      projection,
-    }).projection?.nextAction,
-    "継続",
+    read({ ...base, events: [{ ...event, objectiveId: null }] }).events[0]
+      ?.objectiveId,
+    null,
   );
   for (const invalid of [
     { ...base, sources: [] },
-    {
-      ...base,
-      state: "absent",
-      reason: "runtime_activity_state_absent",
-      sources: [],
-    },
-    { ...base, state: "available" },
-    { ...base, state: "observed", reason: "runtime_activity_state_observed" },
-    {
-      ...base,
-      state: "absent",
-      reason: "runtime_activity_state_absent",
-      projection,
-    },
+    { ...base, sources: [{ repositoryId: "foreign" }] },
+    { ...base, projectId: "foreign" },
+    { ...base, eventState: "available" },
+    { ...base, events: [{ ...event, repositoryId: "foreign" }] },
     { ...base, events: [{ ...event, reason: { unsafe: true } }] },
+    { ...base, events: [{ ...event, objectiveId: 1 }] },
     {
       ...base,
       eventState: "unknown",
@@ -1132,8 +1591,6 @@ test("活動APIの応答は投影・履歴・実行選択の相関を保つ", ()
       events: [event],
       eventContinuation: "cursor",
     },
-    { ...base, graphs: [graph, graph] },
-    { ...base, graphs: [{ ...graph, repositoryId: "repo-other" }] },
   ])
     assert.throws(() => read(invalid), /workbench_activity_response_invalid/u);
 });

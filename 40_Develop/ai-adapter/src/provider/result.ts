@@ -337,6 +337,15 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
   ) as ProviderEnvelopeResult<I["purpose"]>;
 }
 
+const taskReviewSummaries = new WeakMap<object, string>();
+
+/** 内容検査済みの元レビュー結果からだけ、内部搬送する要約を取り出す。 */
+export function readProviderTaskReviewSummary(result: unknown): string | null {
+  return result && typeof result === "object"
+    ? (taskReviewSummaries.get(result) ?? null)
+    : null;
+}
+
 /**
  * Provider Task Structured 結果を固定Schemaへ正規化する。
  *
@@ -405,7 +414,7 @@ export function parseTaskContent(
   }
   const value = extracted.value;
   const result = inspectTaskResultContent(value, taskRole);
-  return result.normalizedResult
+  const parsed = result.normalizedResult
     ? Object.freeze({
         status: "confirmed" as const,
         provider,
@@ -444,6 +453,15 @@ export function parseTaskContent(
         untrustedProviderTextReported: false,
         credentialAbsenceVerified: false,
       });
+  if (parsed.status === "confirmed" && "decision" in parsed.normalizedResult) {
+    // 内容検査が単独で確定した値にだけ結び付け、通常の結果欄には含めない。
+    const summary = snapshotPlainRecord(
+      value,
+      new Set(["decision", "summary", "findings"]),
+    )?.summary;
+    if (typeof summary === "string") taskReviewSummaries.set(parsed, summary);
+  }
+  return parsed;
 }
 
 /**

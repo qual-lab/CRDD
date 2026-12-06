@@ -11,46 +11,89 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 
 ### Unreleased
 
-- Repository unstage now uses `DELETE /api/repositories/{repositoryId}/staging?path=…` without a body. AI selection saves accept only `{config}`; the server still detects changes during publication.
+The current HTTP and MCP contracts are in the [Workbench Server design](06_Architecture/Details/workbench-server/01_Architecture.md) and [MCP Server design](06_Architecture/Details/mcp-server/01_Architecture.md). See the [change record](99_Roadmap/Changes/CHG-000082/change.md) for intermediate v0.22 development decisions.
+
+- Breaking package and storage change: Removed the single-snapshot reader and writers from the execution model. Task, Objective, and recovery operations use split storage only. The product does not detect, migrate, or remove existing snapshots. See the [cutover procedure](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover).
+- Breaking TypeScript package change (D-58): `access-management` no longer exports `ManagementReadKind`, and `crdd-server` no longer exports `ProjectPlanObservation`. Their internal definitions and behavior are unchanged.
+
+- Breaking MCP and OpenAPI naming change: Objective and Task CRUD tools use `list`, `get`, `create`, `update`, and `delete` without `work_`; Objective coordination tools use the same `objective` name. Workspace writes use `crdd.create_workspace`, `crdd.update_workspace`, and `crdd.delete_workspace`. There are no aliases. HTTP URLs, payloads, and behavior are unchanged. Repository registration and unregistration still manage existing repositories, not their files.
+
+- The pinned Claude Code provider image uses official stable version 2.1.332. Executors and remediation can use Bash through CRDD's fixed isolation shell; independent reviewers remain read-only and do not have Bash.
+- Breaking CLI change: Removed `coordinator run objective`. Start and manage Objectives through Workbench, REST, or MCP. The `coordinator run task` invocation is unchanged.
+- `coordinator run task` now registers a visible standalone Task in split storage and waits for one attempt. `requestId` is the Task ID. Busy workspaces are rejected without queueing behind other work. Use `workType: null` and omit `choice`; the attempt uses the repository default executor.
+- Breaking package API change: Removed `openTaskSession` and its session types. The manual workspace checks and Direct diagnostic use split-storage Task attempts. CLI invocations are unchanged.
+- Removed the legacy general-task and reviewer verification runners and their dedicated development command. Use the manual workspace check for either approved provider pairing, on Direct and Isolation. The fixed-worker recovery check remains separate.
+- Breaking CLI and package behavior: `coordinator recovery inspect` and `readRecovery` use split storage only. The recovery observation format is now `crdd-coordinator/recovery-observation/v2` and no longer includes `historyConfirmed`. Use the previous build to inspect legacy records before switching storage. In empty, uninitialized storage, inspection of Host and Docker recovery IDs reports no record without initializing storage.
+- Breaking Docker repair change: Start, resume, and retain use split storage only. Repair does not inspect or change legacy storage, and will not start unless preparation of the current storage is confirmed. Legacy IDs cannot be resumed or retained. The repair result no longer reports `historyConfirmed` or `completionSource`; `completionConfirmed` reflects the repair record, while CLI success also requires CLI cleanup.
+- Removed the execution-model APIs for legacy Docker repair records and history-based completion checks. Docker Task recovery and Docker repair rely on their respective split-storage records, not on activity history.
+- Removed the old Coordinator package exports `runTask`, `runObjective`, and `./objective-child`. The CLI and development measurement use split-storage attempts; Objective orchestration uses Workbench, REST, or MCP.
+- Removed Coordinator's snapshot-based `acceptResult`, `submitDecision`, and `inspectCoordinatorDecisionRequest` exports and their public types. The capabilities response is now revision 13. Use repository decision operations in REST or MCP.
+- Breaking API change: Split-storage writes that were not started because a short-lived lock was held now return `503` with `lock_contended` and `Retry-After: 1`. State conflicts remain `409`. MCP exposes the same reason as a tool failure. Workbench distinguishes temporary contention from an unconfirmed result and does not retry automatically.
+- Breaking change: Removed `crdd.list_access_users` and `crdd.list_registered_repositories` from MCP. Use Workbench for these administrative lists. `crdd.get_current_access` and the Workbench HTTP endpoints are unchanged.
+- The root `.gitignore` separates project patterns from CRDD's standard exclusions. Adopt the distributed `gitignore.template` as `.gitignore`, keeping standard rules last. Keeping the template under a different name preserves this repository's example files.
+- Read the selected workspace file with `GET …/workspaces/{workspaceId}/files?path=…` or `crdd.get_workspace_file`. The same Git paths as the file tree are eligible; Git and CRDD internal files, link targets, and recognized secret content are not returned.
+- List, add, remove, and check workspace ignore rules over HTTP and MCP. Only the user section can be edited. The file tree can list ignored names without exposing their contents. Staging rejects an entire selection if any selected file contains a recognized secret.
+- Milestone labels can be `Phase1`, `Stage1`, or release versions. Objective saves do not require a roadmap entry. Workbench warns only when a retrieved roadmap lacks the assigned label; unassigned Objectives remain valid. Standalone commits now use `POST …/workspaces/{workspaceId}/commits` or `crdd.commit_workspace`, committing only the selected workspace's staged changes.
+- Breaking change: repository file diffs now use `GET …/workspaces/{workspaceId}/diff`. Use `comparison=staging` to read separate staged and unstaged patches in Direct or Isolation, also available through `crdd.get_workspace_diff`. The old repository-level diff route is removed.
+- Breaking change: Git status and upstream configuration now use `GET …/workspaces/{workspaceId}/status`. The response identifies the selected workspace; the repository-level worktree route is removed.
+- Breaking change: Push uses `POST …/workspaces/{workspaceId}/push` instead of placing the commit ID in the URL. Shared mode now exposes `crdd.commit_workspace` and `crdd.push_workspace`. Its push endpoint and tool send the specified commit once to the registered HTTPS `origin` using the caller's linked GitHub account. Standalone MCP still only identifies the target for confirmation in Workbench.
+- Shared repository operations report `git_host_link_required` (HTTP 403 or an MCP tool failure) when the signed-in session has no active GitHub link, regardless of the requested repository ID. Cross-repository lists still return an empty result; Workbench shows how to connect GitHub. A missing commit author is reported separately as `git_commit_identity_unavailable`.
+- On Windows, Docker Isolation no longer checks the installed Docker executables' Authenticode signatures or publisher. It still uses fixed paths and checks that the files have not changed during the operation.
+- Breaking change: Create Objectives without `taskIds` or `dependencies`. Add Tasks to an existing Objective with `objectiveId` and, if needed, specify prerequisites as Task IDs in `requires`. The server maintains the membership index.
+
+- Breaking change: Removed the dedicated Task attempt resume endpoint and `crdd.resume_work_attempt`. Start with `POST …/tasks/{taskId}/attempts` or `crdd.start_work_attempt`. For a standalone Task, an explicit start in the same Workspace reuses an existing waiting attempt that has never been dispatched, returning the same ID and `resumed: true`. HTTP 202 confirms queue registration, not execution. After a lost response, read `GET …/tasks/{taskId}/attempts/latest` instead of automatically resending start. Automatic dispatch of waiting attempts is deferred to v0.23.
+- The corresponding MCP tools are `crdd.start_work_attempt`, `crdd.get_work_attempt`, `crdd.get_latest_work_attempt`, and `crdd.cancel_work_attempt`. Objective resume is unchanged. REST and MCP share the same execution owner, and loss of the connection after queue registration is not a Task cancellation.
+- Breaking change: Removed the dedicated Task attempt retry endpoint and `crdd.retry_work_attempt`. Start a new attempt for a standalone Task after its previous attempt ends, or resume the Objective after its last attempt has a confirmed failed, cancelled, or interrupted outcome.
+- Breaking change: Removed the dedicated work-definition initialization endpoint and MCP tool. Creating the first authorized Objective, standalone Task, or Isolation Workspace prepares split storage automatically. Listing Workspaces before storage exists does not write anything. Interrupted Direct preparation still requires explicit recovery.
+- On Windows, the Server watches dispatched attempts for interruption without waiting for a client query. In shared mode it watches only repositories whose directory and Git origin still match what was verified during registration. Authorized Task attempt reads and Objective progress can include `executionObservation: "interrupted"`; this does not certify that the attempt ended or that its resources were recovered.
+- Explicit Docker or Host-only recovery can record the original Task attempt as `outcome: "interrupted"` after verifying both cleanup and the interrupted launch. REST, MCP, and Workbench distinguish this terminal outcome from interruption detection. Recovery does not rerun the Task or forcibly remove an existing Workspace lock.
+- For a recorded split-storage attempt, `coordinator recovery inspect` distinguishes its matching Workspace lock, no lock, a different generation, and an inconclusive observation. It reports the file name and generation only for a match. Inspection does not authorize removal.
+- Removed the snapshot-based `/runs` REST endpoints and the matching MCP tools for starting, resuming, reading, and cancelling a run. Use Objective coordination and Task attempts instead. Decision operations and activity reads remain separate.
+- The REST activity endpoint and `crdd.get_execution_activity` now return execution history only. Use the Objective and Task attempt endpoints for current state; history cursors have not changed.
+- Breaking change: Removed built-in Workbench AI consultation, its REST endpoints, and Coordinator CLI `run advice`. Use an MCP client for interactive consultation. Standalone Task attempts and `run task` remain available for workspace edits.
+- File trees now use `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` or `crdd.get_workspace_tree`. Use `direct` for the primary worktree. The repository-level `/worktree/tree` endpoint was removed.
+- `POST …/tasks/{taskId}/attempts/{attemptId}/cancel` with `{}` cancels a waiting or confirmed-paused standalone attempt. For a running attempt owned by this Server, HTTP 202 confirms that cancellation was requested, not that execution has stopped.
+- End Objective coordination from Workbench, with `POST …/objectives/{objectiveId}/end`, or with `crdd.end_objective`. This releases Workspace ownership only after all attempts in the current coordination have ended. It does not cancel attempts or change Task results or acceptance.
+
+- Breaking API change: stage and unstage now use `POST` and bodyless `DELETE ?path=…` at `/api/repositories/{repositoryId}/workspaces/{workspaceId}/staging`. The repository-wide route is removed. MCP exposes `crdd.stage_workspace_files` and `crdd.unstage_workspace_files` for Direct and Isolation. AI selection saves accept only `{config}`; the server still detects changes during publication.
 - HTTP and MCP execution-definition initialization no longer accept `expectedAbsence`. The server rejects initialization if state already exists.
+- Breaking change: removed `GET`/`PUT …/milestones/{milestoneId}/plan` and `crdd.get_execution_plan` / `crdd.save_execution_plan`. Use individual Objective and Task definitions in split storage.
+- Breaking change: initialize, list, create, and update Objective and Task definitions through the repository-level REST resources or the corresponding split-storage MCP tools. The old Milestone-scoped versions of those operations are no longer published.
+- Read roadmap milestones through `GET …/milestones`, `GET …/milestones/{milestoneId}`, and `GET …/milestones/current`, or `crdd.list_milestones` and `crdd.get_milestone`. `current` reads the milestone explicitly selected in the roadmap, not the next release. The response includes a release plan only when its target matches the selected milestone. REST and MCP Objective and Task lists accept a milestone label or `none`; Tasks use the label of their owning Objective and do not store a copy.
+- Breaking change: AI selection GET now returns `selection`, `catalog`, `additionalHosts`, and `canSave`; Workbench overview no longer supplies AI selection data or edit availability. The AI selection PUT response is unchanged.
+- Breaking change: Workbench starts from `GET /api/session` in both modes; `/api/workbench/context` has been removed. Shared mode returns sign-in options with 401 when no session is present, and 503 when account verification is unavailable.
+- Breaking change: removed `GET /api/workbench/overview`. Workbench builds its main view from the session, the selected repository's `/context`, and dedicated resources.
+- Breaking change: Creating an Isolation Workspace requires a display name. Listings return `workspaces` entries with the ID and name, and creation rejects an ID with a pending deletion. Isolation Workspaces created by earlier development builds are not migrated; retire them with that build before switching, then create them again.
 - Breaking Topic and Meeting deletion change: HTTP DELETE requests have no body; MCP no longer takes a revision, reason, or confirmation flag. Deletion still refuses records referenced by other records.
-- Workspace creation and selection no longer accept `expectedGeneration` in HTTP or MCP. The server still checks for an existing Workspace and verifies state before saving.
-- Workspace discard removes uncommitted changes without client-supplied HEAD, generation, or confirmation fields. Topic and Meeting edits and management writes no longer take an expected revision. Plan saves and Objective/Task edits or deletions no longer take caller-supplied version checks; PATCH changes only supplied definition fields. The affected REST DELETE routes accept no body.
-- Breaking HTTP and MCP input change: answering, applying, and closing a decision no longer accept `generation` or `repositoryRevision`. The server uses the stored decision. Creating a decision still requires both fields.
+- Workspace creation no longer accepts `expectedGeneration` in HTTP or MCP. The server still checks for an existing Workspace and verifies state before saving.
+- Workspace discard removes uncommitted changes without client-supplied HEAD, generation, or confirmation fields. Topic and Meeting edits and management writes no longer take an expected revision. Objective/Task edits or deletions no longer take caller-supplied version checks; PATCH changes only supplied definition fields. The affected REST DELETE routes accept no body.
+- Breaking HTTP and MCP input change: answering, applying, and closing a decision use the saved decision without caller-supplied generation or repository revision checks.
 
-- Quality acceptance no longer requires a Git merge for Direct or Isolated workspaces. Completed runs awaiting a human decision report `coordinator_quality_acceptance_required`; accepting results does not change Git.
-
-- Existing Workspace REST operations no longer require a queue ID when it can be inferred. Ambiguous writes require an explicit linked queue; creation and assignment still require a destination queue.
+- Workspace queues are identified by the Workspace itself. REST and MCP do not take a separate queue ID. Choose the Workspace when starting an Objective or a standalone Task attempt.
 - Shared sign-in now checks browser session capacity before and after external authentication. At capacity, new sign-ins receive 503 and `Retry-After` instead of evicting another user's session. Configure the total and per-account limits with `CRDD_SHARED_SESSION_LIMIT` and `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT` (defaults: 128 and 4). MCP OAuth sessions without consent expire after five minutes.
 
-- AI request cancellation now returns 202 when acknowledged. AI request start/cancel and run start/resume return the status URL in `Location`. The Workbench context and overview operation IDs now use `get_`; their URLs are unchanged.
+- OpenAPI operation IDs use snake_case. Shared operations match MCP tool names without `crdd.`, and HEAD uses `head_` plus the GET operation ID. Regenerated clients may expose different method names.
 
-- OpenAPI operation IDs now use snake_case (for example, `run.resume` → `resume_run`). Shared operations match MCP tool names without `crdd.`, and HEAD uses `head_` plus the GET operation ID. Regenerated clients may expose different method names; REST requests and MCP tool names are unchanged.
+- Confirmed Git refusals after authorization return 422, and unavailable management state returns 503.
 
-- Starting an AI request returns 202 Accepted, not 201 Created; the request URL and response body are unchanged.
-
-- Run start and resume return 202 only for execution accepted by the Coordinator; replay of a completed result returns 200. Confirmed Git refusals after authorization return 422, and unavailable management state returns 503. Removed the retired candidate Git creation and export APIs; exact recovery of recorded resources is unchanged.
-
-- Breaking REST route changes (D-51; no aliases; `{r}` is `/api/repositories/{repositoryId}`):
+- Breaking REST route changes (no aliases; `{r}` is `/api/repositories/{repositoryId}`, `{ws}` is `{r}/workspaces/{workspaceId}`):
   - `/.well-known/crdd-workbench-health` → `/health`
   - `{r}/projects/{projectId}/context` → `{r}/context`
-  - `{r}/projects/{projectId}/milestones/{milestoneId}/…` → `{r}/milestones/{milestoneId}/…`
-  - `{r}/revisions` → `{r}/commits`
-  - `{r}/revisions/{revision}/publication` → `{r}/commits/{commitId}/push`
-  - `{r}/runs/{requestId}/resumption` → `{r}/runs/{requestId}/resume`
-  - `{r}/runs/{requestId}/cancellation` → `{r}/runs/{requestId}/cancel`
-  - `{r}/ai-requests/{requestId}/cancellation` → `{r}/ai-requests/{requestId}/cancel`
+  - Roadmap milestones are read at `{r}/milestones`, `{r}/milestones/{milestoneId}`, or `{r}/milestones/current`. Objective and Task definitions use their repository-level resources.
+  - `{r}/revisions` → `{ws}/commits`
+  - `{r}/revisions/{revision}/publication` → `{ws}/push`
   - `…/decisions/{decisionId}/application` → `…/decisions/{decisionId}/apply`
   - `…/decisions/{decisionId}/closure` → `…/decisions/{decisionId}/close`
   - `{r}/topics/{topicId}/promotion` → `{r}/topics/{topicId}/promote`
   - `{r}/meetings/{meetingId}/outcomes/{outcomeId}/treatment` → `POST {r}/meetings/{meetingId}/outcomes/{outcomeId}/treat`
-  - HTTP repository context and execution derive the Project from the repository Manifest; run-state and Workspace HTTP requests no longer take `projectId`. MCP run-state requests still require it. Objective execution no longer accepts `adoptResult`. The cross-repository `/api/projects/{projectId}` is unchanged. Retired Workspace adoption and candidate closure are not restored.
-  - MCP: `crdd.start_objective` → `crdd.start_run`, `crdd.resume_objective` → `crdd.resume_run`, `crdd.cancel_objective` → `crdd.cancel_run`. Read-only tools declare their hint and Workspace and execution-definition tools have readable titles.
+  - HTTP repository context derives the Project from the repository Manifest. Cross-repository `/api/projects/{projectId}` is unchanged.
 
-- Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. For a selected Workspace, merge an ordinary commit by specifying its ID only. Requests merge into the primary worktree's current branch and reject conflicts without queuing or retrying. Workspace storage is now `state/v12`. Old candidate data and pending merge records are unsupported. Versions through `state/v11` are not read, migrated, or overwritten; existing Git refs are not automatically removed.
-- Workspace merges now use one standard Git merge. Content conflicts remain in the primary worktree for manual resolution or abort. CRDD uses Git history to check an interrupted request and no longer writes a pre-merge recovery record.
-- Workspace responses use `crdd-server/workspace-surface/v2`. Update the Server and Workbench together. Single Task snapshots use schema version 2; candidate IDs and candidate-specific recovery kinds are no longer part of the Task contract. Only confirmed Workspace merges are stored in the execution result area.
-- The unused candidate storage area, empty `candidate` field in AI request responses, and unused executor diagnostic fields are removed. Confirmed merges use a dedicated receipt format.
+- Breaking Workspace API change: candidate freeze, candidate diff, adoption, and closure are removed from HTTP, MCP, and Workbench. Workspace operations use split storage.
+- Workspace integration uses a standard Git merge. Content conflicts remain in the target worktree for resolution, with no pre-merge recovery record or automatic resend.
+- Breaking change: Workspace operations move from `/workspace-registrations` to the repository's `/workspaces` resource. The item has GET and PATCH for its display name, and distinct `/changes`, `/diff`, and `/merge` routes. The MCP tools are `crdd.list_workspaces`, `crdd.get_workspace`, `crdd.update_workspace`, `crdd.list_workspace_changes`, `crdd.get_workspace_diff`, `crdd.merge_workspace`, and `crdd.delete_workspace`; the former registration tool names are removed.
+- Retry an interrupted Workspace discard with the same DELETE or `crdd.delete_workspace` call. Workbench uses the same DELETE. The dedicated completion endpoint, tool, and legacy CLI record recovery are removed. The discard marker is stored in `workspace.json`; older discard records are not read, and residual locks are not removed.
+- Create an Isolation workspace with `POST /api/repositories/{repositoryId}/workspaces` or `crdd.create_workspace`. The HTTP request body limit is 16 KiB.
+- Update the Server and Workbench together. Workspace and Task attempt responses use their current resource contracts.
 - External-send policy now requires revision 3 and removes the obsolete candidate persistence, retention, and deletion fields. Revision 2 is rejected; an authorized maintainer must review and commit a revision 3 policy. Cleanup accepts either previously recorded temporary-index name only after verifying the exact resource.
 
 - Shared MCP accepts exact preregistered HTTP callback URLs on `localhost` as well as `127.0.0.1`. This does not change the server's listener or OAuth issuer URL.
@@ -60,18 +103,18 @@ CRDD自身（このフォルダ内のメソドロジー文書）の変更履歴�
 - Test catalog revision 11 declares owner roots, environments, execution profiles, and shared paths. Optional registration checks use the Git index. There is no revision 10 reader and no migration for adopters that do not use their own catalog.
 - Shared CRDD uses external sign-in for Workbench and OAuth for MCP. Repository content access follows each user's effective permission at the Git host. The legacy connection-key flow and route-dispatched Workbench view endpoint are removed. Use the resource endpoints or MCP `2026-07-28`. MCP accepts the standard progress token on requests without sending progress notifications. See the [MCP workflow](19_Workflows/04_MCP_Server.md) for the Codex stdio settings.
 - Workbench reads project lists, execution activity, file trees, and file diffs through dedicated resources. The shared connection screen no longer embeds the project list or treats sign-in as repository access.
-- Breaking API change: In shared mode, use `/api/workbench/context` for sign-in and connection state. The overview requires a repository, no longer accepts Topic or Meeting filters, and no longer embeds their pages or AI selection settings; read the dedicated resources instead.
+- Breaking API change: Removed the Workbench overview endpoint; use the repository's individual resources.
 - `crdd.get_execution_activity` now reads one repository, like REST. Omit `projectId` from calls. Shared MCP requires `repositoryId`; standalone MCP defaults to its startup repository.
 - Workbench uses `connection.state: "portfolio_available"` for the cross-repository view. Update Server and UI together; the former value is not accepted.
 - MCP ignores unknown fields at the top level of ordinary JSON-RPC requests and in `_meta`. The method's `params` object still rejects unsupported keys. The tool list returns all currently authorized tools in one page without a next cursor. Invalid tool arguments return the fixed message `Invalid arguments` rather than SDK validation details.
-- CRDD no longer revalidates the contents of `tools/call` metadata after SDK validation. HTTP and MCP recheck the current Manifest before publishing execution-definition results.
-- Signing out of Workbench also revokes shared MCP access, including requests still waiting for their body. Signing out does not cancel runs whose first task has already been authorized.
-- The CRDD Server development benchmark measures execution-definition requests through local HTTP and MCP stdio using synthetic repositories.
+- CRDD no longer revalidates the contents of `tools/call` metadata after SDK validation.
+- Signing out of Workbench also revokes shared MCP access, including requests still waiting for their body.
+- The CRDD Server development benchmark measures Objective definition requests through local HTTP and MCP stdio using synthetic repositories.
 - Shared Server now uses `qual-lab/crdd-server` in the operating-system user's data area. The former trust-domain environment variable is no longer used, and existing data is not migrated. Run initial setup for the new location. A second shared server still cannot use the same state directory.
-- REST consumers should expect `201 Created` for newly created objectives, tasks, decisions, answers, and Git revisions; `202 Accepted` for starting a run; and `409 Conflict` for revision or workspace-generation conflicts. REST error responses use a JSON `{error}` envelope; existing authorized operation or recovery information, when available, is under `details`. Successful status queries still return the observed state directly.
+- REST returns `201 Created` for new Objective and Task definitions, `202 Accepted` for newly accepted execution, and `409 Conflict` for incompatible states. Error responses use a JSON `{error}` envelope; authorized operation or recovery information, when available, is under `details`.
 - REST now distinguishes a successfully read resource from a rejected request or a resource that cannot be observed. Rejected writes use 4xx and unconfirmed write outcomes use 503. Check `details.reason` when an authorized operation result is present; MCP exposes the same operation result without the REST error code.
 - The checker no longer reports retired-layout-specific diagnostics. It still validates the current layout and handoff rules.
-- The Workbench health endpoint now reports `mode: "shared"` for a shared Server. The single-repository value remains `"repository"`.
+- Server health at `/health` reports `mode: "shared"` for a shared Server and `"repository"` for single-repository operation.
 
 <a id="changelog-v0210-en"></a>
 
@@ -1035,46 +1078,90 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 ### 未リリース
 
-- ステージ解除は本文なしの `DELETE /api/repositories/{repositoryId}/staging?path=…` に変更しました。AI選定の保存は `{config}` だけを受け付け、保存中の競合は引き続きServer側で検出します。
+現行のHTTP・MCP契約は[Workbench Server設計](06_Architecture/Details/workbench-server/01_Architecture.md)と[MCP Server設計](06_Architecture/Details/mcp-server/01_Architecture.md)を参照してください。v0.22開発途中の判断は[変更記録](99_Roadmap/Changes/CHG-000082/change.md)に記載しています。
+
+- 互換性のないパッケージ・保存の変更：実行モデルの単一スナップショットの読書きを撤去しました。Task・Objective・回復は分割保存だけを使い、既存スナップショットを自動で検出・移行・削除しません。[切替手順](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)を参照してください。
+- 互換性のないTypeScript公開型の変更（D-58）：`access-management` の `ManagementReadKind` と `crdd-server` の `ProjectPlanObservation` をパッケージ入口から外しました。内部の型定義と挙動は変わりません。
+
+- 互換性のないMCP・OpenAPIの命名変更：Objective・TaskのCRUDは `work_` を付けず `list`、`get`、`create`、`update`、`delete` を使います。Objectiveの調停も同じ `objective` 名に揃えます。作業領域の作成・更新・削除は `crdd.create_workspace`、`crdd.update_workspace`、`crdd.delete_workspace` です。旧名の別名はありません。HTTPのURL・入力・挙動は変更しません。リポジトリの登録・登録解除は引き続き既存リポジトリの管理対象を変更する操作です。
+
+- Claude Codeの固定実行イメージは公式安定版2.1.332を使います。実行役と是正はCRDDの固定隔離シェルを通してBashを使えます。独立レビュー役は読取り専用のままで、Bashを使いません。
+- Coordinatorの旧スナップショット用 `acceptResult`、`submitDecision`、`inspectCoordinatorDecisionRequest` と対応する公開型を撤去した。能力一覧は改訂13。判断はリポジトリ単位のREST・MCP操作を使う。
+- 互換性のないCLI変更：`coordinator run objective` を廃止しました。Objectiveの開始・管理はWorkbench・REST・MCPで行います。`coordinator run task` の呼び方は変更しません。
+- `coordinator run task` は分割保存に通常の単発Taskを登録し、一件の試行の完了を待ちます。`requestId` はTask IDです。先客がいれば待機行列に追加せず拒否します。`workType: null` を指定して `choice` を省略すると、リポジトリ既定の実行役を使います。個別の上書きは拒否します。
+- 互換性のないパッケージAPI変更：`openTaskSession` とセッション型を廃止しました。作業領域の手動検証とDirect診断は分割保存のTask試行を使います。CLIの呼び方は変えません。
+- 旧一般Task・Reviewer検証ランナーと専用の開発コマンドを撤去しました。承認した提供元の組合せは、DirectとIsolationを対象にする作業領域の手動検証で確認します。固定ワーカーによる回復検証は引き続き別に実行できます。
+- 互換性のないCLI・パッケージの変更：`coordinator recovery inspect` と `readRecovery` は分割保存だけを使います。照会結果を `crdd-coordinator/recovery-observation/v2` に変更し、`historyConfirmed` を撤去しました。切替前に当時の版で旧記録を確認してください。未初期化で空の保存先では、Host・Dockerの回復参照の照会は、初期化せずに「記録なし」を返します。
+- 互換性のないDocker修復の変更：開始・再開・保持は分割保存だけを使います。旧保存は調べず変更もせず、現行保存の準備を確認できなければ修復を開始しません。旧IDでの再開・保持はできません。修復の結果から `historyConfirmed` と `completionSource` を撤去しました。`completionConfirmed` は修復記録の完了を示し、CLIの成功にはCLI後片付けの確認も必要です。
+- 実行モデルから、旧Docker修復記録を扱うAPIと、履歴による完了確認を撤去しました。Docker Taskの回復とDocker修復は、それぞれの分割保存の記録を使い、活動履歴を根拠にしません。
+- Coordinatorパッケージの旧公開関数 `runTask`、`runObjective` と旧サブパス `./objective-child` を撤去しました。CLIと開発計測は分割保存の試行経路を使い、Objectiveの調停はWorkbench・REST・MCPで行います。
+- 互換性のない変更：MCPの `crdd.list_access_users` と `crdd.list_registered_repositories` を廃止しました。管理一覧はWorkbenchを使用してください。`crdd.get_current_access` とWorkbenchのHTTP経路は変更しません。
+- 互換性のない変更：試行の再試行専用HTTP経路と `crdd.retry_work_attempt` を廃止しました。単発Taskは新しい試行を開始し、Objective配下の末尾が失敗・取消・中断で終端確定した場合はObjectiveを継続します。
+- 互換性を壊すAPI変更：分割保存の書込みを短期ロックの競合で開始できなかった場合は `503`、`lock_contended`、`Retry-After: 1` を返します。状態の衝突は `409`、MCPは同じ理由のTool失敗です。Workbenchは一時混雑と結果不明を区別し、自動再送しません。
+- 互換性のない変更：実行定義の初期化専用HTTP経路・MCPツールを廃止しました。最初のObjective・単発Task・独立作業領域の作成時に、認可を確認して保存先を準備します。Directの準備途中は従来どおり明示的な回復が必要です。
+- リポジトリ直下の `.gitignore` を利用者区画とCRDD標準区画に分けました。導入先では配布の `gitignore.template` を `.gitignore` として配置し、標準区画を後ろに置きます。配布元は別名にし、このリポジトリの設定例の管理は変えません。
+- 選択した作業領域のファイル本文を `GET …/workspaces/{workspaceId}/files?path=…` と `crdd.get_workspace_file` で取得できます。ツリーと同じGitの範囲を使い、Git・CRDDの内部ファイル、リンク先、機密と認識した本文は返しません。
+- HTTPとMCPから作業領域の除外パターンの一覧・追加・削除・理由の確認ができます。編集は利用者区画に限り、ツリーでは除外ファイルの名前だけ確認できます。選択範囲に既知の機密を含むファイルがあれば、範囲全体をステージせず拒否します。
+- マイルストーンには `Phase1`、`Stage1`、リリース番号などのラベルを使えます。Objectiveの保存ではロードマップ上の存在を検査しません。Workbenchは取得できた一覧に割当先がない場合だけ警告し、未割当は正常に扱います。単体でのコミットは `POST …/workspaces/{workspaceId}/commits` または `crdd.commit_workspace` に移し、選択した作業領域のステージ済みの内容だけを確定します。
+- 互換性を壊す変更: ファイル差分を `GET …/workspaces/{workspaceId}/diff` に移しました。`comparison=staging` でDirect・Isolationのステージ済みと未ステージの差分を分けて取得でき、MCPの `crdd.get_workspace_diff` でも同じ指定が使えます。旧リポジトリ直下の差分経路は廃止しました。
+- 互換性を壊す変更: Gitの変更状態と公開先を `GET …/workspaces/{workspaceId}/status` に移しました。応答は選択した作業領域を明示し、旧リポジトリ直下の作業ツリー経路は廃止しました。
+- 互換性を壊す変更: 送信は `POST …/workspaces/{workspaceId}/push` に移し、コミットIDをURLではなく本文で指定します。共有では `crdd.commit_workspace` と `crdd.push_workspace` を提供します。共有のRESTとMCPは、指定コミットを本人のGitHub連携で登録済みHTTPS `origin` へ一度だけ送信します。単体MCPでは引き続きWorkbenchで確認する対象を案内します。
+- ログイン済みの共有セッションがGitHub未連携なら、個別操作は指定IDや登録の有無を問わず `git_host_link_required`（HTTP 403またはMCPのTool失敗）を返します。リポジトリ横断の一覧は従来どおり空を返し、Workbenchに連携方法を表示します。コミット名義を確認できない場合は別の `git_commit_identity_unavailable` を返します。
+- WindowsのDocker隔離では、インストール済みのDocker実行ファイルのAuthenticode署名・発行元を検査しなくなりました。固定パスを使い、操作中にファイルが変わっていないことは引き続き確認します。
+- 破壊的変更: Objectiveの作成に `taskIds`・`dependencies` は指定しません。Task作成時に既存の `objectiveId` を指定し、必要なら先行TaskのIDを `requires` へ指定します。所属索引はServerが更新します。
+
+- 互換性を壊す変更: Task試行の専用再開経路と `crdd.resume_work_attempt` を廃止した。`POST …/tasks/{taskId}/attempts` または `crdd.start_work_attempt` から開始する。単発Taskでは、同じ作業領域に未引渡しの待機試行があれば、明示的な開始で同じ試行IDと `resumed: true` を返す。HTTP 202は待機行列への登録を示し、起動を保証しない。受付結果が不明なら自動再送せず、`GET …/tasks/{taskId}/attempts/latest` で保存済みの状態を確認する。待機試行の自動取り出しはv0.23へ延期した。
+- 対応するMCP Toolは `crdd.start_work_attempt`、`crdd.get_work_attempt`、`crdd.get_latest_work_attempt`、`crdd.cancel_work_attempt`。Objectiveの継続は変更しない。RESTとMCPは同じ実行所有者を使う。待機行列への登録後の通信切断はTaskの取消にならない。
+- 互換性を壊す変更: 分割保存を準備する専用のREST経路とMCPツールを廃止した。認可された最初のObjective、単発Task、または独立作業領域の作成時に自動で準備する。未準備の作業領域一覧は書込みを行わない。Directの準備が途中で止まった場合は明示的な回復が必要。
+- Windowsでは、Serverが照会を待たずに引渡し済み試行の中断を検知する。共有では、登録時に確認したリポジトリの実体とGitのOriginに現在も一致するものだけを定期監視する。認可済みのTask試行やObjective進捗の照会は `executionObservation: "interrupted"` を返せる。試行の終端や資源の回収を示すものではない。
+- DockerまたはHost単独の明示回復で、回収と元の起動の中断を確認できた場合、同じTask試行を終端結果 `outcome: "interrupted"` として確定する。REST・MCP・Workbenchでは中断の検知とこの終端結果を区別する。Taskの再実行や残存する作業領域ロックの強制解除は行わない。
+- 分割保存の元試行を `coordinator recovery inspect` で照会したとき、作業領域の実行枠を同じ世代・不存在・別世代・観測不能に分けて表示する。ロックのファイル名と世代を示すのは一致した場合だけで、削除可否は判定しない。
+- 旧スナップショットを使う `/runs` のREST経路と、対応するMCPの開始・再開・照会・取消ツールを撤去した。Objectiveの調停とTask試行を使う。判断操作と活動の照会は引き続き別の操作として提供する。
+- RESTの活動照会と `crdd.get_execution_activity` は実行履歴だけを返す。現在状態はObjectiveとTask試行の専用照会を使う。履歴の継続位置の形式は変更しない。
+- 互換性を壊す変更: Workbench内蔵のAI相談と専用REST経路、Coordinator CLIの `run advice` を撤去しました。会話を続ける相談はMCPクライアントを使います。作業領域を編集する単発Task試行と `run task` は残します。
+- ファイルツリーは `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` または `crdd.get_workspace_tree` を使う。正本側の作業ツリーは `direct` と指定する。リポジトリ直下の旧 `/worktree/tree` は撤去した。
+- `POST …/tasks/{taskId}/attempts/{attemptId}/cancel` に `{}` を送ると、待機中または停止確認済みの単発試行を取り消せる。このServerが所有する実行中の試行に取消を通知した場合、HTTP 202は通知だけを示し、停止の確定を意味しない。
+- Workbench、`POST …/objectives/{objectiveId}/end`、`crdd.end_objective` から調停を終了できる。今回の試行がすべて終端済みの場合だけWorkspaceの所有を解放し、試行の取消、Task結果の書換え、成果の受入は行わない。
+
+- 互換性を壊すAPI変更：ステージ・解除は `/api/repositories/{repositoryId}/workspaces/{workspaceId}/staging` の `POST` と本文なしの `DELETE ?path=…` に移し、旧リポジトリ単位の経路を撤去しました。MCPはDirectとIsolationに `crdd.stage_workspace_files`・`crdd.unstage_workspace_files` を提供します。AI選定の保存は `{config}` だけを受け付け、保存中の競合は引き続きServer側で検出します。
 - HTTPとMCPの実行定義初期化は `expectedAbsence` を受け付けません。既に状態があればServerが初期化を拒否します。
+- 互換性を壊す変更: `GET`/`PUT …/milestones/{milestoneId}/plan` と `crdd.get_execution_plan`／`crdd.save_execution_plan` を廃止し、分割保存のObjective・Taskを個別に扱う形へ切り替えました。
+- 互換性を壊す変更: Objective・Taskの定義の初期化・一覧・作成・更新は、リポジトリ直下のREST経路と分割保存のMCP Toolに一本化しました。これらの旧Milestone配下の公開入口は廃止しました。
+- マイルストーンは `GET …/milestones`、`GET …/milestones/{milestoneId}`、`GET …/milestones/current` またはMCPの `crdd.list_milestones` と `crdd.get_milestone` で読み取れます。`current` は次のリリースではなく、ロードマップで現在と指定したマイルストーンを返します。リリース計画は対象が一致するときだけ含めます。RESTとMCPのObjective・Task一覧は、ラベルまたは `none` で絞り込めます。Taskにはラベルを複製せず、所属Objectiveの値を使います。
+- 互換性を壊す変更: AI選定GETの応答を `selection`、`catalog`、`additionalHosts`、`canSave` に変更し、Workbench概要からAI選定の表示情報と編集可否を外しました。AI選定PUTの保存応答は変更していません。
+- 互換性を壊す変更: 単体・共有のWorkbenchの起動入口を `GET /api/session` に統一し、`/api/workbench/context` を撤去しました。共有で未ログインの場合は401とログイン案内、本人確認を観測できない場合は503を返します。
+- 互換性を壊す変更: `GET /api/workbench/overview` を撤去しました。主画面はセッション、選択リポジトリの `/context`、専用リソースから組み立てます。
+- 互換性を壊す変更: 独立作業領域の作成に表示名が必須になりました。一覧は `workspaces` にIDと名前を返し、削除中のIDでの新規作成は拒否します。開発中の旧版で作成した独立作業領域は自動移行しません。切り替える前に旧版で退役させ、切替後に作成し直してください。
 - Topic・Meeting削除の破壊的変更: HTTPのDELETEは本文なしになり、MCPは改訂・理由・確認フラグを受け付けません。他の記録から参照されている対象は引き続き削除できません。
-- Workspaceの作成と選択はHTTP・MCPで `expectedGeneration` を受け付けません。既存のWorkspaceの確認と保存時の状態照合はServer側で引き続き行います。
-- Workspaceの破棄は利用者からHEAD・世代・確認フラグを受け取らず、未コミットの変更も破棄します。Topic／Meetingの編集と管理書込みでは期待改訂が不要です。計画の保存とObjective／Taskの更新・削除でも利用者による版指定を撤去し、PATCHは指定された定義項目だけを更新します。対象のREST DELETEは本文を受け付けません。
-- HTTP・MCPの入力の破壊的変更: 判断の回答・適用・閉鎖は `generation` と `repositoryRevision` を受け付けません。Serverは保存済みの判断を使います。提案の作成では引き続き両項目が必要です。
+- Workspaceの作成はHTTP・MCPで `expectedGeneration` を受け付けません。既存のWorkspaceの確認と保存時の状態照合はServer側で引き続き行います。
+- Workspaceの破棄は利用者からHEAD・世代・確認フラグを受け取らず、未コミットの変更も破棄します。Topic／Meetingの編集と管理書込みでは期待改訂が不要です。Objective／Taskの更新・削除でも利用者による版指定を撤去し、PATCHは指定された定義項目だけを更新します。対象のREST DELETEは本文を受け付けません。
+- HTTP・MCPの入力の破壊的変更：判断の回答・適用・閉鎖では利用者による世代・リポジトリ改訂の照合を撤去し、保存済みの判断を使います。
 
-- Direct・Isolatedともに、品質受入にGitマージは不要になりました。実行が終わり人間の判断を待つ場合は `coordinator_quality_acceptance_required` を返します。品質受入はGitを変更しません。
-
-- 既存の作業領域を対象とするREST操作は、特定できる場合にキューIDを省略できる。複数の所属先がある更新と、新規作成・割当の行き先は明示する。
+- 待機行列はWorkspaceで特定し、REST・MCPでは別のキューIDを受け取りません。Objectiveや単発Taskの試行を開始するときにWorkspaceを選びます。
 - 共有Workbenchは外部認証の前後に空き枠を確認し、満杯なら他の利用者を追い出さず503と `Retry-After` を返す。全体と本人ごとの上限は `CRDD_SHARED_SESSION_LIMIT`（既定128）と `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT`（既定4）で設定する。MCP OAuthの同意前セッションは5分で失効する。
 
-- AI依頼の取消受付を202に変更し、AI依頼の開始・取消と実行の開始・再開の202に、状態照会先を示す `Location` を追加した。Workbenchの接続情報・概要の操作IDは `get_` に統一した。URLは変更しない。
+- OpenAPIの操作IDを `snake_case` に統一しました。共通操作はMCPツール名から `crdd.` を除いた名前とし、HEADにはGETの操作IDに `head_` を付けます。生成クライアントのメソッド名は変わる場合があります。
 
-- OpenAPIの操作IDを `snake_case` に統一した（例: `run.resume` → `resume_run`）。共通操作はMCPツール名から `crdd.` を除いた名前とし、HEADにはGETの操作IDに `head_` を付ける。生成クライアントのメソッド名は変わり得るが、HTTPのURL・メソッド・本文とMCPのツール名は変えない。
+- 認可後に確認できたGit拒否は422、管理状態の観測不能は503を返します。
 
-- AI依頼の開始は201から202（受付済み）に変更。要求URLと応答本文は変更しない。
-
-- 実行の開始・再開はCoordinatorで新たに受け付けた場合だけ202とし、確定結果の再取得は200とする。認可後に確認できたGit拒否は422、管理状態の観測不能は503に統一した。旧候補のGit作成・展開APIを廃止し、記録済み資源の厳密な回収は維持した。
-
-- REST経路の互換性を壊す変更（D-51、旧経路なし、`{r}` は `/api/repositories/{repositoryId}`）:
+- REST経路の互換性を壊す変更（旧経路なし、`{r}` は `/api/repositories/{repositoryId}`、`{ws}` は `{r}/workspaces/{workspaceId}`）：
   - `/.well-known/crdd-workbench-health` → `/health`
   - `{r}/projects/{projectId}/context` → `{r}/context`
-  - `{r}/projects/{projectId}/milestones/{milestoneId}/…` → `{r}/milestones/{milestoneId}/…`
-  - `{r}/revisions` → `{r}/commits`
-  - `{r}/revisions/{revision}/publication` → `{r}/commits/{commitId}/push`
-  - `{r}/runs/{requestId}/resumption` → `{r}/runs/{requestId}/resume`
-  - `{r}/runs/{requestId}/cancellation` → `{r}/runs/{requestId}/cancel`
-  - `{r}/ai-requests/{requestId}/cancellation` → `{r}/ai-requests/{requestId}/cancel`
+  - ロードマップの節目は `{r}/milestones`、`{r}/milestones/{milestoneId}`、`{r}/milestones/current` で取得します。Objective・Taskの定義はリポジトリ直下の資源を使います。
+  - `{r}/revisions` → `{ws}/commits`
+  - `{r}/revisions/{revision}/publication` → `{ws}/push`
   - `…/decisions/{decisionId}/application` → `…/decisions/{decisionId}/apply`
   - `…/decisions/{decisionId}/closure` → `…/decisions/{decisionId}/close`
   - `{r}/topics/{topicId}/promotion` → `{r}/topics/{topicId}/promote`
   - `{r}/meetings/{meetingId}/outcomes/{outcomeId}/treatment` → `POST {r}/meetings/{meetingId}/outcomes/{outcomeId}/treat`
-  - リポジトリのコンテキスト・実行対象のProjectはManifestから決め、実行状態とWorkspaceのHTTP要求から `projectId` を外す。Objective実行の `adoptResult` は廃止する。横断取得 `/api/projects/{projectId}` は変更しない。退役済みのWorkspace採用・候補終了は復活させない。
-  - MCP: `crdd.start_objective` → `crdd.start_run`、`crdd.resume_objective` → `crdd.resume_run`、`crdd.cancel_objective` → `crdd.cancel_run`。読取り専用Toolのヒントと、Workspace・実行定義Toolの表示名を揃えた。
+  - リポジトリのコンテキストのProjectはManifestから決めます。横断取得 `/api/projects/{projectId}` は変更しません。
 
-- Workspace APIの互換性を壊す変更: 旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去した。対象Workspaceの通常コミットはIDだけで指定し、主作業ツリーの現在ブランチへ取り込む。競合した要求は待機や自動再送をせず停止する。物理保存は `state/v12` に切り替え、旧候補と未確定マージの保存互換を撤去する。旧 `state/v11` 以前は読込み・移行・上書きせず、既存のGit Refも自動削除しない。
-- Workspaceの取り込みは通常のGitマージを一度実行する。内容競合は正本の作業ツリーに残し、利用者が解消または中止する。応答が途切れた場合はGit履歴で確認し、マージ前の回復用記録は保存しない。
-- Workspace応答は `crdd-server/workspace-surface/v2` に切り替える。ServerとWorkbenchを同時に更新する。Single Taskの状態応答も改訂2に切り替え、旧候補IDと候補専用の回復種別を撤去する。実行結果の保存は通常マージの確定結果に限定する。
-- 旧候補の保存先、AI依頼の応答で常に空だった `candidate`、Executor診断の未使用項目を撤去する。確定マージ記録は専用形式で保存する。
+- Workspace APIの互換性を壊す変更：旧候補の固定・差分・採用・終了をHTTP・MCP・Workbenchから撤去しました。Workspace操作は分割保存を使います。
+- Workspaceの取り込みは通常のGitマージを一度行います。内容競合は解消できるよう取込先の作業ツリーに残します。マージ前の回復記録は保存せず、要求を自動再送しません。
+- 互換性を壊す変更: Workspaceの公開経路をリポジトリ配下の `/workspace-registrations` から `/workspaces` へ切り替えました。個別GET・PATCHで表示名を扱い、変更一覧・差分・マージは個別経路の `/changes`、`/diff`、`/merge` に分けます。MCPは `crdd.list_workspaces`、`crdd.get_workspace`、`crdd.update_workspace`、`crdd.list_workspace_changes`、`crdd.get_workspace_diff`、`crdd.merge_workspace`、`crdd.delete_workspace` を使い、旧登録名のToolは撤去しました。
+- 中断した作業領域の破棄は同じDELETEまたは `crdd.delete_workspace` で再試行できる。Workbenchも同じDELETEを使う。専用の完了経路・Toolと旧記録専用のCLI回復は撤去した。破棄中の印は `workspace.json` に保存し、旧形式の破棄記録は読み込まない。残存ロックは削除しない。
+- 独立作業領域の新規作成は `POST /api/repositories/{repositoryId}/workspaces` と `crdd.create_workspace` を使います。HTTP本文の上限は16KiBです。
+- ServerとWorkbenchは同じ版へ更新してください。作業領域とTask試行の応答は、それぞれの現行の資源契約を使います。
 - 外部送信Policyを改訂3に切り替え、旧候補の保存・保持・削除の3項目を廃止する。改訂2は拒否し、決定権限者が改訂3を確認して対象コミットへ固定する。一時Indexは新規発行せず、従来のどちらの名称でも記録済み資源の同一実体を確認できる場合だけ回収する。
 
 - 共有MCPのHTTPコールバックには `127.0.0.1` に加え `localhost` の事前登録済みURLを使える。Serverの待受およびOAuth発行者URLは変更しない。
@@ -1084,16 +1171,16 @@ The following describes the historical v0.1.0 files and does not describe the cu
 - 試験台帳を改訂11へ変更。所有者ルート・実行環境・実行プロファイル・共有パスを宣言でき、任意の登録漏れ検査はGitインデックスを使う。改訂10の互換読込みはなく、独自の台帳を置いていない採用先の移行は不要。
 - 共有CRDDはWorkbenchの外部ログインとMCPのOAuthを使い、リポジトリの内容はGitホストでの本人の実効権限で認可する。旧接続鍵と、処理を切り替えるWorkbench表示入口は廃止。利用側はリソース別の入口かMCP `2026-07-28` を使う。MCPの通常要求は標準の進捗項目を受け流し、進捗通知は行わない。Codexのstdio設定は[MCPの利用案内](19_Workflows/04_MCP_Server.md)を参照する。
 - MCPは通常のJSON-RPC要求の最上位と `_meta` の未知の項目を無視する。メソッドの `params` にある非対応の項目は引き続き拒否する。Tool一覧は現在の認可で得た全件を一度に返し、次のカーソルは発行しない。不正なTool引数はSDKの検査詳細ではなく固定文言 `Invalid arguments` で知らせる。
-- `tools/call` のメタデータの内容はSDK検査後に再検査しない。HTTPとMCPは実行定義の結果を公開する前に現在のManifestを再確認する。
-- Workbenchからログアウトすると、本文を待っている要求を含め、共有MCPの認可が失効する。最初のTaskが認可済みの実行は、ログアウトだけでは取り消さない。
+- `tools/call` のメタデータの内容はSDK検査後に再検査しません。
+- Workbenchからログアウトすると、本文を待っている要求を含め、共有MCPの認可が失効します。
 - 共有Serverの保存先をOSユーザー領域の `qual-lab/crdd-server` に固定し、旧版の保存領域を選ぶ環境変数を廃止した。旧領域からは移行しないため、新しい領域で初回設定を行う。同じ保存領域への二重起動は引き続き拒否する。
-- RESTはObjective・Task・Decision・回答・Gitコミットの作成を201、実行開始の受付を202、改訂・Workspace世代の競合を409で返す。HTTPエラーのJSONは `{error}` に統一し、既知の処置や回復の情報は公開可能な場合に `details` へ入れる。成功した状態照会の本文は変えない。
+- RESTはObjective・Taskの新規作成を201、新しい実行の受付を202、状態の衝突を409で返します。HTTPエラーのJSONは `{error}` に統一し、公開可能な処置や回復の情報があれば `details` に入れます。
 - RESTは対象の取得成功と、要求の拒否・対象自体の観測不能を区別する。書込みの拒否は4xx、結果未確定は503。認可済み結果がある場合は `details.reason` で区別でき、MCPはREST固有コードを含めず同じ操作結果を返す。
 - チェッカーは旧配置だけを検出する診断を廃止した。現行の配置と工程の引渡し規則は引き続き検査する。
-- Workbenchのヘルス応答の共有モードを `mode: "shared"` に変更した。単体の `"repository"` は変更しない。
-- CRDD Serverの開発計測では、合成リポジトリでHTTP APIとMCP stdioの実行定義操作を比較できる。
+- Serverの `/health` は、共有モードのとき `mode: "shared"`、単体モードのとき `"repository"` を返します。
+- CRDD Serverの開発計測では、合成リポジトリでObjective定義のHTTP APIとMCP stdioを比較できます。
 - WorkbenchのProject一覧・実行活動・ファイルツリー・差分は専用のリソースから取得する。共有の接続画面にProject一覧を埋め込まず、ログインとリポジトリの閲覧許可を区別する。
-- APIの互換性を壊す変更: 共有のログイン・接続状態は `/api/workbench/context` から取得する。概要にはリポジトリの指定が必要で、Topic・Meetingの絞り込みも受け付けない。一覧やAI選定の現在設定は、それぞれの専用APIから取得する。
+- APIの互換性を壊す変更：Workbenchの概要経路を撤去しました。リポジトリ配下の個別の資源を使います。
 - `crdd.get_execution_activity` はRESTと同じくリポジトリ一件を読む。呼出しから `projectId` を外す。共有MCPは `repositoryId` が必須で、単体MCPは省略時に起動リポジトリを使う。
 - Workbenchの横断表示では `connection.state: "portfolio_available"` を返す。ServerとUIは同じ版へ更新する。旧値は受け付けない。
 

@@ -17,7 +17,10 @@ import {
   parseProviderResult,
   planExecution,
 } from "../../../src/index.ts";
-import { parseTaskContent } from "../../../src/provider/result.ts";
+import {
+  parseTaskContent,
+  readProviderTaskReviewSummary,
+} from "../../../src/provider/result.ts";
 import { inspectTaskResultContent } from "../../../src/provider/task-result.ts";
 import { evaluateProviderTaskScope } from "../../../src/provider/plan.ts";
 
@@ -42,7 +45,7 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
       ...(provider === "claude"
         ? {
             taskWorkload: {
-              readPathCount: 1,
+              readPathCount: 0,
               allowedPathCount: 1,
               acceptanceCriterionCount: 1,
               remediationFindingCount: 0,
@@ -104,6 +107,31 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
         true,
       );
     } else {
+      assert.equal(review.plan.taskWorkload.readPathCount, 0);
+      const withAdditionalRead = planExecution({
+        ...request,
+        input: {
+          ...taskInput,
+          taskWorkload: { ...review.plan.taskWorkload, readPathCount: 1 },
+        },
+      });
+      assert.equal(withAdditionalRead.status, "ready");
+      assert.equal(withAdditionalRead.plan.provider, "claude");
+      assert.equal(
+        withAdditionalRead.plan.maximumTurns,
+        review.plan.maximumTurns + 1,
+      );
+      const withAdditionalBudget = [...argv];
+      const budget = withAdditionalBudget.indexOf("--max-turns");
+      assert.ok(budget >= 0);
+      withAdditionalBudget[budget + 1] = String(
+        withAdditionalRead.plan.maximumTurns,
+      );
+      assert.deepEqual(withAdditionalRead.plan.argv, withAdditionalBudget);
+      assert.deepEqual(
+        withAdditionalRead.plan.environment,
+        review.plan.environment,
+      );
       assert.equal(argv[argv.indexOf("--tools") + 1], "Read,Glob,Grep");
       assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
       assert.match(
@@ -111,9 +139,22 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
         /\bBash\b/u,
       );
       assert.equal(review.plan.shellAllowed, false);
+      assert.equal(review.plan.shellExecution, "not_allowed");
+      // 実行役のBashは事前許可せず、すべて固定の隔離シェル内で実行される。
       assert.equal(
-        executor.plan.argv.includes("Read,Glob,Grep,Edit,Write"),
+        executor.plan.argv.includes("Read,Glob,Grep,Edit,Write,Bash"),
         true,
+      );
+      assert.equal(executor.plan.argv.includes("--allowedTools"), false);
+      assert.ok(executor.plan.provider === "claude");
+      assert.equal(executor.plan.shellAllowed, true);
+      assert.equal(
+        executor.plan.shellExecution,
+        "crdd_isolation_shell_required",
+      );
+      assert.equal(
+        executor.plan.environment.CLAUDE_CODE_SHELL_PREFIX,
+        "/opt/crdd/sandbox/claude-shell",
       );
     }
     for (const input of [
@@ -142,6 +183,12 @@ test("Claudeは旧件数でなくTurn予算と安全整数で作業量を評価�
     acceptanceCriterionCount: 16,
     remediationFindingCount: 0,
   };
+  const noReadPaths = { ...base, readPathCount: 0 };
+  const editor = evaluateProviderTaskScope("claude", "executor", noReadPaths);
+  assert.equal(editor.status, "candidate");
+  if (editor.status === "candidate") assert.equal(editor.maximumTurns, 8);
+  const review = evaluateProviderTaskScope("claude", "reviewer", noReadPaths);
+  assert.equal(review.status, "candidate");
   for (const [count, turns] of [
     [16, 9],
     [17, 10],
@@ -261,6 +308,13 @@ test("Task結果は旧容量と件数を超えても両Providerで内容を検�
       const parsed = parseTaskContent(provider, role, "medium", raw, workload);
       assert.equal(parsed.status, "confirmed", `${provider}:${role}`);
       assert.ok(parsed.normalizedResult);
+      assert.equal(
+        readProviderTaskReviewSummary(parsed),
+        role === "reviewer" ? review.summary : null,
+      );
+      assert.equal(readProviderTaskReviewSummary({ ...parsed }), null);
+      if (role === "reviewer")
+        assert.equal(Object.hasOwn(parsed.normalizedResult, "summary"), false);
     }
   }
   for (const criterionNumber of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
@@ -710,6 +764,36 @@ test("公開解析は元Planの内容と失敗を解決しcontext差替えを拒
   assert.equal(failed.status, "blocked");
   if (failed.status === "blocked")
     assert.equal(failed.reason, "provider_operation_budget_exceeded");
+  const explicitAuthenticationError = {
+    stderr: "",
+    stdout: JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: "API Error: 401 synthetic-secret",
+    }),
+  };
+  const authenticationFailure = parseProviderResult(plan, {
+    ...explicitAuthenticationError,
+    exitCode: 1,
+  });
+  assert.equal(authenticationFailure.status, "blocked");
+  if (authenticationFailure.status === "blocked")
+    assert.equal(
+      authenticationFailure.reason,
+      "provider_authentication_expired",
+    );
+  assert.equal(
+    JSON.stringify(authenticationFailure).includes("synthetic-secret"),
+    false,
+  );
+  const inconsistent = parseProviderResult(plan, {
+    ...explicitAuthenticationError,
+    exitCode: 0,
+  });
+  assert.equal(inconsistent.status, "blocked");
+  if (inconsistent.status === "blocked")
+    assert.notEqual(inconsistent.reason, "provider_authentication_expired");
 });
 
 /**

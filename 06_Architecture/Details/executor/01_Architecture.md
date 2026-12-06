@@ -28,7 +28,7 @@ Task要約の計測表示は2,048byteで非表示にせず、正常な本文を�
 
 ## Provider入力の独自容量制限撤去 — 2026-11-12
 
-Task／Adviceで確定済みの`providerInput`を128KiBという量だけで再拒否しない。型・非空・用途と選定の相関・完全Plan照合は維持し、stdinをargv／環境へ移さない。Bootstrap構成payloadの上限は別契約であり、Process出力・Timeout・取消・Cleanup・Home Leaseは変更しない。旧境界超の基本検査と完全Plan検査を模擬依存で確認し、実Provider／Dockerの成立とは区別する。
+Task／Adviceで確定済みの`providerInput`を128KiBという量だけで再拒否しない。型・非空・用途と選定の相関・完全Plan照合は維持し、stdinをargv／環境へ移さない。Process出力・Timeout・取消・Cleanup・Home Leaseはこの変更では扱わない。旧境界超の基本検査と完全Plan検査を模擬依存で確認し、実Provider／Dockerの成立とは区別する。
 
 ## DI環境の明示設定 — 2026-11-10
 
@@ -285,7 +285,7 @@ ExecutorはProvider一段を一試行として、開始・取消・終了待ち�
 | `AttemptSelection`（削除済み） | AI Adapterの`ModelSelection`を直接参照。ロールの相関はCoordinatorの準備Ownerが検査する | Provider・Model・識別種別・Effort・用途と実行Roleの整合 |
 | `AttemptInput` | 上位で解決済みの一試行入力へ整理。管理操作・Packetの生Capabilityを直接解釈しない | plain-data捕捉、欠測・余剰・Proxy・accessor拒否 |
 | 旧`Command`・`CommandHandle` | 製品は既存PURPOSESから導出するAttemptCommandPurposeとDI所有の実行・取消・Completion契約を使用。argv付き旧CommandとHandle代役はDI試験supportだけへ限定 | 固定九用途、Command正規性、Process開始と完了・終了観測の区別 |
-| `Recovery`・`BlockedRecovery` | 上位が確定した受付結果を受け取るcallback契約として整理。永続回復状態の判断は上位 | 最初の失敗から同じexact参照、不明を不存在へ変換しない |
+| 回復参照と結果 | 永続回復状態の判断は上位が行う。旧Taskの受付型 `Recovery` はCoordinatorの旧実行内部だけに残り、未使用の `BlockedRecovery` は撤去した。どちらもExecutorの公開契約ではない | 最初の失敗から同じexact参照を保ち、不明を不存在へ変換しない |
 | `RuntimeDependencies` | 固定隔離接続と一試行callbackへ整理。上位保存の判断・Grant意味解釈を撤去 | submission先行記録、同期拒否、取消join、清掃後の結果通知 |
 
 移管の完了判定は型の所在だけでは行わない。同期準備からの計画搬送、現在Operation・Revisionの確認、Effect前の回復引渡し、取消のjoin、元終端結果との相関、実Home解放と耐久保存の区別を、各Ownerと利用側まで接続して確認する。実解放が確認できても保存不成立ならTask成功へ昇格させない。
@@ -350,7 +350,7 @@ builderは乱数供給と、一つの`AttemptRequest`を受け取る。Request�
 
 本番入口は`createExecutor(request, options, random?)`とする。FactoryがAttemptRequestから一試行の技術構成を作って閉包へ保持し、試行専用Executor又はnullを返す。Executorはkind・recordProjection・start・cancel・abandonを持ち、公開prepareやPlan受渡しは持たない。記録用投影は資源名・所有label・Image Digest・購読種別・実行／Mount modeだけで、Command・Provider本文を含めない。上位は同期prepareの計画と現在Operation、耐久受付・exact回復参照を確定してstartする。Home取得とDocker要求はstart以後だけで、同じExecutorのstartは一回に限る。
 
-Coordinatorの`lifecycle/selection.ts`は、試行用のExecutorを一度だけ生成する。`lifecycle/execution.ts`がその試行を開始して要求前保存と終端通知を接続し、終端材料は`lifecycle/environment.ts`の既存操作記録へ渡す。実行モデルの終了保存は同じ記録を読み取り、Executorへ逆照会しない。旧Controllerや互換転送は残さない。
+Coordinatorの `lifecycle/selection.ts` が段階ごとのExecutorを準備し、`lifecycle/workspace.ts` が同じExecutorの開始・取消・完了を接続する。`lifecycle/environment.ts` などの技術記録と分割試行の終端保存は、同じ試行の通知・回復参照を使う。実行モデルはExecutorへ逆照会しない。旧Controllerは現行の起動経路に接続しない。
 
 ### 内部整理の境界
 
@@ -366,7 +366,7 @@ Docker Commandの構築はExecutor内部のAdapter仕様取得・用途構成と
 
 Provider固有のEnvelope抽出・内容検査・非0終了分類は、解決済み`ExecutionPlan`と実行観測をAI Adapterの`parseProviderResult()`へ渡して一回で完了する。許可参照・固定Schema・環境・構成診断は`planExecution()`が送信前に解決し、Executorは個別検査を再構成しない。共通化のためだけのNormalizer入口や汎用変換Frameworkは追加しない。
 
-Executorの製品Sourceと公開RootはDomain Modelを参照しない。設定・Catalog世代・理由を含む完全選定の捕捉と記録は上位が所有し、下位へはProvider・Model識別子・識別種別・Effort・用途の技術五項目だけを渡す。完全値を別Mapへ借り戻すための選定ID・Hashは持たない。Coordinatorの準備時には完全選定・役割・試行・Packet相関、Executorの開始時には技術五項目・Command・Mountを検査する。下位試行Identityへは技術値だけを含め、上位のOperation Identity v5は完全選定を保持する。旧保存形式を互換変換せず、過去記録は操作しない。
+Executorの製品Sourceと公開RootはDomain Modelを参照しない。設定・Catalog世代・理由を含む完全選定の捕捉と記録は上位が所有し、下位へはProvider・Model識別子・識別種別・Effort・用途の技術五項目だけを渡す。完全値を別Mapへ借り戻すための選定ID・Hashは持たない。Coordinatorの準備時には完全選定・役割・試行・Packet相関、Executorの開始時には技術五項目・Command・Mountを検査する。下位試行Identityへは技術値だけを含め、上位の[操作識別情報v6](../coordinator/01_Architecture.md#docker-operation-identity)は完全選定を保持する。旧保存形式を互換変換せず、過去記録は操作しない。
 
 `lifecycle/attempt.ts`は上記五項目を固定し、Proxy、accessor、特殊prototype、余剰、欠測を拒否する。開始参照はown dataだけを取得する。許可参照の配列・疎配列検査はAI Adapterの`parseAdviceReferences`が所有する。汎用の公開Snapshot APIは作らない。技術完了理由の発行集合は`lifecycle/attempt.ts`が所有し、Domainの保存受理集合とは独立した契約としてexact一致を試験する。理由・保存形式は変えない。試験Harnessが合成記録を上位Ownerとして保存することと、Executor製品自身の永続化を区別する。
 
@@ -403,7 +403,7 @@ DIの`onExecutionStarted`は同期voidの技術signalであり、Executorの公�
 
 ### 正規構築と開始直前照合
 
-Factoryは管理・一時所在を先に捕捉し、一時所在と要求の一致を確認する。`resolveProviderExecution`でAI Adapterの正規計画を一度取得し、用途別Image・RoleとWorkspace権限・PolicyのProvider一致・認証環境・Seccomp選択を`resolveIsolationCommandInput`へ結合する。旧payloadのargv最大256件、環境最大64件、JSON最大128KiB、予約環境名・絶対Path／禁止文字の拒否は同じ構成Ownerで維持する。Requestへ加えるHOME・Proxy変数までこの上限へ混ぜない。
+Factoryは管理・一時所在を先に捕捉し、一時所在と要求の一致を確認する。`resolveProviderExecution`でAI Adapterの正規計画を一度取得し、用途別Image・RoleとWorkspace権限・PolicyのProvider一致・認証環境・Seccomp選択を`resolveIsolationCommandInput`へ結合する。argv最大256件、環境最大64件、予約環境名・絶対Path／禁止文字の拒否は同じ構成Ownerで維持する。JSON化した構成の総バイト数では拒否しない。実際の起動に失敗した場合は既存のProcess失敗経路を使用する。
 
 生成Tokenと用途構成からIsolationRequestを一度だけ構築し、可変参照を複製して深く固定する。AttemptPlanは旧Command配列を持たず、開始・診断・未開始回収が同じRequestを使う。HomeLease取得後に`prepareIsolation`がCLI・Directory・固定Seccomp実物を確認し、DIの共通Compilerがargvを生成する。Seccomp実物異常の検出は旧Factoryのnullから開始後・Effect前の準備拒否へ移る。異常構成でDocker要求を発行しない条件は維持し、Factoryを実体成立の証明と扱わない。
 
@@ -444,7 +444,8 @@ onCompletedとonDiagnosticは受動通知であり、同期throw・非同期拒�
 - `ATTEMPT_OBSERVATION_KEYS`、内部Command・内部準備型・`readOwnDataProperty`・完全計画検査はRoot非公開。検査の項目集合はvalidationの私有値とし、利用側へは必要な検査関数と結果型を渡す。
 - `TaskPacket`／`AdvicePacket`はCoordinatorの内部搬送型であり、Executor Root／私有Moduleのどちらにも定義しない。Executorへ渡すのは`AttemptRequest`である。`AdviceResultItem`はAI Adapter所有の内容項目型であり、Executorから再公開しない。内容型はAI Adapterから直接参照し、Executorに別定義を作らない。
 - `normalizeTaskResult`、`normalizeAdviceResult`、`describeAdviceResultSchema`、`consumeTaskRemediation`、`hashAdviceCommand`、`bindAdviceCommand`はExecutor Rootから公開しない。内容SchemaはAI Adapterの解決済み計画内だけで使用し、利用側が取得・組立てしない。Docker構成はExecutorがDocker Isolationと結合し、上位へ個々のDocker操作を転送するAPIは作らない。
-- 公開しない`tests/support/executor-test.ts`には`createExecutorTestCandidate`、`bindLegacyTestIsolation`、`describeIsolationContract`等、既存の有限検証用接続を置く。準備失敗Factoryは移管先のCoordinatorだけが所有する。本番Authorityや自由な本番Process注入を許可しない。
+- `tests/support/executor-test.ts` の `createExecutorTestCandidate` は、試験側から現行の隔離準備と実行の代役を受ける。`tests/support/isolation-steps.ts` は現行の手順・資源ID・通知を使う有限代役で、旧Session結果を変換しない。本番の実行権限やProcess注入の入口は追加しない。
+- CoordinatorのClaude委譲とServerの概要診断の試験も、現行の隔離代役を使う。旧Session結果が必要なCoordinatorのController故障注入は、そのパッケージの試験専用 `controller-session-fixture.ts` に隔離し、Executorの共通代役では変換しない。旧試験の故障条件・資源観測・期待値は個別の移管を確認できるまで維持する。
 
 製品CLIは追加しない。scriptsは有限検証専用で、ライブラリのRoot APIを置き換えない。
 
@@ -525,6 +526,10 @@ Code Modeの全Tool不使用又は全ファイル非読取りの証明は追加�
 
 ## Docker通知の受信と意味判断（2026-10-31）
 
+資源終了とHome解放の通知は、Executor内部で元のHomeロックに結び付ける。資源の明示的な終了観測と、同じロックの解放成功がそろった場合だけ、利用側は通知の組を解放の証拠として使える。別のロック、写した通知、解放失敗は証拠にならない。永続記録は引き続き利用側が所有する。
+
+完了結果は、最終の取消判定後に、同じ解放通知に結び付けて返す。この照合では元の結果と通知だけを受け付け、保存や回復の権限は発行しない。
+
 ExecutorはDIのIsolationCallbacksで発行予定・元資源ID・Command観測・完了・実開始を受ける。通知はvoid又は指定された非同期段階のPromise<void>であり、保存成功のBooleanを返さない。allowCommandを撤去し、診断初期化はonCommandSubmittingへ統合する。Commandの技術分類と例外分類表はDIが所有し、Executorは元の型付き結果を再利用する。DIの開始時再検証失敗も同じ結果へ搬送する。Executor自身又は試験代役から漏れた未知例外はunclassified_exceptionとし、DIの例外分類関数を呼び直したり分類表を複製したりしない。AI Adapterによる認証確認とProvider内容の用途別解釈はExecutorが所有し、不成立は通知ハンドラーからthrowして後続要求を停止する。Docker Isolationは技術回収を継続し、上位の記録保存はExecutorCallbacksの利用側が所有する。既存の開始通知join、元結果・回復参照・Home解放条件は変更しない。
 
 
@@ -542,6 +547,7 @@ ExecutorはDIのIsolationCallbacksで発行予定・元資源ID・Command観測�
 
 ProviderのTask／Adviceに応じた実行物選択はExecutorに残し、DI Catalogのprimary／alternate技術配置を選択する。DIの固定Image制約を複製せず、DI共通準備・回収へ接続する。通常・再入場の削除アルゴリズムを二重実装しない。
 
+通常Taskに限り、上位が同じ作業領域に結び付けたサブモジュールの相対パスと `.git` の実体型を受け取る。任意のマウント元や子の資格情報は受け取らない。安全なパスから子と空のGitマスクの組を構成し、既存の[Docker隔離の保護マウント](../docker-isolation/01_Architecture.md#workspace-submodule-mount)へ渡す。認証・プローブには子を渡さず、子の採用と閲覧権限は上位に残す。
 
 ## 資源記録とOperation Identityの分離（2026-11-05）
 

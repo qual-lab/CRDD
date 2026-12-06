@@ -454,7 +454,18 @@ function createGitHubLinkFlow(input: {
         const expiresAt = issuedAfter + seconds * 1_000;
         if (!validId(id) || expiresAt <= Date.now() || !current()) return null;
         // この結果はサーバーのセッション所有者専用。公開応答には投影しない。
-        return { accountId: String(id), accessToken, expiresAt };
+        const login = identity?.login;
+        const commitIdentity =
+          typeof login === "string" &&
+          /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u.test(login)
+            ? { name: login, email: `${id}+${login}@users.noreply.github.com` }
+            : undefined;
+        return {
+          accountId: String(id),
+          accessToken,
+          expiresAt,
+          ...(commitIdentity && { commitIdentity }),
+        };
       } catch {
         return null;
       } finally {

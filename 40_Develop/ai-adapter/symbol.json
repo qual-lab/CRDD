@@ -12,6 +12,22 @@
       ]
     },
     {
+      "symbolId": "ai-adapter.claude.bash-isolation-hook",
+      "kind": "file",
+      "path": "src/claude/claude-bash-isolation-hook.py",
+      "archIds": [
+        "ARCH-000015"
+      ]
+    },
+    {
+      "symbolId": "ai-adapter.claude.bash-isolation-shell",
+      "kind": "file",
+      "path": "src/claude/claude-bash-isolation-shell.sh",
+      "archIds": [
+        "ARCH-000015"
+      ]
+    },
+    {
       "symbolId": "ai-adapter.claude.managed-settings",
       "kind": "config",
       "path": "src/claude/claude-managed-settings.json",
@@ -367,6 +383,20 @@
       "symbolId": "ai-adapter.test.profile.resolver",
       "kind": "test-suite",
       "path": "tests/unit/provider/model-id.contract.test.ts",
+      "qaIds": [
+        "QA-000001"
+      ],
+      "localTestIds": [
+        "RCM-UT-001"
+      ],
+      "verifies": [
+        "ai-adapter.profile.provider-environment"
+      ]
+    },
+    {
+      "symbolId": "ai-adapter.test.provider.environment",
+      "kind": "test-suite",
+      "path": "tests/unit/provider/environment.contract.test.ts",
       "qaIds": [
         "QA-000001"
       ],

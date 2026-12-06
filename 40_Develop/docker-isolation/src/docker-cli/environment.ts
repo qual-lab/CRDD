@@ -219,23 +219,3 @@ export function createDockerProcessEnvironment(
   if (!environment) throw new Error("docker_effect_environment_unavailable");
   return environment;
 }
-
-/** 署名検査用の固定五項目だけを投影する。親PATH・Proxy等は継承しない。 */
-export function createWindowsPowerShellAuthenticodeEnvironment(
-  settings: IsolationSettings,
-): Readonly<Record<string, string>> {
-  settings = captureIsolationSettings(settings);
-  const windowsDirectory = settings.windowsDirectory;
-  const system32 = path.win32.join(windowsDirectory, "System32");
-  return Object.freeze({
-    SystemRoot: windowsDirectory,
-    WINDIR: windowsDirectory,
-    USERPROFILE: settings.userHomeDirectory,
-    PATH: [
-      system32,
-      windowsDirectory,
-      path.win32.join(system32, "WindowsPowerShell", "v1.0"),
-    ].join(";"),
-    PATHEXT: ".COM;.EXE;.BAT;.CMD",
-  });
-}

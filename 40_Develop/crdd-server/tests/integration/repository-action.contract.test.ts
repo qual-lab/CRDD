@@ -11,44 +11,80 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { projectRepositoryActionResult } from "../../src/service/repository.ts";
+import { classifyRepositoryActionFailure } from "../../src/transport/api-outcome.ts";
 import { readRepositoryWrite } from "../../src/transport/api-repository.ts";
 
-test("Git書込みの操作・リポジトリ・送信するコミットはHTTP経路だけで確定する", () => {
-  const base = "/api/repositories/repo.a";
-  const revision = "a".repeat(40);
+/** 共有で作者の欠測を、書込み権限の拒否や結果不明と区別する。 @trace RFD-IT-014 */
+test("有効な共有資格のコミット名義欠測は個別の403になる", () => {
   assert.deepEqual(
-    readRepositoryWrite("POST", `${base}/staging`, { path: "src/work.txt" }),
+    classifyRepositoryActionFailure({
+      status: "blocked",
+      reason: "git_commit_identity_unavailable",
+    }),
     {
-      repositoryId: "repo.a",
-      request: { operation: "prepare", paths: ["src/work.txt"] },
+      status: 403,
+      error: "git_commit_identity_unavailable",
+      includeDetails: false,
     },
   );
   assert.equal(
-    readRepositoryWrite("DELETE", `${base}/staging`, { path: "src/work.txt" })
-      .request.operation,
+    classifyRepositoryActionFailure({
+      status: "blocked",
+      reason: "repository_action_not_authorized",
+    }).error,
+    "repository_action_rejected",
+  );
+});
+
+test("Git書込みはHTTP経路の作業領域と要求に指定された送信コミットを使う", () => {
+  const base = "/api/repositories/repo.a";
+  const revision = "a".repeat(40);
+  assert.deepEqual(
+    readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, {
+      path: "src/work.txt",
+    }),
+    {
+      repositoryId: "repo.a",
+      request: {
+        operation: "prepare",
+        workspaceId: "direct",
+        paths: ["src/work.txt"],
+      },
+    },
+  );
+  assert.equal(
+    readRepositoryWrite("DELETE", `${base}/workspaces/direct/staging`, {
+      path: "src/work.txt",
+    }).request.operation,
     "unprepare",
   );
   assert.deepEqual(
-    readRepositoryWrite("POST", `${base}/commits`, {
+    readRepositoryWrite("POST", `${base}/workspaces/direct/commits`, {
       message: "確認済み変更",
     }).request,
-    { operation: "create_commit", message: "確認済み変更" },
+    {
+      operation: "create_commit",
+      workspaceId: "direct",
+      message: "確認済み変更",
+    },
   );
   const publication = {
     destination: "origin",
+    destinationIdentity: "a".repeat(64),
     branch: "main",
+    revisionIdentity: revision,
     humanConfirmed: true,
   };
-  const publish = `${base}/commits/${revision}/push`;
+  const publish = `${base}/workspaces/direct/push`;
   assert.deepEqual(readRepositoryWrite("POST", publish, publication).request, {
     operation: "push_commit",
-    revisionIdentity: revision,
+    workspaceId: "direct",
     ...publication,
   });
   assert.throws(() =>
     readRepositoryWrite("POST", publish, {
       ...publication,
-      revisionIdentity: revision,
+      workspaceId: "another-workspace",
     }),
   );
   assert.throws(() =>
@@ -58,25 +94,32 @@ test("Git書込みの操作・リポジトリ・送信するコミットはHTTP�
     }),
   );
   assert.throws(() =>
-    readRepositoryWrite("POST", `${base}/commits/main/push`, publication),
+    readRepositoryWrite("POST", publish, {
+      ...publication,
+      revisionIdentity: "main",
+    }),
   );
   assert.throws(() =>
-    readRepositoryWrite("POST", `${base}/staging`, {
+    readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, {
       path: "src/work.txt",
       repositoryId: "repo.b",
     }),
   );
   assert.throws(() =>
-    readRepositoryWrite("POST", `${base}/staging`, {
+    readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, {
       path: "src/work.txt",
       operation: "unprepare",
     }),
   );
   assert.throws(() =>
-    readRepositoryWrite("POST", `${base}/staging`, { path: "../work.txt" }),
+    readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, {
+      path: "../work.txt",
+    }),
   );
   assert.throws(() =>
-    readRepositoryWrite("PUT", `${base}/staging`, { path: "src/work.txt" }),
+    readRepositoryWrite("PUT", `${base}/workspaces/direct/staging`, {
+      path: "src/work.txt",
+    }),
   );
 });
 
@@ -94,18 +137,26 @@ test("Git書込みは不正パス、欠けた入力、未確認の送信を拒�
     "",
   ])
     assert.throws(() =>
-      readRepositoryWrite("POST", `${base}/staging`, { path }),
+      readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, {
+        path,
+      }),
     );
   for (const body of [{}, { path: null }, { path: "a", force: true }])
-    assert.throws(() => readRepositoryWrite("POST", `${base}/staging`, body));
+    assert.throws(() =>
+      readRepositoryWrite("POST", `${base}/workspaces/direct/staging`, body),
+    );
   for (const body of [{}, { message: "" }, { message: "a\0b" }])
-    assert.throws(() => readRepositoryWrite("POST", `${base}/commits`, body));
-  const publication = `${base}/commits/${"a".repeat(40)}/push`;
+    assert.throws(() =>
+      readRepositoryWrite("POST", `${base}/workspaces/direct/commits`, body),
+    );
+  const publication = `${base}/workspaces/direct/push`;
   for (const humanConfirmed of [false, "on", "", undefined])
     assert.throws(() =>
       readRepositoryWrite("POST", publication, {
         destination: "origin",
+        destinationIdentity: "a".repeat(64),
         branch: "main",
+        revisionIdentity: "a".repeat(40),
         humanConfirmed,
       }),
     );
@@ -207,16 +258,18 @@ test("Repository操作はGit結果の公開項目だけを返しpushのコミッ
       operation === "prepare" || operation === "unprepare"
         ? readRepositoryWrite(
             operation === "prepare" ? "POST" : "DELETE",
-            `${base}/staging`,
+            `${base}/workspaces/direct/staging`,
             { path: "a" },
           )
         : operation === "create_commit"
-          ? readRepositoryWrite("POST", `${base}/commits`, {
+          ? readRepositoryWrite("POST", `${base}/workspaces/direct/commits`, {
               message: "commit",
             })
-          : readRepositoryWrite("POST", `${base}/commits/${revision}/push`, {
+          : readRepositoryWrite("POST", `${base}/workspaces/direct/push`, {
               destination: "origin",
+              destinationIdentity: "a".repeat(64),
               branch: "main",
+              revisionIdentity: revision,
               humanConfirmed: true,
             });
     const value = {

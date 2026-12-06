@@ -16,6 +16,7 @@ import { request as httpRequest } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { setTimeout as waitForTimer } from "node:timers/promises";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startWorkbench } from "../../src/app.ts";
 import {
@@ -309,6 +310,8 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     });
     assert.equal(handle.publicUrl, "https://workbench.example");
     assert.match(handle.baseUrl, /^http:\/\/127\.0\.0\.1:/u);
+    // 空の管理領域を一度走査する起動時監視を、HTTP要求の読取り計測に含めない。
+    await waitForTimer(0);
     fs.openSync = ((...args: Parameters<typeof fs.openSync>) => {
       if (
         typeof args[0] === "string" &&
@@ -320,7 +323,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     fs.closeSync(fs.openSync(observationFile, "r"));
     assert.equal(opens, 1, "fixture_open_observer_active");
     opens = 0;
-    const url = `${handle.baseUrl}/api/workbench/context`;
+    const url = `${handle.baseUrl}/api/session`;
     const valid: Record<string, string | string[]> = {
       host: "workbench.example",
       "x-forwarded-proto": "https",
@@ -340,7 +343,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     const send = (
       headers: Record<string, string | string[]>,
       method = "GET",
-      requestPath = "/api/workbench/context",
+      requestPath = "/api/session",
       withholdBody = false,
     ) =>
       new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -402,35 +405,37 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     assert.equal(invalidUrl.status, 500);
     assert.equal(invalidUrl.body, "workbench_request_failed\n");
     assert.equal(opens, 0);
-    const normalized = await send(valid, "GET", "/x/../api/workbench/context");
-    assert.equal(normalized.status, 200);
-    assert.equal(JSON.parse(normalized.body).access.authenticated, false);
+    const normalized = await send(valid, "GET", "/x/../api/session");
+    assert.equal(normalized.status, 401);
+    assert.equal(JSON.parse(normalized.body).error, "login_required");
     assert.equal(opens, 0);
     const normal = await send(valid);
-    assert.equal(normal.status, 200);
-    const context = JSON.parse(normal.body);
+    assert.equal(normal.status, 401);
+    const { details: context } = JSON.parse(normal.body);
     assert.deepEqual(Object.keys(context).sort(), [
-      "access",
-      "contract",
+      "actionToken",
+      "loginProviders",
       "mode",
     ]);
     assert.equal(context.mode, "shared");
-    assert.equal(context.access.authenticated, false);
-    assert.equal(context.access.view, "access");
-    assert.equal(Object.hasOwn(context.access, "portfolio"), false);
+    assert.equal(Object.hasOwn(context, "portfolio"), false);
     const head = await send(valid, "HEAD");
-    assert.equal(head.status, 200);
+    assert.equal(head.status, 401);
     assert.equal(head.body, "");
-    assert.deepEqual(await send(valid, "GET", "/api/workbench/overview"), {
-      status: 400,
-      body: JSON.stringify({ error: "invalid_request" }),
-    });
+    const repositoryContext = "/api/repositories/repo.fixture/context";
+    assert.deepEqual(
+      await send(valid, "GET", `${repositoryContext}?unexpected=1`),
+      {
+        status: 400,
+        body: JSON.stringify({ error: "invalid_request" }),
+      },
+    );
     assert.equal(opens, 0, "接続画面と対象未指定の拒否は保存領域を読まない");
     const bearer = { ...valid, authorization: "Bearer synthetic" };
     for (const [method, route] of [
-      ["GET", "/api/workbench/overview"],
+      ["GET", repositoryContext],
       ["GET", "/api/projects"],
-      ["HEAD", "/api/workbench/overview"],
+      ["HEAD", repositoryContext],
       ["GET", "/api/unknown"],
     ] as const) {
       const rejected = await send(bearer, method, route);
@@ -448,8 +453,8 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
         "content-type": "application/json",
         "content-length": "16",
       },
-      "PUT",
-      "/api/repositories/repo.fixture/milestones/milestone.fixture/plan",
+      "POST",
+      "/api/repositories/repo.fixture/objectives",
       true,
     );
     assert.deepEqual(executionWithoutSession, {

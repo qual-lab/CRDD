@@ -12,15 +12,23 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs, { readFileSync } from "node:fs";
 import path from "node:path";
+import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { prepareWorkMaintenanceStorage } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import {
+  classifyDoctorOperationInitializationFailure,
+  createDoctorIsolationOperation,
+} from "../../src/lifecycle/environment.ts";
+import {
   classifyOwnedOperationDirectoryCreationFailure,
-  createCoordinatorOperation,
+  prepareExecutionStorageIgnore,
 } from "../../src/lifecycle/host.ts";
-import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { createHostNamespaceFixture } from "../support/recovery-repository.ts";
+import {
+  createHostNamespaceFixture,
+  prepareFixtureRecovery,
+} from "../support/recovery-repository.ts";
 
 /**
  * 既存Node Ownerの正常系を、新規Repository-local領域と子Processに隔離する。
@@ -206,13 +214,23 @@ import { runDoctor, REQUIRED_CHECK_IDS } from ${JSON.stringify(new URL("../../sr
  * @cleanup 自己生成のlinkを明示解除し、残りは今回のfixtureだけを回収する。
  * @boundary 本番OperationとNode Filesystem。実AI・Dockerは使わない。
  */
-test("production Operationは不正Namespaceと部分生成失敗を既存分類へ返す", {
+test("分割Probeは不正なHostの親と部分生成失敗を保全・回収で区別する", {
   timeout: 120_000,
 }, async (t) => {
   for (const scenario of ["file", "link", "partial"] as const) {
     await t.test(scenario, (sub) => {
       const { input, parent, root } = createHostNamespaceFixture(sub);
-      fs.mkdirSync(path.dirname(parent));
+      const recovery = prepareFixtureRecovery(input.root);
+      assert.ok(recovery);
+      assert.deepEqual(
+        prepareWorkMaintenanceStorage(
+          recovery,
+          () => prepareExecutionStorageIgnore(input.root),
+          input.recordingCurrent,
+          input.recordingCurrent,
+        ),
+        { status: "ready" },
+      );
       const target = path.join(root, "link-target");
       let original: fs.Stats | null = null;
       let injected = false;
@@ -244,10 +262,22 @@ test("production Operationは不正Namespaceと部分生成失敗を既存分類
       }
       try {
         assert.throws(
-          () => createCoordinatorOperation(input),
+          () => createDoctorIsolationOperation(input.root),
           (error) => {
+            const projected =
+              classifyDoctorOperationInitializationFailure(error);
+            const failure =
+              projected && error instanceof Error ? error.cause : error;
+            assert.ok(failure instanceof Error);
+            assert.ok(failure.cause instanceof Error);
+            assert.equal(
+              failure.cause.message,
+              scenario === "partial"
+                ? "fixture_child_creation"
+                : "runtime_data_area_boundary_invalid",
+            );
             const result =
-              classifyOwnedOperationDirectoryCreationFailure(error);
+              classifyOwnedOperationDirectoryCreationFailure(failure);
             assert.ok(result);
             assert.equal(
               result.manualRecoveryRequired,
@@ -255,11 +285,13 @@ test("production Operationは不正Namespaceと部分生成失敗を既存分類
             );
             if (scenario === "partial")
               assert.equal(result.cleanupConfirmed, true);
-            if (!result.cleanupConfirmed)
+            if (!result.cleanupConfirmed) {
               assert.match(
                 result.hostRecoveryId ?? "",
                 /^host-operation\.OP-[0-9]+$/u,
               );
+              assert.equal(projected?.hostRecoveryId, result.hostRecoveryId);
+            } else assert.equal(projected, null);
             return true;
           },
         );
@@ -292,15 +324,22 @@ test("production Operationは不正Namespaceと部分生成失敗を既存分類
  * @trace ERB-IT-003
  * @boundary Source接続の確認。実Nodeの成立は本Suiteの本番Operation試験と保存試験で確認する。
  */
-test("通常producerは既存NodeのDirectory Ownerへ直接接続する", () => {
+test("分割Probeの作成は既存NodeのDirectory Ownerへ直接接続する", () => {
   const source = readFileSync(
     new URL("../../src/lifecycle/host.ts", import.meta.url),
     "utf8",
   );
-  const producer = sourceDeclaration(source, "createCoordinatorOperation");
+  const environment = readFileSync(
+    new URL("../../src/lifecycle/environment.ts", import.meta.url),
+    "utf8",
+  );
+  const producer = sourceDeclaration(
+    environment,
+    "createDoctorIsolationOperation",
+  );
   assert.match(
     producer,
-    /const owned = createOwnedOperationDirectories\(input\);/u,
+    /return createOwnedOperationDirectories\(\{\s*root: repository,\s*purpose: "isolation_probe"/u,
   );
   assert.equal(source.includes("initializeWindowsHostRecordNamespace"), false);
   assert.equal(source.includes("createProtectedOperationDirectories"), false);

@@ -199,7 +199,7 @@ test("読取専用probe候補はCLI引数と環境置換要求だけを投影す
   assert.equal(plan.status, "candidate");
   assert.equal(plan.reason, "claude_task_execution_gates_required");
 
-  assert.equal(plan.command, "/opt/crdd/providers/claude/2.1.310/claude");
+  assert.equal(plan.command, "/opt/crdd/providers/claude/2.1.332/claude");
   assert.deepEqual(plan.argv, [
     "--safe-mode",
     "--setting-sources=",
@@ -248,6 +248,22 @@ test("読取専用probe候補はCLI引数と環境置換要求だけを投影す
     autoUpdates: false,
     feedbackSurveyRate: 0,
     skipWebFetchPreflight: true,
+    allowManagedHooksOnly: true,
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            {
+              type: "command",
+              command:
+                "/usr/local/bin/python3 -I /etc/crdd/claude-bash-isolation-hook.py",
+              timeout: 10,
+            },
+          ],
+        },
+      ],
+    },
   });
   assert.equal(
     plan.managedSettingsPath,
@@ -329,6 +345,22 @@ test("Managed Settingsの固定byte列を検証済みimage identityへ結合す�
     feedbackSurveyRate: 0,
     forceLoginMethod: "claudeai",
     skipWebFetchPreflight: true,
+    allowManagedHooksOnly: true,
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            {
+              type: "command",
+              command:
+                "/usr/local/bin/python3 -I /etc/crdd/claude-bash-isolation-hook.py",
+              timeout: 10,
+            },
+          ],
+        },
+      ],
+    },
   });
 });
 
@@ -418,8 +450,35 @@ test("一般TaskはRole別built-in tools、stdin、Provider Home denyへ固定�
   );
   assert.equal(
     executor.argv[executor.argv.indexOf("--tools") + 1],
-    "Read,Glob,Grep,Edit,Write",
+    "Read,Glob,Grep,Edit,Write,Bash",
   );
+  // Bashは事前許可しない。固定hookの検査と隔離シェルを通った場合だけ実行される。
+  assert.equal(executor.argv.includes("--allowedTools"), false);
+  assert.equal(
+    executor.argv[executor.argv.indexOf("--disallowedTools") + 1],
+    "WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
+  );
+  assert.equal(executor.shellAllowed, true);
+  assert.equal(executor.shellExecution, "crdd_isolation_shell_required");
+  assert.equal(executor.unsandboxedShellAllowed, false);
+  assert.equal(
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" in executor.environment,
+    false,
+  );
+  // Bashツールとhookを含むすべてのシェル実行を固定の隔離シェルへ通す。
+  // 指定先はImageへ収録した隔離シェルの配置（ビルド入力）と一致させる。
+  assert.equal(
+    buildInputs.claude.bashIsolationShellPath,
+    "/opt/crdd/sandbox/claude-shell",
+  );
+  for (const plan of [executor, reviewer]) {
+    assert.equal(
+      plan.environment.CLAUDE_CODE_SHELL_PREFIX,
+      buildInputs.claude.bashIsolationShellPath,
+    );
+    // Timeout時に背景へ移さず止める。
+    assert.equal(plan.environment.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, "1");
+  }
   assert.equal(reviewer.status, "candidate");
 
   assert.equal(
@@ -442,12 +501,17 @@ test("一般TaskはRole別built-in tools、stdin、Provider Home denyへ固定�
     reviewer.argv[reviewer.argv.indexOf("--tools") + 1],
     "Read,Glob,Grep",
   );
+  assert.equal(
+    reviewer.argv[reviewer.argv.indexOf("--disallowedTools") + 1],
+    "Bash,WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
+  );
+  assert.equal(reviewer.shellAllowed, false);
+  assert.equal(reviewer.shellExecution, "not_allowed");
   assert.equal(reviewer.reviewerFilesystemOrShellToolAllowed, true);
   assert.equal(reviewer.reviewerInput, "read_only_workspace");
   for (const plan of [executor, reviewer]) {
     assert.equal(plan.taskPromptTransport, "stdin_only");
     assert.equal(plan.taskPromptInArgvAllowed, false);
-    assert.equal(plan.shellAllowed, false);
     assert.equal(plan.commandNetworkAccessAllowed, false);
     assert.equal(plan.providerHomeBuiltInToolAccessAllowed, false);
     assert.equal(plan.argv.includes("--settings"), true);
@@ -499,13 +563,15 @@ test("Claude Task SettingsはProvider Homeと外部Toolをdenyする", () => {
     "Write(//provider-home/**)",
     "Glob(//provider-home/**)",
     "Grep(//provider-home/**)",
-    "Bash",
     "WebFetch",
     "WebSearch",
     "Task",
     "NotebookEdit",
     "mcp__*",
   ]);
+  // Claude自身のサンドボックスは作業領域へ空Fileを残すため使わない。
+  // Bashの隔離は組織管理設定の固定hookとCRDDのbwrapが担う。
+  assert.deepEqual(settings.sandbox, { enabled: false });
 });
 /**
  * probeの任意Provider、mode、余分field、accessor、Proxyを拒否するを検証する。

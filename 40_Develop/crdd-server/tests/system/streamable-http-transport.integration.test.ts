@@ -24,11 +24,10 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
-import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 import {
   createMcpServerFactory,
-  type McpCoordinatorDependencies,
   readMcpServerConfiguration,
 } from "../../src/transport/mcp-server.ts";
 import {
@@ -37,7 +36,6 @@ import {
 } from "../fixtures/mcp-http.ts";
 import {
   MCP_COORDINATOR_PROTOCOL_VERSION,
-  startCoordinatorHttpFixture,
   startMcpHttpFixture,
 } from "../fixtures/sdk-request.ts";
 import {
@@ -47,7 +45,6 @@ import {
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
 
 const TOKEN = "local-development-token-0123456789abcdef";
-const revision = "a".repeat(40);
 const META = Object.freeze({
   "io.modelcontextprotocol/protocolVersion": MCP_COORDINATOR_PROTOCOL_VERSION,
   "io.modelcontextprotocol/clientCapabilities": Object.freeze({}),
@@ -89,6 +86,8 @@ test("公式SDK ClientはHTTPのdiscover・一覧・実行と未登録Toolの拒
       ),
     );
     const listing = await client.listTools();
+    assert.match(client.getInstructions() ?? "", /最初にツール一覧を取得/u);
+    assert.doesNotMatch(client.getInstructions() ?? "", /crdd\./u);
     assert.deepEqual(
       listing.tools.map((tool) => tool.name),
       ["crdd.list_projects", "crdd.get_project_context"],
@@ -136,6 +135,89 @@ test("公式SDK ClientはHTTPのdiscover・一覧・実行と未登録Toolの拒
     assert.equal(invalid.status, 400);
     await invalid.arrayBuffer();
     assert.equal(reads, 2);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+/** 共有の接続案内だけではリポジトリやGitホストへアクセスしない。 @trace EST-ST-003 */
+test("共有HTTPの接続案内は認証後に公開Toolと送信の流れを返す", async (t) => {
+  const fixture = createRepositoryTestDirectory("mcp-discovery-instructions-");
+  t.after(() => fixture.cleanup());
+  const { root } = prepareAccessStore(fixture.path);
+  const unexpectedAccess = () =>
+    assert.fail("接続案内は対象の認可やGit通信を始めない");
+  const server = await startMcpHttpFixture(
+    createMcpServerFactory({
+      workAttempts: {
+        repository: {
+          kind: "shared",
+          root,
+          session: {
+            principal: {
+              kind: "account",
+              userId: randomUUID(),
+              accountBindingId: randomUUID(),
+              expiresAt: Date.now() + 60_000,
+            },
+            repositoryScope: unexpectedAccess,
+            readGitHost: unexpectedAccess,
+            readHostToken: unexpectedAccess,
+          },
+        },
+      },
+    }),
+    { port: 0, bearerToken: TOKEN },
+  );
+  const resource = new URL(
+    `http://${server.host}:${server.port}${server.endpoint}`,
+  );
+  const client = new Client(
+    { name: "crdd-synthetic-discovery", version: "1" },
+    { versionNegotiation: { mode: { pin: MCP_COORDINATOR_PROTOCOL_VERSION } } },
+  );
+  try {
+    const anonymousHeaders = new Headers(headers("server/discover"));
+    anonymousHeaders.delete("authorization");
+    const anonymous = await fetch(resource, {
+      method: "POST",
+      headers: anonymousHeaders,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "server/discover",
+        params: { _meta: META },
+      }),
+    });
+    assert.equal(anonymous.status, 401);
+    assert.doesNotMatch(
+      await anonymous.text(),
+      /instructions|crdd\.push_workspace/u,
+    );
+    await client.connect(
+      new StreamableHTTPClientTransport(resource, {
+        requestInit: { headers: { authorization: `Bearer ${TOKEN}` } },
+      }),
+    );
+    const instructions = client.getInstructions();
+    assert.ok(instructions);
+    assert.match(instructions, /対象の repositoryId を明示/u);
+    assert.match(instructions, /本人の資格で登録済みの送信先へ送ります/u);
+    assert.doesNotMatch(instructions, /送信はWorkbenchで本人が行います/u);
+    const listing = await client.listTools();
+    const advisedTools: readonly string[] =
+      instructions.match(/crdd\.[a-z_]+/gu) ?? [];
+    assert.ok(advisedTools.includes("crdd.push_workspace"));
+    assert.ok(advisedTools.includes("crdd.get_decision"));
+    assert.ok(advisedTools.includes("crdd.list_decisions"));
+    assert.ok(!advisedTools.includes("crdd.request_decision"));
+    assert.ok(advisedTools.includes("crdd.apply_decision"));
+    for (const name of advisedTools)
+      assert.ok(
+        listing.tools.some((tool) => tool.name === name),
+        name,
+      );
   } finally {
     await client.close();
     await server.close();
@@ -466,39 +548,21 @@ test("共有MCPはTLS配置不一致を認証前に拒否する", async () => {
   }
 });
 
-/**
- * dependenciesのTest準備責務を実行する。
- *
- * @responsibility dependenciesがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace EST-ST-003
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus dependenciesを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
- */
-function dependencies(
-  overrides: Partial<McpCoordinatorDependencies> = {},
-): McpCoordinatorDependencies {
-  return {
-    resolvePrincipalId: () => "principal-a",
-    runObjective: async () => assert.fail("objective not expected"),
-    getProjectState: async (request) => ({
-      contract: "crdd-coordinator/state-query/v2",
-      status: "completed",
-      reason: "coordinator_state_absent",
-      requestId: request.requestId,
-      projectId: request.projectId,
-      repositoryRevision: request.repositoryRevision,
-      observationState: "absent",
-      projection: null,
-      cleanupConfirmed: true,
-      manualRecoveryRequired: false,
-      effectState: "no_effect",
+function startPortfolioHttp(
+  onRead: (signal: AbortSignal) => void | Promise<void> = () => {},
+) {
+  return startMcpHttpFixture(
+    createMcpServerFactory({
+      projectContext: {
+        readPortfolio: async (_target, signal) => {
+          assert.ok(signal);
+          await onRead(signal);
+          return { projects: [], retainedAsSourceOfTruth: false };
+        },
+      },
     }),
-    ...overrides,
-  };
+    { port: 0, bearerToken: TOKEN },
+  );
 }
 
 /**
@@ -846,22 +910,19 @@ test("共有Serverの配布入口は既存Rootの未設定と不正材料を変�
 });
 
 /**
- * localhost HTTPは認証済み状態参照を同じ公開契約へ搬送するを検証する。
+ * localhost HTTPが認証済みのProject一覧要求を公開Toolへ渡すことを検証する。
  *
- * @responsibility localhost HTTPは認証済み状態参照を同じ公開契約へ搬送するの合否判定を所有する。
+ * @responsibility 認証済みのProject一覧要求と応答を確認する。
  * @trace EST-ST-003
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus localhost HTTPは認証済み状態参照を同じ公開契約へ搬送するの対象操作を実行する。
+ * @stimulus localhost HTTPからProject一覧を照会する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
  */
-test("localhost HTTPは認証済み状態参照を同じ公開契約へ搬送する", async () => {
-  const server = await startCoordinatorHttpFixture(dependencies(), {
-    port: 0,
-    bearerToken: TOKEN,
-  });
+test("localhost HTTPは認証済みのProject一覧要求を公開Toolへ渡す", async () => {
+  const server = await startPortfolioHttp();
   try {
     const body = {
       jsonrpc: "2.0",
@@ -869,12 +930,8 @@ test("localhost HTTPは認証済み状態参照を同じ公開契約へ搬送す
       method: "tools/call",
       params: {
         _meta: META,
-        name: "crdd.get_execution_state",
-        arguments: {
-          requestId: "query-a",
-          projectId: "project-a",
-          repositoryRevision: revision,
-        },
+        name: "crdd.list_projects",
+        arguments: {},
       },
     };
     const response = await fetch(
@@ -886,13 +943,8 @@ test("localhost HTTPは認証済み状態参照を同じ公開契約へ搬送す
       },
     );
     assert.equal(response.status, 200);
-    const result = (await response.json()) as {
-      result: {
-        structuredContent: { observationState: string; effectState: string };
-      };
-    };
-    assert.equal(result.result.structuredContent.observationState, "absent");
-    assert.equal(result.result.structuredContent.effectState, "no_effect");
+    const result = await response.json();
+    assert.deepEqual(result.result.structuredContent.projects, []);
   } finally {
     assert.deepEqual(await server.close(), {
       status: "completed",
@@ -915,15 +967,9 @@ test("localhost HTTPは認証済み状態参照を同じ公開契約へ搬送す
  */
 test("HTTP終了は受信途中のbodyとidle socketを回収して冪等に完了する", async () => {
   let semanticEffects = 0;
-  const server = await startCoordinatorHttpFixture(
-    dependencies({
-      runObjective: async () => {
-        semanticEffects += 1;
-        return null;
-      },
-    }),
-    { port: 0, bearerToken: TOKEN },
-  );
+  const server = await startPortfolioHttp(() => {
+    semanticEffects += 1;
+  });
   const socket = createConnection({ host: server.host, port: server.port });
   const socketClosed = new Promise<void>((resolve) =>
     socket.once("close", resolve),
@@ -941,7 +987,7 @@ test("HTTP終了は受信途中のbodyとidle socketを回収して冪等に完�
       "Content-Type: application/json",
       `MCP-Protocol-Version: ${MCP_COORDINATOR_PROTOCOL_VERSION}`,
       "MCP-Method: tools/call",
-      "MCP-Name: crdd.start_run",
+      "MCP-Name: crdd.list_projects",
       "Content-Length: 1000",
       "Connection: keep-alive",
       "",
@@ -980,14 +1026,9 @@ test("HTTP終了は受信途中のbodyとidle socketを回収して冪等に完�
  */
 test("HTTPは認証・Origin・mirror header不一致をApplication前で拒否する", async () => {
   let effects = 0;
-  const server = await startCoordinatorHttpFixture(
-    dependencies({
-      getProjectState: async () => {
-        effects += 1;
-      },
-    }),
-    { port: 0, bearerToken: TOKEN },
-  );
+  const server = await startPortfolioHttp(() => {
+    effects += 1;
+  });
   const url = `http://${server.host}:${server.port}${server.endpoint}`;
   const body = {
     jsonrpc: "2.0",
@@ -995,12 +1036,8 @@ test("HTTPは認証・Origin・mirror header不一致をApplication前で拒否�
     method: "tools/call",
     params: {
       _meta: META,
-      name: "crdd.get_execution_state",
-      arguments: {
-        requestId: "query-a",
-        projectId: "project-a",
-        repositoryRevision: revision,
-      },
+      name: "crdd.list_projects",
+      arguments: {},
     },
   };
   try {
@@ -1211,23 +1248,18 @@ test("HTTPは認証・Origin・mirror header不一致をApplication前で拒否�
  */
 test("HTTPは不正UTF-8・重複key・容量超過を意味処理前に拒否する", async () => {
   let effects = 0;
-  const server = await startCoordinatorHttpFixture(
-    dependencies({
-      getProjectState: async () => {
-        effects += 1;
-      },
-    }),
-    { port: 0, bearerToken: TOKEN },
-  );
+  const server = await startPortfolioHttp(() => {
+    effects += 1;
+  });
   const url = new URL(`http://${server.host}:${server.port}${server.endpoint}`);
-  const requestHeaders = headers("tools/call", "crdd.get_execution_state");
+  const requestHeaders = headers("tools/call", "crdd.list_projects");
   try {
     assert.equal(
       await sendRaw(url, requestHeaders, Buffer.from([0xc3, 0x28])),
       400,
     );
     const duplicate = Buffer.from(
-      `{"jsonrpc":"2.0","id":1,"id":2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"${MCP_COORDINATOR_PROTOCOL_VERSION}","io.modelcontextprotocol/clientCapabilities":{}},"name":"crdd.get_execution_state","arguments":{}}}`,
+      `{"jsonrpc":"2.0","id":1,"id":2,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"${MCP_COORDINATOR_PROTOCOL_VERSION}","io.modelcontextprotocol/clientCapabilities":{}},"name":"crdd.list_projects","arguments":{}}}`,
       "utf8",
     );
     assert.equal(await sendRaw(url, requestHeaders, duplicate), 400);
@@ -1246,88 +1278,35 @@ test("HTTPは不正UTF-8・重複key・容量超過を意味処理前に拒否�
   }
 });
 
-/**
- * HTTP response切断は進行中Objectiveへ取消を伝播して終了時にjoinするを検証する。
- *
- * @responsibility HTTP response切断は進行中Objectiveへ取消を伝播して終了時にjoinするの合否判定を所有する。
- * @trace EST-ST-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus HTTP response切断は進行中Objectiveへ取消を伝播して終了時にjoinするの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
- */
-test("HTTP response切断は進行中Objectiveへ取消を伝播して終了時にjoinする", async () => {
-  let isCancellationObserved = false;
-  let markStarted: (() => void) | null = null;
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve;
+/** HTTP切断による要求取消と、処理終了までの待機。 @trace EST-ST-003 */
+test("HTTPの切断は進行中の照会を取り消し、処理終了を待つ", {
+  timeout: 10_000,
+}, async () => {
+  const gate = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((ready) => {
+      resolve = ready;
+    });
+    return { promise, resolve };
+  };
+  const started = gate();
+  const cancelled = gate();
+  const release = gate();
+  let finished = false;
+  const server = await startPortfolioHttp(async (signal) => {
+    const cancel = () => cancelled.resolve();
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", cancel, { once: true });
+    started.resolve();
+    await release.promise;
+    finished = true;
   });
-  const server = await startCoordinatorHttpFixture(
-    dependencies({
-      runObjective: async (_request, signal) =>
-        new Promise((resolve) => {
-          markStarted?.();
-          /**
-           * cancelのTest準備責務を実行する。
-           *
-           * @responsibility cancelがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
-           * @trace EST-ST-003
-           * @precondition 呼出し元Test Caseが必要な入力を渡す。
-           * @stimulus cancelを呼び出す。
-           * @observation 返却値、生成fixtureまたは観測値を取得する。
-           * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
-           * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
-           * @boundary EST-ST-003=Direct Boundary: mcp Test Source→対象契約
-           */
-          const cancel = () => {
-            isCancellationObserved = true;
-            resolve({
-              contract: "crdd-coordinator/objective-intake/v4",
-              status: "cancelled",
-              reason: "coordinator_transport_disconnected",
-              requestId: "objective-a",
-              projectId: "project-a",
-              milestoneId: "milestone-a",
-              queueId: null,
-              projection: null,
-              cleanupConfirmed: true,
-              manualRecoveryRequired: false,
-              processRestartRequired: false,
-              recoveryIds: [],
-              recoveryObligations: [],
-              effectState: "settled",
-            });
-          };
-          if (signal.aborted) cancel();
-          else signal.addEventListener("abort", cancel, { once: true });
-        }),
-    }),
-    { port: 0, bearerToken: TOKEN },
-  );
   const controller = new AbortController();
   const body = {
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
-    params: {
-      _meta: META,
-      name: "crdd.start_run",
-      arguments: withCallerPlan({
-        requestId: "objective-a",
-        projectId: "project-a",
-        milestoneId: "milestone-a",
-        repositoryRevision: revision,
-        objective: "Wait for disconnect.",
-        acceptanceCriteria: ["Cancellation is observed."],
-        allowedPaths: ["result.txt"],
-        readPaths: ["README.md"],
-        maximumConcurrency: 1,
-        maximumReplans: 0,
-        originLane: "interactive",
-      }),
-    },
+    params: { _meta: META, name: "crdd.list_projects", arguments: {} },
   };
   const pending = fetch(
     `http://${server.host}:${server.port}${server.endpoint}`,
@@ -1338,9 +1317,29 @@ test("HTTP response切断は進行中Objectiveへ取消を伝播して終了時�
       signal: controller.signal,
     },
   );
-  await started;
-  controller.abort();
-  await assert.rejects(pending);
-  await server.close();
-  assert.equal(isCancellationObserved, true);
+  const rejected = assert.rejects(pending, /abort/iu);
+  try {
+    await started.promise;
+    controller.abort();
+    await rejected;
+    await cancelled.promise;
+    let closed = false;
+    const closing = server.close().then((result) => {
+      closed = true;
+      return result;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(closed, false);
+    assert.equal(finished, false);
+    release.resolve();
+    assert.deepEqual(await closing, {
+      status: "completed",
+      cleanupConfirmed: true,
+    });
+    assert.equal(finished, true);
+  } finally {
+    controller.abort();
+    release.resolve();
+    await server.close();
+  }
 });

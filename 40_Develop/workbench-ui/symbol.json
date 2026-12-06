@@ -18,19 +18,9 @@
       ]
     },
     {
-      "symbolId": "workbench.presentation.ai-request-panel",
+      "symbolId": "workbench.presentation.current-milestone-panel",
       "kind": "file",
-      "path": "src/components/ai-request-panel.tsx",
-      "archIds": [
-        "ARCH-000010",
-        "ARCH-000012",
-        "ARCH-000015"
-      ]
-    },
-    {
-      "symbolId": "workbench.presentation.projection-panels",
-      "kind": "file",
-      "path": "src/components/projection-panels.tsx",
+      "path": "src/components/current-milestone-panel.tsx",
       "archIds": [
         "ARCH-000005",
         "ARCH-000012"
@@ -59,6 +49,7 @@
       ],
       "verifies": [
         "workbench.presentation.workspace-panel",
+        "workbench.presentation.workspace-diff",
         "workbench.server",
         "workbench.presentation.management-panel",
         "workbench.management.operations",
@@ -169,6 +160,12 @@
         "ARCH-000009",
         "ARCH-000012"
       ]
+    },
+    {
+      "symbolId": "workbench.presentation.workspace-diff",
+      "kind": "file",
+      "path": "src/components/workspace-diff.tsx",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "workbench.presentation.repository-operation",
@@ -375,6 +372,14 @@
       "symbolId": "workbench.presentation.components.activity-panel",
       "kind": "file",
       "path": "src/components/activity-panel.tsx",
+      "archIds": [
+        "ARCH-000012"
+      ]
+    },
+    {
+      "symbolId": "workbench.presentation.components.task-attempt-panel",
+      "kind": "file",
+      "path": "src/components/task-attempt-panel.tsx",
       "archIds": [
         "ARCH-000012"
       ]

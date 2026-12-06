@@ -12,6 +12,11 @@ import {
   validateRepairCheckpointTransition,
 } from "../../src/docker-desktop/validation.ts";
 
+export {
+  type DirectoryInspectionInput,
+  runRepairSessionWithDependencies,
+} from "../../src/docker-desktop/repair-session.ts";
+
 export const repairActionNames = [
   "stop_runtime",
   "stop_backend",

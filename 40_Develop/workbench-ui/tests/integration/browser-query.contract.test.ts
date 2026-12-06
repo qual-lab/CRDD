@@ -9,7 +9,6 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -21,218 +20,106 @@ import {
 import { requestAiSelection } from "../../src/api/ai-selection.ts";
 import { invalidateWorkbenchRequests } from "../../src/api/connection.ts";
 import {
-  requestAiRequestAction,
   requestAiSelectionSave,
   requestSessionManagementChange,
-  requestWorkspace,
+  requestWorkspaceAction,
 } from "../../src/api/mutations.ts";
 import {
   clearWorkbenchQueries,
   readWorkbenchQuery,
 } from "../../src/api/queries.ts";
 import {
+  createWorkspaceCommitSubmission,
+  createWorkspaceIndexSubmission,
   readRepositoryFileSelection,
   readRepositoryFiles,
   readRepositoryOperationDisplay,
   readRepositorySubmission,
+  readWorkspaceGitResult,
   repositoryFilesLocation,
+  workspaceGitRejectionMessage,
 } from "../../src/api/repository.ts";
 import {
   composeWorkbenchRecordDisplay,
-  createSelectedWorkbenchViewUrl,
-  readCurrentAiRequest,
+  createRepositoryContextUrl,
   readExecutionActivityPage,
   readProjectPage,
   readWorkbenchDisplayQuery,
+  readWorkTaskAttempt,
 } from "../../src/api/view.ts";
 
-/** 実画面と同じClientが対象別GETだけを送る。 @trace ARCH-000015 */
-test("進行照会は対象リポジトリの現在依頼だけをGETする", async (t) => {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
-  Object.defineProperty(globalThis, "location", {
-    configurable: true,
-    value: { origin: "http://127.0.0.1:12345" },
-  });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, "location", previous);
-    else Reflect.deleteProperty(globalThis, "location");
-  });
-  const snapshot = {
-    requestId: "current",
-    mode: "read_only_advice",
-    executionSelection: null,
-    status: "running",
-    reason: null,
-    resultAvailable: false,
-    facts: [],
-    sharedAnalysis: [],
-    additionalInferences: [],
-    nextOptions: [],
+test("作業領域のステージは固定の拒否と不明な結果を区別する", async () => {
+  const submission = createWorkspaceIndexSubmission(
+    "prepare",
+    "repo.a",
+    "direct",
+    "file.txt",
+    "fixture-token",
+  );
+  const refused = {
+    status: "blocked",
+    reason: "coordinator_lease_unavailable",
+    effectIssued: false,
+    effectConfirmed: false,
+    revisionIdentity: null,
+    automaticRetryIssued: false,
+    forcePublicationIssued: false,
   };
-  let credentials: RequestCredentials = "same-origin";
-  const request = t.mock.method(
-    globalThis,
-    "fetch",
-    async (url: RequestInfo | URL, init?: RequestInit) => {
-      assert.equal(
-        String(url),
-        "http://127.0.0.1:12345/api/repositories/repository.fixture/ai-request",
-      );
-      assert.equal(init?.method ?? "GET", "GET");
-      assert.equal(init?.body, undefined);
-      assert.ok(init?.signal);
-      assert.equal(init?.credentials, credentials);
-      assert.equal(new Headers(init?.headers).has("Authorization"), false);
-      return Response.json(snapshot);
-    },
-  );
-  const controller = new AbortController();
   assert.deepEqual(
-    await readCurrentAiRequest("repository.fixture", controller.signal, true),
-    snapshot,
+    await readWorkspaceGitResult(
+      submission,
+      Response.json(
+        { error: "workspace_conflict", details: refused },
+        { status: 409 },
+      ),
+    ),
+    { status: "blocked", reason: "coordinator_lease_unavailable" },
   );
-  credentials = "omit";
   assert.deepEqual(
-    await readCurrentAiRequest("repository.fixture", controller.signal),
-    snapshot,
+    await readWorkspaceGitResult(
+      submission,
+      Response.json({ error: "repository_action_rejected" }, { status: 403 }),
+    ),
+    { status: "blocked", reason: "repository_action_rejected" },
   );
-  controller.abort();
   await assert.rejects(
-    readCurrentAiRequest("repository.fixture", controller.signal),
+    readWorkspaceGitResult(
+      submission,
+      Response.json({ error: "workspace_unavailable" }, { status: 503 }),
+    ),
   );
-  assert.equal(request.mock.callCount(), 2);
+  await assert.rejects(
+    readWorkspaceGitResult(
+      submission,
+      Response.json({ error: "unknown" }, { status: 403 }),
+    ),
+  );
 });
 
-/** UIの送信を操作・対象・依頼IDへ固定し、不要な搬送項目を除く。 @trace ARCH-000015 */
-test("AI依頼の開始・取消・選択はそれぞれ対応するJSON要求だけを送る", async (t) => {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
-  Object.defineProperty(globalThis, "location", {
-    configurable: true,
-    value: { origin: "http://127.0.0.1:12345" },
-  });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, "location", previous);
-    else Reflect.deleteProperty(globalThis, "location");
-  });
-  const calls: unknown[] = [];
-  let replacementResponse: Response | undefined;
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({
-        path: new URL(String(url)).pathname,
-        method: init?.method,
-        credentials: init?.credentials,
-        token: new Headers(init?.headers).get("x-crdd-action-token"),
-        authorization: new Headers(init?.headers).get("authorization"),
-        body: JSON.parse(String(init?.body)),
-      });
-      if (replacementResponse) return replacementResponse;
-      if (new URL(String(url)).pathname.endsWith("/ai-requests"))
-        return Response.json(
-          { status: "accepted", reason: null, requestId: "current" },
-          { status: 202 },
-        );
-      return Response.json(
-        {
-          requestId: "current",
-          mode: "read_only_advice",
-          executionSelection: null,
-          status: "running",
-          reason: null,
-          resultAvailable: false,
-          facts: [],
-          sharedAnalysis: [],
-          additionalInferences: [],
-          nextOptions: [],
-        },
-        {
-          status: new URL(String(url)).pathname.endsWith("/cancel") ? 202 : 200,
-        },
-      );
-    },
+/** 名義の欠測は権限拒否やGitの未確認結果に畳まない。 @trace ERB-IT-021 */
+test("共有コミットの名義欠測は処置前の拒否として案内する", async () => {
+  const reason = "git_commit_identity_unavailable";
+  const submission = createWorkspaceCommitSubmission(
+    "repo.a",
+    "direct",
+    "fixture",
+    "fixture-token",
   );
-  const newForm = (operation: string) => {
-    const form = new FormData();
-    form.set("actionToken", "synthetic");
-    form.set("operation", operation);
-    form.set("requestId", "current");
-    return form;
-  };
-  const start = newForm("start");
-  start.set("mode", "read_only_advice");
-  start.set("prompt", "fixture");
-  const signal = new AbortController().signal;
-  for (const form of [start, newForm("cancel"), newForm("observe")])
-    assert.equal(
-      await requestAiRequestAction("repository.fixture", form, signal, true),
-      "confirmed",
-    );
-  const base = "/api/repositories/repository.fixture";
-  assert.deepEqual(calls, [
-    {
-      path: `${base}/ai-requests`,
-      method: "POST",
-      credentials: "same-origin",
-      token: "synthetic",
-      authorization: null,
-      body: {
-        requestId: "current",
-        mode: "read_only_advice",
-        prompt: "fixture",
-      },
-    },
-    {
-      path: `${base}/ai-requests/current/cancel`,
-      method: "POST",
-      credentials: "same-origin",
-      token: "synthetic",
-      authorization: null,
-      body: {},
-    },
-    {
-      path: `${base}/ai-request`,
-      method: "PUT",
-      credentials: "same-origin",
-      token: "synthetic",
-      authorization: null,
-      body: { requestId: "current" },
-    },
-  ]);
-  const duplicate = newForm("observe");
-  duplicate.append("requestId", "foreign");
-  await assert.rejects(
-    requestAiRequestAction("repository.fixture", duplicate, signal),
+  const result = await readWorkspaceGitResult(
+    submission,
+    Response.json({ error: reason }, { status: 403 }),
   );
-  assert.equal(calls.length, 3);
-  replacementResponse = new Response("{", { status: 409 });
-  await assert.rejects(
-    requestAiRequestAction("repository.fixture", start, signal),
-  );
-  replacementResponse = Response.json(
-    { status: "accepted", reason: null, requestId: "foreign" },
-    { status: 202 },
+  assert.deepEqual(result, { status: "blocked", reason });
+  assert.match(
+    workspaceGitRejectionMessage(result.reason) ?? "",
+    /コミット名義.*コミットしていません/u,
   );
   await assert.rejects(
-    requestAiRequestAction("repository.fixture", start, signal),
+    readWorkspaceGitResult(
+      submission,
+      Response.json({ error: reason }, { status: 503 }),
+    ),
   );
-  replacementResponse = Response.json(
-    {
-      error: "ai_request_rejected",
-      details: {
-        status: "blocked",
-        reason: "already_running",
-        requestId: null,
-      },
-    },
-    { status: 409 },
-  );
-  assert.equal(
-    await requestAiRequestAction("repository.fixture", start, signal),
-    "blocked",
-  );
-  assert.equal(calls.length, 6);
 });
 
 /**
@@ -247,6 +134,7 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     actionToken: "fixture",
     repositoryId: "repo.a",
     destination: "origin",
+    destinationIdentity: "a".repeat(64),
     branch: "main",
     revisionIdentity,
     humanConfirmed: "true",
@@ -262,13 +150,15 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
   const submission = readRepositorySubmission(form, "repo.a", "fixture");
   assert.equal(
     submission.request.path,
-    `/api/repositories/repo.a/commits/${revisionIdentity}/push`,
+    "/api/repositories/repo.a/workspaces/direct/push",
   );
   assert.equal(submission.request.method, "POST");
   assert.ok(submission.request.body);
   assert.deepEqual(JSON.parse(submission.request.body), {
     destination: "origin",
+    destinationIdentity: "a".repeat(64),
     branch: "main",
+    revisionIdentity,
     humanConfirmed: true,
   });
   const commit = readRepositorySubmission(
@@ -281,7 +171,10 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     "repo.a",
     "fixture",
   ).request;
-  assert.equal(commit.path, "/api/repositories/repo.a/commits");
+  assert.equal(
+    commit.path,
+    "/api/repositories/repo.a/workspaces/direct/commits",
+  );
   assert.equal(commit.method, "POST");
   assert.ok(commit.body);
   assert.deepEqual(JSON.parse(commit.body), { message: "fixture" });
@@ -295,7 +188,10 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     "repo.a",
     "fixture",
   ).request;
-  assert.equal(unstage.path, "/api/repositories/repo.a/staging?path=a.txt");
+  assert.equal(
+    unstage.path,
+    "/api/repositories/repo.a/workspaces/direct/staging?path=a.txt",
+  );
   assert.equal(unstage.method, "DELETE");
   assert.equal(unstage.body, undefined);
   const response = {
@@ -420,7 +316,7 @@ test("TopicとMeetingの表示は同種の構成状態・ページ・検索条�
  * @trace ERB-IT-021
  * @boundary Browser URLとビューData要求。ServerのCursorの意味は変更しない。
  */
-test("ビューのURLは文書とProjectの検索条件を概要APIへ送らない", () => {
+test("ビューのURLは文書とProjectの検索条件をリポジトリ文脈APIへ送らない", () => {
   const url = new URL(
     "http://workbench.invalid/?repositoryId=repo.a&documentQuery=Roadmap&activityCursor=activity-next&portfolioQuery=CRDD&portfolioState=partial&portfolioCursor=next&treeDirectory=src&treeCursor=more&diffPath=src%2Ftest.ts",
   );
@@ -435,11 +331,12 @@ test("ビューのURLは文書とProjectの検索条件を概要APIへ送らな�
     portfolio: { query: "", state: "", cursor: "" },
   });
   const request = new URL(
-    createSelectedWorkbenchViewUrl(url, "repo.a"),
+    createRepositoryContextUrl(url, "repo.a", "repo.a"),
     url.origin,
   );
   assert.equal(request.searchParams.has("documentQuery"), false);
-  assert.equal(request.searchParams.get("repositoryId"), "repo.a");
+  assert.equal(request.pathname, "/api/repositories/repo.a/context");
+  assert.equal(request.searchParams.get("repositoryId"), null);
   assert.equal(request.searchParams.has("portfolioQuery"), false);
   assert.equal(request.searchParams.has("portfolioState"), false);
   assert.equal(request.searchParams.has("portfolioCursor"), false);
@@ -478,19 +375,20 @@ test("ファイル一覧と差分は専用APIのリポジトリとパスに一�
     unregistered: false,
   };
   const tree = {
-    repositoryId: "repo.a",
+    workspaceId: "direct",
     kind: "tree",
     tree: { directory: "src", entries: [entry], nextCursor: null },
   };
   const diff = {
+    workspaceId: "direct",
     repositoryId: "repo.a",
     kind: "diff",
-    diff: {
-      path: "src/a.ts",
-      preparedPatch: "",
-      workingPatch: "+new",
-      unregistered: false,
-    },
+    comparison: "staging",
+    head: "a".repeat(40),
+    path: "src/a.ts",
+    stagedPatch: "",
+    unstagedPatch: "+new",
+    untracked: false,
   };
   let treeWire: unknown = tree;
   let diffWire: unknown = diff;
@@ -500,16 +398,20 @@ test("ファイル一覧と差分は専用APIのリポジトリとパスに一�
     async (value: URL | string, init?: RequestInit) => {
       const url = new URL(value);
       assert.equal(init?.credentials, "same-origin");
-      if (url.pathname === "/api/repositories/repo.a/worktree/tree") {
+      if (url.pathname === "/api/repositories/repo.a/workspaces/direct/tree") {
         assert.deepEqual(Object.fromEntries(url.searchParams), {
           directory: "src",
           cursor: "next",
         });
         return Response.json(treeWire);
       }
-      assert.equal(url.pathname, "/api/repositories/repo.a/worktree/diff");
+      assert.equal(
+        url.pathname,
+        "/api/repositories/repo.a/workspaces/direct/diff",
+      );
       assert.deepEqual(Object.fromEntries(url.searchParams), {
         path: "src/a.ts",
+        comparison: "staging",
       });
       return Response.json(diffWire);
     },
@@ -526,11 +428,13 @@ test("ファイル一覧と差分は専用APIのリポジトリとパスに一�
     tree: { ...tree.tree, entries: [{ ...entry, path: "other/a.ts" }] },
   };
   await assert.rejects(readTree, /repository_files_response_invalid/u);
+  treeWire = { ...tree, workspaceId: "different-workspace" };
+  await assert.rejects(readTree, /repository_files_response_invalid/u);
   diffWire = { ...diff, repositoryId: "repo.b" };
   await assert.rejects(readDiff, /repository_files_response_invalid/u);
-  diffWire = { ...diff, diff: { ...diff.diff, path: "src/b.ts" } };
+  diffWire = { ...diff, path: "src/b.ts" };
   await assert.rejects(readDiff, /repository_files_response_invalid/u);
-  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(fetch.mock.callCount(), 6);
 });
 
 /** @trace ERB-IT-021 */
@@ -642,11 +546,7 @@ test("活動APIの読取りは対象と継続位置を送り、別対象の結�
       assert.equal(options?.credentials, "same-origin");
       return Response.json({
         projectId,
-        state: "absent",
-        reason: "runtime_activity_state_absent",
-        projection: null,
-        currentSourceRepositoryId: null,
-        sources: [{ repositoryId, revision: null }],
+        sources: [{ repositoryId }],
         eventState: "observed",
         eventReason: "runtime_activity_events_observed",
         events: [],
@@ -662,7 +562,7 @@ test("活動APIの読取りは対象と継続位置を送り、別対象の結�
       new AbortController().signal,
       true,
     );
-  assert.equal((await read()).state, "absent");
+  assert.equal((await read()).eventState, "observed");
   projectId = "project.other";
   await assert.rejects(read(), /workbench_activity_response_invalid/u);
   projectId = "project.example";
@@ -672,96 +572,58 @@ test("活動APIの読取りは対象と継続位置を送り、別対象の結�
 });
 
 /**
- * 通信条件は参考表示とし、要求へ表示時Hashを含めない構成を確認する。
- * @responsibility 選択の変更と参考表示の更新を観測する。
- * @trace ERB-IT-021
- * @precondition 実React createElementと局所useState代役。Browser DOM自体は別確認。
- * @stimulus Provider変更、同ProviderでHash変更、元条件の再描画。
- * @observation checkboxのkey、通信先表示とhidden Hashの不存在。
- * @oracle 選択変更は確認をリセットし、参考通信条件の更新では依頼入力を再生成しない。
- * @cleanup 同期子Process終了でModule代役を破棄。File・Network作成なし。
- * @boundary 実Componentの要素構築。Browserの操作成立へ拡張しない。
+ * 個別照会の詳細を現在選んだ同じ試行に結び付ける。 @trace ERB-IT-021
  */
-test("通信設定は参考表示とし表示時Hashを要求へ搬送しない", () => {
-  const component = path.resolve(
-    import.meta.dirname,
-    "../../src/components/ai-request-panel.tsx",
-  );
-  const script = `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs';
-    import {stripTypeScriptTypes} from 'node:module';
-    import vm from 'node:vm';
-    import {createElement} from 'react';
-    let selected=''; let workType=''; let hook=0;let identityState;
-    const source=stripTypeScriptTypes(fs.readFileSync(${JSON.stringify(component)},'utf8'),{mode:'transform'});
-    const module=new vm.SourceTextModule(source);
-    await module.link(specifier=>{
-      const values=specifier==='react'?{createElement,useState:(initial)=>{if(typeof initial==='function'){identityState??=initial();return[identityState,value=>{identityState=value;}];}const n=hook++;return[n===2?selected:n===1?workType:initial,()=>{}];}}:{ActionTokenInput:()=>null,EmptyState:()=>null,WorkbenchPanel:()=>null};
-      return new vm.SyntheticModule(Object.keys(values),function(){for(const [key,value]of Object.entries(values))this.setExport(key,value);});
-    });
-    await module.evaluate();
-    const profiles={selection:{status:'available',snapshot:{config:{roleDefaults:{advice:{provider:'codex',model:'m1',effort:'medium'}},workTypes:{},overrides:{}}}},catalog:{catalog:{models:[{provider:'codex',modelIdentifier:'m1',supportedPurposes:['advice'],supportedEfforts:['medium']},{provider:'claude',modelIdentifier:'m2',supportedPurposes:['advice'],supportedEfforts:['medium']}]}}};
-    const policies=['first.example.com'];
-    /**
-     * React要素木から対象を探す。
-     * @responsibility 固定試験の要素Propertyを再帰観測する。
-     * @trace ERB-IT-021
-     * @precondition 局所React要素だけを受け取る。
-     * @stimulus 固定predicateで深さ優先検索する。
-     * @observation 最初の一致要素またはnull。
-     * @oracle 無関係な要素の値を補完しない。
-     * @cleanup N/A: 局所値のみ。
-     * @boundary VM内の要素構成。実DOMではない。
-     */
-    function find(element,predicate){if(!element||typeof element!=='object')return null;if(predicate(element))return element;for(const child of [element.props?.children].flat(Infinity)){const found=find(child,predicate);if(found)return found;}return null;}
-    const tree=module.namespace.renderWorkbenchAiRequest('token',profiles,true,null,null,policies);
-    const identity=find(tree,e=>typeof e.type==='function'&&e.type.name==='AiRequestIdentity');assert.ok(identity);
-    const identityValue=()=>identity.type(identity.props);
-    const originalId=find(identityValue(),e=>e.props?.name==='requestId').props.value;
-    assert.match(originalId,/^request-/);assert.equal(find(identityValue(),e=>e.props?.name==='requestId').props.value,originalId);
-    find(identityValue(),e=>e.type==='button').props.onClick();assert.notEqual(find(identityValue(),e=>e.props?.name==='requestId').props.value,originalId);
-    identityState=undefined;assert.equal(find(identity.type({...identity.props,initialRequestId:'saved-request'}),e=>e.props?.name==='requestId').props.value,'saved-request');
-    const profile=find(tree,e=>typeof e.type==='function'&&e.type.name==='AiRequestSelection');
-    assert.ok(profile);assert.equal(profile.key,null);
-    /**
-     * 現在選択の確認identityと通信先の参考表示を読む。
-     * @responsibility 実Componentを通して同じ描画の二値を観測する。
-     * @trace ERB-IT-021
-     * @precondition Profile部品を一つ特定済み。
-     * @stimulus 固定propsと局所選択値で部品を構築する。
-     * @observation checkbox key、通信先表示とhidden Hashの不存在。
-     * @oracle 別描画の値を混在させない。
-     * @cleanup N/A: 局所値のみ。
-     * @boundary VM内の実Component、実DOMではない。
-     */
-    function observe(){hook=0;const value=profile.type(profile.props);assert.equal(find(value,e=>e.props?.name==='expectedNetworkPolicyHash'),null);assert.equal(find(value,e=>e.props?.name==='externalSendConfirmed'),null);return {policy:find(value,e=>e.type==='p'&&typeof e.props.children==='string'&&e.props.children.startsWith('Repository追加通信先')).props.children};}
-    const first=observe();assert.ok(first.policy.includes('first.example.com'));
-    profiles.selection.snapshot.config.workTypes.constructor={label:'constructor'};workType='constructor';assert.ok(observe().policy.includes('first.example.com'));
-    profiles.selection.snapshot.config.overrides.advice={constructor:{provider:'claude',model:'m2',effort:'medium'}};assert.ok(observe().policy.includes('first.example.com'));workType='';
-    selected=JSON.stringify({provider:'claude',model:'m2',effort:'medium'});const second=observe();assert.ok(second.policy.includes('first.example.com'));
-    policies.push('new.example.com');const third=observe();assert.ok(third.policy.includes('new.example.com'));assert.deepEqual(observe(),third);
-  `;
-  const result = spawnSync(
-    process.execPath,
-    ["--experimental-vm-modules", "--input-type=module", "-e", script],
-    {
-      cwd: path.resolve(import.meta.dirname, "../.."),
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 15000,
+test("レビュー詳細を開いた試行のIDが応答で一致するときだけ表示へ渡す", async (t) => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: "http://workbench.invalid" },
+  });
+  t.after(() => {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  let attemptId = "selected";
+  let missing = false;
+  const details = { summary: "選択した試行の詳細", findings: [] };
+  const fetch = t.mock.method(
+    globalThis,
+    "fetch",
+    async (target: URL | string, options?: RequestInit) => {
+      assert.equal(
+        String(target),
+        "http://workbench.invalid/api/repositories/repo.a/tasks/task-one/attempts/selected",
+      );
+      assert.equal(options?.credentials, "same-origin");
+      return missing
+        ? Response.json({ error: "work_attempt_not_found" }, { status: 404 })
+        : Response.json({
+            attemptId,
+            taskId: "task-one",
+            workspaceId: "direct",
+            state: "terminal",
+            outcome: "completed",
+            availableActions: [],
+            review: { decision: "approved", findingCount: 0, roundCount: 1 },
+            reviewDetails: details,
+          });
     },
   );
-  assert.equal(result.error, undefined);
-  assert.equal(result.status, 0, result.stderr);
-  const overview = fs.readFileSync(
-    path.resolve(import.meta.dirname, "../../src/pages/overview.tsx"),
-    "utf8",
-  );
-  assert.match(
-    overview,
-    /key=\{`ai-request:\$\{model.selectedRepositoryId\}:\$\{model.actionToken\}`\}/u,
-  );
+  const read = () =>
+    readWorkTaskAttempt(
+      "repo.a",
+      "task-one",
+      "selected",
+      new AbortController().signal,
+      true,
+    );
+  assert.deepEqual((await read())?.reviewDetails, details);
+  attemptId = "old";
+  await assert.rejects(read(), /workbench_task_attempt_invalid/u);
+  missing = true;
+  assert.equal(await read(), null);
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
 /**
@@ -786,7 +648,7 @@ test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない"
     import vm from 'node:vm';
     import {stripTypeScriptTypes} from 'node:module';
     const original=fs.readFileSync(${JSON.stringify(component)},'utf8');
-    const source=stripTypeScriptTypes(original.slice(0,original.indexOf('  const edited = readSelectionDraft(draft);'))+'return {execute,setDraft,draft,busy,result};}',{mode:'transform'});
+    const source=stripTypeScriptTypes(original.slice(0,original.indexOf('  const edited = readSelectionDraft(draft);'))+'return {execute,setDraft,draft,busy,result,notice,linkRequired};}',{mode:'transform'});
     const states=[], refs=[], effects=[];let stateIndex=0,refIndex=0,effectIndex=0,calls=0,signal,finish;
     const hooks={useState(initial){const index=stateIndex++;if(!(index in states))states[index]=initial;return[states[index],value=>{states[index]=typeof value==='function'?value(states[index]):value;}];},useRef(initial){const index=refIndex++;return refs[index]??=( {current:initial});},useEffect(effect,deps){const index=effectIndex++;const old=effects[index];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();effects[index]={deps,cleanup:effect()};}}};
     /**
@@ -802,9 +664,11 @@ test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない"
      */
     const pending=async(_path,options)=>{calls++;signal=options.signal;return new Promise(resolve=>{finish=resolve;});};
     const module=new vm.SourceTextModule(source);
+    const {isGitHostLinkRequired}=await import('./src/api/response.ts');
     await module.link(specifier=>{
       const values=specifier==='react'?hooks:specifier.endsWith('mutations.ts')?{requestAiSelectionSave:(repository, token, input, signal, browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(token,'fixed');assert.equal(Object.hasOwn(input,'expectedIdentity'),false);assert.equal(input.configText,'{"draft":"unsaved"}');assert.equal(browserSession,true);return pending(repository,{signal});}}:specifier.endsWith('queries.ts')?{readWorkbenchQuery:(_purpose,signal,read)=>read(signal)}:specifier.endsWith('ai-selection.ts')?{inspectWorkbenchSelectionResult:(_config,value)=>value,requestAiSelection:async(repository,signal,browserSession)=>{assert.equal(repository,'repository.fixture');assert.equal(browserSession,true);const response=await pending(repository,{signal});return response.json();}}:{WorkbenchPanel:()=>null};
-      if (specifier.endsWith('/response.ts')) values.readOperationResponse = async (response) => response.json();
+      if(specifier==='./connection.tsx')values.GitHostConnectionLink=()=>null;
+      if(specifier.endsWith('/response.ts'))Object.assign(values,{readOperationResponse:async(response)=>response.json(),isGitHostLinkRequired});
       return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value);});
     });
     await module.evaluate();
@@ -825,7 +689,8 @@ test("設定Panelは同じ対象の再取得でdraftと保留PUTを失わない"
     let panel=render();panel.setDraft('{"draft":"unsaved"}');panel=render();assert.equal(panel.draft,'{"draft":"unsaved"}');
     const saving=panel.execute(true);panel=render();assert.equal(panel.busy,true);assert.equal(panel.draft,'{"draft":"unsaved"}');assert.equal(signal.aborted,false);assert.equal(calls,1);
     finish({ok:true,json:async()=>({status:'saved',reason:null,snapshot:initialRead.snapshot})});await saving;panel=render();assert.equal(panel.busy,false);assert.equal(panel.result.status,'saved');assert.equal(calls,1);
-    const reading=panel.execute(false);for(const effect of effects)effect.cleanup?.();assert.equal(signal.aborted,true);finish({ok:true,json:async()=>initialRead});await reading;assert.equal(calls,2);
+    const rejected=panel.execute(true);finish(Response.json({error:'git_host_link_required'},{status:403}));await rejected;panel=render();assert.equal(panel.busy,false);assert.equal(panel.result,null);assert.equal(panel.linkRequired,true);assert.match(panel.notice,/設定を保存していません/u);assert.equal(calls,2);
+    const reading=panel.execute(false);for(const effect of effects)effect.cleanup?.();assert.equal(signal.aborted,true);finish({ok:true,json:async()=>initialRead});await reading;assert.equal(calls,3);
   `;
   const result = spawnSync(
     process.execPath,
@@ -996,6 +861,7 @@ test("Queryは取消済み旧要求を次要求や次接続へ共有しない", 
  * @boundary 実Mutationと合成fetchの結合。鍵操作・実Server・外部AIは使用しない。
  */
 test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
   const originalFetch = globalThis.fetch;
   const location = Object.getOwnPropertyDescriptor(globalThis, "location");
   const original = QueryClient.prototype.getMutationCache;
@@ -1034,41 +900,38 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
       }
       assert.equal(init?.method ?? "GET", "GET");
       return Response.json({
-        status: "missing",
-        reason: "ai_selection_not_configured",
-        snapshot: null,
+        selection: {
+          status: "missing",
+          reason: "ai_selection_not_configured",
+          snapshot: null,
+        },
+        catalog: {
+          identity: "fixture",
+          catalog: { contract: "crdd/ai-model-catalog", models: [] },
+        },
+        additionalHosts: null,
+        canSave: true,
       });
     }
     assert.match(
       String(url),
       /\/api\/repositories\/fixture\/workspaces\/[0-9a-f-]+$/u,
     );
-    assert.equal(init?.method, "PATCH");
+    assert.equal(init?.method, "DELETE");
     assert.equal(init?.credentials, calls === 3 ? "same-origin" : "omit");
-    assert.deepEqual(JSON.parse(String(init?.body)), {
-      queueId: "queue",
-      name: "改名",
-    });
+    assert.equal(init?.body, undefined);
     if (calls === 2) throw new Error("fixture-secret-never-output");
-    return new Response("{}");
+    return Response.json({ status: "discarded", workspaceId });
   };
   try {
-    const request = {
-      operation: "rename" as const,
-      projectId: "project",
-      queueId: "queue",
-      workspaceId: "00000000-0000-4000-8000-000000000001",
-      name: "改名",
-    };
-    const response = await requestWorkspace("fixture", request);
-    assert.equal(await response.text(), "{}");
-    assert.equal(cache?.getAll().length, 0);
-    await assert.rejects(requestWorkspace("fixture", request), {
-      message: "workbench_mutation_unavailable",
-    });
-    const google = await requestWorkspace("fixture", request, undefined, true);
-    assert.equal(await google.text(), "{}");
+    const request = { kind: "delete", workspaceId } as const;
     const signal = new AbortController().signal;
+    const discard = (browserSession: boolean) =>
+      requestWorkspaceAction("fixture", request, signal, browserSession);
+    assert.deepEqual(await discard(false), { status: "discarded" });
+    assert.equal(cache?.getAll().length, 0);
+    assert.deepEqual(await discard(false), { status: "unknown" });
+    assert.deepEqual(await discard(true), { status: "discarded" });
     assert.equal(
       (
         await requestAiSelectionSave(
@@ -1082,11 +945,11 @@ test("Mutationは操作を一回だけ送りCacheを回収する", async () => {
       200,
     );
     assert.equal(
-      (await requestAiSelection("fixture", signal, true)).status,
+      (await requestAiSelection("fixture", signal, true)).selection.status,
       "missing",
     );
     assert.equal(
-      (await requestAiSelection("fixture", signal, false)).status,
+      (await requestAiSelection("fixture", signal, false)).selection.status,
       "missing",
     );
     assert.equal(calls, 6);

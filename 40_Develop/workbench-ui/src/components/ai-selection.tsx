@@ -10,7 +10,7 @@ import { EmptyState, WorkbenchPanel } from "./elements.ts";
 import type { MainViewResponse } from "../api/response.ts";
 
 /**
- * 五役割の設定と同梱モデル対応表を描画する。
+ * 四役割の設定と同梱モデル対応表を描画する。
  * @responsibility 未設定を利用可へ補完しない。
  * @trace ARCH-000012
  * @input 検査済みMain Model。

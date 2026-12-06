@@ -49,9 +49,9 @@ import {
 import {
   captureIsolationCleanupRequest,
   captureIsolationRequest,
+  classifyWorkspaceNestedMounts,
   containerCreation,
   inspectIsolationResourceConfiguration,
-  isReviewerMaskTarget,
   plannedResourceSnapshot,
 } from "./preparation.ts";
 import {
@@ -100,23 +100,29 @@ function observeMountSource(source: string, kind: MountSourceKind): string {
   }
 }
 
-/** 元ツリーに覆いの到達先を作らず、既存の同種・非Link実体だけを受け付ける。 */
-function verifyReviewerMaskTargets(
+/** 元ツリーにマスク先を作らず、既存の同種・非Link実体だけを受け付ける。 */
+function verifyWorkspaceNestedMountTargets(
   resource: Extract<
     IsolationRequest["resources"][number],
     { kind: "container" }
   >,
-): void {
+  managementDirectory: string,
+) {
+  const types = classifyWorkspaceNestedMounts(resource, managementDirectory);
   const workspace = resource.mounts.find(({ target }) => target === "/work");
-  if (!workspace) return;
-  for (const mount of resource.mounts) {
-    if (!isReviewerMaskTarget(mount.target)) continue;
-    const relative = mount.target.slice("/work/".length).split("/");
+  if (!workspace) return types;
+  for (const [mountTarget, mount] of types) {
+    if (mount.kind !== "mask") continue;
+    const relative = mountTarget.slice("/work/".length).split("/");
     const target = path.join(workspace.source, ...relative);
-    const kind = path.basename(mount.source);
-    if (!observeDockerProtectedMountIdentity(target).startsWith(`${kind}:`))
+    if (
+      !observeDockerProtectedMountIdentity(target).startsWith(
+        `${mount.entryKind}:`,
+      )
+    )
       throw Error("docker_isolation_reviewer_mask_target_invalid");
   }
+  return types;
 }
 
 /** 同一Processの短命な準備と一回使用だけを保持する。永続台帳は作らない。 */
@@ -162,7 +168,7 @@ class IsolationPreparation implements PreparedIsolation {
       this.previouslyAbsent = [];
     }
     const request = this.request;
-    this.cli = observeTrustedDockerCli(settings);
+    this.cli = observeTrustedDockerCli();
     this.environment = createDockerProcessEnvironment(settings);
     if (
       !this.environment.SystemRoot ||
@@ -176,15 +182,20 @@ class IsolationPreparation implements PreparedIsolation {
     ]);
     for (const resource of request.resources) {
       if (resource.kind === "container") {
-        verifyReviewerMaskTargets(resource);
+        const nested = verifyWorkspaceNestedMountTargets(
+          resource,
+          request.managementDirectory,
+        );
         for (const mount of resource.mounts) {
-          const kind = isReviewerMaskTarget(mount.target)
-            ? path.basename(mount.source) === "file"
-              ? "emptyFile"
-              : "emptyDirectory"
-            : mount.target === "/work/.git" && mount.readOnly
-              ? "protected"
-              : "directory";
+          const entry = nested.get(mount.target);
+          const kind =
+            entry?.kind === "mask"
+              ? entry.entryKind === "file"
+                ? "emptyFile"
+                : "emptyDirectory"
+              : mount.target === "/work/.git" && mount.readOnly
+                ? "protected"
+                : "directory";
           const previous = locations.get(mount.source);
           if (
             previous &&
@@ -236,6 +247,29 @@ class IsolationPreparation implements PreparedIsolation {
       )
         throw Error("docker_isolation_directory_changed");
     verifyTrustedDockerCliSnapshot(this.cli);
+  }
+
+  /** 子の実体と空マスクを準備時の値に結び付けてからコンテナを作成・起動する。 */
+  verifyWorkspaceNestedMounts(
+    resource: Extract<
+      IsolationRequest["resources"][number],
+      { kind: "container" }
+    >,
+  ): void {
+    const types = verifyWorkspaceNestedMountTargets(
+      resource,
+      this.request.managementDirectory,
+    );
+    if (types.size === 0) return;
+    const sources = new Set(
+      resource.mounts
+        .filter(({ target }) => types.has(target))
+        .map(({ source }) => source),
+    );
+    for (const { path, kind, identity } of this.directories)
+      if (sources.delete(path) && observeMountSource(path, kind) !== identity)
+        throw Error("docker_isolation_directory_changed");
+    if (sources.size > 0) throw Error("docker_isolation_directory_changed");
   }
 }
 Object.freeze(IsolationPreparation.prototype);
@@ -455,6 +489,15 @@ function runIsolation(
     if (config) verifyDockerCliConfig(config.directory, config.identity);
   }
 
+  function verifyCleanupOwner(): void {
+    if (
+      owner.cleanupOnly &&
+      notices?.isCleanupCurrent &&
+      notices.isCleanupCurrent() !== true
+    )
+      throw Error("docker_isolation_cleanup_owner_unavailable");
+  }
+
   /** 一つの所有Processを開始・待機・joinし、生Handleを外へ返さない。 */
   async function command(
     argv: readonly string[],
@@ -475,6 +518,7 @@ function runIsolation(
     if (cancelled && (!cleaning || owner.cleanupOnly)) return null;
     const systemRoot = owner.environment.SystemRoot;
     if (!systemRoot) throw Error("docker_effect_working_directory_unavailable");
+    verifyCleanupOwner();
     if (createdResourceKey) update(createdResourceKey, null, "unknown");
     const startedAt = performance.now();
     stage = "start";
@@ -942,6 +986,7 @@ function runIsolation(
           (input.steps.length > 0 ||
             snapshot.resources.some((r) => r.request !== "not_issued"))
         ) {
+          verifyCleanupOwner();
           configStarted = true;
           config = createDockerCliConfig(input.managementDirectory);
           const engine = await command(
@@ -972,7 +1017,7 @@ function runIsolation(
             stage = "start";
             if (current.action === "create") {
               if (definition.kind === "container")
-                verifyReviewerMaskTargets(definition);
+                owner.verifyWorkspaceNestedMounts(definition);
               argv =
                 definition.kind === "network"
                   ? [
@@ -1018,7 +1063,7 @@ function runIsolation(
                 await observe(current.resource);
                 if (cancelled) break;
                 if (definition.kind === "container")
-                  verifyReviewerMaskTargets(definition);
+                  owner.verifyWorkspaceNestedMounts(definition);
                 argv = [
                   "start",
                   ...(current.mode !== "detached" ? ["--attach"] : []),

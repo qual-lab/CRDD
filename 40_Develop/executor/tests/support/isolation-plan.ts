@@ -503,8 +503,7 @@ export function planDockerIsolationCommands(
             ].includes(name) ||
             typeof value !== "string" ||
             value.includes("\0"),
-        ) ||
-        Buffer.byteLength(JSON.stringify(payload), "utf8") > 128 * 1024,
+        ),
     )
   )
     return null;

@@ -17,15 +17,11 @@ import type { TestContext } from "node:test";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
-import {
-  SIGNED_GENERAL_TASK_PUBLIC_REASONS,
-  SIGNED_ROUTE_MATRIX_REASONS,
-} from "../support/verification-result-reasons.ts";
+import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "../support/verification-result-reasons.ts";
 import {
   projectVerificationResult,
   runRecordedVerification,
 } from "../support/verification-result-record.ts";
-import { createSignedRouteMatrixCliFailureResult } from "./manual/verify-route-matrix.ts";
 import { coordinatorTaskPublicReasons } from "../../src/lifecycle/validation.ts";
 import { isCanonicalVerificationRecoveryId } from "../support/verification-safety.ts";
 
@@ -133,7 +129,7 @@ function resultPath(root: string, id: string | null) {
 }
 const SUCCESS = Object.freeze({
   status: "completed",
-  reason: "signed_route_matrix_completed",
+  reason: "signed_recovery_matrix_verified",
   cleanupConfirmed: true,
   manualRecoveryRequired: false,
 });
@@ -193,8 +189,13 @@ test("Workspace保持情報は元UUIDと固定理由だけを記録し削除Auth
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary ERP-ST-004=Direct Boundary: coordinator Test Source→対象契約
  */
-const failure = () =>
-  createSignedRouteMatrixCliFailureResult("runner_exception");
+const failure = () => ({
+  status: "blocked",
+  reason: "signed_recovery_matrix_failed_closed",
+  cleanupConfirmed: false,
+  manualRecoveryRequired: true,
+  effectStateUnknown: true,
+});
 
 /**
  * 既知値だけ保存し、自由文・秘密風文字列・getter・proxyを実行しないを検証する。
@@ -367,7 +368,6 @@ test("Source観測は固定語彙とHashで投影し旧Producerの配布情報�
 test("Provider境界の固定診断理由を安全に保存する", () => {
   for (const reason of [
     "provider_task_executor_shape_invalid",
-    ...Object.values(SIGNED_ROUTE_MATRIX_REASONS),
     ...SIGNED_GENERAL_TASK_PUBLIC_REASONS,
     ...coordinatorTaskPublicReasons,
   ]) {
@@ -400,7 +400,7 @@ test("Provider境界の固定診断理由を安全に保存する", () => {
 test("配布Identityと作業対象Execution Identityと経路不一致分類を別々に保存する", () => {
   const projected = projectVerificationResult({
     status: "blocked",
-    reason: "signed_route_matrix_incomplete",
+    reason: "signed_reviewer_boundary_integration_incomplete",
     validationFailure: "execution_identity_mismatch",
     crddCommit: "a".repeat(40),
     crddTree: "b".repeat(40),
@@ -475,7 +475,7 @@ test("subdirectoryからも最寄りRepositoryへ開始・終了を別記録し�
   const cwd = path.join(root, "package");
   fs.mkdirSync(cwd);
   const outcome = await runRecordedVerification(
-    "routes",
+    "recovery",
     cwd,
     async () => SUCCESS,
     failure,
@@ -568,9 +568,9 @@ test("固定Host参照とTaskの回復IDを値を変えずに記録し旧Token�
  */
 test("実行が停止・例外でも記録し、保存成功を実行成功へ変えない", async (t) => {
   const root = fixture(t);
-  const blocked = createSignedRouteMatrixCliFailureResult("arguments_invalid");
+  const blocked = { ...failure(), effectStateUnknown: false };
   const returned = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => blocked,
     failure,
@@ -579,7 +579,7 @@ test("実行が停止・例外でも記録し、保存成功を実行成功へ�
   assert.equal(returned.recordingOutcome, "saved");
   let wasFailureHandled = false;
   const thrown = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => {
       throw new Error("PRIVATE_EXCEPTION");
@@ -633,7 +633,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
   assert.equal(
     (
       await runRecordedVerification(
-        "routes",
+        "recovery",
         root,
         executeVerification,
         failure,
@@ -647,7 +647,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
   assert.equal(
     (
       await runRecordedVerification(
-        "routes",
+        "recovery",
         foreign,
         executeVerification,
         failure,
@@ -667,7 +667,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
   assert.equal(
     (
       await runRecordedVerification(
-        "routes",
+        "recovery",
         root,
         executeVerification,
         failure,
@@ -694,7 +694,7 @@ test("不正Git境界・保存先link・開始書込み失敗なら検証callbac
 test("実行成功後の保存衝突・directory置換は上書きせず、実行結果と区別する", async (t) => {
   const root = fixture(t);
   const outcome = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => {
       const id = fs.readdirSync(store(root))[0];
@@ -713,7 +713,7 @@ test("実行成功後の保存衝突・directory置換は上書きせず、実�
   );
   const other = fixture(t);
   const replaced = await runRecordedVerification(
-    "routes",
+    "recovery",
     other,
     async () => {
       const id = fs.readdirSync(store(other))[0];
@@ -756,7 +756,7 @@ test("終了記録の短読・読戻し差・file同定差は実行結果を保�
     let outcome: Awaited<ReturnType<typeof runRecordedVerification>>;
     try {
       outcome = await runRecordedVerification(
-        "routes",
+        "recovery",
         root,
         async () => {
           const id = fs.readdirSync(store(root))[0];
@@ -864,7 +864,7 @@ test("同時runは別UUIDへ保存し、旧256件を超えても既存記録を�
   const root = fixture(t);
   const outcomes = await Promise.all(
     Array.from({ length: 4 }, () =>
-      runRecordedVerification("routes", root, async () => SUCCESS, failure),
+      runRecordedVerification("recovery", root, async () => SUCCESS, failure),
     ),
   );
   assert.equal(new Set(outcomes.map((value) => value.recordId)).size, 4);
@@ -874,7 +874,7 @@ test("同時runは別UUIDへ保存し、旧256件を超えても既存記録を�
     fs.writeFileSync(path.join(store(root), `partial-${i}`), "partial");
   let wasVerificationCalled = false;
   const full = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => {
       wasVerificationCalled = true;
@@ -907,7 +907,7 @@ test("実子が開始後に終了してもstartedが残り、成功記録は生�
   ).href;
   fs.writeFileSync(
     entry,
-    `import { runRecordedVerification } from ${JSON.stringify(moduleUrl)};\nawait runRecordedVerification('routes', process.cwd(), async () => process.exit(31), () => ({}));\n`,
+    `import { runRecordedVerification } from ${JSON.stringify(moduleUrl)};\nawait runRecordedVerification('recovery', process.cwd(), async () => process.exit(31), () => ({}));\n`,
   );
   const child = spawnSync(process.execPath, [entry], {
     cwd: root,
@@ -940,7 +940,7 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
   const root = fixture(t);
   let restore = () => {};
   const flushFailure = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => {
       const mocked = t.mock.method(fs, "fsyncSync", () => {
@@ -969,7 +969,7 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
       `docker-task.${i.toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
   );
   const large = await runRecordedVerification(
-    "routes",
+    "recovery",
     root,
     async () => ({
       ...SUCCESS,

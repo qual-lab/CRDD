@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 
 /** 受付・スキーマが共有する識別子の文字列形式。存在や認可は判定しない。 @trace ARCH-000012 */
@@ -16,4 +17,15 @@ export function identifyDirectory(stat: BigIntStats): string | null {
   return stat.isDirectory() && stat.ino !== 0n
     ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
     : null;
+}
+
+/** 利用者が登録した実体と検証済みOriginを、URL自体を保存せず巡回に結ぶ。 @trace ARCH-000012 */
+export function deriveWorkObservationBinding(
+  storageBinding: string,
+  origin: string,
+) {
+  return createHash("sha256")
+    .update("crdd-work-observation/v1\0")
+    .update(JSON.stringify([storageBinding, origin]))
+    .digest("hex");
 }

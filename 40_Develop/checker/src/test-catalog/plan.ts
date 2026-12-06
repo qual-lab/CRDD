@@ -137,7 +137,8 @@ export function buildRegressionStagePlan(
   }));
   const windowsEntries = selectedEntries.filter(
     (entry) =>
-      entry.level === "integration" &&
+      (entry.level === "integration" || entry.level === "system") &&
+      entry.humanInput !== true &&
       entry.executionProfiles?.includes("windows_process_control"),
   );
   if (!windowsProcessControlRequired || windowsEntries.length === 0)

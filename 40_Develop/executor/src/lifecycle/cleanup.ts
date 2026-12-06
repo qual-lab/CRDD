@@ -14,7 +14,143 @@ import {
   type ResourceInspection,
   type ResourceCleanupResult,
 } from "@qual-lab/crdd-docker-isolation";
-import type { HomeLease } from "./types.ts";
+import type {
+  AttemptCompletionResult,
+  AttemptTerminalObservation,
+  HomeLease,
+} from "./types.ts";
+
+type AttemptHome = Readonly<{
+  before: AttemptTerminalObservation;
+  lease: HomeLease;
+  homeBinding: string;
+}>;
+const closedAttemptResources = new WeakMap<object, AttemptHome>();
+const releasedAttemptHomes = new WeakMap<object, AttemptHome>();
+const releasedAttemptCompletions = new WeakMap<
+  AttemptCompletionResult,
+  Readonly<{ observation: AttemptTerminalObservation; reviewSummary?: string }>
+>();
+
+/** Executorが資源の終了を確認した時点と元のHome Leaseを固定する。 @trace ARCH-000008 */
+export function rememberAttemptResourcesClosed(
+  before: AttemptTerminalObservation,
+  lease: HomeLease,
+  homeBinding: string,
+) {
+  if (
+    before.processTreeTerminationConfirmed &&
+    before.containersAbsent &&
+    before.networksAbsent &&
+    !before.homeLeaseReleased &&
+    !closedAttemptResources.has(before)
+  )
+    closedAttemptResources.set(before, { before, lease, homeBinding });
+}
+
+/** 元のLeaseを解放し、成功した場合だけ元の前後観測を内部で結び付ける。 @trace ARCH-000008 */
+export function settleAttemptHomeLease(
+  lease: HomeLease,
+  before: AttemptTerminalObservation,
+  homeBinding: string,
+  resourcesClosed: boolean,
+) {
+  const released = resourcesClosed && releaseHomeLease(lease);
+  const after = Object.freeze({ ...before, homeLeaseReleased: released });
+  const closed = closedAttemptResources.get(before);
+  closedAttemptResources.delete(before);
+  if (released && closed?.lease === lease && closed.homeBinding === homeBinding)
+    releasedAttemptHomes.set(after, closed);
+  return after;
+}
+
+/** 読取り専用。元のExecutor通知であることを同じ操作とHomeに照合する。 @trace ARCH-000008 */
+export function verifyAttemptResourcesClosed(
+  before: unknown,
+  operationId: string,
+  recoveryId: string,
+  homeBinding: string,
+) {
+  const closed =
+    before && typeof before === "object"
+      ? closedAttemptResources.get(before)
+      : undefined;
+  return (
+    !!closed &&
+    closed.before.operationId === operationId &&
+    closed.before.recoveryId === recoveryId &&
+    closed.homeBinding === homeBinding
+  );
+}
+
+/** 同じ実行の解放成功と、その前にExecutorが渡した観測を照合する。 @trace ARCH-000008 */
+export function verifyAttemptHomeRelease(
+  after: unknown,
+  before: unknown,
+  operationId: string,
+  recoveryId: string,
+  homeBinding: string,
+): after is AttemptTerminalObservation {
+  const release =
+    after && typeof after === "object"
+      ? releasedAttemptHomes.get(after)
+      : undefined;
+  return (
+    !!release &&
+    release.before === before &&
+    release.before.operationId === operationId &&
+    release.before.recoveryId === recoveryId &&
+    release.homeBinding === homeBinding
+  );
+}
+
+/** 元のAttemptが同じHome解放の後に確定した結果だけを結び付ける。 @trace ARCH-000008 */
+export function rememberReleasedAttemptCompletion(
+  result: AttemptCompletionResult,
+  observation: AttemptTerminalObservation,
+  reviewSummary?: string,
+) {
+  if (
+    releasedAttemptHomes.has(observation) &&
+    result.cleanupConfirmed &&
+    result.operationId === observation.operationId &&
+    result.recoveryId === observation.recoveryId
+  )
+    releasedAttemptCompletions.set(result, {
+      observation,
+      ...(reviewSummary !== undefined &&
+        result.status === "completed" &&
+        !result.cancellationRequested &&
+        result.normalizedResult &&
+        "decision" in result.normalizedResult && { reviewSummary }),
+    });
+}
+
+/** 返却された元の終了結果が、同じAttemptの解放通知に対応するかを照合する。 @trace ARCH-000008 */
+export function verifyReleasedAttemptCompletion(
+  result: unknown,
+  observation: unknown,
+) {
+  return (
+    result !== null &&
+    typeof result === "object" &&
+    observation !== null &&
+    typeof observation === "object" &&
+    releasedAttemptCompletions.get(result as AttemptCompletionResult)
+      ?.observation === observation
+  );
+}
+
+/** 元の解放済みレビューのみに属する未公開本文。永続化や公開の許可は与えない。 */
+export function readReleasedAttemptReviewSummary(
+  result: unknown,
+  observation: unknown,
+) {
+  return verifyReleasedAttemptCompletion(result, observation)
+    ? (releasedAttemptCompletions.get(result as AttemptCompletionResult)
+        ?.reviewSummary ?? null)
+    : null;
+}
 
 /** 元Leaseの一回解放を試み、非同期値・例外を成功へ変換しない。 @trace ARCH-000008 */
 export function releaseHomeLease(homeLease: HomeLease): boolean {

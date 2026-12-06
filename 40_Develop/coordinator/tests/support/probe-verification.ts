@@ -8,8 +8,8 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  applyResourceEvent,
   applyResourceCleanup,
+  applyResourceEvent,
 } from "@qual-lab/crdd-execution-model";
 import type { ResourceTarget } from "@qual-lab/crdd-executor";
 import { cleanupDockerContainer } from "../../../docker-isolation/src/cleanup/container.ts";
@@ -22,14 +22,9 @@ import {
   startDockerProbeResidue,
 } from "../../../docker-isolation/tests/support/probe.ts";
 import {
+  bindOwnedIsolationProbe,
   cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
-  createOwnedOperationManagementCapability,
   getOwnedHostRecoveryId,
-  readOwnedHostOperation,
-  recordOwnedHostResources,
-  verifyOwnedMountCapability,
 } from "../../src/lifecycle/host.ts";
 
 /**
@@ -312,18 +307,16 @@ function normalizeFailure(
  * @effect 同じEM HostのCheckpointだけ。新しい記録やCapability連鎖を作らない。
  */
 function createProbeRecording(owned: unknown) {
-  const mount = createOwnedMountCapability(owned);
-  const context = createOwnedOperationContextCapability(owned);
-  const management = createOwnedOperationManagementCapability(context, mount);
-  const mounts = verifyOwnedMountCapability(mount);
+  const probe = bindOwnedIsolationProbe(owned);
+  const { mounts } = probe.read();
   let submitted = false;
   const save = (
     event: "submission" | "receipt",
     target: ResourceTarget<"snapshot">,
   ) => {
-    const currentMounts = verifyOwnedMountCapability(mount);
+    const current = probe.read();
     if (
-      target.managementDirectory !== currentMounts.management ||
+      target.managementDirectory !== current.mounts.management ||
       target.unreceiptedAbsence !== "retain"
     )
       throw Error("docker_probe_recovery_boundary_failed");
@@ -333,7 +326,6 @@ function createProbeRecording(owned: unknown) {
       previouslyAbsent: _absent,
       ...cleanup
     } = target;
-    const current = readOwnedHostOperation(management);
     const book = applyResourceEvent(current.record.resources, {
       event,
       key: "probe",
@@ -341,12 +333,11 @@ function createProbeRecording(owned: unknown) {
       cleanup,
     });
     if (!book) throw Error("docker_probe_checkpoint_unconfirmed");
-    recordOwnedHostResources(management, book);
+    probe.record(book);
   };
   return {
-    management,
-    mounts,
-    current: () => verifyOwnedMountCapability(mount),
+    probe,
+    current: () => probe.read().mounts,
     submitted: () => submitted,
     notifications: {
       managementDirectory: mounts.management,
@@ -367,8 +358,12 @@ function createProbeRecording(owned: unknown) {
 }
 
 /** 実ID回収確認後だけ不存在を同じHostへ保存する。 @trace ERB-IT-004 */
-function saveProbeAbsence(management: unknown, id: string, recoveryId: string) {
-  const current = readOwnedHostOperation(management);
+function saveProbeAbsence(
+  probe: ReturnType<typeof bindOwnedIsolationProbe>,
+  id: string,
+  recoveryId: string,
+) {
+  const current = probe.read();
   const resources = current.record.resources;
   if (
     !resources ||
@@ -383,7 +378,7 @@ function saveProbeAbsence(management: unknown, id: string, recoveryId: string) {
     { recoveryId, previousPayloadSha256: current.payloadSha256 },
   );
   if (!next) throw Error("docker_probe_checkpoint_unconfirmed");
-  recordOwnedHostResources(management, next);
+  probe.record(next);
 }
 
 /**
@@ -452,7 +447,7 @@ export async function runDynamicFakeProviderCancellationVerification(
       cleanup.reason !== "docker_probe_absence_confirmed"
     )
       throw Error("docker_probe_cleanup_failed");
-    saveProbeAbsence(recording.management, created.id, recoveryId);
+    saveProbeAbsence(recording.probe, created.id, recoveryId);
     cleanupOwnedOperationDirectories(owned);
     const verified =
       facts.status === "candidate" &&

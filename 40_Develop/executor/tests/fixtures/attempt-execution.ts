@@ -9,7 +9,51 @@ import * as di from "@qual-lab/crdd-docker-isolation";
 import type { LockResult } from "@qual-lab/crdd-lock";
 import * as boundary from "../../src/lifecycle/attempt.ts";
 import { PURPOSES } from "../../src/lifecycle/attempt.ts";
+import {
+  rememberAttemptResourcesClosed,
+  rememberReleasedAttemptCompletion,
+  settleAttemptHomeLease,
+} from "../../src/lifecycle/cleanup.ts";
+import type {
+  AttemptCompletionResult,
+  AttemptContent,
+  AttemptTerminalObservation,
+  HomeLease,
+} from "../../src/lifecycle/types.ts";
 import { attemptPlan } from "./attempt-plan.ts";
+
+/** 資源の観測だけを代役にし、渡された元のHome Leaseを本番と同じ接続で解放する。 */
+export function prepareFixtureAttemptHomeRelease(
+  before: AttemptTerminalObservation,
+  lease: HomeLease,
+  homeBinding: string,
+  status: "completed" | "cancelled" = "cancelled",
+  normalizedResult: AttemptContent | null = null,
+  reviewFindings: AttemptCompletionResult["reviewFindings"] = null,
+  reviewSummary?: string,
+) {
+  rememberAttemptResourcesClosed(before, lease, homeBinding);
+  return () => {
+    const after = settleAttemptHomeLease(lease, before, homeBinding, true);
+    const completion = boundary.createCompletionResult({
+      ...after,
+      status,
+      reason:
+        status === "completed"
+          ? "provider_operation_completed"
+          : "provider_operation_cancelled",
+      providerRequestStarted: false,
+      cancellationRequested: status === "cancelled",
+      resultSha256: null,
+      resultBytes: 0,
+      normalizedResult,
+      reviewFindings,
+      subscriptionAuthConfirmed: false,
+    });
+    rememberReleasedAttemptCompletion(completion, after, reviewSummary);
+    return { after, completion };
+  };
+}
 
 /** 本番と同じ入力構築を実行し、共通DIだけを有限代役へ置換する。
  * @responsibility 当該Caseの入力・通知・技術結果の対応を確認する。
@@ -21,7 +65,10 @@ import { attemptPlan } from "./attempt-plan.ts";
  * @cleanup 登録した代役を復元し、所有するPromiseと新品試験資源の終了を確認する。
  * @boundary ERB-UT-023=Direct Boundary: 明示したSource接続と有限技術境界。実AI・Dockerの成立を主張しない。
  */
-export function createAttemptExecutionFixture() {
+export function createAttemptExecutionFixture(
+  operationId?: string,
+  ownershipLabel?: string,
+) {
   const classification = Object.freeze({
     category: "completed" as const,
     stdoutBytes: 9,
@@ -29,14 +76,19 @@ export function createAttemptExecutionFixture() {
   });
   const value = attemptPlan();
   const plan = boundary.prepareAttempt(
-    { randomBytes: (size) => Buffer.alloc(size, 1) },
+    {
+      randomBytes: (size) =>
+        ownershipLabel && size === 8
+          ? Buffer.from(ownershipLabel.slice(-16), "hex")
+          : Buffer.alloc(size, 1),
+    },
     {
       kind: "attempt",
       purpose: "probe",
       selection: value.executionSelection,
       target: {
         provider: value.provider,
-        operationId: value.operationId,
+        operationId: operationId ?? value.operationId,
         workspaceSourcePath: "C:/synthetic/work",
         temporarySourcePath: "C:/synthetic/tmp",
         providerHomeSourcePath: value.providerHomeSourcePath,
@@ -58,8 +110,10 @@ export function createAttemptExecutionFixture() {
   } | null = null;
   let releases = 0;
   const events: string[] = [];
+  const issuedSteps: string[] = [];
   let prepareRejected = false;
   let invocationFailed = false;
+  let reportNotificationFailures = false;
   let transform = (
     value: di.IsolationExecutionResult,
   ): di.IsolationExecutionResult => value;
@@ -135,6 +189,25 @@ export function createAttemptExecutionFixture() {
       assert.ok(initialSnapshot);
       let resources = failure ? snapshot : initialSnapshot;
       snapshot = resources;
+      let notificationInterrupted = false;
+      const failNotification = (
+        stepKey: string,
+        notification: "onSubmitting" | "onCreated",
+        error: unknown,
+      ) => {
+        if (!reportNotificationFailures) throw error;
+        notificationInterrupted = true;
+        failure = {
+          stepKey,
+          stage: "notification",
+          reason: "docker_isolation_notification_failed",
+          notification,
+          kind: "threw",
+          commandHandleObtained: notification === "onCreated",
+          responseObserved: notification === "onCreated",
+          exceptionCode: "unclassified_exception",
+        };
+      };
       const completion = Promise.resolve().then(
         async (): Promise<di.IsolationExecutionResult> => {
           if (failure?.notification === "onNotIssued") {
@@ -145,7 +218,13 @@ export function createAttemptExecutionFixture() {
             callbacks.onNotIssued?.(step);
           } else if (!failure) {
             for (const step of current.steps) {
-              await callbacks.onSubmitting?.(step);
+              try {
+                await callbacks.onSubmitting?.(step);
+              } catch (error) {
+                failNotification(step.key, "onSubmitting", error);
+                break;
+              }
+              issuedSteps.push(step.key);
               if (step.action === "create") {
                 resources = Object.freeze({
                   resources: Object.freeze(
@@ -160,7 +239,12 @@ export function createAttemptExecutionFixture() {
                   ),
                 });
                 snapshot = resources;
-                await callbacks.onCreated?.(step, resources);
+                try {
+                  await callbacks.onCreated?.(step, resources);
+                } catch (error) {
+                  failNotification(step.key, "onCreated", error);
+                  break;
+                }
               } else if (step.action === "run") {
                 await callbacks.onStarted?.(step);
                 const response = {
@@ -228,14 +312,18 @@ export function createAttemptExecutionFixture() {
             resources,
             cancellationRequested: false,
             processTerminationConfirmed: true,
-            notificationDeliveryConfirmed: true,
+            notificationDeliveryConfirmed: !notificationInterrupted,
             callbackRegistrationReleased: true,
             cleanup: {
-              confirmed: true,
+              confirmed: !notificationInterrupted,
               configCleanupConfirmed: true,
               observations: resources.resources.map((resource) => ({
                 key: resource.key,
-                observation: "absent",
+                observation: !notificationInterrupted
+                  ? "absent"
+                  : resource.request === "not_issued"
+                    ? "not_requested"
+                    : "unknown",
               })),
             },
           });
@@ -281,11 +369,15 @@ export function createAttemptExecutionFixture() {
       commandFailure = { key, code };
     },
     events,
+    issuedSteps: () => [...issuedSteps],
     rejectPrepare: () => {
       prepareRejected = true;
     },
     failInvocation: () => {
       invocationFailed = true;
+    },
+    reportNotificationFailureWithUnconfirmedCleanup: () => {
+      reportNotificationFailures = true;
     },
     transform: (value: typeof transform) => {
       transform = value;
@@ -301,12 +393,14 @@ export function createAttemptExecutionFixture() {
       ),
     run: (
       callbacks: import("../../src/lifecycle/types.ts").AttemptCallbacks = {},
+      acquireHomeLease = state.acquireHomeLease,
+      recoveryId = reference.recoveryId,
     ) => {
       const started = boundary.start(
-        { ...state, callbacks },
+        { ...state, callbacks, acquireHomeLease },
         plan,
         management,
-        reference,
+        { ...reference, recoveryId },
       );
       assert.equal(started.status, "started");
       if (started.status !== "started") throw Error("test_start_blocked");
@@ -314,6 +408,8 @@ export function createAttemptExecutionFixture() {
       return started.completion;
     },
     cancel: () => boundary.cancel(state, currentControl, management),
+    abandon: () =>
+      boundary.abandon(state, reference.recoveryCapability, management),
     request: () => request,
     snapshot: () => snapshot,
     initialSnapshot: () => initialSnapshot,

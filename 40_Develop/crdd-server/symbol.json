@@ -184,14 +184,6 @@
       ]
     },
     {
-      "symbolId": "workbench.verification.readonly-cli",
-      "kind": "file",
-      "path": "tests/system/manual/verify-readonly-ai.ts",
-      "archIds": [
-        "ARCH-000015"
-      ]
-    },
-    {
       "symbolId": "workbench.test.integration.ai-verification",
       "kind": "test-suite",
       "path": "tests/integration/ai-verification.contract.test.ts",
@@ -202,9 +194,17 @@
         "ERB-IT-021"
       ],
       "verifies": [
-        "workbench.verification.readonly-cli",
-        "workbench.verification.workspace-output"
+        "workbench.verification.workspace-output",
+        "crdd-server.verification.source"
       ]
+    },
+    {
+      "symbolId": "workbench.test.integration.workspace-attempt-run",
+      "kind": "test-suite",
+      "path": "tests/integration/workspace-attempt-run.contract.test.ts",
+      "qaIds": ["QA-000006"],
+      "localTestIds": ["ERB-IT-021"],
+      "verifies": ["workbench.verification.workspace-attempt-run"]
     },
     {
       "symbolId": "workbench.test.integration.production-shell",
@@ -245,7 +245,6 @@
         "workbench.presentation.client-model",
         "workbench.application.shared-access",
         "workbench.application.ai-profile-surface",
-        "workbench.application.ai-request",
         "workbench.application.runtime-activity",
         "orchestrator.activity.read",
         "workbench.presentation.view-validation",
@@ -255,50 +254,12 @@
         "project-operation.application.topic-meeting",
         "workbench.http.repository",
         "workbench.http.record",
-        "workbench.http.ai",
         "workbench.presentation.state",
         "workbench.presentation.project",
         "workbench.http.assets",
         "workbench.http.repository-view",
         "workbench.http.shared-view",
         "workbench.presentation.view-url"
-      ]
-    },
-    {
-      "symbolId": "workbench.test.integration.ai-client-correlation",
-      "kind": "test-suite",
-      "path": "tests/integration/workbench-ai-client.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-021"
-      ],
-      "verifies": [
-        "workbench.test.support.ai-client-correlation"
-      ]
-    },
-    {
-      "symbolId": "workbench.test.support.ai-client-correlation",
-      "kind": "file",
-      "path": "tests/support/workbench-ai-client.ts",
-      "archIds": [
-        "ARCH-000015"
-      ]
-    },
-    {
-      "symbolId": "workbench.test.integration.ai-http",
-      "kind": "test-suite",
-      "path": "tests/integration/workbench-ai-http.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-021"
-      ],
-      "verifies": [
-        "workbench.test.support.ai-client-correlation",
-        "workbench.http.ai"
       ]
     },
     {
@@ -343,7 +304,6 @@
         "workbench.http.ai-selection",
         "workbench.http.repository",
         "workbench.http.record",
-        "workbench.http.ai",
         "workbench.presentation.state",
         "workbench.presentation.project",
         "workbench.http.assets",
@@ -375,7 +335,11 @@
       "path": "tests/integration/workbench-http.contract.test.ts",
       "qaIds": ["QA-000006"],
       "localTestIds": ["ERB-IT-021"],
-      "verifies": ["workbench.http.assets", "workbench.http.repository"]
+      "verifies": [
+        "workbench.http.assets",
+        "workbench.http.repository",
+        "crdd-server.work-attempt.schema"
+      ]
     },
     {
       "symbolId": "runtime-data.test.integration.consumer-closure",
@@ -392,7 +356,8 @@
         "coordinator.source.src.configuration.runtime-data",
         "coordinator.source.src.security.repository.operation.runtime",
         "coordinator.source.src.security.docker.recovery.runtime",
-        "domain-model.attempt.settlement",
+        "execution-model.source.src.work.storage",
+        "execution-model.source.src.work.lock",
         "access-management.public-api",
         "crdd-domain-library.repository-entry",
         "domain-model.configuration-entry"
@@ -421,6 +386,7 @@
       ],
       "verifies": [
         "coordinator.workspace.git",
+        "version-control.workspace-placement",
         "version-control.repository.commit",
         "version-control.repository.reference",
         "version-control.repository.merge",
@@ -428,21 +394,6 @@
         "coordinator.source.src.security.repository.operation.runtime",
         "coordinator.source.src.security.repository.workspace.runtime",
         "coordinator.source.repository-operation.borrowed-workspace"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.test.workspace-acceptance-record",
-      "kind": "test-suite",
-      "path": "tests/unit/workspace/acceptance-record.contract.test.ts",
-      "qaIds": [
-        "QA-000005"
-      ],
-      "localTestIds": [
-        "CPR-UT-009"
-      ],
-      "verifies": [
-        "orchestrator.workspace.operations",
-        "orchestrator.workspace.commands"
       ]
     },
     {
@@ -464,32 +415,6 @@
       ],
       "implements": [
         "orchestrator.candidate-adoption"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.test.integration.workspace-lifecycle",
-      "kind": "test-suite",
-      "path": "tests/integration/workspace-lifecycle.integration.test.ts",
-      "qaIds": [
-        "QA-000003",
-        "QA-000005",
-        "QA-000007"
-      ],
-      "localTestIds": [
-        "CPR-IT-001",
-        "CPR-IT-004",
-        "CPR-IT-006",
-        "PRL-IT-011",
-        "PRL-IT-012",
-        "PRL-IT-013",
-        "RFD-IT-029"
-      ],
-      "verifies": [
-        "orchestrator.workspace.record",
-        "orchestrator.workspace.operations",
-        "orchestrator.workspace.commands",
-        "orchestrator.objective-intake",
-        "coordinator.test.fixture.workspace-surface"
       ]
     },
     {
@@ -555,6 +480,18 @@
       "archIds": ["ARCH-000008", "ARCH-000012", "ARCH-000013"]
     },
     {
+      "symbolId": "crdd-server.work-maintenance",
+      "kind": "file",
+      "path": "src/service/work-maintenance.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-observation-scope",
+      "kind": "file",
+      "path": "src/service/work-observation-scope.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "mcp.runtime-definition",
       "kind": "file",
       "path": "src/transport/mcp-server.ts",
@@ -575,19 +512,29 @@
         "PRL-IT-012"
       ],
       "verifies": [
+        "mcp.work-attempt.adapter",
         "mcp.runtime-definition",
         "crdd-server.execution.runtime-definition",
         "access-management.repository-access"
       ]
     },
     {
-      "symbolId": "mcp.workspace.adapter",
+      "symbolId": "mcp.work-attempt.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-workspace.ts",
-      "archIds": [
-        "ARCH-000012",
-        "ARCH-000013"
-      ]
+      "path": "src/transport/mcp-work-attempt.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-attempt.outcome",
+      "kind": "file",
+      "path": "src/transport/work-outcome.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-attempt.schema",
+      "kind": "file",
+      "path": "src/transport/work-attempt-schema.ts",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "mcp.test.integration.runtime-activity-adapter",
@@ -605,8 +552,6 @@
         "mcp.runtime-activity-adapter",
         "mcp.source.src.adapters.application.adapter",
         "coordinator.public-api",
-        "coordinator.test.fixture.workspace-surface",
-        "orchestrator.objective-intake",
         "mcp.source.src.adapters.orchestrator.adapter"
       ]
     },
@@ -692,12 +637,10 @@
         "RFD-IT-021"
       ],
       "verifies": [
-        "mcp.workspace.adapter",
+        "mcp.work-attempt.adapter",
         "mcp.source.src.adapters.orchestrator.adapter",
         "crdd-server.execution.workspace-access",
         "crdd-server.access.repository",
-        "crdd-server.execution.access",
-        "crdd-server.execution.operations",
         "crdd-server.api.entry",
         "orchestrator.workspace.commands",
         "workbench.server",
@@ -759,7 +702,8 @@
       "verifies": [
         "mcp.source.src.adapters.application.adapter",
         "mcp.source.src.adapters.project.context.adapter",
-        "mcp.source.src.transports.stdio.transport"
+        "mcp.source.src.transports.stdio.transport",
+        "crdd-server.work-attempt.schema"
       ]
     },
     {
@@ -816,9 +760,9 @@
       ]
     },
     {
-      "symbolId": "mcp.test.unit.orchestrator",
+      "symbolId": "mcp.test.integration.protocol",
       "kind": "test-suite",
-      "path": "tests/integration/task-adapter.contract.test.ts",
+      "path": "tests/integration/mcp-protocol.contract.test.ts",
       "qaIds": [
         "QA-000003",
         "QA-000004"
@@ -900,53 +844,10 @@
       ]
     },
     {
-      "symbolId": "coordinator.source.scripts.orchestrator.real.provider.contract",
+      "symbolId": "crdd-server.verification.source",
       "kind": "module",
-      "path": "tests/support/task-real-provider-contract.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.system.orchestrator-real-provider-verification-script",
-      "kind": "test-suite",
-      "path": "tests/system/task-real-provider-verification-script.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-ST-001",
-        "PRL-ST-003",
-        "PRL-ST-004"
-      ],
-      "verifies": [
-        "coordinator.source.scripts.orchestrator.real.provider.contract",
-        "mcp-server.verification.task-real-providers",
-        "mcp.source.src.adapters.orchestrator.adapter",
-        "mcp-server.test.fixture.task-public-process-probe"
-      ]
-    },
-    {
-      "symbolId": "mcp-server.verification.task-real-providers",
-      "kind": "verification-tool",
-      "path": "tests/system/manual/verify-task-real-providers.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-ST-001",
-        "PRL-ST-003",
-        "PRL-ST-004"
-      ],
-      "verifies": []
-    },
-    {
-      "symbolId": "mcp-server.test.fixture.task-public-process-probe",
-      "kind": "file",
-      "path": "tests/fixtures/task-public-process-probe.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
+      "path": "tests/support/verification-source.ts",
+      "archIds": ["ARCH-000004"]
     },
     {
       "symbolId": "workbench.shared.repository.types",
@@ -1126,7 +1027,6 @@
       "verifies": [
         "workbench.cli",
         "workbench.cli.command",
-        "coordinator.source.src.security.workbench.ai.advice.production.runtime",
         "workbench.server",
         "workbench.presentation.react-shell",
         "workbench.presentation.start-document",
@@ -1163,33 +1063,9 @@
       "archIds": ["ARCH-000012", "ARCH-000017"]
     },
     {
-      "symbolId": "crdd-server.execution.access",
-      "kind": "file",
-      "path": "src/service/execution.ts",
-      "archIds": ["ARCH-000012", "ARCH-000013", "ARCH-000017"]
-    },
-    {
       "symbolId": "crdd-server.api.entry",
       "kind": "file",
       "path": "src/service/workspace-request.ts",
-      "archIds": ["ARCH-000012"]
-    },
-    {
-      "symbolId": "crdd-server.workspace.dispatch",
-      "kind": "file",
-      "path": "src/service/workspace-dispatch.ts",
-      "archIds": ["ARCH-000012"]
-    },
-    {
-      "symbolId": "crdd-server.execution.operations",
-      "kind": "file",
-      "path": "src/service/execution.ts",
-      "archIds": ["ARCH-000012", "ARCH-000013"]
-    },
-    {
-      "symbolId": "crdd-server.execution.objective-child",
-      "kind": "file",
-      "path": "src/service/execution-child.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -1260,7 +1136,7 @@
       "path": "tests/unit/api-outcome.contract.test.ts",
       "qaIds": ["QA-000007"],
       "localTestIds": ["RFD-UT-036"],
-      "verifies": ["workbench.http.write-outcome"]
+      "verifies": ["workbench.http.write-outcome", "crdd-server.work-attempt.outcome"]
     },
     {
       "symbolId": "workbench.http.lifecycle",
@@ -1341,15 +1217,6 @@
       ]
     },
     {
-      "symbolId": "workbench.application.ai-request",
-      "kind": "file",
-      "path": "src/service/ai-request.ts",
-      "archIds": [
-        "ARCH-000010",
-        "ARCH-000015"
-      ]
-    },
-    {
       "symbolId": "workbench.application.runtime-activity",
       "kind": "file",
       "path": "src/service/execution-activity.ts",
@@ -1363,6 +1230,20 @@
       "symbolId": "crdd-server.execution.monitor-timing",
       "kind": "file",
       "path": "src/service/execution-access-policy.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.test.unit.execution-access-scope",
+      "kind": "test-suite",
+      "path": "tests/unit/execution-access-policy.test.ts",
+      "qaIds": ["QA-000007"],
+      "localTestIds": ["RFD-UT-032"],
+      "verifies": ["crdd-server.execution.monitor-timing", "crdd-server.execution.work-attempt"]
+    },
+    {
+      "symbolId": "crdd-server.execution.work-attempt",
+      "kind": "file",
+      "path": "src/service/work-attempt-execution.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -1409,6 +1290,12 @@
       "archIds": ["ARCH-000012", "ARCH-000013"]
     },
     {
+      "symbolId": "workbench.cli.node-version",
+      "kind": "file",
+      "path": "src/cli/node-version.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "workbench.test.integration.project-surface",
       "kind": "test-suite",
       "path": "tests/integration/project-surface.contract.test.ts",
@@ -1426,20 +1313,17 @@
       ]
     },
     {
-      "symbolId": "workbench.test.ai-shared-task",
+      "symbolId": "workbench.test.execution-activity-source",
       "kind": "test-suite",
-      "path": "tests/integration/ai-shared-task.integration.test.ts",
+      "path": "tests/integration/execution-activity-source.integration.test.ts",
       "qaIds": [
-        "QA-000005",
         "QA-000003"
       ],
       "localTestIds": [
-        "CPR-IT-010",
-        "CPR-IT-012",
         "PRL-IT-012"
       ],
       "verifies": [
-        "workbench.server",
+        "workbench.application.runtime-activity",
         "coordinator.public-api"
       ]
     },
@@ -1447,6 +1331,22 @@
       "symbolId": "workbench.verification.workspace-output",
       "kind": "file",
       "path": "tests/support/workspace-output-verification.ts",
+      "archIds": [
+        "ARCH-000015"
+      ]
+    },
+    {
+      "symbolId": "workbench.verification.workspace-attempt-evidence",
+      "kind": "file",
+      "path": "tests/support/workspace-attempt-evidence.ts",
+      "archIds": [
+        "ARCH-000015"
+      ]
+    },
+    {
+      "symbolId": "workbench.verification.workspace-attempt-run",
+      "kind": "file",
+      "path": "tests/support/workspace-attempt-run.ts",
       "archIds": [
         "ARCH-000015"
       ]
@@ -1476,16 +1376,6 @@
       "archIds": [
         "ARCH-000010",
         "ARCH-000012"
-      ]
-    },
-    {
-      "symbolId": "workbench.http.ai",
-      "kind": "file",
-      "path": "src/transport/api-server.ts",
-      "archIds": [
-        "ARCH-000010",
-        "ARCH-000012",
-        "ARCH-000015"
       ]
     },
     {
@@ -1563,16 +1453,20 @@
       "path": "tests/integration/http-execution-definition.contract.test.ts",
       "qaIds": [
         "QA-000003",
+        "QA-000005",
         "QA-000007"
       ],
       "localTestIds": [
+        "CPR-IT-006",
         "PRL-IT-012",
         "RFD-IT-013"
       ],
       "verifies": [
+        "mcp.work-attempt.adapter",
         "workbench.runtime-definition",
         "crdd-server.execution.runtime-definition",
         "workbench.http.workspace",
+        "orchestrator.workspace.operations",
         "access-management.repository-access",
         "execution-model.public-api"
       ]
@@ -1645,18 +1539,6 @@
       ]
     },
     {
-      "symbolId": "workbench-server.scripts.workspace-task-diagnostic",
-      "kind": "verification-tool",
-      "path": "tests/support/workspace-task-diagnostic.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-021"
-      ],
-      "verifies": []
-    },
-    {
       "symbolId": "workbench-server.test.integration.workspace-task-diagnostic",
       "kind": "test-suite",
       "path": "tests/integration/workspace-task-diagnostic.contract.test.ts",
@@ -1667,7 +1549,7 @@
         "ERB-IT-021"
       ],
       "verifies": [
-        "workbench-server.scripts.workspace-task-diagnostic"
+        "coordinator.verification.workspace-task-diagnostic"
       ]
     },
     {
@@ -1702,25 +1584,33 @@
       ]
     },
     {
-      "symbolId": "workbench-server.test.integration.recovery-http-owner",
+      "symbolId": "workbench-server.test.integration.work-maintenance",
       "kind": "test-suite",
-      "path": "tests/integration/recovery-http-owner.integration.test.ts",
+      "path": "tests/integration/work-maintenance.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-013"],
+      "verifies": ["crdd-server.work-maintenance"]
+    },
+    {
+      "symbolId": "workbench-server.test.system.parallel-work-attempts",
+      "kind": "test-suite",
+      "path": "tests/system/work-attempt-parallel.integration.test.ts",
       "qaIds": [
         "QA-000003",
-        "QA-000006"
+        "QA-000010"
       ],
       "localTestIds": [
-        "ERB-IT-003",
-        "ERB-IT-014",
-        "PRL-IT-013"
+        "AIT-ST-004",
+        "PRL-ST-001",
+        "PRL-ST-004",
+        "PRL-ST-009"
       ],
       "verifies": [
-        "coordinator.test.fixture.normal-owner-lifecycle",
-        "workbench-server.scripts.ai-verification-http",
-        "coordinator.execution.provider-observation",
-        "coordinator.source.src.security.docker.recovery.runtime.internal",
-        "coordinator.state-storage.coordinator-state-runtime",
-        "coordinator.diagnostics.runtime-repair"
+        "coordinator.workspace.execution-target",
+        "workbench.http.execution-runtime",
+        "crdd-server.execution.work-attempt",
+        "workbench.verification.workspace-attempt-evidence",
+        "execution-model.source.src.work.decision"
       ]
     }
   ]

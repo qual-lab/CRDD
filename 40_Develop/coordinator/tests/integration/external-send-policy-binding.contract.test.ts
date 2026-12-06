@@ -14,27 +14,19 @@ import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { deflateSync } from "node:zlib";
+import { readWorkHostRecovery } from "@qual-lab/crdd-execution-model";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { prepareFixtureRecovery } from "../support/recovery-repository.ts";
-import { readState } from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  resolveVerifiedRepositoryRoot,
-} from "@qual-lab/crdd-version-control";
-
-import { parseUnambiguousJsonDocument } from "../../src/lifecycle/validation.ts";
 import {
   compileExternalSendPolicyCandidate,
   resolveExternalSendPolicy,
-} from "../../src/lifecycle/decision.ts";
+} from "../../src/lifecycle/external-send-policy.ts";
 import {
-  cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
-  createOwnedOperationDirectories,
-  createOwnedOperationManagementCapability,
+  bindWorkExternalSendPolicySource,
+  getOwnedHostRecoveryId,
 } from "../../src/lifecycle/host.ts";
-import { bindRepositoryOperation } from "../../src/lifecycle/host.ts";
+import { parseUnambiguousJsonDocument } from "../../src/lifecycle/validation.ts";
+import { prepareFixtureRecovery } from "../support/recovery-repository.ts";
+import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
 
 const revision = "1".repeat(40);
 const fileHash = "2".repeat(64);
@@ -122,13 +114,20 @@ function repository(
   options: Readonly<{
     includeUnrelatedGitlink?: boolean;
     policyMode?: "100644" | "160000";
+    workingPolicy?: string;
   }> = {},
 ) {
   const { path: root, cleanup } =
     createRepositoryTestDirectory("crdd-policy-repo-");
-  t.after(cleanup);
+  const onExit: (() => void)[] = [];
+  t.after(() => {
+    for (const close of onExit.toReversed()) close();
+    cleanup();
+  });
   const git = path.join(root, ".git");
   fs.mkdirSync(path.join(git, "refs", "heads"), { recursive: true });
+  fs.mkdirSync(path.join(git, "info"));
+  fs.writeFileSync(path.join(git, "info", "exclude"), "/.crdd/\n");
   fs.writeFileSync(path.join(git, "HEAD"), "ref: refs/heads/main\n");
   fs.writeFileSync(
     path.join(git, "config"),
@@ -191,7 +190,15 @@ function repository(
     Buffer.from(`tree ${tree}\n\nfixture\n`),
   );
   fs.writeFileSync(path.join(git, "refs", "heads", "main"), `${commit}\n`);
-  return root;
+  if (options.workingPolicy !== undefined) {
+    const config = path.join(root, ".crdd", "config");
+    fs.mkdirSync(config, { recursive: true });
+    fs.writeFileSync(
+      path.join(config, "external-send-policy.json"),
+      options.workingPolicy,
+    );
+  }
+  return { root, head: commit, onExit };
 }
 
 /**
@@ -206,72 +213,32 @@ function repository(
  * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
  * @boundary EST-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-function resolve(t: TestContext, root: string) {
-  const hostDirectory = createRepositoryTestDirectory("crdd-policy-host-");
-  const hostRoot = hostDirectory.path;
-  fs.mkdirSync(path.join(hostRoot, ".git", "refs", "heads"), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(hostRoot, ".git", "info"));
-  fs.writeFileSync(
-    path.join(hostRoot, ".git", "HEAD"),
-    "ref: refs/heads/main\n",
-  );
-  fs.writeFileSync(
-    path.join(hostRoot, ".git", "refs", "heads", "main"),
-    `${"1".repeat(40)}\n`,
-  );
-  fs.writeFileSync(
-    path.join(hostRoot, ".git", "config"),
-    "[core]\nrepositoryformatversion = 0\nbare = false\n",
-  );
-  fs.writeFileSync(path.join(hostRoot, ".git", "info", "exclude"), ".crdd/\n");
-  const hostRepository = getRepository(hostRoot);
-  assert.equal(hostRepository.status, "completed");
-  let owned: ReturnType<typeof createOwnedOperationDirectories> | null = null;
-  t.after(() => {
-    assert.ok(owned, "Host生成未確定時は親Rootを保持する");
-    const currentOwned = owned;
-    assert.ok(currentOwned.directories);
-    const operationRoot = currentOwned.directories.root;
-    cleanupOwnedOperationDirectories(currentOwned);
-    assert.throws(() => fs.lstatSync(operationRoot), {
-      code: "ENOENT",
-    });
-    const state = readState(prepareFixtureRecovery(hostRepository.capability), {
-      scope: "recovery",
-    });
-    assert.equal(state.status, "completed");
-    assert.equal(state.lockReleased, true);
-    const host = state.value?.snapshot.operations.find(
-      (item) => item.kind === "host_operation",
+async function resolve(fixture: ReturnType<typeof repository>) {
+  const { root, head, onExit } = fixture;
+  const host = await startFixtureTaskHost(root, "send-policy", onExit);
+  const recoveryId = getOwnedHostRecoveryId(host.owned);
+  assert.match(recoveryId, /^host-operation\.OP-[0-9]{6,}$/u);
+  try {
+    assert.equal(host.head, head);
+    assert.equal(
+      path.dirname(host.owned.root),
+      path.join(root, ".crdd", "coordinator"),
     );
-    assert.equal(host?.phase, "terminal");
-    assert.equal(host?.cleanup, "confirmed");
-    hostDirectory.cleanup();
-  });
-  assert.equal(path.dirname(hostDirectory.path), path.dirname(root));
-  owned = createOwnedOperationDirectories({
-    root: hostRepository.capability,
-    purpose: "task",
-    recordingCurrent: () =>
-      resolveVerifiedRepositoryRoot(hostRepository.capability) === hostRoot,
-  });
-  assert.ok(owned.directories);
-  assert.equal(
-    path.dirname(owned.directories.root),
-    path.join(hostRoot, ".crdd", "coordinator"),
-  );
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    createOwnedMountCapability(owned),
-  );
-  const bound = bindRepositoryOperation(management, root);
-  assert.ok(bound);
-  return resolveExternalSendPolicy(
-    management,
-    bound.repositoryBindingCapability,
-  );
+    const source = bindWorkExternalSendPolicySource(host.managementCapability);
+    assert.ok(source);
+    return resolveExternalSendPolicy(host.managementCapability, source);
+  } finally {
+    host.finish();
+    const observed = readWorkHostRecovery(
+      prepareFixtureRecovery(host.repository),
+      recoveryId,
+    );
+    assert.equal(observed.status, "recorded");
+    assert.equal(observed.record.recoveryId, recoveryId);
+    assert.equal(observed.record.phase, "terminal");
+    assert.equal(observed.record.cleanup, "confirmed");
+    assert.deepEqual(fs.readdirSync(path.join(root, ".crdd", "lock")), []);
+  }
 }
 
 /**
@@ -475,23 +442,22 @@ test("未知field・Provider欠落・不正保持期間・順序差をPolicyへ�
 });
 
 /**
- * 別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Commitから区別するを検証する。
+ * 分割試行のRepositoryについて、固定コミットの送信方針の欠落・不正・無効・有効を区別する。
  *
- * @responsibility 別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Commitから区別するの合否判定を所有する。
+ * @responsibility 作業中のファイルで固定コミットにある送信方針を上書きしないことを確認する。
  * @trace EST-IT-004
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Commitから区別するの対象操作を実行する。
+ * @stimulus 別々の自己生成Repositoryで同じ分割試行の引渡しを通す。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary EST-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Commitから区別する", (t) => {
-  assert.equal(resolve(t, repository(t, null)), null);
-  assert.equal(resolve(t, repository(t, "{}\n")), null);
+test("分割試行は同じRepositoryの固定コミットから送信方針を解決する", async (t) => {
+  assert.equal(await resolve(repository(t, null)), null);
+  assert.equal(await resolve(repository(t, "{}\n")), null);
   assert.equal(
-    resolve(
-      t,
+    await resolve(
       repository(
         t,
         JSON.stringify({
@@ -508,26 +474,24 @@ test("別RepositoryのPolicy欠落・不正・disabled・承認済みを開始Co
   );
   const disabled = { ...(policy() as Record<string, unknown>), enabled: false };
   assert.equal(
-    resolve(t, repository(t, `${JSON.stringify(disabled)}\n`))?.status,
+    (await resolve(repository(t, `${JSON.stringify(disabled)}\n`)))?.status,
     "disabled",
   );
   assert.equal(
-    resolve(t, repository(t, `${JSON.stringify(policy())}\n`))?.status,
+    (await resolve(repository(t, `${JSON.stringify(policy())}\n`)))?.status,
     "resolved",
   );
-  const parentWithSubmodule = resolve(
-    t,
-    repository(t, `${JSON.stringify(policy())}\n`, {
-      includeUnrelatedGitlink: true,
-    }),
-  );
+  const fixture = repository(t, `${JSON.stringify(policy())}\n`, {
+    includeUnrelatedGitlink: true,
+    workingPolicy: `${JSON.stringify(disabled)}\n`,
+  });
+  const parentWithSubmodule = await resolve(fixture);
   assert.equal(parentWithSubmodule?.status, "resolved");
   assert.ok(parentWithSubmodule?.capability);
-  assert.match(parentWithSubmodule?.sourceRevision ?? "", /^[0-9a-f]{40}$/u);
+  assert.equal(parentWithSubmodule?.sourceRevision, fixture.head);
   assert.match(parentWithSubmodule?.policyHash ?? "", /^[0-9a-f]{64}$/u);
   assert.equal(
-    resolve(
-      t,
+    await resolve(
       repository(t, `${JSON.stringify(policy())}\n`, {
         policyMode: "160000",
       }),

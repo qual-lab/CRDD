@@ -31,10 +31,19 @@ export type WorktreeResult = Readonly<{
 }>;
 /** 生成対象のWorktreeと開始Commitを指定する。確認済みの場合は同じRepositoryの観測を渡せる。 */
 export type WorktreeCreateRequest = WorktreeTarget &
-  Readonly<{ baseCommit: string; observedBase?: ObservedBranchCommit }>;
+  Readonly<{
+    baseCommit: string;
+    observedBase?: ObservedBranchCommit;
+    expandLocalSubmodules?: true;
+    isCurrent?: () => boolean;
+  }>;
 /** 削除対象の期待HEADと変更破棄の明示条件を指定する。 */
 export type WorktreeRemoveRequest = WorktreeTarget &
-  Readonly<{ expectedHead: string; discardChanges?: boolean }>;
+  Readonly<{
+    expectedHead: string;
+    discardChanges?: boolean;
+    isCurrent?: () => boolean;
+  }>;
 
 /** 対象WorktreeのGit管理領域と、そのHEAD・Indexへの内部接続。 */
 export type WorktreeGitContext = {
@@ -53,5 +62,8 @@ export type WorktreeGitContext = {
     },
   ) => { status: number | null; stdout: string; stderr: string };
   mergeDirectory?: () => string;
-  inspect: (phase?: "before-create" | "after-create") => WorktreeObservation;
+  inspect: (
+    phase?: "before-create" | "after-create" | "discard-changes",
+    requireExclusiveBranch?: boolean,
+  ) => WorktreeObservation;
 };

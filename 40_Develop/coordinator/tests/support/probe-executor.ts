@@ -10,16 +10,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { runInThisContext } from "node:vm";
-import type {
-  Executor,
-  ExecutorRequest,
-  IsolationProbeOptions,
-} from "@qual-lab/crdd-executor";
 import {
   applyResourceCleanup,
   applyResourceEvent,
   type OperationResources,
 } from "@qual-lab/crdd-execution-model";
+import type {
+  Executor,
+  ExecutorRequest,
+  IsolationProbeOptions,
+} from "@qual-lab/crdd-executor";
 import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { observeExecutionCompletion } from "../../src/lifecycle/environment.ts";
@@ -70,10 +70,7 @@ export function createProbeExecutionFixture(
 ) {
   let book: OperationResources | null = null;
   const events: string[] = [];
-  const owned = {},
-    mount = {},
-    context = {},
-    management = {};
+  const owned = {};
   const mounts = Object.freeze({
     management: "management",
     workspace: "workspace",
@@ -103,7 +100,7 @@ export function createProbeExecutionFixture(
     book = next;
   };
   const bind = runInThisContext(
-    "(dependencies)=>{const {randomUUID,getOwnedHostRecoveryId,createOwnedMountCapability,createOwnedOperationContextCapability,createOwnedOperationManagementCapability,verifyOwnedMountCapability,getIsolationSettings,readOwnedHostOperation,applyResourceEvent,applyResourceCleanup,recordOwnedHostResources,cleanupOwnedOperationDirectories,observeExecutionCompletion}=dependencies;\n" +
+    "(dependencies)=>{const {randomUUID,getOwnedHostRecoveryId,bindOwnedIsolationProbe,canDiscloseWorkProbeRecovery,getIsolationSettings,applyResourceEvent,applyResourceCleanup,cleanupOwnedOperationDirectories,observeExecutionCompletion}=dependencies;\n" +
       body +
       "\nreturn runDockerIsolationProbe;}",
   );
@@ -118,37 +115,21 @@ export function createProbeExecutionFixture(
       assert.equal(value, owned);
       return "host-operation.OP-123456";
     },
-    createOwnedMountCapability: (value: unknown) => {
+    canDiscloseWorkProbeRecovery: (value: unknown) => value === owned,
+    bindOwnedIsolationProbe: (value: unknown) => {
       assert.equal(value, owned);
-      return mount;
-    },
-    createOwnedOperationContextCapability: (value: unknown) => {
-      assert.equal(value, owned);
-      return context;
-    },
-    createOwnedOperationManagementCapability: (
-      value: unknown,
-      target: unknown,
-    ) => {
-      assert.equal(value, context);
-      assert.equal(target, mount);
-      return management;
-    },
-    verifyOwnedMountCapability: (value: unknown) => {
-      assert.equal(value, mount);
-      return mounts;
+      return {
+        read: () => ({
+          record: { resources: book },
+          payloadSha256: "a".repeat(64),
+          mounts,
+        }),
+        record,
+      };
     },
     getIsolationSettings: () => settings,
-    readOwnedHostOperation: (value: unknown) => {
-      assert.equal(value, management);
-      return { record: { resources: book }, payloadSha256: "a".repeat(64) };
-    },
     applyResourceEvent,
     applyResourceCleanup,
-    recordOwnedHostResources: (value: unknown, next: OperationResources) => {
-      assert.equal(value, management);
-      record(next);
-    },
     cleanupOwnedOperationDirectories: (value: unknown) => {
       assert.equal(value, owned);
       events.push("host");

@@ -15,11 +15,11 @@ import type {
   RequestListener,
   ServerResponse,
 } from "node:http";
+import { isIP } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import {
   type AccessRole,
   type AccountAccessPrincipal,
-  type AuthorizedRepository,
   describeManagementPermissions,
   type FilesystemStoreRoot,
   type ManagementOperationOutcome,
@@ -31,11 +31,14 @@ import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import {
   type AiSelectionReadResult,
   type AiSelectionSaveResult,
+  readNetworkPolicy,
   readRepositoryAiSelection,
 } from "@qual-lab/crdd-configuration-model";
-import type {
-  PortfolioProjection,
-  TopicMeetingListQuery,
+import {
+  MILESTONE_ID,
+  type PortfolioProjection,
+  type RepositoryProjectContext,
+  type TopicMeetingListQuery,
 } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import {
@@ -46,27 +49,17 @@ import {
 import express from "express";
 import {
   BrowserPrincipalRejected,
-  createAccessViewResponse,
   executeManagementOperation,
+  GitHostLinkRequired,
   issueUserInvitation,
   observeAuthorizedManifest,
+  readSharedGitHostLink,
   registerSharedRepository,
   resolveSharedDevelopmentAccess,
   resolveSharedRepositories,
   type SharedAccessSession,
-  type SharedRepositoryAccess,
-  type SharedRepositoryTarget,
 } from "../service/access.ts";
 import {
-  type AiRequestSnapshot,
-  type AiRequests,
-  type AiSession,
-  type AiSessionOperation,
-  type ObservedAiSelection,
-  prepareAiRequestStart,
-} from "../service/ai-request.ts";
-import {
-  canManageAiSelection,
   resolveAiSelectionAccess,
   updateAiSelection,
 } from "../service/configuration.ts";
@@ -76,32 +69,25 @@ import {
   RESOURCE_ID_SOURCE,
   UUID_V4,
 } from "../service/identity.ts";
-import type { PublicLoginProvider } from "../service/login-providers.ts";
 import {
+  bindLocalMilestoneRepository,
   createPortfolioPage,
+  observeSharedProjectPortfolio,
   type ProjectPageResponse,
-  type ProjectViewData,
   readArtifactMarkdown,
   readArtifactSelection,
   readAuthorizedOwnerArtifactCatalog,
+  readAuthorizedRepositoryMilestone,
   readLocalProjectPortfolio,
-  readProjectViewData,
-  readSharedProjectPortfolio,
   summarizeProjectPortfolio,
 } from "../service/project-context.ts";
-import { resolveLocalWorkspaceAccess } from "../service/repository-scope.ts";
-import { matchesSecret } from "../service/secret.ts";
-import { managementSessionLifetimeSeconds } from "../service/session.ts";
 import {
   createLocalRecords,
   createSharedRecords,
   readRecordWrite,
 } from "../service/records.ts";
-import { prepareWorkspaceOperation } from "../service/workspace-dispatch.ts";
-import {
-  isWorkspaceRead,
-  WorkspaceObservationFailure,
-} from "../service/workspace-request.ts";
+import { matchesSecret } from "../service/secret.ts";
+import { managementSessionLifetimeSeconds } from "../service/session.ts";
 import {
   closeRejectedSharedBody,
   createApiError,
@@ -126,12 +112,9 @@ import {
   validatePublicOriginRequest,
 } from "./api-http.ts";
 import {
-  classifyAiRequestStartFailure,
   classifyAiSelectionFailure,
   classifyManagementWriteFailure,
   classifyRecordWriteFailure,
-  classifyWorkspaceWriteFailure,
-  classifyWorkspaceObservationFailure,
 } from "./api-outcome.ts";
 import {
   type ClientSessionAccess,
@@ -143,29 +126,21 @@ import {
   managementCookie,
 } from "./api-session.ts";
 import {
-  type MainViewResponse,
+  type AiSelectionResourceResponse,
   SERVER_HEALTH_CONTRACT,
   SERVER_HEALTH_PATH,
-  type WorkbenchConnectionState,
-  type WorkbenchPresentationState,
+  type SingleSessionResponse,
 } from "./api-types.ts";
 import {
-  aiRequestReadRoutes,
-  aiRequestWriteRoutes,
   aiSelectionRoute,
   artifactResources,
   executionActivityRoute,
-  executionDefinitionResources,
-  executionStateRoute,
-  executionWriteRoutes,
   projectContextRoutes,
   RECORD_PAGE_LIMIT,
-  repositoryFilesRoutes,
   repositoryResourcePath,
   repositoryWriteRoutes,
   topicMeetingResources,
-  workbenchContextPath,
-  workspaceResources,
+  workDefinitionResources,
 } from "./operation-catalog.ts";
 
 function serializeServerHealth(mode: "repository" | "shared"): string {
@@ -179,34 +154,19 @@ function serializeServerHealth(mode: "repository" | "shared"): string {
 const CSS_PATH = "/workbench.css";
 const LOGO_PATH = "/assets/crdd-brand-icon.jpg";
 const CLIENT_ASSET_PATH = "/assets/workbench-client.js";
-const workbenchViewResource = {
-  method: "get",
-  path: "/api/workbench/overview",
-} as const;
-/** 概要はRepository指定だけを受ける。空指定と重複を拒否する。 */
-function overviewRepositoryId(url: URL, required: boolean) {
-  const query = url.searchParams;
-  if (
-    [...query.keys()].some((name) => name !== "repositoryId") ||
-    query.getAll("repositoryId").length > 1
-  )
-    return undefined;
-  const candidate = query.get("repositoryId");
-  return candidate === null
-    ? required
-      ? undefined
-      : null
-    : RESOURCE_ID.test(candidate)
-      ? candidate
-      : undefined;
-}
+const workbenchPagePaths: readonly string[] = [
+  "/",
+  "/index.html",
+  "/project",
+  "/topic",
+  "/meeting",
+  "/change",
+  "/owner-artifact",
+];
 const aiSelectionResources = [
   { method: "get", path: aiSelectionRoute },
   { method: "put", path: aiSelectionRoute },
 ] as const;
-const aiRequestReadResources = Object.values(aiRequestReadRoutes).map(
-  (path) => ({ method: "get", path }) as const,
-);
 const clientSessionResources = [
   { method: "post", path: clientLoginRoute },
   { method: "post", path: `${clientLoginRoute}/invitation` },
@@ -235,32 +195,19 @@ type RegisteredHttpRoute<T> = T extends {
   ? HttpRoute<Method, Path>
   : never;
 
-/** Workspace操作と受付のメソッド・パスを対応付けるクライアント向けの型。 */
-export type WorkspaceHttpRoutes = {
-  readonly [Route in (typeof workspaceResources)[number] as Route["operation"]]: RegisteredHttpRoute<Route>;
-};
-
 /** 画面から利用するHTTP経路。値の正本はExpressが参照する登録表。 */
 export type WorkbenchHttpRoute =
   | RegisteredHttpRoute<
-      | (typeof workspaceResources)[number]
+      | (typeof workDefinitionResources)[number]
       | (typeof repositoryWriteRoutes)[number]
       | (typeof aiSelectionResources)[number]
-      | (typeof aiRequestReadResources)[number]
-      | (typeof aiRequestWriteRoutes)[number]
       | (typeof clientSessionResources)[number]
       | (typeof managementSessionLifecycleResources)[number]
       | (typeof managementSessionResources)[number]
       | (typeof topicMeetingResources)[number]
       | (typeof gitConnectionResources)[number]
-      | typeof workbenchViewResource
     >
-  | HttpRoute<"GET", typeof workbenchContextPath>
   | HttpRoute<"GET", typeof executionActivityRoute>
-  | HttpRoute<
-      "GET",
-      (typeof repositoryFilesRoutes)[keyof typeof repositoryFilesRoutes]
-    >
   | HttpRoute<"GET", (typeof artifactResources)[keyof typeof artifactResources]>
   | HttpRoute<
       "GET",
@@ -268,26 +215,6 @@ export type WorkbenchHttpRoute =
     >;
 const executionActivityPath = resourcePathPattern(executionActivityRoute);
 const aiSelectionPath = resourcePathPattern(aiSelectionRoute);
-const currentAiRequestPath = resourcePathPattern(aiRequestReadRoutes.current);
-const aiRequestDetailPath = resourcePathPattern(aiRequestReadRoutes.detail);
-const aiRequestWritePaths = aiRequestWriteRoutes.map((route) => ({
-  ...route,
-  pattern: resourcePathPattern(route.path),
-}));
-
-/** AI依頼のリソース別書込みだけを既存の認可前段へ通す。 */
-export function isAiRequestWritePath(method: string, path: string): boolean {
-  return aiRequestWritePaths.some(
-    (entry) =>
-      entry.method.toUpperCase() === method && entry.pattern.test(path),
-  );
-}
-
-/** AI依頼の照会用URLだけを表示や書込みの受付と分ける。 */
-export function isAiRequestReadPath(path: string): boolean {
-  return currentAiRequestPath.test(path) || aiRequestDetailPath.test(path);
-}
-
 /** AI選定を、起動先または明示された共有リポジトリの設定へ送る。 */
 export function isAiSelectionPath(path: string): boolean {
   return aiSelectionPath.test(path);
@@ -296,6 +223,8 @@ const projectDetailPath = resourcePathPattern(projectContextRoutes.detail);
 const projectResourcePath = resourcePathPattern(projectContextRoutes.project);
 const changeArtifactPath = resourcePathPattern(artifactResources.change);
 const ownerArtifactPath = resourcePathPattern(artifactResources.owner);
+const milestoneListPath = resourcePathPattern(artifactResources.milestones);
+const milestonePath = resourcePathPattern(artifactResources.milestone);
 
 const topicMeetingPaths = topicMeetingResources.map((route) => ({
   ...route,
@@ -348,22 +277,17 @@ function readStaticAsset(
  */
 export function createApiApplication(
   handlers: Readonly<{
-    workspaceResource?: RequestListener;
     executionDefinition?: RequestListener;
     repository: RequestListener;
     aiSelection: RequestListener;
-    aiRequestObservation: RequestListener;
-    aiRequestWrite: RequestListener;
-    execution: RequestListener;
     executionActivity: RequestListener;
-    repositoryFiles: RequestListener;
     clientSession?: RequestListener;
+    singleSession?: RequestListener;
     changeManagementSession?: RequestListener;
     managementSession?: RequestListener;
     topicMeeting?: RequestListener;
     projectContext: RequestListener;
     artifact?: RequestListener;
-    workbenchContext?: RequestListener;
     gitConnection?: RequestListener;
     view: RequestListener;
     fallback: RequestListener;
@@ -423,15 +347,8 @@ export function createApiApplication(
     }
     app[method](path, handler);
   };
-  if (handlers.workspaceResource) {
-    for (const { method, path } of workspaceResources) {
-      register(method, path, handlers.workspaceResource);
-    }
-  }
   if (handlers.executionDefinition) {
-    for (const { method, path } of Object.values(
-      executionDefinitionResources,
-    )) {
+    for (const { method, path } of [...workDefinitionResources]) {
       register(method, path, handlers.executionDefinition);
     }
   }
@@ -439,22 +356,15 @@ export function createApiApplication(
     register(method, path, handlers.repository);
   for (const { method, path } of aiSelectionResources)
     register(method, path, handlers.aiSelection);
-  for (const { method, path } of aiRequestReadResources)
-    register(method, path, handlers.aiRequestObservation);
-  for (const { method, path } of aiRequestWriteRoutes)
-    register(method, path, handlers.aiRequestWrite);
-  register("get", executionStateRoute, handlers.execution);
   register("get", executionActivityRoute, handlers.executionActivity);
-  for (const route of Object.values(repositoryFilesRoutes))
-    register("get", route, handlers.repositoryFiles);
-  for (const { path } of executionWriteRoutes)
-    register("post", path, handlers.execution);
   if (handlers.clientSession) {
     const clientSession = handlers.clientSession;
     for (const { method, path } of clientSessionResources)
       register(method, path, clientSession);
     register("get", `${clientLoginRoute}/callback`, clientSession, false);
   }
+  if (!shared && handlers.singleSession)
+    register("get", clientSessionPaths.session, handlers.singleSession);
   if (handlers.changeManagementSession) {
     for (const { method, path } of managementSessionLifecycleResources)
       register(method, path, handlers.changeManagementSession);
@@ -470,8 +380,6 @@ export function createApiApplication(
   if (handlers.artifact)
     for (const route of Object.values(artifactResources))
       register("get", route, handlers.artifact);
-  if (handlers.workbenchContext)
-    register("get", workbenchContextPath, handlers.workbenchContext);
   if (handlers.topicMeeting)
     for (const { method, path } of topicMeetingResources) {
       register(method, path, handlers.topicMeeting);
@@ -483,13 +391,7 @@ export function createApiApplication(
     register("get", `${gitConnectionRoute}/callback`, gitConnection, false);
   }
   for (const path of [
-    "/",
-    "/index.html",
-    "/project",
-    "/topic",
-    "/meeting",
-    "/change",
-    "/owner-artifact",
+    ...workbenchPagePaths,
     CSS_PATH,
     LOGO_PATH,
     CLIENT_ASSET_PATH,
@@ -497,11 +399,6 @@ export function createApiApplication(
   ]) {
     register("get", path, handlers.view);
   }
-  register(
-    workbenchViewResource.method,
-    workbenchViewResource.path,
-    handlers.view,
-  );
   for (const [path, allowed] of routes)
     app.all(path, (incoming, response) =>
       methodNotAllowed(incoming, response, allowed),
@@ -628,244 +525,6 @@ function readTopicMeetingQuery(parameters: URLSearchParams) {
   };
 }
 
-const workspaceResourcePatterns = workspaceResources.map(
-  ({ method, path, operation }) => ({
-    method,
-    operation,
-    match: new RegExp(
-      `^${path.replace(":repositoryId", `(?<repositoryId>${RESOURCE_ID_SOURCE})`).replace(":workspaceId", "(?<workspaceId>[a-f0-9-]{36})")}$`,
-      "u",
-    ),
-  }),
-);
-
-/** WorkspaceのHTTP操作をPathとMethodで決め、MCPと同じOwnerへ接続する。 */
-export function createWorkspaceResourceHandler({
-  getOrigin,
-  repositoryRoot,
-  accessRoot,
-  readSharedSession,
-  reserveSharedBody = createSharedBodyAdmission(),
-}: Readonly<{
-  getOrigin: () => URL | null;
-  repositoryRoot: string;
-  accessRoot: FilesystemStoreRoot | undefined;
-  reserveSharedBody?: ReturnType<typeof createSharedBodyAdmission>;
-  readSharedSession:
-    | ((request: IncomingMessage) => SharedAccessSession | null)
-    | undefined;
-}>) {
-  return async (
-    incoming: IncomingMessage,
-    response: ServerResponse,
-    signal: AbortSignal,
-  ) => {
-    const send = createJsonReply(response, {
-      head: incoming.method === "HEAD",
-    });
-    const reply: typeof send = (status, payload) => {
-      if (accessRoot && status >= 400)
-        closeRejectedSharedBody(incoming, response);
-      return send(status, payload);
-    };
-    if (signal.aborted || response.destroyed) return;
-    const origin = getOrigin();
-    if (!origin)
-      return reply(503, createApiError("workspace_request_unavailable"));
-    if (
-      !matchesRequestHost(incoming, origin.host) ||
-      !matchesRequestOrigin(incoming, origin.origin, "optional")
-    )
-      return reply(403, createApiError("request_rejected"));
-    const url = new URL(incoming.url ?? "/", origin);
-    const method = readRouteMethod(incoming.method)?.toLowerCase();
-    const route = workspaceResourcePatterns.find(
-      (entry) => entry.method === method && entry.match.test(url.pathname),
-    );
-    const groups = route?.match.exec(url.pathname)?.groups;
-    if (!route || !groups?.repositoryId)
-      return reply(400, createApiError("invalid_request"));
-    const { repositoryId, workspaceId } = groups;
-    const { operation } = route;
-    const write = !isWorkspaceRead(operation);
-    const discard = operation === "discard";
-    let admittedWorkspace: Awaited<
-      ReturnType<typeof resolveSharedDevelopmentAccess>
-    > = null;
-    let input: Record<string, unknown>;
-    if (write) {
-      if (
-        (!discard && url.search) ||
-        !matchesRequestOrigin(incoming, origin.origin)
-      )
-        return reply(403, createApiError("request_rejected"));
-      const hosted = accessRoot ? readSharedSession?.(incoming) : null;
-      if (accessRoot && !hosted) {
-        response.setHeader("Connection", "close");
-        return reply(401, createApiError("login_required"));
-      }
-      if (!discard && !hasContentType(incoming, "application/json"))
-        return reply(415, createApiError("invalid_content_type"));
-      const release =
-        hosted && !discard
-          ? reserveSharedBody(hosted.principal.userId)
-          : undefined;
-      if (hosted && !discard && !release) {
-        response.setHeader("Connection", "close");
-        return reply(503, createApiError("workspace_request_unavailable"));
-      }
-      try {
-        if (accessRoot && hosted) {
-          try {
-            admittedWorkspace = await resolveSharedDevelopmentAccess(
-              accessRoot,
-              hosted,
-              repositoryId,
-              true,
-              signal,
-            );
-          } catch {
-            admittedWorkspace = null;
-          }
-          if (signal.aborted || response.destroyed) return;
-          if (!admittedWorkspace?.authorize()) {
-            response.setHeader("Connection", "close");
-            return reply(404, createApiError("workspace_unavailable"));
-          }
-        }
-        if (discard) {
-          const queueId = url.searchParams.get("queueId");
-          if (
-            hasRequestBody(incoming) ||
-            url.searchParams.size > (queueId === null ? 0 : 1)
-          ) {
-            closeRejectedSharedBody(incoming, response);
-            return reply(400, createApiError("invalid_request"));
-          }
-          input = queueId === null ? {} : { queueId };
-        } else {
-          const body = await readJsonRequestBody(incoming, 16 * 1_024);
-          if (!body || typeof body !== "object" || Array.isArray(body))
-            return reply(400, createApiError("invalid_request"));
-          input = { ...body };
-        }
-      } catch (error) {
-        if (!signal.aborted && !response.destroyed)
-          reply(
-            requestFailureStatus(error, response),
-            createApiError(
-              error instanceof RequestBodyTooLarge
-                ? "request_body_too_large"
-                : "invalid_request",
-            ),
-          );
-        return;
-      } finally {
-        release?.();
-      }
-    } else {
-      if (
-        [...new Set(url.searchParams.keys())].some(
-          (key) => url.searchParams.getAll(key).length !== 1,
-        )
-      )
-        return reply(400, createApiError("invalid_request"));
-      input = Object.fromEntries(url.searchParams);
-      if (operation === "list") {
-        const limit = url.searchParams.get("limit");
-        if (limit !== null && !/^[1-9]\d?$/u.test(limit))
-          return reply(400, createApiError("invalid_request"));
-        input.limit = limit === null ? 20 : Number(limit);
-        input.cursor = url.searchParams.get("cursor");
-      }
-    }
-    if (
-      Object.hasOwn(input, "operation") ||
-      Object.hasOwn(input, "repositoryId") ||
-      Object.hasOwn(input, "projectId") ||
-      (workspaceId && Object.hasOwn(input, "workspaceId"))
-    )
-      return reply(400, createApiError("invalid_request"));
-    try {
-      const hosted =
-        accessRoot && !write ? readSharedSession?.(incoming) : null;
-      if (accessRoot && !write && !hosted)
-        return reply(401, createApiError("login_required"));
-      const access = accessRoot
-        ? write
-          ? admittedWorkspace
-          : hosted
-            ? await resolveSharedDevelopmentAccess(
-                accessRoot,
-                hosted,
-                repositoryId,
-                write,
-                signal,
-              )
-            : null
-        : resolveLocalWorkspaceAccess(repositoryRoot, repositoryId, signal);
-      if (signal.aborted || response.destroyed) return;
-      if (!access) return reply(404, createApiError("workspace_unavailable"));
-      const prepared = await prepareWorkspaceOperation(
-        {
-          ...input,
-          ...(workspaceId && { workspaceId }),
-          operation,
-          projectId: access.projectId,
-        },
-        signal,
-        undefined,
-        "rest",
-      );
-      if (signal.aborted || response.destroyed) return;
-      if (!prepared) return reply(400, createApiError("invalid_request"));
-      const result = await (async () => {
-        try {
-          return await prepared.executeWorkspace(
-            access.ownerRoot,
-            access.projectId,
-            prepared.command,
-            access.authorize,
-            signal,
-          );
-        } catch (error) {
-          if (error instanceof WorkspaceObservationFailure) return error;
-          throw error;
-        }
-      })();
-      await setTimeout(0);
-      if (signal.aborted || response.destroyed) return;
-      if (!access.authorize()) throw new Error("workspace_result_unavailable");
-      if (result instanceof WorkspaceObservationFailure) {
-        const failure = classifyWorkspaceObservationFailure(result.reason);
-        return reply(failure.status, createApiError(failure.error));
-      }
-      const { data } = result;
-      if (write && data && typeof data === "object" && "status" in data) {
-        if (data.status === "completed")
-          return reply(operation === "create" ? 201 : 200, result);
-        const failure = classifyWorkspaceWriteFailure(data);
-        return reply(
-          failure.status,
-          createApiError(
-            failure.error,
-            failure.includeDetails ? result : undefined,
-          ),
-        );
-      }
-      reply(200, result);
-    } catch {
-      if (!signal.aborted && !response.destroyed)
-        reply(
-          503,
-          createApiError(
-            write ? "workspace_outcome_unconfirmed" : "workspace_unavailable",
-          ),
-        );
-    }
-  };
-}
-
 /** 活動の独立したHTTP読取り。画面用投影は組み立てない。 @trace ARCH-000012 */
 export function createExecutionActivityHandler(input: {
   getOrigin: () => URL | null;
@@ -926,22 +585,22 @@ export function createExecutionActivityHandler(input: {
       if (observation === null)
         return reply(404, createApiError("execution_activity_unavailable"));
       return reply(200, observation);
-    } catch {
+    } catch (error) {
+      if (error instanceof GitHostLinkRequired)
+        return reply(403, createApiError(error.reason));
       return reply(503, createApiError("execution_activity_unavailable"));
     }
   };
 }
 
-/** 概要やGitホストを読まずに単体の起動先と共有のログイン案内を返す。 @trace ARCH-000012 */
-export function createWorkbenchContextHandler(input: {
+/** 単体画面に、起動先に結び付いた操作トークンと操作可否だけを返す。 @trace ARCH-000012 */
+export function createSingleSessionHandler(input: {
   getOrigin: () => URL | null;
-  accessRoot: FilesystemStoreRoot | undefined;
-  localRepositoryId: string | undefined;
+  capability: Repository;
+  repositoryRoot: string;
+  repositoryId: string | undefined;
   actionToken: string;
-  loginProviders: readonly PublicLoginProvider[] | undefined;
-  readSession:
-    | ((request: IncomingMessage) => SharedAccessSession | null)
-    | undefined;
+  portfolioAvailable: boolean;
 }) {
   return async (
     incoming: IncomingMessage,
@@ -961,61 +620,41 @@ export function createWorkbenchContextHandler(input: {
     )
       return reply(403, createApiError("request_rejected"));
     const url = new URL(incoming.url ?? "/", origin);
-    if (url.pathname !== workbenchContextPath || url.search)
+    if (url.pathname !== clientSessionPaths.session || url.search)
       return reply(400, createApiError("invalid_request"));
-    const contract = "crdd/workbench/context/v1";
-    if (input.accessRoot === undefined) {
-      return input.localRepositoryId
-        ? reply(200, {
-            contract,
-            mode: "single",
-            repositoryId: input.localRepositoryId,
-          })
-        : reply(503, createApiError("project_context_unavailable"));
-    }
-    const signedIn = readBrowserAuthentication(
-      input.accessRoot,
-      input.readSession?.(incoming),
-    );
-    if (signedIn === null)
-      return reply(503, createApiError("workbench_context_unavailable"));
+    if (
+      !input.repositoryId ||
+      resolveVerifiedRepositoryRoot(input.capability) !== input.repositoryRoot
+    )
+      return reply(503, createApiError("project_context_unavailable"));
+    const recordActionsConfigured = !input.portfolioAvailable;
     return reply(200, {
-      contract,
-      mode: "shared",
-      access: createAccessViewResponse(
-        input.actionToken,
-        signedIn,
-        input.loginProviders,
-      ),
-    });
+      mode: "single",
+      repositoryId: input.repositoryId,
+      actionToken: input.actionToken,
+      recordActionsConfigured,
+      repositoryActions: recordActionsConfigured
+        ? repositoryWriteRoutes.map(({ operation }) => operation)
+        : [],
+    } satisfies SingleSessionResponse);
   };
 }
 
-/** 本人確認の結果だけを返す。Gitホストや登録先の内容は観測しない。 */
-function readBrowserAuthentication(
-  root: FilesystemStoreRoot,
-  session: SharedAccessSession | null | undefined,
-): boolean | null {
-  if (!session || session.isCurrent?.() === false) return false;
-  const access = readCurrentAccess(root, session.principal);
-  if (session.isCurrent?.() === false) return false;
-  if (access.status === "completed") return true;
-  return access.reason === "current_access_authentication_rejected"
-    ? false
-    : null;
-}
-
-/** 成果物の選択、認可および本文取得を画面取得から分離する。 @trace ARCH-000016 */
+/** 対象認可済みのリポジトリから文書資源を取得する。 @trace ARCH-000016 */
 export function createArtifactResourceHandler(input: {
   getOrigin: () => URL | null;
   repositoryRoot: string;
   repository: Repository;
   accessRoot: FilesystemStoreRoot | undefined;
-  localSurface: () => ProjectViewData | undefined;
+  localContext: RepositoryProjectContext | undefined;
   readSession:
     | ((incoming: IncomingMessage) => SharedAccessSession | null)
     | undefined;
 }) {
+  const localMilestoneRepository =
+    input.accessRoot === undefined
+      ? bindLocalMilestoneRepository(input.repositoryRoot, input.repository)
+      : undefined;
   return async (
     incoming: IncomingMessage,
     response: ServerResponse,
@@ -1035,20 +674,65 @@ export function createArtifactResourceHandler(input: {
     const url = new URL(incoming.url ?? "/", origin);
     const change = changeArtifactPath.exec(url.pathname)?.groups;
     const owner = ownerArtifactPath.exec(url.pathname)?.groups;
-    const repositoryId = change?.repositoryId ?? owner?.repositoryId;
+    const milestoneList = milestoneListPath.exec(url.pathname)?.groups;
+    const milestoneDetail = milestonePath.exec(url.pathname)?.groups;
+    const milestoneRequest = milestoneList ?? milestoneDetail;
+    const milestoneId = milestoneDetail?.milestoneId;
+    const repositoryId =
+      change?.repositoryId ??
+      owner?.repositoryId ??
+      milestoneRequest?.repositoryId;
+    const listsArtifacts = owner !== undefined && url.search === "";
     if (
       !repositoryId ||
       readRouteMethod(incoming.method) !== "GET" ||
-      (change
+      (milestoneId !== undefined &&
+        milestoneId !== "current" &&
+        !MILESTONE_ID.test(milestoneId)) ||
+      (change || milestoneRequest
         ? url.search !== ""
-        : url.searchParams.size !== 1 || !url.searchParams.has("path"))
+        : !listsArtifacts &&
+          (url.searchParams.size !== 1 || !url.searchParams.has("path")))
     )
       return reply(400, createApiError("artifact_input_invalid"));
-    let selection: ReturnType<typeof readArtifactSelection>;
+    if (milestoneRequest) {
+      const session = input.accessRoot
+        ? input.readSession?.(incoming)
+        : undefined;
+      if (input.accessRoot && !session)
+        return reply(401, createApiError("login_required"));
+      const scope =
+        input.accessRoot && session
+          ? ({ kind: "shared", root: input.accessRoot, session } as const)
+          : localMilestoneRepository;
+      if (!scope) return reply(503, createApiError("milestone_unavailable"));
+      const result = await readAuthorizedRepositoryMilestone(
+        scope,
+        repositoryId,
+        milestoneId,
+        signal,
+      ).catch((error: unknown) => {
+        if (error instanceof GitHostLinkRequired)
+          return { status: "unlinked" } as const;
+        throw error;
+      });
+      if (result.status === "available") return reply(200, result.value);
+      if (result.status === "unlinked")
+        return reply(403, createApiError("git_host_link_required"));
+      if (result.status === "blocked")
+        return reply(403, createApiError("artifact_access_unavailable"));
+      return reply(
+        result.status === "missing" ? 404 : 503,
+        createApiError("milestone_unavailable"),
+      );
+    }
+    let selection: ReturnType<typeof readArtifactSelection> | null;
     try {
       selection = change
         ? readArtifactSelection("change", change.changeId ?? "")
-        : readArtifactSelection("owner", url.searchParams.get("path") ?? "");
+        : listsArtifacts
+          ? null
+          : readArtifactSelection("owner", url.searchParams.get("path") ?? "");
     } catch {
       return reply(400, createApiError("artifact_input_invalid"));
     }
@@ -1061,18 +745,34 @@ export function createArtifactResourceHandler(input: {
     try {
       stillReadable();
       if (input.accessRoot === undefined) {
-        const surface = input.localSurface();
+        const context = input.localContext;
         if (
-          surface?.context.repositoryId !== repositoryId ||
+          context?.repositoryId !== repositoryId ||
           resolveVerifiedRepositoryRoot(input.repository) !==
             input.repositoryRoot
         )
           return reply(403, createApiError("artifact_access_unavailable"));
         authorizedObservation = true;
+        const catalog =
+          selection?.kind === "change"
+            ? null
+            : await readAuthorizedOwnerArtifactCatalog(
+                input.repositoryRoot,
+                context,
+                stillReadable,
+              );
+        if (selection === null) {
+          if (
+            resolveVerifiedRepositoryRoot(input.repository) !==
+            input.repositoryRoot
+          )
+            return reply(403, createApiError("artifact_access_unavailable"));
+          return reply(200, { repositoryId, catalog });
+        }
         const markdown = await readArtifactMarkdown(
           input.repositoryRoot,
           selection,
-          surface.ownerArtifacts,
+          catalog,
           stillReadable,
         );
         if (
@@ -1124,7 +824,7 @@ export function createArtifactResourceHandler(input: {
         checkAuthorization(() => hosted.assertCurrent([selected], true));
       };
       const catalog =
-        selection.kind === "owner"
+        selection?.kind !== "change"
           ? await readAuthorizedOwnerArtifactCatalog(
               selected.root,
               selected.manifest,
@@ -1132,6 +832,7 @@ export function createArtifactResourceHandler(input: {
             )
           : null;
       if (catalog !== null) assertCurrent();
+      if (selection === null) return reply(200, { repositoryId, catalog });
       const markdown = await readArtifactMarkdown(
         selected.root,
         selection,
@@ -1144,9 +845,11 @@ export function createArtifactResourceHandler(input: {
         : reply(200, { repositoryId, scope: "shared", ...selection, markdown });
     } catch (error) {
       if (signal.aborted || response.destroyed) return;
+      if (error instanceof GitHostLinkRequired)
+        return reply(403, createApiError(error.reason));
       if (
-        !authorizedObservation ||
-        error instanceof ArtifactAuthorizationRejected
+        error instanceof ArtifactAuthorizationRejected ||
+        !authorizedObservation
       )
         return reply(403, createApiError("artifact_access_unavailable"));
       reply(503, createApiError("artifact_unavailable"));
@@ -1160,6 +863,7 @@ export function createProjectContextHandler(input: {
   repositoryRoot: string;
   accessRoot: FilesystemStoreRoot | undefined;
   portfolio?: PortfolioProjection | undefined;
+  startupContext?: RepositoryProjectContext | undefined;
   readSession:
     | ((incoming: IncomingMessage) => SharedAccessSession | null)
     | undefined;
@@ -1219,8 +923,10 @@ export function createProjectContextHandler(input: {
     )
       return reply(400, createApiError("invalid_request"));
     const browserListing = list && selectedRepository === null;
+    const browserResource = browserListing || repositoryId !== undefined;
     try {
       let portfolio: PortfolioProjection;
+      let workspaceAccess: "read" | "write" | undefined;
       let session: SharedAccessSession | null = null;
       if (!input.accessRoot) {
         portfolio =
@@ -1230,20 +936,24 @@ export function createProjectContextHandler(input: {
                 input.repositoryRoot,
                 signal,
                 target,
+                repositoryId === undefined ? undefined : input.startupContext,
               );
       } else {
         session = input.readSession?.(incoming) ?? null;
         if (!session) return reply(401, createApiError("login_required"));
-        portfolio = await readSharedProjectPortfolio(
+        ({ portfolio, workspaceAccess } = await observeSharedProjectPortfolio(
           input.accessRoot,
           session,
           signal,
           target,
-          browserListing ? { rejectRevokedPrincipal: true } : undefined,
-        );
+          {
+            ...(browserResource && { rejectRevokedPrincipal: true }),
+            ...(list && { listing: true }),
+          },
+        ));
       }
       if (session?.isCurrent?.() === false)
-        return browserListing
+        return browserResource
           ? reply(401, createApiError("login_required"))
           : reply(403, createApiError("request_rejected"));
       if (list) {
@@ -1274,10 +984,14 @@ export function createProjectContextHandler(input: {
                 sources[0]?.repositoryId === repositoryId,
             )
           : portfolio.projects.find((entry) => entry.projectId === projectId);
-      return project
-        ? reply(200, project)
-        : reply(404, createApiError("project_context_unavailable"));
+      if (!project)
+        return reply(404, createApiError("project_context_unavailable"));
+      if (repositoryId !== undefined && workspaceAccess !== undefined)
+        response.setHeader("X-CRDD-Workspace-Access", workspaceAccess);
+      return reply(200, project);
     } catch (error) {
+      if (error instanceof GitHostLinkRequired)
+        return reply(403, createApiError(error.reason));
       if (error instanceof BrowserPrincipalRejected)
         return reply(401, createApiError("login_required"));
       return reply(503, createApiError("project_context_unavailable"));
@@ -1290,8 +1004,7 @@ export function createTopicMeetingHandler(input: {
   getOrigin: () => URL | null;
   repositoryRoot: string;
   accessRoot: FilesystemStoreRoot | undefined;
-  localContext?: ProjectViewData["context"] | undefined;
-  onLocalWrite?: () => void;
+  localContext?: RepositoryProjectContext | undefined;
   reserveSharedBody?: ReserveSharedBody;
   readSession:
     | ((incoming: IncomingMessage) => SharedAccessSession | null)
@@ -1439,9 +1152,7 @@ export function createTopicMeetingHandler(input: {
           return reply(404, createApiError("record_unavailable"));
         const records = resolve(admittedWrite ?? undefined);
         if (!records) return reply(401, createApiError("login_required"));
-        const result = await records.write(action).finally(() => {
-          if (!input.accessRoot) input.onLocalWrite?.();
-        });
+        const result = await records.write(action).finally(() => {});
         if (signal.aborted || response.destroyed) return;
         if (!result) return reply(404, createApiError("record_unavailable"));
         if (result.status === "completed")
@@ -1475,7 +1186,15 @@ export function createTopicMeetingHandler(input: {
             ? reply(400, createApiError("invalid_request"))
             : reply(404, createApiError("record_unavailable"));
       }
-    } catch {
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        !response.destroyed &&
+        error instanceof GitHostLinkRequired
+      ) {
+        closeRejectedSharedBody(incoming, response);
+        return reply(403, createApiError(error.reason));
+      }
       if (!signal.aborted && !response.destroyed)
         reply(503, createApiError("record_unavailable"));
     }
@@ -1836,382 +1555,34 @@ export function createManagementSessionHandler(
   };
 }
 
-/**
- * 起動済みのAI依頼一件の観測だけを応答する。
- * @trace ARCH-000015
- * @boundary 当該HTTP要求と既存AI依頼Owner。起動・取消・画面構築は実行しない。
- * @security 対象なしと未許可を区別して公開しない。結果は保存せず、取消後は応答しない。
- */
-async function sendAiRequestObservation(
-  response: ServerResponse,
-  signal: AbortSignal,
-  method: string,
-  observe: () => Promise<ObservedAiSelection | null>,
-): Promise<void> {
-  if (signal.aborted || response.destroyed) return;
-  setResponseHeaders(response);
-  if (readRouteMethod(method) !== "GET") {
-    response.setHeader("Allow", "GET, HEAD");
-    createJsonReply(response)(405, createApiError("method_not_allowed"));
-    return;
-  }
-  response.setHeader("Cache-Control", "no-store");
-  let snapshot: AiRequestSnapshot | null;
-  try {
-    const result = await observe();
-    if (signal.aborted || response.destroyed) return;
-    snapshot = result?.canPublish() ? result.snapshot : null;
-  } catch {
-    if (signal.aborted || response.destroyed) return;
-    createJsonReply(response, { head: method === "HEAD" })(
-      503,
-      createApiError("ai_request_outcome_unconfirmed"),
-    );
-    return;
-  }
-  if (signal.aborted || response.destroyed) return;
-  if (snapshot === null) {
-    createJsonReply(response, { head: method === "HEAD" })(
-      403,
-      createApiError("ai_request_rejected"),
-    );
-    return;
-  }
-  sendResponseBody(
-    response,
-    "application/json; charset=utf-8",
-    JSON.stringify(snapshot),
-    method === "HEAD",
-  );
-}
-
-/** 固定された対象・資格で現在または指定した依頼を観測する。 @trace ARCH-000015 */
-export async function handleAiRequestObservation({
-  response,
-  requestSignal,
-  requestUrl,
-  method,
-  sharedAccessRoot,
-  localRepositoryId,
-  loginRequired,
-  openSharedAiSession,
-  aiRequests,
-  presentation,
-}: Readonly<{
-  response: ServerResponse;
-  requestSignal: AbortSignal;
-  requestUrl: URL;
-  method: string;
-  sharedAccessRoot: FilesystemStoreRoot | undefined;
-  localRepositoryId: string | undefined;
-  loginRequired?: boolean;
-  openSharedAiSession?:
-    | ((
-        repositoryId: string,
-        operation: AiSessionOperation,
-        signal: AbortSignal,
-        observedRequestId?: string,
-        expectedTarget?: SharedRepositoryTarget,
-      ) => Promise<AiSession | null>)
-    | undefined;
-  aiRequests: AiRequests | undefined;
-  presentation: Pick<WorkbenchPresentationState, "currentAiRequestId">;
-}>): Promise<void> {
-  if (loginRequired) {
-    if (!requestSignal.aborted && !response.destroyed)
-      createJsonReply(response, { head: method === "HEAD" })(
-        401,
-        createApiError("login_required"),
-      );
-    return;
-  }
-  await sendAiRequestObservation(response, requestSignal, method, async () => {
-    if (requestUrl.search !== "") return null;
-    const current = currentAiRequestPath.exec(requestUrl.pathname)?.groups;
-    const target =
-      current ?? aiRequestDetailPath.exec(requestUrl.pathname)?.groups;
-    const repositoryId = target?.repositoryId;
-    if (!repositoryId) return null;
-    const session = openSharedAiSession
-      ? await openSharedAiSession(
-          repositoryId,
-          current ? "view" : "read",
-          requestSignal,
-          target?.requestId,
-        )
-      : null;
-    const owner = sharedAccessRoot
-      ? session?.owner
-      : repositoryId === localRepositoryId
-        ? aiRequests
-        : undefined;
-    const readCurrentId = () =>
-      sharedAccessRoot ? session?.currentId : presentation.currentAiRequestId;
-    const requestId = current ? readCurrentId() : target?.requestId;
-    if (!owner || !requestId) return null;
-    const snapshot = await owner.observe(requestId, requestSignal);
-    if (
-      snapshot.requestId !== requestId ||
-      (!current &&
-        (snapshot.mode === null ||
-          snapshot.reason === "coordinator_task_not_available"))
-    )
-      return null;
-    return {
-      snapshot,
-      canPublish: () =>
-        (!current || readCurrentId() === requestId) &&
-        (!sharedAccessRoot || session?.authorize() === true),
-    };
-  });
-}
-
-/** 同じAI依頼Ownerへ、開始・現在表示への選択・取消を一回だけ配送する。 @trace ARCH-000015 */
-export async function handleAiRequestWrite({
-  incoming,
-  response,
-  requestSignal,
-  requestUrl,
-  origin,
-  actionToken,
-  sharedAccessRoot,
-  localRepositoryId,
-  openSharedAiSession,
-  aiRequests,
-  presentation,
-  readSharedSession,
-  reserveSharedBody = createSharedBodyAdmission(),
-}: Parameters<typeof handleAiRequestObservation>[0] &
-  Readonly<{
-    incoming: IncomingMessage;
-    origin: string | null;
-    actionToken: string;
-    readSharedSession?:
-      | ClientSessionAccess["readSharedAccessSession"]
-      | undefined;
-    reserveSharedBody?: ReserveSharedBody;
-    presentation: Pick<
-      WorkbenchPresentationState,
-      "currentAiRequestId" | "aiRequestSnapshot"
-    >;
-  }>): Promise<void> {
-  let dispatched = false;
-  const reply = createJsonReply(response, { signal: requestSignal });
-  try {
-    const route = aiRequestWritePaths.find(
-      ({ method, pattern }) =>
-        method.toUpperCase() === incoming.method &&
-        pattern.test(requestUrl.pathname),
-    );
-    const path = route?.pattern.exec(requestUrl.pathname)?.groups;
-    const repositoryId = path?.repositoryId;
-    if (!route || !repositoryId || requestUrl.search)
-      return reply(400, createApiError("ai_request_rejected"));
-    if (
-      !origin ||
-      !matchesRequestOrigin(incoming, origin) ||
-      !matchesRequestHost(incoming, new URL(origin).host)
-    )
-      return reply(403, createApiError("ai_request_rejected"));
-    const intakeSession = sharedAccessRoot
-      ? readSharedSession?.(incoming)
-      : null;
-    if (sharedAccessRoot && !intakeSession) {
-      closeRejectedSharedBody(incoming, response);
-      return reply(401, createApiError("login_required"));
-    }
-    if (!matchesActionToken(incoming, actionToken))
-      return reply(403, createApiError("ai_request_rejected"));
-    if (!hasContentType(incoming, "application/json"))
-      return reply(415, createApiError("invalid_content_type"));
-    const admitted =
-      sharedAccessRoot && intakeSession
-        ? await resolveSharedDevelopmentAccess(
-            sharedAccessRoot,
-            intakeSession,
-            repositoryId,
-            false,
-            requestSignal,
-          )
-        : null;
-    if (sharedAccessRoot) {
-      if (requestSignal.aborted || response.destroyed) return;
-      if (!admitted?.authorize()) {
-        closeRejectedSharedBody(incoming, response);
-        return reply(403, createApiError("ai_request_rejected"));
-      }
-    }
-    const value = await readAdmittedJsonRequestBody(
-      incoming,
-      16 * 1024,
-      intakeSession?.principal.userId,
-      reserveSharedBody,
-    );
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      return reply(400, createApiError("ai_request_rejected"));
-    const body = value as Record<string, unknown>;
-    const { operation } = route;
-    let command: Parameters<AiRequests["start"]>[0] | undefined;
-    let requestId = path?.requestId;
-    if (operation === "start") {
+/** 設定文字列をそのままブラウザーへ転送せず、表示できるDNS名だけを返す。 */
+function projectAiSelectionNetworkHosts(repositoryRoot: string) {
+  const network = readNetworkPolicy(repositoryRoot);
+  if (network.status !== "ready") return null;
+  const hosts = network.policy.allowedHosts;
+  if (
+    !hosts.every((host) => {
+      const labels = host.split(".");
       if (
-        Object.keys(body).some(
-          (key) =>
-            ![
-              "requestId",
-              "mode",
-              "workType",
-              "prompt",
-              "allowedPaths",
-              "workspaceId",
-              "choice",
-            ].includes(key),
-        ) ||
-        typeof body.mode !== "string" ||
-        typeof body.prompt !== "string" ||
-        (body.workType != null && typeof body.workType !== "string") ||
-        (body.workspaceId != null && typeof body.workspaceId !== "string") ||
-        (body.allowedPaths != null && typeof body.allowedPaths !== "string")
+        host.length > 253 ||
+        labels.length < 2 ||
+        !labels.every((label) =>
+          /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/u.test(label),
+        )
       )
-        return reply(400, createApiError("ai_request_rejected"));
-      command = prepareAiRequestStart(
-        {
-          requestId: typeof body.requestId === "string" ? body.requestId : "",
-          mode: body.mode,
-          prompt: body.prompt,
-          workType: body.workType ?? null,
-          workspaceId: body.workspaceId ?? null,
-          allowedPaths: body.allowedPaths ?? "",
-          explicitChoice: body.choice,
-        },
-        sharedAccessRoot ? "shared" : "local",
-      );
-    } else if (operation === "select") {
-      if (Object.keys(body).length !== 1 || typeof body.requestId !== "string")
-        return reply(400, createApiError("ai_request_rejected"));
-      requestId = body.requestId;
-    } else if (Object.keys(body).length !== 0) {
-      return reply(400, createApiError("ai_request_rejected"));
-    }
-    if (!RESOURCE_ID.test(command?.requestId ?? requestId ?? ""))
-      return reply(400, createApiError("ai_request_rejected"));
-    if (requestSignal.aborted || response.destroyed) return;
-    if (admitted && !admitted.authorize())
-      return reply(403, createApiError("ai_request_rejected"));
-    const session = openSharedAiSession
-      ? await openSharedAiSession(
-          repositoryId,
-          command?.mode ?? (operation === "select" ? "select" : "cancel"),
-          requestSignal,
-          undefined,
-          admitted ?? undefined,
-        )
-      : null;
-    const owner = sharedAccessRoot
-      ? session?.owner
-      : repositoryId === localRepositoryId
-        ? aiRequests
-        : undefined;
-    if (!owner) return reply(403, createApiError("ai_request_rejected"));
-    const isCurrent = () =>
-      !sharedAccessRoot ||
-      (session?.authorize() === true && admitted?.authorize() === true);
-    if (!isCurrent()) return reply(403, createApiError("ai_request_rejected"));
-    const select = (id: string, snapshot: AiRequestSnapshot | null) => {
-      if (session) session.currentId = id;
-      else {
-        presentation.currentAiRequestId = id;
-        presentation.aiRequestSnapshot = snapshot;
+        return false;
+      try {
+        const canonical = new URL(`https://${host}/`).hostname;
+        return canonical === host.toLowerCase() && isIP(canonical) === 0;
+      } catch {
+        return false;
       }
-    };
-    const locate = (id: string) =>
-      response.setHeader(
-        "Location",
-        aiRequestReadRoutes.detail
-          .replace(":repositoryId", encodeURIComponent(repositoryId))
-          .replace(":requestId", encodeURIComponent(id)),
-      );
-    if (command) {
-      dispatched = true;
-      const result = await owner.start(command, requestSignal);
-      if (!isCurrent())
-        return reply(503, createApiError("ai_request_outcome_unconfirmed"));
-      if (
-        result.status === "accepted" &&
-        result.requestId === command.requestId &&
-        result.reason === null
-      ) {
-        // 切断は結果の公開だけを止め、Ownerが受理した同じ依頼の再照会を妨げない。
-        select(result.requestId, null);
-        if (!requestSignal.aborted && !response.destroyed)
-          locate(result.requestId);
-        return reply(202, result);
-      }
-      const failure = classifyAiRequestStartFailure(result, command.requestId);
-      return reply(
-        failure.status,
-        createApiError(
-          failure.error,
-          failure.includeDetails ? result : undefined,
-        ),
-      );
-    }
-    if (!requestId) return reply(400, createApiError("ai_request_rejected"));
-    const previous = await owner.observe(requestId, requestSignal);
-    if (
-      previous.requestId !== requestId ||
-      previous.mode === null ||
-      previous.reason === "coordinator_task_not_available" ||
-      requestSignal.aborted ||
-      response.destroyed ||
-      !isCurrent()
-    )
-      return reply(403, createApiError("ai_request_rejected"));
-    if (operation === "select") {
-      select(requestId, previous);
-      return reply(200, previous);
-    }
-    if (session && previous.mode === "workspace_edit" && !session.canWrite)
-      return reply(403, createApiError("ai_request_rejected"));
-    dispatched = true;
-    const cancelled = await owner.cancel(requestId, requestSignal);
-    if (
-      cancelled.requestId !== requestId ||
-      cancelled.mode === null ||
-      cancelled.reason === "coordinator_task_not_available" ||
-      !isCurrent()
-    )
-      return reply(503, createApiError("ai_request_outcome_unconfirmed"));
-    const currentId = session
-      ? session.currentId
-      : presentation.currentAiRequestId;
-    if (currentId === null || currentId === requestId)
-      select(requestId, cancelled);
-    if (!requestSignal.aborted && !response.destroyed) locate(requestId);
-    return reply(202, cancelled);
-  } catch (error) {
-    if (
-      !requestSignal.aborted &&
-      !response.destroyed &&
-      error instanceof SharedBodyAdmissionUnavailable
-    ) {
-      closeRejectedSharedBody(incoming, response);
-      return reply(503, createApiError("request_body_capacity_unavailable"));
-    }
-    if (
-      !requestSignal.aborted &&
-      !response.destroyed &&
-      error instanceof RequestBodyTooLarge
-    )
-      return reply(
-        requestFailureStatus(error, response),
-        createApiError("request_body_too_large"),
-      );
-    return dispatched
-      ? reply(503, createApiError("ai_request_outcome_unconfirmed"))
-      : reply(400, createApiError("ai_request_rejected"));
-  }
+    })
+  )
+    return null;
+  return hosts;
 }
+
 /**
  * 現在設定の取得又は一回のCAS保存を処理する。
  * @responsibility 入力拒否・既知保存・不明な出版と取消を混同しない。
@@ -2274,6 +1645,14 @@ export async function handleAiSelection({
         createApiError("login_required"),
       );
     }
+    const acceptedOrigin =
+      !write ||
+      (origin &&
+        matchesRequestHost(incoming, new URL(origin).host) &&
+        matchesRequestOrigin(incoming, origin) &&
+        matchesActionToken(incoming, actionToken));
+    const acceptedContent =
+      !write || hasContentType(incoming, "application/json");
     if (
       sharedAccessRoot !== undefined &&
       session &&
@@ -2282,20 +1661,17 @@ export async function handleAiSelection({
         management.principal.userId !== session.principal.userId ||
         management.principal.accountBindingId !==
           session.principal.accountBindingId)
-    )
+    ) {
+      if (acceptedOrigin && acceptedContent)
+        readSharedGitHostLink(sharedAccessRoot, session, requestSignal);
       return createJsonReply(response, { head: incoming.method === "HEAD" })(
         403,
         createApiError("ai_selection_request_rejected"),
       );
-    if (
-      write &&
-      (!origin ||
-        !matchesRequestHost(incoming, new URL(origin).host) ||
-        !matchesRequestOrigin(incoming, origin) ||
-        !matchesActionToken(incoming, actionToken))
-    )
+    }
+    if (!acceptedOrigin)
       return createJsonReply(response)(403, createApiError("request_rejected"));
-    if (write && !hasContentType(incoming, "application/json"))
+    if (!acceptedContent)
       return createJsonReply(response)(
         415,
         createApiError("invalid_content_type"),
@@ -2346,7 +1722,11 @@ export async function handleAiSelection({
     if (write && !access.authorize())
       throw new Error("ai_selection_access_unavailable");
     let result: AiSelectionReadResult | AiSelectionSaveResult;
+    let selectionResource:
+      | Omit<AiSelectionResourceResponse, "canSave">
+      | undefined;
     let writeRepository: Repository | null = null;
+    const catalog = getModelCatalog();
     if (submission) {
       const verification = getRepository(access.repositoryRoot);
       if (verification.status !== "completed")
@@ -2357,18 +1737,37 @@ export async function handleAiSelection({
         access,
         writeRepository,
         submission,
-        getModelCatalog().catalog,
+        catalog.catalog,
       );
     } else {
       readingSelection = true;
-      result = readRepositoryAiSelection(
+      const selection = readRepositoryAiSelection(
         access.repositoryRoot,
-        getModelCatalog().catalog,
+        catalog.catalog,
       );
+      result = selection;
       readingSelection = false;
+      selectionResource = {
+        selection,
+        catalog,
+        additionalHosts: projectAiSelectionNetworkHosts(access.repositoryRoot),
+      };
     }
     await setTimeout(0);
     if (requestSignal.aborted || response.destroyed) return;
+    const currentManagement =
+      selectionResource && sharedAccessRoot && access.canWrite
+        ? readManagementSession?.(incoming)
+        : undefined;
+    const canSave =
+      access.canWrite &&
+      (sharedAccessRoot === undefined ||
+        (session !== null &&
+          currentManagement !== undefined &&
+          currentManagement !== null &&
+          currentManagement.principal.userId === session.principal.userId &&
+          currentManagement.principal.accountBindingId ===
+            session.principal.accountBindingId));
     if (!access.authorize(writeRepository ?? undefined))
       throw new Error("ai_selection_access_unavailable");
     const reply = createJsonReply(response, {
@@ -2389,9 +1788,19 @@ export async function handleAiSelection({
           failure.includeDetails ? result : undefined,
         ),
       );
-    return reply(200, result);
+    return reply(
+      200,
+      selectionResource ? { ...selectionResource, canSave } : result,
+    );
   } catch (error) {
     if (requestSignal.aborted || response.destroyed) return;
+    if (error instanceof GitHostLinkRequired) {
+      closeRejectedSharedBody(incoming, response);
+      return createJsonReply(response, { head: incoming.method === "HEAD" })(
+        403,
+        createApiError(error.reason),
+      );
+    }
     if (error instanceof SharedBodyAdmissionUnavailable) {
       closeRejectedSharedBody(incoming, response);
       return createJsonReply(response)(
@@ -2427,464 +1836,48 @@ export async function handleAiSelection({
   }
 }
 
-/**
- * 単体表示・固定配信を元のGET／HEAD契約で処理する。
- * @responsibility Owner観測・表示構築・応答の順序と現在状態の参照を維持する。
- * @trace ARCH-000012
- * @input 当該要求の応答・Signal・URL、既存の表示値・Owner・設定と読取り済みAsset。
- * @returns 表示処理と当該Ownerの終了を待つPromise。
- * @precondition 共通Origin・Artifact Query・接続形態ごとの前段を元の順序で実行済みである。
- * @postcondition 操作の成否は操作の応答で伝え、表示要求では消費しない。
- * @effect 既存Reader・AI Ownerの観測とHTTP応答。
- * @failure 元の拒否・観測不能・例外を維持し、資格や自由なError本文を公開しない。
- * @invariant 観測不能を正常空へ補完せず、結果不明から再送やrollbackを推定しない。
- * @boundary Workbench HTTPから既存の表示・観測Ownerへの接続。
- * @security 現在認可の読取り時点と公開前照合を維持し、起動Rootへ権限を補完しない。
- * @concurrency 同じ要求Signalと終了Promiseを維持し、await後は現在の設定・状態を同じ参照から読む。
- */
-export async function handleRepositoryView({
+/** HTMLと固定資産だけを配信し、文脈・認可は専用APIに任せる。 @trace ARCH-000012 */
+export function serveWorkbenchAsset({
   response,
   requestSignal,
   method,
-  requestUrl,
   requestPath,
-  repositoryRoot,
-  capability,
-  portfolio,
-  connectionState,
-  presentation: currentPresentation,
-  aiRequests,
-  actionToken,
-  configuration,
+  mode,
   assets,
 }: Readonly<{
   response: ServerResponse;
   requestSignal: AbortSignal;
   method: string;
-  requestUrl: URL;
   requestPath: string;
-  repositoryRoot: string;
-  capability: Repository;
-  portfolio: PortfolioProjection | undefined;
-  connectionState: WorkbenchConnectionState;
-  presentation: WorkbenchPresentationState;
-  aiRequests: AiRequests | undefined;
-  actionToken: string;
-  configuration: Readonly<{ sharedAccessRoot?: FilesystemStoreRoot }>;
+  mode: "repository" | "shared";
   assets: WorkbenchAssets;
-}>): Promise<void> {
-  const staticAsset = readStaticAsset(requestPath, assets);
-  const presentation =
-    method === "HEAD" ? { ...currentPresentation } : currentPresentation;
-  let body: string | Buffer;
-  let contentType: string;
-  if (requestPath === "/api/workbench/overview") {
-    const selected = overviewRepositoryId(requestUrl, false);
-    if (selected === undefined)
-      return createJsonReply(response, {
-        signal: requestSignal,
-        head: method === "HEAD",
-      })(400, createApiError("invalid_request"));
-    if (presentation.projectSurface === undefined)
-      throw new Error("workbench_repository_access_unavailable");
-    if (
-      selected !== null &&
-      selected !== presentation.projectSurface.context.repositoryId
-    )
-      return createJsonReply(response, {
-        signal: requestSignal,
-        head: method === "HEAD",
-      })(404, createApiError("workbench_context_unavailable"));
-    // 更新印はサーバー内の投影キャッシュを更新するためのもの。利用者向け通知ではない。
-    // 並行GETは同じ更新を観測でき、後から立った別の印は先行GETで消さない。
-    const pendingRecordRefresh = presentation.pendingRecordRefresh;
-    let currentProjectSurface = presentation.projectSurface;
-    if (pendingRecordRefresh !== undefined) {
-      currentProjectSurface = await readProjectViewData(repositoryRoot);
-      if (requestSignal.aborted || response.destroyed) return;
-      if (presentation.pendingRecordRefresh === pendingRecordRefresh) {
-        presentation.projectSurface = currentProjectSurface;
-        delete presentation.pendingRecordRefresh;
-      }
-    }
-    if (aiRequests !== undefined && presentation.currentAiRequestId !== null) {
-      try {
-        presentation.aiRequestSnapshot = await aiRequests.observe(
-          presentation.currentAiRequestId,
-        );
-      } catch {
-        presentation.aiRequestSnapshot = Object.freeze({
-          requestId: presentation.currentAiRequestId,
-          mode: presentation.aiRequestSnapshot?.mode ?? "read_only_advice",
-          executionSelection:
-            presentation.aiRequestSnapshot?.executionSelection ?? null,
-          status: "unknown",
-          resultAvailable: false,
-          reason: "observation_failed",
-          facts: Object.freeze([]),
-          sharedAnalysis: Object.freeze([]),
-          additionalInferences: Object.freeze([]),
-          nextOptions: Object.freeze([]),
-        });
-      }
-    }
-    const selectedRepositoryId = undefined;
-    const baseModel = readMainViewData(
-      currentProjectSurface,
-      portfolio !== undefined,
-      actionToken,
-      connectionState,
-      getModelCatalog(),
-      true,
-      aiRequests,
-      presentation.aiRequestSnapshot,
-      selectedRepositoryId,
+}>): boolean {
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (requestSignal.aborted || response.destroyed) return true;
+  const asset = readStaticAsset(requestPath, assets);
+  if (asset) {
+    sendResponseBody(
+      response,
+      asset.contentType,
+      asset.body,
+      method === "HEAD",
     );
-    let network = null;
-    if (aiRequests !== undefined) {
-      const owner = await import("@qual-lab/crdd-coordinator");
-      if (requestSignal.aborted || response.destroyed) return;
-      if (resolveVerifiedRepositoryRoot(capability) !== repositoryRoot)
-        throw new Error("workbench_repository_unavailable");
-      network = owner.readRepositoryNetworkHosts(capability);
-    }
-    const clientModel = {
-      ...baseModel,
-      aiRequest: {
-        ...baseModel.aiRequest,
-        additionalHosts:
-          network?.status === "ready" ? network.additionalHosts : null,
-      },
-    };
-    body = JSON.stringify(clientModel);
-    contentType = "application/json; charset=utf-8";
-  } else if (
-    requestPath === "/" ||
-    requestPath === "/index.html" ||
-    requestPath === "/project" ||
-    requestPath === "/topic" ||
-    requestPath === "/meeting"
-  ) {
-    body = assets.document;
-    contentType = "text/html; charset=utf-8";
-  } else if (requestPath === "/change") {
-    body = assets.document;
-    contentType = "text/html; charset=utf-8";
-  } else if (requestPath === "/owner-artifact") {
-    body = assets.document;
-    contentType = "text/html; charset=utf-8";
-  } else if (staticAsset !== null) {
-    body = staticAsset.body;
-    contentType = staticAsset.contentType;
+  } else if (workbenchPagePaths.includes(requestPath)) {
+    sendResponseBody(
+      response,
+      "text/html; charset=utf-8",
+      assets.document,
+      method === "HEAD",
+    );
   } else if (requestPath === SERVER_HEALTH_PATH) {
-    body = serializeServerHealth(
-      configuration.sharedAccessRoot === undefined ? "repository" : "shared",
+    sendResponseBody(
+      response,
+      "application/json; charset=utf-8",
+      serializeServerHealth(mode),
+      method === "HEAD",
     );
-    contentType = "application/json; charset=utf-8";
   } else {
-    setResponseHeaders(response);
-    response.statusCode = 404;
-    response.end(method === "HEAD" ? undefined : "not_found\n");
-    return;
+    return false;
   }
-  sendResponseBody(response, contentType, body, method === "HEAD");
-}
-
-/**
- * 共有表示を処理し、未処理の場合だけ元の受付へ返す。
- * @responsibility 既存の現在集合・本文・活動・AI観測と公開前認可の順序を維持する。
- * @trace ARCH-000012
- * @input 当該要求の応答・Signal・URL、既存の表示値・Owner・設定と読取り済みAsset。
- * @returns 応答済みまたは取消・切断終了ならtrue、未知Pathで未処理ならfalse。
- * @precondition 共通Origin・Artifact Query・接続形態ごとの前段を元の順序で実行済みである。
- * @postcondition 未知Pathは元の共有Allowlistへ戻し、正常表示や404へ置換しない。
- * @effect 既存Reader・AI Ownerの観測とHTTP応答。単体表示の通知は消費しない。
- * @failure 元の拒否・観測不能・例外を維持し、資格や自由なError本文を公開しない。
- * @invariant 観測不能を正常空へ補完せず、結果不明から再送やrollbackを推定しない。
- * @boundary Workbench HTTPから既存の表示・観測Ownerへの接続。
- * @security 現在認可の読取り時点と公開前照合を維持し、起動Rootへ権限を補完しない。
- * @concurrency 同じ要求Signalと終了Promiseを維持し、await後は現在の設定・状態を同じ参照から読む。
- */
-export async function handleSharedView({
-  response,
-  requestSignal,
-  method,
-  requestUrl,
-  requestPath,
-  shared,
-  actionToken,
-  configuration,
-  observeSharedAiSelection,
-  assets,
-}: Readonly<{
-  response: ServerResponse;
-  requestSignal: AbortSignal;
-  method: string;
-  requestUrl: URL;
-  requestPath: string;
-  shared?:
-    | Readonly<{
-        root: FilesystemStoreRoot;
-        session: SharedAccessSession;
-        hasManagementSession: () => boolean;
-      }>
-    | undefined;
-  actionToken: string;
-  configuration: Readonly<{
-    sharedAiRequestsFactory?: unknown;
-  }>;
-  observeSharedAiSelection?:
-    | ((
-        session: SharedAccessSession,
-        target: AuthorizedRepository,
-        signal: AbortSignal,
-      ) => Promise<ObservedAiSelection | null>)
-    | undefined;
-  assets: WorkbenchAssets;
-}>): Promise<boolean> {
-  const staticAsset = readStaticAsset(requestPath, assets);
-  let localBody: string | Buffer | undefined;
-  let localContentType = "text/html; charset=utf-8";
-  if (
-    requestPath === "/" ||
-    requestPath === "/index.html" ||
-    requestPath === "/project" ||
-    requestPath === "/topic" ||
-    requestPath === "/meeting" ||
-    requestPath === "/change" ||
-    requestPath === "/owner-artifact" ||
-    requestPath === "/api/workbench/overview"
-  ) {
-    const selectedId =
-      requestPath === "/api/workbench/overview"
-        ? overviewRepositoryId(requestUrl, true)
-        : null;
-    const unavailable = () => {
-      if (isApiPath(requestPath))
-        return createJsonReply(response, { head: method === "HEAD" })(
-          403,
-          createApiError("workbench_context_unavailable"),
-        );
-      setResponseHeaders(response);
-      response.statusCode = 403;
-      response.end(
-        method === "HEAD" ? undefined : "local_repository_access_unavailable\n",
-      );
-    };
-    if (selectedId === undefined) {
-      createJsonReply(response, {
-        signal: requestSignal,
-        head: method === "HEAD",
-      })(400, createApiError("invalid_request"));
-      return true;
-    }
-    let hosted: SharedRepositoryAccess | null = null;
-    let repositories: readonly AuthorizedRepository[] = [];
-    const requireCurrentSharedAccess = (reuseOriginConfiguration = false) => {
-      if (!hosted) return;
-      for (const repository of hosted.repositories) {
-        hosted.assertDirectory(repository);
-        if (observeAuthorizedManifest(repository) !== "current")
-          throw new Error("workbench_selected_content_unavailable");
-      }
-      hosted.assertCurrent(hosted.repositories, reuseOriginConfiguration);
-    };
-    if (shared && selectedId !== null) {
-      try {
-        const access = await resolveSharedRepositories(
-          shared.root,
-          shared.session,
-          requestSignal,
-          selectedId,
-          "read",
-          { captureOriginConfiguration: true },
-        );
-        hosted = access;
-        if (!access) throw new Error("workbench_selected_content_unavailable");
-        repositories = access.repositories;
-      } catch {
-        if (!requestSignal.aborted && !response.destroyed) unavailable();
-        return true;
-      }
-    }
-    let selectedAi: ObservedAiSelection | null = null;
-    let model: MainViewResponse | undefined;
-    if (
-      requestPath === "/api/workbench/overview" &&
-      selectedId !== null &&
-      selectedId !== ""
-    ) {
-      try {
-        if (!shared || !hosted)
-          throw new Error("workbench_selected_content_unavailable");
-        const selected =
-          repositories.find((entry) => entry.repositoryId === selectedId) ??
-          null;
-        if (!selected)
-          throw new Error("workbench_selected_content_unavailable");
-        requireCurrentSharedAccess(true);
-        const write = hosted.canWrite(selectedId);
-        const root = selected.root;
-        const verification = getRepository(root);
-        if (verification.status !== "completed")
-          throw new Error("workbench_selected_content_unavailable");
-        const assertReadable = () => {
-          if (requestSignal.aborted || response.destroyed)
-            throw new Error("workbench_selected_content_unavailable");
-          hosted.assertDirectory(selected);
-        };
-        const assertCurrentReadAccess = () => {
-          if (requestSignal.aborted || response.destroyed)
-            throw new Error("workbench_selected_content_unavailable");
-          requireCurrentSharedAccess(true);
-        };
-        const projectData = await readProjectViewData(
-          root,
-          assertReadable,
-          assertCurrentReadAccess,
-        );
-        if (requestSignal.aborted || response.destroyed) return true;
-        assertReadable();
-        if (
-          projectData.context.repositoryId !== selected.repositoryId ||
-          projectData.context.projectId !== selected.manifest.projectId
-        )
-          throw new Error("workbench_selected_content_unavailable");
-        await setTimeout(0);
-        if (requestSignal.aborted || response.destroyed) return true;
-        assertCurrentReadAccess();
-        selectedAi =
-          (await observeSharedAiSelection?.(
-            shared.session,
-            selected,
-            requestSignal,
-          )) ?? null;
-        if (requestSignal.aborted || response.destroyed) return true;
-        assertCurrentReadAccess();
-        const mayReadSelection = canManageAiSelection(
-          shared.root,
-          shared.session,
-        );
-        const canManageSelection =
-          mayReadSelection && write && shared.hasManagementSession();
-        model = readMainViewData(
-          projectData,
-          true,
-          actionToken,
-          "portfolio_available",
-          mayReadSelection ? getModelCatalog() : null,
-          canManageSelection,
-          undefined,
-          null,
-          selectedId,
-          write,
-          write ? ["prepare", "unprepare"] : [],
-        );
-        if (requestSignal.aborted || response.destroyed) return true;
-        model = {
-          ...model,
-          workspaceAccess: write ? "write" : "read",
-          aiRequest: {
-            additionalHosts: null,
-            configured: configuration.sharedAiRequestsFactory !== undefined,
-            snapshot: null,
-            notice: null,
-          },
-        };
-        if (resolveVerifiedRepositoryRoot(verification.capability) !== root)
-          throw new Error("workbench_selected_content_unavailable");
-      } catch {
-        if (requestSignal.aborted || response.destroyed) return true;
-        unavailable();
-        return true;
-      }
-    }
-    if (requestSignal.aborted || response.destroyed) return true;
-    if (requestPath === "/api/workbench/overview") {
-      try {
-        requireCurrentSharedAccess();
-        if (selectedAi?.canPublish() && model)
-          model = {
-            ...model,
-            aiRequest: { ...model.aiRequest, snapshot: selectedAi.snapshot },
-          };
-      } catch {
-        if (!requestSignal.aborted && !response.destroyed) unavailable();
-        return true;
-      }
-      if (model) localBody = JSON.stringify(model);
-    } else {
-      localBody = assets.document;
-    }
-    if (requestPath === "/api/workbench/overview")
-      localContentType = "application/json; charset=utf-8";
-  } else if (staticAsset !== null) {
-    localBody = staticAsset.body;
-    localContentType = staticAsset.contentType;
-  } else if (requestPath === SERVER_HEALTH_PATH) {
-    localBody = serializeServerHealth("shared");
-    localContentType = "application/json; charset=utf-8";
-  }
-  if (localBody !== undefined) {
-    if (requestSignal.aborted || response.destroyed) return true;
-    sendResponseBody(response, localContentType, localBody, method === "HEAD");
-    return true;
-  }
-  return false;
-}
-
-/**
- * 本番Readerを同じ位置で呼び、主画面の非秘密Modelを構築する。
- * @responsibility Record本文・Relationと観測済みの表示状態を結合する。
- * @trace ARCH-000012
- * @trace ARCH-000013
- * @input 既存のProject投影、ページ・検索条件、表示用Owner／結果。
- * @returns 現行の固定契約に従う主画面Model。
- * @precondition 呼出し側が対象Repositoryの入力・現在認可を検査する。
- * @effect N/A: 概要の値を組み立てるだけ。
- * @failure Reader例外を呼出し側へ伝播する。
- * @invariant Snapshotを認可根拠へ昇格せず、観測結果を別要求へcacheしない。
- * @boundary 本番ReaderとBrowserへの表示Model。
- * @security 資格・内部保存情報・Root AuthorityをModelへ追加しない。
- * @concurrency 同じ引数の読取り順を維持し、先行観測や並列化を追加しない。
- */
-function readMainViewData(
-  projectData: ProjectViewData,
-  portfolioAvailable: boolean,
-  actionToken: string,
-  connectionState: WorkbenchConnectionState,
-  aiSelectionCatalog: MainViewResponse["aiSelectionCatalog"],
-  aiSelectionManagementAllowed: boolean,
-  aiRequests: AiRequests | undefined,
-  aiRequestSnapshot: AiRequestSnapshot | null,
-  selectedRepositoryId?: string,
-  recordActionsConfigured = connectionState === "repository",
-  repositoryActions: MainViewResponse["repositoryActions"] = connectionState ===
-  "repository"
-    ? repositoryWriteRoutes.map(({ operation }) => operation)
-    : [],
-): MainViewResponse {
-  return Object.freeze({
-    contract: "crdd/workbench/view/v1",
-    view: "main",
-    actionToken,
-    projectData,
-    portfolioAvailable,
-    connection: Object.freeze({
-      state: connectionState,
-    }),
-    selectedRepositoryId: selectedRepositoryId ?? null,
-    recordActionsConfigured,
-    repositoryActions,
-    aiSelectionCatalog,
-    aiSelectionManagement: Object.freeze({
-      allowed: aiSelectionManagementAllowed,
-    }),
-    aiRequest: Object.freeze({
-      configured: aiRequests !== undefined,
-      additionalHosts: null,
-      snapshot: aiRequestSnapshot,
-      notice: null,
-    }),
-  });
+  return true;
 }

@@ -83,7 +83,6 @@ function observeRepositoryBranchHead(
       name,
       (args) => {
         const result = executeGit(root, args, {
-          maxBuffer: 4 * 1024 * 1024,
           timeout: 30_000,
         });
         if (result.error || result.signal)
@@ -142,7 +141,6 @@ function changeReference(
     const timeout = Math.ceil(deadline - performance.now());
     if (timeout <= 0) throw Error("reference_deadline_exceeded");
     const result = executeGit(root, args, {
-      maxBuffer: 4 * 1024 * 1024,
       timeout,
     });
     if (result.error || result.signal)

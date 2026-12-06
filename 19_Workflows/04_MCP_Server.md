@@ -32,11 +32,13 @@ Serverの準備には `lock`、`ai-adapter`、`version-control`、`configuration
 
 単体stdio・共有HTTPのどちらも、公式SDKが対応する `server/discover` 方式を使う。v0.22で採用しているSDKのこの方式での対応版は `2026-07-28`。版の判定はSDKに委ね、旧方式の `initialize` は受け付けない。クライアントにサーバー名が表示されるだけでは接続成立ではないため、ツール一覧まで取得できることを確認する。固定版SDKと実クライアントの確認範囲は[接続確認の記録](../99_Roadmap/Changes/CHG-000082/Evidence/261127_mcp-client-connection.md)を参照する。
 
+接続応答の `instructions` には、作業を選び、試行を開始して結果を照会する流れと、レビューで停止した場合の継続判断、Git操作の順序を含める。この案内が接続先の画面や会話に表示されるかはクライアントによる。案内だけでは権限や実行が発生しないため、実際に使える操作はツール一覧と各操作の結果を確認する。
+
 Codexでこの版が試験機能になっている場合、利用者の `~/.codex/config.toml` の `[features]` に `mcp_2026_07_28 = true` を指定してCodexを再起動する。単体stdioでは、さらに対象サーバーの `[mcp_servers.<名前>.env]` に `CODEX_MCP_PROTOCOL_VERSION = "2026-07-28"` を指定する。この環境変数はCodexがstdioのプロトコルを選ぶ目印であり、共有HTTPの資格やCRDD Serverの起動設定ではない。
 
 ## 共有モードの初期設定と起動
 
-MCPとWorkbenchは独立した公開契約であり、一つの待受でも資格・認可を相互代用しない。明示 `--shared` は既存Hostのアクセス管理を使い、設定ファイルの存在で自動切替しない。最初の管理者はHost端末で設定し、利用者、管理ロール、リポジトリの登録はWorkbenchで管理する。MCPのアクセス管理は本人照会・利用者一覧・登録リポジトリ一覧のうち現在権限で許されたものだけを公開する。アクセス管理の書込みはMCPから行えない。
+MCPとWorkbenchは独立した公開契約であり、一つの待受でも資格・認可を相互代用しない。明示 `--shared` は既存Hostのアクセス管理を使い、設定ファイルの存在で自動切替しない。最初の管理者はHost端末で設定する。利用者一覧、登録リポジトリ一覧、管理書込みはWorkbenchを使用する。共有MCPは接続している本人を確認する `crdd.get_current_access` だけをアクセス管理の操作として提供する。単体stdioでは提供しない。
 
 1. **初回だけ**、Serverを運用するOSユーザーの対話端末で[Googleで初回設定・復旧](#google-host-setup)に従い、最初の管理者を設定する。既存管理者の紐付けを直す場合は `--link-admin` を使う。初期設定が途中、または現在の管理者にGoogleの紐付けが一件もない場合、共有Serverは起動しない。
 2. [共有OAuthの起動設定](#shared-oauth-startup)を揃え、起動リポジトリで、初回設定と同じOSユーザー・同じOS標準の保存領域を使い、`node 00_CRDD/template/tools/crdd-server.ts --shared --port <port>` を実行する。公式Repository内の確認ではコマンドの `00_CRDD/` を省く。初期設定済みのHostを再起動するときは、この手順から始める。
@@ -133,7 +135,17 @@ Project一覧は `GET /api/projects` または `crdd.list_projects`、Project Co
 
 Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/topics`、`GET …/topics/{topicId}`、`GET …/meetings`、`GET …/meetings/{meetingId}`、または対応する `crdd.list_topics`、`crdd.get_topic`、`crdd.list_meetings`、`crdd.get_meeting` を使う。共有MCPでは `repositoryId`、詳細には記録の `id` を指定する。単体MCPは起動リポジトリを使う。詳細に `relationScope: "repository"` がある場合、関連情報はそのリポジトリ内に限られ、同じProjectの別リポジトリを探索していない。
 
-実行活動は `GET /api/repositories/{repositoryId}/activity` または `crdd.get_execution_activity` で、リポジトリ一件分を取得する。共有MCPでは `repositoryId` が必須。単体MCPでは省略でき、指定する場合は起動リポジトリに限る。ページ指定は `cursor` と `limit`。MCPの活動照会に `projectId` は渡さない。
+実行履歴は `GET /api/repositories/{repositoryId}/activity` または `crdd.get_execution_activity` で、リポジトリ一件分を取得する。共有MCPでは `repositoryId` が必須。単体MCPでは省略でき、指定する場合は起動リポジトリに限る。ページ指定は `cursor` と `limit`。MCPの活動照会に `projectId` は渡さない。応答は履歴イベント、出所、観測結果と継続位置を返し、現在のObjective・試行の状態はそれぞれの照会で取得する。
+
+ファイルツリーは `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` または `crdd.get_workspace_tree` で取得する。対象には `direct` または登録済みのIsolationのIDを指定する。`directory` を省略するとルート直下を取得し、ページ送りには応答の `nextCursor` を `cursor` として渡す。
+
+ファイル本文は同じ作業領域の `GET …/files?path=<リポジトリ相対パス>` または `crdd.get_workspace_file` で読む。ツリーに載る追跡済みファイルと、無視されていない未追跡ファイルが対象。取得に独自の容量上限は設けないが、OS・実行環境の限界は残る。`encoding` が `utf-8` なら `content` はテキスト、`base64` ならバイト列を符号化した値である。`.git`・`.crdd` 配下、リンク先、機密と認識した本文は返さない。
+
+除外された未追跡ファイルの名前を確認するには、ツリーに HTTP の `ignored=true` または MCP の `ignored: true` を指定する。除外ファイルの本文は対象外のままである。
+
+作業領域直下の `.gitignore` の利用者区画は `GET・POST・DELETE …/ignore`（追加・削除の本文は `{"pattern":"…"}`）または `crdd.list_workspace_ignores`、`crdd.add_workspace_ignore`、`crdd.remove_workspace_ignore` で扱う。`GET …/ignore/check?path=…` または `crdd.check_workspace_ignore` はGitが選んだ規則と親フォルダーによる除外の有無を返す。設定ファイルに独自の容量上限は設けない。区画の印がないファイルには自動で変更を加えない。
+
+ステージでは、選択範囲の本文に既知の機密情報があれば、固定の理由と対象ファイルを返して全件を未ステージのままにする。これは標準除外への補助であり、未知の形式の検出や、CRDD外でステージされた内容の再検査は行わない。
 
 共有では両方の通信入口で、登録されたリポジトリに対する本人の現在の実効権限（読み取り／書き込み）をGitホストで確認する。GitHub Appの権限確認はGitHub固有の条件である。ローカルのHTTPS接続先も認可済みの外部リポジトリと一致させ、CRDDの管理ロールを内容の権限として扱わない。
 
@@ -141,25 +153,45 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 保存先は指定されたリポジトリの作業ツリー。削除時の参照確認もそのリポジトリ内に限り、Gitのコミットやpushは行わない。結果を確認できない場合は、権限を回復して現在の記録を取り直し、未保存と決めつけて再送しない。Gitホスト連携を必須とする登録先について、本人資格でのGitリモート操作はまだ接続していない。
 
-作業領域（Workspace）には、現在の作業ツリーを使う通常作業（Direct）と、専用ブランチとWorktreeを使う独立作業（Isolated）がある。以下のHTTP・MCP管理操作の対象は独立作業。HTTPでは `/api/repositories/{repositoryId}/workspaces` とその下位リソースを使い、MCPでは `crdd.list_workspaces`、`crdd.get_workspace`、`crdd.create_workspace`、`crdd.rename_workspace` などへ対象と必要な入力だけを渡す。共有での照会には、登録済みの対象に対する本人の実効的な読取り権限が必要。名前変更や選択も含め、変更には書き込み権限が必要。破棄はHTTPでは本文なしで要求し、未コミットの変更も消える。現在の作業ツリーと実行中でないことはサーバーが検査する。GitHubの場合はAppにも対応する権限が必要。失効・切断後に結果が不明な場合は、同じ要求を自動再送せず、作業領域の状態と回復案内を確認する。
+作業領域（Workspace）には、現在の作業ツリーを使う通常作業（Direct）と、専用ブランチとWorktreeを使う独立作業（Isolation）がある。分割保存では、登録済みの作業領域から開始時に実行先を選ぶ。独立作業領域の作成・削除・差分・マージは、下記の `workspaces` と対応するMCPツールを使う。共有時は本人の実効権限を確認し、GitHubの場合はAppにも対応する権限が必要。結果が不明な場合は同じ要求を自動再送しない。
 
-既存の作業領域の取得・差分確認は、HTTP・MCPともWorkspace IDを指定し、`queueId` は送らない。HTTPで更新先のキューが複数あり一意に決まらない場合は、409を返すので、所属するキューを `queueId` で明示する。新規作成と別のキューへの割当では、行き先を決めるため `queueId` が必要。
+DirectまたはIsolationの変更を選んでステージするには、作業領域の `/staging` に `{ "path": "…" }` をPOSTするか、`crdd.stage_workspace_files` にリポジトリ・作業領域ID・相対パスを渡す。解除は本文なしの `DELETE …/staging?path=…` または `crdd.unstage_workspace_files` を使う。どちらも選んだ作業領域のインデックスだけを変える。
 
-実行定義は、HTTPでは `/api/repositories/{repositoryId}/milestones/{milestoneId}` 配下の計画・Objective・Taskを使う。MCPでは `crdd.get_execution_plan`、`crdd.list_objectives`、`crdd.list_tasks` と、初期化・保存・対象別の変更ツールを使う。Task一覧だけ任意の `queueId` を指定できる。定義の保存だけではAI実行を開始しない。結果が不明なときは現在の定義を確認し、自動再送しない。
+現在のマイルストーンは、`99_Roadmap/01_Roadmap.md` の「版ごとにできるようになること」節で `現在のマイルストーン: Phase1` のように一覧にあるIDを1件指定する。そのTaskを一覧にするには、`crdd.get_milestone` に `milestoneId: "current"` を渡し、返されたIDを `crdd.list_tasks` の `milestoneId` に渡す。RESTでは `GET …/milestones/current` と `GET …/tasks?milestoneId=Phase1` などを使う。Taskの割当を変える場合は所属Objectiveを更新する。版を問わず取得するなら `milestoneId` を省略し、未割当だけなら `none` を指定する。
+
+作業領域ごとに待ち行列が一つあり、登録・差分・マージ・破棄に `queueId` は指定しない。作業領域の取得は `crdd.get_workspace`、表示名の更新は `crdd.update_workspace` を使う。待ち行列の付け替えは行わない。
+
+実行定義は、リポジトリ直下のObjective・Taskを個別に扱う。一覧・作成・照会は、下記の分割保存の経路と対応するMCPツールを使う。保存先の準備は初回の書き込みで行い、定義を作成しただけではAI実行を開始しない。結果が不明なときは対象を照会し、自動再送しない。
+
+目的・指示・受入条件などの部分更新は、該当するObjectiveまたはTaskへの `PATCH` や、`crdd.update_objective`／`crdd.update_task` の `definition` に、変えたい項目だけを指定する。使われている定義は更新できないため、調停や試行の状態を先に確認する。
 
 Gitホストを有効にしない構成では、Googleが設定済みでも共有サーバーは起動しない。[共有OAuthの起動設定](#shared-oauth-startup)に従って対応ホストを有効にし、リポジトリを登録する担当者本人がアカウントを連携する。
 
-`GET /api/workbench/overview` はWorkbenchの概要画面専用。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、コミットIDを指定して正本へマージする。旧候補の保存形式や専用操作は提供しない。
+Workbenchは `GET /api/session` と選択リポジトリの `/context`・各専用リソースから主画面を構成する。Project・Topic・Meetingなどの一覧だけが必要な場合は、各リソースのHTTP APIまたは対応するMCPツールを利用する。取り込む変更は通常のステージとコミットで確定し、コミットIDを指定して正本へマージする。旧候補の保存形式や専用操作は提供しない。
 
-Gitの通常コミットとpushのHTTP入口は、リポジトリ配下の `POST /commits` と `POST /commits/{commitId}/push`。単体起動時だけ使用でき、pushには送信先とブランチの明示確認が必要。WorkbenchのAI依頼を取り消すには、リポジトリ配下の `POST /ai-requests/{requestId}/cancel` を使う。これらの操作をMCPのToolとしては公開しない。
+コミットは、単体・共有ともに対象リポジトリ配下の `POST /workspaces/{workspaceId}/commits` または `crdd.commit_workspace` を使う。DirectにもIsolationにも対応し、選んだ作業領域のステージ済み変更だけをコミットする。
 
-実行状態は、対応するリポジトリで `GET /api/repositories/{repositoryId}/runs/{requestId}` または `crdd.get_execution_state` から照会する。HTTPのクエリは `repositoryRevision` を必須とし、特定のキューを照会する場合だけ `queueId` を追加する。Projectは対象リポジトリのManifestから決める。この照会で新しい実行は始まらない。
+共有でGitHub連携と書込み権限が有効でも本人のコミット名義を確認できない場合は、`git_commit_identity_unavailable` を返す。コミットは実行されず、ステージ済みの変更はそのまま残る。
 
-Objectiveを開始するときは `crdd.start_run`、既存の実行IDを指定して再開するときは `crdd.resume_run` を使う。HTTPの対応入口は、開始がリポジトリの `/milestones/{milestoneId}` 配下の `/runs`、再開が実行状態URL配下の `/resume` への `POST`。HTTPは同一Originで `X-CRDD-Action-Token` を添えてJSONを送る。どちらの通信入口でも、本文の `operation` で開始と再開を切り替えない。結果が不明なときは実行状態を確認してから判断し、自動再送しない。
+共有の個別操作が `git_host_link_required` を返したら、Workbenchの接続画面で「GitHubを連携」を選ぶ。この理由はセッションの連携状態だけを示し、指定リポジトリの登録や権限を示さない。未連携でもリポジトリ横断の一覧APIは従来どおり空の結果を返す。一覧画面の連携案内は、表示する結果とは独立して、本人のセッション状態から判断する。
 
-判断は `crdd.request_decision`（要求）、`crdd.answer_decision`（回答）、`crdd.apply_decision`（適用）、`crdd.close_decision`（閉鎖）のいずれかを使う。HTTPではリポジトリの `/milestones/{milestoneId}` 配下の `/decisions`、または判断ID配下の `/answers`、`/apply`、`/close` へ、開始・再開と同じ条件で `POST` する。回答だけでは実行は再開されない。対象の世代と改訂を指定するのは提案を作るときだけで、回答・適用・閉鎖では保存済みの判断を使う。
+MCPでは同意時のGitホスト連携を使う。未連携のまま同意した場合や、連携解除・期限切れの後に連携し直した場合は、MCPクライアントでも接続と同意をやり直す。
+
+共有では、`POST /workspaces/{workspaceId}/push` または `crdd.push_workspace` にコミットID（`revisionIdentity`）を指定すると、その呼出しで登録済みのHTTPS `origin` へ通常のpushを一度行う。本人が連携したGitHub資格と、本人およびGitHub Appの書込み権限が必要。Isolationでは専用ブランチと同名の上流を設定する。送信結果が不明な場合は自動で送り直さない。
+
+単体では、Workbenchの `POST /workspaces/{workspaceId}/push` で送信する。送信先が変わった場合は、`destinationIdentity` と対象を取得し直し、人がもう一度確認する。単体の `crdd.push_workspace` は確認対象を案内するだけで、Gitへの送信は行わない。
+
+Objectiveの進行状況は `crdd.get_objective_progress`、個別の試行は `crdd.get_work_attempt` または `crdd.get_latest_work_attempt` で取得する。HTTPでは、リポジトリ配下の `/objectives/{objectiveId}/progress`、`/tasks/{taskId}/attempts/{attemptId}`、`/tasks/{taskId}/attempts/latest` を使う。照会では実行を開始しない。
+
+Objectiveは `crdd.start_objective` で開始し、一時停止した調停は `crdd.resume_objective` で継続する。単発Taskの未引渡し試行は、同じTaskと作業領域を指定して開始すると再搬送できる。受付結果が不明なら、現在の進捗または試行を確認し、自動再送しない。
+
+Objectiveの削除には所属Taskとその試行も含まれる。応答が不明なら自動再送せず、`crdd.list_objectives` またはWorkbenchの実行目標一覧を読み直す。削除中の行を確認したら、同じ `crdd.delete_objective` に元の `repositoryId` と `objectiveId` を指定して残りを削除できる。同じIDを作り直した後は現在の対象を指すため、古い要求を自動再送しない。
+
+判断は `crdd.request_decision`（要求）、`crdd.answer_decision`（回答）、`crdd.apply_decision`（適用）、`crdd.close_decision`（閉鎖）を使う。本人の判断は `crdd.list_decisions` と `crdd.get_decision` で照会できる。HTTPでは `/api/repositories/{repositoryId}/decisions` またはその判断ID配下の `/answers`、`/apply`、`/close` に、同一OriginのJSONと `X-CRDD-Action-Token` を添えて `POST` する。要求は対象と根拠の試行を指定し、元の起動世代や改訂は指定しない。回答しただけでは実行を再開しない。
 
 共有モードでも、実行状態の照会と判断操作を使える。WorkbenchではGoogleでログインしてGitHubを連携し、MCPでは連携済みのブラウザーから接続を許可する。照会には登録済みの対象に対する本人の読み取り権限、判断の変更には書き込み権限が必要。GitHubの場合はAppの権限も確認する。利用できるセッションまたはMCPのOAuthトークンがなければ拒否する。判断後に応答を確認できないときは保存されていないと決めつけず、認可を回復して現在状態を確認する。
+
+継続判断は停止した試行のTask、成果受入はObjectiveだけを対象にする。Objective配下でも継続判断にはTaskを指定し、根拠のTask IDも同じIDにする。v0.22開発中の旧形式でObjectiveに付けた継続判断は、新形式へ自動変換しない。該当ファイルが照会を妨げる場合はServerを停止し、対象リポジトリの `.crdd/works/decisions/` で該当する確定済みの判断だけを運用者が確認し、必要なら退避してから再起動する。適用中・観測不明のものは消さず、対象Task／Attemptの状態と回復要否を確認する。
 
 ## ログインと連携の復旧
 
@@ -180,19 +212,18 @@ Objectiveを開始するときは `crdd.start_run`、既存の実行IDを指定�
 
 直接端末の終了、stdio EOFまたはHTTP切断だけをTask終了と扱わない。Server再接続は新しいTransport lifecycleであり、前の接続が持つAuthorityや未確定結果を暗黙継承しない。
 
+Windowsの定期監視で中断を検知しても、試行の終了や資源の回収を確定したことにはならない。共有Serverは、管理者による登録時のリポジトリ実体とOriginが一致する場合だけ定期監視する。その照合値を持たない既存登録は引き続き利用でき、中断は認可済みの照会時に観測する。
+
 共有Objectiveの実行中に、対象リポジトリの開発権限が失われたと確認できた場合は、その実行に取消を要求する。同じサーバーでの変更は保存通知を受けて確認し、別プロセスのHost操作は15秒間隔の確認で拾う。確認が遅れる場合があり、15秒以内の停止を保証するものではない。影響のない別のリポジトリの実行は止めない。終了や後片付けが不明なら、現在の実行状態と回復案内を確認し、自動で同じ要求を再送しない。
 
-Workbenchで開始済みの共有AI依頼を監視中に同じ選択のまま画面を更新すると、同じブラウザーセッション・本人・Gitホスト連携・依頼に限り、観測から25秒未満の成功結果を使う。監視は15秒間隔で続け、画面の更新ではGitホストへ再照会しない。監視が観測不能・失効・対象変更になった場合や、結果の有効期間が過ぎた場合は以前の成功結果を使わない。別の依頼を照会するときや監視終了後の通常照会では、現在の認可を確認する。
-
-共有Objectiveは、最初のTaskが認可される前に受付の接続が切れると取り消される。認可された後は、ブラウザーやMCPクライアントが切断されても、切断だけでは実行を止めない。再接続したら新しく開始せず、元の実行IDで状態を確認する。
+作業領域の編集はTaskの試行から依頼する。相談の会話を続ける場合はMCPクライアントを使う。Workbenchは相談の入力や対話履歴を保持しない。
+共有の実行はQueueへの受付確定までは通信の取消を受ける。受付確定後はServerが引き継ぐため、ブラウザーやMCPクライアントの切断だけでは止まらない。再接続時は新規開始せず、同じObjectiveまたはTaskの試行を確認する。
 
 共有でObjectiveを開始・再開するには、登録済みの対象に対する本人の実効的な書き込み権限が必要。GitHubの場合はAppの書き込み権限も確認する。Serverは実行中にも資格と対象を見直し、失効や接続先の変更を確認したら同じ実行に取消を要求する。一時的な観測不能だけでは実行中のTaskを即時取消ししないが、次のTaskを始める前や結果を返す前に確認できなければ許可しない。
 
-HTTPの開始・再開で `202` が返るのは、今回の要求をCoordinatorが受け付けた場合である。`Location` に状態照会先を返す。確定した過去の結果を返した場合は `200`、処置結果を確認できない場合は `503` とする。回復情報が返った場合は、同じ要求を繰り返す前に結果を確認する。
+HTTPの開始・再開で `202` が返るのは、今回の試行または調停を受け付けた場合である。`Location` が示す現在値を確認する。後続処理や回復の完了は、この応答では保証しない。
 
-AI依頼の開始・取消も `202` は受付だけを表す。処理や取消の完了は `Location` が示す依頼の状態照会先で確かめる。
-
-本人が実行に取消を要求する場合は、実行状態に表示された今回の `launchId` を使う。HTTPは実行状態URL配下の `/cancel` に `launchId` だけを、開始・再開と同じ受付条件で `POST` する。MCPは `crdd.cancel_run` に `projectId`、`requestId`、`launchId` を渡し、共有では `repositoryId` も指定する。HTTP `202` とMCPの `cancellation_requested` は取消要求を受理したことだけを表す。実行終了・回収は元の実行結果か状態照会で確認する。標準入出力では、同じ接続でObjectiveが実行中でも `crdd.get_execution_state` と `crdd.cancel_run` を一件ずつ先に処理できる。開始要求そのものを取り消す既存のMCP要求取消通知も引き続き使える。
+個別試行の取消はTask IDとAttempt IDを指定し、HTTPの `/tasks/{taskId}/attempts/{attemptId}/cancel` または `crdd.cancel_work_attempt` を呼ぶ。Objectiveの一時停止とは別操作であり、MCPの要求取消通知は通信中の要求を対象とする。
 
 ## 開発確認
 
@@ -204,9 +235,57 @@ MCPの型、Lint、Formatおよび試験は`40_Develop/crdd-server`の`package.j
 
 OpenAPIからクライアントを生成している場合、操作IDの統一後は再生成でメソッド名が変わることがある。HTTPのURLを直接使う呼び出しやMCPのツール名に変更はない。
 
+分割保存のTaskを実行するには `POST /api/repositories/{repositoryId}/tasks/{taskId}/attempts` に `{"workspaceId":"direct"}` または独立作業のWorkspace IDを送る。202と `Location` は待機行列への登録を示し、実行完了ではない。状態は `Location` のGETで確認する。受付応答を受け取れなかった場合は、開始を自動再送せず `GET …/attempts/latest` で同じTaskの最後の試行を確認する。この照会は、どの要求でその試行が作られたかまでは証明しない。`accepted` はTask側の保存状態で、実行開始を保証しない。
+
+単発Taskにまだ実行へ引き渡されていない待機試行が残っている場合は、元の `workspaceId` を指定して、同じTaskの `POST …/attempts` を明示的に呼ぶ。成功時は既存の試行IDと `resumed: true` が返る。引渡し済みや結果不明の試行はこの操作で起動し直さない。権限のない先頭を後続が追い越したり、Serverの再起動だけで実行を始めたりしない。
+
+試行やObjective進捗の照会で `executionObservation: "interrupted"` が返った場合、元の実行プロセスの消失を確認できたが、試行の終了や資源の回収は未確認である。再送・再起動で解消しようとせず、回復の確認に進む。
+
+分割保存のTaskは、リポジトリ直下の `GET …/tasks` または `crdd.list_tasks` でIDと所属Objectiveを確認できる。複数ページの場合は `continuation` を次の `cursor` に渡す。一覧の掲載はTaskの実行許可や試行の状態を表さない。
+
+取消には `POST …/cancel` に空のJSON `{}` を送る。待機中または停止済みの単発試行を保存上取り消せた場合は200、元の実行だけに取消を通知した場合は202。202は停止・回収の確定を意味しない。状態を照会して判断する。
+
+MCPの対応Toolは `crdd.start_work_attempt`、`crdd.get_work_attempt`、`crdd.get_latest_work_attempt`、`crdd.cancel_work_attempt`。いずれも `repositoryId` と `taskId` を指定し、開始には `workspaceId`、個別照会・取消には `attemptId` を加える。HTTPと同じTask・試行を扱い、待機行列への登録後の通信切断はTaskの取消にならない。
+
+新規開始に指定する登録済みWorkspaceは、`GET /api/repositories/{repositoryId}/workspaces` または `crdd.list_workspaces` で確認できます。結果が複数ページの場合は `continuation` の値を次の `cursor` として渡します。Workbenchでは実行目標または単発Taskの開始欄でこの一覧から選びます。再開時は選び直しません。一覧の掲載は実行可能性を保証せず、開始時にServerが状態を確認します。
+
+この分割保存に独立作業領域を作るには、同じREST経路へ `workspaceId`（小文字のUUID）、表示名 `name`、`baseBranch`、`baseCommit` をJSONで送信します。未コミット変更を引き継がないことを確認した場合だけ `acceptUncommittedChangesExcluded: true` を追加します。破棄は `DELETE …/workspaces/{workspaceId}` に本文なしで要求します。未コミット変更も消えます。開始待ち・実行中・調停中は破棄できません。処置が不明な場合は同じ要求を自動再送せず、一覧と回復案内を確認してください。
+
+MCPでは同じ作成入力に `repositoryId` を加えて `crdd.create_workspace` を呼びます。破棄は `crdd.delete_workspace` に `repositoryId` と `workspaceId` だけを渡します。Directは破棄できません。旧管理ToolのQueue IDは使いません。
+
+作業領域名は `GET …/workspaces/{workspaceId}` または `crdd.get_workspace` で確認します。改名は同じ経路へ `{ "name": "新しい名前" }` をPATCHするか、`crdd.update_workspace` を使います。改名でGitや待機行列は変わりません。
+
+破棄が中断した場合は、Workbenchの「破棄を再試行」か、同じリポジトリと作業領域を指定した `crdd.delete_workspace` で残りを片付けられます。再試行は利用者が明示的に行います。別の作業ツリーが使用しているブランチ、作業領域の対象外のファイル、残存ロックは削除しません。
+
+登録結果が不明な場合は、まず登録一覧を確認します。待機行列の公開前に止まった作業領域は一覧に出ません。残りを捨てる場合は、登録に使ったリポジトリIDと作業領域IDを確認して、同じ対象のRESTのDELETEまたは `crdd.delete_workspace` を明示的に実行します。専用資源を照合できなければ、Serverは削除せずに残します。
+
+Workbenchでは「作業領域」を使います。作成時は基点を確認し、削除時は対象と未コミット変更が消えることを確認します。結果が不明な場合、画面は一覧を読み直し、操作を自動再送しません。削除の結果が不明な場合は、同じ対象の削除を手動で再試行できます。
+
+作業領域の変更は、`GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/changes` または `crdd.list_workspace_changes` で確認できます。ファイル差分は同じ作業領域の `/diff` または `crdd.get_workspace_diff` に `path` と比較方法を指定します。`staging` はステージ済みと未ステージを分けて返し、`working` は現在のコミットから見た未コミット変更の正味を返します。どちらもDirect・Isolationで利用でき、未追跡ファイルの本文は返しません。`committed` はIsolationのコミット済み差分で、正本にだけ追加した変更は混ざりません。Workbenchでは「作業領域」で差分を確認し、表示中のコミットを正本へマージできます。HTTPでは同じ作業領域の `/merge` に `sourceCommit` をPOSTし、MCPでは `crdd.merge_workspace` にリポジトリ、Workspace、`sourceCommit` を指定します。
+
+競合はマージ先の作業ツリーに残ります。手作業、またはObjectiveに属さない通常の単発Taskで解消してください。単発Taskの起動時に専用モードは不要です。解消したファイルを通常どおりステージし、コミットするとマージが完了します。試行だけではコミットされません。
+
+まず `crdd.create_objective` または `POST /api/repositories/{repositoryId}/objectives` でObjectiveを作る。所属・依存はここでは指定しない。続いて `crdd.create_task` または同じリポジトリの `POST …/tasks` で `objectiveId` を指定する。依存がある場合は、先に登録したTaskのIDを `requires` に並べる。Objective照会の `taskIds`・`dependencies` は、Serverが現在の所属・依存を返す欄である。
+
+分割保存のObjectiveを開始するには、`POST /api/repositories/{repositoryId}/objectives/{objectiveId}/start` に `workspaceId` だけを送る。MCPの `crdd.start_objective` には `repositoryId`、`objectiveId`、`workspaceId` を指定する。Serverが先頭Taskを選び、受付結果はそのTaskとAttemptを返す。RESTの202と `Location` は先頭試行の登録を示し、Objective全体の起動・進捗・完了は保証しない。応答不明時は自動再送せず進捗を確認する。`waiting` の間に同じWorkspaceへ開始を明示的に要求し直すと、元の先頭TaskとAttemptの受付を続ける。別Workspace・実行中・一時停止中の調停は、開始の再要求では変更しない。Objective由来の試行を単発の再開で起動することはできない。
+
+全体の進捗は `GET /api/repositories/{repositoryId}/objectives/{objectiveId}/progress` または `crdd.get_objective_progress`（`repositoryId` と `objectiveId`）で確認する。調停の状態と今回の各Task試行を分け、過去の調停・単発実行は含めない。調停の終了は、成果の達成を意味しない。
+
+Workbenchでは現在の実行状況から実行目標を選び、書込みが許可されていれば開始・一時停止・継続と、表示した試行への取消要求・再試行を操作できる。開始時のDirectまたはIsolationのIDは明示して選ぶ。画面の「受け付けました」「取消を要求しました」は開始・停止の確定ではない。操作結果が確認できない場合は、同じ操作を繰り返す前に画面で読み直した進捗を確認する。
+
+書込み権限があれば、`POST /api/repositories/{repositoryId}/objectives/{objectiveId}/pause`（本文は `{}`）または `crdd.pause_objective`（`repositoryId` と `objectiveId`）で、新しいTaskの引渡しを一時停止できる。引渡し済みの試行はそのまま続く。
+
+Objective配下で現在実行中の試行は、元の実行主体がTask IDとAttempt IDを指定して個別に取り消せる。202はその試行への取消通知であり、停止の確定はTaskの状態で確認する。取消が確定した場合は後続を起動せず、Objectiveが持つWorkspaceの利用権も自動では解放しない。解放は明示終了として別に行う。
+
+Objectiveの調停は `POST /api/repositories/{repositoryId}/objectives/{objectiveId}/resume`（本文は `{}`）または `crdd.resume_objective`（`repositoryId`、`objectiveId`）で継続する。WorkspaceやTask、試行IDは指定し直さない。一時停止からは保存済みの調停を継続する。現在の調停の末尾が失敗・取消・中断で終端確定していれば、同じTaskとWorkspaceで新しい試行を登録する。回収未確認の中断観測だけでは継続できない。
+
+202と `Location` は受付とObjectiveの進捗照会先を示し、Taskの起動・結果は保証しない。503または応答不明なら、進捗とTaskの最新試行を確認し、要求を自動再送しない。単発Taskの終端後のやり直しは、通常の試行開始で新しい試行を作る。
+
+作業領域を別の仕事に使えるようにするには、今回の試行がすべて終端済みになってから「調停を終了」を選ぶ。RESTでは `/end` に空のJSONオブジェクトを送り、MCPでは `crdd.end_objective` に `repositoryId` と `objectiveId` を指定する。待機・実行・回復待ちの試行がある場合は終了できない。失敗・取消・未着手はそのまま残り、終了を成果の達成とみなさない。
+
 ### HTTP APIとMCP stdioの性能計測
 
-`40_Develop/crdd-server` で `npm run benchmark -- 3` を実行する。反復回数は1〜10、既定は3。Workbenchの配布物がない場合は先に `npm run build:ui` を実行する。出力には、実行定義の初回保存と未設定Planの照会について、時間（最小／中央値／最大）とGit起動回数が含まれる。単体CLIと合成リポジトリだけを使用し、共有OAuthや外部Gitホストの待ち時間は含まない。[計測境界](../06_Architecture/Details/workbench-server/01_Architecture.md#http-apiとmcp-stdioの開発計測)も参照する。
+`40_Develop/crdd-server` で `npm run benchmark -- 3` を実行する。反復回数は1〜10、既定は3。Workbenchの配布物がない場合は先に `npm run build:ui` を実行する。出力には、最初のObjectiveの作成と、その1件が入った一覧の取得について、時間（最小／中央値／最大）とGit起動回数が含まれる。単体CLIと合成リポジトリだけを使用し、共有OAuthや外部Gitホストの待ち時間は含まない。[計測境界](../06_Architecture/Details/workbench-server/01_Architecture.md#http-apiとmcp-stdioの開発計測)も参照する。
 
 ### 公式MCP Inspector
 

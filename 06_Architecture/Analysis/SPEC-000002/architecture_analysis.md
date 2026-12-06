@@ -31,15 +31,15 @@
 
 ### 両観点の統合判断
 
-目的・受入条件・対象範囲を委任する時、目的、範囲、担い手、決定権限、節目を検証し、実行可能な依頼だけを受理する。
+目的・受入条件・対象範囲を委任する時、目的、範囲、担い手、決定権限を確認し、実行可能な依頼だけを受理する。
 
 ### 契機・事前条件・Authority
 
 | 項目 | 契約 |
 |---|---|
-| 契機 | 目的・受入条件・対象範囲を委任する時、Task完了後にObjectiveを判断する時、またはObjective受入後にMilestoneを判断する時 |
-| 事前条件 | 委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。Objective判断時は対象Taskの完了根拠とObjective受入条件を、Milestone判断時は対象Objectiveの受入根拠とMilestone受入条件を確認できる |
-| Authority | Project運営者が委任範囲、Objective受入およびMilestone受入を判断する。Runtimeは範囲を拡張せず、Task完了から上位受入を推定しない |
+| 契機 | 目的・受入条件・対象範囲を委任する時、Objectiveの調停終了後に成果受入を判断する時 |
+| 事前条件 | 委任時は目的、受入条件、許可範囲、担い手候補、判断主体を確認できる。判断の対象は終了した調停に限る。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行が完了していることを求める |
+| Authority | 現在の権限を持つProject運営者が委任範囲とObjectiveの成果受入を判断する。Runtimeは範囲を拡張せず、Task完了から上位受入を推定しない |
 | 判定不能 | 不足を既定値で補完せず、新しいEffectを発行せず現在状態と未解消義務を保持する |
 
 ### 振る舞い・状態・結果
@@ -51,24 +51,22 @@
    │                 └--明示拒否--> [拒否・Task未発行]
    └--不足／競合--> [blocked・Effect 0]
 
-[Task完了] --Objective受入判断--> [Objective受入済み／Objective差戻し／Objective判断待ち]
-[Objective受入済み] --Milestone受入判断--> [Milestone受入済み／Milestone差戻し／Milestone判断待ち]
+[Objectiveの調停終了] --人が回答し、条件を満たせば適用--> [Objective受入済み／Objective差戻し／Objective判断待ち]
 
 [Objective差戻し] --不足の解消と再確認--> [Task根拠・Objective受入条件の確認]
-[Milestone差戻し] --不足の解消と再確認--> [Objective根拠・Milestone受入条件の確認]
 ```
 
-- 振る舞い: 目的、範囲、担い手、決定権限、節目を検証し、実行可能な依頼だけを受理する。
-- 成功条件: 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Task完了、Objective受入、Milestone受入を別の判断として保持する。
+- 振る舞い: 目的、範囲、担い手、決定権限を確認し、実行可能な依頼だけを受理する。
+- 成功条件: 受理結果から実行対象・未委任判断・完了条件を一意に確認でき、Taskの完了とObjectiveの成果受入を別に保持する。
 - 明示拒否、判断待ち、受理後の結果不明を成功や未発行へ丸めない。
 - 結果不明時は元の依頼識別情報を保持し、同じ依頼の状態を再観測する。新しいTaskとして自動再発行しない。
 - 取消の詳細、実行方式および観測方式は後続契約で具体化するが、ここで定義した結果区分を弱めない。
 
 ### 失敗・回復・副作用
 
-- 失敗: 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Task完了をObjective受入へ、Objective受入をMilestone受入へ推定した場合は契約違反としてEffect 0で停止する。
-- 副作用: 受理前はEffect 0。受理後はTask作成だけを許し、Provider Effectは別状態とする。
-- 受理前の拒否またはblockedは提案へ戻せる。受理後の結果不明は同じ依頼識別情報の再観測へ戻す。Objective差戻しは同じObjectiveのTask根拠と受入条件の確認へ、Milestone差戻しは同じMilestoneのObjective根拠と受入条件の確認へ戻す。判断待ちは対象ObjectiveまたはMilestoneの判断へ戻す。
+- 失敗: 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Taskの完了だけを根拠に受入済みとしてはならない。対象、根拠または認可を確認できなければ判断を適用しない。
+- 副作用: 委任は受理された場合だけTaskを作成できる。成果受入は対象Objectiveの判断だけを記録し、回答と適用を分ける。どちらの操作もProviderの起動やGit操作を直接発行しない。
+- 受理前の拒否またはblockedは提案へ戻せる。受理後の結果不明は同じ依頼識別情報の再観測へ戻す。Objectiveの差戻し・判断待ちでは、同じObjectiveの根拠と受入条件を再確認する。結果不明なら同じ判断を照会し、新たな判断や試行を自動で作らない。
 
 ### 受入条件と検証義務
 
@@ -78,9 +76,9 @@
 | 境界 | 委任範囲内／範囲外、判断主体一致／不一致を分け、未委任範囲を受理しない |
 | 失敗 | 不足・競合・未承認範囲、または下位完了から上位受入を推定する要求はEffect前に停止し、暗黙に補完しない |
 | 観測不能 | 受理後の観測不能を`結果不明`として同じ依頼識別情報へ結合し、未発行・完了・新規Taskへ丸めず再観測する |
-| 完成段階 | Task完了、Objective受入、Milestone受入を別の状態・判断として保持し、下位完了から上位受入を推定しない |
+| 完成段階 | Taskの完了とObjectiveの成果受入を別にする。Milestoneの進行状態はロードマップから読み、成果受入の結果で変更しない |
 | 対応UI | [UI-000002](../../../04_UI/Definitions/UI-000002/ui_definition.md)の委任範囲・権限・受理結果と契機・結果・失敗が一致する |
-| 対応UI | [UI-000004](../../../04_UI/Definitions/UI-000004/ui_definition.md)のTask根拠、Objective受入判断、Milestone受入判断および三段階の区別が一致する。委任の提案・受付・拒否はUI-000002との対応で確認する |
+| 対応UI | [UI-000004](../../../04_UI/Definitions/UI-000004/ui_definition.md)のTask根拠、Objectiveの成果受入とTask完了の区別が一致する。委任の提案・受付・拒否はUI-000002との対応で確認する |
 
 ### 対応するUI
 
@@ -160,16 +158,16 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 | 責務候補 | 状態Owner | 決定権限 | Effect／非該当 | 主な失敗境界 |
 |---|---|---|---|---|
 | [Project実行のArchitecture定義](../../Definitions/ARCH-000004/architecture_definition.md) | 委任受付 | Project運営者が委任範囲を判断する。Runtimeは範囲を拡張しない | 受理前はEffect 0。受理後はTask作成だけを許し、Provider Effectは別状態とする | 不足・競合・未承認範囲はEffect前に停止する。明示拒否は再発行しない。受付後の結果不明は同じRequestを再観測する |
-| [Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md) | Objective／Milestone Acceptance Decision Record | Project運営者がTask根拠からObjective受入を、Objective根拠からMilestone受入を判断する。下位完了から上位受入を推定しない | Objective／Milestoneの受入・差戻し・判断待ちだけを記録する。Task作成やProvider Effectは発行しない | Task完了をObjective受入へ、Objective受入をMilestone受入へ推定した場合はEffect 0で停止する |
+| [Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md) | Objective Acceptance Decision Record | 現在の権限を持つ人が、終了したObjectiveの受入条件と同じ調停のTask試行に結び付く根拠から判断する | 対象Objectiveの判断だけを記録し、回答と適用を分ける。Task作成、Providerの起動、Git変更、ロードマップ更新は行わない。 | Task完了だけで承認せず、対象や根拠が一致しない要求は適用しない |
 
 ### 観点別評価
 
 | 観点 | 判定 | 根拠・引渡し |
 |---|---|---|
-| Responsibility | 評価済み | 委任の提案・受付・拒否とTask作成は[Project実行のArchitecture定義](../../Definitions/ARCH-000004/architecture_definition.md)へ、Objective／Milestoneの受入・差戻し・判断待ちの記録は[Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md)へ、入力Contractを意味変更せず渡す。 |
-| Boundary／Component／Interface | 評価済み | 委任受付Port、Task作成境界、読取り専用のProject Management Projection Port、Objective／Milestone Acceptance Decision Portを分ける。受入判断PortはTask作成やProvider Effectを発行せず、読取り投影Portは受入判断を記録しない。 |
-| Data／State Ownership | 評価済み | 委任受付、Task、読取り投影、Objective／Milestone Acceptance Decision Recordを別Ownerとし、UI表示、SPEC結果および内部状態を同一視しない。 |
-| Failure／Recovery | 評価済み | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Task完了をObjective受入へ、Objective受入をMilestone受入へ推定した場合は契約違反としてEffect 0で停止する。Recoveryは入力定義にある場合だけ保持する。 |
+| Responsibility | 評価済み | 委任の提案・受付・拒否とTask作成は[Project実行のArchitecture定義](../../Definitions/ARCH-000004/architecture_definition.md)へ、Objectiveの受入・差戻し・判断待ちの記録は[Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md)へ、入力Contractを意味変更せず渡す。 |
+| Boundary／Component／Interface | 評価済み | 委任受付Port、Task作成境界、読取り専用のProject Management Projection Port、Objective Acceptance Decision Portを分ける。受入判断PortはTask作成やProvider Effectを発行せず、読取り投影Portは受入判断を記録しない。 |
+| Data／State Ownership | 評価済み | 委任受付、Task、読取り投影、Objective Acceptance Decision Recordを別Ownerとし、UI表示、SPEC結果および内部状態を同一視しない。 |
+| Failure／Recovery | 評価済み | 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。明示拒否は失敗扱いで再発行せず、判断待ちは未完了として保持する。Taskの完了だけを根拠に受入済みとしてはならない。対象、根拠または認可を確認できなければ判断を適用しない。Recoveryは入力定義にある場合だけ保持する。 |
 | Security／Trust | 評価済み | 入力定義のAuthority、開示、Effect 0および非推定条件を保持する。Project運営者の受入判断AuthorityをTask作成、Provider Effectまたは読取り投影へ流用しない。 |
 | Quality Constraint | 評価済み | 未観測・不明・制限・失敗を成功または不存在へ丸めない。三段階の非推定、読取り投影のEffect 0、受入判断記録からTask作成・Provider Effectが発生しないことを別々に検証可能にする。 |
 | Human Input | 継承あり | REQ-000002: プロジェクト運営者／PMが「複数AIへ任せる範囲と権限を理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000003: プロジェクト運営者／PMが「目的と受入条件で節目を委ねる」を行う際の判断基準、許容負担、利用環境および失敗後の選択。 |
@@ -183,7 +181,7 @@ Human Inputの判断者は「プロジェクト運営者／PMを代表する利�
 | Architecture定義候補 | 処置 | 判断理由 |
 |---|---|---|
 | [Project実行](../../Definitions/ARCH-000004/architecture_definition.md) | Same | 委任、状態照会、再試行／回復選別、清掃、引継ぎを同じRequest／Task／Recovery Identityへ結ぶ。ただし受付、実行、Recovery、清掃は独立した状態機械と終了条件を持つ。 |
-| [Project・Portfolio状態投影と受入判断記録](../../Definitions/ARCH-000005/architecture_definition.md) | Same | Task完了、Objective受入、Milestone受入の三段階と、Objective／Milestoneの受入・差戻し・判断待ちを専用のAcceptance Decision Portへ渡す。読取り投影、委任の提案・受付・拒否およびTask作成とは混ぜない。 |
+| [Project・Portfolio状態投影と受入判断記録](../../Definitions/ARCH-000005/architecture_definition.md) | Same | Task完了とObjectiveの成果受入の区別、および対象Objectiveの判断を専用のAcceptance Decision Portへ渡す。読取り投影、委任の提案・受付・拒否およびTask作成とは混ぜない。 |
 
 ## 5. UI観点との統合時に確認すること
 

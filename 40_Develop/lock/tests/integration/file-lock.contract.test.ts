@@ -12,7 +12,43 @@ import path from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
-import { acquireLock } from "../../src/index.ts";
+import { acquireLock, observeLockGeneration } from "../../src/index.ts";
+
+test("ロック世代の観測は不存在・取得済み・読取り不明を分け、記録を変更しない", (t) => {
+  const request = fixture(t);
+  assert.deepEqual(observeLockGeneration(request), { status: "missing" });
+  const result = acquireLock(request);
+  assert.equal(result.status, "acquired");
+  const target = path.join(request.directory, request.name);
+  const before = fs.readFileSync(target);
+  try {
+    assert.deepEqual(observeLockGeneration(request), {
+      status: "present",
+      generation: result.lock.reference.generation,
+    });
+    assert.deepEqual(
+      observeLockGeneration({ ...request, identity: "test:other-resource" }),
+      { status: "unconfirmed" },
+    );
+    assert.equal(result.lock.assertLive(), true);
+    assert.deepEqual(fs.readFileSync(target), before);
+  } finally {
+    assert.equal(result.lock.release(), true);
+  }
+  fs.writeFileSync(target, "incomplete record");
+  assert.deepEqual(observeLockGeneration(request), { status: "unconfirmed" });
+  assert.equal(fs.readFileSync(target, "utf8"), "incomplete record");
+  const record = JSON.parse(before.toString("utf8"));
+  for (const owner of [
+    { ...record.owner, processIdentity: "" },
+    { ...record.owner, processId: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    const invalid = `${JSON.stringify({ ...record, owner })}\n`;
+    fs.writeFileSync(target, invalid);
+    assert.deepEqual(observeLockGeneration(request), { status: "unconfirmed" });
+    assert.equal(fs.readFileSync(target, "utf8"), invalid);
+  }
+});
 
 test("未完了操作はdescriptorを閉じLock Fileを保全し再取得を拒否する", (t) => {
   const request = fixture(t);

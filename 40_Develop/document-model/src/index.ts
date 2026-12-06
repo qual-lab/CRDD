@@ -163,8 +163,13 @@ export {
   inspectQualityConsistency,
   inspectQualityLocalItemOwnership,
 } from "./quality/validation.ts";
-export { parseRepositoryReleaseProjectionMarkdown } from "./release/parse.ts";
-export type { RepositoryReleaseProjection } from "./release/types.ts";
+export {
+  MILESTONE_ID,
+  parseRepositoryMilestonesMarkdown,
+  parseRepositoryReleaseProjectionMarkdown,
+  type RepositoryMilestone,
+} from "./roadmap/parse.ts";
+export type { RepositoryReleaseProjection } from "./roadmap/types.ts";
 export {
   type FixedQualityCandidate,
   fixQualityCandidate,
@@ -197,17 +202,17 @@ export {
   parseCanonicalDocument,
   parseChangelog,
   parseReadme,
-} from "./release/parse.ts";
+} from "./roadmap/parse.ts";
 export type {
   CanonicalDocument,
   Changelog,
   Readme,
   ReleaseConsistencyRequest,
-} from "./release/types.ts";
+} from "./roadmap/types.ts";
 export {
   inspectReleaseConsistency,
   inspectReleaseDocuments,
-} from "./release/validation.ts";
+} from "./roadmap/validation.ts";
 export { createFilesystemRepositoryObservationPort } from "./repository/create-observer.ts";
 export {
   observeRealitySymbolRepository,

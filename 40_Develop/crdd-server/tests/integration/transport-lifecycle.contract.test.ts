@@ -22,24 +22,16 @@ import {
   Server,
   type ServerContext,
 } from "@modelcontextprotocol/server";
-import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-import {
-  createMcpServerFactory,
-  type McpCoordinatorDependencies,
-} from "../../src/transport/mcp-server.ts";
-import type { McpServerFactory } from "../../src/transport/mcp-types.ts";
-import {
-  runCoordinatorStdioFixture,
-  startCoordinatorHttpFixture,
-  startMcpHttpFixture,
-} from "../fixtures/sdk-request.ts";
-import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 import {
   createApiServer,
   createSharedBodyAdmission,
 } from "../../src/transport/api-http.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
+import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
+import type { McpServerFactory } from "../../src/transport/mcp-types.ts";
 import { fixtureMcpHttpAccess } from "../fixtures/mcp-http.ts";
+import { startMcpHttpFixture } from "../fixtures/sdk-request.ts";
+import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 
 const SDK_META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -574,20 +566,20 @@ test("SDK stdioは実行中取消を伝播してOwner joinと意味結果を保�
 });
 
 /**
- * 高水準SDKの候補でも、応答を失った実行の終了と回復情報を追跡できることを確認する。
+ * 高水準SDKを使う両通信方式で、応答を失った処理の終了と回復情報を追跡する。
  * @trace EST-IT-002
- * @boundary ローカルHTTP／stdioストリームと合成Objective。実AI・実回復・保存なし。
+ * @boundary ローカルHTTP／stdioストリームと合成Tool。実AI・実回復・保存なし。
  */
-test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復結果まで待つ", {
+test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復結果まで待つ", {
   timeout: 10_000,
 }, async () => {
-  const tool = "crdd.start_run";
+  const tool = "crdd.list_projects";
   const inputSchema = fromJsonSchema({
     type: "object",
     properties: {},
     additionalProperties: false,
   });
-  const bearerToken = "local-mcp-migration-lifecycle-bearer";
+  const bearerToken = "local-mcp-lifecycle-fixture";
   const call = {
     jsonrpc: "2.0",
     id: 1,
@@ -619,10 +611,10 @@ test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復�
     let ownerResult: typeof recovery | undefined;
     let cancellationSourceObserved = false;
     let calls = 0;
-    const candidate: McpServerFactory = {
+    const factory: McpServerFactory = {
       async createServer(_raw, transportSignal, observe) {
         const server = new McpServer(
-          { name: "crdd-mcp-migration-probe", version: "1" },
+          { name: "crdd-mcp-lifecycle-fixture", version: "1" },
           { capabilities: { tools: { listChanged: false } } },
         );
         server.registerTool(
@@ -665,7 +657,7 @@ test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復�
       },
     };
     if (transport === "http") {
-      const listener = await startMcpHttpFixture(candidate, {
+      const listener = await startMcpHttpFixture(factory, {
         port: 0,
         bearerToken,
       });
@@ -720,7 +712,7 @@ test("McpServer候補はHTTP切断とstdio通知を実行側へ伝え、回復�
       let ended = false;
       let resultAtClose: typeof recovery | undefined;
       const running = runMcpStdioFixture(
-        candidate,
+        factory,
         input,
         sink.stream,
         deadline,
@@ -883,29 +875,6 @@ test("SDK stdioは小frameの待機総量でも128KiBを強制する", async () 
 const TOKEN = "integration-boundary-token-0123456789abcdef";
 
 /**
- * dependenciesのTest準備責務を実行する。
- *
- * @responsibility dependenciesがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace EST-IT-001
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus dependenciesを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary EST-IT-001=Direct Boundary: mcp Test Source→対象契約
- */
-function dependencies(
-  overrides: Partial<McpCoordinatorDependencies> = {},
-): McpCoordinatorDependencies {
-  return {
-    resolvePrincipalId: () => "integration-principal",
-    runObjective: async () => assert.fail("objective not expected"),
-    getProjectState: async () => assert.fail("state query not expected"),
-    ...overrides,
-  };
-}
-
-/**
  * outputのTest準備責務を実行する。
  *
  * @responsibility outputがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
@@ -928,102 +897,61 @@ function output() {
   return { stream, read: () => content };
 }
 
-/**
- * stdio blockはparent EOFで進行要求を取消してjoin後に終了するを検証する。
- *
- * @responsibility stdio blockはparent EOFで進行要求を取消してjoin後に終了するの合否判定を所有する。
- * @trace EST-IT-001
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus stdio blockはparent EOFで進行要求を取消してjoin後に終了するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-IT-001=Direct Boundary: mcp Test Source→対象契約
- */
-test("stdio blockはparent EOFで進行要求を取消してjoin後に終了する", async () => {
+/** EOFは通信中のToolを取り消し、担当処理が閉じるまで待つ。 @trace EST-IT-001 */
+test("stdio blockはparent EOFで進行要求を取消してjoin後に終了する", {
+  timeout: 10_000,
+}, async () => {
   const input = new PassThrough();
   const sink = output();
-  let wasCancelled = false;
-  let markStarted!: () => void;
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve;
-  });
-  const running = runCoordinatorStdioFixture(
-    dependencies({
-      runObjective: async (_request, signal) =>
-        new Promise((resolve) => {
-          markStarted();
-          /**
-           * cancelのTest準備責務を実行する。
-           *
-           * @responsibility cancelがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
-           * @trace EST-IT-001
-           * @precondition 呼出し元Test Caseが必要な入力を渡す。
-           * @stimulus cancelを呼び出す。
-           * @observation 返却値、生成fixtureまたは観測値を取得する。
-           * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
-           * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
-           * @boundary EST-IT-001=Direct Boundary: mcp Test Source→対象契約
-           */
-          const cancel = () => {
-            wasCancelled = true;
-            resolve({
-              contract: "crdd-coordinator/objective-intake/v4",
-              status: "cancelled",
-              reason: "coordinator_parent_lost",
-              requestId: "integration-request",
-              projectId: "integration-project",
-              milestoneId: "integration-milestone",
-              queueId: null,
-              projection: null,
-              cleanupConfirmed: true,
-              manualRecoveryRequired: false,
-              processRestartRequired: false,
-              recoveryIds: [],
-              recoveryObligations: [],
-              effectState: "settled",
-            });
-          };
-          if (signal.aborted) cancel();
-          else signal.addEventListener("abort", cancel, { once: true });
-        }),
-    }),
+  const started = executionGate();
+  const cancelled = executionGate();
+  const release = executionGate();
+  const running = runMcpStdioFixture(
+    async (_raw, signal) => {
+      await new Promise<void>((resolve) => {
+        const cancel = () => {
+          cancelled.resolve();
+          resolve();
+        };
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+        started.resolve();
+      });
+      await release.promise;
+      return protocolComplete(1, {
+        content: [],
+        structuredContent: {
+          reason: "fixture_parent_lost",
+          cleanupConfirmed: true,
+          manualRecoveryRequired: false,
+        },
+      });
+    },
     input,
     sink.stream,
   );
-  input.write(
-    `${JSON.stringify({
-      jsonrpc: "2.0",
-      id: "integration-objective",
-      method: "tools/call",
-      params: {
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-        name: "crdd.start_run",
-        arguments: withCallerPlan({
-          requestId: "integration-request",
-          projectId: "integration-project",
-          milestoneId: "integration-milestone",
-          objective: "observe transport lifecycle",
-          repositoryRevision: "a".repeat(40),
-          acceptanceCriteria: ["Cancellation is observed."],
-          allowedPaths: ["result.txt"],
-          readPaths: ["README.md"],
-          maximumConcurrency: 1,
-          maximumReplans: 0,
-          originLane: "interactive",
-        }),
-      },
-    })}\n`,
-  );
-  await started;
-  input.end();
-  const result = await running;
-  assert.equal(wasCancelled, true);
-  assert.equal(result.status, "completed");
-  assert.match(sink.read(), /coordinator_parent_lost/u);
+  try {
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { _meta: SDK_META, name: "crdd.list_projects", arguments: {} },
+      })}\n`,
+    );
+    await started.promise;
+    input.end();
+    await cancelled.promise;
+    release.resolve();
+    const result = await running;
+    assert.equal(result.status, "completed");
+    assert.equal(result.semanticResultObserved, true);
+    assert.match(sink.read(), /fixture_parent_lost/u);
+  } finally {
+    input.end();
+    release.resolve();
+    await running;
+  }
 });
 
 /**
@@ -1039,7 +967,7 @@ test("stdio blockはparent EOFで進行要求を取消してjoin後に終了す�
  * @boundary EST-IT-002=Direct Boundary: mcp Test Source→対象契約
  */
 test("HTTP blockはidle接続とlistenerをcloseで回収し、再接続を拒否する", async () => {
-  const server = await startCoordinatorHttpFixture(dependencies(), {
+  const server = await startMcpHttpFixture(createMcpServerFactory({}), {
     port: 0,
     bearerToken: TOKEN,
   });

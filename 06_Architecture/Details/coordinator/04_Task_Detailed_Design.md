@@ -1,118 +1,28 @@
 # CoordinatorのTask状態・資源詳細設計
 
-## Owner喪失時の観測と状態更新
+現行の保存先・更新・技術回復記録は[実行モデルの分割保存](../execution-model/03_Repository_Storage.md#分割保存)が所有する。本書は、Coordinatorでの試行の引渡し・段階処理・終了確認と、その検証への接続を説明する。
 
-Coordinatorは現在Owner、元Operationの相関及び明示不存在を観測する。活動中TaskのOperation集合と観測結果をtask_owner_lossとしてEMの既存保存へ渡す。保存と同版の開始候補捕捉が成功してからrequired通知・Queue再開へ進み、別の候補生成・保存転送は行わない。
+## 起動元の中断と技術回復
 
-matched観測で得た元の回復IDは、保存拒否・保存不明・保存後metadata不正でも既存recoveryIds／回復義務へ搬送する。任意の診断通知は既存Adapterがthrow／Promise拒否を捕捉し、回復の停止条件へ追加しない。Task回復ID自体を操作Authorityとは扱わない。
+起動元の停止、技術資源の回収、試行の終端保存、作業領域の実行枠の解放は別の確認である。同じTask・試行・起動世代に結び付け、元プロセスや資源を確認できなければ、元の作業領域の実行枠を再利用しない。その枠に回復不明が残ることだけを理由に、別の作業領域の試行は停止しない。回復処置だけでTaskの成功、次のTaskの開始、他の作業領域の終了を確定しない。
 
-## 回復義務の有限保存境界
-
-回復の適用対象選択・技術実行・通知はCoordinatorが所有する。requiredからrecovering、recoveringからsettled、処置済みTask集合のready化は、既存saveProjectExecutionStateのtask_recovery_start／task_recovery_settle／task_recovery_retryへ接続する。候補生成後に任意Stateを渡す旧二段保存は使わない。
-
-保存と同版の開始候補捕捉を確認してから、recovering／settled／retry_readyを通知し次処置へ進む。Dockerの専用完成回復が同版Stateを返した場合は二重更新しない。不明時は元kind・exact回復IDを保持する。Owner喪失の観測・結合はこの回復義務更新とは別のままである。
+停止・回収・保存の結果が不明なら、照合できた元の回復参照と未解決の記録を保全する。回復参照は対象の特定に使うが、処置の認可はその時点で別に確認する。記録の欠測や履歴から、資源の不存在や再実行の許可を推定しない。
 
 ## 型付き観測と検証JSONの境界 — 2026-10-30
 
 AI Adapterが内部検査を終えた観測は、Executorの`CompletionResult`からTaskの段階結果、診断組立て、最終投影まで型を維持して受け渡す。同Process内でProvider観測を再検査する公開APIには依存しない。`lifecycle/validation.ts`の`createTaskStageDiagnostic`は、型付き観測とExecutorの申告Path件数、またはReviewerの判断と件数を組み立てる。これらの相関検査をProvider観測検査の撤去と一緒に削除しない。
 
-検証ツールがJSONから診断を読み戻す経路は`coordinator/tests/support/task-diagnostic.ts`が所有する。未知field・動的Property・不正数値・旧観測の部分欠測を検査してから同じ診断組立てへ渡す。Codex観測の内部検査には既存AI Adapterの検証専用入口を使い、製品Sourceからscriptsや検証専用入口へ依存しない。通常AI Adapter Rootへ観測Inspectorは公開せず、保存済み旧診断の受理と本番の型付き結果搬送を混同しない。
+試験用の診断受信は `coordinator/tests/support/workspace-task-diagnostic.ts` が担う。現在の診断名、型・相関、JSONの重複キーと深さを確認し、受信できなかった通知も元の出力を変えない。これは試験用の観測であり、製品の実行許可や回復条件には使わない。
 
-## 共通保存への移管目標 — 2026-10-27
+## リポジトリのAI選定
 
-[Runtime Domain単一保存契約](../execution-model/05_Runtime_Domain.md#runtime-domain-storage)を、移管後の定義・管理実行記録・受領・履歴の相関正本とする。既存の単一保存Bの保証を維持するが、現行v5の固定実行選定をCore必須値にしない。新Schema全field対応と元Ownerの一回性確認は実装前条件。以下のv5・Bの具体実装は移管元の比較基準として保持し、移行済みと表示しない。
-
-Cの物理統合により、本書が所有するTask・Objective・状態保存の実装は`40_Develop/coordinator`へ配置する。独立Orchestrator Packageを必要とせず、単発Executionと同Package内で責務を分ける。以下の単一保存方式を2026-10-22に目標として採用した。旧二保存方式の本文・Schema・Lock・CAS・ACKは移管元の保証を照合する基準であり、新方式の実装済み契約とは扱わない。過去の試験結果を統合後の全体成立へ流用しない。
+新しい試行はリポジトリの設定から実行担当・独立レビュー担当を解決する。同じ実行と是正では同じ実行担当を使い、レビューの継続判断から戻る場合は元の試行に保存した選定を使う。現在の既定値へ差し替えず、担当・実行に必要な条件を確認できなければ開始しない。技術記録に結び付ける値は[操作識別情報](01_Architecture.md#docker-operation-identity)を参照する。
 
 <a id="unified-storage-lifecycle"></a>
-
-## 単一保存方式の採用とLifecycle — 2026-10-22
-
-状態: 単一Writer・共通Owner・統合保存Root・履歴・耐久受領のSource接続、旧二段ACK経路の撤去・試験移行、外部AIなしの最終固定回帰は完了し、限定独立再確認済み。現在状態はRepository-localの`.crdd/execution-model/state.json`、通常終了要約は同じ領域の`history.jsonl`、運用設定は`.crdd/config/coordinator.json`へ統合する。旧二Writerの上へ第三の同期層を追加せず、旧保存形式の移行はフロントAI手順が所有する。現在の検証結果と未確認範囲は[実施計画](../../../99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#375-保存統合bの最終確認)を参照する。
-
-### 保存する事実と寿命
-
-| 事実 | 一意な所有先 | 終了・参照の扱い |
-|---|---|---|
-| 保存改訂・変更前Hash・検証済みRoot結合 | Snapshot全体に一組 | 保存の比較交換は一つ。Taskの業務世代、Owner世代、受付世代は別意味なので維持する |
-| Task／Objectiveの進行、Queue、Workspace | 既存業務モデルの各記録 | Operation終了と別寿命。WorkspaceをTask完了で削除せず、Taskも後続判断・参照がある間は残す |
-| Process・Container等の観測、一次失敗、cleanup | 元Operationの技術記録 | Task側の技術状態は参照から導出する。同じcleanup真偽を別の正本へ保存しない |
-| exact回復義務 | 発生元のOperation又は既存Lease／判断記録に一度だけ保持 | Taskは参照と再開判断を持つ。Task失敗・試験終了や履歴期限を義務解消にしない |
-| Taskへの結果反映・Task固有の終端事実 | 同じSnapshotのTask結果と関連Operation除去 | Task／Attempt／Operation／回復参照を照合し、異なる実行へ付け替えない。保存済み応答喪失は同じ候補で再確認する |
-| 統合・採用の成果 | 既存のintegration／adoption結果契約 | AI単発実行結果と同じものではない。`results`区画を機械統合しない |
-| 履歴移送 | 元の終端記録と小さな確定checkpoint | 要約本文の正本を二つ作らず、固定Identity・行Hash・段階で相関。未確定の元記録は履歴確定まで保持する |
-
-Taskが後から必要とする結果・受理・未解決義務を、期限で消える履歴だけへの参照にしない。Operationから技術資源情報を整理できるのは、必要な耐久結果・受理と未解決義務が失われず、履歴確定も確認できた場合だけである。判断は同じStateへ保存し、参照中又は必要な履歴未確定の判断を通常履歴の期限だけで退役させない。
-
 <a id="task-attempt-storage-facts"></a>
+<a id="compact-runtime-storage"></a>
 
-#### Task／Attempt固有の事実と技術Operationの境界
-
-Taskが観測した結果不明と、技術Operationのcleanup不明を区別する。単発技術Operationがない経路へ架空のDocker記録を作らない。Taskのsettlementは、未終端・明示未発行・技術保存を持たないExecutorの元結果・同じ論理操作に属する技術Operation集合のいずれかを保持する。
-
-公開cleanupConfirmed／recoveryUnresolvedは保存した元事実と技術Operationから投影する。結果不明、元参照欠落、未解決義務はそれぞれ停止条件とし、Operationが見つからないことを問題不存在へ読み替えない。複数Provider／Reviewerに対応する同じTaskの技術Operationは全件を照合する。
-
-| 情報 | 保存・投影の境界 |
-|---|---|
-| Task結果 | 技術Operation参照又はExecutorの確認済み終端事実。同じAttempt／Operationへ結合し、retry時に別Attemptへ付け替えない |
-| Docker回復義務 | exact kind／recoveryIdで元Operationを参照し、技術段階・cleanupを投影する |
-| Task固有義務 | Lease／判断／Processの元Ownerを維持し、必要なrequired／recovering／settledを保存する |
-| 技術Operation | Task終端の同時保存まで保持。単独操作は既存の終了Writerで整理する |
-| 結果受領・配送 | 独立した受領本文・resultReceipts・resultAcceptanceIds・pendingDeliveries・ACK段階は持たない |
-
-実行モデルは[現行保存形式](../execution-model/03_Repository_Storage.md)に従い、改訂・元Hash・保存ディレクトリの実体結合・各区画を一つの `state.json` へ保存する。Task未使用の単独操作では業務結合と受付世代をnull、Task区画を空にする。旧二Snapshotを内包するEnvelopeや互換Readerは作らない。旧データの移行はフロントAIが担当する。
-
-### 履歴とTask終端の保存順序
-
-1. Effect前Intentと元Identityを保存する。
-2. 実終端・資源回収・Lease解放の観測を元Operationへ保存する。Task結果不明と技術不明を混ぜない。
-3. 元終端から同じ履歴行・時刻・Hashを固定し、history.pending.jsonlの出版と読戻しを確認する。重複appendや時刻再生成をしない。
-4. Task結合では同じTask／Attempt／Operationと全技術終端・実履歴行を照合し、Task結果保存と関連Operation除去を一つのSnapshot CASで確定する。単独Operationは既存終了Writerへ接続する。
-5. 保存・読戻し・排他解放後に現在世代・Revision・競合を再確認してQueue整理／retryへ進む。Task保存前の取消・不明では保持中のexact回復参照を返す。
-
-未解決参照、未確認cleanup、必要履歴欠測・重複・内容差、Task省略又はID付替えは除去を拒否する。現在Operationが参照する行は通常の保持期限を超えても保持し、除去後だけ設定に従う期限整理へ戻す。履歴保持期限を越えたことだけで回復・Task完了を補完しない。
-
-### 正常・中断・整理
-
-| 経路 | 残す情報と次の処置 | 禁止する短絡 |
-|---|---|---|
-| 正常 | 技術終端・履歴確認後にTask結果とOperation除去を同時保存 | AI終了だけでTask／Workspace／採用を一括完了にしない |
-| 開始前取消 | 未発行を確認し、今回取得資源だけを解放 | 取消通知から未発行・解放成功を補完しない |
-| 開始後取消・親喪失 | 同じIdentity・発行済み／unknownを保持し、fresh Root・資源・排他で再入場 | Capabilityの復元・別Task生成・自動AI再実行をしない |
-| 履歴保存中断 | 同じ固定行と元Operationを保持して出版のみ再開 | Provider再実行・未確認Operation除去をしない |
-| Task保存前停止 | 技術終端を巻き戻さず、Operationとexact参照を保持 | 技術回収だけでTask保存を成功にしない |
-| 保存済み応答喪失 | 同じ候補・改訂・元Hash・Ownerと現在本文を照合して一重確定 | 別ACK保存・新候補の自動再適用をしない |
-| 期限整理 | 参照が解消した要約だけ設定に従って整理 | 未解決・参照中の履歴を削除しない |
-
-state.jsonとhistory.jsonlの確定は別更新であり、原子的な二File保存とは主張しない。元結果を残し、履歴確認後にだけOperationを除去する。通常のflush／rename／読戻しを突然の電源断への無条件保証へ拡大しない。
-### 実装の切替単位と成立確認
-
-- 統一Schemaと一意な情報配置を固定し、保存モデル・遷移を純粋試験で確認する。
-- 既存の保存処理を一つのWriterと保存排他へ実移管する。並行した二重書込み・第三Writerを本番へ接続しない。
-- OperationとTask／Queue／Workspaceを同じ保存へ接続し、履歴確認後のTask終端と関連Operation除去を同時保存する。内部ACKリレー・受理Readerの保存再入場を撤去する。
-- 履歴出版と期限整理を同じOwnerの再入場へ接続し、旧Writer・旧保存Root／設定Readerを撤去する。
-- 実Filesystemでwrite／flush／rename／読戻しの各中断、保存済み／応答喪失、履歴出版済み／state未確認、同時更新を反証する。取消・親喪失は合成子Processでjoinと残存を観測する。
-
-今回の条件で追加保証を成立させられない場合は、管理機構を増築する前に不足する保証と代替案を人間へ返す。実AI・実Docker・②の保持物を使用した検証は本設計から許可されない。旧設計の機械対応と過去Evidenceは移管元保証として維持し、新方式のSource・本番接続・新しい観測が揃うまで完成を表示しない。
-
-Workspace方式の横断契約は[作業領域の設計](05_Workspace.md)を参照する。並列実行では既存のTask／Attempt／Queue／保存・判断を再利用する。実行の長期排他は登録済みWorkspaceに結合し、共有Git・正本・Provider資源の排他は別に維持する。ServerはGraphごとに子Processへ委譲し、取消・結果・回復を元Queueに返す。開始通知後の取消では、子からの確認済み清掃を待ち、未発行とは扱わない。別Queueの所有や結果は変更しない。旧状態を機械コピーしない。新方式の保存契約は[EMの保存設計](../execution-model/03_Repository_Storage.md)、移行対象と検証状況は[並列実行の変更計画](../../../99_Roadmap/Changes/CHG-000082/workspace-parallel-execution-plan.md)に記録する。
-
-状態: 設計候補
-担当責任者: Qual-Lab
-最終更新日: 2026-10-08
-
-### Repository別AI選定の保存境界
-
-この節の初期設計で用いたProject状態`v2`・内部Snapshot`v5`は履歴上の契約である。現在の値契約と単一の`.crdd/execution-model/state.json`の物理形式は[実行モデルの保存設計](../execution-model/03_Repository_Storage.md)を正本とし、旧版と併用しない。
-
-| 所有する値 | 寿命と更新条件 |
-|---|---|
-| Project rootの`taskExecutionSelections` | 最初のObjective受付で同一設定から編集担当・独立レビュー担当を固定する。同じMilestoneでは世代が進んでも差替えない。Task個別へ複製しない |
-| 各選定の十項目 | Provider、Model識別子・種別、Effort、用途、Catalogと設定のIdentity、役割、分類、選定元を閉形式で保持する。復元は現在Catalogを参照しない |
-| 再入場・再計画 | 保存した組を引き継ぐ。設定Readerを再度呼ばず、別Modelへ補完・fallbackしない |
-| 旧保存値 | 必須選定のない旧Stateは受理しない。移行はフロントAIが実行前に確認し、過去の実行値を現在設定から捏造しない。歴史Evidenceと保持中の②は対象外 |
-
-選定保持は、単発Taskの主担当と各stageのOperation Identity v5へ、役割に対応する完全選定と試行番号を直接搬送する。Selection Grantや別の選定ID／Hashを保存正本にせず、同期prepareから同じPlanを開始・Recoveryへ渡す。本文・資源Snapshot・現在Ownerの既存保存保証は維持する。
+旧単一保存の設計・検証は[当時の仕様と撤去計画](../../../99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#legacy-snapshot-storage)に記録する。現行の保存条件や回帰の根拠には使わない。
 
 ## Related
 
@@ -125,510 +35,112 @@ Workspace方式の横断契約は[作業領域の設計](05_Workspace.md)を参�
 
 ### 過去版の参照
 
-本書は現在の設計だけを更新する。v0.19.0時点の詳細設計と当時の件数は、現行文書へ上書きせず、`Git tag v0.19.0:06_Architecture/Details/coordinator/03_Project_Runtime_Design.md`で参照する。現在の件数と契約は本書および機械可読な設計対応から取得し、過去版の件数を現在値として利用しない。
+本書は現在の設計だけを更新する。v0.19.0時点の詳細設計と当時の件数は、現行文書へ上書きせず、`Git tag v0.19.0:06_Architecture/Details/coordinator/03_Project_Runtime_Design.md`で参照する。現在の契約は本書から取得し、過去版の件数を現在値として利用しない。
 
 ## 1. 目的と所有範囲
 
 ### Workspace接続の実装順序と移管先
 
-VCのWorktree技術APIは`9c462a2e`で実装・実Git試験済み。これはOrchestratorへの本番接続やGit取込を意味しない。次の接続では新しい別台帳・保存Directory・Lockを作らず、既存Snapshotと利用調停を更新する。
+作業領域（Workspace）には直接作業領域（Direct）と独立作業領域（Isolation）がある。どちらも同じ試行・待機行列・実行枠を使う。Git上の実体と登録の境界は[作業領域の設計](05_Workspace.md)、保存場所と更新は[実行モデル](../execution-model/03_Repository_Storage.md#分割保存)、入口と応答は[Workbench Server](../workbench-server/01_Architecture.md)を正本とする。
 
-| 順序 | 現行Sourceと変更先 | 固定する契約・終了条件 |
-|---|---|---|
-| 1. 保存・遷移 | Serverの`service/workspace.ts`→EMの`workspace/crud.ts`→EMの`composition/crud.ts`・`storage/store.ts`、EMの`composition/transition.ts`、Coの`lifecycle/types.ts`／`lifecycle/validation.ts` | 現Snapshotの同じ`state.json`へWorkspaceの現在集合を追加する。所属Repository・方式・IsolatedのUUID／Base／確認HEAD、現在必要な作成／終了処置と明示保留期限を持つ。Task／Queueは対象参照だけを持ち、WorkspaceへTask一覧を重複保存しない |
-| 2. 技術操作の接続 | 既存Snapshot Writer・操作Lease→VC公開API | 同対象の意図保存→Git作成／観測→結果保存。部分成立は同UUIDへ再観測する。Task終端・通常履歴整理で継続Workspaceを消さず、終了解決後は要約を既存履歴へ渡して不要な現在記録を除く |
-| 3. 受付・Task搬送 | Coの`lifecycle/validation.ts`、`lifecycle/execution.ts`、共有型`lifecycle/types.ts` | 新Workspaceの明示作成と既存WorkspaceへのTask依頼を分け、Objective受付だけでWorktreeを増やさない。要求→Queue→Task→Attemptの対象を固定し、既存Lease取得後の再読取り・retry・Replanでも対象を再照合する |
-| 4. 保存先と実行先の分離 | `lifecycle/execution.ts`、`lifecycle/types.ts` | 所属Repository Rootは状態保存・認可・回復・結果受領へ維持する。AIの実行Treeは別の入力として渡し、Rootを単純にWorktreeへ差し替えない。Coordinator／DI側の入力と保護を接続するまで新方式の本番Task開始を有効化しない |
-| 5. 採否・終了 | Serverの`service/workspace.ts`と既存Snapshot結果Writer、既存Decision・回復参照→VC削除 | 旧Bundleの採用ReceiptをGit取込完了の証拠にしない。新Git成果の取込又は不採用・破棄を確認→非使用→終了意図保存→Worktree／専用Ref削除の段階別保存→必要判断資料の処置→履歴確定・現在記録整理とする。採用後の自動片付けは実取込確認の実装と一体で接続する |
-
-移行元の`repositoryRoot`一値は状態保存と実行の両方に使われ、SnapshotにはWorkspace集合がなかった。現在は実行の長期Leaseを登録済みWorkspaceごとに分け、Directは同じRepositoryの他の実行と競合する。保存と共有Git操作はRepository単位の排他を維持する。使用中は既存Task・Queue・Lease・未解決回復から導出し、新たな監視・使用中台帳を追加しない。
-
-同一Project・Milestoneでも、開始・再送・回復では受付で固定したQueueだけを読む。別Queueの取得回復参照、完了、採用Receiptを再使用しない。採用ReceiptによるRepository改訂の例外も、元のQueueに属する証拠に限定する。
-
-| 現在の具体契約 | 値・処置 |
+| 境界 | 所有者と確認 |
 |---|---|
-| 保存形式 | 物理状態は `crdd-execution-model/state/v12`、内部投影は `project-snapshot/v9`。[保存設計](../execution-model/03_Repository_Storage.md)を正本とする。旧版・欠落集合を補完しない |
-| Workspace現在値 | 実行モデルの`WorkspaceRecord`。UUID、generation、baseCommit、head、phase（creating／ready／discarding）、holdUntil、pending、lastResult、primaryFailure。専用Branch／PathはUUIDからVCが導出。Task一覧は持たない |
-| Queue対象 | 新形式の保存QueueはworkspaceIdを必ず持つ。nullは所属Repositoryの現在Tree、UUIDはIsolatedの参照。新規受付時の指定省略はnullを記録するが、旧保存値の欠落をDirectへ補完しない。Taskは取得した同Queueの対象を継承する |
-| 内部操作入口 | CRDD Serverの`manageWorkspace`。実在するProject／Queueで対象Workspaceを確定し、Gitを伴う操作はRepository共通の管理Lock、保留・表示名は短期保存排他で処置する。架空Queue・採用専用Leaseは作らない。採用の証拠は元Queueに結合する |
-| 意図と保存 | 同ID・元世代・固定入力の意図保存→短期保存Lock解放→VC→同Lease・世代を再確認して結果保存。作成不明を別IDで再試行しない。初回Git失敗はprimaryFailureへ保持し、解決時は既存historyへcleanup失敗有無を要約する |
-| 終了 | 不採用・破棄の明示要求だけで専用資源を削除。別の未終了Queue参照・Task実行中・未解決回復・明示保留を拒否する。未終端の対象Queueはcancelledへ閉じ、既にcompleted／cancelledの結果は維持して参照だけ解除する。対象を暗黙にDirect実行へ切り替えない。必要資料の親Directoryが残る間は現在記録を保持する |
-| Task搬送 | Serverが選択済み対象を渡し、`confirmPreparedWorkspaceTarget`がTaskごとに実行モデル（EM）の保存状態と登録を再照合する。所属Root・実行Tree・Workspace ID・`baseCommit`・`head`を共通Attemptへ渡す。`repositoryRevision`でWorkspaceのHEADを代用しない |
-| 本番実行のGate | Coordinatorが新対象搬送に未対応の間、実Adapterは`single_task_workspace_execution_not_connected`をEffect前に返す。有限AI代役の成功を本番Provider・Direct新書込み境界の成立へ換算しない |
-
-作成中の再観測では、保存したBase・pending.expectedHeadと実HEAD／Branch HEADの一致、clean、非locked・非prunableを要求する。未成立は同IDのcreating意図を保持する。readyの継続作業にdirty禁止を拡張しない。Task対象確認の拒否は委譲前のno_effectとして扱い、架空の実行回復やProcess破棄を発行しない。Workspace操作結果のleaseReleasedは既存操作Leaseの解放だけを表し、Git資源の回収と混同しない。一次失敗のrecoveryIdは二次失敗で上書きせず、解放側の参照はreleaseRecoveryIdへ分離する。
-
-保存形式は既存の厳密codec・世代比較・相関検査・初期化・現在投影と同時切替する。旧形式の保全・移行・清掃はフロントAIが扱い、旧要求へ暗黙にDirectを補完する互換Readerは作らない。具体的fieldと公開入力はこの接続のSource編集前に固定する。旧Bundle・旧実行入口は置換能力とConsumer接続を確認するまで撤去済みと扱わない。
-
-正常例は同じIsolatedで複数Taskを継続し、途中Taskの終了ではTreeを保持する場合。非発火例はDirectのTask終了で、専用Worktree作成・削除をしない。境界例は終了解決待ちと新Task受付の競合、Worktree削除後のRef残存、必要判断資料の残存。情報不足例はVC更新後の保存失敗で、未実施へ巻き戻さず同対象を再観測する。試験はQA-000003の対象結合・再入場、QA-000005の採否、QA-000007の実Gitへ接続する。Orchestrator内の保存・Dispatcher接続と、外部Provider／Surface・採用取込の未接続を分ける。
-
-本書はCoordinator内のTask／Objectiveと共通保存のInterface、Record、資源、Lock、Authority、Effect、遷移、不変条件、失敗注入を所有する。以下の既存`orchestrator`系安定値は論理役割又は通信実値であり、独立Package・Root・Storeを表さない。旧設計は対応するGit tagに保持する。
-
-[上位アーキテクチャ](03_Task_Architecture.md)は責務、依存方向、公開APIと通知、Platform境界を所有する。[機械可読な設計対応](../../../07_Quality/Registry/coordinator-task-design-traceability.json)は本書を再定義せず、設計と実装・試験の対応切れを検出する検証用投影である。現行Symbol・旧実装Pathの対応表は移管前の基準であり、新配置の成立済み根拠ではない。Interface、Record、遷移とSemantic KeyはFolder改名だけで再採番しない。
+| 公開入口 | Serverがリポジトリ、主体、作業領域を認可する。HTTPとMCPは同じ業務操作を呼ぶ。単体CLIの単発Taskも同じ試行処理を使うが、調停や認可監視を常駐させない。 |
+| 対象の配置 | Version Controlが登録と作業ツリーを照合する。保存先のリポジトリと実際に編集する作業ツリーは分け、Coordinatorは確認済みの対象へだけ引き渡す。 |
+| 定義と試行 | 実行モデルがObjective、Task、試行、待機行列、判断と保存上の回復を扱う。 |
+| 実行と回復 | CoordinatorがTaskの引渡し、調停、段階の順序、同じ操作への回復を扱い、ExecutorとDocker隔離がProcess・環境・資源を実際に処置する。 |
 
 <a id="detailed-design-contract"></a>
 ## 2. Interface
 
-| ID | 所有者 | 実装状態 | 実装段階 |
-|---|---|---|---|
-| `IF-PROJECT-CORE` | `orchestrator_core` | `partial` | `durable_foundation_through_integration` |
-| `IF-SINGLE-TASK` | `single_task_adapter` | `partial` | `responsibility_separation_and_single_task_flow` |
-| `IF-STATE-STORE` | `project_state_store` | `partial` | `durable_foundation` |
-| `IF-QUEUE` | `durable_operation_queue` | `partial` | `durable_foundation` |
-| `IF-SCHEDULER` | `project_scheduler` | `partial` | `multi_task_execution` |
-| `IF-INTEGRATION` | CRDD Server／Workspace／Version Control | CRDD Serverは明示操作と現在認可を確認し、Version ControlでWorkspaceの通常コミットを正本へマージする。結果は共通Storageへ保存し、改訂を指定した状態照会・再入場で元計画と現在HEADの関係を確かめる場合に使う。品質受入には使わない。 |
-| `IF-TRANSPORT` | `transport_adapter` | `partial` | `single_task_flow` |
-| `IF-DECISION` | `human_decision_controller` | `partial` | `human_decision_flow` |
-| `IF-PLATFORM` | `technical_owners` | `partial` | `responsibility_separation` |
-
-### 再編後の実装担当
-
-上表の所有者値は論理的な役割である。実装Packageと混同せず、次の担当へ対応する。既存IDを下位APIの実装型へ移すだけの逆依存は作らない。
-
-| Interface | 新しい実装担当 | 保存・呼出し境界 |
-|---|---|---|
-| `IF-PROJECT-CORE`、`IF-QUEUE`、`IF-SCHEDULER` | Coordinator内Task／Objective | 純粋な選択・遷移と、共通Storageへの業務更新を分ける。 |
-| `IF-SINGLE-TASK` | Coordinator内Execution | Taskが解決済み対象を渡す。Provider差はAI Adapter、実資源終了はExecutionと専門Packageが観測する。単発の結果は `schemaVersion: 2` の閉形式で、下位の回復義務はHost／Dockerだけを受理する。 |
-| `IF-STATE-STORE` | Coordinator共通Storage | Task・技術実行を単一Snapshot・Writer・短期Ownerへ保存する。保存原語はDomain Model、OS排他はPlatform Accessを使う。 |
-| `IF-INTEGRATION` | CRDD Server／Workspace／Version Control | Serverは取込元の通常コミット、取込先・期待HEADと現在認可を照合してVersion Controlの二親マージへ接続する。結果は共通Storageへ保存し、改訂を指定した状態照会・再入場で元計画と現在HEADの関係を確かめる場合に使う。品質受入には使わない。 |
-| `IF-TRANSPORT` | MCP Server、Workbench Server、薄いCLI | 同じCoordinator公開要求・結果検査へ接続し、業務操作や保存をTransportへ複製しない。 |
-| `IF-DECISION` | Coordinator内Decision | 判断の意味と適用世代を所有する。Host保護保存はPlatform Access、非秘密の現在適用は統合Snapshotへ保存する。 |
-| `IF-PLATFORM` | VC／Coordinator／Executor／DI | RootはVC、HomeとOwner観測は用途固定処理、Processと隔離はExecutor／DIへ直接接続する。未対応・観測不能を成功へ補完しない。 |
-
-Executionの開始・終了通知だけではTask／Queueの保存確定は成立しない。Coordinator内Taskが通知Identityと現在世代を照合し、共通Storageの確定・読戻し・短期Owner解放を確認した後だけ状態を進める。
+Coordinatorは受付、引渡し、論理終端、技術資源の回収を一つの成功として扱わない。実行基盤からの開始・終了の通知は技術処理の観測であり、試行の確定保存や実行枠の解放ではない。上位の公開操作・通知・依存方向は[Taskのアーキテクチャ](03_Task_Architecture.md)に従う。実行知（Execution Intelligence）は読取り側の観測・履歴であり、実行や受入を許可しない。
 
 ### 2.1. Workspaceのマージと品質受入
 
-`IF-INTEGRATION`では、Workspaceの取込元コミットを受け取り、操作開始時にServerが取込先の正本Branch・HEADを確認して二親マージへ接続する。結果が不明な場合はGitの履歴と途中状態を観測して二重マージしない。事前の回復記録は書かず、Gitの確定結果だけを保存する。品質受入はTaskの結果と判断の根拠に基づき、マージの前後どちらでも行える。マージはPushを伴わない。処置後の失敗を未発行や巻戻しとみなさない。
+Serverが認可された明示マージの対象・取込元コミットを確認し、Version ControlがGitを操作する。競合は作業ツリーに残す。結果が不明なら自動で再送せず、Gitの状態を確認する。CRDDの専用マージ回復記録は作らず、マージはPushを伴わない。成果受入はGit操作の結果から決めない。
 
 ## 3. 永続Record
 
-| ID | 所有Interface | 資源 | 耐久化の意味 | 必須意味 |
-|---|---|---|---|---|
-| `REC-PROJECT-STATE` | `IF-STATE-STORE` | `RES-PROJECT-STATE` | `generation_state` | — |
-| `REC-QUEUE-ENTRY` | `IF-QUEUE` | `RES-PROJECT-QUEUE` | `before_effect_intent` | — |
-| `REC-PROJECT-LEASE` | `IF-QUEUE` | `RES-PROJECT-OPERATION-LEASE` | `before_effect_intent` | — |
-| `REC-TASK-ATTEMPT` | `IF-PROJECT-CORE` | `RES-SINGLE-TASK-BINDING` | `before_effect_intent` | `attempt_operation_authority_binding`<br>`start_phase_reserved_handoff_prepared_running_or_settled`<br>`typed_recovery_obligations_host_docker_or_execution_process`<br>`exact_technical_references_with_fresh_operation_phase_and_cleanup_projection`<br>`task_result_and_related_operation_removal_in_one_cas`<br>`unresolved_recovery_without_synthetic_identity` |
-| `REC-INTEGRATION` | `IF-INTEGRATION` | `RES-INTEGRATION-WORKSPACE` | `after_effect_result` | — |
-| `REC-ADOPTION` | `IF-INTEGRATION` | `RES-INTEGRATION-WORKSPACE` | `after_effect_receipt` | — |
-| `REC-HUMAN-DECISION` | `IF-DECISION` | `RES-PENDING-DECISION` | `generation_state` | `exact_target_generation_revision`<br>`respondent_principal`<br>`question_and_labelled_options`<br>`answer_and_application_separate`<br>`explicit_closure_without_expiry`<br>`blocker_one_to_many_proposals`<br>`single_answer_per_proposal`<br>`current_proposal_and_group_retirement`<br>`stable_history_events_derived_from_state` |
-
-<a id="compact-runtime-storage"></a>
-
-### Task終端と単一保存の確定境界
-
-利用側別の耐久ACK、受領本文、配送待ち集合、結果領収書は廃止する。consumerは相関用の不透明な値であり、終了方式を選択しない。
-
-Taskに結合したOperationは、技術終端・cleanup・実履歴行の確認後も、同じTaskの終端保存まで保持する。Task・Attempt・Operation・回復参照を照合し、一つのSnapshot CASでTask終端と除去可能な全Operationを確定する。結合Taskの省略・ID付替え、未解決参照・未確認履歴・cleanup不明がある場合は除去しない。
-
-単独Operationは既存の終了Writerで整理する。Task成功・Queue終了・再実行許可を技術回収だけから補完しない。新しい受領Reader、ACK Store、後続配送解除Writerは追加しない。
-
-保存済み応答喪失とpending再入場は、元の候補・現在本文・改訂・元Hash・Ownerを照合し、同じ候補だけを一重確定する。別候補・未知marker・相関不明ではbytesとexact参照を保全して停止する。Task保存前の取消・保存不明でも、保持中Operationの同じ回復IDを返す。
-
-現在Operationが参照する履歴行は期限を超えても保持し、必要行の欠落・重複・内容差・観測不能を成功へ変換しない。Operation除去後だけ通常の期限整理へ戻す。過去保存物の自動変換・削除や互換Readerを追加しない。
-### 3.1. 現在状態の一体保存と有限履歴
-
-実Provider検証Reportの現在終了根拠は、同じ回復対象の公開再入場に限る。`required → recovering → settled → verification_resources_finalized → queue_settled → retry_ready`の順序・件数・Identity・世代と、同じ公開結果のrequest／Project／節目、受入判断待ち、cleanup／回復要否／Process再起動／Effect状態を共同確認する。`verification_resources_finalized`は同じTaskの保存と関連Operationの終了確定の完了後だけ通知する。旧global Inventoryの空値を参照せず、無関係な操作や取消対象の不存在へ転用しない。
-
-Report revision 11の`completed`は、予定した検証結果を確認した意味であり、取消後の上位回復義務が解消した意味ではない。各公開結果にcleanup未確認・手動回復要・Process再起動要・Effect不明が残る場合は、Report上位にも保守的に保持する。取消は同Identityの完全なProvider清掃通知を必要とし、正常完了またはProcess Tree終了を許す。開始直後に親を強制終了する別試験は、旧親からの清掃通知を仮定せず、強制終了確認とfresh再入場・Task保存・現在終了確定で対象操作を確認する。試験用Processの成功を実Provider E2E成立へ昇格しない。
-
-保存統合Bでは、検証したRepository Rootの`.crdd/execution-model/`へTask進行と技術実行を一体保存する。[単一保存Lifecycle](#unified-storage-lifecycle)を正本とし、旧Orchestratorの保存先・物理Envelope・Writerを並行運用しない。上表のRecordは論理責務として維持し、ファイル統合によって判断Authorityや仕事全体の一括確定を追加保証しない。旧E2E清掃・初期化の[歴史記録](../../../99_Roadmap/Changes/CHG-000082/Evidence/261005_project-runtime-phase2.md#29-repositoryの実切替結果)は、新方式の成立根拠へ流用しない。
-
-| ファイル | 所有する内容・終了条件 |
+| 対象 | 正本と境界 |
 |---|---|
-| `state.json` | 現在のProject状態、Queue、進行中Attempt、確定したWorkspaceマージの記録、判断待ち、未解決回復、履歴への未確定搬送。既存操作・参照・回復の処置と終了要約の保存を確認した項目は除く。 |
-| `.crdd/lock/execution-model.state.lock` | EM保存Ownerが所有する共通wx排他。取得者・世代・File Identityを確認する。保存途中はpendingを照合し、別のmarkerは作らない。 |
-| `state.pending.json` | 同じ排他Ownerが確定前に作る短命な保存候補。確定後に除き、中断残存は同じIdentityの再入場で処置する。 |
-| `history.jsonl` | 時刻、終了Identity、結論、最初の失敗と後続の回収結果の要約。現在状態、Authority、採否待ち・未解決処置の正本にはしない。 |
+| ObjectiveとTask | Objectiveは調停と作業領域の論理的な所有を管理する。Taskは自身の定義と試行を管理し、Objectiveに独立した試行は作らない。 |
+| 引渡し | 作業領域ごとの待機行列はTask IDと試行IDを持つ。試行の定義・実行結果・回復を複製しない。外部実行を発行する前に、元の試行と技術操作の記録を照合できるようにする。 |
+| 判断 | 一つの判断に要求・回答者・回答・適用結果を保存する。Taskへの適用で生じる試行・調停・待機行列の更新は、それぞれ元の対象に記録する。 |
+| 技術回復 | 元のHostやDockerの技術操作に結び付ける。途中の保存を終端と扱わず、対応や観測が不明な場合は元の回復参照と未解決の記録を保全する。 |
+| 操作履歴 | 照会用であり、起動・再送・回復・終端の前提にしない。 |
 
-作業の変更はWorkspaceに残し、再生成できる一時物は`.crdd/tmp/<operation-id>/work/`へ分離する。新しい`staging/`、`logs/`、`orchestrator/work/`は作らない。保護方法が異なる判断継続・秘密・署名鍵はこのJSONへ移さず、既存Platform境界を維持する。
-
-| 境界 | 保存・再入場の設計条件 |
-|---|---|
-| 更新競合 | Snapshot全体の改訂番号とProject／Queueごとのgenerationを区別する。期待世代を再検査し、排他Ownerだけが保存候補を公開する。Queue選択から更新へ移る内部呼出しで自己再取得しない。 |
-| 保存確定 | 正規Root、閉じたSchema、内容Hash、期待世代を検証する。同じDirectory内の置換、書込み確定、read-back、異常終了時の残存をWindows実境界で確認するまで、原子的・耐久的確定を実装済みとしない。 |
-| 外部待機 | 短期保存排他をProvider待機中に保持しない。長期Operation Leaseとその終了確認は別責務として維持する。 |
-| 結果保存・採用後処理 | 通常マージの確定結果はWorkspaceと、マージ結果の保持区画に記録する。汎用の統合結果Writerや固定候補は持たない。Gitが変わった後に記録を確認できない場合も、記録の不存在を再適用許可にしない。 |
-| 終了と履歴 | 終了要約をstateへ保持し、同じ終了Identityで履歴へ搬送・確認してから現在項目を除く。中断時は重複を識別して再入場する。履歴障害だけで無関係な新規仕事を永久停止させない。 |
-| 履歴保持 | 通常履歴は直近30日を保持し、起動・更新時に30日より古い要約を除く。件数・合計Byteの削除上限は設けない。期限外の行も含めて全行を逐次検証し、途中行、未来時刻・時計逆行、循環失敗を処置する。履歴から仕事やAuthorityを再実行しない。 |
-| 別Port間の中断 | State、Queue、結果、保護Decisionへの呼出しの間で停止できる。物理一体化だけで全更新のall-old／all-newを主張せず、同じ仕事Identityで未完了処置へ戻る。 |
-| 旧形式からの切替 | 新形態へ刷新し、旧保存形式のRuntime内変換・Fallback・旧Writerを残さない。切替時はフロントAIが旧入口の停止、現在資源・参照の確認、必要成果物の保全と用途別Rootの清掃を行う。旧仕事を新Snapshotへ自動継承せず、新しい受付世代で初期化する。 |
-
-新版の保存契約は閉じたSnapshot v3 Schema、Root・Binding結合、期待世代による競合拒否と現在の未解決処置の保全である。本番Reader／Writerはv3だけを受理し、Hashが正しい旧v1／v2 Envelopeでも読取り・再初期化を拒否して元bytesを保全する。旧形式の連続世代を永続互換契約として維持せず、旧不変条件IDをそのまま新版の成立根拠へ読み替えない。
-
-新版Schema、実効排他とRootの結合、Windows保存確定、結果保存・採用後処理は本番Compositionへ接続する。終了Identityは履歴確定後に退役し、通常履歴は30日保持とする。Qualityには競合、中断、再送、参照中・未解決の結果の削除、採用後の記録失敗による重複適用、旧Writer再入場、履歴循環と終了後残存を反証対象として渡す。接続の存在を独立レビュー合格や実Provider E2E合格の代替にしない。
-
-今回の変更は既存運用の保存統合であり、受領・既読管理の新機能を追加しない。保存後も利用者が結果を読んでいないという理由だけで、終了項目を現在状態へ残し続けない。
-
-保存統合Bの保持設定は`.crdd/config/coordinator.json`、配布例は`template/.crdd/config/coordinator.example.json`、Schemaは`template/tools/schemas/coordinator-config-schema.json`とする。`schemaRevision: 1 / historyRetentionDays`の意味、不存在時だけ30日、不正時の整理停止、非秘密設定の明示Git allowlistを維持する。旧orchestrator設定の確認・値引継ぎ・清掃はフロントAIが行い、新Runtimeは旧名を探索しない。名前の切替だけで現在Snapshotを新受付世代へ無断コピーしない。
-
-| 新版の論理区画 | 保持する既存の意味 |
-|---|---|
-| 保存情報 | 閉じたSchema、Repository結合、Snapshot改訂番号、内容Hash。各Recordのgenerationとは区別する。 |
-| 受付 | 現在の受付世代と進行Queueの結合。新Request発行時の世代を搬送する。刷新前のRequestを新規仕事として再受付しない。 |
-| Project・Queue | 既存State・Queueの全Property。Task、Attempt、判断待ち、回復義務、requestHash、ownerGeneration、resultReferenceを省略しない。 |
-| Lease記録 | 取得Identity、Owner世代、取得・解放途中とOwner喪失の既存証拠。OS排他handle自体や保護されたDecisionは保存しない。 |
-| 統合・採用記録 | kind、Identity、Repository／Project／Milestone／Queue結合、内容Hash、既存value。既存結果の意味を保存整理で変更しない。 |
-| 未完了後処理 | 既存回復・終了確認・履歴への未確定搬送。完了状態名だけで削除しない。 |
-
-新版Leaseは取得意図、取得確定、解放途中、Owner喪失回収をRepository・Project・Queue・Owner世代・Owner Processへ結合する。取得途中で停止した場合に架空の取得成功を追加せず、取得結果未確定と現在の回収完了を分ける。Fileの存在だけでOwnerの稼働を、解放証拠だけで現在の実資源不存在を推定しない。
-
-切替時の旧記録整理はフロントAIの移行手順が所有する。旧Coordinator／Orchestrator／Docker処理を停止し、実資源、未採用候補、結果・判断の未完了参照を確認してから、検証済み用途別Rootの旧記録・一時物を回収する。認証、署名鍵、送信同意、保護された有効判断、候補本体と正式Evidenceを世代記録の清掃へ混ぜない。使用中・参照中・由来不明は一括削除せず、未処置を具体的に返す。Runtimeへ汎用移行・旧履歴再生の仕組みを追加しない。
-
-保存統合と長期実行排他は責務を分ける。短期保存排他はRepositoryへ結合した共通wx排他を使用する。長期Leaseの短命な実体は`.crdd/lock/coordinator.lease.<identity>.lock`として置き、取得意図を保存してから実体を作り、実体Identityと取得証拠を保存する。解放時も意図保存、物理解放の確認、終了証拠とQueueの確定を順序付ける。短期保存排他を保持したままProvider完了を待たない。旧`orchestrator/work/locks/`へ本番処理を戻さない。
-
-`history.jsonl`はHeader行を持たず、各行に閉じた種別・UTC時刻・終了要約を持つ。Task、技術実行、修復の要約を区別し、自由記述の診断本文や秘密値は保存しない。全行を検証し、ちょうど30日前の行は残す。現在Operation・未解決義務・未搬送履歴が必要とする行は期限外でも保護し、その行の欠落を確認済みとして扱わない。参照終了後だけ通常の期限整理へ戻す。時計逆行・未来時刻・途中行を期限切れとして削除しない。
-
-短命な`history.pending.jsonl`は同じDirectory内の置換候補であり、履歴世代を蓄積しない。同じRoot排他下で、現在の全体Hashが候補と一致すれば候補の回収だけを行い、変更前Hashと一致すれば同じ候補の保存を再開する。不一致・破損は上書きせず保持する。確定後はread-backと短命Fileの不存在を確認する。履歴確定後だけ終了記録を除く。
-
-部分codecは検証専用であり、本番の`state.json`として使用しない。本番は全区画を持つv3 Schemaを検証する。ID重複、孤立Queue、不正State／Queue、Root・Binding差、Hash不一致、未知fieldと未知版を拒否する。入力と返却値にはUTF-8で16MiBの上限を適用する。
-
-短期保存排他は、検証したRepository Identityから既存`crdd-coordinator-state-kernel-lock-v1`で導出した`CRDD.Coordinator.CurrentState`のNamed Pipe名前空間へ結合する。Task更新と技術更新は同じOwnerを借用する。既存Workerの取得・保持確認・解放を再利用し、Task実行Lease、Host／Home、Provider／Dockerの別寿命の名前空間は統合しない。`assertLive()`で保持を確認し、`release()`がfalseなら未確認として停止する。保存確認を電源断耐久性へ強めない。
-
-#### 統合保存入口の接続
-
-`writeCoordinatorSnapshot`は、部分codecとは別の統合保存契約を使用する。現在は判断・阻害条件とWorkspace区画を含む`crdd-coordinator/project-snapshot/v6`に固定し、旧版（v1〜v4）からの暗黙拡張や旧DirectoryへのFallbackを行わない。
-
-| 区画 | 固定する値 |
-|---|---|
-| 保存情報 | schema、schemaRevision、repositoryRootHash、repositoryBindingId、snapshotRevision。 |
-| 受付 | intakeEpochと、全QueueごとのintakeBindings（queueId／epoch）。既存Queueを現在世代へ付け替えない。 |
-| 既存現在値 | projects、queueEntries。各RecordのgenerationとQueueのIdentityを維持する。 |
-| 継続作業 | workspaces。QueueのworkspaceIdで参照し、Task終端・通常履歴整理だけで削除しない。処置中の固定入力と一次Git失敗を保持する。 |
-| 実行権の記録 | leaseEvidence、leaseIntents。取得途中／物理排他取得後／解放未確定のphaseを分け、同Ownerに併存する途中記録を省略しない。 |
-| 結果と終了処理 | results、historyPending。結果は既存kind・Identity・結合・内容Hashを検証し、終了要約は履歴と同じ値契約を使う。 |
-
-保存Envelopeはpayload、contentHash、baseRevision、baseHashの閉集合とする。baseRevisionは候補のsnapshotRevisionの一つ前、baseHashは変更前File全体のHashである。初回はbaseRevision=0／baseHash=null。候補Hashは検証済みpendingの全bytesから導出する。`state.pending.json`と確定後の`state.json`は同じEnvelopeであり、短命File内の内容を変換せず置換する。
-
-残存pendingがあれば新規更新より先に再検証する。現在値がbaseHash・baseRevisionと一致すれば同候補のFile確定を再要求して置換する。現在値が候補全bytes・候補改訂と一致すれば現在Fileの確定を再要求し、pendingだけを回収する。不一致、部分File、Root差は保全して停止する。新規保存は固定pendingの作成・fsync・読戻し、置換、現在値の読戻しとpending不存在確認の順とする。fsync要求の成功をWindows電源断時の耐久性保証へ読み替えない。
-
-保存入口は、未解決Queue、Lease途中、参照中結果と未搬送要約の不適切な除去を拒否する。Execution Modelの`retireStateRecords()`は、既存の終端・回復義務・Lease・参照条件を照合し、同じ終了Identityの要約を履歴へ確定して`historySettled`を更新する。元の実行ID・要求照合値・終了状態を持つQueueは保持し、受付世代の切替や新しい重複防止台帳は作らない。CoordinatorはRootと保持設定の現在性を結合して、この完成操作を直接呼ぶ。最新Projectと参照中結果を保持し、適用後の記録失敗は回復・後処理状態として保全する。Record不存在から採用を再実行せず、未整理Queueが残るProjectのMilestone置換を拒否する。
-
-`readCoordinatorSnapshot`は内部保存の読取り入口であり、利用者向け結果取得・受領機能ではない。取得済みRootと親Directoryを順に検証し、領域を作成せず真正不存在だけをnullとして返す。固定pendingが存在する場合は保全停止し、この入口から確定・回収しない。正規File、単一link、安定した上限付き読取り、UTF-8、全区画・Hash・Root・Bindingを確認する。破損・alias・途中消失・観測不能から旧形式へFallbackしない。短期排他の解放確認後だけ成功を返す。本番State読取りはこのv3入口へ接続する。
-
-保存の内部処置は取得済みOwnerを受け取り、自ら排他を再取得・解放しない。外側の入口が取得と解放確認を担当し、読取り・操作固有更新・保存を同じOwnerへ接続する。OwnerはJSONや呼出し元指定Hashから復元しない。本番CompositionはState／Queue・Lease・結果・判断を同じDomain Writerへ接続する。
-
-Project状態更新は入力・上限・期待世代を取得前に検証し、同じOwner内で現在値の読取り、世代比較、受付結合の再検査、更新と保存を行う。Snapshot不存在から自動初期化しない。Project不在だけは期待世代0で追加し、既存Projectは現在世代一致時だけ置換する。他Project・Queue・受付結合・Lease・結果・未搬送履歴を保持する。未整理QueueがあるProjectのMilestone置換は拒否する。pendingは保全停止し、保存専用入口の再入場で処置する。
-
-#### Queue終了と成果根拠の参照保護
-
-通常Queueの終了記録はProject・Milestone・Queueの結合で照合する。終了確認では元Queueの取得意図が残っていないことを確かめ、対象の実行Leaseの物理的不存在を観測する。別Queueが同じWorkspaceのロックを引き継いだ場合は、元Queueの解放・回復証拠と新しい所有を分け、物理ロックの存在だけで元Queueの終了を否定しない。一般保存と固定pending再入場にも同じ除去条件を適用し、現在値と保存候補が参照する成果根拠を保護する。現行の[Workspace正本採用](05_Workspace.md)はマージの確定結果をWorkspaceと結果区画へ記録し、専用Leaseや単独採用履歴を生成しない。
-
-#### 操作と保存の接続範囲
-
-State／LeaseのPort・構築Factoryは置かず、受付が検証済みRepository・元Directory・binding・intakeだけを凍結した値Contextとして渡す。Project読取りは既存EMのreadProjectExecutionStateへ直接接続する。Lease取得・取得Owner観測・回復・解放確定は具体操作へ接続し、初回受付の限定投影と回復Queueの同一性確認はObjective受付が所有する。初期化済み状態を準備する読取りは既存試験fixtureに閉じる。本番は各完成操作で現在版・Owner・保存結果を確認し、Context構築だけで初期化・保存・旧形式Fallbackを行わない。初期化直後・回復中・最終読取りの失敗処置を一律化せず、元の停止理由とexact回復参照を保持する。WorkspaceのGit操作と記録はServerが所有し、EMの用途限定Workspace操作と統合結果保存を利用する。Coordinatorは確定済みの実行先を使い、転送だけの保存Port・Factoryを置かない。
-
-受付世代の本番接続では、認証・Repository・Revisionを確認した既存の状態取得入口から世代を返し、新Requestの発行側が値を固定する。CLIとMCPの受信時には現在世代へ補完・付替えしない。Projectが不在でも有効な現在Snapshotがあれば世代を取得できるが、Snapshot不存在・未確定・破損・観測不能では値を生成せず、状態取得へ初期化Effectを加えない。Workbenchは現状Objective発行者ではなく、新しい発行機能をこの保存刷新へ追加しない。
-
-最初のState作成前と、同じ短期Owner内の保存時に受付結合を照合する。新規Queueは現在世代一致、退役前の既存Queueは保存済み受付結合・依頼内容Hash・Project・Milestone等の一致、退役済みまたは不存在の旧Queueは旧世代拒否をそれぞれ処置する。検査後の世代変更も保存前に再照合する。本番Objective入口はRequestの`intakeEpoch`と依頼結合をFactoryへ渡し、受信時に現在世代を補完しない。受付世代を人間のAuthority、発行時刻の暗号的証明または悪意ある改変の防止とは扱わない。
-
-| 操作群 | 統合先で維持する契約 | 現在の接続状態 |
-|---|---|---|
-| State／Queueの8操作 | 世代比較、同依頼再送、優先順位、使用中の割込み禁止、exact回復参照。 | 本番Objective・判断・受入・統合Compositionが新版Factoryを使用する。 |
-| Leaseの4操作 | 取得途中の耐久記録、実排他、解放確認、Owner喪失の再観測。 | 本番Factoryが短期保存排他と長期実行Leaseを分離して使用する。 |
-| 通常マージ結果の保存 | 同じ操作・同じ結果の再処理で二重記録しない。 | 確定マージの結果だけを保存対象とする。 |
-| 判断要求・回答・明示受入 | 回答先・対象・世代・選択肢を照合し、回答と適用を区別して一回CAS。 | 公開request／answerとacceptResultが同じ新判断Writerを使用する。 |
-| 後日適用・明示閉鎖 | 元回答を保持しfreshな条件で適用する。閉鎖だけでBlockerを解消しない。 | apply／closeも同じWriterと履歴再入場を使用し、別回復Storeを設けない。 |
-| 未搬送終了要約の履歴への搬送 | 全内容一致再送、履歴確定後だけ現在値から除去、30日保持。 | Objective・判断・受入・Workbench採用の終了処置が整理入口を使用する。 |
-
-Lease解放後にQueueの所有解除だけが中断した場合、再入場は既存の終了確定操作へ接続する。観測した受付世代、Queue世代、Owner、exact終了証拠、未解決取得意図の不存在と実排他不存在を再照合し、統合待ち等の終了意図・結果参照を保持して所有だけを解除する。実行中のOwner喪失を`recovery_required`へ移す処置とは区別し、終了証拠欠落・結合不一致・観測不能では保存を保全して停止する。過去の解放要求発行や物理排他の不存在だけから正式終了を推定しない。
-
-判断・阻害条件を持つTask Viewは`crdd-coordinator/project-snapshot/v6`、物理Stateは`crdd-domain/runtime-state/v3`とする。判断集合は`decisions`、進行を妨げる条件は`blockers`へ保存する。要求・回答・適用・閉鎖は同じWriterを使い、対象・Queue・世代・回答先を同じ排他内で検査して一回CASする。回答と履歴確定を区別し、履歴失敗からの再入場で回答を再適用しない。旧版の暗黙補完、旧Host Store・二世代Envelope・Bearer・再発行へのfallbackは設けない。切替前の旧記録はフロントAIが別途明示処置する。
-
-両欄はRepository内の非秘密の処理記録であり、保護された判断AuthorityやCapabilityを複製しない。履歴へ移す場合も、保護記録の参照、Project適用、Queue、回復と後処理が解消する前に除去しない。退役受付世代によって過去判断の作成や再適用が復活しないことを確認する。
-
-新版Leaseの物理排他は`.crdd/lock/coordinator.lease.<identity>.lock`の通常Fileとして保持し、現在状態の正本は`state.json`のintentと証拠へ統合する。取得意図を確定して短期保存排他を解放した後に物理排他を取り、同Ownerの取得記録を再照合して取得証拠を確定する。解放も意図確定、物理解放、不存在確認、終了証拠確定の順とし、短期保存排他を実行中や外部待機へ持ち越さない。Directoryの実体Identityは取得後に照合し、別の実体へ置換された場合は処置しない。物理取得後・証拠保存前の不明な窓は成功へ丸めず、exactな未解決取得として保持する。JSON上のintent除去は終了証拠と現在の物理不存在を照合した専用終了処置に限り、一般保存で未解決義務を消さない。
-
-v3の実体結合は取得したDirectoryのdevice、inode、birthtimeMsをJSON配列順でHash化した`physicalIdentity`とする。取得前のintentではnull、取得後・解放意図では照合済みHashを持つ。これはOSが返した属性に基づく置換検知であり、AuthorityやWindows電源断保証ではない。opaque Leaseの利用時は親Directoryも正規実体として再確認する。未終了の取得証拠には同Ownerの`lock_owned`意図を要求する。終了証拠なしにintentを除いた保存候補を受理せず、終了証拠がある場合も同じ物理排他の不存在を保存確定前・pending再入場時に確認する。
-
-物理取得前には、取得意図を保存した時点のRepository実体を同じ属性とnative realpathで再確認し、親を確認してから子を作成する。意図保存の途中失敗や保存後のOwner解放未確認は、同じexact回復参照を返す。競合・入力拒否などEffect前の停止へ、存在しない回復義務を追加しない。解放意図の保存が未確認となったopaque Leaseは以後の実行に使用しない。
-
-履歴搬送は実発行された同じOwnerを借用し、偽造値や解放済みOwnerを拒否する。借用本体は取得・解放せず、外側が全結果の解放確認を担当する。一回の搬送では評価時刻を固定し、要約IDと全内容を照合する。期限内の要約はexact行の保存とread-back、期限超過の要約は30日契約による期限処置を区別する。履歴確定後に現在状態の保存が失敗しても、同じ要約から再送し、二重行を増やさない。一般保存と固定pending再入場の双方で、未搬送要約の除去には同内容の履歴行または検証済み期限処置を要求する。これは終了要約の搬送だけであり、Queue、Project、結果、判断、回復義務、候補本体の退役・削除を許可しない。
-
-新版Owner喪失処置は、同一取得意図・Queue・Repository実体を読み、短期排他を解放してから既存のProcess観測へ渡す。PIDとOwner世代が一致した`absent`だけを受理し、再取得後に対象の全内容とRoot実体を再照合する。無関係な区画の更新は保持し、観測の間に対象が変わった場合は処置しない。`recovery_pending`を確定してから、正規の親と同じ実体Identityを持つ空の排他Directoryだけを解放し、不存在を確認して終了証拠を保存する。回収意図の保存後、物理解放後、終了保存中断後も同じ回復参照から再入場する。
-
-取得証拠がある場合は`recovered_after_owner_loss`へ結合する。取得証拠がない場合は`acquisition_unknown_closed`として過去の不明と現在の回収を分ける。取得前の同Owner内で実排他不存在を確認した唯一の`acquisition_reserved`があり、旧Ownerのexact不存在、現在の空の正規Directoryと同一実体を確認できる場合だけ、物理Identityを回復意図へ保存してから回収する。不明・非空・別取得との重複・実体差は停止する。取得成功やTask成功を捏造しない。Queue Ownerが結合済みなら`recovery_required / owner_loss`へ移し、未結合ならqueuedを保持する。回復をWorkspace正本採用の再適用許可にしない。
+保存の詳細は[分割保存](../execution-model/03_Repository_Storage.md#分割保存)に従う。現行保存がなければ通常の初回として扱い、旧領域を観測・変換しない。必要な旧データの扱いは[切替手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
 
 ## 4. 資源と終了条件
 
-| ID | 所有者 | 範囲／保存境界 | 終了条件 |
-|---|---|---|---|
-| `RES-PROJECT-QUEUE` | `durable_operation_queue` | `—` | `terminal_record_retained_or_policy_deletion_observed` |
-| `RES-PROJECT-OPERATION-LEASE` | `parent_coordinator` | `one_operation_per_workspace_with_repository_wide_direct_conflict` | `all_child_tasks_reconciled_and_os_exclusion_release_observed` |
-| `RES-PROJECT-STATE` | `project_state_store` | `—` | `expected_generation_atomic_replace_observed` |
-| `RES-SCHEDULER-SLOT` | `project_scheduler` | `—` | `task_process_absent_and_cleanup_confirmed` |
-| `RES-CONFLICT-RESERVATION` | `project_scheduler` | `—` | `effect_candidate_and_recovery_impact_reconciled` |
-| `RES-SINGLE-TASK-BINDING` | `orchestrator` | `—` | `exact_operation_settled_to_result_cleanup_or_recovery` |
-| `RES-INTEGRATION-WORKSPACE` | `integration_owner` | `—` | `candidate_adopted_or_discarded_and_workspace_cleanup_observed` |
-| `RES-CANCELLATION-CONTROLLER` | `parent_coordinator` | `—` | `all_target_tasks_terminated_cleaned_and_projected` |
-| `RES-PROJECT-RECOVERY-EVIDENCE` | `issuing_runtime` | `—` | `exact_recovery_completed_and_resource_absence_observed` |
-| `RES-PENDING-DECISION` | `domain_state_writer` | `repository_local_state` | `applied_resolved_unreferenced_and_exact_history_confirmed_before_retirement` |
+### 分割保存の実行枠
+
+実行枠は作業領域単位で、一つの試行を元のTask・試行ID・起動世代に結び付ける。回収や終了の観測が不明ならその枠を再利用しない。別の作業領域は独立して終端を確定できる。
+
+Objectiveが同じ作業領域で論理的な所有権を保持していても、判断待ちの間に物理的な実行枠を保持し続ける必要はない。別のObjectiveや単発Taskを実行できるかは、実行枠の物理的な空きだけでなく、論理的な所有も照合して判断する。
 
 ## 5. Lock
 
-| ID | 所有者 | 順序 | 入れ子可能 | 外部待機中の保持 |
-|---|---|---:|---|---|
-| `LOCK-QUEUE-MUTATION` | `durable_operation_queue` | 1 | — | `false` |
-| `LOCK-PROJECT-OPERATION` | `parent_coordinator` | 2 | `LOCK-PROJECT-STATE` | `true` |
-| `LOCK-PROJECT-STATE` | `project_state_store` | 3 | — | `false` |
+短期保存の排他と実行枠を区別する。短期ロック内にはAIやDockerの外部待機を持ち込まない。試行と待機行列が別々に確定する場合は、同じ試行を照合して処理を続ける。別の試行を採番して欠けた操作を埋めない。取得順と所在は[保存設計](../execution-model/03_Repository_Storage.md#分割保存)と[Lock設計](../lock/01_Architecture.md)を正本とする。
 
 ## 6. Authority
 
-| ID | 所有者 | 範囲／発行 | 終了条件 |
-|---|---|---|---|
-| `AUTH-MILESTONE` | `authenticated_human_via_parent_coordinator` | `one_project_one_repository_one_milestone_and_declared_limits` | `milestone_terminal_or_authority_revoked` |
-| `AUTH-TASK` | `orchestrator` | `strict_subset_of_milestone_for_one_task_attempt` | `attempt_settled_or_superseded_or_revoked` |
-| `AUTH-SINGLE-TASK-OPERATION` | `single_task_adapter` | `one_exact_single_task_operation_and_candidate_boundary` | `operation_cleanup_or_exact_recovery_obligation_observed` |
-| `AUTH-INTEGRATION` | `integration_owner` | `fixed_task_result_set_and_acceptance_criteria_without_canonical_write` | `integration_candidate_fixed_or_discarded` |
-| `AUTH-ADOPTION` | `authenticated_human_via_parent_coordinator` | `fixed_candidate_fixed_paths_and_fresh_canonical_revision` | `adoption_receipt_or_no_effect_rejection_observed` |
-| `AUTH-RECOVERY` | `issuing_runtime` | `exact_operation_resource_and_recovery_identity_only` | `exact_recovery_completed_or_human_transfer_recorded` |
-| `AUTH-HUMAN-DECISION` | `authenticated_entry_via_coordinator` | `exact_target_respondent_generation_revision_and_allowed_option` | `decision_applied_or_invalidated; stored_values_are_not_current_authorization` |
+- 受付時と処置時に、元のリポジトリ、作業領域、試行、許可された操作の範囲を照合する。登録や保存が成功したことを、新しい外部実行の許可に使わない。
+- 継続判断は停止中のTaskとその試行に結び付ける。Objective配下なら同じ調停と末尾試行を確認する。成果受入は現在の対象Objectiveと終了済みの調停に対する、権限を持つ人の明示判断だけを使う。
+- MCPの通信情報やAIの申告から本人の判断権限を作らない。回復参照は技術上の対象指定であり、現在の処置・開示の認可を代替しない。
 
 ## 7. Effect
 
-| ID | 所有者 | Effect境界 | 成立観測 |
-|---|---|---|---|
-| `EFFECT-QUEUE-STATE` | `durable_operation_queue` | `repository_local_queue_record_mutation` | `generation_hash_and_atomic_replace_observed` |
-| `EFFECT-PROJECT-STATE` | `project_state_store` | `repository_local_project_state_mutation` | `expected_generation_and_atomic_replace_observed` |
-| `EFFECT-SINGLE-TASK` | `single_task_adapter` | `provider_process_container_and_candidate_operation` | `exact_operation_result_cleanup_or_recovery_identity` |
-| `EFFECT-INTEGRATION-CANDIDATE` | `integration_owner` | `isolated_workspace_and_candidate_generation` | `candidate_hash_conflict_and_workspace_cleanup` |
-| `EFFECT-CANONICAL-ADOPTION` | `integration_owner` | `canonical_repository_path_mutation` | `fresh_base_revision_changed_paths_receipt_and_post_revision` |
-| `EFFECT-RECOVERY` | `issuing_runtime` | `exact_residual_resource_reconciliation` | `recovery_receipt_and_resource_absence` |
-| `EFFECT-DECISION-STATE` | `domain_state_writer` | `one_cas_for_decision_blocker_project_and_queue` | `state_confirmation_and_history_publication_are_separate; same_answer_reentry_writes_no_state` |
+実行役と是正役は許可された作業領域で編集する。レビュー役は既存の機密検査で識別したファイルを除いた読取り専用の投影だけを受け取る。投影を準備できない場合はレビューを起動しない。次の段階の起動には元の試行、現在の認可と取消、前段階の回収の確認が必要である。段階診断の発行だけで試行の終端や回収を成立扱いにしない。
 
 ## 8. 状態機械と遷移
 
-状態名だけで完了、cleanup、Authority失効またはEffect不存在を推定しない。各遷移は対応する資源、不変条件および検証項目が成立した場合だけ有効とする。
-
-### `SM-TASK`
-
-- 状態: `planned`<br>`waiting_dependency`<br>`ready`<br>`starting`<br>`running`<br>`cleanup_pending`<br>`completed`<br>`failed`<br>`cancelled`<br>`recovery_required`<br>`superseded`
-- 終端状態: `completed`<br>`cancelled`<br>`superseded`
-
-| 遷移ID | From | To | 資源 | 不変条件 | 検証 |
-|---|---|---|---|---|---|
-| `TRANS-TASK-PLAN-WAIT` | `planned` | `waiting_dependency` |  | `INV-REVALIDATE-AFTER-WAIT` | `PR-N-03` |
-| `TRANS-TASK-PLAN-READY` | `planned`<br>`waiting_dependency` | `ready` |  | `INV-REVALIDATE-AFTER-WAIT`<br>`INV-MAX-FIVE-CLEANUP-AWARE` | `PR-N-02`<br>`PR-N-03`<br>`PR-Q-01`<br>`PR-A-01` |
-| `TRANS-TASK-READY-STARTING` | `ready` | `starting` | `RES-SCHEDULER-SLOT`<br>`RES-CONFLICT-RESERVATION`<br>`RES-SINGLE-TASK-BINDING` | `INV-DURABLE-BEFORE-TASK-EFFECT`<br>`INV-EXACT-RESULT-IDENTITY` | `PR-N-02`<br>`PR-A-02`<br>`PR-A-04` |
-| `TRANS-TASK-STARTING-RUNNING` | `starting` | `running` | `RES-SINGLE-TASK-BINDING` | `INV-NARROWED-AUTHORITY`<br>`INV-REVALIDATE-AFTER-WAIT`<br>`INV-DURABLE-BEFORE-TASK-EFFECT` | `PR-N-01`<br>`PR-A-03`<br>`PR-A-04` |
-| `TRANS-TASK-ACTIVE-CLEANUP` | `starting`<br>`running` | `cleanup_pending` | `RES-SCHEDULER-SLOT`<br>`RES-CONFLICT-RESERVATION`<br>`RES-SINGLE-TASK-BINDING` | `INV-MAX-FIVE-CLEANUP-AWARE`<br>`INV-UNKNOWN-PRESERVES-RECOVERY` | `PR-Q-04`<br>`PR-A-05` |
-| `TRANS-TASK-CLEANUP-COMPLETED` | `cleanup_pending` | `completed` | `RES-SINGLE-TASK-BINDING` | `INV-TASK-COMPLETE-NOT-ACCEPTED`<br>`INV-EXACT-RESULT-IDENTITY` | `PR-N-01`<br>`PR-I-01` |
-| `TRANS-TASK-ACTIVE-FAILED` | `starting`<br>`running`<br>`cleanup_pending` | `failed` | `RES-SINGLE-TASK-BINDING` | `INV-UNKNOWN-PRESERVES-RECOVERY` | `PR-Q-02`<br>`PR-A-03` |
-| `TRANS-TASK-FAILED-SUPERSEDED` | `failed` | `superseded` |  | `INV-OLD-IDENTITY-IMMUTABLE` | `PR-Q-02` |
-| `TRANS-TASK-ACTIVE-CANCELLED` | `planned`<br>`waiting_dependency`<br>`ready`<br>`starting`<br>`running`<br>`cleanup_pending`<br>`failed` | `cancelled` | `RES-CANCELLATION-CONTROLLER` | `INV-CANCEL-AFTER-CLEANUP` | `PR-Q-04` |
-| `TRANS-TASK-ACTIVE-RECOVERY` | `starting`<br>`running`<br>`cleanup_pending`<br>`failed` | `recovery_required` | `RES-PROJECT-RECOVERY-EVIDENCE` | `INV-UNKNOWN-PRESERVES-RECOVERY` | `PR-A-04`<br>`PR-A-05` |
-| `TRANS-TASK-RECOVERY-SETTLED` | `recovery_required` | `ready` | `RES-PROJECT-RECOVERY-EVIDENCE` | `INV-RECOVERY-SETTLED-BEFORE-RESUME`<br>`INV-EXACT-RESULT-IDENTITY` | `PR-A-04`<br>`PR-A-05` |
-
-### `SM-OBJECTIVE`
-
-- 状態: `planned`<br>`executing`<br>`integration_pending`<br>`accepted`<br>`blocked`<br>`cancelled`
-- 終端状態: `accepted`<br>`cancelled`
-
-| 遷移ID | From | To | 資源 | 不変条件 | 検証 |
-|---|---|---|---|---|---|
-| `TRANS-OBJECTIVE-PLAN-EXECUTE` | `planned`<br>`blocked` | `executing` |  | `INV-NARROWED-AUTHORITY` | `PR-N-03`<br>`PR-Q-02` |
-| `TRANS-OBJECTIVE-EXECUTE-INTEGRATE` | `executing` | `integration_pending` | `RES-INTEGRATION-WORKSPACE` | `INV-TASK-COMPLETE-NOT-ACCEPTED`<br>`INV-CANONICAL-CANDIDATE-IDENTITY` | `PR-I-01` |
-| `TRANS-OBJECTIVE-INTEGRATE-ACCEPT` | `integration_pending` | `accepted` | `RES-INTEGRATION-WORKSPACE` | `INV-INTEGRATE-BEFORE-ADOPTION` | `PR-I-02` |
-| `TRANS-OBJECTIVE-ACTIVE-BLOCK` | `planned`<br>`executing`<br>`integration_pending` | `blocked` |  | `INV-NO-SUCCESS-FROM-UNKNOWN` | `PR-H-01`<br>`PR-I-01` |
-| `TRANS-OBJECTIVE-ACTIVE-CANCEL` | `planned`<br>`executing`<br>`integration_pending`<br>`blocked` | `cancelled` | `RES-CANCELLATION-CONTROLLER` | `INV-CANCEL-AFTER-CLEANUP` | `PR-Q-04` |
-
-### `SM-MILESTONE`
-
-- 状態: `planned`<br>`executing`<br>`integrating`<br>`human_decision_required`<br>`recovery_required`<br>`accepted`<br>`cancelled`
-- 終端状態: `accepted`<br>`cancelled`
-
-| 遷移ID | From | To | 資源 | 不変条件 | 検証 |
-|---|---|---|---|---|---|
-| `TRANS-MILESTONE-PLAN-EXECUTE` | `planned` | `executing` | `RES-PROJECT-OPERATION-LEASE` | `INV-NARROWED-AUTHORITY`<br>`INV-EXACT-RESULT-IDENTITY`<br>`INV-PLATFORM-NO-FALLBACK`<br>`INV-TRANSPORT-NO-AUTHORITY` | `PR-N-01`<br>`PR-A-07` |
-| `TRANS-MILESTONE-DECISION-ACCEPTED-EXECUTE` | `executing`<br>`human_decision_required` | `executing` | `RES-PENDING-DECISION`<br>`RES-PROJECT-OPERATION-LEASE` | `INV-DECISION-BINDING-CURRENT`<br>`INV-DECISION-RECEIPT-BEFORE-RESUME`<br>`INV-DECISION-ATOMIC-APPLICATION` | `PR-H-02`<br>`PR-Q-06` |
-| `TRANS-MILESTONE-RECOVERY-SETTLED-EXECUTE` | `recovery_required` | `executing` | `RES-PROJECT-RECOVERY-EVIDENCE`<br>`RES-PROJECT-OPERATION-LEASE` | `INV-RECOVERY-SETTLED-BEFORE-RESUME`<br>`INV-REVALIDATE-AFTER-WAIT` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `TRANS-MILESTONE-EXECUTE-INTEGRATE` | `executing` | `integrating` | `RES-INTEGRATION-WORKSPACE` | `INV-TASK-COMPLETE-NOT-ACCEPTED` | `PR-I-01` |
-| `TRANS-MILESTONE-INTEGRATE-ACCEPT` | `integrating` | `accepted` | `RES-INTEGRATION-WORKSPACE` | `INV-INTEGRATE-BEFORE-ADOPTION`<br>`INV-CANONICAL-EFFECT-SERIALIZED`<br>`INV-LEASE-RELEASE-UNKNOWN-BLOCKS-REUSE` | `PR-I-02`<br>`PR-D-A-01` |
-| `TRANS-MILESTONE-ACTIVE-HUMAN` | `executing`<br>`integrating` | `human_decision_required` |  | `INV-NO-SUCCESS-FROM-UNKNOWN` | `PR-H-01` |
-| `TRANS-MILESTONE-ACTIVE-RECOVERY` | `executing`<br>`integrating`<br>`human_decision_required` | `recovery_required` | `RES-PROJECT-RECOVERY-EVIDENCE` | `INV-UNKNOWN-PRESERVES-RECOVERY` | `PR-A-04`<br>`PR-A-05` |
-| `TRANS-MILESTONE-ACTIVE-CANCEL` | `planned`<br>`executing`<br>`integrating`<br>`human_decision_required`<br>`recovery_required` | `cancelled` | `RES-CANCELLATION-CONTROLLER` | `INV-CANCEL-AFTER-CLEANUP` | `PR-Q-04` |
-
-### `SM-QUEUE`
-
-- 状態: `queued`<br>`leased`<br>`running`<br>`waiting_foreground`<br>`integration_pending`<br>`replan_required`<br>`human_decision_required`<br>`recovery_required`<br>`completed`<br>`cancelled`
-- 終端状態: `completed`<br>`cancelled`
-
-| 遷移ID | From | To | 資源 | 不変条件 | 検証 |
-|---|---|---|---|---|---|
-| `TRANS-QUEUE-ENQUEUE-LEASE` | `queued` | `leased` | `RES-PROJECT-QUEUE`<br>`RES-PROJECT-OPERATION-LEASE` | `INV-DURABLE-BEFORE-TASK-EFFECT`<br>`INV-INTERACTIVE-PRIORITY-NO-PREEMPTION`<br>`INV-DURABLE-RECORD-CLOSED`<br>`INV-QUEUE-OWNER-IS-LIVE-LEASE`<br>`INV-LEASE-ACQUISITION-RECOVERABLE` | `PR-D-N-01`<br>`PR-D-Q-01`<br>`PR-Q-03`<br>`PR-Q-05`<br>`PR-A-04`<br>`PR-A-06` |
-| `TRANS-QUEUE-DECISION-ACCEPTED-REPLAN` | `human_decision_required` | `replan_required` | `RES-PENDING-DECISION`<br>`RES-PROJECT-QUEUE` | `INV-DECISION-BINDING-CURRENT`<br>`INV-DECISION-RECEIPT-BEFORE-RESUME`<br>`INV-DECISION-ATOMIC-APPLICATION` | `PR-H-02`<br>`PR-Q-06` |
-| `TRANS-QUEUE-REPLAN-QUEUED` | `replan_required` | `queued` | `RES-PROJECT-QUEUE` | `INV-REVALIDATE-AFTER-WAIT` | `PR-Q-02`<br>`PR-Q-06` |
-| `TRANS-QUEUE-WAITING-QUEUED` | `waiting_foreground` | `queued` | `RES-PROJECT-QUEUE` | `INV-INTERACTIVE-PRIORITY-NO-PREEMPTION`<br>`INV-REVALIDATE-AFTER-WAIT` | `PR-Q-05` |
-| `TRANS-QUEUE-RECOVERY-SETTLED-QUEUED` | `recovery_required` | `queued` | `RES-PROJECT-RECOVERY-EVIDENCE` | `INV-RECOVERY-SETTLED-BEFORE-RESUME`<br>`INV-REVALIDATE-AFTER-WAIT` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `TRANS-QUEUE-LEASE-RUN` | `leased` | `running` | `RES-PROJECT-OPERATION-LEASE` | `INV-REVALIDATE-AFTER-WAIT`<br>`INV-NO-LOCK-ACROSS-EXTERNAL-WAIT`<br>`INV-QUEUE-OWNER-IS-LIVE-LEASE`<br>`INV-LEASE-RELEASE-UNKNOWN-BLOCKS-REUSE` | `PR-D-Q-01`<br>`PR-D-A-01`<br>`PR-N-01`<br>`PR-A-06` |
-| `TRANS-QUEUE-RUN-INTEGRATE` | `running` | `integration_pending` | `RES-INTEGRATION-WORKSPACE`<br>`RES-PROJECT-OPERATION-LEASE` | `INV-INTEGRATE-BEFORE-ADOPTION`<br>`INV-QUEUE-OWNER-CLEARED-AFTER-LEASE-SETTLEMENT` | `PR-I-01`<br>`PR-D-A-01` |
-| `TRANS-QUEUE-INTEGRATE-COMPLETE` | `integration_pending` | `completed` | `RES-PROJECT-OPERATION-LEASE` | `INV-CANONICAL-EFFECT-SERIALIZED`<br>`INV-QUEUE-OWNER-CLEARED-AFTER-LEASE-SETTLEMENT` | `PR-I-02`<br>`PR-D-A-01` |
-| `TRANS-QUEUE-QUEUED-FOREGROUND` | `queued` | `waiting_foreground` | `RES-PROJECT-QUEUE` | `INV-INTERACTIVE-PRIORITY-NO-PREEMPTION` | `PR-Q-05` |
-| `TRANS-QUEUE-ACTIVE-REPLAN` | `leased`<br>`running`<br>`integration_pending` | `replan_required` | `RES-PROJECT-QUEUE` | `INV-NARROWED-AUTHORITY` | `PR-Q-02` |
-| `TRANS-QUEUE-ACTIVE-HUMAN` | `leased`<br>`running`<br>`integration_pending`<br>`replan_required` | `human_decision_required` | `RES-PROJECT-QUEUE` | `INV-NO-SUCCESS-FROM-UNKNOWN` | `PR-H-01` |
-| `TRANS-QUEUE-ACTIVE-RECOVERY` | `leased`<br>`running`<br>`integration_pending`<br>`replan_required`<br>`human_decision_required` | `recovery_required` | `RES-PROJECT-RECOVERY-EVIDENCE` | `INV-UNKNOWN-PRESERVES-RECOVERY` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `TRANS-QUEUE-ACTIVE-CANCEL` | `queued`<br>`leased`<br>`running`<br>`waiting_foreground`<br>`integration_pending`<br>`replan_required`<br>`human_decision_required`<br>`recovery_required` | `cancelled` | `RES-CANCELLATION-CONTROLLER` | `INV-CANCEL-AFTER-CLEANUP` | `PR-Q-04` |
-
-### `SM-DECISION`
-
-- 状態: `pending`<br>`answered`<br>`applied`<br>`invalidated`
-- 終端状態: `applied`<br>`invalidated`
-
-| 遷移ID | From | To | 資源 | 不変条件 | 検証 |
-|---|---|---|---|---|---|
-| `TRANS-DECISION-PENDING-APPLIED` | `pending`<br>`answered` | `applied` | `RES-PENDING-DECISION`<br>`RES-PROJECT-STATE` | `INV-DECISION-BINDING-CURRENT`<br>`INV-MCP-NO-HUMAN-AUTHORITY`<br>`INV-DECISION-ATOMIC-APPLICATION` | `PR-H-02`<br>`PR-Q-06` |
-| `TRANS-DECISION-PENDING-ANSWERED` | `pending` | `answered` | `RES-PENDING-DECISION` | `INV-DECISION-BINDING-CURRENT` | `PR-H-02`<br>`PR-Q-06` |
-| `TRANS-DECISION-INVALIDATED` | `pending`<br>`answered` | `invalidated` | `RES-PENDING-DECISION` | `INV-DECISION-BINDING-CURRENT` | `PR-Q-06` |
+| 対象 | 遷移と成立条件 |
+|---|---|
+| 試行 | 受付・引渡し・実行を区別する。取消はその時点の段階に届けて後続を起動しない。停止した元の起動と回収を確認できた場合だけ、中断として確定する。 |
+| Objective | 依存を満たしたTaskを同じ作業領域へ送る。判断や失敗で止まった場合は、未処理のTaskを自動で開始しない。調停の明示終了と成果の達成は別である。 |
+| 待機行列 | 受付確定後の同じ試行を引き渡す。書込み中断後は元の試行だけを再照合し、引渡し後で結果不明の試行を未発行と推測しない。 |
+| 判断 | 要求、回答、適用、閉鎖を区別する。回答を保存しただけでは処置しない。適用は対象と元の回答に結び付け、成果受入では試行と待機行列を変更しない。 |
 
 ## 9. 遷移と保証の対応
 
-| ID | 遷移 | Lock | Authority | Effect | 順序 | 検証 |
-|---|---|---|---|---|---|---|
-| `BIND-TASK-PLAN-WAIT` | `TRANS-TASK-PLAN-WAIT` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `expected generation state update` | `PR-N-03` |
-| `BIND-TASK-PLAN-READY` | `TRANS-TASK-PLAN-READY` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `dependency conflict and capacity revalidation precede state update` | `PR-N-02`<br>`PR-N-03`<br>`PR-Q-01`<br>`PR-A-01` |
-| `BIND-TASK-READY-STARTING` | `TRANS-TASK-READY-STARTING` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `slot conflict reservation and task intent become durable in one generation` | `PR-N-02`<br>`PR-A-02` |
-| `BIND-TASK-STARTING-RUNNING` | `TRANS-TASK-STARTING-RUNNING` | `LOCK-PROJECT-OPERATION` | `AUTH-TASK`<br>`AUTH-SINGLE-TASK-OPERATION` | `EFFECT-SINGLE-TASK`<br>`EFFECT-PROJECT-STATE` | `project state lock is released and all identities are revalidated before single task effect` | `PR-N-01`<br>`PR-A-03` |
-| `BIND-TASK-ACTIVE-CLEANUP` | `TRANS-TASK-ACTIVE-CLEANUP` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `task settlement observation precedes cleanup pending projection` | `PR-Q-04`<br>`PR-A-05` |
-| `BIND-TASK-CLEANUP-COMPLETED` | `TRANS-TASK-CLEANUP-COMPLETED` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `exact cleanup observation precedes completed projection` | `PR-N-01`<br>`PR-I-01` |
-| `BIND-TASK-ACTIVE-FAILED` | `TRANS-TASK-ACTIVE-FAILED` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `known failure and current generation precede failed projection` | `PR-Q-02`<br>`PR-A-03` |
-| `BIND-TASK-FAILED-SUPERSEDED` | `TRANS-TASK-FAILED-SUPERSEDED` | `LOCK-PROJECT-STATE` | `AUTH-TASK` | `EFFECT-PROJECT-STATE` | `old identity remains immutable before successor linkage` | `PR-Q-02` |
-| `BIND-TASK-ACTIVE-CANCELLED` | `TRANS-TASK-ACTIVE-CANCELLED` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-TASK`<br>`AUTH-SINGLE-TASK-OPERATION` | `EFFECT-SINGLE-TASK`<br>`EFFECT-PROJECT-STATE` | `cancellation request precedes termination cleanup and final state projection` | `PR-Q-04` |
-| `BIND-TASK-ACTIVE-RECOVERY` | `TRANS-TASK-ACTIVE-RECOVERY` | `LOCK-PROJECT-STATE` | `AUTH-RECOVERY` | `EFFECT-PROJECT-STATE` | `unknown settlement is durably projected without issuing recovery effect` | `PR-A-04`<br>`PR-A-05` |
-| `BIND-TASK-RECOVERY-SETTLED` | `TRANS-TASK-RECOVERY-SETTLED` | `LOCK-PROJECT-STATE` | `AUTH-RECOVERY` | `EFFECT-PROJECT-STATE` | `技術終端・cleanup・実履歴確認の後、Task結果・回復義務と関連Operationの除去を同一Snapshot CASで確定し、readback・排他解放後にQueue整理とfresh retry条件を確認する` | `PR-A-04`<br>`PR-A-05` |
-| `BIND-OBJECTIVE-PLAN-EXECUTE` | `TRANS-OBJECTIVE-PLAN-EXECUTE` | `LOCK-PROJECT-STATE` | `AUTH-MILESTONE` | `EFFECT-PROJECT-STATE` | `objective authority and current generation precede execution state` | `PR-N-03`<br>`PR-Q-02` |
-| `BIND-OBJECTIVE-EXECUTE-INTEGRATE` | `TRANS-OBJECTIVE-EXECUTE-INTEGRATE` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-MILESTONE`<br>`AUTH-INTEGRATION` | `EFFECT-INTEGRATION-CANDIDATE`<br>`EFFECT-PROJECT-STATE` | `all task cleanup precedes isolated integration and integration pending projection` | `PR-I-01` |
-| `BIND-OBJECTIVE-INTEGRATE-ACCEPT` | `TRANS-OBJECTIVE-INTEGRATE-ACCEPT` | `LOCK-PROJECT-STATE` | `AUTH-INTEGRATION` | `EFFECT-PROJECT-STATE` | `acceptance evidence and fixed integration result precede accepted projection` | `PR-I-02` |
-| `BIND-OBJECTIVE-ACTIVE-BLOCK` | `TRANS-OBJECTIVE-ACTIVE-BLOCK` | `LOCK-PROJECT-STATE` | `AUTH-MILESTONE` | `EFFECT-PROJECT-STATE` | `unknown or conflict remains explicit before blocked projection` | `PR-H-01`<br>`PR-I-01` |
-| `BIND-OBJECTIVE-ACTIVE-CANCEL` | `TRANS-OBJECTIVE-ACTIVE-CANCEL` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-MILESTONE`<br>`AUTH-SINGLE-TASK-OPERATION` | `EFFECT-SINGLE-TASK`<br>`EFFECT-PROJECT-STATE` | `all target task cancellation cleanup precedes objective cancellation projection` | `PR-Q-04` |
-| `BIND-MILESTONE-PLAN-EXECUTE` | `TRANS-MILESTONE-PLAN-EXECUTE` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-MILESTONE` | `EFFECT-PROJECT-STATE` | `platform binding revision and authority validation precede execution state` | `PR-N-01`<br>`PR-A-07` |
-| `BIND-MILESTONE-DECISION-ACCEPTED-EXECUTE` | `TRANS-MILESTONE-DECISION-ACCEPTED-EXECUTE` | `LOCK-PROJECT-STATE` | `AUTH-HUMAN-DECISION` | `EFFECT-DECISION-STATE` | `判断適用と同じState CASで確定する投影。独立した後段書込みは禁止。` | `PR-H-02`<br>`PR-Q-06` |
-| `BIND-MILESTONE-RECOVERY-SETTLED-EXECUTE` | `TRANS-MILESTONE-RECOVERY-SETTLED-EXECUTE` | `LOCK-PROJECT-STATE` | `AUTH-MILESTONE`<br>`AUTH-RECOVERY` | `EFFECT-PROJECT-STATE` | `技術終端・cleanup・実履歴確認の後、Task結果・回復義務と関連Operationの除去を同一Snapshot CASで確定し、readback・排他解放後にQueue整理とfresh retry条件を確認する` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `BIND-MILESTONE-EXECUTE-INTEGRATE` | `TRANS-MILESTONE-EXECUTE-INTEGRATE` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-MILESTONE`<br>`AUTH-INTEGRATION` | `EFFECT-INTEGRATION-CANDIDATE`<br>`EFFECT-PROJECT-STATE` | `all objectives accepted before isolated milestone integration` | `PR-I-01` |
-| `BIND-MILESTONE-INTEGRATE-ACCEPT` | `TRANS-MILESTONE-INTEGRATE-ACCEPT` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-INTEGRATION`<br>`AUTH-ADOPTION`<br>`AUTH-MILESTONE` | `EFFECT-CANONICAL-ADOPTION`<br>`EFFECT-PROJECT-STATE` | `fixed candidate fresh canonical revision and adoption receipt precede accepted projection` | `PR-A-06`<br>`PR-I-02` |
-| `BIND-MILESTONE-ACTIVE-HUMAN` | `TRANS-MILESTONE-ACTIVE-HUMAN` | `LOCK-PROJECT-STATE` | `AUTH-MILESTONE` | `EFFECT-PROJECT-STATE` | `decision need and impact are durable before human transfer` | `PR-H-01` |
-| `BIND-MILESTONE-ACTIVE-RECOVERY` | `TRANS-MILESTONE-ACTIVE-RECOVERY` | `LOCK-PROJECT-STATE` | `AUTH-RECOVERY` | `EFFECT-PROJECT-STATE` | `unknown resource evidence is durable without normal resume` | `PR-A-04`<br>`PR-A-05` |
-| `BIND-MILESTONE-ACTIVE-CANCEL` | `TRANS-MILESTONE-ACTIVE-CANCEL` | `LOCK-PROJECT-OPERATION`<br>`LOCK-PROJECT-STATE` | `AUTH-MILESTONE`<br>`AUTH-SINGLE-TASK-OPERATION` | `EFFECT-SINGLE-TASK`<br>`EFFECT-PROJECT-STATE` | `all task cancellation cleanup and recovery reconciliation precede milestone cancellation` | `PR-Q-04` |
-| `BIND-QUEUE-ENQUEUE-LEASE` | `TRANS-QUEUE-ENQUEUE-LEASE` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `queue intent is durable before operation lease and locks are not held together` | `PR-D-N-01`<br>`PR-D-Q-01`<br>`PR-Q-03`<br>`PR-Q-05`<br>`PR-A-06` |
-| `BIND-QUEUE-DECISION-ACCEPTED-REPLAN` | `TRANS-QUEUE-DECISION-ACCEPTED-REPLAN` | `LOCK-PROJECT-STATE` | `AUTH-HUMAN-DECISION` | `EFFECT-DECISION-STATE` | `判断適用と同じState CASで確定する投影。独立した後段書込みは禁止。` | `PR-H-02`<br>`PR-Q-06` |
-| `BIND-QUEUE-REPLAN-QUEUED` | `TRANS-QUEUE-REPLAN-QUEUED` | `LOCK-QUEUE-MUTATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `bounded replanning is durably complete before the queue returns to queued for a fresh selection` | `PR-Q-02`<br>`PR-Q-06` |
-| `BIND-QUEUE-WAITING-QUEUED` | `TRANS-QUEUE-WAITING-QUEUED` | `LOCK-QUEUE-MUTATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `a fresh scan confirms no foreground owner in a conflicting execution scope before the scheduled queue returns to queued` | `PR-Q-05` |
-| `BIND-QUEUE-RECOVERY-SETTLED-QUEUED` | `TRANS-QUEUE-RECOVERY-SETTLED-QUEUED` | `LOCK-QUEUE-MUTATION` | `AUTH-RECOVERY` | `EFFECT-RECOVERY`<br>`EFFECT-QUEUE-STATE` | `技術終端・cleanup・実履歴確認の後、Task結果・回復義務と関連Operationの除去を同一Snapshot CASで確定し、readback・排他解放後にQueue整理とfresh retry条件を確認する` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `BIND-QUEUE-LEASE-RUN` | `TRANS-QUEUE-LEASE-RUN` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `lease identity is revalidated before running projection` | `PR-N-01`<br>`PR-A-06` |
-| `BIND-QUEUE-RUN-INTEGRATE` | `TRANS-QUEUE-RUN-INTEGRATE` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-INTEGRATION` | `EFFECT-INTEGRATION-CANDIDATE`<br>`EFFECT-QUEUE-STATE` | `all task cleanup precedes integration and queue projection` | `PR-I-01` |
-| `BIND-QUEUE-INTEGRATE-COMPLETE` | `TRANS-QUEUE-INTEGRATE-COMPLETE` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `milestone terminal state and all resource release observations precede queue completion` | `PR-I-02` |
-| `BIND-QUEUE-QUEUED-FOREGROUND` | `TRANS-QUEUE-QUEUED-FOREGROUND` | `LOCK-QUEUE-MUTATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `interactive priority delays only unstarted scheduled entry` | `PR-Q-05` |
-| `BIND-QUEUE-ACTIVE-REPLAN` | `TRANS-QUEUE-ACTIVE-REPLAN` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `settled task impact and bounded replan need precede queue projection` | `PR-Q-02` |
-| `BIND-QUEUE-ACTIVE-HUMAN` | `TRANS-QUEUE-ACTIVE-HUMAN` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE` | `EFFECT-QUEUE-STATE` | `decision need is durable and operation remains owned` | `PR-H-01` |
-| `BIND-QUEUE-ACTIVE-RECOVERY` | `TRANS-QUEUE-ACTIVE-RECOVERY` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-RECOVERY` | `EFFECT-QUEUE-STATE` | `exact recovery evidence is durable without recovery effect or lease release` | `PR-A-04`<br>`PR-A-05`<br>`PR-A-06` |
-| `BIND-QUEUE-ACTIVE-CANCEL` | `TRANS-QUEUE-ACTIVE-CANCEL` | `LOCK-QUEUE-MUTATION`<br>`LOCK-PROJECT-OPERATION` | `AUTH-MILESTONE`<br>`AUTH-SINGLE-TASK-OPERATION` | `EFFECT-SINGLE-TASK`<br>`EFFECT-QUEUE-STATE` | `all target cancellation cleanup and resource reconciliation precede queue cancellation` | `PR-Q-04` |
-| `BIND-DECISION-PENDING-APPLIED` | `TRANS-DECISION-PENDING-APPLIED` | `LOCK-PROJECT-STATE` | `AUTH-HUMAN-DECISION` | `EFFECT-DECISION-STATE` | `認証済み主体・同Ownerの対象と元本文を確認し一回State CAS。履歴確定は別結果。AI再送なし。` | `PR-H-02`<br>`PR-Q-06` |
-| `BIND-DECISION-PENDING-ANSWERED` | `TRANS-DECISION-PENDING-ANSWERED` | `LOCK-PROJECT-STATE` | `AUTH-HUMAN-DECISION` | `EFFECT-DECISION-STATE` | `認証済み主体・同Ownerの対象と元本文を確認し一回State CAS。履歴確定は別結果。AI再送なし。` | `PR-H-02`<br>`PR-Q-06` |
-| `BIND-DECISION-INVALIDATED` | `TRANS-DECISION-INVALIDATED` | `LOCK-PROJECT-STATE` | `AUTH-HUMAN-DECISION` | `EFFECT-DECISION-STATE` | `認証済み主体・同Ownerの対象と元本文を確認し一回State CAS。履歴確定は別結果。AI再送なし。` | `PR-Q-06` |
+継続判断の適用は、元の停止に対する処置の開始記録、試行側の再開・取消、処置確認後の適用確定を区別する。同じ停止に結び付かない場合は処置せず、既に確定した要求は再処置しない。段階をまたいだ処置の結果が不明なら、元の処理IDと得られた回復参照を保持し、再送で最初から動かさない。適用中の判断を確定し直す専用回復は設けていない。状態・排他・公開の保証は[判断の保存設計](../execution-model/03_Repository_Storage.md#分割保存)を参照する。
 
 ## 10. 不変条件
 
-| ID | 必須意味 |
-|---|---|
-| `INV-DURABLE-BEFORE-TASK-EFFECT` | `Task attempt and non-secret authority binding become reserved before operation creation; exact operation identity becomes handoff_prepared before Single Task effect; running is recorded only from the adapter start observation` |
-| `INV-MAX-FIVE-CLEANUP-AWARE` | `Starting running and cleanup-unknown tasks occupy at most five capacity slots` |
-| `INV-REVALIDATE-AFTER-WAIT` | `Generation identity authority cancellation and conflicts are revalidated after every wait` |
-| `INV-NO-LOCK-ACROSS-EXTERNAL-WAIT` | `Queue state and adoption mutation locks are not held across provider process transport or human waits` |
-| `INV-NARROWED-AUTHORITY` | `Orchestrator derives the task authority binding from the current project milestone revision objective task and retry generation; the coordinator adapter receives only the resulting task-scoped request and cannot supply or widen that binding` |
-| `INV-TASK-COMPLETE-NOT-ACCEPTED` | `Task completion never implies objective or milestone acceptance` |
-| `INV-CANONICAL-CANDIDATE-IDENTITY` | `Workspace操作が固定した正規Candidate IdentityはIntegration Record、公開結果、採用要求およびReceiptで欠落・短縮・再採番されず、ConsumerはCanonical Contractより狭い局所制限を課さない` |
-| `INV-EXACT-RESULT-IDENTITY` | `Generation task attempt operation authority revision and storable recovery identities plus status effect cleanup recovery and process restart correlations must match before projection; runtime process recovery identity is issued only by the parent runtime and accepted only for its process instance task attempt and operation; known rejection before delegation replans with no effect, while unknown handoff after delegation or any non-settled result after observed effect start poisons the process, creates the bound runtime process obligation, and remains externally unresolved unless an exact external recovery closure exists` |
-| `INV-INTEGRATE-BEFORE-ADOPTION` | `Objective and milestone evidence and cross-task integration precede canonical adoption` |
-| `INV-UNKNOWN-PRESERVES-RECOVERY` | `Unknown cleanup or effect state preserves evidence and exact recovery identity` |
-| `INV-NO-SUCCESS-FROM-UNKNOWN` | `Missing stale or conflicting evidence is not normalized to success` |
-| `INV-CANCEL-AFTER-CLEANUP` | `Cancellation completes only after any freshly issued unused task authority is revoked and every target whose provider command received a successful OS spawn acknowledgement with valid process and stream ownership then emitted one durably accepted lifecycle notice for the exact objective role provider and globally unique operation terminates cleanup completes and project state is projected; handle return provider selection or controller start is not provider process-start evidence and uncertain acknowledgement notice delivery or revocation preserves failure or recovery` |
-| `INV-OLD-IDENTITY-IMMUTABLE` | `Superseded task identity remains immutable and links to a new successor` |
-| `INV-PLATFORM-NO-FALLBACK` | `Unknown or unsupported platform stops without fallback or effect` |
-| `INV-TRANSPORT-NO-AUTHORITY` | `CLI MCP and future transports do not create project authority or success; Integration result fields recovery identities and correlations are validated by the Core-owned canonical contract rather than redefined by MCP; MCP emits only method-specific exact-contract recursively closed descriptor-safe DTOs and rejects nested unknown fields cross-method shapes outer-to-nested project or milestone mismatch status effect cleanup manual-recovery process-restart recovery-obligation correlation failures duplicate or invalid recovery identities unreachable milestone and objective or task count combinations and outer-objective contradictions with acceptance cancellation human-decision or recovery; resolved history is not promoted to current blockage and transport does not guess schedule versus wait without the task graph` |
-| `INV-CANONICAL-EFFECT-SERIALIZED` | `Canonical repository adoption is serialized and fresh revision checked` |
-| `INV-INTERACTIVE-PRIORITY-NO-PREEMPTION` | `Queue priority applies only to unowned entries; after the repository binding lease is acquired a fresh queue selection must still match before claim; a leased or running owner prevents every second operation lease, parks later scheduled work, and never erases active obligations` |
-| `INV-DURABLE-RECORD-CLOSED` | `Durable state and queue records have an exact schema filename bound generation and contiguous immutable generation history` |
-| `INV-QUEUE-OWNER-IS-LIVE-LEASE` | `Queue owner generation is derived only from a runtime issued live lease bound to the exact repository binding and queue; one binding has at most one operation owner` |
-| `INV-LEASE-RELEASE-UNKNOWN-BLOCKS-REUSE` | `Every post-acquire exit attempts physical release; lease release intent is durable before lock removal and unresolved exact evidence blocks reacquisition` |
-| `INV-LEASE-ACQUISITION-RECOVERABLE` | `An atomically published acquisition marker bound to lease kind source queue owner generation process and deterministic recovery identity precedes the physical lock; a second exact marker proves lock ownership; project operation and canonical adoption pre-owner failures reach fresh complete rollback, exact common recovery with all markers and lock absent, or unchanged manual recovery obligation` |
-| `INV-QUEUE-OWNER-CLEARED-AFTER-LEASE-SETTLEMENT` | `Queue owner is cleared only after fresh lock absence exact released evidence and release-marker absence` |
-| `INV-RECOVERY-SETTLED-BEFORE-RESUME` | 各Task義務のexact Identity、技術終端・cleanup・実履歴行・同じTask／Attempt／Operationを照合する。Task終端と関連Operationの除去を一つのSnapshot CASで確定し、保存と排他解放の確認前に完了を返さない。取消・unknown時の保持参照を失わず、復帰後は世代・Revision・競合を再確認する。 |
-| `INV-DECISION-BINDING-CURRENT` | `Human decision applies only to the exact current decision project milestone generation revision and allowed option` |
-| `INV-MCP-NO-HUMAN-AUTHORITY` | `MCP metadata session provider identity and comment never create Human Authority` |
-| `INV-DECISION-RECEIPT-BEFORE-RESUME` | `継続回答は同じ対象・回答先・現在世代・Queue条件へ一度適用し、再計画待ちに進めるだけでAIを自動再送しない。` |
-| `INV-DECISION-ATOMIC-APPLICATION` | `回答・適用・対象状態・Queueは同じState CAS。履歴失敗は適用を戻さず、同一再送ではStateを再保存しない。` |
+- 実行、再開、取消、技術回復は元の試行と起動世代だけに作用する。古い停止の判断で同じ試行の新しい起動を処置しない。
+- 同じ作業領域に二重に引き渡さない。異なる作業領域は、元の枠に残る回復義務だけを理由に止めない。
+- 取消要求の到着、Process終了、回収、試行の結果保存、実行枠の解放を別々に確認する。
+- 保存不明や読取り異常を不存在に変えない。同じ記録の確定を補える場合と、元の回復参照で止める場合を区別する。
 
 ## 11. 失敗注入
 
-| ID | 対象遷移 | 期待結果 | 検証 |
-|---|---|---|---|
-| `FAIL-QUEUE-WRITE` | `TRANS-QUEUE-ENQUEUE-LEASE` | `no_task_or_provider_effect_and_no_state_reset` | `PR-D-A-01`<br>`PR-A-06` |
-| `FAIL-LEASE-ACQUISITION` | `TRANS-QUEUE-ENQUEUE-LEASE` | `marker_write_flush_rename_readback_lock_ownership_evidence_release_intent_and_pre_owner_failures_reach_fresh_total_absence_exact_common_recovery_or_unchanged_manual_recovery_with_deterministic_identity` | `PR-A-04`<br>`PR-D-A-01` |
-| `FAIL-LEASE-OWNER-LOSS` | `TRANS-QUEUE-LEASE-RUN`<br>`TRANS-MILESTONE-ACTIVE-RECOVERY` | `reserved task returns ready with effect zero; handoff_prepared task requires exact matched recovery or explicit complete absence; running task requires exact matched recovery; all post-acquire exits attempt physical release and exact queue owner reconciliation or retain every typed recovery obligation` | `PR-A-04`<br>`PR-A-06` |
-| `FAIL-STATE-GENERATION` | `TRANS-TASK-ACTIVE-FAILED` | `no_cross_task_projection` | `PR-A-03` |
-| `FAIL-DUPLICATE-REQUEST` | `TRANS-QUEUE-ENQUEUE-LEASE` | `same_request_reuses_project_operation_distinct_tasks_may_run_and_same_task_attempt_effect_is_not_reissued` | `PR-D-Q-01`<br>`PR-Q-03` |
-| `FAIL-CAPACITY-RACE` | `TRANS-TASK-READY-STARTING` | `sixth_task_effect_zero` | `PR-A-02` |
-| `FAIL-TASK-RESULT-IDENTITY` | `TRANS-TASK-ACTIVE-FAILED` | `identity schema correlation unstorable recovery unknown recovery kind or flat-to-typed mismatch is not success; no synthetic recovery identity is minted; unresolved recovery and process restart are preserved in the project result` | `PR-A-03` |
-| `FAIL-CANCEL-DURING-START` | `TRANS-TASK-ACTIVE-CANCELLED` | `synchronous_or_asynchronous_spawn_failure_emits_no_start_notice_and_closes_fail_closed_or_post_spawn_acknowledgement_exact_ordered_notice_write_receipt_termination_and_cleanup_are_tracked` | `PR-Q-04` |
-| `FAIL-CLEANUP-UNKNOWN` | `TRANS-TASK-ACTIVE-RECOVERY` | `slot_and_conflict_not_released` | `PR-A-05` |
-| `FAIL-INTEGRATION-CONFLICT` | `TRANS-OBJECTIVE-ACTIVE-BLOCK`<br>`TRANS-MILESTONE-ACTIVE-HUMAN` | `no_acceptance_and_candidate_isolated` | `PR-I-01` |
-| `FAIL-ADOPTION-REVISION` | `TRANS-QUEUE-ACTIVE-REPLAN`<br>`TRANS-QUEUE-ACTIVE-HUMAN` | `canonical_effect_zero` | `PR-A-06` |
-| `FAIL-TRANSPORT-DISCONNECT` | `TRANS-TASK-ACTIVE-CANCELLED` | `cancel_request_separate_from_durable_completion` | `PR-Q-04` |
-| `FAIL-PLATFORM-UNAVAILABLE` | `TRANS-MILESTONE-PLAN-EXECUTE` | `no_fallback_and_effect_zero` | `PR-A-07` |
-| `FAIL-DECISION-STALE` | `TRANS-DECISION-PENDING-APPLIED` | `invalid_submit_causes_no_decision_transition_project_change_task_effect_or_authority_generation` | `PR-Q-06`<br>`PR-H-02` |
-| `FAIL-DECISION-ATOMIC-APPLICATION` | `TRANS-DECISION-PENDING-APPLIED`<br>`TRANS-QUEUE-DECISION-ACCEPTED-REPLAN` | `同一State一回CAS。履歴保存失敗でも元回答と適用を保持し、再入場ではState再保存0。` | `PR-Q-06`<br>`PR-H-02` |
-| `FAIL-DECISION-CONTINUATION` | `TRANS-DECISION-PENDING-APPLIED`<br>`TRANS-DECISION-PENDING-ANSWERED`<br>`TRANS-DECISION-INVALIDATED` | `別主体・対象・世代・選択肢は適用しない。適用不能回答は理由付きで保持。明示閉鎖はBlockerとQueueを保持し、AI再送0。` | `PR-Q-06`<br>`PR-H-02` |
+| 反証 | 観測する結果 |
+|---|---|
+| 試行の引渡し前に待機行列の反映に失敗 | 同じTask・試行IDだけを再照合し、実行の二重発行は起きない。 |
+| 判断の適用開始の保存が不明 | 試行に処置を送らない。待機行列の反映で不明になった場合は元の回復参照を返し、要求の再送で処置し直さない。 |
+| 判断の回答確定後に応答を失う | 同じ記録を返し、再び書き込まない。別の回答は元の回答を上書きしない。 |
+| 取消、提供元の終了不明、回収または保存の失敗 | 元の参照と確定した観測を保全し、未確認の資源不存在や論理終端を成功としない。 |
+| 明示マージの競合または観測不能 | 競合はGitに残す。新しい操作を自動発行せず、Gitの状態から調べる。 |
 
 ## 12. 実装・検証への接続
 
-実装接続と検証接続は機械可読な設計対応で管理する。この表は現在の対応集合を人間が確認するための投影であり、Pathや試験の存在だけをCapability成立の根拠にしない。
+応答・実装・試験は責務の境界ごとに照合する。試験の存在は全体成功の証拠ではない。実リポジトリの保存とGit、合成の外部実行、実OSのProcessの確認を分け、代役の成功を実Providerや実Dockerの確認に数えない。
 
-### 実装接続
-
-| ID | Interface | 状態 | 段階 | Path |
-|---|---|---|---|---|
-| `IMPL-PROJECT-STATE-CANDIDATE` | `IF-PROJECT-CORE`<br>`IF-SCHEDULER`<br>`IF-INTEGRATION` | `partial` | `responsibility_separation` | `40_Develop/execution-model/src/task/crud.ts`<br>`40_Develop/coordinator/src/lifecycle/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/types.ts`<br>`40_Develop/execution-model/src/task/validation.ts`<br>`40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/execution-model/tests/unit/state/snapshot-types.contract.test.ts` |
-| `IMPL-PUBLIC-OBJECTIVE-INTAKE-CANDIDATE` | `IF-PROJECT-CORE`<br>`IF-QUEUE`<br>`IF-TRANSPORT` | `partial` | `public_objective_intake` | `40_Develop/execution-model/src/objective/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/execution.ts`<br>`40_Develop/coordinator/tests/unit/public-contract.contract.test.ts`<br>`40_Develop/coordinator/tests/unit/objective/plan.contract.test.ts`<br>`40_Develop/coordinator/bin/coordinator.ts`<br>`40_Develop/coordinator/src/lifecycle/decision.ts`<br>`40_Develop/coordinator/src/lifecycle/query.ts`<br>`40_Develop/coordinator/src/lifecycle/environment.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/crdd-server/tests/support/task-real-provider-contract.ts`<br>`40_Develop/crdd-server/tests/system/manual/verify-task-real-providers.ts`<br>`40_Develop/coordinator/tests/integration/task-objective-intake.contract.test.ts`<br>`40_Develop/crdd-server/tests/system/task-real-provider-verification-script.contract.test.ts` |
-| `IMPL-MCP-ADAPTER-CANDIDATE` | `IF-TRANSPORT`<br>`IF-PROJECT-CORE`<br>`IF-DECISION` | `partial` | `responsibility_separation` | `40_Develop/execution-model/src/objective/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/decision.ts`<br>`40_Develop/coordinator/src/lifecycle/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/coordinator/tests/unit/public-contract.contract.test.ts`<br>`40_Develop/crdd-server/src/transport/mcp-server.ts`<br>`40_Develop/crdd-server/src/transport/mcp-protocol.ts`<br>`40_Develop/crdd-server/src/transport/mcp-stdio.ts`<br>`40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts`<br>`40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts` |
-| `IMPL-RESPONSIBILITY-SEPARATION-CANDIDATE` | `IF-SINGLE-TASK`<br>`IF-PLATFORM`<br>`IF-INTEGRATION`<br>`IF-DECISION` | `partial` | `responsibility_separation` | `40_Develop/execution-model/src/decision/types.ts`<br>`40_Develop/execution-model/src/decision/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/types.ts`<br>`40_Develop/coordinator/src/lifecycle/environment.ts`<br>`40_Develop/coordinator/tests/integration/provider-intelligence.contract.test.ts`<br>`40_Develop/coordinator/tests/unit/public-contract.contract.test.ts`<br>`40_Develop/coordinator/src/lifecycle/workspace.ts`<br>`40_Develop/execution-model/src/composition/crud.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/coordinator/src/lifecycle/execution.ts`<br>`40_Develop/coordinator/tests/unit/platform/host-observation.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/continuation-decision.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/task-single-task-adapter.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-platform-independence.contract.test.ts` |
-| `IMPL-DURABLE-FOUNDATION-CANDIDATE` | `IF-STATE-STORE`<br>`IF-QUEUE` | `partial` | `durable_foundation` | `40_Develop/execution-model/src/task/crud.ts`<br>`40_Develop/coordinator/src/lifecycle/validation.ts`<br>`40_Develop/coordinator/src/lifecycle/types.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/execution-model/src/composition/crud.ts`<br>`40_Develop/execution-model/src/attempt/types.ts`<br>`40_Develop/coordinator/src/lifecycle/environment.ts`<br>`40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts` |
-| `IMPL-PROJECT-EXECUTION-CANDIDATE` | `IF-PROJECT-CORE`<br>`IF-SCHEDULER`<br>`IF-INTEGRATION`<br>`IF-TRANSPORT` | `partial` | `responsibility_separation` | `40_Develop/coordinator/src/lifecycle/execution.ts`<br>`40_Develop/coordinator/src/lifecycle/types.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/coordinator/tests/unit/task-execution-host-adapter.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/execution-process-safety.contract.test.ts` |
-| `IMPL-REPLANNING-CANDIDATE` | `IF-PROJECT-CORE`<br>`IF-SCHEDULER` | `partial` | `responsibility_separation` | `40_Develop/execution-model/src/composition/crud.ts`<br>`40_Develop/execution-model/src/task/validation.ts`<br>`40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts` |
-| `IMPL-HUMAN-DECISION-CANDIDATE` | `IF-DECISION` | `partial` | `responsibility_separation` | `40_Develop/coordinator/src/lifecycle/decision.ts`<br>`40_Develop/execution-model/src/decision/types.ts`<br>`40_Develop/execution-model/src/decision/validation.ts`<br>`40_Develop/coordinator/tests/unit/public-contract.contract.test.ts`<br>`40_Develop/execution-model/src/composition/crud.ts`<br>`40_Develop/coordinator/tests/unit/decision/lifecycle.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/continuation-decision.integration.test.ts`<br>`40_Develop/execution-model/tests/integration/snapshot-io.contract.test.ts` |
-| `IMPL-INTEGRATION-CANDIDATE` | `IF-INTEGRATION`<br>`IF-PROJECT-CORE` | `partial` | `responsibility_separation` | `40_Develop/coordinator/src/lifecycle/validation.ts`<br>`40_Develop/coordinator/tests/unit/public-contract.contract.test.ts`<br>`40_Develop/execution-model/src/composition/crud.ts`<br>`40_Develop/coordinator/src/lifecycle/workspace.ts`<br>`40_Develop/coordinator/src/lifecycle/execution.ts`<br>`40_Develop/coordinator/src/lifecycle/decision.ts`<br>`40_Develop/coordinator/src/lifecycle/query.ts`<br>`40_Develop/coordinator/src/lifecycle/environment.ts`<br>`40_Develop/coordinator/src/lifecycle/host.ts`<br>`40_Develop/coordinator/tests/integration/task-integration-record-adapter.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/public-operation.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/task-full-flow.integration.test.ts` |
-
-### 検証接続
-
-| ID | 種別 | 状態 | 試験Path |
-|---|---|---|---|
-| `PR-D-N-01` | `normal` | `partial` | `40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts` |
-| `PR-D-Q-01` | `quasi_normal` | `partial` | `40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts` |
-| `PR-D-A-01` | `abnormal` | `partial` | `40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts` |
-| `PR-N-01` | `normal` | `partial` | `40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts`<br>`40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts` |
-| `PR-N-02` | `normal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts` |
-| `PR-N-03` | `normal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts` |
-| `PR-Q-01` | `quasi_normal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts` |
-| `PR-Q-02` | `quasi_normal` | `partial` | `40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-full-flow.integration.test.ts` |
-| `PR-Q-03` | `quasi_normal` | `partial` | `40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts` |
-| `PR-Q-04` | `quasi_normal` | `partial` | `40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts`<br>`40_Develop/crdd-server/tests/system/task-real-provider-verification-script.contract.test.ts` |
-| `PR-Q-05` | `quasi_normal` | `partial` | `40_Develop/coordinator/tests/integration/task-queue-priority.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-objective-intake.contract.test.ts` |
-| `PR-Q-06` | `quasi_normal` | `partial` | `40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/continuation-decision.integration.test.ts`<br>`40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts` |
-| `PR-H-01` | `human_decision` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts` |
-| `PR-H-02` | `human_decision` | `partial` | `40_Develop/coordinator/tests/integration/task-replanning-and-decision.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/continuation-decision.integration.test.ts`<br>`40_Develop/execution-model/tests/integration/snapshot-io.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-full-flow.integration.test.ts` |
-| `PR-A-01` | `abnormal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts` |
-| `PR-A-02` | `abnormal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts` |
-| `PR-A-03` | `abnormal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/execution-process-safety.contract.test.ts` |
-| `PR-A-04` | `abnormal` | `partial` | `40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-objective-intake.contract.test.ts`<br>`40_Develop/crdd-server/tests/system/task-real-provider-verification-script.contract.test.ts`<br>`40_Develop/executor/tests/integration/report.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/current-recovery-resources.contract.test.ts`<br>`40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/coordinator-state-storage.contract.test.ts`<br>`40_Develop/docker-isolation/tests/integration/resource-recovery.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/docker-recovery.contract.test.ts` |
-| `PR-A-05` | `abnormal` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-execution.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-objective-intake.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/docker-recovery.contract.test.ts` |
-| `PR-A-06` | `abnormal` | `partial` | `40_Develop/coordinator/tests/integration/task-durable-foundation.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts` |
-| `PR-A-07` | `abnormal` | `partial` | `40_Develop/coordinator/tests/unit/platform/host-observation.contract.test.ts` |
-| `PR-I-01` | `integration` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-integration-record-adapter.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/task-full-flow.integration.test.ts` |
-| `PR-I-02` | `integration` | `partial` | `40_Develop/coordinator/tests/unit/state/transitions.contract.test.ts`<br>`40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts`<br>`40_Develop/coordinator/tests/integration/public-operation.integration.test.ts`<br>`40_Develop/coordinator/tests/integration/task-full-flow.integration.test.ts`<br>`40_Develop/crdd-server/tests/integration/task-adapter.contract.test.ts` |
+| 境界 | 実装担当 | 対応する試験 |
+|---|---|---|
+| 定義、受付、引渡しと排他 | 実行モデルの `work/definition.ts`、`work/admission.ts`、`work/handoff.ts`、`work/lock.ts` | [受付と再入場](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[引渡し](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[ファイルの排他](../../../40_Develop/lock/tests/integration/file-lock.contract.test.ts) |
+| 判断の要求・回答・適用・照会 | 実行モデルの `work/admission.ts` が判断の受付と継続判断の適用を、`work/decision.ts` が判断記録・回答・成果受入の適用・閉鎖・照会を担う。Coordinatorは現在認可した操作を渡す。 | [同じ回答の再送と待機行列の不明](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[HTTPの契約](../../../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
+| 試行と調停、レビュー、取消 | Coordinatorの `lifecycle/workspace.ts`、`lifecycle/work-review.ts` | [試行、判断待ち、回収](../../../40_Develop/coordinator/tests/integration/work-attempt-execution.contract.test.ts)、[公開入口から並行試行](../../../40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts) |
+| 回復・診断 | Coordinatorの `lifecycle/environment.ts`、`lifecycle/query.ts`、実行モデルの `work/lifecycle.ts` | [回復・応答不明](../../../40_Develop/coordinator/tests/integration/docker-probe-completion.contract.test.ts)、[回復の公開操作](../../../40_Develop/coordinator/tests/system/recovery-matrix.contract.test.ts)、[段階通知](../../../40_Develop/crdd-server/tests/integration/workspace-task-diagnostic.contract.test.ts) |
+| Workbench、HTTP、MCPの共通入口 | CRDD Serverの `service/work-attempt-execution.ts` と各通信入口 | [MCPの契約](../../../40_Develop/crdd-server/tests/integration/mcp-protocol.contract.test.ts)、[stdioの公開操作](../../../40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts) |
+| 作業領域とGit操作 | CRDD Server、Version Control | [作業領域の公開操作](../../../40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts)、[作業ツリーの実Git試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts) |
 
 ## 13. 完了条件
 
-- 上位アーキテクチャ、本書、機械対応、実装および試験のIDが相互に解決できる。
-- Interface、Record、資源、Lock、Authority、Effect、状態遷移、不変条件および失敗注入点に孤立がない。
-- 実装済み、部分接続、未実装を区別し、部分成立を上位Capability完成へ読み替えない。
+- 現行の公開入口から状態の確定・中断・回復まで、同じTaskと試行で照合できる。
+- 上位アーキテクチャ、保存設計、公開契約、実装と検証結果が同じ境界を表す。
+- 実環境を含む未実施の試験を、試験の存在、上位の部分接続、代役の成功で埋めない。
 
 ## 14. 機械生成する意味要素
 
@@ -636,16 +148,15 @@ v3の実体結合は取得したDirectoryのdevice、inode、birthtimeMsをJSON�
 
 | Semantic Key | 種別 | 要求する意味 | Architecture定義 | 検証要否 | 根拠節 | N/A理由 |
 |---|---|---|---|---|---|---|
-| `orchestrator.objective-task-lifecycle` | `lifecycle` | ObjectiveをTaskへ分解し、依存、実行、統合、受入、取消、判断待ちおよび回復をProject-levelの状態として管理する。 | `ARCH-000004` | `Required` | `## 8. 状態機械と遷移` | — |
-| `orchestrator.project-state-projection` | `projection` | Task、Queue、Decision、Recovery、ObjectiveおよびMilestoneの状態を、根拠と観測不能を保持したProject Stateへ投影する。 | `ARCH-000005` | `Required` | `## 10. 不変条件` | — |
-| `orchestrator.acceptance-decision-authority` | `authority` | Objective／Milestoneの受入、差戻し、判断待ちをProject運営者の明示判断として記録し、下位完了やProjectionから受入Authorityを生成しない。 | `ARCH-000005` | `Required` | `## 6. Authority` | — |
-| `orchestrator.task-authority-narrowing` | `authority` | Project／Milestone／Objective／Task／Attempt／Repository RevisionからTask Authorityを狭め、Coordinatorへ渡した後に拡大させない。 | `ARCH-000004` | `Required` | `## 6. Authority` | — |
+| `orchestrator.objective-task-lifecycle` | `lifecycle` | Objectiveの調停とTaskの試行を分け、依存を満たしたTaskを同じ作業領域で引き渡す。判断待ち・取消・回復は元の試行と調停に結び付ける。 | `ARCH-000004` | `Required` | `## 8. 状態機械と遷移` | — |
+| `orchestrator.acceptance-decision-authority` | `authority` | Objectiveの成果受入、差戻し、判断待ちをProject運営者の明示判断として記録し、下位完了やProjectionから受入Authorityを生成しない。 | `ARCH-000005` | `Required` | `## 6. Authority` | — |
+| `orchestrator.task-authority-narrowing` | `authority` | リポジトリと作業領域、対象Taskと試行、Objective配下なら所属と調停の関係で実行権限を絞り、引渡し後に範囲を広げない。 | `ARCH-000004` | `Required` | `## 6. Authority` | — |
 | `orchestrator.durable-before-effect` | `persistence` | Task Effectまたは判断適用の前に、Intent、Authority結合、Operation Identityおよび必要なRecovery情報を耐久化する。 | `ARCH-000004` | `Required` | `## 3. 永続Record` | — |
-| `orchestrator.queue-lease-lifecycle` | `resource` | Queue、Project Operation Lease、Scheduler Slotおよび競合予約のOwnerと終了条件を固定し、cleanup不明の資源を再利用しない。 | `ARCH-000004` | `Required` | `## 4. 資源と終了条件` | — |
-| `orchestrator.recovery-obligation` | `recovery` | Effectまたはcleanupが不明なTask／Decisionをexact Recovery Identityへ結び、同じ義務の解消または人間移送まで保持する。 | `ARCH-000004` | `Required` | `## 11. 失敗注入` | — |
+| `orchestrator.queue-lease-lifecycle` | `resource` | 作業領域ごとのQueueと実行枠を元の試行・起動世代に結び付け、回収が不明なら再利用せず、別の作業領域は止めない。 | `ARCH-000004` | `Required` | `### 分割保存の実行枠` | — |
+| `orchestrator.recovery-obligation` | `recovery` | 処置や回収を確認できなければ元の技術回復参照または適用中の判断の処理IDを保持し、別の実行に付け替えない。 | `ARCH-000004` | `Required` | `## 11. 失敗注入` | — |
 | `orchestrator.transport-neutral-application-contract` | `boundary` | CLI、MCPその他のTransportがProject Authorityや成功意味を新設せず、Core所有の公開Application Contractを同じ意味で提供する。 | `ARCH-000012` | `Required` | `## 2. Interface` | — |
 | `orchestrator.execution-intelligence-read-model` | `projection` | Execution Intelligenceを読取り専用Portとして利用し、実行事実と評価候補をProjectのAuthorityや受入判断へ変換しない。 | `ARCH-000007` | `Required` | `## 2. Interface` | — |
-| `orchestrator.candidate-adoption` | `authority` | 明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定は同じ操作の回復義務を保持し、Git処置なしとはみなさない。マージはPushを伴わない。 | `ARCH-000004` | `Required` | `### 2.1. Workspaceのマージと品質受入` | — |
+| `orchestrator.candidate-adoption` | `authority` | 明示マージの認可、Workspaceの取込元コミット、Serverが確定した取込先と操作の相関を確認する。結果未確定はGitを再観測し、処置なしとはみなさない。マージはPushを伴わない。 | `ARCH-000004` | `Required` | `### 2.1. Workspaceのマージと品質受入` | — |
 - 正常・準正常・異常および実境界の検証が、対象CapabilityのLifecycleを閉じる。
 - 現行設計の変更時は本書を更新し、旧版の別文書を現行Treeへ追加しない。
 
@@ -657,7 +168,7 @@ Effect履歴（Effect History）は過去の観測事実を保持する。実行
 |---|---|---|
 | 過去に何が起きたか | providerStart／externalSend／sharedWriteの記録 | Process開始・正常出力・cleanupから三値を推測して既知化すること |
 | 旧実行が今後Effectを発行できるか | 同じ操作のProcess・全資源・Mount・Home排他・Ownerの終了確認、未解決義務 | 過去のEffectがunknownであることだけを現在の実行能力ありと扱うこと |
-| 新規試行を開始してよいか | 生存中の同じTask Owner、現在のPacket／Selection／Homeの相関と送信同意、既存レビューと一回限りの限定是正許可 | 資源不存在・保存候補の妥当性・attempt番号だけを実行許可と扱うこと |
+| 新規試行を開始してよいか | 生存中の同じTask Owner、現在のPacket／Selection／Homeの相関と送信同意、現在のレビュー結果とその周の是正許可 | 資源不存在・保存候補の妥当性・attempt番号だけを実行許可と扱うこと |
 
 同じTask・同じHostの通常継続では、旧技術実行の終端と次の実行許可、入力・Workspaceと前結果の整合を別々に検査する。正常な編集→レビュー→限定是正→再レビューを対象とし、三値のunknownと旧Identityは変更しない。Owner喪失後の未発行stage再開、結果不明・取消不明の自動再送、別Task／別Host、未解決の資源・排他・回復義務へ適用しない。通常継続の実装接続と検証はCHG-000082で追跡し、この原則の採用だけを実装済みとは扱わない。
 
@@ -667,43 +178,23 @@ Effect履歴（Effect History）は過去の観測事実を保持する。実行
 | lifecycle/validation.ts | 利用可否の観測とTask完了の上位投影。技術証拠Mapを二重保持しない |
 | lifecycle/authentication.ts | Provider認証・Home排他・認証回復。履歴unknownを成功へ変えない |
 | Executor attempt/execute.ts・attempt/result.ts | 一試行の技術構成・実行・内容解析・清掃後結果の搬送。上位の準備値消費・Task段階の順序・是正許可発行は持たない |
-| lifecycle/execution.ts | 同Owner内の段階順序、真正レビュー結果、候補・入力整合、取消と次stage発行 |
-| `lifecycle/selection.ts`、`lifecycle/execution.ts`、`lifecycle/environment.ts` | 選定側が指示・送信範囲と試行計画、実行側が元のExecutorの開始と完了順、環境側が一回限りの是正証拠、記録照合と技術回復を所有する。Owner喪失後に未発行の段階を再開しない |
-| Domain storage/と各状態Owner | 過去事実・現在状態の耐久保存、構造と相関。遷移判断は各責務Ownerが所有し、保存成功から実行Authorityを作らない |
+| `lifecycle/workspace.ts`、`lifecycle/work-review.ts` | 同じ試行内の実行・レビュー・是正の順序、レビュー結果の受理、後続段階の停止と取消を扱う。 |
+| `lifecycle/selection.ts`、`lifecycle/environment.ts` | 選定側が指示・送信範囲と試行計画を、環境側が元の技術記録の照合・回収・回復への接続を担う。記録の存在だけを後続段階の開始根拠にしない。 |
+| 実行モデルの分割保存と各記録の所有者 | 過去事実・現在状態の耐久保存、構造と相関。遷移判断は各責務Ownerが所有し、保存成功から実行Authorityを作らない |
 
 これは責務の明確化であり、新Manager・Registry・永続State・観測Frameworkを追加する指示ではない。
 
-## 回復開始失敗の限定診断 — 2026-10-26
+## 回復開始の停止と回復参照
 
-回復開始の失敗は、既存の受動的な境界通知 `coordinator_provider_recovery_start_failed` で固定段階だけを伝える。段階は入力検査、操作Context、Provider Home、Home排他、操作結合、状態競合、開始保存、終了処理結合、Host受付、Home排他解放、判定不能の閉集合とする。回復IDは取得・照合済みの場合だけ同じexact値を使用し、取得前はnullとする。任意例外本文、Path、Capability、認証情報、Provider生出力を通知しない。
-
-- 通知は回復開始失敗につき一回。通知の欠落・拒否・例外は公開Task結果、Effect許可、清掃条件を変更しない。通常の現在状態・履歴Schemaへ診断を追加しない。
-- Workspace実AI検証Toolだけが既存stderrの当該通知を件数・一通知byte数で切り詰めず取得し、既存の安全な結果JSONへ保存する。他の出力は保持せず、単一行・Schema・相関の検査を維持し、分割通知を再構成しない。子Process全体の出力上限は別契約として維持する。
-- Provider・役割・試行・操作ID・Task相関・回復IDを既存の耐久操作と全照合できた場合だけ `captured` とする。耐久操作への完全帰属ができずTask相関だけ確認できる場合は `task_only` とし、操作確定とは扱わない。
-- 欠測、不正、超過、取得器利用不能を区別する。取得器の元stderrへの復元が確認できなければToolの終了確認は不成立とし、同Processでは再設置しない。
-
-これは検証Toolの限定診断であり、一般の耐久診断APIではない。診断の保存成功はTask成功・資源回収完了を意味せず、今回の過去失敗の内部原因を遡及して確定しない。
+回復開始の失敗は、固定理由と照会可能な元の回復参照を開始結果で返す。照合できない参照を補わず、例外本文・パス・資格情報は返さない。開始記録の書込みや資源の状態が不明であれば元の操作を保全し、開始をやり直さない。開始失敗のための追加通知は発行せず、試行段階・境界終了の診断とは分ける。
 
 ## Task段階の限定診断
 
-各Executor／Reviewer段階の結果は `coordinator_task_stage_observed` で通知する。Executor結果は `reportedPathCount`（申告がなければ `null`）と `providerExecutionObservation` だけを運ぶ。Reviewer結果は判断と所見件数を運ぶ。通知はPath・Command・Provider本文・例外本文を含めない。欠測は件数零や成功へ補完しない。操作ID・Provider・役割・試行・Task相関は既存Ownerから結合し、通知失敗は元結果を変更しない。回復開始の診断は既存の別Eventで検証し、診断をTask成功・資源終了・実行許可の根拠にしない。
+編集・レビューの段階が正常に完了し、同じ結果と提供元の作業領域（Provider Home）の排他解放を照合・保存した後で、ローカルの受動通知 `coordinator_task_stage_observed` を一回出す。操作ID・試行ID・提供元・役割・周回を結び付け、初回は0、以後は是正の周回番号とする。編集は申告パス件数 `reportedPathCount`（欠測なら `null`）と既存の非秘密実行観測だけを、レビューは判定・指摘件数・分類別件数だけを伝える。分類順は受入条件未達、実装不備、検証不備、セキュリティ・権限不備。パス・コマンド・本文・生の提供元出力を渡さない。取消・終了不明は正常な段階の通知にせず、終端保存の再試行で通知を重ねない。段階通知はHostの回収や試行全体の終端を表さない。
 
-## 同Ownerの終了確定結果の再利用
-
-Host清掃結果の受領で既存終了driverがcompletedを返した場合、その凍結済み結果を同じProcess内の元Ownerへ保持する。後続Stageが現在状態を進めた後の最終確定では、この同Ownerの確定結果を使用し、古いbefore／candidateで終了保存を再実行しない。
-
-- completed以外又は結果欠測では、既存driverによる再入場と全安全検査を維持する。
-- 最終確定後に元Capabilityを退役し、複製Capabilityや退役後の再確定を拒否する。Task関連Operationの耐久記録はTask終端保存まで保持する。
-- 履歴、公開Task結果、Effect三値、Writer、回復参照、認可及びHTTP十五秒期限は変更しない。保存済みJSONからこのProcess内結果を復元しない。
-- 一括受領→一括最終確定を実Writer試験に接続する。並行HTTPは実Server受信後に同期保存を開始し、既存子Client時計で応答・終了を確認する。単純loopback応答の確認をWorkbench全画面生成や元実AI故障の解消へ一般化しない。
-- 各Stageの受領では、成功したWriterから排他解放済みで戻った直後だけNode標準のsetImmediateでI/Oへ制御を返す。固定時間待機・新Worker・新Queueは追加せず、失敗時は従来どおり停止する。制御返却中に取消を受けても清掃を放棄せず、全受領・全確定・既存のHost再観測を継続し、元の取消完了を待つ。
+Executorの提供元境界診断 `coordinator_provider_boundary_configured`／`coordinator_provider_boundary_settled` は、同じ操作・提供元・役割に結合し、後者はその段階の元の回復参照にも照合して搬送する。確定できなかった観測は成功扱いにしない。いずれもローカルの受動通知であり、再起動・回復の根拠にせず、通知失敗で結果・取消・回収を変更しない。
 
 ## Checklist
 
-- [x] Task／ObjectiveのRecord・資源・遷移・回復不変条件を本書と機械対応へ接続した。保存統合BのSource接続・旧試験移行・外部AIなしの最終固定回帰は完了し、限定独立再確認済み。旧版の保存方式刷新②の結果を、B又は責務再編全体の完成へ流用しない。
-- [x] 旧連続世代の保証と新版Snapshotの目標を区別し、旧不変条件の意味を変更していない。
-- [x] 物理統合と仕事全体の一括確定を区別し、別Port間の中断、Leaseと保護Decisionの境界を維持した。
-- [x] 保存、採用後処理、終了、履歴と移行の反証対象を明示した。
-- [x] 新版Schema、Root結合、保存確定・再入場、退役後の旧受付拒否と公開初期化を実装・局所試験へ接続した。
-- [x] 受付・終了整理・本番接続の追加反例とArchitecture／QualityのSource／Contract独立確認を完了し、旧実記録の清掃・新形式初期化を確認した。
-- 保存方式刷新②は、本番切替・全Portable結果処置・試験前提是正後35件・Architecture／Quality最終独立レビューを完了した。全製品E2Eや品質項目全体の未完了は②と分離する。[完了根拠](../../../99_Roadmap/Changes/CHG-000082/Evidence/261005_project-runtime-phase2.md#36-②の完了判定)。
+- [x] 現行の実装・検証対応を固定差分の独立確認で照合した。
+- [ ] 対象版の回帰と未実施の実環境試験を、対応する[変更記録](../../../99_Roadmap/Changes/CHG-000082/change.md)で区別する。

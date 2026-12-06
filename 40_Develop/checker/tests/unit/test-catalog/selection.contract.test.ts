@@ -40,30 +40,18 @@ test("Windowsの実行条件を持つ公式試験群と専用段階の接続を�
   const expected = [
     "coordinator:integration:claude-subscription-authentication-recovery",
     "coordinator:integration:codex-executor-sandbox",
-    "coordinator:integration:coordinator-state-runtime",
-    "coordinator:integration:coordinator-task-process",
-    "coordinator:integration:current-host-transition",
     "coordinator:integration:development-native-observation",
     "coordinator:integration:docker-auth-create-closure",
     "coordinator:integration:docker-effect-runtime",
     "coordinator:integration:docker-isolation-host",
+    "coordinator:integration:docker-probe-completion",
     "coordinator:integration:docker-process-controller",
-    "coordinator:integration:docker-recovery-owner-reentry",
-    "coordinator:integration:docker-restart-recovery-storage",
     "coordinator:integration:host-recovery-record",
-    "coordinator:integration:orchestrator-durable-foundation",
-    "coordinator:integration:runtime-repair-owner",
     "coordinator:integration:test-execution-profile",
+    "coordinator:integration:work-attempt-execution",
     "docker-isolation:integration:owned-process",
     "docker-isolation:integration:repair-directory-disposal",
-    "domain-model:integration:runtime-core-crud",
-    "domain-model:integration:runtime-history",
-    "domain-model:integration:runtime-publication-reentry",
-    "domain-model:integration:runtime-repair-storage",
-    "domain-model:integration:runtime-settlement",
-    "domain-model:integration:runtime-snapshot-io",
-    "domain-model:integration:runtime-snapshot-lock",
-    "workbench-server:integration:recovery-http-owner",
+    "workbench:system:parallel-work-attempts",
   ];
   const matched = catalog.tests.filter((entry) =>
     entry.executionProfiles?.includes("windows_process_control"),
@@ -354,7 +342,7 @@ test("変更した意味に対応する試験を選び、未分類の実装変�
  */
 test("直接変更した試験だけはその試験に限定する", () => {
   const target =
-    "40_Develop/crdd-server/tests/unit/workspace/acceptance-record.contract.test.ts";
+    "40_Develop/coordinator/tests/integration/work-attempt-execution.contract.test.ts";
   assert.deepEqual(
     selectRegressionTests(catalog, [target]).map((entry) => entry.path),
     [target],
@@ -382,6 +370,7 @@ test("OrchestratorのCLI移管は既存のProcess・取消・入力接続試験�
     for (const target of [
       "integration/coordinator-task-process.integration.test.ts",
       "integration/task-cli-cancellation.contract.test.ts",
+      "integration/work-attempt-execution.contract.test.ts",
       "system/interaction-boundary-regression.contract.test.ts",
     ])
       assert.ok(selected.has(`40_Develop/coordinator/tests/${target}`), target);
@@ -409,30 +398,18 @@ test("実行知の実装変更は共通試験と登録済み利用側契約を�
     )
     .map((entry) => entry.path)
     .sort();
-  for (const [changedPath, consumerPath] of [
-    [
-      "40_Develop/execution-intelligence/src/record/execution.ts",
-      "40_Develop/coordinator/tests/integration/provider-intelligence.contract.test.ts",
-    ],
-    [
-      "40_Develop/execution-intelligence/src/storage/store.ts",
-      "40_Develop/coordinator/tests/integration/provider-intelligence.contract.test.ts",
-    ],
-    [
-      "40_Develop/execution-intelligence/src/index.ts",
-      "40_Develop/coordinator/tests/integration/provider-intelligence.contract.test.ts",
-    ],
+  const consumerPath =
+    "40_Develop/coordinator/tests/integration/work-attempt-activity.contract.test.ts";
+  for (const changedPath of [
+    "40_Develop/execution-intelligence/src/record/execution.ts",
+    "40_Develop/execution-intelligence/src/storage/store.ts",
+    "40_Develop/execution-intelligence/src/index.ts",
   ] as const) {
     const selectedPaths = selectRegressionTests(catalog, [changedPath]).map(
       (entry) => entry.path,
     );
     assert.ok(ownerPaths.every((entry) => selectedPaths.includes(entry)));
     assert.ok(selectedPaths.includes(consumerPath));
-    assert.ok(
-      selectedPaths.some((entry) =>
-        entry.includes("coordinator/tests/integration/provider-intelligence"),
-      ),
-    );
   }
 });
 

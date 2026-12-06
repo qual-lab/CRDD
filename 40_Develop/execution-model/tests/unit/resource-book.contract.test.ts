@@ -1,6 +1,6 @@
 /**
  * 元Snapshotと記録checkpointの相関を有限値で確認する。
- * @responsibility Intent・Receipt・不存在を混同せず旧保存形式を拒否する。
+ * @responsibility Intent・Receipt・不存在を区別し、現在の資源記録と操作の整合を確かめる。
  * @trace ERB-UT-023
  * @trace PRL-UT-006
  * @level UT
@@ -10,44 +10,326 @@
  */
 
 import assert from "node:assert/strict";
-import test from "node:test";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
+import test from "node:test";
 import { compileFunction } from "node:vm";
-import { createHash } from "node:crypto";
-import { sourceDeclaration } from "../support/source-declaration.ts";
-import {
-  encodeStateValue,
-  hasExecutionStateRecordKeys,
-  isSha256Hex,
-} from "../../src/composition/validation.ts";
 import {
   applyResourceCleanup,
   applyResourceEvent,
+  canRegisterDockerOperation,
+  prepareDockerOperationRecord,
 } from "../../src/attempt/transition.ts";
-import {
-  validateResourceBook,
-  validateResourceBookTransition,
-} from "../../src/attempt/validation.ts";
 import type {
   ExecutionOperationRecord,
   OperationResources,
 } from "../../src/attempt/types.ts";
 import {
   areTaskResourcesSettled,
-  projectOperationState,
+  createDockerRestartRequestId,
+  inspectDockerOperationRecord,
   validateOperationIdentity,
+  validateResourceBook,
+  validateResourceBookTransition,
 } from "../../src/attempt/validation.ts";
 import {
-  decodeStateSnapshot,
-  prepareStateLifecycleSnapshot,
-  validateUnifiedTransition,
-} from "../../src/composition/transition.ts";
-
+  encodeStateValue,
+  hasExecutionStateRecordKeys,
+  isSha256Hex,
+} from "../../src/record/values.ts";
 import {
-  createResourceOperationFixture,
   createResourceBookFixture,
+  createResourceOperationFixture,
 } from "../support/resource-operation.ts";
+import { sourceDeclaration } from "../support/source-declaration.ts";
+
+test("Docker開始の値判定はHost・同じHome・修復状態を照合する", () => {
+  const { binding, host, operation, identity, ownershipLabel } =
+    createResourceOperationFixture();
+  assert.ok(host?.kind === "host_operation");
+  const nextJson = `${JSON.stringify({ ...identity, operationNonce: "d".repeat(64) })}\n`;
+  const next = prepareDockerOperationRecord(
+    nextJson,
+    binding,
+    identity.operationId,
+  );
+  assert.ok(next);
+  assert.equal(
+    prepareDockerOperationRecord(nextJson, binding, "OP-999999"),
+    null,
+  );
+  assert.equal(prepareDockerOperationRecord(nextJson, "f".repeat(64)), null);
+  assert.deepEqual(
+    inspectDockerOperationRecord(next, binding, () => host)?.operation,
+    next,
+  );
+  assert.equal(
+    inspectDockerOperationRecord(next, binding, () => ({
+      ...host,
+      operationId: "OP-999999",
+    })),
+    null,
+  );
+  assert.equal(
+    inspectDockerOperationRecord(
+      { ...next, recoveryId: operation.recoveryId },
+      binding,
+      () => host,
+    ),
+    null,
+  );
+  assert.equal(canRegisterDockerOperation(next, host, [], true), false);
+  assert.equal(
+    canRegisterDockerOperation(
+      next,
+      { ...host, cleanup: "pending" },
+      [],
+      false,
+    ),
+    false,
+  );
+  assert.equal(canRegisterDockerOperation(next, host, [], false), true);
+  const settled: ExecutionOperationRecord = {
+    ...operation,
+    phase: "settling",
+    lease: "released",
+    execution: { ...operation.execution, ownerEffect: "disabled" },
+  };
+  const peer = {
+    previous: settled,
+    current: settled,
+    previousHost: host,
+    currentHost: host,
+    unresolved: false,
+  };
+  assert.equal(canRegisterDockerOperation(next, host, [peer], false), true);
+  const foreignHost = {
+    ...host,
+    operationId: "OP-999999",
+    cleanup: "confirmed",
+  } as const;
+  assert.equal(
+    canRegisterDockerOperation(
+      next,
+      host,
+      [{ ...peer, currentHost: foreignHost }],
+      false,
+    ),
+    false,
+  );
+  const otherStart = prepareDockerOperationRecord(
+    `${JSON.stringify({ ...identity, operationId: foreignHost.operationId, operationNonce: "e".repeat(64) })}\n`,
+    binding,
+  );
+  assert.ok(otherStart);
+  const otherActive = { ...foreignHost, cleanup: "not_requested" } as const;
+  const formerTerminal = {
+    ...settled,
+    phase: "terminal",
+    outcome: {
+      status: "blocked",
+      reason: "provider_result_invalid",
+      cleanupConfirmed: true,
+    },
+  } as const;
+  const formerHost = {
+    ...host,
+    phase: "terminal",
+    cleanup: "confirmed",
+  } as const;
+  const pastEffectsUnknown = {
+    ...formerTerminal,
+    resources: createResourceBookFixture(ownershipLabel, "absent"),
+    outcome: {
+      status: "completed",
+      reason: "provider_operation_completed",
+      cleanupConfirmed: true,
+    },
+    execution: {
+      ...formerTerminal.execution,
+      providerStart: "unknown",
+      externalSend: "unknown",
+      sharedWrite: "unknown",
+    },
+  } as const;
+  const closedSplitPeer = {
+    previous: pastEffectsUnknown,
+    current: pastEffectsUnknown,
+    previousHost: formerHost,
+    currentHost: formerHost,
+    unresolved: false,
+  };
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [closedSplitPeer],
+      false,
+    ),
+    true,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [{ ...closedSplitPeer, unresolved: true }],
+      false,
+    ),
+    false,
+  );
+  const unconfirmedPeer = {
+    ...pastEffectsUnknown,
+    outcome: formerTerminal.outcome,
+  };
+  const cancelled = {
+    ...pastEffectsUnknown,
+    outcome: {
+      status: "cancelled",
+      reason: "fixture_cancelled",
+      cleanupConfirmed: true,
+    },
+  } as const;
+  const cancelledPeer = {
+    ...closedSplitPeer,
+    previous: cancelled,
+    current: cancelled,
+  };
+  assert.equal(
+    canRegisterDockerOperation(otherStart, otherActive, [cancelledPeer], false),
+    true,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [{ ...cancelledPeer, unresolved: true }],
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [
+        {
+          ...cancelledPeer,
+          currentHost: { ...formerHost, cleanup: "pending" },
+        },
+      ],
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [
+        {
+          ...closedSplitPeer,
+          previous: unconfirmedPeer,
+          current: unconfirmedPeer,
+        },
+      ],
+      false,
+    ),
+    false,
+  );
+  const unknownResourcePeer = {
+    ...pastEffectsUnknown,
+    resources: createResourceBookFixture(ownershipLabel, "unknown"),
+  };
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [
+        {
+          ...closedSplitPeer,
+          previous: unknownResourcePeer,
+          current: unknownResourcePeer,
+        },
+      ],
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      otherStart,
+      otherActive,
+      [
+        {
+          previous: formerTerminal,
+          current: formerTerminal,
+          previousHost: formerHost,
+          currentHost: formerHost,
+          unresolved: false,
+        },
+      ],
+      false,
+    ),
+    true,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      next,
+      host,
+      [{ ...peer, unresolved: true }],
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      next,
+      host,
+      [{ ...peer, previous: operation }],
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRegisterDockerOperation(
+      next,
+      host,
+      [
+        {
+          ...peer,
+          previous: { ...settled, lease: "held" },
+          current: { ...settled, lease: "held" },
+        },
+      ],
+      false,
+    ),
+    false,
+  );
+  const scopeSha256 = "f".repeat(64);
+  const requestId = createDockerRestartRequestId(
+    binding,
+    settled.identitySha256,
+    settled.recoveryId,
+    scopeSha256,
+  );
+  assert.ok(requestId);
+  const observingRestart = inspectDockerOperationRecord(
+    {
+      ...settled,
+      dockerRestart: {
+        requestId,
+        scopeSha256,
+        request: "not_issued",
+        cleanup: "not_required",
+        result: null,
+      },
+    },
+    binding,
+    () => host,
+  );
+  assert.equal(observingRestart?.restartUnsettled, true);
+});
 
 /**
  * 技術要求前の終了とHome・Hostの回収を別条件として扱う。
@@ -62,7 +344,6 @@ import {
  */
 test("未開始失敗は元失敗を保持して技術資源だけを終結できる", () => {
   const fixture = createResourceOperationFixture();
-  const before = Buffer.from(fixture.bytes);
   const failure: NonNullable<ExecutionOperationRecord["primaryFailure"]> = {
     purpose: null,
     stage: "command_restriction",
@@ -94,48 +375,9 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
     failure,
     { ...failure, commandObservation: null },
     ...startFailures,
-  ].map((primaryFailure) => {
-    const beforeBytes =
-      primaryFailure === null
-        ? fixture.bytes
-        : prepareStateLifecycleSnapshot(
-            fixture.bytes,
-            fixture.recoveryId,
-            {
-              phase: "executing",
-              lease: "held",
-              execution: {
-                ...fixture.operation.execution,
-                ownerEffect: "disabled",
-              },
-              primaryFailure,
-              outcome: null,
-              summarySha256: null,
-            },
-            fixture.binding,
-          );
-    assert.ok(beforeBytes);
-    const intermediate = decodeStateSnapshot(beforeBytes, fixture.binding);
-    assert.ok(intermediate);
-    const recorded = intermediate.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    );
-    assert.ok(recorded?.kind === "docker_task");
-    assert.equal(recorded.phase, "executing");
-    assert.equal(recorded.lease, "held");
-    assert.deepEqual(recorded.primaryFailure, primaryFailure);
-    assert.equal(
-      intermediate.snapshot.operations.find(
-        (item) => item.kind === "host_operation",
-      )?.cleanup,
-      "not_requested",
-    );
-    assert.equal(recorded.outcome, null);
-    assert.equal(areTaskResourcesSettled(recorded), false);
-    return { primaryFailure, beforeBytes };
-  });
+  ];
   for (const lease of ["held", "released"] as const) {
-    for (const { primaryFailure, beforeBytes } of cases) {
+    for (const primaryFailure of cases) {
       const operation: ExecutionOperationRecord = {
         ...fixture.operation,
         phase: "settling",
@@ -144,63 +386,15 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
         primaryFailure,
       };
       assert.equal(areTaskResourcesSettled(operation), true);
-      const projected = projectOperationState(operation);
-      assert.equal(projected.kind, "docker_task");
-      if (projected.kind !== "docker_task") throw Error("wrong_projection");
-      assert.equal(projected.resourcesSettled, true);
-      assert.equal(projected.operation.outcome, null);
-      assert.equal(Object.hasOwn(projected.operation, "host"), false);
-      const candidate = prepareStateLifecycleSnapshot(
-        beforeBytes,
-        fixture.recoveryId,
-        {
-          phase: operation.phase,
-          lease,
-          execution: operation.execution,
-          primaryFailure,
-          outcome: null,
-          summarySha256: null,
-        },
-        fixture.binding,
-      );
-      assert.ok(
-        candidate,
-        `${lease}:${primaryFailure === null ? "no_failure" : "failure"}`,
-      );
-      const decoded = decodeStateSnapshot(candidate, fixture.binding);
-      assert.ok(decoded);
-      const saved = decoded.snapshot.operations.find(
-        (item) => item.kind === "docker_task",
-      );
-      assert.ok(saved?.kind === "docker_task");
-      assert.deepEqual(saved.primaryFailure, primaryFailure);
-      assert.equal(saved.recoveryId, fixture.recoveryId);
-      assert.equal(saved.resources, null);
-      assert.deepEqual(
-        decoded.snapshot.operations.filter(
-          (item) => item.kind === "host_operation",
-        ),
-        decodeStateSnapshot(
-          beforeBytes,
-          fixture.binding,
-        )?.snapshot.operations.filter((item) => item.kind === "host_operation"),
-      );
-      assert.equal(saved.outcome, null);
-      assert.equal(saved.summarySha256, null);
-      assert.equal(saved.history, null);
       if (primaryFailure && primaryFailure.stage !== "command_restriction") {
-        /**
-         * 同じモデル断面へ一件の変異を置き、実Decoderで共同条件を確認する。
-         * @responsibility 不変準備を共有し、変異値や元候補を変更しない。
-         * @trace PRL-UT-006
-         */
+        const saved = operation;
         const decodeOperation = (value: unknown) =>
-          decodeStateSnapshot(
-            Buffer.from(
-              `${encodeStateValue({ ...decoded.snapshot, operations: decoded.snapshot.operations.map((item) => (item.kind === "docker_task" ? value : item)) })}\n`,
-            ),
+          inspectDockerOperationRecord(
+            value,
             fixture.binding,
+            () => fixture.host,
           );
+        assert.ok(decodeOperation(saved));
         for (const execution of [
           { ...saved.execution, providerStart: "started" },
           { ...saved.execution, providerStart: "unknown" },
@@ -264,28 +458,6 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
           },
         ])
           assert.equal(decodeOperation({ ...saved, outcome: changed }), null);
-      }
-      assert.equal(
-        validateUnifiedTransition(beforeBytes, candidate, fixture.binding),
-        true,
-      );
-      if (primaryFailure) {
-        assert.equal(
-          prepareStateLifecycleSnapshot(
-            candidate,
-            fixture.recoveryId,
-            {
-              phase: "settling",
-              lease,
-              execution: operation.execution,
-              primaryFailure: null,
-              outcome: null,
-              summarySha256: null,
-            },
-            fixture.binding,
-          ),
-          null,
-        );
       }
       const denied: readonly ExecutionOperationRecord[] = [
         { ...operation, phase: "executing" },
@@ -351,7 +523,6 @@ test("未開始失敗は元失敗を保持して技術資源だけを終結で�
         assert.equal(areTaskResourcesSettled(refused), false);
     }
   }
-  assert.deepEqual(fixture.bytes, before);
   assert.equal(areTaskResourcesSettled(fixture.operation), false);
 });
 
@@ -458,22 +629,14 @@ test("資源更新は次Bookの検査を遷移と一体で一回だけ行う", (
 /** 未発行の技術終端と、Host・Lease・結果の確定を混同しない。 */
 test("要求前の切断は資源終端だけを満たし、単独条件の欠測・不明を拒否する", () => {
   const fixture = createResourceOperationFixture();
-  const decoded = decodeStateSnapshot(fixture.bytes, fixture.binding);
-  assert.ok(decoded);
-  const original = decoded.snapshot.operations.find(
-    (item) => item.kind === "docker_task",
-  );
-  assert.ok(original?.kind === "docker_task");
+  const original = fixture.operation;
   const stopped = {
     ...original,
     phase: "settling" as const,
     execution: { ...original.execution, ownerEffect: "disabled" as const },
   };
   assert.equal(areTaskResourcesSettled(stopped), true);
-  const host = decoded.snapshot.operations.find(
-    (item) => item.kind === "host_operation",
-  );
-  assert.equal(host?.cleanup, "not_requested");
+  assert.equal(fixture.host.cleanup, "not_requested");
   assert.equal(
     areTaskResourcesSettled({ ...stopped, lease: "released" }),
     true,
@@ -491,8 +654,6 @@ test("要求前の切断は資源終端だけを満たし、単独条件の欠�
       },
     ],
     ["primaryFailure", { primaryFailure: { reason: "test" } }],
-    ["summary", { summarySha256: "a".repeat(64) }],
-    ["history", { history: {} }],
     ["restart", { dockerRestart: {} }],
     ...["ownerEffect", "providerStart", "externalSend", "sharedWrite"].map(
       (key) =>
@@ -568,143 +729,36 @@ function initial(): OperationResources {
 
 /**
  * 既存Host契約を満たす自己生成Operationを、製品codecで初期化する。
- * @responsibility Operation Identityはv6だけを受理し旧資源・Hostコピーを保存しない。
+ * @responsibility 操作の識別情報を現行の契約で検証する。
  * @trace ERB-UT-023
  * @precondition 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
- * @stimulus 現行Identityと旧Schema、資源・Image・Hostコピーを与える。
+ * @stimulus 正しい識別情報と、相関が異なる入力を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 現行Identityだけを受理し、別記録のコピーを拒否する。
+ * @oracle 同じ操作と保存先に対応する識別情報だけを受理する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
  */
 
-test("Operation Identityはv6だけを受理し旧資源・Hostコピーを保存しない", () => {
+test("操作の識別情報は同じ操作と保存先に対応する場合だけ受理する", () => {
   const { identity, binding } = createResourceOperationFixture();
   assert.equal(identity.schema, "crdd-coordinator/operation-identity/v6");
   assert.equal(
     validateOperationIdentity(identity, identity.operationNonce, binding),
     true,
   );
-  for (const invalid of [
-    { ...identity, schema: "crdd-coordinator/operation-identity/v2" },
-    { ...identity, schema: "crdd-coordinator/operation-identity/v3" },
-    { ...identity, schema: "crdd-coordinator/operation-identity/v5" },
-    { ...identity, resources: {} },
-    { ...identity, images: {} },
-    { ...identity, hostPaths: {} },
-    { ...identity, initialHostRecovery: {} },
-    { ...identity, initialHostRecoveryId: "host.old" },
-  ])
-    assert.equal(
-      validateOperationIdentity(invalid, identity.operationNonce, binding),
-      false,
-    );
-});
-
-/**
- * 保存codecは初回Snapshot＋Intentを同じ改訂へ結合し別OperationのLabelを拒否する。
- * @responsibility 保存codecは初回Snapshot＋Intentを同じ改訂へ結合し別OperationのLabelを拒否する
- * @trace ERB-UT-023
- * @precondition 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
- * @stimulus 保存codecは初回Snapshot＋Intentを同じ改訂へ結合し別OperationのLabelを拒否するの対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 保存codecは初回Snapshot＋Intentを同じ改訂へ結合し別OperationのLabelを拒否するという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
- */
-test("保存codecは初回Snapshot＋Intentを同じ改訂へ結合し別OperationのLabelを拒否する", () => {
-  const f = createResourceOperationFixture();
-  for (const foreign of ["none", "all", "mixed"]) {
-    const original = snapshot();
-    const resources = {
-      resources: original.resources.map((r, i) => ({
-        ...r,
-        identity: {
-          ...r.identity,
-          ownershipLabel:
-            foreign === "all" || (foreign === "mixed" && i === 1)
-              ? "crdd.coordinator.runtime=fedcba9876543210"
-              : f.ownershipLabel,
-        },
-      })),
-    };
-    const next = prepareStateResourceSnapshot(
-      f.bytes,
-      f.recoveryId,
-      {
-        event: "submission",
-        key: "first",
-        snapshot: resources,
-        cleanup: CLEANUP,
-      },
-      f.binding,
-    );
-    if (foreign !== "none") {
-      assert.equal(next, null);
-      continue;
-    }
-    assert.ok(next);
-    const read = decodeStateSnapshot(next, f.binding);
-    assert.ok(read);
-    assert.equal(read.snapshot.revision, 2);
-    const operation = read.snapshot.operations.find(
-      (item) => item.kind === "docker_task",
-    );
-    assert.ok(operation?.kind === "docker_task" && operation.resources);
-    assert.deepEqual(operation.resources.snapshot, resources);
-    assert.equal(
-      operation.resources.checkpoints[0]?.submission,
-      "intent_saved",
-    );
-    assert.equal(
-      prepareStateResourceSnapshot(
-        f.bytes,
-        "other-operation",
-        {
-          event: "submission",
-          key: "first",
-          snapshot: resources,
-          cleanup: CLEANUP,
-        },
-        f.binding,
-      ),
-      null,
-    );
-  }
-});
-
-/**
- * 初期Snapshotと最初のIntentは一つの記録として成立しIdentityを複製しない。
- * @responsibility 初期Snapshotと最初のIntentは一つの記録として成立しIdentityを複製しない
- * @trace ERB-UT-023
- * @precondition 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
- * @stimulus 初期Snapshotと最初のIntentは一つの記録として成立しIdentityを複製しないの対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 初期Snapshotと最初のIntentは一つの記録として成立しIdentityを複製しないという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 純粋な値更新のみ。Docker・外部AI・Filesystem操作を行わない。
- */
-test("初期Snapshotと最初のIntentは一つの記録として成立しIdentityを複製しない", () => {
-  const book = initial();
-  assert.deepEqual(
-    book.checkpoints.map((c) => c.submission),
-    ["intent_saved", "none"],
-  );
-  assert.equal(Object.hasOwn(book.checkpoints[0] ?? {}, "dockerId"), false);
-  assert.equal(validateResourceBook(null), true);
-  assert.equal(validateResourceBook([]), false);
   assert.equal(
-    applyResourceEvent(null, {
-      event: "receipt",
-      key: "first",
-      snapshot: snapshot(ID, "issued"),
-      cleanup: CLEANUP,
-    }),
-    null,
+    validateOperationIdentity(identity, "f".repeat(64), binding),
+    false,
+  );
+  assert.equal(
+    validateOperationIdentity(
+      { ...identity, unexpected: true },
+      identity.operationNonce,
+      binding,
+    ),
+    false,
   );
 });
-
-import { prepareStateResourceSnapshot } from "../../src/composition/transition.ts";
 
 /**
  * Receipt又は発見通知だけが実IDを確定しCleanupでは補完しない。

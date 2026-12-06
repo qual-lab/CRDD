@@ -14,91 +14,44 @@ import test from "node:test";
 import { dockerProcessControllerPublicCompletionReasons } from "../../src/index.ts";
 
 /**
- * 局所モデルの検査が全State候補・保存層をロードしないことを確認する。
- * @responsibility 用途候補分離後の逆依存を新品Processで反証する。
- * @trace RCM-IT-005
- * @precondition 新品Nodeと合成の非秘密モデルを使う。
- * @stimulus State検査・CRUD・Storageの解決を禁止し、局所検査・定義Hash・Lease値・資源差分へ正常値と不正値を渡す。
- * @observation 正常定義・選定・履歴の受理、不正値の拒否と子の終了状態。
- * @oracle 全Stateへ戻らず各検査を実行でき、欠測を補完しない。
- * @cleanup 子の終了確認。一時Fileなし。
- * @boundary 値検査と実Module解決のみ。保存・AI・Dockerは対象外。
- */
-test("計画・選定・履歴の局所検査は全State候補と保存層を解決しない", () => {
-  const entry = (name: string) =>
-    new URL(`../../src/${name}/validation.ts`, import.meta.url).href;
-  const code = `import assert from "node:assert/strict";
-import {registerHooks} from "node:module";
-registerHooks({resolve(s,c,next){const r=next(s,c);if(["/src/composition/transition.ts","/src/composition/crud.ts","/src/storage/"].some(p=>r.url.includes(p)))throw Error("aggregate_forbidden");return r;}});
-const objective=await import(${JSON.stringify(entry("objective"))});
-const task=await import(${JSON.stringify(entry("task"))});
-const history=await import(${JSON.stringify(entry("history"))});
-const workspace=await import(${JSON.stringify(entry("workspace"))});
-const stateValues=await import(${JSON.stringify(new URL("../../src/composition/validation.ts", import.meta.url).href)});
-const resources=await import(${JSON.stringify(new URL("../../src/attempt/transition.ts", import.meta.url).href)});
-const plan={milestoneAcceptanceCriteria:["done"],objectives:[{id:"objective",acceptanceCriteria:["done"]}],tasks:[{id:"task",objectiveId:"objective",dependencies:[],allowedPaths:["src"],conflictKeys:[]}]};
-assert.ok(objective.inspectExecutionPlan(plan,{allowedPaths:["src"]}));
-assert.equal(objective.inspectExecutionPlan(null,{allowedPaths:["src"]}),null);
-assert.equal(task.inspectExecutionSelection(null),null);
-assert.ok(task.inspectExecutionSelection({provider:"codex",modelIdentifier:"model",identifierKind:"exact",reasoningEffort:"high",purpose:"task",role:"executor",source:"explicit",workType:null,catalogIdentity:"a".repeat(64),configIdentity:"b".repeat(64)}));
-const at="2026-11-14T00:00:00.000Z";
-assert.equal(history.historyRow({id:"task",occurredAt:at,outcome:"completed",primaryFailure:null,cleanup:"confirmed"},Date.parse(at)).id,"task");
-assert.equal(history.decodeHistoryRows(Buffer.from("invalid\\n")),null);
-assert.equal(stateValues.hashStateText("abc"),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-assert.equal(stateValues.validLeaseEvidence({kind:"project-operation",queueId:"q",ownerGeneration:"g",ownerProcessId:1,disposition:"acquired"}),true);
-assert.equal(stateValues.validLeaseEvidence({kind:"canonical-adoption",queueId:"canonical",ownerGeneration:"g",ownerProcessId:1,disposition:"acquired"}),false);
-assert.equal(stateValues.validLeaseEvidence(null),false);
-assert.equal(stateValues.leaseIdentity("binding","project","queue","project-operation"),"project-operation-binding");
-assert.equal(resources.authenticationUnknownAbsenceChanged(null,{operations:[]}),false);
-assert.equal(objective.hashExecutionProjectDefinition({projectId:"p",milestoneId:"m",milestone:{acceptanceCriteria:["done"]},objectives:[],tasks:[]}),stateValues.hashExecutionStateContent({projectId:"p",milestoneId:"m",definition:{milestoneAcceptanceCriteria:["done"],objectives:[],tasks:[]}}));
-const project={projectId:"p",milestoneId:"m",generation:7,decisionApplicationId:"decision",milestone:{acceptanceCriteria:plan.milestoneAcceptanceCriteria,state:"accepted"},objectives:plan.objectives.map(definition=>({definition,state:"completed"})),tasks:plan.tasks};
-assert.deepEqual(objective.projectPlanDefinition(project),plan);
-assert.equal(objective.hashExecutionPlanDefinition("p","m",plan),objective.hashExecutionProjectDefinition(project));
-assert.notEqual(objective.hashExecutionPlanDefinition("other","m",plan),objective.hashExecutionProjectDefinition(project));
-assert.notEqual(objective.hashExecutionPlanDefinition("p","other",plan),objective.hashExecutionProjectDefinition(project));
-console.log("LOCAL_VALIDATION");`;
-  const result = spawnSync(
-    process.execPath,
-    ["--input-type=module", "-e", code],
-    { encoding: "utf8", timeout: 15000, windowsHide: true },
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "LOCAL_VALIDATION");
-});
-
-/**
- * 主体の値とDecision入力検査が全体State検査なしで動くことを確認する。
+ * 現行の主体・記録値・相対パスの検査を確認する。
  * @responsibility 値Ownerの移管を名前だけの変更にしない。
  * @trace RCM-IT-005
  * @precondition 新品Nodeと合成主体だけを使用する。
- * @stimulus State検査・保存層の解決を拒否して主体とDecisionを検査する。
+ * @stimulus 主体、記録値、相対パスを検査する。
  * @observation 子のerror・signal・exitと固定完了文字列。
- * @oracle メールの大小文字を保持し、予約prefix不正と不正Decisionを拒否する。
+ * @oracle 主体IDの既存規則を維持し、キー順が揃ったJSONを作る。getterを呼ばず不正な記録値・相対パスを拒否する。
  * @cleanup 子の終了を確認する。一時物なし。
  * @boundary 値検査とModule解決のみ。認証や保存成功の証明ではない。
  */
-test("主体値とDecision検査は全体State検査と保存層を解決しない", () => {
-  const value = new URL("../../src/composition/validation.ts", import.meta.url)
+test("主体・記録値・相対パスは現在の値検査を使う", () => {
+  const value = new URL("../../src/identity/validation.ts", import.meta.url)
     .href;
-  const decision = new URL("../../src/decision/validation.ts", import.meta.url)
+  const record = new URL("../../src/record/values.ts", import.meta.url).href;
+  const repository = new URL("../../src/repository/path.ts", import.meta.url)
     .href;
   const code = `import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-registerHooks({resolve(s,c,next){const r=next(s,c);
- if(["/src/composition/transition.ts","/src/composition/crud.ts","/src/storage/"].some(p=>r.url.includes(p))) throw Error("whole_state_forbidden");
- return r;
-}});
 const api=await import(${JSON.stringify(value)});
-const decision=await import(${JSON.stringify(decision)});
+const record=await import(${JSON.stringify(record)});
+const repository=await import(${JSON.stringify(repository)});
 assert.equal(api.createLocalPrincipalId("Alice+dev@Example.invalid"),"local.email.Alice+dev@Example.invalid");
 assert.equal(api.isPrincipalId("local.email.Alice+dev@Example.invalid"),true);
 assert.equal(api.isPrincipalId("operator-a"),true);
 assert.equal(api.isPrincipalId("local.email.invalid"),false);
 assert.equal(api.isPrincipalId("a@b"),false);
 assert.equal(api.createLocalPrincipalId(null),null);
-assert.equal(decision.inspectDecision(null),null);
+assert.equal(api.isResourceId("A"+"0".repeat(127)),true);
+for(const invalid of ["A"+"0".repeat(128),".first","valid\\n","",null,128]){
+ assert.equal(api.isResourceId(invalid),false);
+}
+assert.equal(record.encodeStateValue({z:[1,2],a:true}),'{"a":true,"z":[1,2]}');
+let getterCalls=0;
+const recordWithGetter=Object.defineProperty({},"value",{enumerable:true,get(){getterCalls++;return 1}});
+assert.equal(record.snapshotStateRecord(recordWithGetter,new Set(["value"])),null);
+assert.throws(()=>record.encodeStateValue(recordWithGetter),{message:"coordinator_state_value_invalid"});
+assert.equal(getterCalls,0);
+assert.equal(repository.normalizeRepositoryRelativePath("../outside"),null);
+assert.equal(repository.repositoryPathWithin("SRC/code.ts",["src"]),true);
 console.log("PURE_PRINCIPAL");`;
   const result = spawnSync(
     process.execPath,
@@ -195,7 +148,7 @@ test("資源の純粋操作はState候補と保存層を解決しない", () => 
 import { registerHooks } from "node:module";
 registerHooks({resolve(s,c,next){
   const result=next(s,c);
-  if(["/src/storage/","/src/composition/crud.ts","/src/composition/transition.ts","/src/attempt/crud.ts"].some(target=>result.url.includes(target)))
+  if(["/src/storage/","/src/work/storage.ts"].some(target=>result.url.includes(target)))
     throw Error("persistence_dependency_forbidden");
   return result;
 }});
@@ -212,6 +165,10 @@ const changed=api.applyResourceCleanup(book,snapshot,[{key:"one",observation:"un
 assert.ok(changed);
 assert.equal(changed.checkpoints[0].observation,"unknown");
 assert.equal(changed.checkpoints[0].absenceEvidenceSha256,null);
+assert.equal(api.dockerAuthenticationAbsenceChanged(book,changed),false);
+const absence={...book,checkpoints:[{...book.checkpoints[0],observation:"absent"}]};
+assert.equal(api.dockerAuthenticationAbsenceChanged(book,absence),true);
+assert.equal(api.dockerAuthenticationAbsenceChanged(absence,absence),false);
 console.log("PURE_RESOURCES");`;
   const result = spawnSync(
     process.execPath,
@@ -222,56 +179,4 @@ console.log("PURE_RESOURCES");`;
   assert.equal(result.signal, null);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "PURE_RESOURCES");
-});
-
-/**
- * Historyの値生成と保持・出版規則を保存や全体復号なしで実行する。
- * @responsibility 型と値のOwner分離が実際のModule解決でも成立することを確認する。
- * @trace RCM-IT-005
- * @precondition 新品Nodeと非秘密の合成終了情報を使う。
- * @stimulus State候補・CRUD・Storage・履歴Decoderの解決を拒否する。
- * @observation 子のerror・signal・exit、六符号化の結果とLF、保持・出版結果。
- * @oracle 各純粋操作は動作し、元のunknownと確定時刻を変更しない。
- * @cleanup 子の正常終了を確認する。一時File・実資源は作らない。
- * @boundary 実Node Module解決とメモリ値だけ。保存成功の証明ではない。
- */
-test("履歴の純粋操作はState復号と保存層を解決しない", () => {
-  const entry = new URL("../../src/history/records.ts", import.meta.url).href;
-  const code = `import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-registerHooks({resolve(s,c,next){
- const result=next(s,c);
- if(["/src/storage/","/src/composition/transition.ts","/src/composition/crud.ts","/src/attempt/validation.ts","/src/history/validation.ts"].some(target=>result.url.includes(target))) throw Error("history_dependency_forbidden");
- return result;
-}});
-const api=await import(${JSON.stringify(entry)});
-const at="2026-11-14T00:00:00.000Z";
-const operation={identityJson:JSON.stringify({operationId:"OP-123456",operationNonce:"nonce",recoveryCorrelationId:"operation"}),recoveryId:"recovery",identitySha256:"hash",primaryFailure:null,execution:{externalSend:"unknown"},outcome:null,host:{cleanup:"unknown"},lease:"held",dockerRestart:null};
-const summary=JSON.parse(api.operationSummaryBytes(operation));
-assert.equal(summary.execution.externalSend,"unknown");
-assert.equal(summary.recoveryCorrelationId,"operation");
-assert.deepEqual(JSON.parse(api.historyLineBytes(operation,at)).summary,summary);
-const repair={...operation,checkpoint:{actions:{},engine:"unknown",stale:"unknown",hostSafety:"unknown",cleanup:"unknown",cleanupFailure:null},disposition:"not_applicable"};
-const repairSummary=JSON.parse(api.repairSummaryBytes(repair));
-assert.equal(repairSummary.technical.cleanup,"unknown");
-assert.deepEqual(JSON.parse(api.repairHistoryLineBytes(repair,at)).summary,repairSummary);
-const row={id:"ONE",occurredAt:at,outcome:"completed",primaryFailure:null,cleanup:"confirmed"};
-assert.deepEqual(JSON.parse(api.taskHistoryLine(row)).summary.record,row);
-const event={occurredAt:at,eventId:"EVENT"};
-assert.deepEqual(JSON.parse(api.decisionHistoryLine(event)).summary.record,event);
-for(const bytes of [api.operationSummaryBytes(operation),api.historyLineBytes(operation,at),api.repairSummaryBytes(repair),api.repairHistoryLineBytes(repair,at),api.taskHistoryLine(row),api.decisionHistoryLine(event)]) assert.equal(bytes.at(-1),10);
-const line={line:api.taskHistoryLine(row).toString(),occurredAt:at,recoveryId:"task-history.ONE",lineSha256:"line",summarySha256:"summary"};
-const references={protectedRecoveries:new Set([line.recoveryId]),requiredRows:[line]};
-assert.equal(api.retainHistoryRows([line],references,at,30).toString(),line.line);
-assert.equal(api.prepareHistoryPublication({canonical:Buffer.alloc(0),pending:null,rows:[],line,recoveryId:line.recoveryId,references,occurredAt:at,retentionDays:30}).historyBytes.toString(),line.line);
-console.log("PURE_HISTORY");`;
-  const result = spawnSync(
-    process.execPath,
-    ["--input-type=module", "-e", code],
-    { encoding: "utf8", timeout: 15000, windowsHide: true },
-  );
-  assert.equal(result.error, undefined);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "PURE_HISTORY");
 });

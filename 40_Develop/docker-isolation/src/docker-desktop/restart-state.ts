@@ -325,7 +325,7 @@ function createMachine(ports: MachinePorts) {
  */
 function queryContainersAbsent(settings: IsolationSettings) {
   try {
-    const cli = observeTrustedDockerCli(settings);
+    const cli = observeTrustedDockerCli();
     const env = createDockerCliEnvironment(settings, {
       dockerConfig: null,
       dockerHome: null,

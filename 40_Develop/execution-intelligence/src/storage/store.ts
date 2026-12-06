@@ -251,6 +251,7 @@ export function writeRecord(
   id: string,
   phase: "create" | "complete",
   value: unknown,
+  completion?: unknown,
 ): WriteResult {
   let result = blockedWrite(id, "store_unavailable");
   let lock: ReturnType<typeof acquireHistoryLock> | null = null;
@@ -267,6 +268,8 @@ export function writeRecord(
       const original = directory(store);
       rootIdentity = original;
       const data = snapshot(value);
+      const terminal =
+        completion === undefined ? undefined : snapshot(completion);
       // 旧SchemaをLock・pending作成前にも検出する。
       const preflight = readRecords(store);
       if (preflight.status !== "completed")
@@ -285,7 +288,7 @@ export function writeRecord(
       if (exists(path.join(store.directory, "history.pending.jsonl")))
         throw Error("store_publication_pending");
       const records = readHistory(store);
-      const unchanged = applyRecord(records, kind, id, phase, data);
+      const unchanged = applyRecord(records, kind, id, phase, data, terminal);
       if (unchanged)
         return {
           ...blockedWrite(id, unchanged),

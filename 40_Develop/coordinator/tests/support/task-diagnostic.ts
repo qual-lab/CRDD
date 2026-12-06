@@ -12,9 +12,6 @@ import {
   snapshotPlainRecord,
 } from "../../src/lifecycle/validation.ts";
 
-// 回復開始診断の検査は、生成するCoordinatorの正本を利用する。
-export { inspectRecoveryStartFailureDiagnostic } from "../../src/lifecycle/validation.ts";
-
 /**
  * Coordinatorが発行する境界終了通知の一次失敗投影を検査する。
  * @trace ERB-IT-021

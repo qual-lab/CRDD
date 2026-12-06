@@ -23,6 +23,78 @@ const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
 );
 
+/** 単体の操作トークンを同一Originのセッション応答にだけ公開する。 @trace ERB-IT-021 */
+test("単体セッションは起動先・操作可否を返し、別Originにはトークンを返さない", async () => {
+  const server = await startWorkbench({ workingDirectory: repositoryRoot });
+  try {
+    const path = "/api/session";
+    const first = await requestRaw(server.baseUrl, path);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers["cache-control"], "no-store");
+    assert.equal(first.headers["set-cookie"], undefined);
+    assert.equal(first.headers["access-control-allow-origin"], undefined);
+    const session = JSON.parse(first.body.toString("utf8"));
+    assert.match(session.actionToken, /^[A-Za-z0-9_-]{43}$/u);
+    assert.match(session.repositoryId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u);
+    assert.deepEqual(session, {
+      mode: "single",
+      repositoryId: session.repositoryId,
+      actionToken: session.actionToken,
+      recordActionsConfigured: true,
+      repositoryActions: [
+        "prepare",
+        "unprepare",
+        "create_commit",
+        "push_commit",
+      ],
+    });
+    const sameOrigin = await requestTransport(
+      server.baseUrl,
+      path,
+      "GET",
+      undefined,
+      {
+        Origin: server.baseUrl,
+      },
+    );
+    assert.equal(sameOrigin.status, 200);
+    assert.deepEqual(sameOrigin.body, first.body);
+    const head = await requestRaw(server.baseUrl, path, "HEAD");
+    assert.equal(head.status, 200);
+    assert.equal(head.body.length, 0);
+    assert.equal(
+      head.headers["content-length"],
+      first.headers["content-length"],
+    );
+    for (const headers of [
+      { Origin: "https://outside.invalid" },
+      { Host: "outside.invalid" },
+    ]) {
+      const denied = await requestTransport(
+        server.baseUrl,
+        path,
+        "GET",
+        undefined,
+        headers,
+      );
+      assert.equal(denied.status, 403);
+      assert.deepEqual(JSON.parse(denied.body.toString("utf8")), {
+        error: "request_rejected",
+      });
+    }
+    assert.equal(
+      (await requestRaw(server.baseUrl, `${path}?repositoryId=other`)).status,
+      400,
+    );
+    assert.equal(
+      (await requestRaw(server.baseUrl, path, "DELETE")).status,
+      405,
+    );
+  } finally {
+    await server.close();
+  }
+});
+
 /** JSON読取りは曖昧な本文、壊れた符号化、上限超過を区別する。 @trace ERB-IT-021 */
 test("HTTPの共通JSON読取りはUTF-8・重複キー・バイト上限を維持する", async () => {
   const body = (...chunks: Buffer[]) =>
@@ -172,11 +244,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
             resource,
           );
       }
-    for (const resource of [
-      "/health",
-      "/api/workbench/context",
-      "/api/workbench/overview",
-    ]) {
+    for (const resource of ["/health", "/api/session"]) {
       const get = await requestRaw(handle.baseUrl, resource, "GET");
       const head = await requestRaw(handle.baseUrl, resource, "HEAD");
       assert.equal(get.status, 200, resource);
@@ -219,11 +287,26 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         "?limit=51",
       ],
       [
-        `${repoRoute}/worktree/tree`,
-        ["repositoryId", "directory", "cursor"],
+        `${repoRoute}/workspaces/{workspaceId}/status`,
+        ["repositoryId", "workspaceId"],
         "?path=readme.md",
       ],
-      [`${repoRoute}/worktree/diff`, ["repositoryId", "path"], ""],
+      [
+        `${repoRoute}/workspaces/{workspaceId}/tree`,
+        ["repositoryId", "workspaceId", "directory", "cursor", "ignored"],
+        "?path=readme.md",
+      ],
+      [
+        `${repoRoute}/workspaces/{workspaceId}/diff`,
+        ["repositoryId", "workspaceId", "comparison", "path"],
+        "",
+      ],
+      [
+        `${repoRoute}/workspaces/{workspaceId}/files`,
+        ["repositoryId", "workspaceId", "path"],
+        "?unexpected=1",
+      ],
+      [`${repoRoute}/milestones/current`, ["repositoryId"], "?path=readme.md"],
     ] as const) {
       const described = doc.paths[resource];
       for (const method of ["get", "head"] as const)
@@ -239,29 +322,15 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         false,
       );
       const url =
-        resource.replace("{repositoryId}", "repository.example") + invalidQuery;
+        resource
+          .replace("{repositoryId}", "repository.example")
+          .replace("{workspaceId}", "direct") + invalidQuery;
       const get = await requestRaw(handle.baseUrl, url, "GET");
       const head = await requestRaw(handle.baseUrl, url, "HEAD");
       assert.equal(get.status, 400, url);
       assert.equal(head.status, get.status, url);
       assert.equal(head.body.length, 0);
     }
-    assert.ok(
-      doc.paths["/api/workbench/overview"].get.parameters.every(
-        ({ name }: { name: string }) =>
-          !name.startsWith("portfolio") &&
-          ![
-            "treeDirectory",
-            "treeCursor",
-            "diffPath",
-            "activityCursor",
-          ].includes(name),
-      ),
-    );
-    assert.equal(
-      doc.paths["/api/workbench/context"].get.operationId,
-      "get_workbench_context",
-    );
     assert.equal(Object.hasOwn(doc.paths, "/api/workbench/view"), false);
     assert.equal(
       doc.paths["/api/projects/{projectId}"].get.operationId,
@@ -284,19 +353,14 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       new RegExp(contextParams[0].schema.pattern, "u"),
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/workspace"), false);
-    const workspace = doc.paths["/api/repositories/{repositoryId}/workspaces"];
-    assert.deepEqual(Object.keys(workspace).sort(), ["get", "head", "post"]);
-    assert.equal(
-      Object.hasOwn(workspace.head.responses["200"], "content"),
-      false,
-    );
-    assert.equal(workspace.get.operationId, "list_workspaces");
-    assert.equal(workspace.post.operationId, "create_workspace");
-    assert.ok(workspace.post.responses["201"]);
-    assert.equal(Object.hasOwn(workspace.post.responses, "200"), false);
-    assert.ok(workspace.post.responses["409"]);
+    const registration =
+      doc.paths["/api/repositories/{repositoryId}/workspaces"].post;
+    assert.equal(registration.operationId, "create_workspace");
+    assert.ok(registration.responses["201"]);
+    assert.equal(Object.hasOwn(registration.responses, "200"), false);
+    assert.ok(registration.responses["409"]);
     const workspaceCreate =
-      workspace.post.requestBody.content["application/json"].schema;
+      registration.requestBody.content["application/json"].schema;
     assert.equal(workspaceCreate.additionalProperties, false);
     assert.equal(Object.hasOwn(workspaceCreate.properties, "operation"), false);
     assert.equal(Object.hasOwn(workspaceCreate.properties, "projectId"), false);
@@ -304,61 +368,43 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       Object.hasOwn(workspaceCreate.properties, "expectedGeneration"),
       false,
     );
-    const workspaceSelect =
-      doc.paths["/api/repositories/{repositoryId}/selected-workspace"].put
-        .requestBody.content["application/json"].schema;
-    assert.equal(
-      Object.hasOwn(workspaceSelect.properties, "expectedGeneration"),
-      false,
-    );
     assert.equal(
       Object.hasOwn(workspaceCreate.properties, "repositoryId"),
-      false,
-    );
-    const workspaceRename =
-      doc.paths["/api/repositories/{repositoryId}/workspaces/{workspaceId}"]
-        .patch;
-    const workspaceDiscard =
-      doc.paths["/api/repositories/{repositoryId}/workspaces/{workspaceId}"]
-        .delete;
-    assert.equal(Object.hasOwn(workspaceDiscard, "requestBody"), false);
-    assert.equal(
-      workspaceDiscard.parameters.find(
-        (parameter: { name: string }) => parameter.name === "queueId",
-      )?.in,
-      "query",
-    );
-    assert.ok(
-      workspaceRename.parameters.some(
-        (p: { name: string; in: string }) =>
-          p.name === "workspaceId" && p.in === "path",
-      ),
-    );
-    assert.equal(
-      Object.hasOwn(
-        workspaceRename.requestBody.content["application/json"].schema
-          .properties,
-        "workspaceId",
-      ),
       false,
     );
     assert.equal(Object.hasOwn(doc.paths, "/api/repository"), false);
     const gitRepository = "/api/repositories/{repositoryId}";
     for (const [resource, operation, fields] of [
-      ["tree", "read_repository_tree", ["repositoryId", "directory", "cursor"]],
-      ["diff", "read_repository_file_diff", ["repositoryId", "path"]],
+      [
+        "workspaces/{workspaceId}/tree",
+        "get_workspace_tree",
+        ["repositoryId", "workspaceId", "directory", "cursor", "ignored"],
+      ],
+      [
+        "workspaces/{workspaceId}/diff",
+        "get_workspace_diff",
+        ["repositoryId", "workspaceId", "comparison", "path"],
+      ],
+      [
+        "workspaces/{workspaceId}/files",
+        "get_workspace_file",
+        ["repositoryId", "workspaceId", "path"],
+      ],
     ] as const) {
-      const read = doc.paths[`${gitRepository}/worktree/${resource}`];
+      const read = doc.paths[`${gitRepository}/${resource}`];
       assert.equal(read.get.operationId, operation);
       assert.equal(Object.hasOwn(read.head.responses["200"], "content"), false);
       assert.deepEqual(
-        read.parameters.map(({ name }: { name: string }) => name),
+        (read.get.parameters ?? read.parameters).map(
+          ({ name }: { name: string }) => name,
+        ),
         fields,
       );
     }
-    const staging = doc.paths[`${gitRepository}/staging`];
-    assert.equal(staging.post.operationId, "stage_repository_path");
-    assert.equal(staging.delete.operationId, "unstage_repository_path");
+    const staging =
+      doc.paths[`${gitRepository}/workspaces/{workspaceId}/staging`];
+    assert.equal(staging.post.operationId, "stage_workspace_files");
+    assert.equal(staging.delete.operationId, "unstage_workspace_files");
     assert.equal(staging.delete.requestBody, undefined);
     assert.ok(
       staging.delete.parameters.some(
@@ -369,28 +415,36 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ),
     );
     const publication =
-      doc.paths[`${gitRepository}/commits/{commitId}/push`].post;
+      doc.paths[`${gitRepository}/workspaces/{workspaceId}/push`].post;
     assert.equal(
-      doc.paths[`${gitRepository}/commits`].post.operationId,
-      "create_commit",
+      doc.paths[`${gitRepository}/workspaces/{workspaceId}/commits`].post
+        .operationId,
+      "commit_workspace",
     );
-    assert.equal(publication.operationId, "push_commit");
-    assert.deepEqual(
-      publication.requestBody.content["application/json"].schema.required,
-      ["destination", "branch", "humanConfirmed"],
-    );
+    assert.equal(publication.operationId, "push_workspace");
+    const publicationInputs =
+      publication.requestBody.content["application/json"].schema.oneOf;
+    assert.deepEqual(publicationInputs[0].required, ["revisionIdentity"]);
+    assert.deepEqual(publicationInputs[1].required, [
+      "destination",
+      "destinationIdentity",
+      "branch",
+      "revisionIdentity",
+      "humanConfirmed",
+    ]);
     for (const [resource, method, codes] of [
-      [`${repoRoute}/runs/{requestId}`, "get", [200, 400, 403, 404, 409, 503]],
-      [`${repoRoute}/workspaces`, "get", [200, 400, 404, 409, 503]],
-      [`${repoRoute}/workspaces/{workspaceId}`, "get", [200, 404, 409, 503]],
       [
-        `${repoRoute}/workspaces/{workspaceId}/inspection`,
+        `${repoRoute}/workspaces/{workspaceId}/diff`,
         "get",
-        [200, 404, 409, 503],
+        [200, 400, 403, 404, 503],
       ],
       [`${repoRoute}/ai-selection`, "get", [200, 503]],
       [`${repoRoute}/ai-selection`, "put", [200, 400, 403, 409, 503]],
-      [`${repoRoute}/commits`, "post", [201, 403, 503]],
+      [
+        `${repoRoute}/workspaces/{workspaceId}/commits`,
+        "post",
+        [201, 403, 503],
+      ],
     ] as const)
       for (const code of codes)
         assert.ok(
@@ -398,17 +452,10 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
           `${method} ${resource}: ${code}`,
         );
     for (const [operation, code, detailField] of [
-      [workspace.post, 409, "data"],
+      [registration, 409, "reason"],
       [publication, 409, "revisionIdentity"],
-      [doc.paths[`${repoRoute}/runs/{requestId}`].get, 404, "observationState"],
-      [
-        doc.paths[`${repoRoute}/runs/{requestId}`].get,
-        409,
-        "repositoryRevision",
-      ],
       [doc.paths[`${repoRoute}/ai-selection`].put, 409, "snapshot"],
       [doc.paths[`${repoRoute}/topics`].post, 409, "filesystemEffectCount"],
-      [doc.paths[`${repoRoute}/ai-requests`].post, 409, "requestId"],
     ] as const) {
       const schema =
         operation.responses[code].content["application/json"].schema;
@@ -428,6 +475,15 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     );
     const activity = doc.paths["/api/repositories/{repositoryId}/activity"];
     assert.ok(activity.get.responses["403"].content);
+    assert.deepEqual(
+      activity.get.responses["403"].content["application/json"].examples
+        .gitHostLinkRequired,
+      { $ref: "#/components/examples/GitHostLinkRequired" },
+    );
+    assert.deepEqual(doc.components.examples.GitHostLinkRequired.value, {
+      error: "git_host_link_required",
+    });
+    assert.equal(activity.head.responses["403"].content, undefined);
     assert.deepEqual(Object.keys(activity.get.responses), [
       "200",
       "400",
@@ -446,49 +502,6 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       Object.hasOwn(doc.components?.securitySchemes ?? {}, "bearerAuth"),
       false,
     );
-    assert.equal(Object.hasOwn(doc.paths, "/api/ai-request"), false);
-    const aiRepository = "/api/repositories/{repositoryId}";
-    for (const [target, names] of [
-      ["ai-request", ["repositoryId"]],
-      ["ai-requests/{requestId}", ["repositoryId", "requestId"]],
-    ] as const) {
-      const entry = doc.paths[`${aiRepository}/${target}`];
-      assert.deepEqual(
-        Object.keys(entry),
-        target === "ai-request" ? ["get", "head", "put"] : ["get", "head"],
-      );
-      assert.deepEqual(
-        entry.get.parameters.map(
-          ({ name, in: source }: { name: string; in: string }) => [
-            name,
-            source,
-          ],
-        ),
-        names.map((name) => [name, "path"]),
-      );
-    }
-    assert.equal(
-      doc.paths[`${aiRepository}/ai-requests`].post.operationId,
-      "start_ai_request",
-    );
-    const aiStart = doc.paths[`${aiRepository}/ai-requests`].post;
-    assert.deepEqual(
-      Object.keys(aiStart.responses).filter((status) => status.startsWith("2")),
-      ["202"],
-    );
-    assert.equal(aiStart.responses["202"].headers.Location.required, true);
-    const aiCancel =
-      doc.paths[`${aiRepository}/ai-requests/{requestId}/cancel`].post;
-    assert.equal(aiCancel.responses["202"].headers.Location.required, true);
-    assert.equal(
-      doc.paths[`${aiRepository}/ai-requests/{requestId}/cancel`].post
-        .operationId,
-      "cancel_ai_request",
-    );
-    assert.equal(
-      doc.paths[`${aiRepository}/ai-request`].put.operationId,
-      "select_ai_request",
-    );
     assert.equal(Object.hasOwn(doc.paths, "/api/ai-selection"), false);
     const aiSelection =
       doc.paths["/api/repositories/{repositoryId}/ai-selection"];
@@ -505,6 +518,10 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ["repositoryId"],
     );
     assert.equal(aiSelection.put.parameters[0].name, "X-CRDD-Action-Token");
+    const selectionSchema =
+      aiSelection.get.responses["200"].content["application/json"].schema;
+    assert.deepEqual(selectionSchema.properties.canSave, { type: "boolean" });
+    assert.ok(selectionSchema.required.includes("canSave"));
     assert.deepEqual(
       Object.keys(
         aiSelection.put.requestBody.content["application/json"].schema
@@ -516,49 +533,384 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "/api/projects",
       "/api/projects/{projectId}",
       "/api/repositories/{repositoryId}/activity",
-      "/api/repositories/{repositoryId}/ai-request",
-      "/api/repositories/{repositoryId}/ai-requests",
-      "/api/repositories/{repositoryId}/ai-requests/{requestId}",
-      "/api/repositories/{repositoryId}/ai-requests/{requestId}/cancel",
       "/api/repositories/{repositoryId}/ai-selection",
       "/api/repositories/{repositoryId}/artifacts",
       "/api/repositories/{repositoryId}/changes/{changeId}",
-      "/api/repositories/{repositoryId}/commits",
-      "/api/repositories/{repositoryId}/commits/{commitId}/push",
+
       "/api/repositories/{repositoryId}/context",
+      "/api/repositories/{repositoryId}/decisions",
+      "/api/repositories/{repositoryId}/decisions/{decisionId}",
+      "/api/repositories/{repositoryId}/decisions/{decisionId}/answers",
+      "/api/repositories/{repositoryId}/decisions/{decisionId}/apply",
+      "/api/repositories/{repositoryId}/decisions/{decisionId}/close",
       "/api/repositories/{repositoryId}/meetings",
       "/api/repositories/{repositoryId}/meetings/{meetingId}",
       "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treat",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/answers",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/apply",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions/{decisionId}/close",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/definition",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/objectives",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/objectives/{objectiveId}",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/plan",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/runs",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/tasks",
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/tasks/{taskId}",
-      "/api/repositories/{repositoryId}/runs/{requestId}",
-      "/api/repositories/{repositoryId}/runs/{requestId}/cancel",
-      "/api/repositories/{repositoryId}/runs/{requestId}/resume",
-      "/api/repositories/{repositoryId}/selected-workspace",
-      "/api/repositories/{repositoryId}/staging",
+      "/api/repositories/{repositoryId}/milestones",
+      "/api/repositories/{repositoryId}/milestones/current",
+      "/api/repositories/{repositoryId}/milestones/{milestoneId}",
+      "/api/repositories/{repositoryId}/objectives",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}/end",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}/pause",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}/progress",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}/resume",
+      "/api/repositories/{repositoryId}/objectives/{objectiveId}/start",
+      "/api/repositories/{repositoryId}/tasks",
+      "/api/repositories/{repositoryId}/tasks/{taskId}",
+      "/api/repositories/{repositoryId}/tasks/{taskId}/attempts",
+      "/api/repositories/{repositoryId}/tasks/{taskId}/attempts/latest",
+      "/api/repositories/{repositoryId}/tasks/{taskId}/attempts/{attemptId}",
+      "/api/repositories/{repositoryId}/tasks/{taskId}/attempts/{attemptId}/cancel",
       "/api/repositories/{repositoryId}/topics",
       "/api/repositories/{repositoryId}/topics/{topicId}",
       "/api/repositories/{repositoryId}/topics/{topicId}/promote",
       "/api/repositories/{repositoryId}/workspaces",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/hold",
-      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/inspection",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/changes",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/commits",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/diff",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/files",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/ignore",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/ignore/check",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/merge",
-      "/api/repositories/{repositoryId}/worktree/diff",
-      "/api/repositories/{repositoryId}/worktree/tree",
-      "/api/workbench/context",
-      "/api/workbench/overview",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/push",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/staging",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/status",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/tree",
       "/health",
     ]);
+    const attemptSpec =
+      doc.paths[`${repoRoute}/tasks/{taskId}/attempts/{attemptId}`];
+    assert.deepEqual(Object.keys(attemptSpec).sort(), ["get", "head"]);
+    assert.equal(attemptSpec.get.operationId, "get_work_attempt");
+    assert.equal(attemptSpec.head.operationId, "head_get_work_attempt");
+    const attemptVariants =
+      attemptSpec.get.responses[200].content["application/json"].schema.oneOf;
+    const reviewedTerminal = attemptVariants.find(
+      (variant: { properties?: { review?: unknown } }) =>
+        variant.properties?.review,
+    );
+    assert.ok(reviewedTerminal);
+    assert.equal(reviewedTerminal.required.includes("review"), false);
+    assert.equal(reviewedTerminal.required.includes("reviewDetails"), false);
+    const reviewDetails = reviewedTerminal.properties.reviewDetails;
+    assert.deepEqual(reviewDetails.required, ["summary", "findings"]);
+    assert.deepEqual(reviewDetails.properties.findings.items.required, [
+      "severity",
+      "path",
+      "category",
+      "criterionNumber",
+      "message",
+    ]);
+    assert.equal(
+      reviewDetails.properties.findings.items.additionalProperties,
+      false,
+    );
+    assert.deepEqual(reviewedTerminal.properties.state.enum, ["terminal"]);
+    assert.deepEqual(
+      reviewedTerminal.properties.review.oneOf.map(
+        (variant: { required: string[] }) => variant.required,
+      ),
+      [
+        ["decision", "findingCount", "roundCount"],
+        ["decision", "findingCount", "roundCount"],
+      ],
+    );
+    const objectives = doc.paths[`${repoRoute}/objectives`];
+    assert.deepEqual(Object.keys(objectives).sort(), ["get", "head", "post"]);
+    assert.equal(objectives.get.operationId, "list_objectives");
+    assert.equal(objectives.head.operationId, "head_list_objectives");
+    const tasks = doc.paths[`${repoRoute}/tasks`];
+    assert.equal(tasks.get.operationId, "list_tasks");
+    assert.equal(tasks.head.operationId, "head_list_tasks");
+    const createTaskUnavailable =
+      tasks.post.responses[503].content["application/json"].schema;
+    assert.equal(
+      tasks.post.responses[503].headers["Retry-After"].schema.const,
+      1,
+    );
+    assert.equal(tasks.get.responses[503].headers, undefined);
+    assert.deepEqual(
+      createTaskUnavailable.properties.details.oneOf[0].properties.reason.enum,
+      ["storage_unavailable", "lock_contended"],
+    );
+    const taskPage =
+      tasks.get.responses["200"].content["application/json"].schema;
+    assert.deepEqual(Object.keys(taskPage.properties), [
+      "tasks",
+      "continuation",
+    ]);
+    assert.deepEqual(Object.keys(taskPage.properties.tasks.items.properties), [
+      "taskId",
+      "objectiveId",
+    ]);
+    assert.deepEqual(
+      objectives.get.parameters.map(({ name }: { name: string }) => name),
+      ["repositoryId", "cursor", "limit", "milestoneId"],
+    );
+    assert.deepEqual(objectives.head.parameters, objectives.get.parameters);
+    assert.deepEqual(tasks.get.parameters, objectives.get.parameters);
+    assert.deepEqual(tasks.head.parameters, tasks.get.parameters);
+    const milestones = doc.paths[`${repoRoute}/milestones`];
+    const currentMilestone = doc.paths[`${repoRoute}/milestones/current`];
+    const milestone = doc.paths[`${repoRoute}/milestones/{milestoneId}`];
+    for (const operation of [milestones, currentMilestone, milestone]) {
+      assert.equal(operation.head.responses[200].content, undefined);
+    }
+    assert.deepEqual(
+      milestones.get.responses[200].content["application/json"].schema.required,
+      ["repositoryId", "milestones"],
+    );
+    const currentMilestoneSchema =
+      currentMilestone.get.responses[200].content["application/json"].schema;
+    assert.deepEqual(currentMilestoneSchema.required, [
+      "repositoryId",
+      "milestone",
+      "state",
+      "plan",
+    ]);
+    assert.equal(currentMilestoneSchema.properties.state.const, "current");
+    const [releasePlan, noReleasePlan] =
+      currentMilestoneSchema.properties.plan.anyOf;
+    assert.equal(releasePlan.properties.state.const, "available");
+    assert.equal(noReleasePlan.type, "null");
+    const milestoneVariants =
+      milestone.get.responses[200].content["application/json"].schema.oneOf;
+    assert.equal(milestoneVariants[1].properties.plan.type, "null");
+    const objectiveBody =
+      objectives.post.requestBody.content["application/json"].schema;
+    const taskBody = tasks.post.requestBody.content["application/json"].schema;
+    assert.deepEqual(Object.keys(objectiveBody.properties), [
+      "id",
+      "definition",
+    ]);
+    assert.deepEqual(objectiveBody.required, ["id", "definition"]);
+    assert.equal(taskBody.properties.requires.type, "array");
+    assert.equal(taskBody.properties.requires.uniqueItems, true);
+    assert.ok(!taskBody.required.includes("requires"));
+    assert.ok(
+      Object.hasOwn(
+        objectiveBody.properties.definition.properties,
+        "milestoneId",
+      ),
+    );
+    assert.ok(
+      !objectiveBody.properties.definition.required.includes("milestoneId"),
+    );
+    assert.ok(
+      !Object.hasOwn(taskBody.properties.definition.properties, "milestoneId"),
+    );
+    const registrations = doc.paths[`${repoRoute}/workspaces`];
+    assert.deepEqual(Object.keys(registrations).sort(), [
+      "get",
+      "head",
+      "post",
+    ]);
+    assert.equal(registrations.get.operationId, "list_workspaces");
+    assert.equal(registrations.head.operationId, "head_list_workspaces");
+    assert.deepEqual(
+      registrations.get.parameters.map(({ name }: { name: string }) => name),
+      ["repositoryId", "cursor", "limit"],
+    );
+    assert.deepEqual(
+      registrations.head.parameters,
+      registrations.get.parameters,
+    );
+    assert.equal(registrations.head.responses[200].content, undefined);
+    assert.equal(registrations.post.operationId, "create_workspace");
+    assert.ok(
+      registrations.post.requestBody.content[
+        "application/json"
+      ].schema.required.includes("name"),
+    );
+    assert.ok(registrations.post.responses[201]);
+    const discardRegistration =
+      doc.paths[`${repoRoute}/workspaces/{workspaceId}`].delete;
+    const workspaceItem = doc.paths[`${repoRoute}/workspaces/{workspaceId}`];
+    assert.equal(workspaceItem.get.operationId, "get_workspace");
+    assert.equal(workspaceItem.patch.operationId, "update_workspace");
+    for (const [method, required] of [
+      ["get", ["status", "reason"]],
+      ["patch", ["status", "reason", "workspaceId"]],
+    ] as const) {
+      const schema =
+        workspaceItem[method].responses[503].content["application/json"].schema;
+      assert.deepEqual(schema.required, ["error"]);
+      assert.deepEqual(schema.properties.details.required, required);
+    }
+    assert.equal(discardRegistration.operationId, "delete_workspace");
+    assert.equal(discardRegistration.requestBody, undefined);
+    assert.equal(
+      discardRegistration.responses[503].headers["Retry-After"].schema.const,
+      1,
+    );
+    const unconfirmedDiscard =
+      discardRegistration.responses[503].content["application/json"].schema;
+    assert.deepEqual(unconfirmedDiscard.required, ["error"]);
+    const discardFailures = unconfirmedDiscard.properties.details.oneOf;
+    assert.deepEqual(discardFailures[0].properties.reason.enum, [
+      "lock_contended",
+    ]);
+    assert.deepEqual(discardFailures[1].required, [
+      "status",
+      "reason",
+      "workspaceId",
+    ]);
+    const diff = doc.paths[`${repoRoute}/workspaces/{workspaceId}/diff`];
+    assert.deepEqual(diff.get.parameters, diff.head.parameters);
+    assert.equal(diff.head.responses[200].content, undefined);
+    const taskAttempts = `${repoRoute}/tasks/{taskId}/attempts`;
+    for (const [resource, identifier] of [
+      ["objectives", "objectiveId"],
+      ["tasks", "taskId"],
+    ] as const) {
+      const item = doc.paths[`${repoRoute}/${resource}/{${identifier}}`];
+      const change = item.patch;
+      assert.equal(
+        item.delete.responses[503].headers["Retry-After"].schema.const,
+        1,
+      );
+      const singular = resource.slice(0, -1);
+      assert.equal(item.get.operationId, `get_${singular}`);
+      assert.equal(item.head.operationId, `head_get_${singular}`);
+      assert.equal(change.operationId, `update_${singular}`);
+      assert.equal(item.delete.operationId, `delete_${singular}`);
+      assert.equal(
+        doc.paths[`${repoRoute}/${resource}`].post.operationId,
+        `create_${singular}`,
+      );
+      const input = change.requestBody.content["application/json"].schema;
+      assert.deepEqual(input.required, ["definition"]);
+      assert.equal(input.properties.definition.minProperties, 1);
+      assert.equal(input.properties.definition.additionalProperties, false);
+      assert.ok(change.responses[200]);
+      assert.ok(change.responses[409]);
+    }
+    const objectiveStart =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}/start`].post;
+    assert.equal(objectiveStart.operationId, "start_objective");
+    assert.ok(objectiveStart.responses[202].headers.Location);
+    const objectiveResume =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}/resume`].post;
+    assert.equal(objectiveResume.operationId, "resume_objective");
+    assert.ok(objectiveResume.responses[202].headers.Location);
+    const objectivePause =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}/pause`].post;
+    assert.equal(objectivePause.operationId, "pause_objective");
+    assert.ok(objectivePause.responses[200]);
+    assert.ok(objectivePause.responses[409]);
+    assert.deepEqual(
+      objectivePause.requestBody.content["application/json"].schema.properties,
+      {},
+    );
+    const objectiveEnd =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}/end`].post;
+    assert.equal(objectiveEnd.operationId, "end_objective");
+    assert.deepEqual(
+      objectiveEnd.requestBody.content["application/json"].schema.properties,
+      {},
+    );
+    assert.deepEqual(
+      objectiveEnd.responses[200].content["application/json"].schema.properties
+        .state.enum,
+      ["ended"],
+    );
+    assert.ok(objectiveEnd.responses[409]);
+    const objectiveProgress =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}/progress`];
+    const detailSchema =
+      doc.paths[`${repoRoute}/objectives/{objectiveId}`].get.responses[200]
+        .content["application/json"].schema;
+    const progressSchema =
+      objectiveProgress.get.responses[200].content["application/json"].schema;
+    assert.doesNotMatch(JSON.stringify(progressSchema), /"reviewDetails"/u);
+    assert.ok(detailSchema.required.includes("availableActions"));
+    assert.deepEqual(
+      detailSchema.properties.availableActions,
+      progressSchema.properties.availableActions,
+    );
+    assert.equal(objectiveProgress.get.operationId, "get_objective_progress");
+    assert.equal(
+      objectiveProgress.head.operationId,
+      "head_get_objective_progress",
+    );
+    assert.equal(
+      doc.paths[taskAttempts].post.operationId,
+      "start_work_attempt",
+    );
+    assert.equal(
+      doc.paths[`${taskAttempts}/latest`].head.operationId,
+      "head_get_latest_work_attempt",
+    );
+    assert.deepEqual(
+      doc.paths[`${taskAttempts}/latest`].get.responses[200].content[
+        "application/json"
+      ].schema.oneOf,
+      attemptVariants,
+    );
+    const attemptReceipt = doc.paths[taskAttempts].post.responses[202];
+    assert.ok(attemptReceipt.headers.Location);
+    const receiptSchema = attemptReceipt.content["application/json"].schema;
+    assert.equal(receiptSchema.properties.resumed.const, true);
+    assert.equal(receiptSchema.required.includes("resumed"), false);
+    const cancelAttemptSpec =
+      doc.paths[`${repoRoute}/tasks/{taskId}/attempts/{attemptId}/cancel`];
+    assert.deepEqual(Object.keys(cancelAttemptSpec), ["post"]);
+    assert.equal(cancelAttemptSpec.post.operationId, "cancel_work_attempt");
+    const cancellationError =
+      cancelAttemptSpec.post.responses[409].content["application/json"].schema;
+    assert.deepEqual(cancellationError.required, ["error"]);
+    assert.deepEqual(cancellationError.properties.details.required, [
+      "status",
+      "reason",
+    ]);
+    assert.ok(cancelAttemptSpec.post.responses[202].headers.Location);
+    assert.equal(attemptSpec.head.responses[200].content, undefined);
+    const uncertainAttempt =
+      attemptSpec.get.responses[503].content["application/json"].schema
+        .properties.details.oneOf[1];
+    assert.deepEqual(uncertainAttempt.dependentRequired, {
+      taskId: ["attemptId"],
+      attemptId: ["taskId"],
+    });
+    assert.deepEqual(Object.keys(attemptSpec.get.responses).sort(), [
+      "200",
+      "400",
+      "401",
+      "403",
+      "404",
+      "503",
+    ]);
+    const [pendingAttempt, handedAttempt, terminalAttempt, interruptedAttempt] =
+      attemptSpec.get.responses[200].content["application/json"].schema.oneOf;
+    assert.deepEqual(pendingAttempt.properties.state.enum, ["accepted"]);
+    assert.deepEqual(pendingAttempt.properties.availableActions.items.enum, [
+      "cancel",
+      "start",
+    ]);
+    assert.equal(Object.hasOwn(pendingAttempt.properties, "outcome"), false);
+    assert.deepEqual(handedAttempt.properties.state.enum, [
+      "paused",
+      "dispatching",
+    ]);
+    assert.deepEqual(handedAttempt.properties.availableActions.items.enum, [
+      "cancel",
+    ]);
+    assert.equal(Object.hasOwn(handedAttempt.properties, "outcome"), false);
+    assert.deepEqual(terminalAttempt.properties.state.enum, ["terminal"]);
+    assert.equal(terminalAttempt.properties.availableActions.maxItems, 0);
+    assert.ok(terminalAttempt.required.includes("outcome"));
+    assert.ok(terminalAttempt.properties.outcome.enum.includes("interrupted"));
+    assert.deepEqual(interruptedAttempt.properties.state.enum, ["dispatching"]);
+    assert.deepEqual(interruptedAttempt.properties.executionObservation.enum, [
+      "interrupted",
+    ]);
+    assert.equal(interruptedAttempt.properties.availableActions.maxItems, 0);
+    assert.equal(
+      Object.hasOwn(interruptedAttempt.properties, "outcome"),
+      false,
+    );
     const merge =
       doc.paths[
         "/api/repositories/{repositoryId}/workspaces/{workspaceId}/merge"
@@ -615,173 +967,51 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         "outcomeId",
       ),
     );
-    const viewResponse =
-      doc.paths["/api/workbench/overview"].get.responses["200"];
-    assert.deepEqual(
-      doc.paths["/api/workbench/overview"].get.parameters.map(
-        (parameter: { name: string }) => parameter.name,
-      ),
-      ["repositoryId"],
-    );
-    for (const name of ["crdd/workbench/view/v1", "projectData"])
-      assert.ok(viewResponse.description.includes(name), name);
-    const stateRoute =
-      doc.paths["/api/repositories/{repositoryId}/runs/{requestId}"];
-    assert.deepEqual(Object.keys(stateRoute), ["get", "head"]);
-    assert.equal(stateRoute.get.operationId, "get_execution_state");
-    const stateDenial =
-      stateRoute.get.responses["403"].content["application/json"].schema;
-    assert.deepEqual(stateDenial.required, ["error"]);
-    assert.deepEqual(Object.keys(stateDenial.properties), ["error"]);
-    assert.equal(
-      Object.hasOwn(stateRoute.head.responses["403"], "content"),
-      false,
-    );
-    assert.deepEqual(
-      stateRoute.get.parameters.map(
-        ({
-          name,
-          in: location,
-          required,
-        }: {
-          name: string;
-          in: string;
-          required: boolean;
-        }) => [name, location, required],
-      ),
-      [
-        ["repositoryId", "path", true],
-        ["requestId", "path", true],
-        ["repositoryRevision", "query", true],
-        ["queueId", "query", false],
-      ],
-    );
-    for (const { name, schema } of stateRoute.get.parameters as {
-      name: string;
-      schema: { pattern: string };
-    }[]) {
-      const pattern = new RegExp(schema.pattern, "u");
-      if (name === "repositoryRevision") {
-        assert.match("a".repeat(40), pattern);
-        assert.match("b".repeat(64), pattern);
-        assert.doesNotMatch("a".repeat(41), pattern);
-        assert.doesNotMatch("main", pattern);
-      } else {
-        assert.match("record.fixture", pattern);
-        assert.doesNotMatch("../other", pattern);
-      }
+    const context = doc.paths[`${repoRoute}/context`];
+    for (const method of ["get", "head"]) {
+      assert.deepEqual(
+        context[method].responses["200"].headers["X-CRDD-Workspace-Access"]
+          .schema.enum,
+        ["read", "write"],
+      );
     }
-    const decisionCollection =
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}/decisions";
-    const decisionPathFields = [
-      "operation",
-      "repositoryId",
-      "projectId",
-      "milestoneId",
-    ];
-    const decisionVersionFields = ["generation", "repositoryRevision"];
-    for (const [pathname, operationId, forbidden, required] of [
+    const decisionCollection = `${repoRoute}/decisions`;
+    for (const [suffix, operationId, required, success] of [
+      ["", "request_decision", ["kind", "target", "basis", "question"], "201"],
       [
-        decisionCollection,
-        "request_decision",
-        decisionPathFields,
-        [
-          ...decisionVersionFields,
-          "decisionId",
-          "blockerId",
-          "queueId",
-          "question",
-          "allowedOptions",
-        ],
-      ],
-      [
-        `${decisionCollection}/{decisionId}/answers`,
+        "/{decisionId}/answers",
         "answer_decision",
-        [
-          ...decisionPathFields,
-          ...decisionVersionFields,
-          "decisionId",
-          "status",
-        ],
-        ["selectedOption"],
+        ["selectedOption", "comment"],
+        "200",
       ],
-      [
-        `${decisionCollection}/{decisionId}/apply`,
-        "apply_decision",
-        [
-          ...decisionPathFields,
-          ...decisionVersionFields,
-          "decisionId",
-          "selectedOption",
-        ],
-        [],
-      ],
-      [
-        `${decisionCollection}/{decisionId}/close`,
-        "close_decision",
-        [
-          ...decisionPathFields,
-          ...decisionVersionFields,
-          "decisionId",
-          "selectedOption",
-        ],
-        ["status", "reason"],
-      ],
-      [
-        "/api/repositories/{repositoryId}/milestones/{milestoneId}/runs",
-        "start_run",
-        ["operation", "repositoryId", "projectId", "milestoneId"],
-        ["requestId", "plan", "taskInputs"],
-      ],
-      [
-        "/api/repositories/{repositoryId}/runs/{requestId}/resume",
-        "resume_run",
-        ["operation", "repositoryId", "requestId", "projectId"],
-        ["milestoneId", "plan", "taskInputs"],
-      ],
-      [
-        "/api/repositories/{repositoryId}/runs/{requestId}/cancel",
-        "cancel_run",
-        ["operation", "repositoryId", "requestId", "projectId"],
-        ["launchId"],
-      ],
+      ["/{decisionId}/apply", "apply_decision", [], "200"],
+      ["/{decisionId}/close", "close_decision", ["reason"], "200"],
     ] as const) {
-      const { post } = doc.paths[pathname];
-      assert.deepEqual(Object.keys(doc.paths[pathname]), ["post"]);
+      const { post } = doc.paths[`${decisionCollection}${suffix}`];
       assert.equal(post.operationId, operationId);
-      const body = post.requestBody.content["application/json"].schema;
-      assert.equal(body.additionalProperties, false);
-      for (const field of forbidden)
-        assert.ok(!Object.hasOwn(body.properties, field), field);
-      for (const field of required)
-        assert.ok(body.required.includes(field), field);
-      if (operationId === "answer_decision") {
-        assert.ok(Object.hasOwn(body.properties, "comment"));
-        assert.ok(!body.required.includes("comment"));
-      }
-      if (operationId === "cancel_run") {
-        assert.ok(!Object.hasOwn(post.responses, "200"));
-        assert.deepEqual(body.required, ["launchId"]);
-        assert.equal(
-          post.responses["202"].content["application/json"].schema.properties
-            .status.const,
-          "cancellation_requested",
-        );
-      }
-      if (operationId === "start_run" || operationId === "resume_run")
-        assert.equal(post.responses["202"].headers.Location.required, true);
-      for (const [field, accepted, rejected] of [
-        ["question", `\n${"問".repeat(8193)}`, " \n"],
-        ["comment", "注".repeat(1025), "注\n"],
-        ["reason", "理".repeat(1025), "理\u0000"],
-      ] as const) {
-        const schema = body.properties[field];
-        if (schema === undefined) continue;
-        assert.equal(schema.maxLength, undefined, field);
-        const pattern = new RegExp(schema.pattern, "u");
-        assert.ok(pattern.test(accepted), field);
-        assert.ok(!pattern.test(rejected), field);
-      }
+      const schema = post.requestBody.content["application/json"].schema;
+      assert.equal(schema.additionalProperties, false);
+      assert.deepEqual(schema.required, required);
+      for (const name of [
+        "operation",
+        "queueId",
+        "milestoneId",
+        "repositoryRevision",
+        "generation",
+        "decisionId",
+      ])
+        assert.equal(Object.hasOwn(schema.properties, name), false);
+      assert.ok(post.responses[success]);
+      if (success === "201")
+        assert.ok(post.responses[success].headers.Location.required);
+      assert.ok(
+        post.responses["409"].content["application/json"].schema.properties
+          .details,
+      );
+      assert.ok(
+        post.responses["503"].content["application/json"].schema.properties
+          .details,
+      );
       assert.ok(
         post.parameters.some(
           ({ name, in: location }: { name: string; in: string }) =>
@@ -810,50 +1040,9 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       404,
     );
     assert.equal(
-      (
-        await requestRaw(
-          handle.baseUrl,
-          "/api/repositories/sample/runs/run-1",
-          "GET",
-        )
-      ).status,
-      400,
-    );
-    assert.equal(
       (await requestRaw(handle.baseUrl, "/api/execution/state", "GET")).status,
       404,
     );
-    const executionOrigin = new URL(handle.baseUrl).origin;
-    const executionPath = "/api/repositories/sample/runs/run-1";
-    const allowedHeaders = await requestTransport(
-      handle.baseUrl,
-      executionPath,
-      "GET",
-      undefined,
-      { Origin: executionOrigin },
-    );
-    assert.equal(allowedHeaders.status, 400);
-    assert.deepEqual(JSON.parse(allowedHeaders.body.toString()), {
-      error: "execution_input_invalid",
-    });
-    const repeatedOrigin = await requestTransport(
-      handle.baseUrl,
-      executionPath,
-      "GET",
-      undefined,
-      { Origin: [executionOrigin, executionOrigin] },
-    );
-    assert.equal(repeatedOrigin.status, 403);
-    assert.deepEqual(JSON.parse(repeatedOrigin.body.toString()), {
-      error: "execution_access_unavailable",
-    });
-    const rejectedRunHead = await requestRaw(
-      handle.baseUrl,
-      "/api/repositories/sample/runs/run-1",
-      "HEAD",
-    );
-    assert.equal(rejectedRunHead.status, 400);
-    assert.equal(rejectedRunHead.body.length, 0);
     assert.equal(
       (await requestRaw(handle.baseUrl, "/api/execution", "POST")).status,
       404,
@@ -873,42 +1062,31 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         (await requestRaw(handle.baseUrl, legacy, "POST")).status,
         404,
       );
-    const definitionBase =
-      "/api/repositories/{repositoryId}/milestones/{milestoneId}";
+    const definitionBase = "/api/repositories/{repositoryId}";
     assert.equal(Object.hasOwn(doc.paths, "/api/execution/definition"), false);
     for (const [resource, methods] of [
-      ["definition", ["post"]],
       ["objectives", ["get", "head", "post"]],
-      ["objectives/{objectiveId}", ["delete", "patch"]],
-      ["plan", ["get", "head", "put"]],
+      ["objectives/{objectiveId}", ["delete", "get", "head", "patch"]],
       ["tasks", ["get", "head", "post"]],
-      ["tasks/{taskId}", ["delete", "patch"]],
+      ["tasks/{taskId}", ["delete", "get", "head", "patch"]],
     ] as const)
       assert.deepEqual(
         Object.keys(doc.paths[`${definitionBase}/${resource}`]).sort(),
         methods,
       );
-    const taskItem = doc.paths[`${definitionBase}/tasks/{taskId}`];
-    assert.equal(Object.hasOwn(taskItem.delete, "requestBody"), false);
-    const details409 = (operation: typeof taskItem.patch) =>
-      operation.responses["409"].content["application/json"].schema.properties
-        .details;
-    assert.equal(details409(taskItem.patch).properties.status.const, "blocked");
-    assert.equal(
-      details409(taskItem.delete).properties.status.const,
-      "blocked",
-    );
-    const taskCreate = doc.paths[`${definitionBase}/tasks`].post;
-    assert.equal(
-      details409(taskCreate).oneOf[0].properties.reason.const,
-      "state_changed",
-    );
-    const taskList = doc.paths[`${definitionBase}/tasks`].get.parameters;
-    assert.equal(
-      taskList.find(({ name }: { name: string }) => name === "queueId")
-        ?.required,
-      false,
-    );
+    for (const [resource, operationId] of [
+      ["objectives/{objectiveId}", "delete_objective"],
+      ["tasks/{taskId}", "delete_task"],
+    ]) {
+      const entry = doc.paths[`${definitionBase}/${resource}`];
+      assert.equal(entry.delete.operationId, operationId);
+      assert.equal(Object.hasOwn(entry.delete, "requestBody"), false);
+      assert.deepEqual(
+        entry.delete.responses["409"].content["application/json"].schema
+          .properties.details.properties.status.enum,
+        ["blocked"],
+      );
+    }
     const page = await requestRaw(handle.baseUrl, "/docs");
     assert.equal(page.status, 200);
     assert.match(page.body.toString("utf8"), /id="swagger-ui"/u);
@@ -1045,22 +1223,6 @@ test("Express受付は現行のPath・Method・HEAD・固定拒否を維持す�
       get.headers.get("content-type"),
     );
     assert.equal(head.headers.get("x-powered-by"), null);
-    const contextUrl = `${handle.baseUrl}/api/workbench/context`;
-    const local = await fetch(contextUrl);
-    assert.equal(local.status, 200);
-    const jsonContext = await local.json();
-    assert.deepEqual(Object.keys(jsonContext).sort(), [
-      "contract",
-      "mode",
-      "repositoryId",
-    ]);
-    assert.equal(jsonContext.contract, "crdd/workbench/context/v1");
-    assert.equal(jsonContext.mode, "single");
-    assert.equal(typeof jsonContext.repositoryId, "string");
-    const contextHead = await fetch(contextUrl, { method: "HEAD" });
-    assert.equal(contextHead.status, 200);
-    assert.equal(await contextHead.text(), "");
-    assert.equal((await fetch(`${contextUrl}?route=%2Fproject`)).status, 400);
   } finally {
     await handle.close();
   }

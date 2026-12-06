@@ -14,7 +14,6 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { runInNewContext } from "node:vm";
 import {
   readRepositoryAiSelection,
   saveRepositoryAiSelection,
@@ -24,23 +23,23 @@ import {
   isPrincipalId,
 } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { readExecutionCancellation } from "../../src/lifecycle/validation.ts";
+import * as coordinatorApi from "../../src/api.ts";
 import * as coordinator from "../../src/index.ts";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 
 /**
- * bin・Package export・配布入口を同じ六受付経路へ接続する。
- * @responsibility 入口ごとのProject／Task分配差と入力前の端末拒否を検出する。
+ * bin・Package export・配布入口に同じ入力検査を適用する。
+ * @responsibility 三つの入口で不正引数と未知コマンドを同じ理由で拒否することを確認する。
  * @trace PRL-IT-012
  * @precondition 合成の不正引数とredirectされた標準入出力だけを使う。
- * @stimulus 三公開入口へ直接・自動・対話のProject／Taskを渡す。
- * @observation exit、stdoutの固定JSON、stderrの端末拒否。
- * @oracle 直接／自動は同じ引数拒否、対話は処理Module実行前に端末拒否する。
+ * @stimulus 三公開入口へTaskの不正引数と未知コマンドを渡す。
+ * @observation 終了値と、標準出力を伴わない固定拒否理由。
+ * @oracle すべての入口が同じ理由で実行前に拒否する。
  * @cleanup 子Process終了を待つ。保存・認証・外部AI・Dockerなし。
  * @boundary 実NodeのPackage解決と公開CLI受付。
  */
-test("三公開CLI入口はProjectとTaskの六経路を同じ条件で受け付ける", () => {
+test("三つの公開CLI入口はTaskの不正引数と未知コマンドを同じ理由で拒否する", () => {
   const packageRoot = path.join(repositoryRoot, "40_Develop/coordinator");
   const bin = path.join(packageRoot, "bin/coordinator.ts");
   const template = path.join(
@@ -48,47 +47,42 @@ test("三公開CLI入口はProjectとTaskの六経路を同じ条件で受け付
     "template/tools/crdd-coordinator.ts",
   );
   for (const entry of ["bin", "template", "package"] as const) {
-    for (const command of ["project", "task"]) {
-      for (const mode of ["direct", "automation", "interactive"]) {
-        const args = [
-          ...(mode === "direct" ? [] : [mode]),
-          command,
-          "--invalid",
-          "--json",
-        ];
-        const invocation =
-          entry === "package"
-            ? [
-                "--input-type=module",
-                "-e",
-                `process.argv=[process.execPath,${JSON.stringify(bin)},...${JSON.stringify(args)}];await import("@qual-lab/crdd-coordinator/cli");`,
-              ]
-            : [entry === "bin" ? bin : template, ...args];
-        const result = spawnSync(process.execPath, invocation, {
-          cwd: packageRoot,
-          input: "",
-          encoding: "utf8",
-          timeout: 15000,
-          windowsHide: true,
-        });
-        assert.equal(result.error, undefined);
-        assert.equal(
-          result.status,
-          64,
-          `${entry}/${command}/${mode}: ${result.stderr}`,
-        );
-        assert.equal(result.stdout, "");
-        assert.match(
-          result.stderr,
-          /coordinator_launch_(arguments|mode)_invalid/u,
-        );
-      }
+    for (const [args, reason] of [
+      [
+        ["run", "task", "--invalid", "--json"],
+        "coordinator_launch_arguments_invalid",
+      ],
+      [["unsupported", "--json"], "coordinator_launch_mode_invalid"],
+    ] as const) {
+      const invocation =
+        entry === "package"
+          ? [
+              "--input-type=module",
+              "-e",
+              `process.argv=[process.execPath,${JSON.stringify(bin)},...${JSON.stringify(args)}];await import("@qual-lab/crdd-coordinator/cli");`,
+            ]
+          : [entry === "bin" ? bin : template, ...args];
+      const result = spawnSync(process.execPath, invocation, {
+        cwd: packageRoot,
+        input: "",
+        encoding: "utf8",
+        timeout: 15_000,
+        windowsHide: true,
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(
+        result.status,
+        64,
+        `${entry}/${args.join(" ")}: ${result.stderr}`,
+      );
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes(reason), result.stderr);
     }
   }
 });
 
 /**
- * 認証・ProjectのCLI解除不明でも一次結果を保持する。
+ * 認証CLIの解除不明でも一次結果を保持する。
  * @responsibility throwと非releasedを同じ副次失敗へ閉じ、元回復参照を消さない。
  * @trace PRL-IT-012
  * @precondition 実CLI操作宣言と既存API・取消bindingの有限代役。
@@ -98,27 +92,19 @@ test("三公開CLI入口はProjectとTaskの六経路を同じ条件で受け付
  * @cleanup 子Process終了。実AI・認証・Docker・保存なし。
  * @boundary PRL-IT-012=Related 2 Blocks: CLI→正式API→CLI解除。
  */
-test("認証とProjectは解除throwと非releasedでも一次結果と回復参照を保持する", () => {
+test("認証は解除throwと非releasedでも一次結果と回復参照を保持する", () => {
   const source = fs.readFileSync(
     path.join(repositoryRoot, "40_Develop/coordinator/src/cli/command.ts"),
     "utf8",
   );
-  const declarations = [
-    "UsageError",
-    "runAuthenticationCommand",
-    "runProjectCommand",
-  ]
+  const declarations = ["UsageError", "runAuthenticationCommand"]
     .map((name) => sourceDeclaration(source, name))
     .join("\n");
-  const model = pathToFileURL(
-    path.join(repositoryRoot, "40_Develop/execution-model/src/index.ts"),
-  ).href;
-  for (const target of ["auth", "project"]) {
-    for (const failure of ["throw", "not_released"]) {
-      const api = pathToFileURL(
-        path.join(repositoryRoot, "40_Develop/coordinator/src/api.ts"),
-      ).href;
-      const script = `import {isPrincipalId} from ${JSON.stringify(model)};let calls=0;
+  for (const failure of ["throw", "not_released"]) {
+    const api = pathToFileURL(
+      path.join(repositoryRoot, "40_Develop/coordinator/src/api.ts"),
+    ).href;
+    const script = `let calls=0;
    const actual=await import(${JSON.stringify(api)});
    const result={status:"blocked",reason:"primary_fixture_failure",recoveryId:"same-exact-fixture-id",cleanupConfirmed:false,manualRecoveryRequired:true,recoveryIds:["same-exact-fixture-id"],effectState:"unknown"};
    /**
@@ -134,97 +120,39 @@ test("認証とProjectは解除throwと非releasedでも一次結果と回復参
     */
    const operation=async()=>{calls++;return result;};
    const {isSupportedNodeRuntime,PROVIDER_AUTHENTICATION_INPUT_NOTICE}=actual;
-   const runObjective=operation,getAuthenticationStatus=operation,authenticateProvider=()=>{throw Error("unexpected_login");};
-   const readBoundedTaskRequestFromStdin=()=>({});
+   const getAuthenticationStatus=operation,authenticateProvider=()=>{throw Error("unexpected_login");};
    const bindTaskCliCancellationSignals=()=>({status:"bound",unbind:()=>{if(${JSON.stringify(failure)}==="throw")throw Error("PRIVATE_DETAIL");return {status:"unknown"};}});
    ${declarations}
-   if(${JSON.stringify(target)}==="auth")await runAuthenticationCommand(["status","codex","--json"]);else await runProjectCommand(["objective","--request-stdin","--json","--principal-id","local.email.fixture@example.invalid"]);
+   await runAuthenticationCommand(["status","codex","--json"]);
    if(calls!==1)throw Error("incorrect_call_count");`;
-      const child = spawnSync(
-        process.execPath,
-        [
-          "--experimental-test-module-mocks",
-          "--disable-warning=ExperimentalWarning",
-          "--input-type=module",
-          "-e",
-          script,
-        ],
-        {
-          cwd: repositoryRoot,
-          encoding: "utf8",
-          windowsHide: true,
-          timeout: 15000,
-        },
-      );
-      assert.equal(child.status, 2, child.stderr);
-      const result = JSON.parse(child.stdout);
-      assert.equal(result.reason, "primary_fixture_failure");
-      assert.equal(result.recoveryId, "same-exact-fixture-id");
-      assert.deepEqual(result.recoveryIds, ["same-exact-fixture-id"]);
-      assert.equal(result.cleanupConfirmed, false);
-      assert.equal(result.manualRecoveryRequired, true);
-      assert.equal(result.effectState, "unknown");
-      assert.equal(result.cliCleanupConfirmed, false);
-      assert.ok(result.cliReason);
-      if (target === "auth")
-        assert.equal(child.stdout.trim().split("\n").length, 1);
-      assert.doesNotMatch(child.stdout + child.stderr, /PRIVATE_DETAIL/);
-    }
-  }
-});
-
-/**
- * 受付Moduleのimportと不正Project入力の実出力を確認する。
- * @responsibility import-onlyの無起動と旧JSON bytes・終了値を保持する。
- * @trace PRL-IT-012
- * @precondition 実受付Moduleと合成標準入力だけを使う。
- * @stimulus importのみ、不正引数、不正JSONを別Processへ渡す。
- * @observation 標準出力・標準エラーと終了値。
- * @oracle importのみは出力なしexit0、拒否は従来の整形JSONとexit64。
- * @cleanup 子Process終了を待つ。保存物・AI・認証は使用しない。
- * @boundary 実Node入口とstdin。Docker操作なし。
- */
-test("受付Moduleのimportは起動せずProject拒否JSONのbytesを維持する", () => {
-  const requestUrl = pathToFileURL(
-    path.join(repositoryRoot, "40_Develop/coordinator/src/cli/command.ts"),
-  ).href;
-  for (const example of [
-    { call: "", input: "", reason: null },
-    {
-      call: "await runProjectCommand([]);",
-      input: "",
-      reason: "project_arguments_invalid",
-    },
-    {
-      call: 'await runProjectCommand(["objective", "--request-stdin", "--json", "--principal-id", "local.email.fixture@example.invalid"]);',
-      input: "{",
-      reason: "task_request_invalid_json",
-    },
-  ]) {
-    const result = spawnSync(
+    const child = spawnSync(
       process.execPath,
       [
+        "--experimental-test-module-mocks",
+        "--disable-warning=ExperimentalWarning",
         "--input-type=module",
         "-e",
-        `const {runProjectCommand}=await import(${JSON.stringify(requestUrl)});${example.call}`,
+        script,
       ],
       {
         cwd: repositoryRoot,
-        input: example.input,
         encoding: "utf8",
-        timeout: 10000,
         windowsHide: true,
+        timeout: 15000,
       },
     );
-    assert.equal(result.error, undefined);
-    assert.equal(result.stderr, "");
-    assert.equal(result.status, example.reason === null ? 0 : 64);
-    assert.equal(
-      result.stdout,
-      example.reason === null
-        ? ""
-        : `${JSON.stringify({ command: "project", status: "blocked", reason: example.reason }, null, 2)}\n`,
-    );
+    assert.equal(child.status, 2, child.stderr);
+    const result = JSON.parse(child.stdout);
+    assert.equal(result.reason, "primary_fixture_failure");
+    assert.equal(result.recoveryId, "same-exact-fixture-id");
+    assert.deepEqual(result.recoveryIds, ["same-exact-fixture-id"]);
+    assert.equal(result.cleanupConfirmed, false);
+    assert.equal(result.manualRecoveryRequired, true);
+    assert.equal(result.effectState, "unknown");
+    assert.equal(result.cliCleanupConfirmed, false);
+    assert.ok(result.cliReason);
+    assert.equal(child.stdout.trim().split("\n").length, 1);
+    assert.doesNotMatch(child.stdout + child.stderr, /PRIVATE_DETAIL/);
   }
 });
 
@@ -256,7 +184,7 @@ test("Taskの不正引数は本番入口で標準入力を読む前に拒否す�
       [
         "--input-type=module",
         "-e",
-        `const {runSingleTaskCommand}=await import(${JSON.stringify(commandUrl)}); await runSingleTaskCommand(${JSON.stringify(args)});`,
+        `const {runTaskCommand}=await import(${JSON.stringify(commandUrl)}); await runTaskCommand(${JSON.stringify(args)});`,
       ],
       { cwd: repositoryRoot, input: "", encoding: "utf8", timeout: 10000 },
     );
@@ -306,194 +234,25 @@ test("移管したTask Readerは128KiBと厳格な入力拒否を維持する", 
   }
 });
 
-/**
- * 受付後の例外でも元の再観測参照と終了失敗を保持する。
- * @responsibility CLI実関数のwait／close拒否を有限Ownerで反証する。
- * @trace PRL-IT-012
- * @precondition 実runTaskの宣言だけを既存AST補助で選び、VM内のSession境界だけを代役化する。
- * @stimulus 受付成功後にwaitとcloseが例外化する。
- * @observation 返却結果一件、元requestId、開始／待機／終了回数。
- * @oracle 非成功、参照維持、close一回、再送なし。
- * @cleanup AST補助がAPIとSnapshotを閉じ、VMではFilesystem生成・AI起動を行わない。
- * @boundary 実runTask本文とVM内の有限Owner。実CLI／Docker／Provider実証ではない。
- */
-test("単発操作は受付後の待機・終了例外でも元依頼IDを保持する", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/execution.ts", import.meta.url),
-    "utf8",
-  );
-  const body = sourceDeclaration(source, "runTask");
-  assert.match(body, /^async function runTask\(/u);
-  for (const fault of [
-    "none",
-    "start",
-    "wait",
-    "close",
-    "wait_close",
-    "startup",
-    "cancel",
-  ]) {
-    let starts = 0,
-      waits = 0,
-      closes = 0,
-      opens = 0;
-    const controller = new AbortController();
-    if (fault === "cancel") controller.abort();
-    const run = runInNewContext(body + ";runTask", {
-      readExecutionCancellation,
-      openTaskSession: () => {
-        opens++;
-        return {
-          start: async () => {
-            starts++;
-            if (fault === "start") throw Error("PRIVATE_FIXTURE_DETAIL");
-            return {
-              status: "accepted",
-              requestId: "request-fixture",
-              reason: null,
-            };
-          },
-          wait: async () => {
-            waits++;
-            if (fault.startsWith("wait")) throw Error("PRIVATE_FIXTURE_DETAIL");
-            return {
-              status: fault === "startup" ? "blocked" : "completed",
-              requestId: "request-fixture",
-              reason:
-                fault === "startup" ? "docker_environment_start_timeout" : null,
-              cleanupConfirmed: true,
-              recoveryIds: [],
-              secondaryFailures: [],
-            };
-          },
-          close: async () => {
-            closes++;
-            if (fault.includes("close")) throw Error("PRIVATE_FIXTURE_DETAIL");
-          },
-        };
-      },
-    });
-    const result = await run({}, {}, controller.signal);
-    assert.equal(opens, fault === "cancel" ? 0 : 1);
-    assert.equal(starts, fault === "cancel" ? 0 : 1);
-    assert.equal(waits, ["cancel", "start"].includes(fault) ? 0 : 1);
-    assert.equal(closes, fault === "cancel" ? 0 : 1);
-    assert.equal(
-      result.requestId,
-      ["cancel", "start"].includes(fault) ? null : "request-fixture",
-    );
-    assert.equal(
-      result.status,
-      fault === "none"
-        ? "completed"
-        : fault === "cancel" || fault === "startup"
-          ? "blocked"
-          : "unknown",
-    );
-    assert.deepEqual(
-      Array.from(result.secondaryFailures),
-      fault.includes("close") ? ["task_owner_join_unconfirmed"] : [],
-    );
-    if (fault.startsWith("wait"))
-      assert.equal(result.reason, "task_entry_unconfirmed");
-    if (fault === "startup") {
-      assert.equal(result.reason, "docker_environment_start_timeout");
-      assert.equal(result.cleanupConfirmed, true);
-      assert.deepEqual(Array.from(result.recoveryIds), []);
-    }
-    assert.doesNotMatch(JSON.stringify(result), /PRIVATE_FIXTURE_DETAIL/);
-  }
-});
-
-/**
- * CLIが明示した要求主体を搬送し、保存先・Git・OSから補完しないことを照合する。
- * @trace PRL-IT-012
- * @precondition 統合後の公開Moduleを読み込む。
- * @stimulus 明示メール主体、欠測、AM形式や不正な主体を渡す。
- * @observation stdin読取りとCore呼出し回数、搬送した主体を取得する。
- * @oracle 正しいローカル要求だけを渡し、要求本文のIDを採用しない。
- * @cleanup 外部資源を作成しない。
- * @boundary 公開ModuleとPackage設定。
- */
-test("CLIは明示したローカル要求主体だけを渡し、欠測時に自動取得しない", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/cli/command.ts", import.meta.url),
-    "utf8",
-  );
-  const body = sourceDeclaration(source, "runProjectCommand");
-  for (const principal of [
-    "local.email.Alice+dev@Example.invalid",
-    "administrator",
-    "e909d4c0-3fbb-42c5-8877-e35f9f73f617",
-    undefined,
-  ]) {
-    let reads = 0,
-      calls = 0;
-    const request = { principalId: "untrusted-body-user" };
-    const execute = runInNewContext(`${body};runProjectCommand`, {
-      AbortController,
-      isPrincipalId,
-      process: {
-        stdout: { write: () => {} },
-        cwd: () => "fixture-root",
-        exitCode: 0,
-      },
-      readBoundedTaskRequestFromStdin: () => {
-        reads++;
-        return request;
-      },
-      bindTaskCliCancellationSignals: () => ({
-        status: "bound",
-        unbind: () => ({ status: "released" }),
-      }),
-      runObjective: async (
-        raw: unknown,
-        _signal: AbortSignal,
-        root: string,
-        context: { principalId: string },
-      ) => {
-        calls++;
-        assert.equal(raw, request);
-        assert.equal(root, "fixture-root");
-        assert.equal(context.principalId, principal);
-        return { status: "blocked", reason: "fixture" };
-      },
-    });
-    const args = [
-      "objective",
-      "--request-stdin",
-      "--json",
-      ...(principal ? ["--principal-id", principal] : []),
-    ];
-    await execute(args);
-    assert.equal(calls, principal?.startsWith("local.email.") ? 1 : 0);
-    assert.equal(reads, calls);
-  }
-  assert.doesNotMatch(
-    body,
-    /observeClientPrincipal|readGitUser|userInfo|local-cli-user/u,
-  );
-});
-
 test("統合Rootは業務操作と単発実行の明示公開集合を保持する", () => {
   assert.deepEqual(Object.keys(coordinator).sort(), [
-    "acceptResult",
-    "acquireCoordinatorSnapshotLease",
     "authenticateProvider",
+    "containsRecognizedSecretMaterial",
     "containsRecognizedSecretText",
+    "continueWorkspaceObjective",
+    "coordinateWorkspaceObjective",
+    "createRepositoryWorkDefinition",
+    "deleteRepositoryWorkDefinition",
     "deriveCoordinatorRepositoryBindingId",
     "diagnoseEnvironment",
+    "executeRepositoryWorkDecision",
     "getAuthenticationStatus",
     "getCapabilities",
-    "inspectCoordinatorDecisionRequest",
-    "inspectCoordinatorObjectiveRequest",
-    "inspectCoordinatorObjectiveResult",
-    "inspectCoordinatorStateQuery",
-    "inspectCoordinatorStateQueryResult",
-    "openTaskSession",
+    "getRepositoryWorkDefinition",
+    "getRepositoryWorkObjectiveDetail",
+    "observeExecutionProcess",
     "parseExecutionActivityObservation",
     "queryActivity",
-    "queryState",
     "readRecovery",
     "readRepositoryNetworkHosts",
     "recoverExecution",
@@ -502,22 +261,26 @@ test("統合Rootは業務操作と単発実行の明示公開集合を保持す�
     "resolveRepositoryExecutionDataPaths",
     "restartDockerForRecovery",
     "retainRepair",
-    "runObjective",
-    "runTask",
     "snapshotPlainArray",
     "snapshotPlainRecord",
-    "submitDecision",
+    "startWorkspaceWorkAttempt",
+    "updateRepositoryWorkDefinition",
     "validIdentity",
   ]);
+  for (const retired of ["openTaskSession"]) {
+    assert.equal(Object.hasOwn(coordinatorApi, retired), false, retired);
+  }
+  assert.equal(
+    coordinatorApi.executeRepositoryWorkDecision,
+    coordinator.executeRepositoryWorkDecision,
+  );
   assert.equal(Object.hasOwn(coordinator, "readRepositoryAiSelection"), false);
   assert.equal(Object.hasOwn(coordinator, "saveRepositoryAiSelection"), false);
   assert.equal(typeof readRepositoryAiSelection, "function");
   assert.equal(typeof saveRepositoryAiSelection, "function");
   for (const value of [
-    coordinator.runObjective,
-    coordinator.submitDecision,
-    coordinator.acceptResult,
-    coordinator.queryState,
+    coordinator.coordinateWorkspaceObjective,
+    coordinator.executeRepositoryWorkDecision,
   ])
     assert.equal(typeof value, "function");
   for (const entry of [
@@ -563,7 +326,7 @@ test("Coordinatorの公開Rootは旧Packageと自己迂回を参照しない", (
   assert.doesNotMatch(root, selfDetour);
   assert.throws(() =>
     assert.doesNotMatch(
-      root + '\nexport { sample } from "../../coordinator/src/task/sample.ts";',
+      `${root}\nexport { sample } from "../../coordinator/src/task/sample.ts";`,
       selfDetour,
     ),
   );
@@ -609,9 +372,9 @@ test("Coordinatorの公開Rootは旧Packageと自己迂回を参照しない", (
  * @responsibility 入口移管で標準入力の上限・UTF-8・JSONと終了コードが変わらないことを検査する。
  * @trace PRL-IT-012
  * @precondition 未署名Sourceを使い、実行要求として成立しない入力だけを渡す。
- * @stimulus 不正引数、不正JSON、不正UTF-8、128KiB超過と未対応Nodeを別子Processで確認する。
+ * @stimulus Taskの不正JSON、不正UTF-8、128KiB超過と未対応Nodeを別子Processで確認する。
  * @observation 終了コードと安全な公開reasonを取得する。
- * @oracle 入力拒否は64、未対応Nodeは直接起動2・配送64となり、表示境界を保持してProvider実行へ進まない。
+ * @oracle Task本文の拒否は終了2と固定理由、未対応Nodeは配送前の終了64となり、Provider実行へ進まない。
  * @cleanup 同期子Processは終了まで待ち、保存やDocker操作を発行しない。
  * @boundary PRL-IT-012=Related 2 Blocks: 配布CLI→業務CLI→共通入力Reader。
  */
@@ -620,134 +383,34 @@ test("配布CLIの上位配送は入力拒否契約を保持する", () => {
     repositoryRoot,
     "template/tools/crdd-coordinator.ts",
   );
-  const cases = [
-    {
-      args: [
-        "run",
-        "objective",
-        "--request-stdin",
-        "--json",
-        "--principal-id",
-        "local.email.fixture@example.invalid",
-      ],
-      input: "{",
-      reason: "task_request_invalid_json",
-    },
-    {
-      args: [
-        "run",
-        "objective",
-        "--request-stdin",
-        "--json",
-        "--principal-id",
-        "local.email.fixture@example.invalid",
-      ],
-      input: "{",
-      reason: "task_request_invalid_json",
-    },
-    {
-      args: [
-        "run",
-        "objective",
-        "--request-stdin",
-        "--json",
-        "--principal-id",
-        "local.email.fixture@example.invalid",
-      ],
-      input: Buffer.from([255]),
-      reason: "task_request_invalid_utf8",
-    },
-    {
-      args: [
-        "run",
-        "objective",
-        "--request-stdin",
-        "--json",
-        "--principal-id",
-        "local.email.fixture@example.invalid",
-      ],
-      input: "x".repeat(128 * 1024 + 1),
-      reason: "task_request_too_large",
-    },
+  const taskArguments = [
+    "run",
+    "task",
+    "--request-stdin",
+    "--json",
+    "--principal-id",
+    "local.email.fixture@example.invalid",
   ];
-  for (const example of cases) {
-    const result = spawnSync(process.execPath, [launcher, ...example.args], {
-      input: example.input,
+  for (const [input, reason] of [
+    ["{", "task_request_invalid_json"],
+    ['{"requestId":"one","requestId":"two"}', "task_request_invalid_json"],
+    [Buffer.from([255]), "task_request_invalid_utf8"],
+    ["x".repeat(128 * 1024 + 1), "task_request_too_large"],
+    ["{}", "task_workspace_request_required"],
+  ] as const) {
+    const result = spawnSync(process.execPath, [launcher, ...taskArguments], {
+      input,
       encoding: "utf8",
       windowsHide: true,
       timeout: 15_000,
     });
     assert.equal(result.error, undefined);
-    assert.equal(result.status, 64, result.stderr);
-    assert.equal(JSON.parse(result.stdout).reason, example.reason);
-  }
-  const commandSource = fs.readFileSync(
-    path.join(repositoryRoot, "40_Develop/coordinator/src/cli/command.ts"),
-    "utf8",
-  );
-  assert.doesNotMatch(commandSource, /orchestrator\/src/);
-  for (const args of [
-    [
-      "run",
-      "task",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-    [
-      "run",
-      "task",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-  ]) {
-    for (const input of [
-      { objective: "legacy Bundle request" },
-      {
-        mode: "workspace_edit",
-        profileId: "PROFILE-100001",
-        prompt: "synthetic",
-        contextReferences: ["PROJECT_CONTEXT.md"],
-        allowedPaths: ["source.txt"],
-      },
-    ]) {
-      const refused = spawnSync(process.execPath, [launcher, ...args], {
-        input: JSON.stringify(input),
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 15000,
-      });
-      assert.equal(refused.error, undefined);
-      assert.equal(refused.status, 2, refused.stderr);
-      assert.equal(
-        JSON.parse(refused.stdout).reason,
-        "task_workspace_request_required",
-      );
-      assert.equal(refused.stdout.trim().split("\n").length, 1);
-    }
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout.trim().split("\n").length, 1);
+    assert.equal(JSON.parse(result.stdout).reason, reason);
   }
   // Node拒否は表示形式にかかわらず操作前に停止する。
-  for (const args of [
-    [
-      "run",
-      "objective",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-    [
-      "run",
-      "task",
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ],
-  ]) {
+  for (const args of [["capabilities", "--json"], taskArguments]) {
     const script = `Object.defineProperty(process.versions,"node",{value:"24.11.0"});process.argv=[process.execPath,${JSON.stringify(launcher)},...${JSON.stringify(args)}];await import(${JSON.stringify(pathToFileURL(launcher).href)});`;
     const result = spawnSync(
       process.execPath,
@@ -779,4 +442,100 @@ test("ローカル要求主体は可読なメールを保持し、予約prefix�
   assert.equal(isPrincipalId("operator-a"), true);
   assert.equal(isPrincipalId("e909d4c0-3fbb-42c5-8877-e35f9f73f617"), true);
   assert.equal(isPrincipalId("a@b"), false);
+});
+
+/**
+ * 現行Sourceの検証対応登録を実File集合へ照合する。
+ * @responsibility 未登録・消失したSource Pathを検出する。
+ * @trace PRL-IT-012
+ * @precondition 現在のSourceとSymbol Manifestを読取り可能である。
+ * @stimulus Sourceを再帰列挙しManifestのsrc集合と比較する。
+ * @observation 両集合の実Pathを重複除去・整列した値。
+ * @oracle 件数だけでなくPath集合が完全一致する。
+ * @cleanup N/A: Filesystemへの書込みを行わない。
+ * @boundary PRL-IT-012=Direct Boundary: Source実体→検証対応登録
+ */
+test("Coordinator SourceのSymbol登録は実File集合と一致する", () => {
+  const moduleRoot = path.join(repositoryRoot, "40_Develop/coordinator");
+  const sourcePaths = fs
+    .readdirSync(path.join(moduleRoot, "src"), { recursive: true })
+    .map((entry) => `src/${String(entry).replaceAll("\\", "/")}`)
+    .filter((name) => name.endsWith(".ts"));
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(moduleRoot, "symbol.json"), "utf8"),
+  ) as { symbols: readonly { path: string }[] };
+  assert.deepEqual(
+    [
+      ...new Set(
+        manifest.symbols
+          .map((item) => item.path)
+          .filter((name) => name.startsWith("src/")),
+      ),
+    ].sort(),
+    sourcePaths.sort(),
+  );
+});
+
+/**
+ * 統合CLIの単一Ownerと実行側への依存方向を固定する。
+ * @responsibility 旧Pathの中継と実行側からのCLI逆参照を検出する。
+ * @trace PRL-IT-012
+ * @precondition 現Sourceを読取り可能である。
+ * @stimulus CLI集合・診断・回復・同意の接続を読む。
+ * @observation File名集合と本番import・関数所在。
+ * @oracle 引数受付・単発実行の接続だけを持ち、診断・状態Readerの実処理をCLIが所有しない。
+ * @cleanup N/A: Source読取りのみ。
+ * @boundary PRL-IT-012=Direct Boundary: Source責務配置と依存方向。
+ */
+test("CLIは受付・表示と取消に閉じ実Ownerから逆参照されない", () => {
+  const root = path.join(repositoryRoot, "40_Develop/coordinator/src");
+  assert.deepEqual(fs.readdirSync(path.join(root, "cli")).sort(), [
+    "command.ts",
+    "task.ts",
+  ]);
+  /**
+   * 検査対象Source本文を読取り専用で取得する。
+   * @responsibility 責務配置のassertionへ同じ基準Rootの本文を渡す。
+   * @trace PRL-IT-012
+   * @precondition nameはCaseに固定したPackage内相対名である。
+   * @stimulus 対象FileをUTF-8で読む。
+   * @observation Source本文。
+   * @oracle 呼出し元のimport・関数所在assertionで判定する。
+   * @cleanup N/A: Fileを変更しない。
+   * @boundary PRL-IT-012=Direct Boundary: 公開CLIと実行実装の責務境界。
+   */
+  const read = (name: string) => fs.readFileSync(path.join(root, name), "utf8");
+  assert.doesNotMatch(
+    read("lifecycle/environment.ts"),
+    /from ["']\.\.\/cli\//u,
+  );
+  for (const file of ["cli/command.ts", "cli/task.ts"])
+    assert.doesNotMatch(
+      read(file),
+      /storage\/settlement-store|function currentRecoveryOperationRoot/u,
+      file,
+    );
+  const command = read("cli/command.ts");
+  assert.match(command, /from "\.\.\/api\.ts"/u);
+  const technicalImports = [
+    ...command.matchAll(
+      /from "((?:\.\.\/)(?:execution|lifecycle|storage|state|objective)\/[^"]+)"/gu,
+    ),
+  ].map((match) => match[1]);
+  assert.deepEqual(technicalImports.sort(), [
+    "../lifecycle/environment.ts",
+    "../lifecycle/validation.ts",
+  ]);
+  assert.match(
+    command,
+    /import \{\s*classifyDoctorOperationInitializationFailure\s*\} from "\.\.\/lifecycle\/environment\.ts";/u,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, "decision/external-send-grant.ts")),
+    false,
+  );
+  assert.match(
+    read("cli/command.ts"),
+    /classifyDoctorOperationInitializationFailure/u,
+  );
 });

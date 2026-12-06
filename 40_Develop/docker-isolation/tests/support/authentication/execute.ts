@@ -390,7 +390,7 @@ export function createDockerAuthenticationRuntimeUsing(
  * @concurrency 各Runtimeの終了・回収・一回の削除確認は既存の所有者を維持する。
  */
 export function createDockerAuthenticationRuntimeFactory() {
-  const dockerCli = observeTrustedDockerCli(ISOLATION_SETTINGS);
+  const dockerCli = observeTrustedDockerCli();
   const environment = createDockerProcessEnvironment(ISOLATION_SETTINGS);
   const systemRoot = environment.SystemRoot;
   if (!systemRoot)

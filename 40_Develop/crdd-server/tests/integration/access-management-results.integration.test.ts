@@ -18,11 +18,11 @@ import { fileURLToPath } from "node:url";
 for (const mode of ["normal", "before-mock-failure", "timeout"]) {
   /**
    * 固定した保存結果をWorkbench、読取りをMCPの受付から搬送する。
-   * @responsibility 理由mapping・拒否・事前取消・大きい結果の全量搬送を反証する。
+   * @responsibility 管理保存の理由分類と、本人照会の拒否・事前取消を反証する。
    * @trace EST-IT-002
    * @trace EST-IT-010
    * @precondition 固定NodeのModule mock機能と正式fixture Sourceが存在する。
-   * @stimulus 現行の既知理由・未知理由・read拒否と不明・16MiB境界を渡す。
+   * @stimulus 管理保存の失敗・拒否と、本人照会の役割・拒否・観測不能を渡す。
    * @observation 子Process終了code、固定確認出力、fixture内の公開結果全field照合。
    * @oracle 差替え未適用・部分応答・未知理由透過・事前取消後実行は失敗する。
    * @cleanup 子Process終了待ち、fixtureの所有Root不存在確認。

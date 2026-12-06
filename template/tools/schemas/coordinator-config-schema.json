@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Coordinator設定",
-  "description": ".crdd/config/coordinator.jsonの非秘密設定。通常履歴の保持期間だけを指定し、未解決義務やCandidateの削除許可には使用しない。",
+  "description": ".crdd/config/coordinator.jsonの非秘密設定。通常履歴の保持期間と独立レビューの周回上限を指定する。設定は未解決義務の解除や削除の許可には使用しない。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaRevision", "historyRetentionDays"],
   "properties": {
     "schemaRevision": { "const": 1 },
-    "historyRetentionDays": { "type": "integer", "minimum": 1, "maximum": 104249991, "description": "上限はミリ秒への安全な整数変換限界。" }
+    "historyRetentionDays": { "type": "integer", "minimum": 1, "maximum": 104249991, "description": "上限はミリ秒への安全な整数変換限界。" },
+    "independentReviewRoundLimit": { "type": "integer", "minimum": 1, "maximum": 9007199254740991, "default": 3, "description": "一度に回す是正と再レビューの組の数。初回レビューは数えない。" }
   }
 }

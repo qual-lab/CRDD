@@ -2,11 +2,11 @@
 
 ## 現在の設計集合の再計数 — 2026-11-17
 
-現行13定義の正式検証項目は191件。独立Trust評価器・旧署名・素材専用Storeと既存確認の抽象的な重複だけの13項目を現行集合から撤去した。現在の具体的確認と素材文書による人間判断は維持し、撤去をPassに数えない。207件のうちPA専用のERB-UT-035／037／039を退役記録へ分離した。元のIDと定義はQA-000006の「退役した検証項目」に保持し、現在Required・実行集合・Coverage・Passへ混ぜない。HST-UT-001／ERB-UT-024の登録は維持する。設計集合の整理であり、試験削除・現在Pass追加・全体回帰成立ではない。
+2026-11-17時点の13定義の正式検証項目は191件だった。現行数は[設計集合](#設計集合)を参照する。独立Trust評価器・旧署名・素材専用Storeと既存確認の抽象的な重複だけの13項目を現行集合から撤去した。現在の具体的確認と素材文書による人間判断は維持し、撤去をPassに数えない。207件のうちPA専用のERB-UT-035／037／039を退役記録へ分離した。元のIDと定義はQA-000006の「退役した検証項目」に保持し、現在Required・実行集合・Coverage・Passへ混ぜない。HST-UT-001／ERB-UT-024の登録は維持する。設計集合の整理であり、試験削除・現在Pass追加・全体回帰成立ではない。
 
 ## EIの正式項目登録と現在集合 — 2026-11-11
 
-判断State／History統合のPRL-UT-015／PRL-IT-014をQA-000003へ追加し、同定義は16項目、全13定義は205項目となった。新規2項目はDomain内部の値契約と直接保存境界を対象とし、Coordinator公開入口の成立を意味しない。QA-000012へERP-IT-006／007／008を正式登録し、全13定義を再計数した現在の設計集合は205項目（QA-000003は16項目、QA-000012は10項目）。以下の日付付き199項目等は過去の対象集合として保全する。登録・関係の成立は実行・正式Passを意味せず、全体回帰・実AI／Docker・ST／UAT・過去保持物の操作は行わない。[今回の限定確認](../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md#ei-qa-link-closure)へ接続する。
+判断State／History統合のPRL-UT-015／PRL-IT-014をQA-000003へ追加し、同定義は16項目、全13定義は205項目となった。新規2項目はDomain内部の値契約と直接保存境界を対象とし、Coordinator公開入口の成立を意味しない。QA-000012へERP-IT-006／007／008を正式登録し、2026-11-11時点に全13定義を再計数した設計集合は205項目（QA-000003は16項目、QA-000012は10項目）。以下の日付付き199項目等は過去の対象集合として保全する。登録・関係の成立は実行・正式Passを意味せず、当時の限定確認では全体回帰・実AI／Docker・ST／UAT・過去保持物の操作は行っていない。[当時の限定確認](../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md#ei-qa-link-closure)へ接続する。
 
 2026-10-24の公開操作・認証・AI選択再設計の現実照合は、[現在の限定結果と未確認境界](../99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#final-normal-regression)を参照する。本番接続と範囲別の非AI検証を、正式199項目の全数成立、実Provider・認証・人間確認・実移行、全体Readyへ換算しない。以下の先行集計・未実施境界は当時の固定版を対象として保持する。
 
@@ -37,7 +37,7 @@ Workspace方式のArchitecture／Quality反映後は13定義・198 Local Item。
 成果物種別: Quality現実照合
 状態: Blocked — Quality Design Review Pending
 進捗: 現行202項目の設計集合を同期。項目の適用整理・局所検証と正式評価を区別し、未観測・OPEN・正式Not Runを残す。全体の現実照合は確定しない
-現在範囲: 現行202 Local Item（先行203項目から退役した旧候補の保存検査1件を除く）。日付付き205／199／197項目・18 Architecture詳細設計領域の照合は履歴として区別する
+現在範囲: 13の検証定義が所有する現行202 Local Item。退役した旧候補の保存検査とPA専用検査3件は履歴のみであり、正式項目の集計には含めない。日付付きの集計・18 Architecture詳細設計領域の照合は履歴として区別する
 維持責任者: Qual-Lab
 
 
@@ -154,12 +154,11 @@ v0.20.1の実行知はEvent生成、Repository-local Storeへの不変保存、�
 | `coordinator.provider-effect-authority` | observed | observed | `Covered Candidate`: Authority契約試験を局所実行で確認 |
 | `coordinator.provider-selection-boundary` | observed | observed | `Covered Candidate`: Model Selection契約試験を局所実行で確認 |
 | `coordinator.recovery-obligation` | observed | observed | `Covered Candidate`: Runtime契約試験とRecovery Matrix契約試験を局所実行で確認 |
-| `orchestrator.acceptance-decision-authority` | observed | observed | `Covered Candidate`: 判断ApplicationとState契約試験を局所実行で確認 |
+| `orchestrator.acceptance-decision-authority` | observed | observed | `Covered Candidate`: 分割保存の判断試験で、Taskの完了とObjectiveの成果受入を区別し、受入の根拠を同じ調停に結び付けることを確認 |
 | `orchestrator.durable-before-effect` | observed | observed | `Covered Candidate`: OrchestratorのEffect前耐久化を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
 | `orchestrator.execution-intelligence-read-model` | observed | manual_pending | `Pending`: 読取りPortの実装Relationはあるが、利用者受入を所有する`PPR-UAT-008`は未実施でありUnit TestをUATへ昇格しない |
 | `orchestrator.objective-task-lifecycle` | observed | observed | `Covered Candidate`: Objective、State、Integrationの契約試験を局所実行で確認 |
-| `orchestrator.project-state-projection` | observed | observed | `Covered Candidate`: State QueryとState契約試験を局所実行で確認 |
-| `orchestrator.queue-lease-lifecycle` | observed | observed | `Covered Candidate`: State契約試験を局所実行で確認 |
+| `orchestrator.queue-lease-lifecycle` | observed | observed | `Covered Candidate`: 現行の引渡しと、別作業領域の終端をまたぐ回復を結合試験で観測 |
 | `orchestrator.recovery-obligation` | observed | observed | `Covered Candidate`: Orchestratorの同一Identity再入場を`PRL-ST-004`へ接続したSystem Test Relationで確認 |
 | `orchestrator.task-authority-narrowing` | observed | observed | `Covered Candidate`: Objective Intake契約試験を`PRL-IT-005`へ接続し局所実行で確認 |
 | `orchestrator.transport-neutral-application-contract` | observed | observed | `Covered Candidate`: Public Contract契約試験を局所実行で確認 |
@@ -194,7 +193,7 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 | artifact-signing（廃止） | Package撤去 | 旧8／8は過去結果 | Legacy | 2026-10-19の人間判断で専用機能を撤去。新版Passへ流用しない |
 | checker | `40_Develop/checker` | 構造・Relation Error 0／Warning 0、Feature Branch固有の既知tag mismatch 1、全契約試験375／375 Pass | In Review | 構造・関係・Consumer Closure・Symbol Graphの機械確認は成立した。既知tag mismatchはv0.22 Release候補固定後に再評価し、独立レビューで意味妥当性を確認する |
 | contract-migration | checker／version-control等へ分散 | 専用Runnerなし | Gap | 独立packageを要求せず、Consumer Closureと縦断移行の実Owner／Test／Evidenceを明示する |
-| coordinator | `40_Develop/coordinator` | 静的確認Pass、通常ユーザー境界のPilot取消2／2 Pass、AI依頼Mode Router 4／4 Pass | Partial／Missing | 現行の期待Local Itemは採用範囲へ再接続した。`ERB-ST-011`の別Session handoff chainは未確認のまま維持する。AIT-ST-004は現在の実行経路・Reviewer結果の検証であり、独立Trust評価器の追加待ちではない |
+| coordinator | `40_Develop/coordinator` | 静的確認Pass、通常ユーザー境界のPilot取消2／2 Pass。旧相談の振り分けの検証結果は現行の成立根拠に含めない | Partial／Missing | 現行の期待Local Itemは採用範囲へ再接続した。`ERB-ST-011`の別Session handoff chainは未確認のまま維持する。AIT-ST-004は現在の実行経路・Reviewer結果の検証であり、独立Trust評価器の追加待ちではない |
 | crdd-domain-library | `40_Develop/crdd-domain-library` | 39／39 Pass | Partial | 8期待Local Itemのうち3件を接続。Filesystem Store LockはOS Kernel排他、二回復者と後続Ownerの別Process競合、同一targetのPath alias競合、不完全RecordのRecovery Identity非発行、回復時・通常Operation後・既存Record観測後のKernel Endpoint解放不明、exact Recovery Obligationの耐久保持・再入場、およびcleanup AuthorityのRoot／Path Scopeまで確認した。署名配布、文書理解、移行閉包は利用側を含む追加確認が必要 |
 | 旧共有バックエンド | Git Commit `378d93cb6ffb0cc7c9561e0572d62bdd656f3312`の旧Source | 当時12／12 Pass、新版へ流用不可 | Historical | 現行Packageは撤去。認証・認可はAM、ContextはDomain、活動はOrchestrator、ProfileはAI Adapterへ接続。三状態の実操作比較・全Surface同値・実Task帰還はOPENを維持する |
 | execution-intelligence | `40_Develop/execution-intelligence` | 56／56 Pass | Partial | 10期待Local Itemのうち7件を接続。利用者判断2件とClock／現行性の結合確認が残る |
@@ -225,52 +224,14 @@ Sandbox内ではProcess列挙が`Access denied`となり、取消試験も子Pro
 
 ## 11. 旧Runtime Traceability JSONの移行判定
 
-対象は次の2ファイルである。
+v0.22では、[ロードマップの決定](../99_Roadmap/01_Roadmap.md#完成させる残作業)に従い、旧JSONを新形式へ移行・再生成しない。
 
-- `07_Quality/Registry/coordinator-execution-traceability.json`
-- `07_Quality/Registry/coordinator-task-design-traceability.json`
+| 対象 | 現在の処置 | 追跡先 |
+|---|---|---|
+| Task設計の旧JSON | 専用の読み手・検査・試験を含めて撤去。旧JSON内の設計語彙を検査する試験だけを外し、実行、判断、取消、回復、Reviewerの結果搬送を試す契約は維持する | [Task詳細設計](../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#12-実装検証への接続)、[実行ライフサイクルの品質定義](Definitions/QA-000003/quality_definition.md)、[Task／Reviewerの品質定義](Definitions/QA-000010/quality_definition.md) |
+| 実行段階の検証 | 旧台帳・専用検査と旧65ケースの形式を撤去。必要な起動・取消・回収・認可・機密遮蔽の保証は分割試行・公開HTTP・実保存の観測へ接続した。旧ケースとの件数上の同等性や実AIでの成立は主張しない | [Coordinator設計](../06_Architecture/Details/coordinator/01_Architecture.md)、[Coordinatorの変更記録](../99_Roadmap/Changes/CHG-000082/change.md) |
 
-移行判定の結果は、**Retained — Migration Required**である。現形式を全Subsystemへ増殖させず、現時点では削除もしない。両ファイルは現在もCoordinatorの静的検査、契約試験、Architecture参照およびSemantic Coverage移行棚卸しの入力である。一方、現在の正本責務では複数Ownerの情報を一つに重複保持しており、恒久的な手編集正本にはしない。
-
-### 11.1 Propertyの新Owner
-
-| 旧Property | 現在のOwner | Coordinator | Orchestrator | 移行判定 |
-|---|---|---:|---:|---|
-| Resource／State／Transition／Invariant等の設計意味 | Architecture Details | 10 Resource、32 State、31 Transition、5分類、12 Invariant | 9 Interface、10 Record、14 Resource、4 Lock、7 Authority、9 Effect、7 State Machine、54 Action Binding、33 Invariant、16 Failure Injection | Orchestratorは構造化済み。Coordinatorは一部が文章から決定論的に再生成できず、Details補強が必要 |
-| Effect観測範囲 | Architecture Detailsの状態遷移契約 | `transition_delta` | 非該当 | Coordinatorの遷移観測規則としてDetailsへ明示してから生成する |
-| Implementation Binding | `40_Develop/*/symbol.json` | 旧JSONでは独立集合なし | 9件 | Symbol側へ移行し、旧JSONへ二重記録しない |
-| Verification Binding | Quality Definition＋Test Symbol | 25件 | 23件 | Local ItemとTest Symbolへ移行する |
-| Binding別Boundary Map | 生成Global Graph | 25件 | 非該当 | Canonical入力から生成する |
-| Schema／Revision／参照先 | 生成契約のHeader | あり | あり | 生成物のIdentityとしてのみ保持する |
-
-Propertyの全数はCoordinator 11件、Orchestrator 16件である。Semantic CoverageのMigration Inventoryは、上表の配列とObjectだけでなく、`schema`、`schemaRevision`、参照先および`effectObservationScope`を含むルートProperty全件にOwnerを必須化する。未分類Propertyが追加された場合はMigration Inventoryを発行しない。
-
-2026-10-04の[読み取り専用再確認](../99_Roadmap/Changes/CHG-000082/Evidence/261002_quality-item-reconciliation.md#旧traceability-jsonの廃止条件再確認--2026-10-04)では、上表の現行件数とID欠落0を確認した。ただし、Migration Inventoryの`identityCoverage: complete`は識別子の所在を確認した結果であり、各項目の値・関係が正本と同等であることを証明しない。メモリ上だけでOrchestratorの`interfaces[0].owner`を変えてもInventoryが変わらない反例を確認した。`semanticShape: structured`も移行済みの判定ではない。値・関係の同等性と全利用側の移行は、§11.3の廃止Gateで引き続き確認する。
-
-### 11.2 現在のConsumer
-
-| Consumer | 現在の用途 | 新Ownerへの移行先 | 現在判定 |
-|---|---|---|---|
-| Coordinatorの2つの静的検査Script | 集合、参照、反例、Fail Closed条件の検査 | Architecture Detailsから生成する投影とGlobal Symbol Graph | 未移行 |
-| Coordinatorの2つの契約試験と試験支援 | 旧JSONの構造および失敗反例の検証 | 新生成投影の同等契約試験 | 未移行 |
-| Checkerの現行ProfileとFixture | 3 Registryの必須配置 | Canonical入力と生成投影の完全性検査 | 未移行 |
-| Architectureの現行参照 | 設計と実装／試験の対応導線 | Architecture Details、Quality Definition、Global Symbol Graph | 未移行 |
-| Semantic Coverage Migration Inventory | 旧PropertyのOwnerと欠落を観測 | Migration完了後に削除する期限付きConsumer | 移行中のため維持 |
-| Test Catalog | 現行契約試験のInventory | 新契約試験のPathとIdentity | 試験移行後に再生成 |
-
-CHGや過去EvidenceのPath参照は当時の履歴であり、現行Consumer移行の対象にしない。削除後もGit履歴とEvidenceから当時の投影を再現できる。
-
-### 11.3 廃止Gate
-
-次の全条件が揃うまで旧2 JSONを削除しない。
-
-1. 全PropertyがArchitecture Details、Semantic IR、`symbol.json`、Quality Definition／Test Symbol、Evidenceまたは生成Global Graphのいずれかへ一意に移る。
-2. 旧JSONにしか存在しないCanonicalな設計意味が0件になる。
-3. Coordinatorの2 checker script、契約試験、Architecture参照およびTest Catalogの全Consumerが新入口へ移る。
-4. 旧JSONと新しい生成投影について、集合、RelationおよびFail Closed条件の同等性を決定論的に確認する。
-5. 削除後にCoordinator／Orchestratorの成立済みCapabilityと過去Evidenceを逆引きできる。
-
-OrchestratorはArchitecture Detailsの構造化が進んでいるため、生成器とConsumer移行後に先行廃止できる可能性が高い。Coordinatorは固有MeaningをDetailsへ戻すまで削除不可である。他Subsystemには旧JSONの複製を作らず、必要な機械投影を各Architecture Detailsから生成する。
+当時のJSONと検証結果はGit履歴および固定Evidenceで参照する。旧投影の退役を、現在の実行・取消・回復がすべて成立した根拠にはしない。
 
 ## 12. Relation是正結果
 
@@ -318,7 +279,7 @@ v0.21の固定Baseline108件観測済み・22件未観測を履歴として維�
 
 上表の57件とAutomated 19件・Hybrid 18件・Manual 20件は**旧投影の内訳（現在への適用は再照合中）**であり、現在の未観測集合を確定した値ではない。新しい自動Testが同数必要という意味ではない。移管母集団の現在未観測は33件で、`PPR-UAT-020`と助言用起動Policy／Host／公開CLIの024〜030を含む。`ERB-IT-018`は固定根拠へ接続した。Hybridの自動部分だけを全体成立へ畳まず、人間・実境界の独立評価を維持する。領域別・実行形態別内訳は一意集合再照合後に更新する。
 
-今回の局所Closureでは、`AIT-ST-010`、`CQS-ST-013`、`RDL-ST-002`、`ERB-IT-012`、`CQS-ST-012`、`ERB-ST-015`、`RFD-IT-005`、`ERB-IT-008`、`ERB-UT-016`および`ERB-IT-017`を、それぞれの実境界と専用試験へ接続した。公式素材の判断完全性、Revision競合および収載Relationも、専用Packageの`OAG-IT-005`、`OAG-IT-006`、`OAG-IT-007`、`OAG-UT-008`へ接続した。v0.22では`ERB-UT-023`をCoordinator AI依頼種別Router、`ERB-IT-021`をWorkbench Production Shell、`ERB-ST-022`を15画面×3表示Profile×3 Zoomの実Browser Visual Gate、`PPR-IT-002`を許可済みProject Context FederationとWorkbench表示、`PPR-IT-019`をProject Context Consumer Reader、`CPR-IT-008`をTopic／Meeting Record Reader、`CPR-UT-009`を候補採用ApplicationのAuthority・Revision・Scope・Lease境界、`RFD-IT-014`と`RFD-ST-015`をRepository変更公開の直接境界・実Browser・故障分類Evidenceへ接続した。一方、v0.21の`RCM-ST-012`と`ERB-ST-011`およびv0.22の未完了Capabilityは、Relationを保持したまま完成Evidenceへの算入を外した。skipされた`CQS-UAT-007`はRelationを持たないManual未観測である。移管母集団46件は、既観測12件にShared Gateway非開示境界の`RFD-ST-004`を加えて13件を観測済みとする。残る33件のRelationは現実記録として保持しても、新Capability全体のRelease Evidenceへは数えない。PT／LT実処理は人間の明示許可がないため実行していない。最終Source A `01eb00a63dcab09b4b32a41bf142bab70897cd8c`とmanifest carrier B `7362268eecbbc744fc08f809a3a0976fe16ac805`を固定し、同じRuntime Execution Identity `9850722655b50fcf3d9e70064801729280ab1d0202a6f0472af590535df26f54`でRecovery Matrix 7シナリオと署名4経路E2E 4／4を完了した。[最終署名Evidence](../99_Roadmap/Changes/CHG-000080/Evidence/260924-1930_signed-e2e.md)は`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続する。Docker Engine利用可能という非発火を`ERB-ST-009`／`ERB-ST-011`の修復完走へ、4経路成功を`RCM-ST-012`の実Consumer全数観測へ読み替えず、v0.21対象のHybrid 12件・Manual 10件を未観測として維持する。
+今回の局所Closureでは、`AIT-ST-010`、`CQS-ST-013`、`RDL-ST-002`、`ERB-IT-012`、`CQS-ST-012`、`ERB-ST-015`、`RFD-IT-005`、`ERB-IT-008`、`ERB-UT-016`および`ERB-IT-017`を、それぞれの実境界と専用試験へ接続した。公式素材の判断完全性、Revision競合および収載Relationも、専用Packageの`OAG-IT-005`、`OAG-IT-006`、`OAG-IT-007`、`OAG-UT-008`へ接続した。旧版では`ERB-UT-023`に内蔵相談の振り分けも結び付けていた。その確認は履歴とし、現行のAI Adapter試験は読取り専用結果の検証だけに用いる。Workbenchでは`ERB-IT-021`をProduction Shell、`ERB-ST-022`を15画面×3表示Profile×3 Zoomの実Browser Visual Gate、`PPR-IT-002`を許可済みProject Context FederationとWorkbench表示、`PPR-IT-019`をProject Context Consumer Reader、`CPR-IT-008`をTopic／Meeting Record Reader、`RFD-IT-014`と`RFD-ST-015`をRepository変更公開の直接境界・実Browser・故障分類Evidenceへ接続した。`CPR-UT-009`の旧候補採否に関する記述は当時の履歴であり、現行マージの検証結果には含めない。一方、v0.21の`RCM-ST-012`と`ERB-ST-011`およびv0.22の未完了Capabilityは、Relationを保持したまま完成Evidenceへの算入を外した。skipされた`CQS-UAT-007`はRelationを持たないManual未観測である。移管母集団46件は、既観測12件にShared Gateway非開示境界の`RFD-ST-004`を加えて13件を観測済みとする。残る33件のRelationは現実記録として保持しても、新Capability全体のRelease Evidenceへは数えない。PT／LT実処理は人間の明示許可がないため実行していない。最終Source A `01eb00a63dcab09b4b32a41bf142bab70897cd8c`とmanifest carrier B `7362268eecbbc744fc08f809a3a0976fe16ac805`を固定し、同じRuntime Execution Identity `9850722655b50fcf3d9e70064801729280ab1d0202a6f0472af590535df26f54`でRecovery Matrix 7シナリオと署名4経路E2E 4／4を完了した。[最終署名Evidence](../99_Roadmap/Changes/CHG-000080/Evidence/260924-1930_signed-e2e.md)は`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続する。Docker Engine利用可能という非発火を`ERB-ST-009`／`ERB-ST-011`の修復完走へ、4経路成功を`RCM-ST-012`の実Consumer全数観測へ読み替えず、v0.21対象のHybrid 12件・Manual 10件を未観測として維持する。
 
 ### 12.1 初回のSubsystem別Snapshot
 
@@ -377,14 +338,14 @@ v0.22では、旧Snapshotで未完成としていたShared Serverについて、
 | Visual Preview境界 | `ERB-IT-018` | [直接境界の固定根拠](../99_Roadmap/Changes/CHG-000082/Evidence/261002_visual-preview-direct-boundary.md)でLibrary→localhost HTTP、拒否条件、読取り内容不変、保持Connection終了、Listener・Fixture不存在を確認。独立確認後に観測済みへ接続した。実Browser／署名CLI／Providerへ拡張しない | v0.22 |
 | Browser Lifecycle観測 | `ERB-IT-020` | Listener三値観測、正常終了／Fallback分離、親終了後に残る子Processへのexactな世代Identity限定Fallback、Identity不一致／未検証時のEffect 0、Graph深度順、最終Tree 0およびcleanup前段失敗後の後続段実行・Error集約を直接境界契約試験で観測済みとして保持する | v0.22 |
 | 実Browser Zoom | `ERB-ST-019` | 5画面×3 Zoomの実Browser Evidenceを観測済みとして保持する | v0.22 |
-| Workbench Production Shell | `ERB-UT-023`、`ERB-IT-021`、`ERB-ST-022` | `ERB-UT-023`はAI依頼種別Router、`ERB-IT-021`はlocalhost直接境界Evidence、`ERB-ST-022`は15画面×3表示Profile×3 ZoomをReact commit後に観測し、画像確定待ち、終了所要時間および終了後不存在を確認済み。残存子Process限定Fallback自体は`ERB-IT-020`で実発行し、STの通常終了結果から推定しない | v0.22 |
+| Workbench Production Shell | `ERB-IT-021`、`ERB-ST-022` | `ERB-IT-021`はlocalhost直接境界Evidence、`ERB-ST-022`は15画面×3表示Profile×3 ZoomをReact commit後に観測し、画像確定待ち、終了所要時間および終了後不存在を確認済み。`ERB-UT-023`はAI Adapterの読取り専用結果の検証であり、この画面の成立根拠には含めない。残存子Process限定Fallback自体は`ERB-IT-020`で実発行し、STの通常終了結果から推定しない | v0.22 |
 | Workbench変更公開 | `RFD-IT-014`、`RFD-ST-015` | Token付きWorkbench HTTP→Version Control→実Git／bare Remoteに加え、実Browserでの確認対象表示、通信断、結果不明、再観測不能および人間判断への復帰を観測済み | v0.22 |
 | Workbench／四Surface／結果帰還 | `EST-IT-010`、`EST-ST-011` | Prototype Relationとして保持するが、実CLI／MCP／Workbench共有Ownerの完成へ数えない | v0.22 |
-| Project Operation基本境界 | `PPR-IT-002`、`CPR-IT-004`、`CPR-IT-006`、`CPR-IT-008`、`CPR-UT-009` | `PPR-IT-002`の許可済みFederation→Workbench表示、`CPR-IT-008`のTopic／Meeting Record Readerおよび`CPR-UT-009`の候補採用Application境界は観測済み。`CPR-IT-006`はWorkbench／Coordinator結合Relationを持つが、実Provider候補からの採用E2Eまでは全体完成へ数えない | v0.22 |
+| Project Operation基本境界 | `PPR-IT-002`、`CPR-IT-004`、`CPR-IT-006`、`CPR-IT-008` | `PPR-IT-002`の許可済みFederation→Workbench表示と、`CPR-IT-008`のTopic／Meeting読取りは観測済み。`CPR-IT-006`は明示Gitマージの局所結合を確認する。旧投影の`CPR-UT-009`は現行マージの根拠に含めない | v0.22 |
 | Topic／Meeting候補昇格 | `CPR-ST-005`、`CPR-UAT-002`、`CPR-UAT-003`、`CPR-UAT-007` | 未観測を保持しRelease対象外 | v0.22 |
 | 複数入口・Context送信・再接続 | `EST-UAT-007`、`EST-UAT-008`、`EST-UAT-009` | 未観測を保持しRelease対象外 | v0.22 |
 | Project Projection | `PPR-IT-002`、`PPR-IT-019`、`PPR-ST-005`、`PPR-UAT-007`、`PPR-UAT-015`、`PPR-UAT-020` | `PPR-IT-002`の許可済みFederation→Workbench表示と`PPR-IT-019`の標準Project Context Readerは観測済み。System非開示境界と人間受入は未観測を保持する | v0.22 |
-| Objective／Milestone判断 | `PRL-UAT-010` | 未観測を保持しRelease対象外 | v0.22 |
+| Objectiveの成果受入の利用者検証 | `PRL-UAT-010` | Workbench操作は未接続。利用者検証は未観測 | v0.22 |
 | 複数Repository範囲 | `RFD-UAT-007` | 未観測を保持しRelease対象外 | v0.22 |
 
 移管はQuality Definitionまたは既存Relationの削除、適用除外、完成認定ではない。v0.22で対応Capabilityの実装、実境界および人間受入を一体で再開する。

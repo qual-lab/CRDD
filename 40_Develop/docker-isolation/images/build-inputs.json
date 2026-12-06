@@ -55,13 +55,18 @@
   "claude": {
     "identity": {
       "targetPlatform": "linux-x64",
-      "upstreamCommit": "0d2056ecf42d9452a8cd8e054600024e7c557add",
-      "binarySha256": "b73676430af12f97316a798b8371f81d640f90a58bdcb8f3ce56a835bb47df56",
-      "binaryBytes": 291638640,
-      "manifestUrl": "https://downloads.claude.ai/claude-code-releases/2.1.310/manifest.json"
+      "upstreamCommit": "f2426755e0f17a3e021ff027d3c7af1ed42aedc2",
+      "binarySha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+      "binaryBytes": 402325736,
+      "manifestUrl": "https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json"
     },
-    "managedSettingsSha256": "736c1447df695f074743f52564eefd4f9f8d8850737657d54a1f3d6052151ee8",
-    "taskSettingsSha256": "1924f4754c93793668056446ee68e3cd1b0f45dd38db6b137c5aa43441599ca1",
-    "fixedImageBytes": 601463882
+    "managedSettingsSha256": "313704cade3eac3d236b499049ab532e9cc6dc53ea90acaa9804622fcb1a70e4",
+    "taskSettingsSha256": "a848d11b9a0d1576c241ce9b093b3a951c0cbd91f99444e3e88297b3ab690183",
+    "bashIsolationHookSha256": "0c851ccb9550bad1e89dc48f5a455ecc2c3f30e358a9beb6770076961caffb4b",
+    "bashIsolationShellSha256": "39ba71773641cd147becb196b600a4a1e008f5f1116f7cb16de5d05818739e13",
+    "bashIsolationShellPath": "/opt/crdd/sandbox/claude-shell",
+    "bwrapBinaryPath": "/opt/crdd/sandbox/bwrap",
+    "bwrapBinarySha256": "3a81c19ad10a70436529c58e77898e2a447abe80167f813fc20ec34bd9eafdeb",
+    "fixedImageBytes": 767874921
   }
 }

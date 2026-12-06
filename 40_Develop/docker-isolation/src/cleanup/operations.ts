@@ -89,8 +89,7 @@ export async function cleanupResourceIdentity(
       result.status !== 0 ||
       result.signal ||
       result.error ||
-      result.stderr.length ||
-      Buffer.byteLength(result.stdout, "utf8") > 1_048_576
+      result.stderr.length
     )
       throw Error("docker_resource_observation_unconfirmed");
     return result.stdout;
@@ -126,8 +125,7 @@ export async function cleanupResourceIdentity(
       inspected.status !== 0 ||
       inspected.signal ||
       inspected.error ||
-      inspected.stderr.length ||
-      Buffer.byteLength(inspected.stdout, "utf8") > 1_048_576
+      inspected.stderr.length
     )
       return false;
     const parsed: unknown = JSON.parse(inspected.stdout);

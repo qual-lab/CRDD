@@ -13,10 +13,9 @@ import {
   type FilesystemStoreRoot,
   readAccount,
 } from "@qual-lab/crdd-access-management";
-import type { ObjectiveRuns } from "../service/execution.ts";
 import {
-  type GitHostRuntime,
   createGitHostConnections,
+  type GitHostRuntime,
   openGitHostExecutionAccess,
   type ReadGitHost,
 } from "../service/git-host.ts";
@@ -25,6 +24,7 @@ import type {
   PublicLoginProvider,
 } from "../service/login-providers.ts";
 import type { RepositoryScope } from "../service/repository-scope.ts";
+import type { WorkAttemptRuns } from "../service/work-attempt-execution.ts";
 import type { ApiServer, ReserveSharedBody } from "./api-http.ts";
 import {
   createManagementSessionHandler,
@@ -73,11 +73,12 @@ export async function createSharedTransport({
   publicOrigin,
   loginProviders,
   publicLoginProviders,
+  actionToken,
   gitRuntimes,
   readGitHost,
   repositoryScope,
   mcpOAuth,
-  objectiveRuns,
+  workAttemptRuns,
   reserveSharedBody,
   sessionLimits,
 }: Readonly<{
@@ -87,11 +88,12 @@ export async function createSharedTransport({
   publicOrigin: URL | null;
   loginProviders: readonly ConfiguredLoginProvider[];
   publicLoginProviders: readonly PublicLoginProvider[];
+  actionToken: string;
   gitRuntimes: readonly GitHostRuntime[];
   readGitHost: ReadGitHost;
   repositoryScope: RepositoryScope;
   mcpOAuth: EmbeddedMcpOAuthOptions;
-  objectiveRuns: ObjectiveRuns;
+  workAttemptRuns: WorkAttemptRuns;
   reserveSharedBody: ReserveSharedBody;
   sessionLimits?:
     | import("../service/session.ts").SharedSessionLimits
@@ -141,6 +143,7 @@ export async function createSharedTransport({
     origin,
     logins,
     (identity, session) => readAccount(accessRoot, identity, session),
+    { actionToken, loginProviders: publicLoginProviders },
     gitHostSessions,
     (identity, { digest, email, emailVerified }) =>
       acceptInvitation(
@@ -227,6 +230,10 @@ export async function createSharedTransport({
           repositoryScope,
           read: (host, reference, binding) =>
             gitHostsByName.get(host)?.links.read(reference, binding) ?? null,
+          readCommitIdentity: (host, reference, binding) =>
+            gitHostsByName
+              .get(host)
+              ?.links.readCommitIdentity(reference, binding) ?? null,
           open: (host, reference, binding) =>
             openGitHostExecutionAccess(
               gitHostsByName.get(host),
@@ -235,7 +242,7 @@ export async function createSharedTransport({
             ),
         }
       : undefined,
-    objectiveRuns,
+    workAttemptRuns,
   );
   const mcp = createMcpHttpRequestHandler(
     {

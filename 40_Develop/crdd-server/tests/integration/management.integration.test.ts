@@ -56,10 +56,7 @@ import {
   prepareSharedSignIn,
   startSharedFixture,
 } from "../support/shared-sign-in.ts";
-import {
-  assertManagementResponse,
-  assertViewResponse,
-} from "../support/workbench-wire.ts";
+import { assertManagementResponse } from "../support/workbench-wire.ts";
 
 /**
  * 閉じたServerへの再接続が拒否されることを確認する。
@@ -332,12 +329,10 @@ for (const mode of ["local", "shared"] as const) {
         sharedAccessRoot: root,
       });
       try {
-        const access = assertViewResponse(
-          (await (await fetch(`${local.baseUrl}/api/workbench/context`)).json())
-            .access,
-        );
-        assert.ok(access.view === "access");
-        assert.equal(access.authenticated, false);
+        const session = await fetch(`${local.baseUrl}/api/session`);
+        assert.equal(session.status, 401);
+        const { details: access } = await session.json();
+        assert.equal(access.mode, "shared");
         assert.equal(Object.hasOwn(access, "portfolio"), false);
         assert.equal(Object.hasOwn(access, "credentials"), false);
         assert.deepEqual(fs.readFileSync(current), before);
@@ -355,19 +350,17 @@ for (const mode of ["local", "shared"] as const) {
           if (route !== "/assets/crdd-brand-icon.jpg")
             assert.equal((await reply.text()).includes(forbiddenBody), false);
         }
-        const denied = await fetch(`${local.baseUrl}/api/workbench/overview`, {
+        const denied = await fetch(`${local.baseUrl}/api/session`, {
           headers: { authorization: `Bearer ${invalidBearer}` },
         });
         assert.equal(denied.status, 403);
         const modelText = await denied.text();
         for (const hidden of [invalidBearer, owned, startup, forbiddenBody])
           assert.equal(modelText.includes(hidden), false);
-        const otherBrowser = assertViewResponse(
-          (await (await fetch(`${local.baseUrl}/api/workbench/context`)).json())
-            .access,
-        );
-        assert.ok(otherBrowser.view === "access");
-        assert.equal(otherBrowser.authenticated, false);
+        const otherSession = await fetch(`${local.baseUrl}/api/session`);
+        assert.equal(otherSession.status, 401);
+        const { details: otherBrowser } = await otherSession.json();
+        assert.equal(otherBrowser.mode, "shared");
         assert.equal(Object.hasOwn(otherBrowser, "portfolio"), false);
         assert.equal(Object.hasOwn(otherBrowser, "credentials"), false);
         for (const route of [
@@ -487,13 +480,11 @@ for (const mode of ["local", "shared"] as const) {
         () => readAccount(root, identity, accountBinding),
       );
       const managementServer = management;
-      const context = await (
-        await fetchWorkbench(
-          `${handle.baseUrl}/api/workbench/${mode === "shared" ? "context" : "overview"}`,
-        )
-      ).json();
-      const model = mode === "shared" ? context.access : context;
-      assert.equal(model.view, mode === "shared" ? "access" : "main");
+      const entry = await fetchWorkbench(`${handle.baseUrl}/api/session`);
+      assert.equal(entry.status, 200);
+      const session = await entry.json();
+      assert.equal(session.mode, mode === "shared" ? "shared" : "single");
+      assert.equal(typeof session.actionToken, "string");
       const actorReply = await fetch(
         `${managementServer.baseUrl}/api/access/me`,
         { headers: { cookie: managementServer.cookie } },
@@ -540,7 +531,7 @@ for (const mode of ["local", "shared"] as const) {
         const headers = {
           origin: handle.baseUrl,
           "content-type": "application/json",
-          "x-crdd-action-token": model.actionToken,
+          "x-crdd-action-token": session.actionToken,
           authorization: `Bearer ${invalidBearer}`,
         };
         let stateReads = 0;
@@ -579,8 +570,8 @@ for (const mode of ["local", "shared"] as const) {
             before,
           );
           for (const view of [
-            "/api/workbench/overview",
-            "/api/workbench/overview?repositoryId=repository.fixture",
+            "/api/session",
+            "/api/repositories/repository.fixture/context",
             "/api/repositories/repository.fixture/changes/CHG-000001",
           ]) {
             const response = await fetch(`${handle.baseUrl}${view}`, {
@@ -592,12 +583,9 @@ for (const mode of ["local", "shared"] as const) {
             });
           }
           assert.ok(cookie);
-          const mixed = await fetch(
-            `${handle.baseUrl}/api/workbench/overview`,
-            {
-              headers: { ...headers, cookie },
-            },
-          );
+          const mixed = await fetch(`${handle.baseUrl}/api/session`, {
+            headers: { ...headers, cookie },
+          });
           assert.equal(mixed.status, 403);
           assert.deepEqual(await mixed.json(), { error: "request_rejected" });
           assert.equal(stateReads, 0);
@@ -1138,7 +1126,7 @@ for (const mode of ["local", "shared"] as const) {
               fs.writeFileSync(recordManifest, savedBeforeFailure);
               const beforeFresh = fs.readFileSync(targetFile);
               const fresh = await fetchWorkbench(
-                `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+                `${recordBase}${topicPath}/${id}`,
               );
               assert.equal(fresh.status, 200);
               await fresh.arrayBuffer();
@@ -1261,51 +1249,34 @@ for (const mode of ["local", "shared"] as const) {
             "closed",
           );
           const reply = await fetchWorkbench(
-            `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+            `${handle.baseUrl}/api/repositories/repository.fixture/context`,
           );
           assert.equal(reply.status, 200);
           const body = await reply.text();
-          const selectedModel = assertViewResponse(JSON.parse(body));
-          assert.ok(selectedModel.view === "main");
-          assert.equal(selectedModel.workspaceAccess, "write");
-          assert.deepEqual(selectedModel.repositoryActions, [
-            "prepare",
-            "unprepare",
-          ]);
+          const selectedModel = JSON.parse(body);
+          assert.equal(reply.headers.get("x-crdd-workspace-access"), "write");
           assert.equal(
-            selectedModel.selectedRepositoryId,
+            selectedModel.sources[0]?.repositoryId,
             "repository.fixture",
           );
-          assert.equal(
-            selectedModel.projectData.context.repositoryId,
-            "repository.fixture",
-          );
-          assert.equal(
-            selectedModel.projectData.context.projectId,
-            "project.fixture",
-          );
+          assert.equal(selectedModel.projectId, "project.fixture");
           assert.equal(Object.hasOwn(selectedModel, "aiSelection"), false);
           const selectionRead = await fetchWorkbench(
             `${handle.baseUrl}/api/repositories/repository.fixture/ai-selection`,
           );
           assert.equal(selectionRead.status, 200);
-          assert.equal((await selectionRead.json()).status, "missing");
+          const selection = await selectionRead.json();
+          assert.equal(selection.selection.status, "missing");
+          assert.equal(selection.canSave, false);
           assert.equal(
             Object.hasOwn(selectedModel, "executionActivity"),
             false,
           );
-          assert.equal(selectedModel.aiRequest.configured, false);
-          assert.equal("candidateConfigured" in selectedModel.aiRequest, false);
           assert.equal(Object.hasOwn(selectedModel, "repositoryResult"), false);
           assert.equal(
             Object.hasOwn(selectedModel, "recordActionResult"),
             false,
           );
-          assert.equal(
-            Object.hasOwn(selectedModel.aiSelectionManagement, "snapshot"),
-            false,
-          );
-          assert.equal(selectedModel.aiSelectionManagement.allowed, false);
           for (const secret of [
             invalidBearer,
             root.root,
@@ -1321,24 +1292,22 @@ for (const mode of ["local", "shared"] as const) {
           assert.equal(documentModel.record.topicId, "TOPIC-000001");
           assert.equal(documentModel.repositoryId, "repository.fixture");
           const absent = await fetchWorkbench(
-            `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.absent`,
+            `${handle.baseUrl}/api/repositories/repository.absent/context`,
           );
-          assert.equal(absent.status, 403);
+          assert.equal(absent.status, 404);
           assert.deepEqual(await absent.json(), {
-            error: "workbench_context_unavailable",
+            error: "project_context_unavailable",
           });
           const anonymous = await fetch(
-            `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+            `${handle.baseUrl}/api/repositories/repository.fixture/context`,
           );
-          assert.equal(anonymous.status, 403);
-          const portal = assertViewResponse(
-            await (
-              await fetchWorkbench(`${handle.baseUrl}/api/workbench/context`)
-            )
-              .json()
-              .then((value) => value.access),
-          );
-          assert.equal(portal.view, "access");
+          assert.equal(anonymous.status, 401);
+          const portal = await fetch(`${handle.baseUrl}/api/session`);
+          assert.equal(portal.status, 401);
+          const login = await portal.json();
+          assert.equal(login.error, "login_required");
+          assert.equal(login.details.mode, "shared");
+          assert.equal(Object.hasOwn(login.details, "username"), false);
           const sibling = path.join(owned, "sibling");
           fs.mkdirSync(path.join(sibling, ".crdd", "config"), {
             recursive: true,
@@ -1511,7 +1480,7 @@ for (const mode of ["local", "shared"] as const) {
             );
             fs.writeFileSync(current, siblingState);
             const fresh = await fetchWorkbench(
-              `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+              `${handle.baseUrl}/api/repositories/repository.fixture/topics/TOPIC-000100`,
             );
             assert.equal(fresh.status, 200);
             await fresh.arrayBuffer();
@@ -1534,7 +1503,9 @@ for (const mode of ["local", "shared"] as const) {
             return (await reply.json()) as ExecutionActivityObservation;
           };
           const activity = await readActivity();
-          assert.equal(activity.state, "absent");
+          assert.deepEqual(activity.sources, [
+            { repositoryId: "repository.fixture" },
+          ]);
           assert.equal(activity.eventState, "observed");
           assert.equal(activity.events.length, 20);
           assert.ok(
@@ -1589,7 +1560,7 @@ for (const mode of ["local", "shared"] as const) {
           try {
             fs.writeFileSync(historyPath, "invalid-history\n");
             const unknown = await readActivity();
-            assert.equal(unknown.state, "absent");
+            assert.deepEqual(unknown.sources, activity.sources);
             assert.equal(unknown.eventState, "unknown");
             assert.equal(unknown.events.length, 0);
           } finally {
@@ -1793,12 +1764,12 @@ for (const mode of ["local", "shared"] as const) {
             ] as const) {
               fs.writeFileSync(current, JSON.stringify(scoped));
               let changed = false;
-              const originalRead = fs.promises.readFile;
+              const originalOpen = fs.openSync;
               const observation = t.mock.method(
-                fs.promises,
-                "readFile",
-                async (...args: Parameters<typeof fs.promises.readFile>) => {
-                  const body = await originalRead(...args);
+                fs,
+                "openSync",
+                (...args: Parameters<typeof fs.openSync>) => {
+                  const descriptor = originalOpen(...args);
                   if (
                     !changed &&
                     String(args[0]) === path.join(target, "PROJECT_CONTEXT.md")
@@ -1854,28 +1825,27 @@ for (const mode of ["local", "shared"] as const) {
                       fs.writeFileSync(current, JSON.stringify(next));
                     }
                   }
-                  return body;
+                  return descriptor;
                 },
               );
               syncBuiltinESMExports();
               try {
                 const stale = await fetchWorkbench(
-                  `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+                  `${handle.baseUrl}/api/repositories/repository.fixture/context`,
                 );
                 assert.equal(changed, true, scenario);
                 if (scenario === "reorder") {
                   assert.equal(stale.status, 200);
-                  const reordered = assertViewResponse(await stale.json());
-                  assert.ok(reordered.view === "main");
+                  const reordered = await stale.json();
                   assert.equal(
-                    reordered.projectData.context.repositoryId,
+                    reordered.sources[0]?.repositoryId,
                     "repository.fixture",
                   );
                 } else {
-                  assert.equal(stale.status, 403, scenario);
+                  assert.equal(stale.status, 503, scenario);
                   assert.deepEqual(
                     await stale.json(),
-                    { error: "workbench_context_unavailable" },
+                    { error: "project_context_unavailable" },
                     scenario,
                   );
                 }
@@ -1918,17 +1888,17 @@ for (const mode of ["local", "shared"] as const) {
               reads = 0;
               opens = 0;
               const duplicate = await fetchWorkbench(
-                `${handle.baseUrl}/api/workbench/overview?repositoryId=${selection}`,
+                `${handle.baseUrl}/api/repositories/repository.fixture/context?repositoryId=${selection}`,
               );
-              assert.equal(duplicate.status, 403);
+              assert.equal(duplicate.status, 400);
               assert.deepEqual(await duplicate.json(), {
-                error: "workbench_context_unavailable",
+                error: "invalid_request",
               });
               assert.equal(reads, 0);
               assert.equal(opens, 0);
             }
             await fetchWorkbench(
-              `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+              `${handle.baseUrl}/api/repositories/repository.fixture/context`,
             );
             assert.ok(reads > 0, "valid_request_read_counter_positive");
             assert.ok(opens > 0, "valid_request_open_counter_positive");
@@ -1944,11 +1914,11 @@ for (const mode of ["local", "shared"] as const) {
           removed.registeredRepositories = [];
           fs.writeFileSync(current, JSON.stringify(removed));
           const withdrawn = await fetchWorkbench(
-            `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+            `${handle.baseUrl}/api/repositories/repository.fixture/context`,
           );
-          assert.equal(withdrawn.status, 403);
+          assert.equal(withdrawn.status, 404);
           assert.deepEqual(await withdrawn.json(), {
-            error: "workbench_context_unavailable",
+            error: "project_context_unavailable",
           });
         }
       } finally {
@@ -1958,7 +1928,7 @@ for (const mode of ["local", "shared"] as const) {
       let signalEntered!: () => void;
       let releaseRead!: () => void;
       if (mode === "shared") {
-        // 進行中の本文読取りを管理RESTの登録解除で失効させる。
+        // 進行中のホスト認可照会を管理RESTの登録解除で失効させる。
         const state = JSON.parse(
           fs.readFileSync(current, "utf8"),
         ) as AccessManagementState;
@@ -1975,24 +1945,43 @@ for (const mode of ["local", "shared"] as const) {
       const watchdog = new AbortController();
       let oldReadSettled = false;
       let oldRead: Promise<Response> | undefined;
-      const originalRead = fs.promises.readFile;
+      const originalFetch = globalThis.fetch;
       const heldRead = t.mock.method(
-        fs.promises,
-        "readFile",
-        async (...args: Parameters<typeof fs.promises.readFile>) => {
-          const body = await originalRead(...args);
-          if (String(args[0]) === path.join(target, "PROJECT_CONTEXT.md")) {
+        globalThis,
+        "fetch",
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(
+            typeof input === "string" || input instanceof URL
+              ? input
+              : input.url,
+          );
+          const reply = await originalFetch(input, init);
+          if (
+            url.origin === "https://api.github.com" &&
+            url.pathname === "/user/installations/24/repositories"
+          ) {
             signalEntered();
             await release;
           }
-          return body;
+          return reply;
+        },
+      );
+      const openContext = fs.openSync;
+      let heldBodyReads = 0;
+      const bodyObservation = t.mock.method(
+        fs,
+        "openSync",
+        (...args: Parameters<typeof fs.openSync>) => {
+          if (String(args[0]) === path.join(target, "PROJECT_CONTEXT.md"))
+            heldBodyReads++;
+          return openContext(...args);
         },
       );
       syncBuiltinESMExports();
       try {
         if (mode === "shared") {
           oldRead = fetchWorkbench(
-            `${handle.baseUrl}/api/workbench/overview?repositoryId=repository.fixture`,
+            `${handle.baseUrl}/api/repositories/repository.fixture/context`,
           ).then((response) => {
             oldReadSettled = true;
             return response;
@@ -2027,10 +2016,11 @@ for (const mode of ["local", "shared"] as const) {
           );
           releaseRead();
           const response = await oldRead;
-          assert.equal(response.status, 403);
+          assert.equal(response.status, 503);
           assert.deepEqual(await response.json(), {
-            error: "workbench_context_unavailable",
+            error: "project_context_unavailable",
           });
+          assert.equal(heldBodyReads, 0);
           assert.equal(
             oldReadSettled,
             true,
@@ -2041,6 +2031,7 @@ for (const mode of ["local", "shared"] as const) {
         watchdog.abort();
         releaseRead();
         heldRead.mock.restore();
+        bodyObservation.mock.restore();
         syncBuiltinESMExports();
         if (oldRead) await oldRead;
       }

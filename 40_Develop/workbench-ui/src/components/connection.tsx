@@ -97,6 +97,27 @@ type GitHostRow = GitHostConnectionView & {
     | "unknown";
 };
 
+/** 個別操作の拒否から、接続画面の既存の連携操作へ案内する。 */
+export function GitHostConnectionLink() {
+  return <a href="/#git-host-connections">接続画面でGitHubを連携</a>;
+}
+
+/** リポジトリ一覧ではなく、セッション自身のGitHub連携状態だけで案内する。 */
+export function GitHostLinkNotice({
+  connections,
+}: {
+  connections: readonly GitHostConnectionView[];
+}) {
+  return connections.some(
+    ({ host, connected }) => host === "github.com" && !connected,
+  ) ? (
+    <p role="status">
+      このセッションではGitHubが未連携です。{" "}
+      <a href="#git-host-connect-github">GitHubを連携する</a>
+    </p>
+  ) : null;
+}
+
 export function GitHostConnections({
   showLogin = true,
   onDisconnectPending,
@@ -187,53 +208,60 @@ export function GitHostConnections({
     }
   };
   return (
-    <section aria-label="Gitホスト連携">
+    <section aria-label="Gitホスト連携" id="git-host-connections">
       <p>
         連携が必要な共有リポジトリでは、CRDDの開発権限とGitホスト側の書き込み権限がある場合に、
-        ローカルでステージ・解除できます。
-        共有Workbenchからのコミット・Pushにはまだ対応していません。
+        選択した作業領域のステージ・解除とコミット、登録済みの送信先へのPushができます。
       </p>
       {state === "login" ? (
         <a href="/">ログインしてGitホストを連携</a>
       ) : state === "unavailable" ? (
         <p role="status">Gitホストの連携状態を確認できません。</p>
       ) : (
-        <ul>
-          {state.map(
-            ({ id, host, displayName, connected, disconnectResult }) => (
-              <li key={id}>
-                {displayName} ({host})
-                {connected ? (
-                  <button type="button" onClick={() => void disconnect(id)}>
-                    このセッションの{displayName}連携を解除
-                  </button>
-                ) : (
-                  <form
-                    {...workbenchPostForm(
-                      ["POST", "/api/session/git/:hostConnectionId"],
-                      { hostConnectionId: id },
-                    )}
-                  >
-                    <button type="submit">{displayName}を連携</button>
-                  </form>
-                )}
-                {disconnectResult === "revocation_unavailable" ? (
-                  <p role="status">
-                    CRDDの連携は解除しましたが、Gitホスト側のトークン失効を確認できません。必要に応じてGitホストの設定からアプリの認可を取り消してください。
-                  </p>
-                ) : disconnectResult === "already_absent" ? (
-                  <p role="status">
-                    CRDDに有効な連携はありません。Gitホスト側の失効は確認していません。
-                  </p>
-                ) : disconnectResult === "unknown" ? (
-                  <p role="status">
-                    このホストの連携解除を確認できません。もう一度お試しください。
-                  </p>
-                ) : null}
-              </li>
-            ),
-          )}
-        </ul>
+        <>
+          <GitHostLinkNotice connections={state} />
+          <ul>
+            {state.map(
+              ({ id, host, displayName, connected, disconnectResult }) => (
+                <li key={id}>
+                  {displayName} ({host})
+                  {connected ? (
+                    <button type="button" onClick={() => void disconnect(id)}>
+                      このセッションの{displayName}連携を解除
+                    </button>
+                  ) : (
+                    <form
+                      id={
+                        host === "github.com"
+                          ? "git-host-connect-github"
+                          : undefined
+                      }
+                      {...workbenchPostForm(
+                        ["POST", "/api/session/git/:hostConnectionId"],
+                        { hostConnectionId: id },
+                      )}
+                    >
+                      <button type="submit">{displayName}を連携</button>
+                    </form>
+                  )}
+                  {disconnectResult === "revocation_unavailable" ? (
+                    <p role="status">
+                      CRDDの連携は解除しましたが、Gitホスト側のトークン失効を確認できません。必要に応じてGitホストの設定からアプリの認可を取り消してください。
+                    </p>
+                  ) : disconnectResult === "already_absent" ? (
+                    <p role="status">
+                      CRDDに有効な連携はありません。Gitホスト側の失効は確認していません。
+                    </p>
+                  ) : disconnectResult === "unknown" ? (
+                    <p role="status">
+                      このホストの連携解除を確認できません。もう一度お試しください。
+                    </p>
+                  ) : null}
+                </li>
+              ),
+            )}
+          </ul>
+        </>
       )}
     </section>
   );

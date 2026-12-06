@@ -8,7 +8,6 @@
  * @boundary 試験入力と公式SDKのメモリ内HTTP受付。
  */
 
-import type { Readable, Writable } from "node:stream";
 import { createMcpHandler, ProtocolError } from "@modelcontextprotocol/server";
 import {
   inspectProtocolRequest,
@@ -17,10 +16,8 @@ import {
 } from "../../src/transport/mcp-protocol.ts";
 import {
   createMcpServerFactory,
-  type McpCoordinatorDependencies,
   type McpServerDependencies,
 } from "../../src/transport/mcp-server.ts";
-import { runMcpStdio } from "../../src/transport/mcp-stdio.ts";
 import type {
   McpResponse,
   McpServerFactory,
@@ -181,15 +178,6 @@ export async function invokeMcpRequest(
   return invokeMcpSource(createMcpServerFactory(dependencies), raw, signal);
 }
 
-/** 実行Toolの公開SDK経路へ試験用Coordinatorだけを接続する。 @trace PRL-IT-012 */
-export function invokeMcpCoordinatorRequest(
-  raw: unknown,
-  coordinator: McpCoordinatorDependencies,
-  signal?: AbortSignal,
-): Promise<McpResponse> {
-  return invokeMcpRequest(raw, { coordinator }, signal);
-}
-
 /** 合成資格による要求別の解決を本番のHTTP搬送へ接続する。 @trace EST-ST-003 */
 export function startMcpHttpFixture(
   source: McpFixtureSource,
@@ -205,21 +193,4 @@ export function startMcpHttpFixture(
     (observed) => (observed === bearerToken ? factory : null),
     options,
   );
-}
-
-/** SDKの実HTTPと合成の実行依存を試験内だけで組み合わせる。 @trace EST-ST-003 */
-export function startCoordinatorHttpFixture(
-  coordinator: McpCoordinatorDependencies,
-  options: Parameters<typeof startMcpHttpFixture>[1],
-) {
-  return startMcpHttpFixture(createMcpServerFactory({ coordinator }), options);
-}
-
-/** SDKの実stdioと合成の実行依存を試験内だけで組み合わせる。 @trace EST-ST-012 */
-export function runCoordinatorStdioFixture(
-  coordinator: McpCoordinatorDependencies,
-  input: Readable,
-  output: Writable,
-) {
-  return runMcpStdio(createMcpServerFactory({ coordinator }), input, output);
 }

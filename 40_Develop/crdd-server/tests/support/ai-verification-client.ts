@@ -12,7 +12,8 @@ import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts"
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import {
   projectVerificationTransportFailure,
-  isVerificationAiWrite,
+  isVerificationAttemptRead,
+  isVerificationAttemptWrite,
   isVerificationWorkspaceRead,
   requestBounded,
 } from "./ai-verification-http.ts";
@@ -157,9 +158,10 @@ try {
     url.search ||
     url.hash ||
     (write === undefined
-      ? value.route !== "/api/workbench/overview" &&
+      ? value.route !== "/api/session" &&
+        !isVerificationAttemptRead(value.route) &&
         !isVerificationWorkspaceRead(value.route)
-      : !isVerificationAiWrite(value.route))
+      : !isVerificationAttemptWrite(value.route))
   )
     throw Error("input_invalid");
   subscribe("undici:request:create", created);

@@ -6,9 +6,9 @@
 
 ## Core保存失敗と技術回復の分離 — 2026-10-27
 
-[Runtime Domain保存契約](Details/execution-model/05_Runtime_Domain.md#runtime-domain-storage)は、競合・出版前拒否・発行後確認不能・排他解放不明を区別する。Core編集で既存unknown・未解決義務・exact回復参照を消さず、保存成功を実行終了・回収・受領にしない。通常完了とRecoveryの真正証拠も代用不可。新しい回復Registryや自動再送は追加せず、未解決Automationの保全不能な更新だけを拒否する。
+[分割保存](Details/execution-model/03_Repository_Storage.md#分割保存)では、競合・書込み前の拒否・発行後の結果不明・ロック解放不明を区別する。定義の編集で未解決の回復義務や元の回復参照を失わない。保存成功を実行終了や回収済みの証明にせず、実行結果が不明なら回復の確定前に自動で再実行しない。
 
-Workspace方式の失敗・取消・親喪失・Merge途中失敗・採用後保存失敗は[状態と終了条件](Details/coordinator/05_Workspace.md#5-状態競合終了条件)へ接続する。実行資源cleanupと継続Workspace破棄は別であり、取消で既存dirty・他Task成果を削除／resetしない。Git部分成立・元失敗・同対象参照を保持し、観測不能を不存在や再実行許可にしない。以下の旧方式の成功は新方式へ継承しない。
+作業領域の失敗・取消・親プロセス喪失・破棄中断は[状態と終了条件](Details/coordinator/05_Workspace.md#5-状態競合終了条件)に従う。実行資源の回収と作業領域の破棄は別であり、取消で既存の未コミット変更や別Taskの成果を削除しない。マージの競合はGitに残し、観測不能から未実施や再実行許可を推定しない。旧方式の試験成功は現行の成立に繰り越さない。
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
@@ -53,7 +53,7 @@ Last Updated: 2026-10-11
 | 入力・構成 | Transport、Capability Resolver | 意味契約、選択理由 | Provider Effect前に拒否 | 修正済み入力で新規受付 |
 | Repository境界 | Binding Resolver | exact Root、Identity、書込み範囲 | Effect 0 | Root再検証 |
 | 判断不足 | Orchestrator | 同じTaskとHuman Authority | 判断待ち | exact Taskへの入力または取消 |
-| 受入判断 | Acceptance Decision Port | Objective／Milestone IdentityとHuman Authority | 推定書込みをEffect 0で拒否 | 同じ対象への明示判断または判断待ち維持 |
+| 受入判断 | Acceptance Decision Port | Objective IdentityとHuman Authority | 推定書込みをEffect 0で拒否 | 同じ対象への明示判断または判断待ち維持 |
 | 実行開始前 | Execution Port／Platform Port | Capability非発行 | 失敗理由を返す | 条件変更後に再評価 |
 | 実行Effect後 | Execution Port | 重複Effect防止 | Recovery義務を耐久化 | 同じIdentityで観測・settlement |
 | 取消 | Orchestrator／Execution Port | 終了とResource回収 | 要求受付と完了を分離 | Process終了、handle／Resource 0 |
@@ -97,8 +97,8 @@ Last Updated: 2026-10-11
 
 | Owner | 保持する事実・処置 | 代替してはならないこと |
 |---|---|---|
-| Orchestrator | Task／Attemptの停止、判断待ち、候補採否、上位再入場 | 下位の成功・取消受付だけをTask完了や資源回収成立へ変換しない。 |
-| Coordinator | 最初の失敗境界、実行・資源の現在観測、取消・回収、限定した終了処置 | cleanupの結果で最初の失敗理由を上書きしない。上位の判断を生成しない。 |
+| Coordinatorの調停 | Taskの試行停止、判断待ち、調停の再入場 | 下位の成功・取消受付だけをTask完了や資源回収成立へ変換しない。 |
+| Coordinatorの技術実行・回復 | 最初の失敗境界、実行・資源の現在観測、取消・回収、限定した終了処置 | 回収結果で最初の失敗理由を上書きしない。上位の判断を生成しない。 |
 | AI Adapter | Provider別の入力・起動・出力・認証の結果分類 | Provider終了をDocker資源不存在と同一視しない。回復Authorityを発行しない。 |
 | Platform Access | OS固有のProcess／handle／Filesystemの実観測と限定処置 | 観測不能を不存在へ変換しない。業務状態・再実行を所有しない。 |
 | Access Management | 現在の管理認可、初回設定・紐付け・登録の保存確定と不明結果を区別する。 | 認可の修復を推定せず、Task取消・通信終了・内容の集約を引き取らない。 |

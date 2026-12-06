@@ -7,24 +7,26 @@
  * @security 資格は接続Ownerだけが扱う。
  */
 import {
-  useEffect,
-  useRef,
-  useState,
   type FormEvent,
   type ReactElement,
   type ReactNode,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import { requestRecordMutation } from "../api/mutations.ts";
 import {
-  createTopicMeetingActionBody,
   createRecordRequest,
+  createTopicMeetingActionBody,
   inspectRecordResponse,
   type RecordSubmission,
 } from "../api/record.ts";
 import {
-  readOperationResponse,
+  isGitHostLinkRequired,
   type RecordActionView,
+  readOperationResponse,
 } from "../api/response.ts";
+import { GitHostConnectionLink } from "./connection.tsx";
 
 /**
  * 既存Formの一回送信・結果通知・fresh表示を共用する。
@@ -57,6 +59,7 @@ export function RecordOperationPanel({
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkRequired, setLinkRequired] = useState(false);
   const [result, setResult] = useState<RecordActionView | null>(null);
   const pending = useRef(false);
   const generation = useRef(0);
@@ -68,6 +71,7 @@ export function RecordOperationPanel({
     setBusy(false);
     setCurrent(true);
     setNotice(null);
+    setLinkRequired(false);
     setResult(null);
     return () => {
       mounted.current = false;
@@ -123,9 +127,22 @@ export function RecordOperationPanel({
     setBusy(true);
     setResult(null);
     setNotice(null);
+    setLinkRequired(false);
     let known: RecordActionView | null = null;
     try {
       const response = await requestRecordMutation(request, owned.signal);
+      if (response.status === 403 && (await isGitHostLinkRequired(response))) {
+        if (
+          mounted.current &&
+          !owned.signal.aborted &&
+          generation.current === expected
+        ) {
+          setCurrent(false);
+          setLinkRequired(true);
+          setNotice("GitHubが未連携のため、変更は実行していません。");
+        }
+        return;
+      }
       if (response.status !== request.success && response.status !== 409)
         throw new Error("workbench_record_outcome_unconfirmed");
       known = inspectRecordResponse(
@@ -212,6 +229,7 @@ export function RecordOperationPanel({
         generation.current === expected
       ) {
         setCurrent(true);
+        setLinkRequired(false);
         setNotice("現在の内容を取得しました。保存要求の再送は行っていません。");
       }
     } catch {
@@ -246,6 +264,12 @@ export function RecordOperationPanel({
         <div style={{ gridColumn: "1 / -1" }}>
           <p ref={focus} role="status" tabIndex={-1}>
             {notice}
+            {linkRequired && (
+              <>
+                {" "}
+                <GitHostConnectionLink />
+              </>
+            )}
           </p>
           {result === null ? null : (
             <p className="operation-result">

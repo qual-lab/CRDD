@@ -1,1 +1,1 @@
-{"autoUpdates":false,"feedbackSurveyRate":0,"forceLoginMethod":"claudeai","skipWebFetchPreflight":true}
+{"allowManagedHooksOnly":true,"autoUpdates":false,"feedbackSurveyRate":0,"forceLoginMethod":"claudeai","hooks":{"PreToolUse":[{"hooks":[{"command":"/usr/local/bin/python3 -I /etc/crdd/claude-bash-isolation-hook.py","timeout":10,"type":"command"}],"matcher":"Bash"}]},"skipWebFetchPreflight":true}

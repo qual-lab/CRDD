@@ -58,6 +58,7 @@ export function verifyStandaloneProviderAttempt() {
     const {writeReport,readReport}=await import(${JSON.stringify(new URL("../../support/report.ts", import.meta.url).href)});
     const fixtureRoot=${JSON.stringify(fixtureRoot)};
     const {attemptPlan,attemptTarget}=await import(${JSON.stringify(new URL("../../fixtures/attempt-plan.ts", import.meta.url).href)});
+    const {bindIsolationSteps}=await import(${JSON.stringify(new URL("../../support/isolation-steps.ts", import.meta.url).href)});
     await import(${JSON.stringify(root)});
     const executionInput=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
     const {prepareAttempt}=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
@@ -136,8 +137,7 @@ export function verifyStandaloneProviderAttempt() {
         ['create_provider',plan.providerContainerName],
         ['create_proxy',plan.proxyContainerName],
         ['create_subscription_auth_probe',plan.authContainerName]
-      ].map(([purpose,plannedResourceName])=>Object.freeze({purpose,plannedResourceName,
-        dockerId:null,observation:'absent'}));
+      ].map(([key,name])=>Object.freeze({key,name,observation:'absent'}));
       const calls=[],events=[],notices=[];
       let terminal=null,terminalResult=null;
       let cleanups=0,finalizations=0;
@@ -146,46 +146,49 @@ export function verifyStandaloneProviderAttempt() {
       const cleanupEntered=Promise.withResolvers();
       const cleanupWait=Promise.withResolvers();
       const deps={
-        effectExecutorAvailable:true,
         verifyRevision:(m,p)=>m===management&&p.operationId===plan.operationId?{revisionCurrent:true}:null,
         beginRecovery:()=>{
           assert.equal(commit('recovery_opened'),true);
           return {status:'ready',recoveryId,recoveryCapability:recovery};
         },
         verifyRecoveryBinding:(r,id,m,h)=>r===recovery&&id===recoveryId&&m===management&&h==='d'.repeat(64),
-        startCommand:(command)=>{
-          const count={purpose:command.purpose,started:0,wait:0,terminated:0};calls.push(count);
+        isolation:bindIsolationSteps({
+        start:(step)=>{
+          const count={purpose:step.key,started:0,wait:0,terminated:0};calls.push(count);
           return {
             started:async()=>{count.started++;return true;},
             wait:async()=>{
               count.wait++;
-              if(command.purpose==='start_provider_attached'&&scenario==='cancel'){
+              if(step.key==='start_provider_attached'&&scenario==='cancel'){
                 providerWaiting.resolve();await providerWait.promise;events.push('wait_returned');
               }
               return {status:0,signal:null,stderr:'',outputExceeded:false,stdout:
-                command.purpose==='start_subscription_auth_probe_attached'
+                step.key==='start_subscription_auth_probe_attached'
                   ?(provider==='codex'?'Logged in using ChatGPT':JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',
                     forcedLoginMethod:'claudeai',subscriptionType:'max'}))
-                  :command.purpose==='start_provider_attached'
+                  :step.key==='start_provider_attached'
                     ?(provider==='codex'?JSON.stringify({status:true}):JSON.stringify({type:'result',subtype:'success',is_error:false,
-                      num_turns:2,total_cost_usd:0,structured_output:{status:true}})+'\\n'):command.purpose.startsWith('create_')?'a'.repeat(64):''};
+                      num_turns:2,total_cost_usd:0,structured_output:{status:true}})+'\\n'):step.action==='create'?'a'.repeat(64):''};
             },
             terminateAndWait:async()=>{
               count.terminated++;events.push('terminated');providerWait.resolve();return true;
             }
           };
         },
-        cleanupOwnedResources:async()=>{
+        cleanup:async(snapshot,processTerminated)=>{
+          assert.equal(processTerminated,true);
           cleanups++;events.push('cleanup_entered');cleanupEntered.resolve();
           if(scenario==='cancel')await cleanupWait.promise;
           events.push('cleanup_returned');
-          return {confirmed:scenario!=='cleanup_unknown',processTreeTerminated:true,
-            containersAbsent:scenario!=='cleanup_unknown',networksAbsent:scenario!=='cleanup_unknown',
-            resourceObservations:scenario==='cleanup_unknown'?null:resources};
+          return {confirmed:scenario!=='cleanup_unknown',configCleanupConfirmed:true,
+            observations:snapshot.resources.map(({key,request})=>({
+              key,observation:scenario==='cleanup_unknown'?'unknown':request==='issued'?'absent':'not_requested'
+            }))};
         },
+        }),
         completeRecovery:()=>{assert.equal(commit('recovery_closed'),true);finalizations++;return {status:'completed',recoveryFinalizationCapability:{}};},
         verifyHomeLeaseRelease:()=>true,
-        recordDockerAbsence:(_r,observed,snapshot)=>{assert.deepEqual([...observed].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(r=>({key:r.purpose,observation:r.observation})).sort((a,b)=>a.key.localeCompare(b.key)));assert.ok(snapshot);for(const r of resources)assert.equal(snapshot.resources.find(v=>v.key===r.purpose).identity.name,r.plannedResourceName);return commit('absence_observed');},
+        recordDockerAbsence:(_r,observed,snapshot)=>{assert.deepEqual([...observed].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(({key,observation})=>({key,observation})).sort((a,b)=>a.key.localeCompare(b.key)));assert.ok(snapshot);for(const r of resources){const observedResource=snapshot.resources.find(v=>v.key===r.key);assert.equal(observedResource.identity.name,r.name);assert.equal(observedResource.identity.dockerId,'a'.repeat(64));}return commit('absence_observed');},
         markResourceSubmission:()=>commit('submission_planned'),
         recordResourceReceipt:()=>commit('receipt_recorded'),
         recordProviderSubmission:(r)=>{
@@ -255,7 +258,7 @@ export function verifyStandaloneProviderAttempt() {
         assert.ok(terminal.resources.every(r=>r.observation==='unknown'));
       }
       else {
-        assert.ok(terminal,scenario);assert.deepEqual([...terminal.resources].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(r=>({key:r.purpose,observation:r.observation})).sort((a,b)=>a.key.localeCompare(b.key)));
+        assert.ok(terminal,scenario);assert.deepEqual([...terminal.resources].sort((a,b)=>a.key.localeCompare(b.key)),resources.map(({key,observation})=>({key,observation})).sort((a,b)=>a.key.localeCompare(b.key)));
         assert.equal(terminalResult,result);
         assert.equal(commit('terminal_received'),true);
       }

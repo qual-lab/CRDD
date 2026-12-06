@@ -153,7 +153,7 @@ type IsolationConfigurationMap = {
     runtimeProfile: Readonly<{
       backend: "docker_desktop_linux";
       endpoint: "local_named_pipe";
-      dockerCliTrust: "fixed_path_valid_windows_authenticode_docker_inc_and_operation_snapshot";
+      dockerCliTrust: "fixed_path_and_operation_identity";
       imagePinnedByDigest: true;
       networkMode: "none";
     }>;

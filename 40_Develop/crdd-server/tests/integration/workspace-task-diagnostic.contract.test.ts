@@ -19,9 +19,13 @@ import {
   inspectCodexExecutionObservation,
 } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
 import { inspectTaskStageDiagnostic } from "../../../coordinator/tests/support/task-diagnostic.ts";
-import { captureWorkspaceTaskDiagnostic } from "../support/workspace-task-diagnostic.ts";
+import {
+  captureWorkspaceTaskDiagnostic,
+  parseWorkspaceDiagnosticJson,
+} from "../../../coordinator/tests/support/workspace-task-diagnostic.ts";
 
-const correlation = "operation-11111111-2222-3333-4444-555555555555";
+const correlation = "11111111-2222-4333-8444-555555555555";
+const foreignAttempt = "aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee";
 const recoveryId = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
 /**
  * Task相関を持つ診断event候補を構築する。
@@ -35,13 +39,16 @@ const recoveryId = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat
  * @boundary 受動通知→検証Toolの結果記録。
  */
 const event = (overrides: Record<string, unknown> = {}) => ({
-  event: "coordinator_provider_recovery_start_failed",
+  event: "coordinator_task_stage_observed",
   provider: "codex",
   taskRole: "executor",
   operationId: "OP-123456",
   taskAttempt: 0,
   recoveryCorrelationId: correlation,
-  diagnostic: { stage: "operation_start_save", recoveryId },
+  diagnostic: {
+    taskRole: "executor",
+    result: { reportedPathCount: 0, providerExecutionObservation: null },
+  },
   ...overrides,
 });
 /**
@@ -65,6 +72,19 @@ const identity = {
   recoveryCorrelationId: correlation,
   recoveryId,
 };
+const stagesFor = (rounds: readonly number[], swapped = false) =>
+  rounds.flatMap((round) =>
+    (["executor", "reviewer"] as const).map((taskRole) => ({
+      ...identity,
+      provider:
+        (taskRole === "executor") === swapped
+          ? ("claude" as const)
+          : ("codex" as const),
+      taskRole,
+      taskAttempt: round,
+      recoveryId: `docker-task.${(2 * round + (taskRole === "reviewer" ? 1 : 0)).toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
+    })),
+  );
 
 /**
  * 診断の件数・通知byte量では正規情報を失わない。
@@ -92,27 +112,21 @@ test("診断Collectorは17通知と4KiB超の正規通知を全量保持する",
     recoveryId: `docker-task.${(index + 1).toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
   }));
   for (const item of identities) {
-    const text = frame(
-      event({
-        operationId: item.operationId,
-        diagnostic: {
-          stage: "operation_start_save",
-          recoveryId: item.recoveryId,
-        },
-      }),
-    );
+    const text = frame(event({ operationId: item.operationId }));
     if (item === identities[16]) assert.ok(Buffer.byteLength(text) > 4096);
     stream.write(text);
   }
   const result = collector.finish(
     correlation,
     identities.map((item) => item.recoveryId),
-    true,
     identities,
   );
-  assert.equal(result.captureStatus, "captured");
-  assert.equal(result.events.length, 17);
-  assert.equal(result.events[16]?.operationId, identities[16]?.operationId);
+  assert.equal(result.stages.captureStatus, "captured");
+  assert.equal(result.stages.events.length, 17);
+  assert.equal(
+    result.stages.events[16]?.operationId,
+    identities[16]?.operationId,
+  );
   assert.equal(result.closed, true);
   assert.equal(stream.write, original);
 });
@@ -223,8 +237,7 @@ test("境界終端診断は要求・応答・Receiptの停止点を完全相関�
               },
         ...(mode === "foreign"
           ? {
-              recoveryCorrelationId:
-                "operation-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+              recoveryCorrelationId: foreignAttempt,
             }
           : {}),
         ...(mode === "attempt" ? { taskAttempt: 1 } : {}),
@@ -249,7 +262,6 @@ test("境界終端診断は要求・応答・Receiptの停止点を完全相関�
       const result = collector.finish(
         correlation,
         [recoveryId],
-        false,
         [identity],
         [],
         false,
@@ -297,6 +309,7 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
     "recovery",
     "task",
     "operation",
+    "provider",
   ] as const) {
     const stream = new Writable({
       write(_c, _e, done) {
@@ -308,6 +321,7 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
       frame({
         event: "coordinator_provider_boundary_settled",
         ...identity,
+        ...(mode === "provider" && { provider: "claude" }),
         providerContainerCreatedObserved: false,
         providerProcessStartedObserved: false,
         providerProcessCompletionObserved: false,
@@ -321,10 +335,7 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
     );
     const history = {
       operationId: mode === "operation" ? "OP-999999" : identity.operationId,
-      recoveryCorrelationId:
-        mode === "task"
-          ? "operation-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-          : correlation,
+      recoveryCorrelationId: mode === "task" ? foreignAttempt : correlation,
       recoveryId:
         mode === "recovery"
           ? `docker-task.${"d".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`
@@ -333,7 +344,6 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
     const result = collector.finish(
       correlation,
       [],
-      false,
       [],
       mode === "missing"
         ? []
@@ -380,7 +390,7 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
     });
     const original = stream.write;
     const collector = captureWorkspaceTaskDiagnostic(stream);
-    for (const attempt of [0, 1])
+    for (const attempt of [0, 1, 2])
       for (const role of ["executor", "reviewer"] as const) {
         const diagnostic =
           role === "executor"
@@ -411,8 +421,7 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
                 : diagnostic,
           ...(mode === "foreign"
             ? {
-                recoveryCorrelationId:
-                  "operation-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                recoveryCorrelationId: foreignAttempt,
               }
             : {}),
           ...(mode === "role-mismatch"
@@ -430,27 +439,21 @@ test("段階診断は初回・是正の編集とレビューを本文なしで�
               }),
             );
       }
+    const expected = stagesFor([0, 1, 2]);
     const result = collector.finish(
       correlation,
+      expected.map((stage) => stage.recoveryId),
+      expected,
       [],
-      false,
-      [],
-      [
-        {
-          operationId: identity.operationId,
-          recoveryCorrelationId: correlation,
-          recoveryId,
-        },
-      ],
       true,
     );
     assert.equal(result.closed, true);
     assert.equal(stream.write, original);
     assert.equal(
       result.stages.captureStatus,
-      mode === "valid" ? "task_history_only" : "invalid",
+      mode === "valid" ? "captured" : "invalid",
     );
-    assert.equal(result.stages.events.length, mode === "valid" ? 4 : 0);
+    assert.equal(result.stages.events.length, mode === "valid" ? 6 : 0);
     assert.equal(JSON.stringify(result).includes("DO_NOT_RETAIN"), false);
   }
   for (const result of [
@@ -698,13 +701,20 @@ test("内部エラー観測は版・欠測・部分集合相関を検査する",
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 受動通知→検証Toolの結果記録。
  */
-test("段階取得は完了時の二段階・四段階と欠測・逆順を区別する", () => {
-  for (const sequence of [
-    ["executor:0", "reviewer:0"],
-    ["executor:0", "reviewer:0", "executor:1", "reviewer:1"],
-    [],
-    ["executor:0"],
-    ["reviewer:0", "executor:0"],
+test("段階取得は同じ試行の保存順序と件数から完了・欠測・逆順を区別する", () => {
+  for (const { rounds, swap, order, missing } of [
+    { rounds: [0], swap: false, order: [0, 1], missing: false },
+    { rounds: [0, 1], swap: false, order: [0, 1, 2, 3], missing: false },
+    {
+      rounds: [0, 1, 2],
+      swap: true,
+      order: [0, 1, 2, 3, 4, 5],
+      missing: false,
+    },
+    { rounds: [3], swap: true, order: [0, 1], missing: false },
+    { rounds: [0], swap: false, order: [], missing: true },
+    { rounds: [0], swap: false, order: [0], missing: true },
+    { rounds: [0], swap: false, order: [1, 0], missing: true },
   ]) {
     const stream = new Writable({
       write(_c, _e, done) {
@@ -712,15 +722,18 @@ test("段階取得は完了時の二段階・四段階と欠測・逆順を区�
       },
     });
     const collector = captureWorkspaceTaskDiagnostic(stream);
-    for (const entry of sequence) {
-      const [role, attempt] = entry.split(":");
+    const expected = stagesFor(rounds, swap);
+    for (const index of order) {
+      const stage = expected[index];
+      assert.ok(stage);
+      const role = stage.taskRole;
       stream.write(
         frame({
           ...event(),
           event: "coordinator_task_stage_observed",
           taskRole: role,
-          provider: role === "executor" ? "codex" : "claude",
-          taskAttempt: Number(attempt),
+          provider: stage.provider,
+          taskAttempt: stage.taskAttempt,
           diagnostic:
             role === "executor"
               ? {
@@ -741,25 +754,12 @@ test("段階取得は完了時の二段階・四段階と欠測・逆順を区�
     }
     const result = collector.finish(
       correlation,
+      expected.map((stage) => stage.recoveryId),
+      expected,
       [],
-      false,
-      [],
-      [
-        {
-          operationId: identity.operationId,
-          recoveryCorrelationId: correlation,
-          recoveryId,
-        },
-      ],
       true,
     );
-    assert.equal(
-      result.stages.captureStatus,
-      (sequence.length === 2 && sequence[0] === "executor:0") ||
-        sequence.length === 4
-        ? "task_history_only"
-        : "missing",
-    );
+    assert.equal(result.stages.captureStatus, missing ? "missing" : "captured");
     assert.equal(result.stages.closed, true);
   }
 });
@@ -795,27 +795,53 @@ test("診断frameは重複key・異なるevent・非objectを保持しない", (
       ? json.slice(0, -1) + suffix
       : json.slice(0, json.indexOf(",")) + suffix;
     stream.write(`[Coordinator lifecycle] ${text}\n`);
-    const result = collector.finish(correlation, [recoveryId], true, [
-      identity,
-    ]);
-    assert.equal(result.captureStatus, "invalid");
-    assert.deepEqual(result.events, []);
+    const result = collector.finish(correlation, [recoveryId], [identity]);
+    assert.equal(result.stages.captureStatus, "invalid");
+    assert.deepEqual(result.stages.events, []);
     assert.equal(result.closed, true);
   }
 });
 
+test("診断の解析は128階層を超える本文を受理せず元ストリームの出力を変えない", () => {
+  const markers = JSON.stringify({ text: `\\"${"[{".repeat(130)}` });
+  assert.deepEqual(parseWorkspaceDiagnosticJson(markers), JSON.parse(markers));
+  const nested = (depth: number) =>
+    `${"[".repeat(depth)}true${"]".repeat(depth)}`;
+  assert.deepEqual(
+    parseWorkspaceDiagnosticJson(nested(128)),
+    JSON.parse(nested(128)),
+  );
+  assert.equal(parseWorkspaceDiagnosticJson(nested(129)), null);
+
+  const observed: string[] = [];
+  const stream = new Writable({
+    write(chunk, _encoding, done) {
+      observed.push(String(chunk));
+      done();
+    },
+  });
+  const collector = captureWorkspaceTaskDiagnostic(stream);
+  const payload = `[Coordinator lifecycle] {"event":"coordinator_task_stage_observed","diagnostic":${nested(128)}}\n`;
+  stream.write(payload);
+  const result = collector.finish(correlation, [recoveryId], [identity]);
+  assert.deepEqual(observed, [payload]);
+  assert.equal(result.stages.captureStatus, "invalid");
+  assert.deepEqual(result.stages.events, []);
+  assert.equal(result.closed, true);
+});
+
 /**
  * 元write・callbackを透過し、検査済みイベントだけを同じTaskへ返す。
- * @responsibility 回復開始collectorは元stderrを透過し同じTaskだけ取得する
+ * @responsibility 段階・境界Collectorは元stderrを透過し同じTaskだけ取得する
  * @trace ERB-IT-021
  * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 回復開始collectorは元stderrを透過し同じTaskだけ取得するの対照入力・故障条件を与える。
+ * @stimulus 段階・境界Collectorは元stderrを透過し同じTaskだけ取得するの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 回復開始collectorは元stderrを透過し同じTaskだけ取得するという条件をassertionで判定する。
+ * @oracle 段階・境界Collectorは元stderrを透過し同じTaskだけ取得するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 受動通知→検証Toolの結果記録。
  */
-test("回復開始collectorは元stderrを透過し同じTaskだけ取得する", () => {
+test("段階・境界Collectorは元stderrを透過し同じTaskだけ取得する", async () => {
   const chunks: string[] = [];
   const stream = new Writable({
     write(chunk, _encoding, done) {
@@ -827,11 +853,16 @@ test("回復開始collectorは元stderrを透過し同じTaskだけ取得する"
   const collector = captureWorkspaceTaskDiagnostic(stream);
   assert.equal(collector.available, true);
   stream.write("arbitrary private output\n");
-  stream.write(frame(event()));
-  const result = collector.finish(correlation, [recoveryId], true, [identity]);
-  assert.equal(result.captureStatus, "captured");
+  await new Promise<void>((resolve, reject) => {
+    stream.write(frame(event()), (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+  const result = collector.finish(correlation, [recoveryId], [identity]);
+  assert.equal(result.stages.captureStatus, "captured");
   assert.equal(result.closed, true);
-  assert.deepEqual(result.events, [event()]);
+  assert.deepEqual(result.stages.events, [event()]);
   assert.equal(stream.write, original);
   assert.equal(chunks.join(""), `arbitrary private output\n${frame(event())}`);
   assert.equal(
@@ -842,25 +873,25 @@ test("回復開始collectorは元stderrを透過し同じTaskだけ取得する"
 
 /**
  * 欠測・拒否・余分なField・別相関・重複を成功診断へ丸めない。
- * @responsibility 回復開始collectorは欠測・不正・別Taskを区別する
+ * @responsibility 段階・境界Collectorは欠測・不正・別Taskを区別する
  * @trace ERB-IT-021
  * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 回復開始collectorは欠測・不正・別Taskを区別する対照入力・故障条件を与える。
+ * @stimulus 段階・境界Collectorは欠測・不正・別Taskを区別する対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 回復開始collectorは欠測・不正・別Taskを区別するという条件をassertionで判定する。
+ * @oracle 段階・境界Collectorは欠測・不正・別Taskを区別するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 受動通知→検証Toolの結果記録。
  */
-test("回復開始collectorは欠測・不正・別Taskを区別する", () => {
+test("段階・境界Collectorは欠測・不正・別Taskを区別する", () => {
   for (const scenario of [
     "empty-success",
     "missing",
     "split",
     "coalesced",
-    "unknown-stage",
+    "invalid-stage-value",
     "extra",
     "foreign-correlation",
-    "foreign-recovery",
+    "foreign-operation",
     "duplicate",
     "foreign-many",
     "extra-field-large",
@@ -884,10 +915,8 @@ test("回復開始collectorは欠測・不正・別Taskを区別する", () => {
       }
     } else if (scenario === "coalesced")
       stream.write(`${frame(event())}other\n`);
-    else if (scenario === "unknown-stage")
-      stream.write(
-        frame(event({ diagnostic: { stage: "secret", recoveryId } })),
-      );
+    else if (scenario === "invalid-stage-value")
+      stream.write(frame(event({ diagnostic: { taskRole: "executor" } })));
     else if (scenario === "extra")
       stream.write(frame(event({ path: "private" })));
     else if (scenario === "foreign-correlation")
@@ -898,17 +927,8 @@ test("回復開始collectorは欠測・不正・別Taskを区別する", () => {
           }),
         ),
       );
-    else if (scenario === "foreign-recovery")
-      stream.write(
-        frame(
-          event({
-            diagnostic: {
-              stage: "home_lock",
-              recoveryId: recoveryId.replace("a".repeat(64), "d".repeat(64)),
-            },
-          }),
-        ),
-      );
+    else if (scenario === "foreign-operation")
+      stream.write(frame(event({ operationId: "OP-999999" })));
     else if (scenario === "duplicate") {
       stream.write(frame(event()));
       stream.write(frame(event()));
@@ -924,188 +944,75 @@ test("回復開始collectorは欠測・不正・別Taskを区別する", () => {
       const second = captureWorkspaceTaskDiagnostic(stream);
       assert.equal(second.available, false);
       assert.equal(
-        second.finish(correlation, [], true).captureStatus,
+        second.finish(correlation, []).stages.captureStatus,
         "collector_unavailable",
       );
     }
     const result = collector.finish(
       correlation,
       [recoveryId],
-      !["empty-success", "double-install"].includes(scenario),
       [identity],
+      [],
+      scenario === "missing" || scenario === "split",
     );
-    assert.equal(result.captureStatus, expected, scenario);
-    assert.deepEqual(result.events, [], scenario);
+    assert.equal(result.stages.captureStatus, expected, scenario);
+    assert.deepEqual(result.stages.events, [], scenario);
     assert.equal(result.closed, true, scenario);
     assert.equal(stream.write, original, scenario);
   }
 });
 
-/**
- * 同じ参照でも各Identityの差を拒否し、ID前診断をexactと表示しない。
- * @responsibility 回復開始collectorは完全IdentityとTask相関のみを区別する
- * @trace ERB-IT-021
- * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 回復開始collectorは完全IdentityとTask相関のみを区別するの対照入力・故障条件を与える。
- * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 回復開始collectorは完全IdentityとTask相関のみを区別するという条件をassertionで判定する。
- * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
- * @boundary 受動通知→検証Toolの結果記録。
- */
-test("回復開始collectorは完全IdentityとTask相関のみを区別する", () => {
-  for (const overrides of [
-    {},
-    { provider: "claude" },
-    { taskRole: "reviewer" },
-    { taskAttempt: 1 },
-    { operationId: "OP-999999" },
-  ]) {
+/** 現行の段階通知では同じTaskの別操作・別役割／試行を取り違えない。 @trace ERB-IT-021 */
+test("段階通知は現在の操作・提供元・役割・試行の一致を要求する", () => {
+  for (const [data, accepted] of [
+    [{}, true],
+    [{ provider: "claude" }, false],
+    [{ taskRole: "reviewer" }, false],
+    [
+      {
+        taskRole: "reviewer",
+        diagnostic: {
+          taskRole: "reviewer",
+          decision: "approved",
+          findingCount: 0,
+          categoryCounts: [0, 0, 0, 0],
+        },
+      },
+      false,
+    ],
+    [{ taskAttempt: 1 }, false],
+    [{ operationId: "OP-999999" }, false],
+    [{ recoveryCorrelationId: `operation-${correlation}` }, false],
+  ] as const) {
     const stream = new Writable({
       write(_chunk, _encoding, done) {
         done();
       },
     });
     const collector = captureWorkspaceTaskDiagnostic(stream);
-    stream.write(frame(event(overrides)));
-    const result = collector.finish(correlation, [recoveryId], true, [
-      identity,
-    ]);
+    stream.write(frame(event(data)));
+    const result = collector.finish(correlation, [recoveryId], [identity]);
     assert.equal(
-      result.captureStatus,
-      Object.keys(overrides).length ? "invalid" : "captured",
+      result.stages.captureStatus,
+      accepted ? "captured" : "invalid",
     );
-  }
-  for (const diagnostic of [
-    { stage: "home_lock", recoveryId: null },
-    { stage: "operation_start_save", recoveryId },
-  ]) {
-    const stream = new Writable({
-      write(_chunk, _encoding, done) {
-        done();
-      },
-    });
-    const collector = captureWorkspaceTaskDiagnostic(stream);
-    stream.write(frame(event({ diagnostic })));
-    const result = collector.finish(correlation, [recoveryId], true, []);
-    assert.equal(result.captureStatus, "task_only");
-    assert.equal(result.events.length, 1);
-  }
-  {
-    const source = fs.readFileSync(
-      new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
-      "utf8",
-    );
-    const begin = source.indexOf(
-      "for (const operation of read.value.snapshot.operations) {",
-    );
-    const end = source.indexOf("for (const row of read.historyRows)", begin);
-    assert.ok(begin > 0 && end > begin);
-    const identities = runInNewContext(
-      `const identities=[];${stripTypeScriptTypes(source.slice(begin, end))};identities`,
-      {
-        read: {
-          value: {
-            snapshot: {
-              operations: [
-                {
-                  kind: "docker_task",
-                  recoveryId,
-                  identityJson: JSON.stringify({
-                    ...identity,
-                    recoveryCorrelationId:
-                      "operation-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-                    executionSelection: { role: "executor" },
-                  }),
-                },
-              ],
-            },
-          },
-        },
-        correlationId: correlation,
-      },
-    );
-    assert.equal(identities.length, 1);
-    const stream = new Writable({
-      write(_chunk, _encoding, done) {
-        done();
-      },
-    });
-    const collector = captureWorkspaceTaskDiagnostic(stream);
-    stream.write(frame(event()));
-    const result = collector.finish(
-      correlation,
-      [recoveryId],
-      true,
-      identities,
-    );
-    assert.equal(result.captureStatus, "invalid");
-    assert.deepEqual(result.events, []);
-  }
-  {
-    const source = fs.readFileSync(
-      new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
-      "utf8",
-    );
-    const begin = source.indexOf("for (const row of read.historyRows)");
-    const end = source.indexOf(
-      "\n            }\n          }\n        }\n      } catch",
-      begin,
-    );
-    assert.ok(begin > 0 && end > begin);
-    const result = runInNewContext(
-      `const historyIdentities=[];${stripTypeScriptTypes(source.slice(begin, end))};historyIdentities`,
-      {
-        read: {
-          historyRows: [
-            {
-              recoveryId,
-              line: JSON.stringify({
-                summary: {
-                  schema: "crdd-coordinator/operation-summary/v4",
-                  operationId: identity.operationId,
-                  recoveryCorrelationId: correlation,
-                },
-              }),
-            },
-          ],
-        },
-      },
-    );
-    assert.equal(result.length, 1);
-    assert.deepEqual(Object.keys(result[0]).sort(), [
-      "operationId",
-      "recoveryCorrelationId",
-      "recoveryId",
-    ]);
-    assert.equal(result[0].recoveryCorrelationId, correlation);
-  }
-  {
-    const stream = new Writable({
-      write(_chunk, _encoding, done) {
-        done();
-      },
-    });
-    const collector = captureWorkspaceTaskDiagnostic(stream);
-    stream.write(frame(event({ provider: "claude", taskRole: "reviewer" })));
-    const result = collector.finish(correlation, [recoveryId], true, [
-      { ...identity, provider: "claude", taskRole: "reviewer" },
-    ]);
-    assert.equal(result.captureStatus, "captured");
+    assert.equal(result.stages.events.length, accepted ? 1 : 0);
+    assert.ok(result.closed);
   }
 });
 
 /**
  * 復元できない場合は同Processで新しい取得を許可しない。
- * @responsibility 回復開始collectorは復元不能後の再設置を拒否する
+ * @responsibility 段階・境界Collectorは復元不能後の再設置を拒否する
  * @trace ERB-IT-021
  * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 回復開始collectorは復元不能後の再設置を拒否するの対照入力・故障条件を与える。
+ * @stimulus 段階・境界Collectorは復元不能後の再設置を拒否するの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 回復開始collectorは復元不能後の再設置を拒否するという条件をassertionで判定する。
+ * @oracle 段階・境界Collectorは復元不能後の再設置を拒否するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 受動通知→検証Toolの結果記録。
  */
-test("回復開始collectorは復元不能後の再設置を拒否する", () => {
+test("段階・境界Collectorは復元不能後の再設置を拒否する", () => {
   const stream = new Writable({
     write(_chunk, _encoding, done) {
       done();
@@ -1125,9 +1032,8 @@ test("回復開始collectorは復元不能後の再設置を拒否する", () =>
    */
   const foreignWrite = (() => true) as typeof stream.write;
   stream.write = foreignWrite;
-  const result = collector.finish(correlation, [], false);
+  const result = collector.finish(correlation, []);
   assert.equal(result.closed, false);
-  assert.equal(result.captureStatus, "invalid");
   assert.equal(stream.write, foreignWrite);
   assert.equal(result.stages.captureStatus, "invalid");
   assert.equal(result.boundary.captureStatus, "invalid");
@@ -1135,25 +1041,28 @@ test("回復開始collectorは復元不能後の再設置を拒否する", () =>
   const next = captureWorkspaceTaskDiagnostic(stream);
   assert.equal(next.available, false);
   assert.equal(
-    next.finish(correlation, [], false).captureStatus,
+    next.finish(correlation, []).stages.captureStatus,
     "collector_unavailable",
   );
 });
 
 /**
  * writeの復元代入自体が失敗しても同じProcessのlatchを解除しない。
- * @responsibility 回復開始collectorは復元代入の拒否と無反映を保持する
+ * @responsibility 段階・境界Collectorは復元代入の拒否と無反映を保持する
  * @trace ERB-IT-021
  * @precondition 固定診断・stderr透過・終了時復元。外部AIと実Dockerは使用しない。
- * @stimulus 回復開始collectorは復元代入の拒否と無反映を保持するの対照入力・故障条件を与える。
+ * @stimulus 段階・境界Collectorは復元代入の拒否と無反映を保持するの対照入力・故障条件を与える。
  * @observation 返却値・例外と、このCaseが捕捉する要求／通知の記録。
- * @oracle 回復開始collectorは復元代入の拒否と無反映を保持するという条件をassertionで判定する。
+ * @oracle 段階・境界Collectorは復元代入の拒否と無反映を保持するという条件をassertionで判定する。
  * @cleanup このCaseのmock／hookで今回取得した資源を終了する。合成値だけのCaseは解放不要。
  * @boundary 受動通知→検証Toolの結果記録。
  */
-test("回復開始collectorは復元代入の拒否と無反映を保持する", () => {
+test("段階・境界Collectorは復元代入の拒否と無反映を保持する", () => {
   const source = fs.readFileSync(
-    new URL("../support/workspace-task-diagnostic.ts", import.meta.url),
+    new URL(
+      "../../../coordinator/tests/support/workspace-task-diagnostic.ts",
+      import.meta.url,
+    ),
     "utf8",
   );
   const begin = source.indexOf(
@@ -1165,7 +1074,7 @@ test("回復開始collectorは復元代入の拒否と無反映を保持する",
   );
   for (const mode of ["throw", "ignored"]) {
     const create = runInNewContext(
-      `let installed=false;const marker='marker';${body};captureWorkspaceTaskDiagnostic`,
+      `let installed=false;${body};captureWorkspaceTaskDiagnostic`,
       { Buffer },
     );
     let current = () => true;
@@ -1183,9 +1092,9 @@ test("回復開始collectorは復元代入の拒否と無反映を保持する",
     });
     const collector = create(stream);
     assert.equal(collector.available, true);
-    const result = collector.finish(null, [], false);
+    const result = collector.finish(null, []);
     assert.equal(result.closed, false);
-    assert.equal(result.captureStatus, "invalid");
+    assert.equal(result.stages.captureStatus, "invalid");
     assert.equal(result.boundary.captureStatus, "invalid");
     assert.equal(result.boundary.closed, false);
     assert.equal(create(stream).available, false);

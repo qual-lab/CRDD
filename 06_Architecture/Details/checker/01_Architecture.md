@@ -72,6 +72,8 @@ Architectureの二比較は既存のinspectArchitectureConsistencyを維持し�
 
 document-modelは試験台帳の構造、実在試験との照合、登録されたOwner・Path・段階・Profile・利用側関係の妥当性を所有する。Checkerの`src/test-catalog/selection.ts`は変更Pathから回帰対象と静的検査Ownerを選定し、高負荷試験の明示条件を検査する。`src/test-catalog/plan.ts`は段階順・人間入力待ち・Windows専用Profile・結果集約・変更Path受付を所有する。
 
+Windows専用段階には、対応する実行プロファイルを宣言した結合・システム試験のうち、人間の入力を要しないものを載せる。通常の試験段階への所属は維持し、人間の入力を要する試験や計画のみの高負荷試験は自動実行の段階へ繰り上げない。
+
 CLIは両Ownerを直接利用し、文書モデルの公開入口を経由してCheckerの処理を呼び戻さない。通常回帰へのPT／LT混入拒否、未分類変更の保守的な選択、試験段階と独立した静的Owner選択を維持する。計画結果は`testExecution: "not_started"`／`effectIssued: false`であり、試験起動・許可・合格を示さない。台帳構造の10試験は文書モデル、選択・条件の15試験と計画・集約の2試験はCheckerをOwnerとし、既存の検証内容を削らない。
 
 改訂11では、所有者ルートと共有パスを台帳から受け取る。通常の文書検査は公式／採用の区別なく、台帳があれば所有者ルートの `symbol.json` と実在する対象を照合する。台帳の明示不存在は適用外、読取り不能やパス不正は診断とする。公式モードでだけ、開発領域の宣言なしディレクトリを警告する。

@@ -27,12 +27,12 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
   closeOwnedBrowserProcessTree,
@@ -40,7 +40,6 @@ import {
 } from "@qual-lab/crdd-visual-preview";
 import { build } from "vite";
 import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import { prepareWorkspaceSurface } from "../../../coordinator/tests/fixtures/workspace-surface.ts";
 // Serverの読取りを同一プロセスで観測する明示システム試験だけの接続。
 import { startWorkbench } from "../../../crdd-server/src/app.ts";
 import { prepareSharedAccessBrowserFixture } from "../../../crdd-server/tests/support/shared-access-browser.ts";
@@ -266,8 +265,8 @@ async function prepareBrowserLogin(t: test.TestContext, gitHost = false) {
   };
 }
 
-/** @trace ERB-ST-022 同じQueue IDを持つ別Repositoryを区別する実DOMの対照。 */
-test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替しない", {
+/** @trace ERB-ST-022 旧い応答と選択消失を区別する実DOMの対照。 */
+test("Workbenchは実行目標の進捗を古い選択や別リポジトリから返さない", {
   skip: process.env.CRDD_WORKBENCH_ACTIVITY_BROWSER !== "1",
 }, async () => {
   assert.ok(repositoryRoot);
@@ -287,6 +286,24 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
   const profile = path.join(directory, "profile");
   let child: ChildProcess | undefined;
   let endpoint: Awaited<ReturnType<typeof readBrowserEndpoint>> | undefined;
+  const preview = createHttpServer((request, response) => {
+    const html = request.url === "/";
+    if (!html && request.url !== "/probe.js") {
+      response.writeHead(404).end();
+      return;
+    }
+    void readFile(html ? page : path.join(directory, "probe.js")).then(
+      (bytes) =>
+        response
+          .writeHead(200, {
+            "Content-Type": html
+              ? "text/html; charset=utf-8"
+              : "text/javascript; charset=utf-8",
+          })
+          .end(bytes),
+      () => response.writeHead(500).end(),
+    );
+  });
   try {
     await writeFile(
       page,
@@ -313,6 +330,13 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
         },
       },
     });
+    await new Promise<void>((resolve, reject) => {
+      preview.once("error", reject);
+      preview.listen(0, "127.0.0.1", resolve);
+    });
+    const address = preview.address();
+    assert.ok(address && typeof address === "object");
+    const pageUrl = `http://127.0.0.1:${address.port}/`;
     child = spawn(
       executable,
       [
@@ -326,7 +350,7 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
         "--disable-extensions",
         "--disable-sync",
         "--headless=new",
-        pathToFileURL(page).href,
+        pageUrl,
       ],
       { stdio: "ignore", windowsHide: true },
     );
@@ -342,9 +366,7 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
         url: string;
         webSocketDebuggerUrl: string;
       }[];
-      const target = targets.find(
-        ({ url }) => url === pathToFileURL(page).href,
-      );
+      const target = targets.find(({ url }) => url === pageUrl);
       if (target)
         result = await requestBrowser(
           target.webSocketDebuggerUrl,
@@ -358,11 +380,40 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
     }
     assert.equal(typeof result, "string");
     assert.deepEqual(JSON.parse(String(result)), {
-      selected: true,
-      restored: true,
-      missing: true,
+      endedIsNotAchievement: true,
+      staleResponseHidden: true,
       notSubstituted: true,
-      explicit: true,
+      historyIndependent: true,
+      emptyDistinct: true,
+      explicitWorkspace: true,
+      workspaceFailureStopsStart: true,
+      workspacePageIsScoped: true,
+      staleWorkspacePageHidden: true,
+      staleWorkspaceSelectionCannotStart: true,
+      readOnlyHidesActions: true,
+      unknownRefetchesWithoutResend: true,
+      retryShowsNewAttempt: true,
+      staleActionHidden: true,
+      exactActions: true,
+      endPreservesFailedAttempt: true,
+      objectiveDeleteConfirmationIsExplicit: true,
+      wrongLocationIsUnknown: true,
+      registrationReadOnly: true,
+      directCannotBeDiscarded: true,
+      confirmationIsExplicit: true,
+      discardNeedsConfirmation: true,
+      registrationExactRequests: true,
+      registrationUnknownOnlyRefetches: true,
+      discardRecoveryIsExplicit: true,
+      registeredChangesGrouped: true,
+      registeredStaleFileHidden: true,
+      registeredHeadMismatchRejected: true,
+      standaloneReadOnly: true,
+      standaloneUsesExactAttempt: true,
+      standaloneStartUsesSelectedWorkspace: true,
+      standalonePendingCancellationRemainsActive: true,
+      standaloneUnknownDoesNotResend: true,
+      interruptionIsNotTerminalOrActionable: true,
     });
   } finally {
     try {
@@ -378,6 +429,10 @@ test("Workbenchは活動再取得で消えた実行を別Graphへ自動切替し
         assert.equal(cleanup.cleanupErrors.length, 0);
       }
     } finally {
+      if (preview.listening)
+        await new Promise<void>((resolve, reject) => {
+          preview.close((error) => (error ? reject(error) : resolve()));
+        });
       assert.equal(path.dirname(directory), testRoot);
       await rm(directory, { recursive: true });
     }
@@ -1021,7 +1076,7 @@ function managementBrowserExpression(): string {
  * @trace EST-ST-013
  * @precondition 対応ChromeとBuild済み本番Bundleを使用する。
  * @stimulus 自己生成AM状態へ重複submit・失敗・reload、IDなし既知link／GET検索・戻る、外部／download／別tab／修飾click／POST、遅延GETと接続中の合成pagehide／pageshowを適用する。RecordではDetail保存成功／競合後のGET故障・明示再取得と、POST応答保留中のRepository切替を適用する。 Gitでは二重送信、確認なし／確認付きPush、処置後GET故障、不正応答、GET再取得と対象切替を適用する。
- * AI設定ではmanager／developer、五役割の標準入力、分類・上書きの追加／改名／削除、未設定からの明示編集、CAS二重submit、応答喪失、保存後GET故障、保留GET中の対象切替を適用する。
+ * AI設定ではmanager／developer、四役割の標準入力、分類・上書きの追加／改名／削除、未設定からの明示編集、CAS二重submit、応答喪失、保存後GET故障、保留GET中の対象切替を適用する。
  * Portfolioでは二本文の一方欠測・他方Identity競合、競合本文復元、全本文復元とreloadを実施する。
  * @observation boolean/counter、選択ID・defaultPrevented・Model取得件数・取消Signal・再開Header有無、非秘密保存状態、Browser/Listener/Profile終了だけ取得する。Recordでは旧Detail本文／Formの有無、known completed／blocked通知、再取得前後のPOST数、保留POSTのSignalと新選択の維持を観測する。 GitではPOST件数、要求専用結果、非選択Root HEAD、local Remote Revisionと取消Signalを観測する。
  * AI設定のPUT数・通知・取消Signal・現在設定、標準入力と同じJSON draft、未設定時の空Modelを観測する。
@@ -1232,19 +1287,6 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 0,
                 "git_fixture_prepared",
               );
-            if (suffix === "next" && standaloneGit) {
-              const base = spawnSync("git", ["rev-parse", "HEAD"], {
-                cwd: target,
-                encoding: "utf8",
-                windowsHide: true,
-              });
-              assert.equal(base.status, 0);
-              prepareWorkspaceSurface(
-                target,
-                "project.fixture",
-                base.stdout.trim(),
-              );
-            }
             if (mode !== "workspace-merge")
               await writeFile(
                 path.join(target, "work.txt"),
@@ -1453,11 +1495,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           `Boolean(document.querySelector('form[action="/api/session/login/google"]'))`,
         );
         if (mode === "shared-session") {
-          const response = await fetch(
-            new URL("/api/workbench/context", handle.baseUrl),
-          );
-          assert.equal(response.status, 200);
-          const { access } = await response.json();
+          const response = await fetch(new URL("/api/session", handle.baseUrl));
+          assert.equal(response.status, 401);
+          const { details: access } = await response.json();
           assert.deepEqual(access.loginProviders, [
             { id: "google", displayName: "Google" },
           ]);
@@ -1497,36 +1537,6 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           });
         }
         const cookie = await browserLogin.createSession(handle.baseUrl);
-        if (usesGitHost)
-          await browserLogin.connectGitHost(handle.baseUrl, cookie);
-        if (mode === "shared-session") {
-          const view = await fetch(
-            new URL("/api/workbench/context", handle.baseUrl),
-            {
-              headers: { cookie },
-            },
-          );
-          assert.equal(view.status, 200);
-          const { access: overview } = await view.json();
-          assert.equal(overview.view, "access");
-          assert.equal(overview.authenticated, true);
-          assert.deepEqual(
-            Object.keys(overview)
-              .filter((key) => key !== "loginProviders")
-              .sort(),
-            ["actionToken", "authenticated", "contract", "view"],
-            "登録前は公開ログイン情報と接続状態だけを返す",
-          );
-          const selected = await fetch(
-            new URL(
-              "/api/workbench/overview?repositoryId=repository.next",
-              handle.baseUrl,
-            ),
-            { headers: { cookie } },
-          );
-          assert.equal(selected.status, 403);
-          await selected.text();
-        }
         const delimiter = cookie.indexOf("=");
         assert.ok(delimiter > 0);
         await requestBrowser(pageUrl, "Network.setCookie", {
@@ -1537,6 +1547,42 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           httpOnly: true,
           sameSite: "Lax",
         });
+        if (mode === "shared-session") {
+          await reloadBrowserDocument(pageUrl, "#projects");
+          await waitForBrowserCondition(
+            pageUrl,
+            `document.querySelector('#projects')?.innerText.includes('現在許可されたRepositoryはありません。') &&
+             document.querySelector('a[href="#git-host-connect-github"]')?.closest('[role="status"]')?.innerText.includes('このセッションではGitHubが未連携です') &&
+             document.querySelector('#git-host-connect-github button')?.textContent.trim()==='GitHubを連携'`,
+          );
+        }
+        if (usesGitHost)
+          await browserLogin.connectGitHost(handle.baseUrl, cookie);
+        if (mode === "shared-session") {
+          const view = await fetch(new URL("/api/session", handle.baseUrl), {
+            headers: { cookie },
+          });
+          assert.equal(view.status, 200);
+          const overview = await view.json();
+          assert.equal(overview.mode, "shared");
+          assert.ok(overview.username);
+          assert.deepEqual(
+            Object.keys(overview)
+              .filter((key) => key !== "loginProviders")
+              .sort(),
+            ["actionToken", "management", "mode", "role", "username"],
+            "登録前は公開ログイン情報と接続状態だけを返す",
+          );
+          const selected = await fetch(
+            new URL(
+              "/api/repositories/repository.next/context",
+              handle.baseUrl,
+            ),
+            { headers: { cookie } },
+          );
+          assert.equal(selected.status, 404);
+          await selected.text();
+        }
         await reloadBrowserDocument(
           pageUrl,
           'section[aria-label="ログインと利用者招待"] button',
@@ -1553,7 +1599,15 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           assert.equal(connected, true);
           await waitForBrowserCondition(
             pageUrl,
-            `[...document.querySelectorAll('section[aria-label="Gitホスト連携"] button')].some(button=>button.textContent.trim()===${JSON.stringify(`このセッションの${displayName}連携を解除`)})`,
+            `[...document.querySelectorAll('section[aria-label="Gitホスト連携"] button')].some(button=>button.textContent.trim()===${JSON.stringify(`このセッションの${displayName}連携を解除`)}) &&
+             document.querySelector('#projects')?.innerText.includes('現在許可されたRepositoryはありません。')`,
+          );
+          assert.equal(
+            await requestBrowser(pageUrl, "Runtime.evaluate", {
+              expression: `!document.querySelector('a[href="#git-host-connect-github"]') && !document.body.innerText.includes('このセッションではGitHubが未連携です')`,
+              returnByValue: true,
+            }),
+            true,
           );
         }
         browserSession = cookie;
@@ -1611,10 +1665,14 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           });
           const form = (operation: string) =>
             `document.querySelector(${JSON.stringify(`#repository form:has([name=operation][value=${operation}])`)})`;
-          await waitForBrowserCondition(pageUrl, `Boolean(${form("prepare")})`);
+          await waitForBrowserCondition(
+            pageUrl,
+            `Boolean(${form("prepare")}) && Boolean(${form("create_commit")})`,
+          );
           assert.equal(
             await requestBrowser(pageUrl, "Runtime.evaluate", {
-              expression: `!([${form("create_commit")},${form("push_commit")}].some(Boolean))`,
+              // この合成リポジトリは上流を設定していない。送信は呼び出さない。
+              expression: `!${form("push_commit")} && Boolean(document.querySelector('.publication-unavailable'))`,
               returnByValue: true,
             }),
             true,
@@ -1651,14 +1709,14 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           assert.deepEqual(removed.repositories, []);
           const afterRemoval = await fetch(
             new URL(
-              "/api/workbench/overview?repositoryId=repository.next",
+              "/api/repositories/repository.next/context",
               handle.baseUrl,
             ),
             { headers: { cookie: browserSession } },
           );
-          assert.equal(afterRemoval.status, 403);
+          assert.equal(afterRemoval.status, 404);
           assert.deepEqual(await afterRemoval.json(), {
-            error: "workbench_context_unavailable",
+            error: "project_context_unavailable",
           });
           assert.equal(git("rev-parse", "HEAD"), head);
           assert.equal(
@@ -1795,8 +1853,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             expression,
             returnByValue: true,
           });
+        const panel = "#workspaces";
         const action = (label: string) =>
-          `Array.from(document.querySelectorAll('#workspaces button')).find((button)=>button.textContent.trim()===${JSON.stringify(label)})`;
+          `Array.from(document.querySelectorAll('${panel} button')).find((button)=>button.textContent.trim()===${JSON.stringify(label)})`;
         const press = async (label: string) =>
           assert.equal(
             await browser(
@@ -1805,41 +1864,56 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             true,
             label,
           );
+        const repositoryUrl = `${handle.baseUrl}/api/repositories/repository.next`;
         await waitForBrowserCondition(
           pageUrl,
-          `!!(${action("受付一覧を再取得")})`,
+          `(${action("作業領域一覧を更新")})?.disabled===false`,
+        );
+        await press("作業領域一覧を更新");
+        const base = git(root, ["rev-parse", "HEAD"]);
+        await waitForBrowserCondition(
+          pageUrl,
+          `document.querySelector('${panel} input')!==null`,
         );
         assert.equal(
-          await browser(
-            `document.querySelector('#workspaces h2')?.textContent`,
-          ),
-          "作業領域とマージ",
-        );
-        await press("受付一覧を再取得");
-        await waitForBrowserCondition(
-          pageUrl,
-          `!!document.querySelector('#workspaces select option[value="queue-a"]')`,
-        );
-        await browser(
-          `(()=>{const queue=document.querySelector('#workspaces select');queue.value='queue-a';queue.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`,
+          await browser(`(()=>{
+            const fields=[...document.querySelectorAll('${panel} input')];
+            if(fields.length!==3)return false;
+            const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+            for(const [field,value] of [[fields[0],'マージ用の作業領域'],[fields[1],'main'],[fields[2],${JSON.stringify(base)}]]){
+              set.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));
+            }
+            return true;
+          })()`),
+          true,
         );
         await waitForBrowserCondition(
           pageUrl,
-          `!!(${action("独立した作業領域を作成")})`,
+          `(${action("独立作業領域を作成")})?.disabled===false`,
         );
-        await press("独立した作業領域を作成");
-        await waitForBrowserCondition(
-          pageUrl,
-          `!!(${action("状態・変更一覧を再取得")})`,
-        );
-        const saved = JSON.parse(
-          await readFile(
-            path.join(root, ".crdd", "execution-model", "state.json"),
-            "utf8",
-          ),
-        );
-        const workspaceId = saved.workspaces[0]?.workspaceId;
+        await press("独立作業領域を作成");
+        const createdOption = `Array.from(document.querySelectorAll('${panel} select option')).find(option=>option.value&&option.value!=='direct'&&option.textContent.startsWith('マージ用の作業領域（'))`;
+        await waitForBrowserCondition(pageUrl, `Boolean(${createdOption})`);
+        const workspaceId = await browser(`(${createdOption})?.value`);
+        assert.ok(typeof workspaceId === "string");
         assert.match(workspaceId, /^[a-f0-9-]{36}$/u);
+        await browser(
+          `[...document.querySelectorAll('${panel} li')].find(item => item.textContent.includes('マージ用の作業領域')).querySelector('button').click()`,
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `Boolean(document.querySelector('${panel} input[value="マージ用の作業領域"]'))`,
+        );
+        await browser(`(()=>{
+          const input=document.querySelector('${panel} input[value="マージ用の作業領域"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'改名済みの作業領域');
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        })()`);
+        await press("表示名を保存");
+        await waitForBrowserCondition(
+          pageUrl,
+          `document.querySelector('${panel} select option[value="${workspaceId}"]')?.textContent.includes('改名済みの作業領域')===true`,
+        );
         const tree = path.join(
           root,
           ".crdd",
@@ -1847,7 +1921,6 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           workspaceId,
           "worktree",
         );
-        const base = git(root, ["rev-parse", "HEAD"]);
         await writeFile(
           path.join(tree, "work.txt"),
           "browser-committed-only\n",
@@ -1857,74 +1930,210 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         const source = git(tree, ["rev-parse", "HEAD"]);
         await writeFile(path.join(tree, "work.txt"), "browser-unstaged-only\n");
         await writeFile(path.join(tree, "unstaged.txt"), "not for merge\n");
-        const stateUrl = new URL(
-          `/api/repositories/repository.next/workspaces/${workspaceId}`,
-          handle.baseUrl,
-        );
+        const stateUrl = `${repositoryUrl}/workspaces/${workspaceId}/changes`;
         const control = await fetch(stateUrl);
         assert.equal(
           control.status,
           200,
           `committed_workspace_read: ${control.status}`,
         );
-        const controlData = (await control.json()).data;
-        assert.equal(controlData.observedHead, source);
-        assert.deepEqual(controlData.changedPaths, ["work.txt"]);
-        await press("状態・変更一覧を再取得");
-        await waitForBrowserCondition(pageUrl, `!!(${action("work.txt")})`);
-        assert.equal(await browser(`!!(${action("unstaged.txt")})`), false);
-        await press("work.txt");
+        const controlData = await control.json();
+        assert.equal(controlData.head, source);
+        assert.deepEqual(controlData.committedPaths, ["work.txt"]);
+        assert.deepEqual(controlData.workingPaths, ["work.txt"]);
+        assert.deepEqual(controlData.untrackedPaths, ["unstaged.txt"]);
+        await browser(
+          `(()=>{const select=document.querySelector('${panel} select');select.value=${JSON.stringify(workspaceId)};select.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`,
+        );
+        const committedAction = `Array.from(document.querySelectorAll('${panel} section')).find((section)=>section.querySelector(':scope > h4')?.textContent==='コミット済み')?.querySelector('button')`;
         await waitForBrowserCondition(
           pageUrl,
-          `document.querySelector('#workspaces pre')?.textContent.includes('browser-committed-only')`,
+          `(${committedAction})?.textContent==='work.txt'`,
+        );
+        assert.equal(await browser(`!!(${action("unstaged.txt")})`), false);
+        assert.equal(
+          await browser(`(()=>{(${committedAction}).click();return true;})()`),
+          true,
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `document.querySelector('${panel} pre')?.textContent.includes('browser-committed-only')`,
         );
         const preview = await browser(
-          `document.querySelector('#workspaces pre')?.textContent`,
+          `document.querySelector('${panel} pre')?.textContent`,
         );
         assert.equal(typeof preview, "string");
         assert.doesNotMatch(String(preview), /browser-unstaged-only/u);
         assert.equal(git(root, ["rev-parse", "HEAD"]), base);
+        const indexButton = (label: string) =>
+          `Array.from(document.querySelectorAll('${panel} li')).find(row=>row.textContent.includes('unstaged.txt')&&Array.from(row.querySelectorAll('button')).some(button=>button.textContent.trim()===${JSON.stringify(label)}))?.querySelector('button:last-child')`;
+        const stageButton = indexButton("ステージ");
+        const unstageButton = indexButton("ステージを解除");
+        await browser(`(()=>{
+          const original=window.fetch;
+          const expectedPath=${JSON.stringify(new URL(`${repositoryUrl}/workspaces/${workspaceId}/staging`).pathname)};
+          const fixture={calls:0,restore:()=>{window.fetch=original;delete window.crddIndexFixture}};
+          window.crddIndexFixture=fixture;
+          window.fetch=(input,init)=>{
+            if (new URL(input instanceof Request?input.url:String(input),location.href).pathname!==expectedPath || (init?.method??(input instanceof Request?input.method:'GET'))!=='POST') return original(input,init);
+            fixture.calls++;
+            return Promise.resolve(fixture.calls===1
+              ? Response.json({error:'workspace_conflict',details:{status:'blocked',reason:'coordinator_lease_unavailable',effectIssued:false,effectConfirmed:false,revisionIdentity:null,automaticRetryIssued:false,forcePublicationIssued:false}},{status:409})
+              : Response.json({error:'workspace_unavailable'},{status:503}));
+          };
+        })()`);
+        try {
+          for (const [call, notice] of [
+            [1, "ステージの変更は拒否されました。"],
+            [2, "結果を確認できませんでした。"],
+          ] as const) {
+            await waitForBrowserCondition(
+              pageUrl,
+              `(${stageButton})?.disabled===false`,
+            );
+            await browser(`(${stageButton}).click()`);
+            await waitForBrowserCondition(
+              pageUrl,
+              `Array.from(document.querySelectorAll('${panel} [role=status]')).some(node=>node.textContent.includes(${JSON.stringify(notice)}))`,
+            );
+            assert.equal(await browser("window.crddIndexFixture.calls"), call);
+            assert.equal(git(tree, ["diff", "--cached", "--name-only"]), "");
+          }
+        } finally {
+          await browser("window.crddIndexFixture.restore()");
+        }
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${stageButton})?.disabled===false`,
+        );
+        await browser(`(${stageButton}).click()`);
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${unstageButton})?.disabled===false`,
+        );
+        assert.equal(
+          git(tree, ["diff", "--cached", "--name-only"]),
+          "unstaged.txt",
+        );
+        assert.equal(git(root, ["diff", "--cached", "--name-only"]), "");
+        await browser(`(${unstageButton}).click()`);
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${stageButton})?.disabled===false`,
+        );
+        assert.equal(git(tree, ["diff", "--cached", "--name-only"]), "");
         assert.equal(
           await browser(
-            `Array.from(document.querySelectorAll('#workspaces input')).some((input)=>input.value===${JSON.stringify(source)})`,
+            `Array.from(document.querySelectorAll('${panel} code')).some((entry)=>entry.textContent===${JSON.stringify(source)})`,
           ),
           true,
         );
-        assert.equal(
-          await browser(
-            `Boolean((${action("指定コミットをマージ")})?.disabled)`,
-          ),
-          true,
-        );
-        await browser(
-          `(()=>{const label=Array.from(document.querySelectorAll('#workspaces label')).find((entry)=>entry.textContent.includes('このコミットを正本へ取り込むことを確認しました'));label.querySelector('input').click();return true;})()`,
-        );
         await waitForBrowserCondition(
           pageUrl,
-          `(${action("指定コミットをマージ")})?.disabled===false`,
+          `(${action("表示中のコミットを正本へマージ")})?.disabled===false`,
         );
-        await press("指定コミットをマージ");
+        await press("表示中のコミットを正本へマージ");
         await waitForBrowserCondition(
           pageUrl,
-          `document.querySelector('#workspaces [role=status]')?.textContent.includes('操作完了')`,
+          `document.querySelector('${panel} [role=status]')?.textContent.includes('正本へマージしました')`,
         );
-        const merge = git(root, ["rev-parse", "HEAD"]);
+        assert.equal(git(root, ["rev-parse", "HEAD"]), source);
         assert.equal(
           git(root, ["rev-list", "--parents", "-1", "HEAD"]),
-          `${merge} ${base} ${source}`,
+          `${source} ${base}`,
         );
         assert.equal(
           git(root, ["show", "HEAD:work.txt"]),
           "browser-committed-only",
         );
         assert.equal(
-          git(root, ["for-each-ref", "refs/heads/crdd/candidate"]),
-          "",
+          await readFile(path.join(root, "work.txt"), "utf8"),
+          "browser-committed-only\n",
         );
+        await assert.rejects(lstat(path.join(root, "unstaged.txt")), {
+          code: "ENOENT",
+        });
         assert.equal(
           await readFile(path.join(tree, "work.txt"), "utf8"),
           "browser-unstaged-only\n",
         );
+        assert.equal(
+          await readFile(path.join(tree, "unstaged.txt"), "utf8"),
+          "not for merge\n",
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `Array.from(document.querySelectorAll('${panel} select option')).some(option=>option.value===${JSON.stringify(workspaceId)})`,
+        );
+        await browser(
+          `(()=>{const select=document.querySelector('${panel} select');select.value=${JSON.stringify(workspaceId)};select.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`,
+        );
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${stageButton})?.disabled===false`,
+        );
+        await browser(`(${stageButton}).click()`);
+        await waitForBrowserCondition(
+          pageUrl,
+          `Boolean(document.querySelector('${panel} textarea'))`,
+        );
+        const unstagedContent =
+          "new after staging\nBinary files example differ\n";
+        await writeFile(path.join(tree, "unstaged.txt"), unstagedContent);
+        await press("変更一覧を更新");
+        for (const [label, expected] of [
+          ["ステージ済み", "+not for merge"],
+          ["未ステージ", "+new after staging"],
+        ] as const) {
+          const previewButton = `Array.from(Array.from(document.querySelectorAll('${panel} section')).find(section=>section.querySelector(':scope > h4')?.textContent===${JSON.stringify(label)})?.querySelectorAll('li button')??[]).find(button=>button.textContent==='unstaged.txt')`;
+          await waitForBrowserCondition(
+            pageUrl,
+            `(${previewButton})?.textContent === 'unstaged.txt'`,
+          );
+          await browser(`(${previewButton}).click()`);
+          await waitForBrowserCondition(
+            pageUrl,
+            `document.querySelector('${panel} pre')?.textContent.includes(${JSON.stringify(expected)})`,
+          );
+          if (label === "ステージ済み")
+            assert.equal(
+              await browser(
+                `document.querySelector('${panel} pre')?.textContent.includes('+new after staging')`,
+              ),
+              false,
+            );
+          else
+            assert.equal(
+              await browser(
+                `document.querySelector('${panel} pre')?.textContent.includes('+Binary files example differ')`,
+              ),
+              true,
+            );
+        }
+        await browser(`(()=>{
+          const message=document.querySelector('${panel} textarea');
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(message,'Browser Workspace commit');
+          message.dispatchEvent(new Event('input',{bubbles:true}));
+        })()`);
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${action("ステージ済みの変更をコミット")})?.disabled===false`,
+        );
+        await press("ステージ済みの変更をコミット");
+        await waitForBrowserCondition(
+          pageUrl,
+          `Array.from(document.querySelectorAll('${panel} [role=status]')).some(node=>node.textContent==='コミットしました。')`,
+        );
+        assert.equal(git(tree, ["show", "HEAD:unstaged.txt"]), "not for merge");
+        assert.equal(
+          await readFile(path.join(tree, "unstaged.txt"), "utf8"),
+          unstagedContent,
+        );
+        assert.equal(
+          git(tree, ["show", "HEAD:work.txt"]),
+          "browser-committed-only",
+        );
+        assert.equal(git(root, ["rev-parse", "HEAD"]), source);
         return;
       }
       if (mode === "git-operations") {
@@ -1935,8 +2144,8 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         const identifyGitWrite = String.raw`(input,options)=>{
           const route=new URL(String(input),location.href).pathname;
           const method=options?.method;
-          if(/^\/api\/repositories\/[^/]+\/staging$/.test(route))return method==='POST'||method==='DELETE';
-          return method==='POST'&&/^\/api\/repositories\/[^/]+\/commits(?:\/(?:[a-f0-9]{40}|[a-f0-9]{64})\/push)?$/.test(route);
+          if(/^\/api\/repositories\/[^/]+\/workspaces\/direct\/staging$/.test(route))return method==='POST'||method==='DELETE';
+          return method==='POST'&&/^\/api\/repositories\/[^/]+\/workspaces\/direct\/(?:commits|push)$/.test(route);
         }`;
         const otherHead = spawnSync("git", ["rev-parse", "HEAD"], {
           cwd: path.join(directory, "latest"),
@@ -1948,12 +2157,12 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-            const originalFetch=window.fetch;let posts=0,noCredential=true,stage='ready',diffReads=0,overviewFileQueries=0,lastStatus=null,lastReason=null;
+            const originalFetch=window.fetch;let posts=0,noCredential=true,stage='ready',diffReads=0,contextFileQueries=0,lastStatus=null,lastReason=null;
             const isGitWrite=${identifyGitWrite};
             window.fetch=(input,options)=>{
               const url=new URL(String(input),location.href);
-              if(url.pathname==='/api/repositories/repository.next/worktree/diff'&&url.searchParams.get('path')==='work.txt')diffReads++;
-              if(url.pathname==='/api/workbench/overview'&&['diffPath','treeDirectory','treeCursor'].some(name=>url.searchParams.has(name)))overviewFileQueries++;
+              if(url.pathname==='/api/repositories/repository.next/workspaces/direct/diff'&&url.searchParams.get('path')==='work.txt'&&url.searchParams.get('comparison')==='staging')diffReads++;
+              if(url.pathname==='/api/repositories/repository.next/context'&&url.search)contextFileQueries++;
               if(!isGitWrite(input,options))return originalFetch(input,options);
               posts++;lastStatus=null;lastReason=null;noCredential=noCredential&&options?.credentials==='omit'&&!new Headers(options?.headers).has('authorization');
               return originalFetch(input,options).then(response=>{lastStatus=response.status;void response.clone().json().then(value=>{const reason=response.ok?value.reason:value.details?.reason??value.error;lastReason=typeof reason==='string'&&/^[a-z][a-z0-9_]*$/.test(reason)?reason:null;},()=>{});return response;});
@@ -2018,20 +2227,25 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               stage='file-diff';
               const fileLink=()=>[...document.querySelectorAll('#repository .repository-tree a')].find(link=>link.querySelector('code')?.textContent==='work.txt');
               await wait(()=>!!fileLink());
+              const fileReads=performance.getEntriesByType('resource').map(entry=>new URL(entry.name).pathname);
+              const workspaceTree=fileReads.includes('/api/repositories/repository.next/workspaces/direct/tree')&&!fileReads.includes('/api/repositories/repository.next/worktree/tree');
               fileLink().click();
               await wait(()=>[...document.querySelectorAll('#repository .repository-diff pre')].some(patch=>patch.textContent.includes('+working-next')));
-              const dedicatedDiff=diffReads===1&&overviewFileQueries===0&&new URL(location.href).searchParams.get('diffPath')==='work.txt';
+              const dedicatedDiff=diffReads===1&&contextFileQueries===0&&new URL(location.href).searchParams.get('diffPath')==='work.txt';
               let operation=form('prepare');await submitAndObserve('stage',()=>{operation.requestSubmit();operation.requestSubmit();},200,'prepare_completed','unprepare');
               const singleStage=posts===1&&!!form('unprepare');
               await submitAndObserve('unstage',()=>form('unprepare').requestSubmit(),200,'unprepare_completed','prepare');
               await submitAndObserve('restage',()=>form('prepare').requestSubmit(),200,'prepare_completed','unprepare');
+              const oldPublication=form('push_commit'), oldRevision=oldPublication.querySelector('[name=revisionIdentity]').value;
+              oldPublication.querySelector('[name=humanConfirmed]').checked=true;
               operation=form('create_commit');operation.querySelector('[name=message]').value='Browser Git確認';
               await submitAndObserve('commit',()=>operation.requestSubmit(),201,'revision_created','push_commit');
               const publication=form('push_commit'), revision=publication.querySelector('[name=revisionIdentity]').value;
+              const confirmationReset=revision!==oldRevision&&!publication.querySelector('[name=humanConfirmed]').checked;
               const beforeConfirmation=posts;publication.requestSubmit();await new Promise(resolve=>setTimeout(resolve,100));const confirmationRequired=posts===beforeConfirmation;
               publication.querySelector('[name=humanConfirmed]').checked=true;
               await submitAndObserve('push',()=>{publication.requestSubmit();publication.requestSubmit();},200,'publication_confirmed');
-              return{dedicatedDiff,singleStage,confirmationRequired,posts,noCredential,revision,selected:document.querySelector('[data-repository-id]')?.dataset.repositoryId,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
+              return{workspaceTree,dedicatedDiff,singleStage,confirmationReset,confirmationRequired,posts,noCredential,revision,selected:document.querySelector('[data-repository-id]')?.dataset.repositoryId,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
             }catch(error){return{failedStage:stage,posts,lastStatus,lastReason,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
@@ -2052,8 +2266,10 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         });
         assert.equal(remoteHead.status, 0);
         assert.deepEqual(normal, {
+          workspaceTree: true,
           dedicatedDiff: true,
           singleStage: true,
+          confirmationReset: true,
           confirmationRequired: true,
           posts: 5,
           noCredential: true,
@@ -2076,72 +2292,86 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "workspace-local-only.txt",
         );
         await writeFile(localOnly, "keep in the original worktree\n");
+        const firstPage = await fetch(
+          `${handle.baseUrl}/api/repositories/repository.next/workspaces`,
+        );
+        assert.equal(firstPage.status, 200, "初回登録前の作業領域一覧");
+        assert.deepEqual(await firstPage.json(), {
+          workspaces: [],
+          continuation: null,
+        });
+        const registrationRefresh = `[...document.querySelectorAll('#workspaces button')].find(button=>button.textContent.trim()==='作業領域一覧を更新')`;
+        const registrationFields = `[...document.querySelectorAll('#workspaces fieldset')].find(fieldset=>fieldset.querySelector(':scope > legend')?.textContent==='独立作業領域の作成')?.querySelectorAll('input')`;
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${registrationRefresh})?.disabled===false`,
+        );
+        await requestBrowser(pageUrl, "Runtime.evaluate", {
+          expression: `(${registrationRefresh}).click()`,
+          returnByValue: true,
+        });
+        await waitForBrowserCondition(
+          pageUrl,
+          `(${registrationFields})?.length===3`,
+        );
         const workspace = await requestBrowser(
           pageUrl,
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-            /**
-             * Workspace操作の受付と再取得表示を待つ。
-             * @responsibility Workspace操作の受付と再取得表示を待つ。
-             * @trace ERB-ST-022
-             * @precondition 本番Workspace panelと有限応答故障。
-             * @stimulus 10秒内で対象UI条件を再観測する。
-             * @observation 受付一覧・結果未確認・終了表示。
-             * @oracle 未確認応答を成功とせず期限で停止する。
-             * @cleanup Timerは各待機で完了し、親CaseがBrowser・Server・Profileを終了確認する。
-             * @boundary 専用Browser内DOMの有限観測。返却は非秘密の判定だけ。
-             */
-            const wait=async(predicate,limit=10000)=>{const end=Date.now()+limit;while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,40));}throw new Error('workspace_ui_unconfirmed');};
-            /**
-             * Workspace panelと現在操作要素を同じ対象から取得する。
-             * @responsibility Workspace panelと現在操作要素を同じ対象から取得する。
-             * @trace ERB-ST-022
-             * @precondition Workspace画面を描画した状態。
-             * @stimulus panel・表示名一致button・statusを同じDOMから読む。
-             * @observation 操作要素と固定表示。
-             * @oracle 不正応答時に別Workspaceの表示を採用しない。
-             * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
-             * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
-             */
-            /**
-             * 現在世代のAI設定Panelを取得する。
-             * @responsibility 旧DOM参照を再利用しない。
-             * @trace RCM-ST-012
-             * @precondition 既存の現在Document。
-             * @stimulus 固定IDを読む。
-             * @observation 現在Panel又はnull。
-             * @oracle 旧対象のPanelを採用しない。
-             * @cleanup 局所参照のみ。
-             * @boundary 自己生成試験内の局所代役／専用Browser。実AIなし。
-             */
-            const panel=()=>document.querySelector('#workspaces'), button=(text)=>[...panel().querySelectorAll('button')].find(b=>b.textContent===text), notice=()=>panel().querySelector('[role=status]')?.textContent;
-            const originalFetch=window.fetch;let creates=0,renames=0,corrupt=false,stage='queue',lastResult=null;
-            window.fetch=async(input,options)=>{const route=new URL(String(input),location.href).pathname;const method=options?.method??'GET';const collection=/^\\/api\\/repositories\\/[^/]+\\/workspaces$/.test(route);const item=/^\\/api\\/repositories\\/[^/]+\\/workspaces\\/[0-9a-f-]+$/.test(route);const command=collection&&method==='POST'?{operation:'create'}:item&&method==='PATCH'?{operation:'rename'}:item&&method==='GET'?{operation:'get'}:null;if(command?.operation==='create')creates++;if(command?.operation==='rename')renames++;const response=await originalFetch(input,options);if(command?.operation==='create'){lastResult={httpStatus:response.status};try{const value=await response.clone().json();const outcome=response.ok?value.data:value.details?.data;const reason=outcome?.reason??value.error;lastResult={...lastResult,status:outcome?.status,reason:/^[a-z_]+$/.test(reason??'')?reason:null};}catch{lastResult={...lastResult,json:false};}}if(corrupt===true&&command?.operation==='rename'){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(typeof corrupt==='string'&&command?.operation==='get'){const result=await response.json();if(corrupt==='wrong-id')result.data.workspace.workspaceId='00000000-0000-4000-8000-000000000099';if(corrupt==='bad-paths')result.data.changedPaths=[{}];if(corrupt==='fixture-paths')result.data.changedPaths=['synthetic-changed.txt'];return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}if(corrupt==='bad-status'&&command?.operation==='rename'){const result=await response.json();result.data.status='made-up';return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});}return response;};
-            try{
-              button('受付一覧を再取得').click();await wait(()=>panel().querySelector('select')?.options.length===3);
-              const queue=panel().querySelector('select');queue.value='queue-a';queue.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(resolve=>requestAnimationFrame(resolve));
-              stage='create-warning';const createStarted=performance.now();const create=button('独立した作業領域を作成');create.click();create.click();await wait(()=>notice()?.includes('引き継がれません')&&!!button('変更を引き継がずに作成'),30000);
-              const confirmedBeforeCreation=creates===1&&!button('状態・変更一覧を再取得');
-              stage='create';const confirm=button('変更を引き継がずに作成');confirm.click();confirm.click();await wait(()=>notice()?.includes('操作完了')&&!!button('状態・変更一覧を再取得'),30000);
-              const singleCreate=creates===2,createMilliseconds=Math.round(performance.now()-createStarted);
-              stage='rename-response';corrupt=true;button('表示名を変更').click();await wait(()=>notice()?.includes('結果未確認'));await new Promise(resolve=>setTimeout(resolve,80));const noResend=renames===1;
-              corrupt=false;button('受付一覧を再取得').click();await wait(()=>notice()?.includes('受付を選択')&&!!button('状態・変更一覧を再取得'));
-              const fresh=renames===1&&!notice()?.includes('結果未確認');
-              const invalidResults=[];
-              for(const kind of ['wrong-id','bad-paths','bad-status']){stage=kind;
-                // 不正status時の表示保持を非空の合成一覧で反証する。Git差分の実在主張とは別。
-                if(kind==='bad-status'){corrupt='fixture-paths';button('状態・変更一覧を再取得').click();await wait(()=>panel().querySelector('.table-scroll')?.textContent.includes('synthetic-changed.txt'));}
-                const before=panel().querySelector('dl').textContent, beforePaths=panel().querySelector('.table-scroll')?.textContent;corrupt=kind;
-                button(kind==='bad-status'?'表示名を変更':'状態・変更一覧を再取得').click();await wait(()=>notice()?.includes('結果未確認'));
-                const unchanged=panel().querySelector('dl').textContent===before&&panel().querySelector('.table-scroll')?.textContent===beforePaths, count=renames;
-                button('表示名を変更').click();await new Promise(resolve=>setTimeout(resolve,80));
-                const noExtra=renames===count;corrupt=false;button('状態・変更一覧を再取得').click();await wait(()=>notice()?.includes('現在の作業領域と変更を取得'));
-                invalidResults.push(unchanged&&noExtra);
+            const panel=()=>document.querySelector('#workspaces');
+            const button=(label)=>[...panel().querySelectorAll('button')].find((entry)=>entry.textContent.trim()===label);
+            const isolationOption=()=>[...panel().querySelectorAll('select option')].find(option=>option.value&&option.value!=='direct'&&option.textContent.startsWith('変更確認用の作業領域（'));
+            const notice=()=>panel().querySelector('[role=status]')?.textContent;
+            const registrationFields=()=>(${registrationFields})??[];
+            const wait=async(predicate)=>{const end=Date.now()+30000;while(Date.now()<end){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,40));}throw Error('workspace_registry_unconfirmed');};
+            const originalFetch=window.fetch;
+            let creates=0,discards=0,discardedByServer=false,expectedDiscardPath=null,stage='registration_form';
+            window.fetch=async(input,options)=>{
+              const resource=new URL(String(input),location.href).pathname;
+              const operation=options?.method;
+              const registration=resource.endsWith('/workspaces');
+              if(registration&&operation==='POST')creates++;
+              if(resource===expectedDiscardPath&&operation==='DELETE'){
+                discards++;
+                const response=await originalFetch(input,options);
+                const result=await response.json();
+                discardedByServer=response.status===200&&result.status==='discarded'&&resource.endsWith('/'+result.workspaceId);
+                throw Error('fixture_response_lost');
               }
-              stage='end';const endStarted=performance.now();const check=[...panel().querySelectorAll('input[type=checkbox]')].find(input=>input.closest('label')?.textContent.includes('未コミットの変更も消えます'));check.click();await new Promise(resolve=>requestAnimationFrame(resolve));button('この独立作業領域を終了・破棄').click();await wait(()=>notice()?.includes('操作完了')&&!!button('独立した作業領域を作成'),30000);
-              return {createMilliseconds,endMilliseconds:Math.round(performance.now()-endStarted),singleCreate,confirmedBeforeCreation,noResend,fresh,invalidResults,ended:!button('状態・変更一覧を再取得')};
-            }catch(error){return {failedStage:stage,creates,renames,lastResult,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
+              return originalFetch(input,options);
+            };
+            try{
+              await wait(()=>registrationFields().length===3);
+              const [name,branch,head]=registrationFields();
+              const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+              for(const [field,value] of [[name,'変更確認用の作業領域'],[branch,'main'],[head,${JSON.stringify(observed.revision)}]]){
+                set.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));
+              }
+              stage='registration_ready';
+              await wait(()=>button('独立作業領域を作成')?.disabled===false);
+              button('独立作業領域を作成').click();
+              stage='registration_confirmation';
+              await wait(()=>button('変更を引き継がずに作成')!==undefined);
+              const confirmedBeforeCreation=creates===1&&!isolationOption();
+              const confirm=button('変更を引き継がずに作成');
+              confirm.click();confirm.click();
+              await wait(()=>!!isolationOption());
+              const singleCreate=creates===2;
+              const option=isolationOption(),select=option.closest('select');
+              const workspaceId=option.value;
+              expectedDiscardPath='/api/repositories/repository.next/workspaces/'+workspaceId;
+              select.value=workspaceId;select.dispatchEvent(new Event('change',{bubbles:true}));
+              stage='discard';
+              await wait(()=>panel().querySelector('input[type=checkbox]')!==null);
+              const confirmationRequired=button('独立作業領域を削除').disabled;
+              panel().querySelector('input[type=checkbox]').click();
+              await wait(()=>button('独立作業領域を削除')?.disabled===false);
+              const discard=button('独立作業領域を削除');
+              discard.click();discard.click();
+              await wait(()=>notice()?.includes('確認できません')&&panel().querySelector('select')&&!isolationOption());
+              return {workspaceId,confirmedBeforeCreation,singleCreate,confirmationRequired,discards,discardedByServer};
+            }catch(error){return {stage,creates,discards,discardedByServer,fields:registrationFields().length};}finally{window.fetch=originalFetch;}
           })()`,
             awaitPromise: true,
             returnByValue: true,
@@ -2149,37 +2379,85 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           undefined,
           "composite",
         );
-        assert.ok(workspace && typeof workspace === "object");
-        const { createMilliseconds, endMilliseconds, ...workspaceResult } =
-          workspace as Record<string, unknown>;
-        assert.equal(
-          typeof createMilliseconds,
-          "number",
-          JSON.stringify(workspaceResult),
+        assert.ok(
+          workspace &&
+            typeof workspace === "object" &&
+            "workspaceId" in workspace,
+          JSON.stringify(workspace),
         );
-        assert.equal(
-          typeof endMilliseconds,
-          "number",
-          JSON.stringify(workspaceResult),
-        );
-        console.log(
-          "workspace_browser_owned_git_milliseconds",
-          createMilliseconds,
-          endMilliseconds,
-        );
-        assert.deepEqual(workspaceResult, {
-          singleCreate: true,
+        const { workspaceId, ...outcome } = workspace;
+        assert.ok(typeof workspaceId === "string");
+        assert.match(workspaceId, /^[a-f0-9-]{36}$/u);
+        assert.deepEqual(outcome, {
           confirmedBeforeCreation: true,
-          noResend: true,
-          fresh: true,
-          invalidResults: [true, true, true],
-          ended: true,
+          singleCreate: true,
+          confirmationRequired: true,
+          discards: 1,
+          discardedByServer: true,
         });
+        await assert.rejects(
+          lstat(
+            path.join(directory, "next", ".crdd", "workspaces", workspaceId),
+          ),
+          { code: "ENOENT" },
+        );
         assert.equal(
           await readFile(localOnly, "utf8"),
           "keep in the original worktree\n",
         );
         await rm(localOnly);
+        const directRoot = path.join(directory, "next");
+        const directFile = "workspace-direct-commit.txt";
+        await writeFile(
+          path.join(directRoot, directFile),
+          "commit only here\n",
+        );
+        const directCommit = await requestBrowser(
+          pageUrl,
+          "Runtime.evaluate",
+          {
+            expression: `(async()=>{
+              const panel=()=>document.querySelector('#workspaces');
+              const pushRevision=()=>document.querySelector('#repository form:has([name=operation][value=push_commit]) [name=revisionIdentity]')?.value;
+              const button=(label)=>[...panel().querySelectorAll('button')].find(entry=>entry.textContent.trim()===label);
+              const stageButton=()=>[...panel().querySelectorAll('li')].find(row=>row.textContent.includes(${JSON.stringify(directFile)}))?.querySelector('button:last-child');
+              const wait=async(predicate)=>{const end=Date.now()+20000;while(Date.now()<end){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,40));}throw Error('direct_workspace_commit_unconfirmed');};
+              await wait(()=>pushRevision()&&panel()?.querySelector('select option[value=direct]'));
+              const previous=pushRevision();
+              const select=panel().querySelector('select');
+              select.value='direct';select.dispatchEvent(new Event('change',{bubbles:true}));
+              await wait(()=>stageButton()?.disabled===false&&stageButton()?.textContent.trim()==='ステージ');
+              stageButton().click();
+              await wait(()=>panel().querySelector('textarea')?.disabled===false);
+              const message=panel().querySelector('textarea');
+              Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(message,'Direct Workspace commit');
+              message.dispatchEvent(new Event('input',{bubbles:true}));
+              await wait(()=>button('ステージ済みの変更をコミット')?.disabled===false);
+              button('ステージ済みの変更をコミット').click();
+              await wait(()=>pushRevision()&&pushRevision()!==previous);
+              return pushRevision();
+            })()`,
+            awaitPromise: true,
+            returnByValue: true,
+          },
+          undefined,
+          "composite",
+        );
+        assert.notEqual(directCommit, remoteHead.stdout.trim());
+        const readCommit = (cwd: string, ref: string) => {
+          const result = spawnSync("git", ["rev-parse", ref], {
+            cwd,
+            encoding: "utf8",
+            windowsHide: true,
+          });
+          assert.equal(result.status, 0);
+          return result.stdout.trim();
+        };
+        assert.equal(directCommit, readCommit(directRoot, "HEAD"));
+        assert.equal(
+          readCommit(path.join(directory, "remote.git"), "refs/heads/main"),
+          remoteHead.stdout.trim(),
+        );
         await waitForBrowserCondition(
           pageUrl,
           `Boolean(document.querySelector('#repository form:has([name=operation][value=prepare]):has([name=path][value="zz-follow-up.txt"])'))`,
@@ -2199,7 +2477,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             expression: `(async()=>{
             const originalFetch=window.fetch;let posts=0,failRead=false,corrupt=false,hold=false,release=null,signal=null,stage='saved-read-failure',detailStatus=null,lastWriteStatus=null,lastWriteReason=null;
             const isGitWrite=${identifyGitWrite};
-            window.fetch=async(input,options)=>{const url=new URL(String(input),location.href);const write=isGitWrite(input,options);if(url.pathname==='/api/workbench/overview'&&failRead)throw new Error('fixture_read_failure');if(write)posts++;const response=await originalFetch(input,options);if(url.pathname.endsWith('/changes/CHG-000901'))detailStatus=response.status;if(write){lastWriteStatus=response.status;const payload=await response.clone().json().catch(()=>null);const reason=payload?.details?.reason??payload?.reason??payload?.error;lastWriteReason=['revision_created','revision_creation_rejected','revision_creation_unknown','repository_action_outcome_unconfirmed','repository_action_rejected','prepare_completed','unprepare_completed'].includes(reason)?reason:'other';}if(write&&corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(write&&hold){signal=options.signal;return new Promise(resolve=>{release=()=>resolve(response);});}return response;};
+            window.fetch=async(input,options)=>{const url=new URL(String(input),location.href);const write=isGitWrite(input,options);if(url.pathname.endsWith('/context')&&failRead)throw new Error('fixture_read_failure');if(write)posts++;const response=await originalFetch(input,options);if(url.pathname.endsWith('/changes/CHG-000901'))detailStatus=response.status;if(write){lastWriteStatus=response.status;const payload=await response.clone().json().catch(()=>null);const reason=payload?.details?.reason??payload?.reason??payload?.error;lastWriteReason=['revision_created','revision_creation_rejected','revision_creation_unknown','repository_action_outcome_unconfirmed','repository_action_rejected','prepare_completed','unprepare_completed'].includes(reason)?reason:'other';}if(write&&corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(write&&hold){signal=options.signal;return new Promise(resolve=>{release=()=>resolve(response);});}return response;};
             /**
              * Git応答故障後の拒否・不明表示を待つ。
              * @responsibility Git応答故障後の拒否・不明表示を待つ。
@@ -2307,7 +2585,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         const observed = await requestBrowser(pageUrl, "Runtime.evaluate", {
           expression: `(async()=>{
             const originalFetch=window.fetch;let authenticated=0,reads=0,stage='select';
-            window.fetch=async(input,options)=>{const response=await originalFetch(input,options);const route=new URL(String(input),location.href).pathname;if(route==='/api/workbench/overview'||route.includes('/changes/')||route.endsWith('/artifacts')){reads++;if(response.ok&&options.credentials==='same-origin'&&!new Headers(options.headers).has('authorization'))authenticated++;}return response;};
+            window.fetch=async(input,options)=>{const response=await originalFetch(input,options);const route=new URL(String(input),location.href).pathname;if(route.endsWith('/context')||route.includes('/changes/')||route.endsWith('/artifacts')){reads++;if(response.ok&&options.credentials==='same-origin'&&!new Headers(options.headers).has('authorization'))authenticated++;}return response;};
             /**
              * 成果物の対象切替後の本文描画を待つ。
              * @responsibility 成果物の対象切替後の本文描画を待つ。
@@ -2386,7 +2664,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             const originalFetch=window.fetch;let release=null,signal=null,corrupt=false,selectionNull=false,standaloneMismatch=false,lastModel=null,stage='pending';
             window.fetch=async(input,options)=>{
               const url=new URL(String(input),location.href);
-              if(standaloneMismatch&&url.pathname==='/api/workbench/context')return new Response(JSON.stringify(lastModel),{headers:{'content-type':'application/json'}});
+              if(standaloneMismatch&&url.pathname==='/api/session')return new Response(JSON.stringify(lastModel),{headers:{'content-type':'application/json'}});
               const response=await originalFetch(input,options);
               if(url.pathname==='/api/repositories/repository.next/changes/CHG-000401'){
                 const model=await response.json();
@@ -2529,7 +2807,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             "denied_reader_observer_positive_control",
           );
           const beforeTimeOnly = await accessFixture.baseline();
-          const contentRequest = `(async()=>{const reply=await fetch('/api/workbench/overview?repositoryId=repository.next');return{status:reply.status,model:await reply.json()};})()`;
+          const contentRequest = `(async()=>{const reply=await fetch('/api/repositories/repository.next/context');return{status:reply.status,model:await reply.json()};})()`;
           deniedReads = 0;
           const initialContent = await requestBrowser(
             pageUrl,
@@ -2577,14 +2855,17 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               awaitPromise: true,
               returnByValue: true,
             },
-          )) as { status: number; model?: { selectedRepositoryId?: string } };
+          )) as {
+            status: number;
+            model?: { sources?: { repositoryId: string }[] };
+          };
           assert.equal(
             developerView.status,
             200,
             "管理ロールはGitの内容権限を狭めない",
           );
           assert.equal(
-            developerView.model?.selectedRepositoryId,
+            developerView.model?.sources?.[0]?.repositoryId,
             "repository.next",
           );
           for (const scenario of [
@@ -2609,13 +2890,19 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             const beforeRequest = await accessFixture.baseline();
             deniedReads = 0;
             const rejected = await requestBrowser(pageUrl, "Runtime.evaluate", {
-              expression: `(async()=>{const reply=await fetch('/api/workbench/overview?repositoryId=repository.next');const value=await reply.json();return{status:reply.status,closedBody:value.error==='workbench_context_unavailable'&&Object.keys(value).length===1};})()`,
+              expression: `(async()=>{const reply=await fetch('/api/repositories/repository.next/context');const value=await reply.json();return{status:reply.status,error:value.error,closedBody:Object.keys(value).length===1};})()`,
               awaitPromise: true,
               returnByValue: true,
             });
             assert.deepEqual(
               rejected,
-              { status: 403, closedBody: true },
+              scenario === "account-unlinked"
+                ? { status: 401, error: "login_required", closedBody: true }
+                : {
+                    status: scenario === "git-read-removed" ? 404 : 503,
+                    error: "project_context_unavailable",
+                    closedBody: true,
+                  },
               scenario,
             );
             assert.equal(deniedReads, 0, scenario);
@@ -2876,7 +3163,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           {
             expression: `(async()=>{
             const originalFetch=window.fetch; let posts=0, lastBody=null, stage='promotion-create', lastReadStatus=null;
-            window.fetch=async(input,options)=>{const route=new URL(String(input),location.href).pathname;if(/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(route)&&['POST','PATCH','DELETE','PUT'].includes(options?.method)){posts++;lastBody=JSON.parse(options.body);}const response=await originalFetch(input,options);if(route==='/api/workbench/overview')lastReadStatus=response.status;return response;};
+            window.fetch=async(input,options)=>{const route=new URL(String(input),location.href).pathname;if(/^\\/api\\/repositories\\/[^/]+\\/(topics|meetings)(\\/|$)/.test(route)&&['POST','PATCH','DELETE','PUT'].includes(options?.method)){posts++;lastBody=JSON.parse(options.body);}const response=await originalFetch(input,options);if(route.endsWith('/context'))lastReadStatus=response.status;return response;};
             /**
              * Topic昇格とMeeting処置の表示を待つ。
              * @responsibility Topic昇格とMeeting処置の表示を待つ。
@@ -3109,11 +3396,13 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const url=new URL(input instanceof Request?input.url:String(input),location.href),route=url.pathname;
               const method=(options?.method??(input instanceof Request?input.method:'GET')).toUpperCase();
               const selection=url.origin===location.origin&&/^\\/api\\/repositories\\/[^/]+\\/ai-selection$/.test(route);
+              const repositoryContext=url.origin===location.origin&&/^\\/api\\/repositories\\/[^/]+\\/context$/.test(route);
               if(selection){
                 if(method==='PUT')posts++;
                 noAuthorization=noAuthorization&&!new Headers(options?.headers).has('authorization');
               }
-              if(route==='/api/workbench/overview'&&failView)throw Error('fixture_read_unavailable');
+              // AI選定だけの欠測では画面全体の再取得は失敗しない。
+              if(repositoryContext&&method==='GET'&&failView)throw Error('fixture_read_unavailable');
               const reply=await original(input,options);
               if(selection&&method==='PUT'&&corrupt){await reply.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}
               if(selection&&method==='GET'&&held===true){heldSignal=options.signal;return new Promise(resolve=>{held=()=>resolve(reply);});}
@@ -3220,9 +3509,9 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                */
               const change=async(element,value)=>{Object.getOwnPropertyDescriptor(element instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(element,value);element.dispatchEvent(new Event(element instanceof HTMLSelectElement?'change':'input',{bubbles:true}));await new Promise(resolve=>requestAnimationFrame(resolve));};
               await change(panel().querySelector('[aria-label="coding 表示名"]'),'browser-saved');
-              await change(panel().querySelector('[aria-label="advice Provider default"]'),'claude');
-              await change(panel().querySelector('[aria-label="advice Model default"]'),'opus');
-              await change(panel().querySelector('[aria-label="advice Effort default"]'),'high');
+              await change(panel().querySelector('[aria-label="result_integration Provider default"]'),'claude');
+              await change(panel().querySelector('[aria-label="result_integration Model default"]'),'opus');
+              await change(panel().querySelector('[aria-label="result_integration Effort default"]'),'high');
               await change(panel().querySelector('[aria-label="新しい分類ID"]'),'translation');
               await change(panel().querySelector('[aria-label="新しい分類の表示名"]'),'翻訳');
               [...panel().querySelectorAll('button')].find(button=>button.textContent==='作業分類を追加').click();
@@ -3234,7 +3523,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               await change(panel().querySelector('[aria-label="executor Model translation"]'),'opus');
               await change(panel().querySelector('[aria-label="executor Effort translation"]'),'medium');
               const changed=JSON.parse(panel().querySelector('textarea').value);
-              const controlsEdited=changed.roleDefaults.advice.model==='opus'&&changed.roleDefaults.advice.effort==='high'&&changed.workTypes.coding.label==='browser-saved'&&changed.overrides.executor.translation.model==='opus';
+              const controlsEdited=changed.roleDefaults.result_integration.model==='opus'&&changed.roleDefaults.result_integration.effort==='high'&&changed.workTypes.coding.label==='browser-saved'&&changed.overrides.executor.translation.model==='opus';
               [...translation.querySelectorAll('button')].find(button=>button.textContent==='executor の上書きを削除').click();
               await wait(()=>!panel().querySelector('[aria-label="executor Model translation"]'));
               [...translation.querySelectorAll('button')].find(button=>button.textContent==='分類と上書きを削除').click();
@@ -3259,7 +3548,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const release=held;held=null;release();await new Promise(r=>setTimeout(r,80));
               const lateRejected=!panel().querySelector('textarea').value.includes('saved-before-read-failure');
               const initialize=[...panel().querySelectorAll('button')].find(button=>button.textContent==='新しい設定を編集');initialize.click();
-              await wait(()=>panel().querySelectorAll('select').length===15);
+              await wait(()=>panel().querySelectorAll('select').length===12);
               const missingNotDefaulted=[...panel().querySelectorAll('select')].every(select=>select.value==='')&&posts===3;
               await navigate('repository.next');await wait(()=>panel().querySelector('textarea').value.includes('saved-before-read-failure'));
               return {noHostSettings,secretAbsent:noAuthorization&&localStorage.length===0&&sessionStorage.length===0,controlsEdited,controlsRemoved,singleSave,noResponseRetry,freshAfterLoss,savedRetained,cancelled,lateRejected,missingNotDefaulted,posts};
@@ -3444,11 +3733,11 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               const search=(repositoryId)=>{const form=document.createElement('form');form.method='get';form.action='/';if(repositoryId){const input=document.createElement('input');input.name='repositoryId';input.value=repositoryId;form.append(input);}mount().append(form);form.requestSubmit();form.remove();};
               window.fetch=async(input,options)=>{
                 const path=new URL(String(input),location.href);
-                if(path.pathname==='/api/workbench/overview'){
+                if(path.pathname.startsWith('/api/repositories/')&&path.pathname.endsWith('/context')){
                   reads++;
-                  if(stage==='hide'&&path.searchParams.get('repositoryId')==='repository.latest'){pendingSignal=options.signal;return new Promise(resolve=>{release=resolve;});}
-                  if(options.credentials==='same-origin'&&!new Headers(options.headers).has('authorization'))sessionReads++;
+                  if(stage==='hide'&&path.pathname==='/api/repositories/repository.latest/context'){pendingSignal=options.signal;return new Promise(resolve=>{release=resolve;});}
                 }
+                if(path.pathname==='/api/session'&&options.credentials==='same-origin'&&!new Headers(options.headers).has('authorization'))sessionReads++;
                 return original(input,options);
               };
               try{
@@ -3479,13 +3768,15 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                 history.back();await wait(()=>selected()==='repository.unavailable');
                 stage='hide';
                 const restoredUrl=location.href;
-                const stale=await (await original('/api/workbench/overview?repositoryId=repository.latest',{credentials:'same-origin'})).json();
+                const staleReply=await original('/api/repositories/repository.latest/context',{credentials:'same-origin'});
+                const stale=await staleReply.json();
+                stale.sources[0].context.scenes[0].summary='終了後応答の反例';
                 click('/?repositoryId=repository.latest');await wait(()=>typeof release==='function');
                 window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
                 const closed=root.childElementCount===0;
                 const cancelled=pendingSignal?.aborted===true;
                 if(location.href!==restoredUrl)history.replaceState(history.state,'',restoredUrl);
-                release(new Response(JSON.stringify({...stale,notice:'終了後応答の反例'}),{headers:{'content-type':'application/json'}}));
+                release(new Response(JSON.stringify(stale),{headers:staleReply.headers}));
                 await new Promise(r=>setTimeout(r,80));
                 const hiddenRejected=root.childElementCount===0&&!document.body.innerText.includes('終了後応答の反例');
                 stage='resume';const readsBeforeResume=sessionReads;

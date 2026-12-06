@@ -437,22 +437,22 @@ test("保護対象Runtimeは正式公開契約を使いGit内部実装へ直接�
   const coordinatorChild = fs.readFileSync(
     path.join(
       developRoot,
-      "coordinator/tests/integration/coordinator-state-storage.contract.test.ts",
+      "coordinator/tests/integration/docker-probe-completion.contract.test.ts",
     ),
     "utf8",
   );
-  const modelChildren = [
-    "execution-model/tests/integration/core-crud.contract.test.ts",
-    "execution-model/tests/integration/snapshot-io.contract.test.ts",
-    "execution-model/tests/integration/operation-settlement.contract.test.ts",
-  ]
-    .map((file) => fs.readFileSync(path.join(developRoot, file), "utf8"))
-    .join("\n");
+  const modelChildren = fs.readFileSync(
+    path.join(
+      developRoot,
+      "execution-model/tests/integration/package-boundary.integration.test.ts",
+    ),
+    "utf8",
+  );
   assert.doesNotMatch(modelChildren, /version-control\/src\//u);
   assert.match(
     modelChildren,
     /new URL\("\.\.\/\.\.\/src\/index\.ts", import\.meta\.url\)/u,
-    "モデル側の再入場子はモデルの公開入口だけを使う",
+    "モデルの単独起動試験はモデルの公開入口を使う",
   );
   assert.match(
     coordinatorChild,
@@ -504,19 +504,17 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
 
   assert.deepEqual(externalConsumers(/\breadCommitFile\b/u), [
     "40_Develop/checker/src/repository/references.ts",
-    "40_Develop/coordinator/src/lifecycle/decision.ts",
+    "40_Develop/coordinator/src/lifecycle/external-send-policy.ts",
   ]);
   assert.deepEqual(
     externalConsumers(/\b(?:readRepositorySnapshot|readRepositoryRevision)\b/u),
     [
       "40_Develop/checker/src/repository/discover.ts",
       "40_Develop/checker/src/repository/document.ts",
-      "40_Develop/coordinator/src/lifecycle/decision.ts",
       "40_Develop/coordinator/src/lifecycle/environment.ts",
-      "40_Develop/coordinator/src/lifecycle/query.ts",
       "40_Develop/coordinator/src/lifecycle/host.ts",
-      "40_Develop/coordinator/src/lifecycle/execution.ts",
-      "40_Develop/crdd-server/src/service/execution-definition.ts",
+      "40_Develop/crdd-server/src/service/repository.ts",
+      "40_Develop/crdd-server/src/service/workspace.ts",
     ].sort(),
   );
 
@@ -524,7 +522,7 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
     .filter(({ source }) =>
       importedVersionControlNames(source).some((name) =>
         [
-          "mergeWorkspaceCommit",
+          "mergeRegisteredWorkspaceCommit",
           "removeReference",
           "CommitSelection",
           "CommitTemporary",
@@ -536,13 +534,14 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
     .map(({ relativePath }) => relativePath)
     .sort();
   assert.deepEqual(commitConsumers, [
-    "40_Develop/coordinator/src/lifecycle/host.ts",
     "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
   assert.deepEqual(
     sources
       .filter(({ source }) =>
-        importedVersionControlNames(source).includes("mergeWorkspaceCommit"),
+        importedVersionControlNames(source).includes(
+          "mergeRegisteredWorkspaceCommit",
+        ),
       )
       .map(({ relativePath }) => relativePath),
     ["40_Develop/crdd-server/src/service/workspace.ts"],
@@ -601,28 +600,26 @@ test("Repository LocationとRepository-local Ignoreの既知Consumer集合が宣
       "40_Develop/checker/src/repository/document.ts",
       "40_Develop/checker/src/repository/references.ts",
       "40_Develop/coordinator/scripts/benchmark.ts",
+      "40_Develop/coordinator/src/api.ts",
       "40_Develop/coordinator/src/cli/command.ts",
-      "40_Develop/coordinator/src/lifecycle/decision.ts",
       "40_Develop/coordinator/src/lifecycle/environment.ts",
       "40_Develop/coordinator/src/lifecycle/host.ts",
-      "40_Develop/coordinator/src/lifecycle/execution.ts",
+      "40_Develop/coordinator/src/lifecycle/external-send-policy.ts",
       "40_Develop/coordinator/src/lifecycle/selection.ts",
-      "40_Develop/coordinator/src/lifecycle/query.ts",
       "40_Develop/coordinator/src/lifecycle/workspace.ts",
       "40_Develop/crdd-server/scripts/benchmark.ts",
       "40_Develop/crdd-server/src/service/configuration.ts",
       "40_Develop/crdd-server/src/cli/command.ts",
       "40_Develop/crdd-server/src/service/access.ts",
-      "40_Develop/crdd-server/src/service/ai-request.ts",
       "40_Develop/crdd-server/src/service/execution-activity.ts",
       "40_Develop/crdd-server/src/service/execution-definition.ts",
       "40_Develop/crdd-server/src/transport/api-repository.ts",
       "40_Develop/crdd-server/src/transport/api-server.ts",
+      "40_Develop/crdd-server/src/transport/mcp-work-attempt.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
-      "40_Develop/crdd-server/src/service/execution.ts",
       "40_Develop/crdd-server/src/service/project-context.ts",
       "40_Develop/crdd-server/src/service/repository-scope.ts",
-      "40_Develop/crdd-server/src/service/repository.ts",
+      "40_Develop/crdd-server/src/service/work-observation-scope.ts",
       "40_Develop/crdd-server/src/app.ts",
     ].sort(),
   );
@@ -741,11 +738,10 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
     "40_Develop/checker/src/repository/document.ts",
     "40_Develop/checker/src/repository/observe.ts",
     "40_Develop/checker/src/repository/references.ts",
-    "40_Develop/coordinator/src/lifecycle/decision.ts",
-    "40_Develop/coordinator/src/lifecycle/environment.ts",
-    "40_Develop/coordinator/src/lifecycle/execution.ts",
+    "40_Develop/coordinator/src/lifecycle/external-send-policy.ts",
     "40_Develop/coordinator/src/lifecycle/host.ts",
-    "40_Develop/crdd-server/src/service/execution-definition.ts",
+    "40_Develop/crdd-server/src/service/repository.ts",
+    "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
 
   const repositoryIdentityConsumers = sources
@@ -779,12 +775,12 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/coordinator/scripts/benchmark.ts",
       "40_Develop/coordinator/src/api.ts",
       "40_Develop/coordinator/src/cli/command.ts",
-      "40_Develop/coordinator/src/lifecycle/decision.ts",
+      "40_Develop/coordinator/src/cli/task.ts",
       "40_Develop/coordinator/src/lifecycle/environment.ts",
+      "40_Develop/coordinator/src/lifecycle/external-send-policy.ts",
       "40_Develop/coordinator/src/lifecycle/host.ts",
       "40_Develop/coordinator/src/lifecycle/query.ts",
       "40_Develop/coordinator/src/lifecycle/selection.ts",
-      "40_Develop/coordinator/src/lifecycle/execution.ts",
       "40_Develop/coordinator/src/lifecycle/types.ts",
       "40_Develop/coordinator/src/lifecycle/workspace.ts",
       "40_Develop/crdd-server/scripts/benchmark.ts",
@@ -792,17 +788,17 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/crdd-server/src/cli/command.ts",
       "40_Develop/crdd-server/src/service/access.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
-      "40_Develop/crdd-server/src/service/ai-request.ts",
       "40_Develop/crdd-server/src/service/execution-activity.ts",
       "40_Develop/crdd-server/src/service/execution-definition.ts",
-      "40_Develop/crdd-server/src/service/execution.ts",
       "40_Develop/crdd-server/src/service/project-context.ts",
       "40_Develop/crdd-server/src/service/repository-scope.ts",
       "40_Develop/crdd-server/src/service/repository.ts",
       "40_Develop/crdd-server/src/transport/api-execution.ts",
       "40_Develop/crdd-server/src/transport/api-repository.ts",
       "40_Develop/crdd-server/src/transport/api-server.ts",
-      "40_Develop/crdd-server/src/transport/api-types.ts",
+      "40_Develop/crdd-server/src/service/work-attempt-execution.ts",
+      "40_Develop/crdd-server/src/service/work-observation-scope.ts",
+      "40_Develop/crdd-server/src/transport/mcp-work-attempt.ts",
       "40_Develop/crdd-server/src/app.ts",
     ].sort(),
   );

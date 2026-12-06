@@ -289,9 +289,9 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 
 ### Workspaceの実Git Lifecycle
 
-導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。既存のTree／Diff読取りとは別のEffect境界のためNewとする。作成・観測・明示削除の部分Source／TestはVersion Controlの`git/worktree-management.ts`と`worktree-management.integration.test.ts`へ接続する。上位Task・採否・Mergeを含む本項目全体はNot Run。UUIDと固定Branch／配置はWorkspace正本に従う。
+導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・観測・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/worktree/crud.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/repository/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
 
-`RFD-IT-029`の終了試験は、採用・取込済み又は不採用・破棄が確定した不要なWorktreeと専用Branchの削除まで確認する。採用時の取込成果・採用記録と未取込残差の処置、未merge不採用Branch、dirty／未追跡／ignoredを含む明示破棄を肯定例に含める。継続・期限付き明示保留・実行中・Gitのlock・対象不一致・期待HEAD変更・観測不能は拒否例とし、未Commit変更の存在だけを対象不明としない。Worktree実体／登録の不存在、続く専用Refの不存在、必要判断資料・他Workspaceの保全を別々に観測する。Worktreeだけ削除された後のBranch削除失敗と同対象再入場も反証し、部分成功を全体成功にしない。明示破棄範囲外の未保全成果は保護するが、確定した不採用成果の保持を要求しない。Commit Objectの即時消去はOracleに含めない。作成・観測・削除の部分試験だけでMerge・上位接続を含む項目全体をPassとしない。
+`RFD-IT-029`では、利用者が指定したIsolationを明示的に破棄し、専用作業ツリー・Git登録・専用ブランチを確認する。未コミット・未追跡・無視対象の変更も破棄範囲に含む。実行中、Gitのロック、対象不一致・観測不能では処置を発行しない。作業ツリーだけを削除したところでブランチ削除が失敗した場合は、同じ破棄で確認できた残りだけを処置する。既に取り込んだコミット、別作業領域、他の用途のファイルは保全する。採否記録・期限付き保留、利用者が送る期待HEADは条件としない。Commit Objectの即時消去は求めない。下位の実Git試験だけで公開操作を含む項目全体をPassとしない。
 
 最新の[Access Management詳細](../../../06_Architecture/Details/access-management/01_Architecture.md)、[Workbench詳細](../../../06_Architecture/Details/workbench-server/01_Architecture.md)、[MCP詳細](../../../06_Architecture/Details/mcp-server/01_Architecture.md)、[文書モデルの詳細](../../../06_Architecture/Details/document-model/01_Architecture.md)から導出する。旧共有方式の詳細は比較用であり、最新契約の正本にしない。
 
@@ -303,7 +303,7 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 | 認可済み集約 | RFD-IT-019 | RFD-ST-010の目的限定Package／Provenanceとは別のOwner接続 |
 | 共有MCPの管理境界 | [EST-ST-015](../QA-000009/quality_definition.md) | OAuthと現在認可を確認し、管理書込み・内部管理状態・Host初期化は一覧にも呼出しにも出さない。 |
 
-Runtime活動ReaderもRFD-IT-013の認可済み集合を使う。未許可入力ではReader零回、Reader故障・結果不正・unknownを空成功へ変換しない。公開HTTPのHost／Origin／TLS条件と非開示はRFD-ST-004、Process全体の終了はQA-000009のEST-ST-013で別に観測する。活動の新Owner接続では、AM資格／Role／管理改訂／BindingをOrchestratorの読取り入力へ渡さず、今回許可されたProject・Repository・検証済みRootだけを搬送する。実状態・履歴Readerへ到達する前の現在認可、異Project／未許可の本文読取り0、本文待機中の失効／公開解除、次要求の再評価を確認する。旧Runtime本人確認の二重適用や任意Rootでの迂回を認可接続として扱わない。Source集合・Git改訂が変更されたCursorを旧認可範囲の探索へ使わず、先頭Pageからの明示再取得へ戻す。実Store読取り・複数Source合成の結果はQA-000004、取消join・入口間同等性はQA-000009と接続し、注入fakeだけでRFD-IT-013全体Passとしない。
+活動照会もRFD-IT-013の認可済みリポジトリを対象にする。許可されていない場合は履歴を読まず、故障・不正結果・観測不能を正常な空結果にしない。Serverは許可されたProject・リポジトリ・検証済みRootだけをCoordinatorへ渡し、資格・ロール・管理改訂・紐付けは搬送しない。読取り前・公開前・次ページの各要求で現在の認可を確認する。対象集合の変更やRoot観測不能では継続を拒否し、GitのHEAD変更だけでは拒否しない。活動からTask・Objectiveの現在状態を読まない。実履歴と継続位置の契約は[QA-000004](../QA-000004/quality_definition.md#活動履歴の観測条件)、入口間の同等性と取消はQA-000009と接続する。公開HTTPのHost／Origin／TLSと非開示はRFD-ST-004、プロセス終了はEST-ST-013で別に確認し、代役だけでRFD-IT-013全体をPassとしない。
 
 ### 最新契約の実行状態
 
@@ -399,7 +399,7 @@ RFD-IT-017／018では、現在administrator・初回completed・期待改訂・
 
 | 既存項目 | 追加する観測と反証 |
 |---|---|
-| RFD-IT-013 | Header認証後の現在Role／資格失効を次のWorkbench要求または独立MCP list／callへ反映。developerの通常認証・本人照会を維持し、管理読取りの直接呼出しではAMが現在認可で拒否し、管理情報を返さない。MCPは任意ロールで管理保存API呼出し0。Workbenchではmanagerによるadministratorの登録・表示名変更・ロール変更を拒否 |
+| RFD-IT-013 | Header認証後の現在Role／資格失効を次のWorkbench要求または独立MCP list／callへ反映。全ロールの通常認証・本人照会を維持し、MCPの管理一覧と管理書込みは未登録として拒否する。管理情報の返却と管理保存API呼出しは0。Workbenchではmanagerによるadministratorの登録・表示名変更・ロール変更を拒否 |
 | RFD-IT-021 | 七保存の正常、改訂競合、対象不明、先行材料処置、出版・読戻し・清掃・解放不明を利用側へ搬送。解除は同一操作／改訂で登録とExposureの両除去、本体・対象外状態保持。入口固有Store0 |
 | RFD-ST-022 | 四readの既存filter、改訂独立、Exposure nullと明示空、管理状態Root／Bindingを入力外とし、応答のPath／Bindingは0。登録対象RootはWorkbenchの明示入力だけで、管理保存Rootと区別する。MCPの管理書込みは一覧・Schema・直接呼出しから除外する。WorkbenchとMCPはともに結果の大きさだけを理由に有効な読取り結果を拒否しない。拒否・既知出版・後段不明はWorkbenchの直接AM POST／CSRで区別する。更新後はfresh読取り、応答喪失で自動再送0 |
 | RFD-UAT-007 | manager／administratorが対象・Role変更前後・保持情報、登録と公開、解除と本体削除、既知保存と清掃未確認の違いを理解できる。全Roleの本人表示を管理一覧と混同しない |

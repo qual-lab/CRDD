@@ -227,16 +227,21 @@ function fixture(outcomes: readonly string[]) {
   let cancelTimer: (() => void) | null = null;
   let changeSource = false;
   let missingSource = false;
-  let runOverride: Dependencies["runTask"] | null = null;
+  let runOverride: Dependencies["executeTask"] | null = null;
   const configuration = {
     projectId: "PRJ-000001",
-    principalId: "local:test",
+    principalId: "local.email.measurement@example.invalid",
     expiresAtMs: 1100,
     expectedSourceSha256: "c".repeat(64),
-    tasks: [
-      { requestId: "task-one", choice: { provider: "codex" } },
-      { requestId: "task-two", choice: { provider: "claude" } },
-    ],
+    tasks: ["task-one", "task-two"].map((requestId) => ({
+      requestId,
+      mode: "workspace_edit",
+      workType: null,
+      prompt: "計測対象の合成指示",
+      contextReferences: ["PROJECT_CONTEXT.md"],
+      allowedPaths: ["sample.txt"],
+      workspaceId: null,
+    })),
   };
   const dependencies = {
     now: () => time++,
@@ -246,6 +251,7 @@ function fixture(outcomes: readonly string[]) {
       reason: "repository_root_verified",
       capability,
     }),
+    readProjectId: () => "PRJ-000001",
     observeSource: () => {
       sourceCalls++;
       if (missingSource) return null;
@@ -266,29 +272,51 @@ function fixture(outcomes: readonly string[]) {
     clearTimer: (() => {
       cleared++;
     }) as Dependencies["clearTimer"],
-    runTask: async (context, command, signal) => {
-      assert.equal(context.rootCapability, capability);
-      assert.equal(context.principalId, configuration.principalId);
-      assert.equal(context.projectId, configuration.projectId);
-      assert.equal(context.authorize(), true);
-      starts.push(String((command as { requestId: string }).requestId));
-      if (runOverride) return runOverride(context, command, signal);
+    executeTask: async (repository, principalId, command, signal) => {
+      assert.equal(repository, capability);
+      assert.equal(principalId, configuration.principalId);
+      const { requestId } = command;
+      starts.push(requestId);
+      if (runOverride)
+        return runOverride(repository, principalId, command, signal);
       const outcome = outcomes[starts.length - 1];
       if (outcome === "throw" || outcome === "reject")
         throw Error("private details");
+      const unknown = [
+        "unknown",
+        "cleanup_unknown",
+        "manual_recovery",
+        "secondary",
+      ].includes(outcome ?? "");
+      const identity = {
+        requestId,
+        taskId: requestId,
+        attemptId: `${requestId}-attempt`,
+        workspaceId: "direct",
+      };
       const result = Object.freeze({
-        status:
-          outcome === "success"
-            ? ("completed" as const)
-            : outcome === "unknown"
-              ? ("unknown" as const)
-              : ("blocked" as const),
-        requestId: starts.at(-1) ?? null,
-        reason: "normal_task_result",
-        cleanupConfirmed: outcome !== "cleanup_unknown",
-        recoveryIds: outcome === "manual_recovery" ? ["exact-recovery-id"] : [],
-        secondaryFailures:
-          outcome === "secondary" ? ["normal_close_failed"] : [],
+        ...identity,
+        ...(outcome === "paused"
+          ? ({
+              status: "paused",
+              state: "paused",
+              reason: "review_decision_pending",
+            } as const)
+          : outcome === "success"
+            ? ({
+                status: "completed",
+                state: "terminal",
+                reason: "normal_task_result",
+              } as const)
+            : unknown
+              ? ({
+                  status: "unknown",
+                  reason: "normal_task_result",
+                  ...(outcome === "manual_recovery" && {
+                    recoveryId: "exact-recovery-id",
+                  }),
+                } as const)
+              : ({ status: "blocked", reason: "normal_task_result" } as const)),
       });
       returned.push(result);
       return result;
@@ -314,7 +342,7 @@ function fixture(outcomes: readonly string[]) {
     missingSource: () => {
       missingSource = true;
     },
-    overrideRun: (run: Dependencies["runTask"]) => {
+    overrideRun: (run: Dependencies["executeTask"]) => {
       runOverride = run;
     },
   };
@@ -329,7 +357,7 @@ function fixture(outcomes: readonly string[]) {
  * @observation 実行ID、元参照、Source回数、Timer解放。
  * @oracle cleanな不成功を再送せず別IDへ進む。
  * @cleanup Timer代役の解放を確認。
- * @boundary Script→runTask。
+ * @boundary 計測→単発Taskの起動。
  */
 test("通常Task二件を一回ずつ計測し元結果を保持する", async () => {
   for (const outcomes of [
@@ -347,7 +375,7 @@ test("通常Task二件を一回ずつ計測し元結果を保持する", async (
       result.status,
       outcomes[0] === "success" ? "completed" : "blocked",
     );
-    assert.equal(result.contractRevision, 4);
+    assert.equal(result.contractRevision, 5);
     assert.equal(result.results[0]?.result, value.returned[0]);
     assert.equal(result.sourceBefore?.sourceSha256, "c".repeat(64));
     assert.equal(value.sourceCalls(), 2);
@@ -366,12 +394,13 @@ test("通常Task二件を一回ずつ計測し元結果を保持する", async (
  * @observation 二件目未実行と元結果・回復集合。
  * @oracle 終了不明を成功やcleanな業務失敗へ変換しない。
  * @cleanup Timer代役の解放を確認。
- * @boundary Script→runTask最終結果。
+ * @boundary 計測→元の試行の最終結果。
  */
-test("回収不明・回復参照・終了失敗・例外で後続を停止する", async () => {
+test("回収不明・回復参照・判断待ち・終了失敗・例外で後続を停止する", async () => {
   for (const fault of [
     "cleanup_unknown",
     "manual_recovery",
+    "paused",
     "secondary",
     "unknown",
     "throw",
@@ -389,6 +418,11 @@ test("回収不明・回復参照・終了失敗・例外で後続を停止す�
     assert.equal(JSON.stringify(result).includes("private details"), false);
     if (fault === "manual_recovery")
       assert.deepEqual(result.recoveryIds, ["exact-recovery-id"]);
+    if (fault === "paused") {
+      assert.equal(result.reason, "measurement_task_unsettled");
+      assert.deepEqual(result.recoveryIds, []);
+      assert.equal(result.results[0]?.result.status, "paused");
+    }
     if (value.returned.length)
       assert.equal(result.results[0]?.result, value.returned[0]);
   }
@@ -410,6 +444,8 @@ test("旧形式・重複ID・欠測・取消済み・Source不明は実行前に
     "legacy",
     "duplicate",
     "principal",
+    "other-project",
+    "selection-override",
     "expired",
     "source",
     "cancel",
@@ -424,6 +460,12 @@ test("旧形式・重複ID・欠測・取消済み・Source不明は実行前に
       value.configuration.tasks[1] = first;
     }
     if (fault === "principal") value.configuration.principalId = "";
+    if (fault === "other-project") value.configuration.projectId = "PRJ-000002";
+    if (fault === "selection-override") {
+      const second = value.configuration.tasks[1];
+      assert.ok(second);
+      Object.assign(second, { workType: "coding" });
+    }
     if (fault === "expired") value.configuration.expiresAtMs = 100;
     if (fault === "source") value.missingSource();
     if (fault === "cancel") abort.abort();
@@ -437,7 +479,7 @@ test("旧形式・重複ID・欠測・取消済み・Source不明は実行前に
  * 取消は同じSignalへ配送し、通常Taskの最終返却より早く終了しない。
  * @responsibility 外部Abortと期限をjoin前の完了に読み替えない。
  * @trace PPR-UT-006
- * @precondition runTask最終返却を手動で保留する。
+ * @precondition 元の試行の最終返却を手動で保留する。
  * @stimulus 外部取消又は期限到達を通知してから返却を解放する。
  * @observation Signal、結果閲覧認可、外側Promise、Timer解放、元結果と回復参照。
  * @oracle 取消後も閲覧認可と元結果を保持し、返却待機して二件目を開始しない。
@@ -455,27 +497,26 @@ test("外部取消と期限は通常Taskの最終返却を待つ", async () => {
     const abort = new AbortController();
     let release: (() => void) | undefined;
     let observed: AbortSignal | undefined;
-    let authorization: (() => boolean) | undefined;
+    let principal: string | undefined;
     const finalResult = Object.freeze({
-      status: mode.endsWith("completed")
-        ? ("completed" as const)
-        : ("cancelled" as const),
       requestId: "task-one",
+      taskId: "task-one",
+      attemptId: "attempt-one",
+      workspaceId: "direct",
       reason: "task_cancelled",
-      cleanupConfirmed: mode.endsWith("completed"),
-      recoveryIds: mode.endsWith("completed")
-        ? []
-        : ["exact-cancelled-task-recovery"],
-      secondaryFailures: [],
+      ...(mode.endsWith("completed")
+        ? ({ status: "completed", state: "terminal" } as const)
+        : ({
+            status: "unknown",
+            recoveryId: "exact-cancelled-task-recovery",
+          } as const)),
     });
-    value.overrideRun(async (context, _command, signal) => {
+    value.overrideRun(async (_repository, principalId, _command, signal) => {
       observed = signal;
-      authorization = context.authorize;
+      principal = principalId;
       await new Promise<void>((resolve) => {
         release = resolve;
       });
-      // 通常Taskのwaitは終了待機後にも閲覧認可を確認する。
-      assert.equal(context.authorize(), true);
       return finalResult;
     });
     let settled = false;
@@ -488,7 +529,7 @@ test("外部取消と期限は通常Taskの最終返却を待つ", async () => {
     if (mode.startsWith("abort")) abort.abort();
     else value.fireDeadline();
     assert.equal(observed?.aborted, true);
-    assert.equal(authorization?.(), true);
+    assert.equal(principal, value.configuration.principalId);
     await Promise.resolve();
     assert.equal(settled, false);
     assert.equal(value.cleared(), 0);
@@ -496,8 +537,11 @@ test("外部取消と期限は通常Taskの最終返却を待つ", async () => {
     const result = await completion;
     assert.equal(result.status, "blocked");
     assert.equal(result.results[0]?.result, finalResult);
-    assert.deepEqual(result.recoveryIds, finalResult.recoveryIds);
-    assert.equal(result.cleanupConfirmed, finalResult.cleanupConfirmed);
+    assert.deepEqual(
+      result.recoveryIds,
+      "recoveryId" in finalResult ? [finalResult.recoveryId] : [],
+    );
+    assert.equal(result.cleanupConfirmed, finalResult.status !== "unknown");
     assert.deepEqual(value.starts, ["task-one"]);
     assert.equal(value.cleared(), 1);
   }

@@ -31,41 +31,187 @@ const MOUNT_TARGETS = new Set([
   "/operation/tmp",
 ]);
 
-/** 固定用途以外の作業領域内MountをReviewer用の覆いとして扱う。 */
-export function isReviewerMaskTarget(target: string): boolean {
+function nestedWorkspaceTarget(target: string): boolean {
   return target.startsWith("/work/") && !MOUNT_TARGETS.has(target);
 }
 
-/** 上位から受けた覆いを、CSVに安全な相対所在と管理領域内の空実体へ限定する。 */
-function reviewerMaskAllowed(
-  mount: IsolationContainer["mounts"][number],
-  managementDirectory: string,
-  workspaceReadOnly: boolean,
-  targets: ReadonlySet<string>,
-): boolean {
-  if (!workspaceReadOnly || !mount.readOnly) return false;
-  const masks = path.join(managementDirectory, "reviewer-masks");
-  if (
-    /["\p{Cc}]/u.test(mount.source) ||
-    (mount.source !== path.join(masks, "file") &&
-      mount.source !== path.join(masks, "directory"))
+type IsolationMount = IsolationContainer["mounts"][number];
+type MaskKind = "file" | "directory";
+type NestedWorkspaceMount =
+  | Readonly<{ kind: "submodule" }>
+  | Readonly<{ kind: "mask"; entryKind: MaskKind }>;
+
+const submoduleMasks = "workspace-submodule-masks";
+const reservedWindowsMountSegment =
+  /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu;
+
+function mountSegmentIsSafe(segment: string) {
+  return (
+    segment.length > 0 &&
+    !/[. ]$/u.test(segment) &&
+    !/[\\,:"<>|?*\p{Cc}]/u.test(segment)
+  );
+}
+
+function absoluteMountSource(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    path.isAbsolute(value) &&
+    path.resolve(value) === value &&
+    !/[,"\p{Cc}]/u.test(value)
+  );
+}
+
+function submoduleMountSegments(value: unknown) {
+  if (typeof value !== "string") return null;
+  const segments = value.split("/");
+  return segments.every(
+    (segment) =>
+      mountSegmentIsSafe(segment) &&
+      !segment.includes("~") &&
+      !reservedWindowsMountSegment.test(segment) &&
+      !/^\.(?:git|crdd)$/iu.test(segment),
   )
-    return false;
-  const segments = mount.target.slice("/work/".length).split("/");
-  let parent = "/work";
-  for (const [index, segment] of segments.entries()) {
-    const lower = segment.toLowerCase();
-    if (
-      !segment ||
-      /[. ]$/u.test(segment) ||
-      /[\\,:"<>|?*\p{Cc}]/u.test(segment) ||
-      (index === 0 && (lower === ".git" || lower === ".crdd"))
-    )
-      return false;
-    parent += `/${lower}`;
-    if (index < segments.length - 1 && targets.has(parent)) return false;
+    ? segments
+    : null;
+}
+
+/** 照合した相対パスから、同じWorkspaceの子と同型の空Gitマスクだけを組み立てる。 @trace ARCH-000008 */
+export function buildWorkspaceSubmoduleMountPair(
+  workspace: unknown,
+  management: unknown,
+  relativePath: unknown,
+  gitKind: unknown,
+): readonly [IsolationMount, IsolationMount] | null {
+  if (!absoluteMountSource(workspace) || !absoluteMountSource(management))
+    return null;
+  const segments = submoduleMountSegments(relativePath);
+  if (!segments || (gitKind !== "file" && gitKind !== "directory")) return null;
+  const relative = segments.join("/");
+  return [
+    {
+      source: path.join(workspace, ...segments),
+      target: `/work/${relative}`,
+      readOnly: true,
+    },
+    {
+      source: path.join(management, submoduleMasks, gitKind),
+      target: `/work/${relative}/.git`,
+      readOnly: true,
+    },
+  ];
+}
+
+function ownedMaskKind(
+  source: string,
+  management: string,
+  directory: string,
+): MaskKind | null {
+  for (const kind of ["file", "directory"] as const)
+    if (source === path.join(management, directory, kind)) return kind;
+  return null;
+}
+
+function descendantsOverlap(path: string, ancestors: ReadonlySet<string>) {
+  for (
+    let index = path.lastIndexOf("/");
+    index > 0;
+    index = path.lastIndexOf("/", index - 1)
+  )
+    if (ancestors.has(path.slice(0, index))) return true;
+  return false;
+}
+
+/** 認める入れ子Mountを、同じ作業領域のreadonly子と所有済み空マスクに限定する。 */
+export function classifyWorkspaceNestedMounts(
+  container: IsolationContainer,
+  management: string,
+) {
+  const invalid = () => {
+    throw Error("docker_isolation_mount_invalid");
+  };
+  const types = new Map<string, NestedWorkspaceMount>();
+  const nested = container.mounts.filter((mount) =>
+    nestedWorkspaceTarget(mount.target),
+  );
+  if (!nested.length) return types;
+  const workspace = container.mounts.find(({ target }) => target === "/work");
+  if (!workspace || container.workingDirectory !== "/work") return invalid();
+  const targets = new Set(
+    container.mounts.map(({ target }) => target.toLowerCase()),
+  );
+  if (targets.size !== container.mounts.length) return invalid();
+  const childPaths = new Set<string>();
+  const childGitMasks = new Set<string>();
+  const maskPaths = new Set<string>();
+  for (const mount of nested) {
+    const { source, target, readOnly } = mount;
+    if (!readOnly || !absoluteMountSource(source)) return invalid();
+    const relative = target.slice("/work/".length);
+    const kind = ownedMaskKind(source, management, submoduleMasks);
+    if (kind) {
+      if (!relative.endsWith("/.git")) return invalid();
+      const childPath = relative.slice(0, -"/.git".length);
+      if (!submoduleMountSegments(childPath)) return invalid();
+      childGitMasks.add(`/work/${childPath}`);
+      types.set(target, { kind: "mask", entryKind: kind });
+      maskPaths.add(target.toLowerCase());
+      continue;
+    }
+    const reviewerKind = ownedMaskKind(source, management, "reviewer-masks");
+    if (reviewerKind) {
+      const segments = relative.split("/");
+      if (
+        !workspace.readOnly ||
+        !segments.every(mountSegmentIsSafe) ||
+        /^\.(?:git|crdd)$/iu.test(segments[0] ?? "")
+      )
+        return invalid();
+      types.set(target, { kind: "mask", entryKind: reviewerKind });
+      maskPaths.add(target.toLowerCase());
+      continue;
+    }
+    const segments = submoduleMountSegments(relative);
+    if (!segments || source !== path.join(workspace.source, ...segments))
+      return invalid();
+    childPaths.add(target.toLowerCase());
+    types.set(target, { kind: "submodule" });
   }
-  return true;
+  if (
+    childPaths.size !== childGitMasks.size ||
+    (childPaths.size > 0 &&
+      !["/work/.git", "/work/.crdd"].every((target) =>
+        container.mounts.some(
+          (mount) => mount.target === target && mount.readOnly,
+        ),
+      ))
+  )
+    return invalid();
+  const mountedChildPaths = new Set<string>();
+  let workspaceMounted = false;
+  for (const { target } of container.mounts) {
+    if (target === "/work") workspaceMounted = true;
+    const entry = types.get(target);
+    const folded = target.toLowerCase();
+    if (
+      (entry?.kind === "submodule" && !workspaceMounted) ||
+      (entry?.kind === "mask" &&
+        descendantsOverlap(folded, childPaths) &&
+        !descendantsOverlap(folded, mountedChildPaths))
+    )
+      return invalid();
+    if (entry?.kind === "submodule") mountedChildPaths.add(folded);
+  }
+  for (const [target, kind] of types) {
+    const folded = target.toLowerCase();
+    if (descendantsOverlap(folded, maskPaths)) return invalid();
+    if (
+      kind.kind === "submodule" &&
+      (!childGitMasks.has(target) || descendantsOverlap(folded, childPaths))
+    )
+      return invalid();
+  }
+  return types;
 }
 
 /** getter・Proxy・疎配列・循環参照を実行入力へ持ち込まない。 */
@@ -225,16 +371,6 @@ export function captureIsolationRequest(
       )
         throw Error("docker_isolation_container_invalid");
       const mounts: IsolationContainer["mounts"] = r.mounts;
-      const workspaceReadOnly =
-        r.workingDirectory === "/work" &&
-        mounts.some(({ target, readOnly }) => target === "/work" && readOnly);
-      const reviewerTargets = mounts
-        .map(({ target }) => (typeof target === "string" ? target : ""))
-        .filter(isReviewerMaskTarget)
-        .map((target) => target.toLowerCase());
-      const reviewerTargetSet = new Set(reviewerTargets);
-      if (reviewerTargetSet.size !== reviewerTargets.length)
-        throw Error("docker_isolation_mount_invalid");
       for (const m of mounts) {
         fields(m, "source,target,readOnly");
         if (
@@ -242,17 +378,11 @@ export function captureIsolationRequest(
           typeof m.target !== "string" ||
           typeof m.readOnly !== "boolean" ||
           (["/work/.git", "/work/.crdd"].includes(m.target) && !m.readOnly) ||
-          (!MOUNT_TARGETS.has(m.target) &&
-            (!isReviewerMaskTarget(m.target) ||
-              !reviewerMaskAllowed(
-                m,
-                input.managementDirectory,
-                workspaceReadOnly,
-                reviewerTargetSet,
-              )))
+          (!MOUNT_TARGETS.has(m.target) && !nestedWorkspaceTarget(m.target))
         )
           throw Error("docker_isolation_mount_invalid");
       }
+      classifyWorkspaceNestedMounts(r, input.managementDirectory);
       if (r.seccomp !== null) {
         fields(r.seccomp, "sha256,bytes");
         if (

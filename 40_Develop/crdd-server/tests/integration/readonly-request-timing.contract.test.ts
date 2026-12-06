@@ -47,12 +47,7 @@ test("有限時計は実HTTPとOwnerを観測し購読解除する", async () =>
     timing.bind(url);
     for (const stage of ["initial", "observe"] as const) {
       timing.setStage(stage);
-      await requestInChild(
-        url,
-        "/api/workbench/overview",
-        undefined,
-        timing.client,
-      );
+      await requestInChild(url, "/api/session", undefined, timing.client);
     }
     await (await fetch(`${url}/synthetic-secret-path`)).text();
     const original = Error("synthetic-secret-error");
@@ -82,7 +77,7 @@ test("有限時計は実HTTPとOwnerを観測し購読解除する", async () =>
     assert.equal(JSON.stringify(before).includes("synthetic-secret"), false);
     timing.dispose();
     timing.dispose();
-    await (await fetch(`${url}/api/workbench/overview`)).text();
+    await (await fetch(`${url}/api/session`)).text();
     const after = timing.snapshot();
     assert.equal(after.subscriptionsClosed, true);
     assert.equal(after.servers.length, before.servers.length);
@@ -111,13 +106,13 @@ test("観測時計は旧容量境界を超えて通知を保持し曖昧な相�
   const timing = createReadonlyVerificationTiming();
   timing.bind("http://127.0.0.1:12345");
   const start = channel("http.server.request.start");
-  const publish = (
-    port = 12345,
-    address = "127.0.0.1",
-    url = "/api/workbench/overview",
-  ) =>
+  const publish = (port = 12345, address = "127.0.0.1", url = "/api/session") =>
     start.publish({
-      request: { url, socket: { localPort: port, localAddress: address } },
+      request: {
+        url,
+        method: "GET",
+        socket: { localPort: port, localAddress: address },
+      },
       response: {},
     });
   try {
@@ -167,7 +162,7 @@ test("計測付きHTTPも15秒失敗を成功へ変換しない", async () => {
     timing.bind(url);
     timing.setStage("observe");
     await assert.rejects(
-      requestInChild(url, "/api/workbench/overview", undefined, timing.client),
+      requestInChild(url, "/api/session", undefined, timing.client),
       (error) => {
         const failure = projectVerificationTransportFailure(error);
         assert.equal(failure?.failureClass, "headers_unobserved");

@@ -6,12 +6,14 @@
       "Write(//provider-home/**)",
       "Glob(//provider-home/**)",
       "Grep(//provider-home/**)",
-      "Bash",
       "WebFetch",
       "WebSearch",
       "Task",
       "NotebookEdit",
       "mcp__*"
     ]
+  },
+  "sandbox": {
+    "enabled": false
   }
 }

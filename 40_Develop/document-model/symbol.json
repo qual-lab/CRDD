@@ -317,7 +317,7 @@
     {
       "symbolId": "project-operation.domain.repository-release-projection",
       "kind": "file",
-      "path": "src/release/parse.ts",
+      "path": "src/roadmap/parse.ts",
       "archIds": [
         "ARCH-000005"
       ]
@@ -1243,7 +1243,7 @@
     {
       "symbolId": "domain-model.artifact-release",
       "kind": "file",
-      "path": "src/release/validation.ts",
+      "path": "src/roadmap/validation.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -1411,7 +1411,7 @@
     {
       "symbolId": "document-model.source.src.release.parse",
       "kind": "file",
-      "path": "src/release/parse.ts",
+      "path": "src/roadmap/parse.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -1419,7 +1419,7 @@
     {
       "symbolId": "document-model.source.src.release.types",
       "kind": "file",
-      "path": "src/release/types.ts",
+      "path": "src/roadmap/types.ts",
       "archIds": [
         "ARCH-000008"
       ]

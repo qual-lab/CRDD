@@ -79,7 +79,7 @@ Coveredは局所責務の設計接続を表し、ARCH全体や実動作の合格
 
 `40_Develop/configuration-model/src/index.ts`は明示公開24 Symbol。関数と型・定数を含み、業務操作数ではない。値・Schemaの正本と利用側は[採用設計](../../../99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md#9-indextsの移管候補)で追跡する。
 
-公開集合は8関数・2定数・14型である。AI SelectionのChoice・役割別希望設定・Catalog投影・検査・読取り／保存、Manifestの固定File読取り（宣言検査は内部）、Network Policy読取り、Coordinator／EI設定読取りが対象。未接続のTrust宣言検査と型を撤去し、`readRepositoryManifest`／`RepositoryManifestReadResult`へ公開契約を対応付ける。`inspectRepositoryManifest`は外部本番ConsumerがないためRootから公開せず、Manifest読取りと局所試験が内部の宣言検査を利用する。ExecutionSelectionとTask担当組・Hashは[実行モデル](../execution-model/01_Architecture.md#public-api)が所有する。Provider／ModelSelection／ReasoningEffortはAD正本をConsumerが直接参照する。
+公開集合は8関数・2定数・15型である。AI SelectionのChoice・役割別希望設定・Catalog投影・検査・読取り／保存、Manifestの固定File読取り（宣言検査は内部）、Network Policy読取り、Coordinator／EI設定読取りが対象。未接続のTrust宣言検査と型を撤去し、`readRepositoryManifest`／`RepositoryManifestReadResult`へ公開契約を対応付ける。`inspectRepositoryManifest`は外部本番ConsumerがないためRootから公開せず、Manifest読取りと局所試験が内部の宣言検査を利用する。ExecutionSelectionとTask担当組・Hashは[実行モデル](../execution-model/01_Architecture.md#public-api)が所有する。Provider／ModelSelection／ReasoningEffortはAD正本をConsumerが直接参照する。
 
 Sourceは15 Fileとし、`index.ts`、`ai-selection/`・`network-policy/`・`history/`・`manifest/`各領域の`crud.ts`／`validation.ts`／`types.ts`、保存共通部品`storage/store.ts`／`storage/lock.ts`に責務を閉じる。`history/`は履歴本文を保存せず、保持日数設定の読取りと値検査だけを所有する。旧configuration・plain-data・snapshot等の別名Facadeは残さない。
 
@@ -95,7 +95,9 @@ Consumerが設定とADの結果から実行Inputへ必要fieldを投影する。
 <a id="storage"></a>
 ## 4. 保存とRoot境界
 
-設定は既存`.crdd/config/`に保存し、ai-selection.json・network-policy.json・coordinator.json等の名前、Schema・契約ID・CAS・Lock Identityを変更しない。Manifestの既存正本も配置を維持する。退役したTrust検査の代替Reader・保存形式・互換処理は追加しない。
+設定は既存`.crdd/config/`に保存し、ai-selection.json・network-policy.json・coordinator.json等の名前、改訂番号・契約ID・CAS・Lock Identityを維持する。Manifestの既存正本も配置を維持する。退役したTrust検査の代替Reader・保存形式・互換処理は追加しない。
+
+`coordinator.json` の改訂1に、任意の `independentReviewRoundLimit` を追加する。正の安全な整数だけを受け付け、省略時は3周とする。不正な値は設定不正を返し、既定値へ読み替えない。`historyRetentionDays` の読み方と `execution-intelligence.json` の契約は変えない。設定をいつ確保し、試行にどう適用するかは[Coordinator設計](../coordinator/03_Task_Architecture.md#work-attempt-independent-review)が所有する。
 
 読取り・保存は呼出し側が確認した絶対ディレクトリを受け、固定の設定所在を選ぶ。構成モデルはGit配置を再確認せず、Gitの識別値を受け取らない。AI選定設定の保存前に、CRDD Serverが認可と入力を確認してGit除外登録と設定領域の準備を行う。構成モデルは準備済み領域だけで、ディレクトリとファイルの実体確認、排他、現在値と期待値の照合、保存時の再認可、保存・回収が不明な場合の元参照を扱う。
 

@@ -17,23 +17,22 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   captureIsolationSettings,
-  createWindowsPowerShellAuthenticodeEnvironment,
   initializeIsolation,
 } from "../../src/docker-cli/environment.ts";
 import * as dockerIsolation from "../../src/index.ts";
 
 /**
- * 署名確認用投影が共通環境の欠測を補完しないことを反証する。
- * @responsibility 共通環境の選択条件と専用五項目への投影を確認する。
+ * 分離設定の初期化が入力を捕捉し、実体の観測不能を補完しないことを反証する。
+ * @responsibility 共通設定の入力検査と捕捉を確認する。
  * @trace ERB-IT-001
  * @precondition 本番関数本文を合成の共通環境へ接続する。
  * @stimulus 基礎環境null、Windows所在欠測、Profile欠測、余分な親設定を与える。
  * @observation 選択引数、返却keyと凍結状態、元環境の不変性。
- * @oracle 欠測時はnull、正常時は固定五項目のみで親設定を搬送しない。
+ * @oracle 不正・欠測時はnull、正常時は元の入力と別の凍結値を返す。
  * @cleanup N/A: メモリ内のみ。Process・Filesystem書込みは行わない。
  * @boundary 投影部分の局所反証。実OSの成立を主張しない。
  */
-test("署名確認環境は明示設定から固定五項目だけ返し初期化はコピーする", (t) => {
+test("分離設定の初期化は入力を捕捉し観測不能を補完しない", (t) => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform");
   assert.ok(platform);
   Object.defineProperty(process, "platform", {
@@ -73,10 +72,6 @@ test("署名確認環境は明示設定から固定五項目だけ返し初期�
   assert.equal(
     captured.desktop.userDataDirectory,
     "D:\\Users\\fixture\\AppData\\Local",
-  );
-  assert.equal(
-    "LOCALAPPDATA" in createWindowsPowerShellAuthenticodeEnvironment(captured),
-    false,
   );
   for (const desktop of [
     undefined,
@@ -123,12 +118,6 @@ test("署名確認環境は明示設定から固定五項目だけ返し初期�
   assert.equal(nestedReads, 0);
   input.windowsDirectory = "Z:\\changed";
   assert.equal(settings.windowsDirectory, "D:\\Windows");
-  const environment = createWindowsPowerShellAuthenticodeEnvironment(settings);
-  assert.ok(Object.isFrozen(environment));
-  assert.equal(Object.keys(environment).length, 5);
-  assert.equal(environment.SystemRoot, "D:\\Windows");
-  assert.equal(environment.USERPROFILE, "D:\\Users\\fixture");
-  assert.equal("NODE_OPTIONS" in environment, false);
   let reads = 0;
   assert.equal(
     initializeIsolation(
@@ -156,12 +145,12 @@ test("署名確認環境は明示設定から固定五項目だけ返し初期�
 });
 
 /**
- * Engine CLIと固定Desktop Pluginへ同じ出所・操作内同一性検査を適用する。
+ * Engine CLIと固定Desktop Pluginへ同じ操作内同一性検査を適用する。
  * @trace ERB-IT-001
- * @precondition 実体・署名・内容読取りを有限代役へ接続する。実Dockerは起動しない。
+ * @precondition 実体と内容の読取りを有限代役へ接続する。実Dockerは起動しない。
  * @oracle 固定Pluginを直接選び、別Path・別内容を同じSnapshotとして受理しない。
  */
-test("固定CLIとDesktop Pluginは共通の署名・内容検査を使用する", async () => {
+test("固定CLIとDesktop Pluginは共通の実体・内容検査を使用する", async () => {
   const { stripTypeScriptTypes } = await import("node:module");
   const { runInNewContext } = await import("node:vm");
   const { default: path } = await import("node:path");
@@ -175,68 +164,175 @@ test("固定CLIとDesktop Pluginは共通の署名・内容検査を使用する
     .replace(/^export /gmu, "")
     .replaceAll("import.meta.url", '"file:///fixed/trust.ts"');
   let content = "original";
-  const signatures: string[] = [];
+  let simulatedBytes: number | null = null;
+  let observedSizeDelta = 0;
+  let openOffset: number | null = null;
+  let largestRead = 0;
+  let readCount = 0;
+  let replacement: "at_open" | "during_read" | "at_path" | "redirect" | null =
+    null;
+  let readStarted = false;
+  const openedPaths: string[] = [];
+  const metadata = (ino = 2n, mtimeNs = 4n) => ({
+    isFile: () => true,
+    isDirectory: () => true,
+    isSymbolicLink: () => false,
+    size: BigInt(
+      (simulatedBytes ?? Buffer.byteLength(content)) + observedSizeDelta,
+    ),
+    dev: 1n,
+    ino,
+    birthtimeNs: 3n,
+    mtimeNs,
+    ctimeNs: mtimeNs,
+  });
   const functions = runInNewContext(
     source +
-      "; ({cli: observeTrustedDockerCli, desktop: observeTrustedDesktopCli, verify: verifyTrustedDesktopCliSnapshot})",
+      "; ({cli: observeTrustedDockerCli, desktop: observeTrustedDesktopCli, verify: verifyTrustedDesktopCliSnapshot, describe: describeDockerCliTrustContract})",
     {
       process: { platform: "win32" },
       path,
       createHash,
+      Buffer,
       URL,
       fileURLToPath: () => "fixed-distribution",
-      createWindowsPowerShellAuthenticodeEnvironment: () => ({
-        SystemRoot: "C:\\Windows",
-      }),
       fs: {
-        realpathSync: { native: (value: string) => value },
-        lstatSync: () => ({
-          isFile: () => true,
-          isDirectory: () => true,
-          isSymbolicLink: () => false,
-          size: 8,
-          dev: 1n,
-          ino: 2n,
-          birthtimeNs: 3n,
-        }),
-        readFileSync: () => Buffer.from(content),
-      },
-      spawnSync(_exe: string, argv: string[]) {
-        signatures.push(argv.at(-1) ?? "");
-        return {
-          status: 0,
-          signal: null,
-          stdout: "CRDD_DOCKER_AUTHENTICODE_OK\r\n",
-          stderr: "",
-        };
+        realpathSync: {
+          native: (value: string) =>
+            replacement === "redirect" && readStarted
+              ? "C:\\relocated-installation"
+              : value,
+        },
+        lstatSync: (target: string) =>
+          metadata(
+            replacement === "at_path" && readStarted && target.endsWith(".exe")
+              ? 9n
+              : 2n,
+          ),
+        fstatSync: (fd: number) => {
+          assert.equal(fd, 1);
+          return metadata(
+            replacement === "at_open" ? 9n : 2n,
+            replacement === "during_read" && readStarted ? 5n : 4n,
+          );
+        },
+        openSync: (executable: string) => {
+          openedPaths.push(executable);
+          assert.equal(openOffset, null);
+          openOffset = 0;
+          return 1;
+        },
+        readSync: (
+          fd: number,
+          buffer: Buffer,
+          offset: number,
+          length: number,
+        ) => {
+          assert.equal(fd, 1);
+          const position = openOffset;
+          assert.ok(position !== null);
+          readStarted = true;
+          largestRead = Math.max(largestRead, length);
+          readCount += 1;
+          const read = Math.min(
+            length,
+            (simulatedBytes ?? Buffer.byteLength(content)) - position,
+          );
+          if (simulatedBytes === null)
+            Buffer.from(content).copy(
+              buffer,
+              offset,
+              position,
+              position + read,
+            );
+          else buffer.fill(65, offset, offset + read);
+          openOffset = position + read;
+          return read;
+        },
+        closeSync: (fd: number) => {
+          assert.equal(fd, 1);
+          assert.notEqual(openOffset, null);
+          openOffset = null;
+          readStarted = false;
+        },
       },
     },
   ) as {
-    cli(value: object): object;
-    desktop(value: object): { executablePath: string };
+    cli(): object;
+    desktop(): {
+      executablePath: string;
+      bytes: number;
+      sha256: string;
+    };
     verify(value: object): string;
+    describe(): {
+      absolutePath: string;
+      pathLookupAllowed: boolean;
+      exactVersionRequired: boolean;
+      exactHashRequiredAcrossOperations: boolean;
+      sameIdentityAndHashRequiredWithinOperation: boolean;
+      unknownOrChangedIdentityEffect: string;
+    };
   };
-  functions.cli({});
-  const snapshot = functions.desktop({});
+  functions.cli();
+  const snapshot = functions.desktop();
   assert.equal(
     snapshot.executablePath,
     "C:\\Program Files\\Docker\\Docker\\resources\\cli-plugins\\docker-desktop.exe",
   );
-  assert.ok(signatures[0]?.includes("resources\\bin\\docker.exe"));
-  assert.ok(signatures[1]?.includes(snapshot.executablePath));
+  assert.equal(
+    openedPaths[0],
+    "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
+  );
+  assert.equal(openedPaths[1], snapshot.executablePath);
+  const contract = functions.describe();
+  assert.equal(contract.absolutePath, openedPaths[0]);
+  assert.equal(contract.pathLookupAllowed, false);
+  assert.equal(contract.exactVersionRequired, false);
+  assert.equal(contract.exactHashRequiredAcrossOperations, false);
+  assert.equal(contract.sameIdentityAndHashRequiredWithinOperation, true);
+  assert.equal(
+    contract.unknownOrChangedIdentityEffect,
+    "fail_closed_before_docker_effect",
+  );
+  assert.equal(
+    snapshot.sha256,
+    createHash("sha256").update(content).digest("hex").toUpperCase(),
+  );
   assert.equal(functions.verify(snapshot), snapshot.executablePath);
   assert.throws(
     () =>
       functions.verify({ ...snapshot, executablePath: "C:\\untrusted.exe" }),
     /docker_cli_replaced/u,
   );
-  content = "changed";
+  content = "changed!";
   assert.throws(() => functions.verify(snapshot), /docker_cli_replaced/u);
+  assert.equal(openOffset, null);
+  const beforeLarge = readCount;
+  simulatedBytes = 256 * 1_024 * 1_024 + 1;
+  const large = functions.desktop();
+  assert.equal(large.bytes, simulatedBytes);
+  assert.ok(readCount > beforeLarge + 2);
+  assert.equal(largestRead, 64 * 1_024);
+  assert.equal(openOffset, null);
+  simulatedBytes = null;
+  for (observedSizeDelta of [-1, 1]) {
+    assert.throws(() => functions.desktop(), /docker_cli_file_untrusted/u);
+    assert.equal(openOffset, null);
+  }
+  observedSizeDelta = 0;
+  for (replacement of ["at_open", "during_read", "at_path"] as const) {
+    assert.throws(() => functions.desktop(), /docker_cli_replaced/u);
+    assert.equal(openOffset, null);
+  }
+  replacement = "redirect";
+  assert.throws(() => functions.desktop(), /docker_cli_path_untrusted/u);
+  assert.equal(openOffset, null);
 });
 
 /**
  * 固定構成と三観測不能を別Processで反証する。
- * @responsibility null pair、絶対Path、NUL、署名確認の固定五項目、元環境不変と不明時の停止を判定する。
+ * @responsibility null pair、絶対Path、NUL、元環境不変と不明時の停止を判定する。
  * @trace ERB-IT-001
  * @trace ERB-IT-002
  * @precondition 既存の用途固定PA観測だけをfixture内で差し替える。
@@ -250,6 +346,7 @@ test("Docker環境は固定四項目と用途別Driveを構成し観測不能を
   const expectedExports = ["prepareIsolation", "executeIsolation"].sort();
   const actualExports = Object.keys(dockerIsolation).sort();
   expectedExports.push(
+    "buildWorkspaceSubmoduleMountPair",
     "initializeIsolation",
     "describeIsolationConfiguration",
     "inspectDockerEnvironment",

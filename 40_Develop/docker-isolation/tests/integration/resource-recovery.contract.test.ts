@@ -10,15 +10,50 @@
  * @boundary Direct Boundary: 固定Runner結果→資源処置。
  */
 import assert from "node:assert/strict";
-import { cleanupDockerResource } from "../../src/cleanup/operations.ts";
 import test from "node:test";
+import { cleanupDockerResource } from "../../src/cleanup/operations.ts";
 import {
   type DockerRecoveryCommandResult,
   discoverSubmittedDockerResource,
-  observeSubmittedDockerResourceAbsent,
+  inspectObservedDockerResource,
   observeExpectedDockerResource,
+  observeSubmittedDockerResourceAbsent,
 } from "../../src/cleanup/resource.ts";
 import type { DockerResourceExpectation } from "../../src/cleanup/types.ts";
+
+/** @trace ERB-IT-004 回収済みinspectは大きさでなく終了とJSONの形を検査する。 */
+test("回収済みの大きいinspect応答も単一のJSON実体なら解析できる", () => {
+  const id = "a".repeat(64);
+  const inspected = { Id: id, note: "x".repeat(1_048_577) };
+  const stdout = JSON.stringify([inspected]);
+  assert.deepEqual(
+    inspectObservedDockerResource(
+      (argv) => {
+        assert.deepEqual(argv, ["container", "inspect", id]);
+        return commandResult(stdout);
+      },
+      "container",
+      id,
+    ),
+    inspected,
+  );
+  assert.equal(
+    inspectObservedDockerResource(
+      () => ({ ...commandResult(stdout), stderr: "unconfirmed" }),
+      "container",
+      id,
+    ),
+    null,
+  );
+  assert.equal(
+    inspectObservedDockerResource(
+      () => commandResult(JSON.stringify([inspected, inspected])),
+      "container",
+      id,
+    ),
+    null,
+  );
+});
 
 /**
  * 不正用途・Identityは観測や削除の前に拒否する。
@@ -604,9 +639,18 @@ function exactAuthRunner(networkNames: readonly string[] = ["none"]) {
  * @boundary PRL-IT-013=Direct Boundary: docker-isolation Test Source→資源観測・回収
  */
 test("Docker資源回収はexact IDと元名・所有Labelを照合して削除する", async () => {
-  const fixture = exactContainerRunner();
+  const overPreviousLimit = " ".repeat(1_048_577);
+  const fixture = exactContainerRunner({
+    Metadata: { Padding: overPreviousLimit },
+  });
+  const run: typeof fixture.runDockerCommand = (argv) => {
+    const reply = fixture.runDockerCommand(argv);
+    return argv[1] === "ls" && reply.status === 0
+      ? { ...reply, stdout: reply.stdout + overPreviousLimit }
+      : reply;
+  };
   assert.equal(
-    await cleanupDockerResource(fixture.runDockerCommand, {
+    await cleanupDockerResource(run, {
       kind: "container",
       dockerId: fixture.dockerId,
       expectedName: "crdd-codex-0123456789abcdef",

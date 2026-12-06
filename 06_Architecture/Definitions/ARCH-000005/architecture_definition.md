@@ -7,23 +7,23 @@ Architecture ID: `ARCH-000005`
 
 ## 1. 責務と境界
 
-Project／Portfolioの状態を根拠と不完全性付きで読む責務と、Task根拠に基づくObjective／Milestoneの受入判断を記録する責務を分ける。読取り投影は正本変更Authorityを持たず、受入判断記録はObjective／Milestoneの受入・差戻し・判断待ちだけを扱う。Task完了、Objective受入、Milestone受入を分け、complete／partial／restricted／stale／conflicting／unknownを項目ごとに保つ。Portfolio比較でも不足を一つの健康度へ隠さない。
+Project／Portfolioの状態を根拠と不完全性付きで読む責務と、Objectiveの成果受入を記録する責務を分ける。読取り投影は正本を変更しない。Taskの完了とObjectiveの成果受入を区別し、Milestoneの進行状態はロードマップから読む。complete／partial／restricted／stale／conflicting／unknownを項目ごとに保ち、Portfolio比較でも不足を一つの健康度へ隠さない。
 
 | 区分 | 内容 |
 |---|---|
-| 状態Owner | 読取り投影: Project Management Projection。受入判断記録: Objective／Milestone Acceptance Decision Record |
-| 所有する責務 | Project／Milestone／Objective／Task状態と複数Project比較の読取り投影。Project運営者が行ったObjective／Milestoneの受入・差戻し・判断待ちの記録 |
+| 状態Owner | 読取り投影: Project Management Projection。受入判断記録: Objective Acceptance Decision Record |
+| 所有する責務 | Project／Milestone／Objective／Task状態と複数Project比較の読取り投影。Project運営者が行ったObjectiveの受入・差戻し・判断待ちの記録 |
 | 所有しない責務 | Task作成、Provider Effect、下位完了からの上位受入推定、Meeting候補採用、優先順位の自動決定、受入判断以外の正本更新 |
-| 主な外部境界 | Project正本、Quality／Roadmap等の正本、Objective／Milestone受入判断Port、Workbench／MCP |
+| 主な外部境界 | Project正本、Quality／Roadmap等の正本、Objective受入判断Port、Workbench／MCP |
 
 責務全体を一つの書込み可能なComponentとして扱わない。公開Portは次の二つに分ける。
 
-実装では読取り投影・Source解決をDomain Modelの用途別APIへ、Objective／Milestoneの明示判断記録をOrchestratorへ割り当てる。同じ利用者入口やPackage編成でも読取りと書込みの契約を分け、投影の参照・Task完了から受入判断を生成しない。以下のPortは交換契約の区分であり、新しい汎用Port Frameworkの導入を要求しない。
+実装では読取り投影・Source解決をDomain Modelの用途別APIへ、Objectiveの明示判断記録をOrchestratorへ割り当てる。同じ利用者入口やPackage編成でも読取りと書込みの契約を分け、投影の参照・Task完了から受入判断を生成しない。以下のPortは交換契約の区分であり、新しい汎用Port Frameworkの導入を要求しない。
 
 | Port | Owner | 許可する処置 | 禁止する処置 |
 |---|---|---|---|
 | Project Management Projection Port | Project Management Projection | Project／Milestone／Objective／Task状態と複数Project比較を読取り投影する | Project正本の変更、受入判断の記録、優先順位の自動決定 |
-| Objective／Milestone Acceptance Decision Port | Objective／Milestone Acceptance Decision Record | Project運営者が明示した受入・差戻し・判断待ちを対象Identityへ記録する | Task作成、Provider Effect、下位完了からの上位受入推定、SPEC-000006／SPEC-000007からの書込み |
+| Objective Acceptance Decision Port | Objective Acceptance Decision Record | 権限を持つ人が終了したObjectiveを判断する。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行完了を求める。 | 対象Objectiveの判断を記録し、回答と適用を分ける。Task作成、Provider起動、Git変更、ロードマップ更新は行わない。読取り投影およびSPEC-000006／SPEC-000007からは書き込まない |
 
 ## 2. UI観点の入力
 
@@ -38,7 +38,7 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
 |---|---|
 | [SPEC-000006](../../Analysis/SPEC-000006/architecture_analysis.md) | Projectと節目の現在状態を投影する |
 | [SPEC-000007](../../Analysis/SPEC-000007/architecture_analysis.md) | 複数Projectを比較可能な投影へ統合する |
-| [SPEC-000002](../../Analysis/SPEC-000002/architecture_analysis.md) | Task完了後のObjective受入とObjective受入後のMilestone受入を別判断として扱う |
+| [SPEC-000002](../../Analysis/SPEC-000002/architecture_analysis.md) | Taskの完了から成果受入を推定せず、対象Objectiveへの明示判断だけを記録する |
 | [SPEC-000011](../../Analysis/SPEC-000011/architecture_analysis.md) | Consumer固有Storeを作らず同じProject Context結果契約を保つ |
 
 ## 4. 両観点の統合判断
@@ -47,11 +47,11 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
 
 | 入力 | 観点 | State Owner | Authority | Effect／非該当 | Failure Boundary | Lifecycle |
 |---|---|---|---|---|---|---|
-| UI-000004 | UI | Project Management Projection | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／Milestoneを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない | Task完了やObjective受入だけからMilestone受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する | Task完了／Objective受入／Milestone受入を別にする / Milestone→目的と受入条件→Task根拠→受入判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown） / プロジェクト→現在投影→不足・競合→情報源→次の判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting） / Portfolio→差→対象範囲（Coverage）→Project→情報源（Source） /  |
+| UI-000004 | UI | Project Management Projection | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない | Task完了だけからObjectiveの成果受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する | Task完了とObjectiveの成果受入を区別する / （関連があれば節目→）目的と受入条件→Task根拠→成果受入 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown） / プロジェクト→現在投影→不足・競合→情報源→次の判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting） / Portfolio→差→対象範囲（Coverage）→Project→情報源（Source） /  |
 | UI-000007 | UI | Project Management Projection | UI契約はAuthorityを発行しない。Consumerは許可された同じRepository Project Contextを読む。 | UI契約はEffectを定義しない | Consumerごとに異なるStoreや意味を作り、Role外Contextを推測表示する | Consumer→同じProject Context→同じ範囲・根拠・不完全性 |
 | SPEC-000006 | SPEC | Project Management Projection | Project情報を閲覧できる主体。投影は正本変更Authorityを持たない | 読取り投影だけを返し、Project正本を変更しない。 | 競合・欠測・開示制限を正常値で補完しない。 | [情報源解決] -> [完全／partial／stale／conflicting]  -> [根拠付きProject View] |
 | SPEC-000007 | SPEC | Project Management Projection | 各Projectを閲覧できる主体。比較から優先順位の決定を自動発行しない | 読取り投影だけを返し、非開示Projectを探索・変更しない。 | 非開示Projectの存在を漏らさず、異なるCoverageを同等と扱わない。 | [比較対象解決] -> [Project別Coverage保持] -> [比較可能／比較不能] |
-| SPEC-000002 | SPEC | Objective／Milestone Acceptance Decision Record | Project運営者がTask根拠からObjective受入を、Objective受入記録からMilestone受入を判断する。下位完了から上位受入を推定しない | Objective／Milestoneの受入・差戻し・判断待ちだけを記録する。Task作成やProvider Effectは発行しない | Task完了からObjective受入を推定した場合、またはObjective差戻し／判断待ちからMilestone判断を開始した場合はEffect 0で停止する | Task完了→Objective受入／差戻し／判断待ち。Objective受入済みだけ→Milestone受入／差戻し／判断待ち |
+| SPEC-000002 | SPEC | Objective Acceptance Decision Record | 権限を持つ人が終了したObjectiveを判断する。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行完了を求める。 | 対象Objectiveの判断を記録し、回答と適用を分ける。Task作成、Provider起動、Git変更、ロードマップ更新は行わない。 | 対象、同じ調停の試行と根拠、現在の受入条件または認可を確認できない場合は、判断を適用しない。 | Task完了とObjectiveの成果受入を別に記録する |
 | SPEC-000011 | SPEC | Project Management Projection | 呼出し元の既存AuthorityとRepository Role内の開示範囲だけを用いる | 同じProject Contextを読取りで返し、Consumer固有Storeや正本変更を発生させない | Consumer固有値で意味を変える、Role外Contextを推測する、競合をCurrentとして返す | Consumer入力→同じProject Context契約→同じ範囲・根拠・不完全性 |
 
 ## 5. 構造と依存方向
@@ -61,7 +61,7 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
             │ 判断根拠                                  │ Authority
             ▼                                           ▼
  [Project Management Projection]             [Acceptance Decision Port]
-       Owner: 読取り投影                  Owner: Objective／Milestone
+       Owner: 読取り投影                  Owner: Objective
        Input: SPEC-000006／000007          Acceptance Decision Record
        Effect: 正本変更なし                Input: SPEC-000002
                     │                     Effect: 受入／差戻し／判断待ち
@@ -71,7 +71,7 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
        [Coverageを保った比較]             [Task作成／Provider Effectなし]
 
        ※ 両PortはAuthorityを共有しない。
-       ※ Task完了→Objective受入→Milestone受入を自動推定しない。
+       ※ Task完了だけから成果受入を推定しない。Milestoneの状態は更新しない。
 ```
 
 各入力はSibling contractであり、前の入力のAuthority、EffectまたはLifecycleを暗黙に継承しない。UI契約は利用者へ認識・操作・Feedbackを提供するが、AuthorityやEffectを発行しない。
@@ -82,22 +82,22 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
 
 | 入力 | State Owner | Authority | Effect／非該当 |
 |---|---|---|---|
-| UI-000004 | Project Management Projection | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／Milestoneを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない |
+| UI-000004 | Project Management Projection | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない |
 | UI-000007 | Project Management Projection | UI契約はAuthorityを発行しない。許可された同じRepository Project Contextを読む | UI契約はEffectを定義しない |
 | SPEC-000006 | Project Management Projection | Project情報を閲覧できる主体。投影は正本変更Authorityを持たない | 読取り投影だけを返し、Project正本を変更しない。 |
 | SPEC-000007 | Project Management Projection | 各Projectを閲覧できる主体。比較から優先順位の決定を自動発行しない | 読取り投影だけを返し、非開示Projectを探索・変更しない。 |
-| SPEC-000002 | Objective／Milestone Acceptance Decision Record | Project運営者がTask根拠からObjective受入を、Objective受入記録からMilestone受入を判断する。Objective差戻し／判断待ちではMilestone判断Authorityを発行せず、下位完了から上位受入を推定しない | Objective／Milestoneの受入・差戻し・判断待ちだけを記録する。Task作成やProvider Effectは発行しない |
+| SPEC-000002 | Objective Acceptance Decision Record | 権限を持つ人が終了したObjectiveを判断する。適用時は同じ調停の試行と現在の受入条件を確認し、受入を選んだ場合は全Taskの試行完了を求める。 | 対象Objectiveの判断を記録し、回答と適用を分ける。Task作成、Provider起動、Git変更、ロードマップ更新は行わない。 |
 | SPEC-000011 | Project Management Projection | 呼出し元の既存AuthorityとRepository Role内の開示範囲だけを用いる | 同じProject Contextを読取りで返し、Consumer固有Storeや正本変更を発生させない |
 
-公開Interfaceは入力IDと対応する契約を保持し、別入力のAuthority、EffectまたはLifecycleを暗黙に継承しない。SPEC-000006／SPEC-000007はProject Management Projection Portだけを使用し、Objective／Milestone Acceptance Decision Portへ到達できない。SPEC-000002の受入判断記録は、読取り投影を正本更新可能にするAuthorityではない。
+公開Interfaceは入力IDと対応する契約を保持し、別入力のAuthority、EffectまたはLifecycleを暗黙に継承しない。SPEC-000006／SPEC-000007はProject Management Projection Portだけを使用し、Objective Acceptance Decision Portへ到達できない。SPEC-000002の受入判断記録は、読取り投影を正本更新可能にするAuthorityではない。
 
 ## 7. 失敗・回復・観測
 
-- UI-000004: Task完了やObjective受入だけからMilestone受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する Effect: UI契約はEffectを定義しない
+- UI-000004: Task完了だけからObjectiveの成果受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する Effect: UI契約はEffectを定義しない
 - UI-000007: Consumerごとに異なるStoreや意味を作り、Role外Contextを推測表示する Effect: UI契約はEffectを定義しない
 - SPEC-000006: 競合・欠測・開示制限を正常値で補完しない。 Effect: 読取り投影だけを返し、Project正本を変更しない。
 - SPEC-000007: 非開示Projectの存在を漏らさず、異なるCoverageを同等と扱わない。 Effect: 読取り投影だけを返し、非開示Projectを探索・変更しない。
-- SPEC-000002: Task完了からObjective受入を推定した場合、Objective差戻し／判断待ちからMilestone判断を開始した場合、またはObjective受入だけからMilestone受入を推定した場合はEffect 0で停止する。Effect: Objective／Milestoneの受入・差戻し・判断待ちだけを記録する。Task作成やProvider Effectは発行しない。
+- SPEC-000002: 対象、同じ調停の試行と根拠、現在の受入条件または認可を確認できない場合は、判断を適用しない。 Effect: 対象Objectiveの判断を記録し、回答と適用を分ける。Task作成、Provider起動、Git変更、ロードマップ更新は行わない。
 - SPEC-000011: Consumer固有値で意味を変える、Role外Contextを推測する、競合をCurrentとして返す。Effect: 同じProject Contextを読取りで返し、Consumer固有Storeや正本変更を発生させない。
 
 - 入力が固有Recoveryを定義しない場合、Architectureから追加しない。
@@ -107,11 +107,11 @@ Project／Portfolioの状態を根拠と不完全性付きで読む責務と、T
 
 | 入力 | 保護する失敗境界 | 検証意図 |
 |---|---|---|
-| UI-000004 | Task完了やObjective受入だけからMilestone受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
+| UI-000004 | Task完了だけからObjectiveの成果受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
 | UI-000007 | Consumerごとに異なるStoreや意味を作り、Role外Contextを推測表示する | Consumerを変えてもProject Contextの範囲、根拠、不完全性および共有分析が一致することを確認する。 |
 | SPEC-000006 | 競合・欠測・開示制限を正常値で補完しない。 | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
 | SPEC-000007 | 非開示Projectの存在を漏らさず、異なるCoverageを同等と扱わない。 | 正常、境界、失敗、判断不能および対応関係を、具体的な試験手順を先取りせず観測可能な意味で確認する。 |
-| SPEC-000002 | Task完了からObjective受入を推定した場合、Objective差戻し／判断待ちからMilestone判断を開始した場合、またはObjective受入だけからMilestone受入を推定した場合はEffect 0で停止する | 受入・差戻し・判断待ちの分離、Objective受入済みだけがMilestone判断へ進むこと、および下位状態からの非推定を、委任受付およびTask作成から分けて確認する |
+| SPEC-000002 | 対象、同じ調停の試行と根拠、現在の受入条件または認可を確認できない場合は、判断を適用しない。 | 同じ調停のTask試行に結び付く根拠を使うこと、明示回答と適用が別であること、同じ判断の再照会が可能なこと、委任受付・Task作成・Git操作から独立していることを確認する。 |
 | SPEC-000011 | Consumer固有値で意味を変える、Role外Contextを推測する、競合をCurrentとして返す | 人間、AI、MCPおよびWorkbenchで同じProject Context結果契約と非開示境界を確認する |
 
 共通品質を理由に、入力固有の失敗、非該当Effectまたは終了条件を一つの成功状態へまとめない。
@@ -148,15 +148,15 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| 基準版なし | なし（v0.22新規） | Project Management Projection／Objective・Milestone Acceptance Decision Record | 新規 | 実装Evidence未作成 | 読取り投影の物理Schema／Workbench実測と、受入判断Port／Recordの実装・試験Evidenceが未接続 |
+| 基準版なし | なし（v0.22新規） | Project Management Projection／Objective Acceptance Decision Record | 新規 | 成果受入は現行の分割保存とServer結合試験へ接続 | Workbenchの受入操作は未接続。読取り投影の検証とは区別する |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 
 ## 10. 実装と検証への引き渡し
 
-- 実装は「Project／Milestone／Objective／Task状態と複数Project比較の読取り投影」を所有するCore、Objective／Milestoneの受入判断だけを記録するPort、および外部境界を扱うAdapterを分ける。
+- 実装は「Project／Milestone／Objective／Task状態と複数Project比較の読取り投影」を所有するCore、Objectiveの受入判断だけを記録するPort、および外部境界を扱うAdapterを分ける。
 - 対象解決→Source観測→項目別投影→必要時に比較→結果返却を段階的な結合試験で確認する。
-- 受入判断Portは、対象IdentityとProject運営者の明示判断を検証してから、受入・差戻し・判断待ちのいずれか一件だけを記録する。Objective受入済みだけがMilestone判断へ進み、Objective差戻し／判断待ちは同じObjectiveへ戻る。読取り投影Portからの呼出し、Task作成、Provider Effect、下位完了からの推定、およびObjective差戻し／判断待ちからのMilestone判断開始がEffect 0になることを確認する。
+- 受入判断Portは、終了した調停・対象Objective・判断者の権限を確認し、明示回答と適用を別に記録する。受入時は全Taskの試行完了と同じ調停に属する根拠を確認する。読取り投影、Task作成、Provider起動、Git操作、ロードマップ更新はこの判断の責務に含めない。
 - 受入段階の混同、欠測の正常化、Restricted Sourceの存在漏洩、古い値の現在値化を理由別に反証する。
 - 取消・cleanup・Recoveryは非該当。再観測は新しい読取りとして扱う。
 

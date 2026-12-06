@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { readFileDiff } from "../../src/repository/changes.ts";
+import { readWorkspaceStagingDiff } from "../../src/repository/changes.ts";
 import { readTree, validateRelativePath } from "../../src/repository/files.ts";
 import { getRepository } from "../../src/repository/location.ts";
 
@@ -150,21 +150,53 @@ test("Repository Treeを遅延展開し選択Fileの差分を区分して読む"
       ["docs/あ.txt", false, false, false],
     ],
   );
-  const prepared = readFileDiff(
+  const prepared = readWorkspaceStagingDiff(
     verified.capability,
-    changes,
     "docs/prepared.md",
   );
-  assert.match(prepared.preparedPatch, /\+prepared/u);
-  assert.equal(prepared.workingPatch, "");
-  const working = readFileDiff(verified.capability, changes, "docs/working.md");
-  assert.match(working.workingPatch, /\+working/u);
+  assert.match(prepared.stagedPatch, /\+prepared/u);
+  assert.equal(prepared.unstagedPatch, "");
+  const working = readWorkspaceStagingDiff(
+    verified.capability,
+    "docs/working.md",
+  );
+  assert.match(working.unstagedPatch, /\+working/u);
+  assert.deepEqual(
+    readWorkspaceStagingDiff(verified.capability, "docs/new.md"),
+    {
+      path: "docs/new.md",
+      stagedPatch: "",
+      unstagedPatch: "",
+      untracked: true,
+    },
+  );
   assert.throws(
     () => readTree(verified.capability, changes, "docs", first.nextCursor, 10),
     /repository_worktree_cursor_invalid/u,
   );
   assert.throws(
-    () => readFileDiff(verified.capability, changes, "../outside.txt"),
+    () => readWorkspaceStagingDiff(verified.capability, "../outside.txt"),
     /repository_worktree_path_invalid/u,
   );
+  const linked = path.join(root, "linked");
+  git(root, ["worktree", "add", "--detach", linked, "HEAD"]);
+  for (const target of [root, linked]) {
+    const observed = getRepository(target);
+    assert.equal(observed.status, "completed");
+    if (observed.status !== "completed")
+      throw Error("fixture_repository_invalid");
+    fs.unlinkSync(path.join(target, "root.txt"));
+    const unstaged = readWorkspaceStagingDiff(observed.capability, "root.txt");
+    assert.equal(unstaged.stagedPatch, "");
+    assert.match(unstaged.unstagedPatch, /^-root\r?$/mu);
+    git(target, ["add", "-u", "--", "root.txt"]);
+    const staged = readWorkspaceStagingDiff(observed.capability, "root.txt");
+    assert.equal(staged.unstagedPatch, "");
+    assert.match(staged.stagedPatch, /^-root\r?$/mu);
+    assert.equal(staged.untracked, false);
+    assert.throws(
+      () => readWorkspaceStagingDiff(observed.capability, "absent.txt"),
+      /repository_file_not_found/u,
+    );
+  }
 });

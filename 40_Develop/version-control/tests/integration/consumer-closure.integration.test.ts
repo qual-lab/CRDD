@@ -15,16 +15,15 @@ import test from "node:test";
 import {
   type ChangesResult,
   type ChangesCommitRequest,
-  type WorkspaceCommitMergeRequest,
-  type CommitMergeResult,
   commitChanges,
   removeReference,
-  mergeWorkspaceCommit,
+  mergeRegisteredWorkspaceCommit,
   pushRepositoryRevision,
   type ReferenceRemoveRequest,
   type ReferenceResult,
   type Repository,
   type RepositoryPushRequest,
+  type WorkspaceMergeResult,
 } from "../../src/index.ts";
 import { getRepository } from "../../src/repository/location.ts";
 
@@ -65,8 +64,10 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
     ) => ChangesResult;
     merge: (
       repository: Repository,
-      request: WorkspaceCommitMergeRequest,
-    ) => CommitMergeResult;
+      workspaceId: string,
+      sourceCommit: string,
+      authorizeBeforeIssue: () => boolean,
+    ) => WorkspaceMergeResult;
     push: (
       repository: Repository,
       request: RepositoryPushRequest,
@@ -77,12 +78,12 @@ test("完成操作は既存の明示Request／Result型で参照できる", () =
     ) => ReferenceResult;
   } = {
     create: commitChanges,
-    merge: mergeWorkspaceCommit,
+    merge: mergeRegisteredWorkspaceCommit,
     push: pushRepositoryRevision,
     reference: removeReference,
   };
   assert.equal(operations.create, commitChanges);
-  assert.equal(operations.merge, mergeWorkspaceCommit);
+  assert.equal(operations.merge, mergeRegisteredWorkspaceCommit);
   assert.equal(operations.push, pushRepositoryRevision);
   assert.equal(operations.reference, removeReference);
 });

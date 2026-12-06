@@ -473,7 +473,7 @@ test("CLI公開契約は通常速度・API課金禁止を明示し配布検証�
 
   assert.equal(
     describeDockerProviderAssets("codex").identity.executorSeccompProfileSha256,
-    "01e577dd6fc81e04987af29b05389e9432dc0623a66aa435fd2f31f2b1070b95",
+    "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
   );
   assert.equal(
     buildInputs.codex.identity.executorSeccompBaselineCommit,

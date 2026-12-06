@@ -20,46 +20,6 @@ const packageRoot = path.resolve(import.meta.dirname, "../..");
 const repositoryRoot = path.resolve(packageRoot, "../..");
 
 /**
- * Workbench助言の本番入口を署名資格発行から分離する。
- * @responsibility 単体Repositoryの検証済みRootだけを助言Factoryへ渡すことを確認する。
- * @trace ERB-IT-021
- * @precondition 現在のLauncherと助言Sourceを直接読む。
- * @stimulus 発行import、Factory引数、旧消費依存の残存を検査する。
- * @observation 一引数の本番接続と旧署名Gate名の不存在。
- * @oracle 互換用の資格引数や常時成功Gateを残さない。
- * @cleanup N/A: Source読取りだけでServer・Providerを起動しない。
- * @boundary ERB-IT-021=Direct Boundary: Workbench Launcher→助言Factory。
- */
-test("Workbench助言の本番入口は署名発行を注入しない", () => {
-  const launcher = readFileSync(
-    path.join(packageRoot, "src/cli/command.ts"),
-    "utf8",
-  );
-  const runtime = readFileSync(
-    path.join(
-      repositoryRoot,
-      "40_Develop/coordinator/src/lifecycle/execution.ts",
-    ),
-    "utf8",
-  );
-  assert.doesNotMatch(launcher, /issueVerifiedCoordinatorPackageCapability/);
-  assert.match(launcher, /session:\s*openTaskSession\(context\)/u);
-  assert.match(
-    launcher,
-    /function resolveLocalAiContext[\s\S]*?rootCapability:\s*verified\.capability,/u,
-  );
-  assert.match(
-    launcher,
-    /createAiRequests\(\s*\(\)\s*=>\s*resolveLocalAiContext\(repositoryRoot\)\s*,?\s*\)/u,
-  );
-  assert.doesNotMatch(
-    runtime,
-    /consumeVerifiedPackage|verifiedPackageCapability|issueVerifiedPackageCapability|workbench_ai_advice_release_verification_required/,
-  );
-  assert.match(runtime, /function runRepositoryAdvice\(\s*root: Repository,/);
-});
-
-/**
  * Import／Export宣言がRuntime valueを搬送するか判定する。
  *
  * @responsibility type-only宣言を実行時依存へ数えず、default・namespace・value named importを識別する。
@@ -430,7 +390,7 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
   const types = readFileSync(path.join(packageRoot, "src/index.ts"), "utf8");
   const declarations = types.replace(/\/\*[\s\S]*?\*\//gu, "");
   const namedTypeExports =
-    /export type\s*\{([^}]+)\}\s*from\s*"(?:\.\/[^"]+\.ts|@qual-lab\/crdd-coordinator)"\s*;/gsu;
+    /export type\s*\{([^}]+)\}\s*from\s*"(?:\.\/[^"]+\.ts|@qual-lab\/crdd-(?:coordinator|execution-model))"\s*;/gsu;
   assert.equal(declarations.replace(namedTypeExports, "").trim(), "");
   assert.deepEqual(
     [...declarations.matchAll(namedTypeExports)]
@@ -439,21 +399,24 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
       .filter(Boolean)
       .sort(),
     [
-      "AiRequestMode",
-      "AiRequestSnapshot",
-      "AiResultItem",
+      "AiSelectionResourceResponse",
       "AiSelectionView",
       "ExecutionActivityObservation",
       "ManagementResult",
       "ManagementView",
       "OwnerArtifactCatalog",
       "ProjectPageResponse",
-      "ProjectPlanObservation",
-      "ProjectQualityObservation",
-      "RepositoryFilesResponse",
+      "RegisteredWorkspaceChanges",
+      "RegisteredWorkspaceDiff",
+      "RegisteredWorkspaceTree",
       "ViewResponse",
+      "WorkAttemptReviewDetails",
+      "WorkObjectivePage",
+      "WorkObjectiveProgress",
+      "WorkTaskPage",
       "WorkbenchHttpRoute",
-      "WorkspaceHttpRoutes",
+      "WorkspaceGitStatus",
+      "WorkspaceStagingDiffResponse",
     ],
   );
   assert.match(

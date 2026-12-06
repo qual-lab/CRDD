@@ -17,7 +17,7 @@
 | 実行開始 | `repositoryRevision` | 計画・Queue・受付要求が基づく改訂。要求の同一性にも含まれるため維持する。 |
 | 実行再開 | `repositoryRevision` | 再開対象は認証済み本人・リポジトリ・`requestId`で特定できる。公開入力から外す候補だが、元Queueの改訂を使って元要求の同一性を確認し、状態照会先にもその改訂を使うことが前提。現在HEADでの補完や、元の実行が見つからない場合の新規実行は認めない。 |
 
-実装の確認先: [判断の受付](../../../40_Develop/coordinator/src/lifecycle/decision.ts)、[判断の保存](../../../40_Develop/execution-model/src/decision/validation.ts)、[実行の受付・再入場](../../../40_Develop/coordinator/src/lifecycle/execution.ts)。D-63のA-2として回答・適用・閉鎖の公開入力から世代と改訂を外し、提案の作成では維持した。実行再開の公開入力は未変更。認可・保存排他・内部の状態照合は維持する。
+現行の確認先は[判断の受付](../../../40_Develop/coordinator/src/api.ts)と[分割保存の判断](../../../40_Develop/execution-model/src/work/decision.ts)。以下はD-63当時の経緯：A-2として回答・適用・閉鎖の公開入力から世代と改訂を外し、提案の作成では維持した。この時点では実行再開の公開入力を変更せず、認可・保存排他・内部の状態照合も維持した。
 
 ## 公開APIの例示項目（D-58）
 
@@ -45,8 +45,54 @@
 | Visual Preview | `closeOwnedBrowserProcessTree` | 0 | 同じ公開契約。共有ブラウザー試験が利用。維持。 |
 | Access Management | `HostInitializationStateResult` | 0 | 初期化観測の戻り型。機能は維持し、型名自体の公開が必要か別途判断する。 |
 | Access Management | `ManagementRequest` | 0 | 管理認可の入力型。機能は維持し、型名自体の公開が必要か別途判断する。 |
+| Access Management | `ManagementReadKind` | 0 | D-58でパッケージ入口から公開名を外した。管理処理が内部で使う型定義と公開操作の入力契約は維持する。 |
+| CRDD Server | `ProjectPlanObservation` | 0 | D-58でパッケージ入口から公開名を外した。文脈取得の内部結果型と処理は維持する。 |
 | AI Adapter | `ModelSelectionResult` | 0 | [モデル選定の公開結果](../../../06_Architecture/Details/ai-adapter/01_Architecture.md)で宣言。維持。 |
 | Executor | `CancelArguments` | 0 | [公開Executorの取消引数](../../../06_Architecture/Details/executor/01_Architecture.md)で宣言。維持。 |
 | Version Control | `FixedRevisionIdentity` | 0 | [改訂・技術Identityの公開型](../../../06_Architecture/Details/version-control/01_Architecture.md)として宣言。維持。 |
 
-公開型全体の一次検索では、13パッケージの346型のうち175型で、他パッケージの製品ソースによる直接の型名参照を確認できなかった。型推論・シグネチャ・設計上の公開保証はこの件数に表れない。この表では例示項目だけを個別判定し、残りは未判定とする。公開APIはまだ撤去しない。
+一次検索時点では、13パッケージの346型のうち175型で、他パッケージの製品ソースによる直接の型名参照を確認できなかった。型推論・シグネチャ・設計上の公開保証はこの件数に表れない。切替後の再集計とD-58で確定した処置は後述する。
+
+## R-3：分割保存への切替後の公開型再集計
+
+基準は `37fbb9217` ＋2026-12-06の作業差分（D-58で下記2型の公開を外す前）。15パッケージのうち、package.jsonの `exports` を持つ13パッケージの16入口を対象にした。パッケージ外からの名前参照は製品の `src/`・`bin/` と `template/tools/` の403ファイルで、TypeScriptが解決する定義を照合した。試験・手動検証・再公開だけは利用数に含めない。型として使える公開名を入口ごとに数え、同名でも別定義は区別する。
+
+| パッケージ | 公開入口 | 公開型 | 外部から名前で参照 | 名前参照なし・別の公開型や入出力との接続を確認 | 上記の接続を機械走査で未確認 |
+|---|---:|---:|---:|---:|---:|
+| access-management | 1 | 13 | 10 | 2 | 1 |
+| ai-adapter | 1 | 11 | 6 | 5 | 0 |
+| checker | 0 | 0 | 0 | 0 | 0 |
+| configuration-model | 1 | 15 | 8 | 7 | 0 |
+| coordinator | 2 | 19 | 7 | 9 | 3 |
+| crdd-server | 2 | 19 | 18 | 0 | 1 |
+| docker-isolation | 1 | 18 | 13 | 5 | 0 |
+| document-model | 2 | 125 | 43 | 81 | 1 |
+| execution-intelligence | 1 | 13 | 2 | 11 | 0 |
+| execution-model | 1 | 28 | 27 | 0 | 1 |
+| executor | 1 | 31 | 21 | 5 | 5 |
+| lock | 1 | 4 | 3 | 1 | 0 |
+| version-control | 1 | 30 | 8 | 22 | 0 |
+| visual-preview | 1 | 10 | 0 | 10 | 0 |
+| workbench-ui | 0 | 0 | 0 | 0 | 0 |
+| 合計 | 16 | 336 | 166 | 158 | 12 |
+
+公開688シンボルの入出力・型引数・構成型の有限走査と、明示シグネチャ・派生型を照合した。調査上限に達したシンボルがあるので、機械走査での未検出は未使用・削除可否の証拠ではない。残る12型は以下のとおり個別に定義、直接利用、公開契約を確認した。
+
+| パッケージ | 対象 | 現在の分類・処置 |
+|---|---|---|
+| Access Management | `ManagementReadKind` | 管理表示を分ける内部処理が利用。外部の名前参照や設計の公開宣言は確認できない。D-58で定義を残し公開名だけを外した。 |
+| Coordinator | `AuthenticationResult`、`DockerRepairResult`、`RecoveryResult` | 正式な認証・修復・回復の結果を公開処理から導出する型。廃止した単一保存の型ではないため維持。 |
+| CRDD Server | `ProjectPlanObservation` | 現行の文脈取得側のリリース計画観測に使用。Workbench等からの名前参照は確認できない。D-58で観測と型定義を維持し、公開名だけを外した。 |
+| Document Model | `RepositoryQualityProjection` | 公開の品質読取り結果の `result` に入る。名前の直接参照がなくても公開結果の構造を担うため維持。 |
+| Execution Model | `WorkObjectiveContinuation` | 現行の `readAuthorizedWorkObjectiveContinuation` の結果。旧計画の型ではなく、分割保存で継続先を表すため維持。 |
+| Executor | `CancelArguments`、`ProcessStartedNotice`、`ResourceCleanupCallbacks`、`StartInput`、`WorkspaceSubmoduleMount` | 公開の取消・開始、コールバック・実行要求の構成型。実行と回収の境界のため維持。 |
+
+外部から名前で参照されない170型の、今回の処置を次のとおりとする。型の構造が公開契約に含まれることと、外部がその型名を直接使うことは区別する。
+
+| 処置 | 件数 | 根拠と対象 |
+|---|---:|---|
+| 残す | 168 | 公開される入出力・別の公開型に接続する158型と、個別照合で現行の公開結果や実行境界に必要と確認した10型。今回の旧方式撤去では公開名も維持する。 |
+| 公開名のみ外す | 2 | D-58の人間判断に従って `ManagementReadKind`、`ProjectPlanObservation` をパッケージ入口から外した。内部で使う型定義は残す。 |
+| 型定義ごと削除 | 0 | この170型の中に、現行の利用も契約もない旧スナップショット専用の型は確認されなかった。 |
+
+公開名だけを2件外したため、この集計との差分は公開型336→334、外部から名前参照されない公開型170→168。公開操作の挙動は変わらない。

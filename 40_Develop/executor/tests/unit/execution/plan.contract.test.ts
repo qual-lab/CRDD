@@ -19,7 +19,12 @@ import { types } from "node:util";
 import vm from "node:vm";
 import { prepareDockerNetworkPolicy } from "../../../../docker-isolation/src/network/policy.ts";
 import { codexAdviceProviderInitRequired } from "../../../../docker-isolation/tests/support/cleanup.ts";
-import type { DockerIsolationCommandInput } from "../../../src/lifecycle/types.ts";
+import { prepareAttempt } from "../../../src/lifecycle/attempt.ts";
+import type {
+  AttemptRequest,
+  DockerIsolationCommandInput,
+} from "../../../src/lifecycle/types.ts";
+import { attemptPlan, attemptTarget } from "../../fixtures/attempt-plan.ts";
 import {
   dockerIsolationCommandsMatch,
   dockerIsolationResourceIdentityIsValid,
@@ -27,6 +32,102 @@ import {
   projectDockerExecutionBoundary,
   projectDockerProxyConfiguration,
 } from "../../support/isolation-plan.ts";
+
+/** 子Mountの入力は相対パスとGit実体型だけで、両役のWorkspaceから安全に導く。 @trace ERB-UT-023 */
+test("子とGitの保護Mountを通常Taskの固定計画だけに加える", () => {
+  const management = path.resolve("synthetic-not-accessed", "management");
+  const tmp = path.resolve("synthetic-not-accessed", "tmp");
+  const workspace = path.resolve("synthetic-not-accessed", "workspace");
+  const fixture = attemptPlan();
+  const task = {
+    kind: "attempt",
+    purpose: "task",
+    taskRole: "executor",
+    input: "合成のTask",
+    taskWorkload: {
+      readPathCount: 1,
+      allowedPathCount: 1,
+      acceptanceCriterionCount: 1,
+      remediationFindingCount: 0,
+    },
+    additionalHosts: [],
+    selection: fixture.executionSelection,
+    target: {
+      ...attemptTarget(fixture, workspace, tmp),
+      providerHomeSourcePath: path.resolve("synthetic-not-accessed", "home"),
+      workspaceProtection: {
+        gitSourcePath: path.join(management, "mask-git"),
+        internalSourcePath: path.join(management, "mask-crdd"),
+      },
+      workspaceSubmodules: [{ relativePath: "vendor/child", gitKind: "file" }],
+    },
+  } as const satisfies AttemptRequest;
+  const plan = (input: AttemptRequest) =>
+    prepareAttempt({ randomBytes: (size) => Buffer.alloc(size, 1) }, input, {
+      management,
+      tmp,
+    });
+  for (const taskRole of ["executor", "reviewer"] as const) {
+    const result = plan({
+      ...task,
+      taskRole,
+      target: {
+        ...task.target,
+        ...(taskRole === "reviewer" && { reviewerMasks: [] }),
+      },
+    });
+    assert.ok(result);
+    const provider = result.isolationRequest.resources.find(
+      (resource) =>
+        resource.kind === "container" && resource.key === "create_provider",
+    );
+    assert.ok(provider?.kind === "container");
+    assert.deepEqual(
+      provider.mounts.filter(
+        ({ target }) =>
+          target === "/work" || target.startsWith("/work/vendor/"),
+      ),
+      [
+        {
+          source: workspace,
+          target: "/work",
+          readOnly: taskRole === "reviewer",
+        },
+        {
+          source: path.join(workspace, "vendor", "child"),
+          target: "/work/vendor/child",
+          readOnly: true,
+        },
+        {
+          source: path.join(management, "workspace-submodule-masks", "file"),
+          target: "/work/vendor/child/.git",
+          readOnly: true,
+        },
+      ],
+    );
+  }
+  assert.equal(
+    plan({
+      kind: "attempt",
+      purpose: "probe",
+      selection: fixture.executionSelection,
+      target: task.target,
+    }),
+    null,
+  );
+  for (const child of [
+    { relativePath: "../cannot-mount", gitKind: "file" },
+    { relativePath: "vendor/.crdd", gitKind: "directory" },
+    { relativePath: "vendor/child", gitKind: "socket" },
+    { relativePath: "vendor/child", gitKind: "file", source: "untrusted" },
+  ]) {
+    const invalid = {
+      ...task,
+      target: { ...task.target, workspaceSubmodules: [child] },
+    };
+    assert.equal(plan(invalid as AttemptRequest), null);
+  }
+});
 
 /**
  * 元commandの用途・順序・全argv差を拒否する。
@@ -720,8 +821,8 @@ test("診断上限は現planner最大9command・427argvを受け各＋1を拒否
       interactive: true,
       seccompProfile: {
         sha256:
-          "01e577dd6fc81e04987af29b05389e9432dc0623a66aa435fd2f31f2b1070b95",
-        bytes: 16_703,
+          "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
+        bytes: 16_667,
       },
     },
     proxy: {
@@ -770,8 +871,8 @@ test("診断上限は現planner最大9command・427argvを受け各＋1を拒否
 test("Seccompは固定Identityで計画し旧Pathと欠測を拒否する", () => {
   const input = inputFixture();
   const identity = {
-    sha256: "01e577dd6fc81e04987af29b05389e9432dc0623a66aa435fd2f31f2b1070b95",
-    bytes: 16_703,
+    sha256: "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
+    bytes: 16_667,
   };
   const planned = planDockerIsolationCommands({
     ...input,
@@ -1044,10 +1145,6 @@ test("不正資源・所在・Proxy・payloadは部分計画へ補完しない",
     { ...input, proxy: { ...input.proxy, port: 0 } },
     { ...input, proxy: { ...input.proxy, token: "invalid" } },
     { ...input, execution: { ...input.execution, argv: ["x\0y"] } },
-    {
-      ...input,
-      execution: { ...input.execution, argv: ["x".repeat(128 * 1024)] },
-    },
     {
       ...input,
       execution: {

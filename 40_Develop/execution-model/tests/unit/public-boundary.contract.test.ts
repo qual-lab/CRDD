@@ -19,54 +19,6 @@ import {
   REPAIR_DIRECTORIES,
 } from "../../src/attempt/validation.ts";
 import * as domainLibrary from "../../src/index.ts";
-import { readExecutionContent } from "../../src/composition/crud.ts";
-
-/**
- * 廃止した特殊投影を残る通常読取りへ暗黙配送しない。
- * @responsibility 旧入口と未知kindを認可・Repository観測より前に拒否する。
- * @trace RCM-UT-014
- * @precondition 旧三種・未知・欠測kindと、実行すると失敗するaccess。
- * @stimulus 内部内容Readerを実行時の未信頼値で呼ぶ。
- * @observation access参照回数と拒否結果、Rootの旧名不存在。
- * @oracle 全不正kindで参照0、input_invalid。旧Root公開はない。
- * @cleanup メモリ値のみ。
- * @boundary 公開集合と内部Readerの閉集合。
- */
-test("通常読取りは旧特殊投影と未知kindを認可前に拒否する", () => {
-  let references = 0;
-  const access = new Proxy(
-    {},
-    {
-      get() {
-        references++;
-        throw Error("unexpected access");
-      },
-    },
-  );
-  for (const kind of [
-    "decisions",
-    "runtime",
-    "workspaces",
-    "unknown",
-    undefined,
-  ]) {
-    assert.deepEqual(
-      Reflect.apply(readExecutionContent, undefined, [
-        access,
-        kind,
-        { projectId: "project-a", milestoneId: "milestone-a" },
-      ]),
-      { status: "blocked", value: null, reason: "input_invalid" },
-    );
-  }
-  assert.equal(references, 0);
-  for (const name of [
-    "queryDecisions",
-    "queryExecutionState",
-    "queryWorkspaces",
-  ])
-    assert.equal(Object.hasOwn(domainLibrary, name), false);
-});
 
 /**
  * Sourceのimport・再export・型参照から他モデルへの接続を抽出する。
@@ -352,7 +304,6 @@ test("内部の固定検査集合は変更できずRootへ公開しない", () =
     "repairReasons",
     "nullableId",
     "stringArray",
-    "prepareStateOperationSnapshot",
   ]) {
     assert.equal(Object.hasOwn(domainLibrary, name), false);
   }
@@ -372,168 +323,223 @@ test("内部の固定検査集合は変更できずRootへ公開しない", () =
 test("Package Rootは採用済みの固定公開集合だけを提供する", () => {
   assert.deepEqual(Object.keys(domainLibrary).sort(), [
     "ExecutionStorageBlockedError",
-    "OBJECTIVE_STATES",
-    "PROJECT_STATE_CONTRACT",
-    "TASK_STATES",
-    "acquireLease",
-    "answerDecision",
-    "applyDecision",
+    "admitAuthorizedWorkAttempt",
+    "advanceAuthorizedWorkObjective",
+    "answerAuthorizedWorkDecision",
+    "applyAuthorizedWorkAcceptanceDecision",
+    "applyAuthorizedWorkContinuationDecision",
     "applyResourceCleanup",
     "applyResourceEvent",
-    "beginWorkspaceOperation",
-    "closeDecision",
-    "completeOperation",
-    "completeRecovery",
+    "cancelAuthorizedWorkAttempt",
+    "classifyWorkProcess",
+    "closeAuthorizedWorkDecision",
+    "completeDockerOperationRecord",
+    "confirmWorkDockerUnissuedPhase",
+    "confirmWorkHostWithoutDockerIntent",
+    "createAuthorizedWorkDefinition",
+    "createAuthorizedWorkWorkspace",
     "createLocalPrincipalId",
-    "createObjective",
-    "createQueue",
-    "createTask",
-    "deleteObjective",
-    "deleteTask",
+    "deleteAuthorizedWorkDefinition",
+    "deleteAuthorizedWorkWorkspace",
     "dockerProcessControllerPublicCompletionReasons",
-    "initializeExecutionState",
-    "initializeExecutionStore",
-    "inspectExecutionPlan",
+    "endAuthorizedWorkObjective",
+    "inspectWorkDockerRestartScope",
     "isPrincipalId",
+    "isRepairCheckpointSettled",
+    "isRepairDisposalSettled",
     "isResourceId",
-    "leaseAcquisitionRecoveryId",
+    "isWorkspaceDisplayName",
+    "listAuthorizedWorkDecisions",
+    "listAuthorizedWorkObjectives",
+    "listAuthorizedWorkTasks",
+    "listAuthorizedWorkspaces",
+    "observeAuthorizedWorkspaceRegistration",
+    "observeDockerOperationRecord",
+    "observeDockerOperationUncertainty",
+    "observeDockerSettlement",
+    "observeWorkDockerRepairUncertainty",
+    "observeWorkHandoffUncertainty",
+    "observeWorkHostRecord",
+    "observeWorkHostRecordUncertainty",
+    "observeWorkMaintenanceStorage",
+    "observeWorkRecoveryReadLocks",
+    "observeWorkWorkspaceMutationUncertainty",
     "parseDockerTaskRecoveryId",
-    "prepareFirstTask",
-    "prepareNextTask",
-    "queryObjectives",
-    "queryPlan",
-    "queryQueue",
-    "queryTasks",
-    "readDecision",
-    "readExecutionState",
+    "planWorkDockerRecovery",
+    "prepareAuthorizedWorkHandoff",
+    "prepareDockerSettlement",
+    "prepareWorkMaintenanceStorage",
+    "publishPausedWorkReviewDecision",
+    "readAuthorizedWorkAttempt",
+    "readAuthorizedWorkAttemptDetail",
+    "readAuthorizedWorkDecision",
+    "readAuthorizedWorkDefinition",
+    "readAuthorizedWorkObjectiveAcceptance",
+    "readAuthorizedWorkObjectiveContinuation",
+    "readAuthorizedWorkObjectiveDetail",
+    "readAuthorizedWorkObjectiveProgress",
+    "readAuthorizedWorkObjectiveResumeTarget",
     "readExecutionStorageBinding",
-    "readLease",
-    "readObjectiveAdmission",
-    "readProjectExecutionState",
-    "readQueueEntry",
-    "readQueueState",
-    "readState",
-    "readWorkspaceState",
-    "recordDecision",
-    "recoverLease",
-    "releaseLease",
-    "requestDecision",
-    "resumeRepairRecordSave",
-    "retireStateRecords",
-    "saveOperationCheckpoint",
-    "saveOperationStart",
-    "savePlan",
-    "saveProjectExecutionState",
-    "saveRecoveryCheckpoint",
-    "saveRecoveryHistory",
-    "saveRepairRecord",
-    "selectAndClaimQueue",
-    "selectNextQueueEntry",
-    "transferHistory",
-    "updateObjective",
-    "updateQueue",
-    "updateTask",
-    "updateWorkspaceMetadata",
+    "readLatestAuthorizedWorkAttempt",
+    "readLatestAuthorizedWorkAttemptDetail",
+    "readLocalTaskRequestAttempt",
+    "readWorkDockerRecovery",
+    "readWorkDockerRepair",
+    "readWorkDockerRepairRecovery",
+    "readWorkHostRecovery",
+    "readWorkWriteRecovery",
+    "recoverDirectWorkInitialization",
+    "redeliverAuthorizedWorkAttempt",
+    "registerAuthorizedWorkDecision",
+    "registerDockerOperation",
+    "renameAuthorizedWorkWorkspace",
+    "resumeAuthorizedWorkObjective",
+    "resumeAuthorizedWorkObjectiveAttempt",
+    "resumeWorkDockerRepair",
+    "resumeWorkDockerResourceRecovery",
+    "resumeWorkDockerRestartCheckpoint",
+    "resumeWorkDockerUnissuedRecovery",
+    "resumeWorkHostTerminalRecord",
+    "retireCompletedWorkRecords",
+    "runAuthorizedWorkWorkspaceMutation",
+    "sameWorkAttemptProcess",
+    "saveDockerOperationCheckpoint",
+    "saveDockerOperationNotIssued",
+    "saveVerifiedDockerHomeRelease",
+    "saveWorkDockerRepair",
+    "saveWorkDockerResourceRecovery",
+    "saveWorkDockerRestartCheckpoint",
+    "saveWorkDockerUnissuedRecovery",
+    "saveWorkHostRecord",
+    "scanWorkAttemptProcesses",
+    "setAuthorizedWorkObjectivePaused",
+    "settleInterruptedWorkAttemptRecovery",
+    "settleWorkDockerRecovery",
+    "updateAuthorizedWorkDefinition",
     "validateResourceBook",
   ]);
   assert.deepEqual(exportedNames("../../src/index.ts"), [
-    "AcceptanceDecision",
-    "AcceptanceTarget",
-    "Decision",
-    "DecisionRequest",
-    "ExecutionModelAccess",
+    "CaptureWorkAttemptProcess",
+    "DockerOperationCheckpoint",
     "ExecutionOperationRecord",
     "ExecutionSelection",
     "ExecutionStorageBlockedError",
-    "LeaseKind",
-    "OBJECTIVE_STATES",
-    "ObjectivePlan",
+    "ObjectiveCoordination",
     "OperationRecord",
     "OperationResources",
-    "PROJECT_STATE_CONTRACT",
-    "ProjectExecutionInitialization",
-    "ProjectExecutionState",
-    "ProjectMilestoneState",
-    "ProjectObjectiveDefinition",
-    "ProjectQueueEntry",
-    "ProjectQueueState",
-    "ProjectTaskDefinition",
-    "ProjectTaskRecord",
-    "ProjectTaskRecoveryKind",
-    "ProjectTaskRecoveryObligation",
-    "ProjectTaskState",
-    "QueueEnqueueInput",
+    "RecordVersion",
     "RepairCheckpoint",
     "RepairOperationRecord",
     "RepairSaveRequest",
-    "RepositoryWorktreeResult",
     "RestartCheckpoint",
-    "SingleTaskRecord",
-    "StateVersion",
-    "TASK_STATES",
     "TaskExecutionSelections",
-    "TaskStartCandidates",
-    "WorkspaceMergeRecord",
-    "WorkspaceRecord",
-    "acquireLease",
-    "answerDecision",
-    "applyDecision",
+    "WorkAttemptCompletion",
+    "WorkAttemptProcess",
+    "WorkAttemptRequest",
+    "WorkAttemptReviewDetails",
+    "WorkDecision",
+    "WorkDecisionListQuery",
+    "WorkDecisionResume",
+    "WorkDefinitionContent",
+    "WorkHandoffAccess",
+    "WorkObjectiveContinuation",
+    "WorkObjectivePage",
+    "WorkObjectiveProgress",
+    "WorkObjectiveTarget",
+    "WorkTaskPage",
+    "admitAuthorizedWorkAttempt",
+    "advanceAuthorizedWorkObjective",
+    "answerAuthorizedWorkDecision",
+    "applyAuthorizedWorkAcceptanceDecision",
+    "applyAuthorizedWorkContinuationDecision",
     "applyResourceCleanup",
     "applyResourceEvent",
-    "beginWorkspaceOperation",
-    "closeDecision",
-    "completeOperation",
-    "completeRecovery",
+    "cancelAuthorizedWorkAttempt",
+    "classifyWorkProcess",
+    "closeAuthorizedWorkDecision",
+    "completeDockerOperationRecord",
+    "confirmWorkDockerUnissuedPhase",
+    "confirmWorkHostWithoutDockerIntent",
+    "createAuthorizedWorkDefinition",
+    "createAuthorizedWorkWorkspace",
     "createLocalPrincipalId",
-    "createObjective",
-    "createQueue",
-    "createTask",
-    "deleteObjective",
-    "deleteTask",
+    "deleteAuthorizedWorkDefinition",
+    "deleteAuthorizedWorkWorkspace",
     "dockerProcessControllerPublicCompletionReasons",
-    "initializeExecutionState",
-    "initializeExecutionStore",
-    "inspectExecutionPlan",
+    "endAuthorizedWorkObjective",
+    "inspectWorkDockerRestartScope",
     "isPrincipalId",
+    "isRepairCheckpointSettled",
+    "isRepairDisposalSettled",
     "isResourceId",
-    "leaseAcquisitionRecoveryId",
+    "isWorkspaceDisplayName",
+    "listAuthorizedWorkDecisions",
+    "listAuthorizedWorkObjectives",
+    "listAuthorizedWorkTasks",
+    "listAuthorizedWorkspaces",
+    "observeAuthorizedWorkspaceRegistration",
+    "observeDockerOperationRecord",
+    "observeDockerOperationUncertainty",
+    "observeDockerSettlement",
+    "observeWorkDockerRepairUncertainty",
+    "observeWorkHandoffUncertainty",
+    "observeWorkHostRecord",
+    "observeWorkHostRecordUncertainty",
+    "observeWorkMaintenanceStorage",
+    "observeWorkRecoveryReadLocks",
+    "observeWorkWorkspaceMutationUncertainty",
     "parseDockerTaskRecoveryId",
-    "prepareFirstTask",
-    "prepareNextTask",
-    "queryObjectives",
-    "queryPlan",
-    "queryQueue",
-    "queryTasks",
-    "readDecision",
-    "readExecutionState",
+    "planWorkDockerRecovery",
+    "prepareAuthorizedWorkHandoff",
+    "prepareDockerSettlement",
+    "prepareWorkMaintenanceStorage",
+    "publishPausedWorkReviewDecision",
+    "readAuthorizedWorkAttempt",
+    "readAuthorizedWorkAttemptDetail",
+    "readAuthorizedWorkDecision",
+    "readAuthorizedWorkDefinition",
+    "readAuthorizedWorkObjectiveAcceptance",
+    "readAuthorizedWorkObjectiveContinuation",
+    "readAuthorizedWorkObjectiveDetail",
+    "readAuthorizedWorkObjectiveProgress",
+    "readAuthorizedWorkObjectiveResumeTarget",
     "readExecutionStorageBinding",
-    "readLease",
-    "readObjectiveAdmission",
-    "readProjectExecutionState",
-    "readQueueEntry",
-    "readQueueState",
-    "readState",
-    "readWorkspaceState",
-    "recordDecision",
-    "recoverLease",
-    "releaseLease",
-    "requestDecision",
-    "resumeRepairRecordSave",
-    "retireStateRecords",
-    "saveOperationCheckpoint",
-    "saveOperationStart",
-    "savePlan",
-    "saveProjectExecutionState",
-    "saveRecoveryCheckpoint",
-    "saveRecoveryHistory",
-    "saveRepairRecord",
-    "selectAndClaimQueue",
-    "selectNextQueueEntry",
-    "transferHistory",
-    "updateObjective",
-    "updateQueue",
-    "updateTask",
-    "updateWorkspaceMetadata",
+    "readLatestAuthorizedWorkAttempt",
+    "readLatestAuthorizedWorkAttemptDetail",
+    "readLocalTaskRequestAttempt",
+    "readWorkDockerRecovery",
+    "readWorkDockerRepair",
+    "readWorkDockerRepairRecovery",
+    "readWorkHostRecovery",
+    "readWorkWriteRecovery",
+    "recoverDirectWorkInitialization",
+    "redeliverAuthorizedWorkAttempt",
+    "registerAuthorizedWorkDecision",
+    "registerDockerOperation",
+    "renameAuthorizedWorkWorkspace",
+    "resumeAuthorizedWorkObjective",
+    "resumeAuthorizedWorkObjectiveAttempt",
+    "resumeWorkDockerRepair",
+    "resumeWorkDockerResourceRecovery",
+    "resumeWorkDockerRestartCheckpoint",
+    "resumeWorkDockerUnissuedRecovery",
+    "resumeWorkHostTerminalRecord",
+    "retireCompletedWorkRecords",
+    "runAuthorizedWorkWorkspaceMutation",
+    "sameWorkAttemptProcess",
+    "saveDockerOperationCheckpoint",
+    "saveDockerOperationNotIssued",
+    "saveVerifiedDockerHomeRelease",
+    "saveWorkDockerRepair",
+    "saveWorkDockerResourceRecovery",
+    "saveWorkDockerRestartCheckpoint",
+    "saveWorkDockerUnissuedRecovery",
+    "saveWorkHostRecord",
+    "scanWorkAttemptProcesses",
+    "setAuthorizedWorkObjectivePaused",
+    "settleInterruptedWorkAttemptRecovery",
+    "settleWorkDockerRecovery",
+    "updateAuthorizedWorkDefinition",
     "validateResourceBook",
   ]);
   const metadata = JSON.parse(
@@ -581,20 +587,37 @@ test("srcのDirectoryはCapability-firstかつ二階層以内に保つ", () => {
   visit(sourceRoot);
   assert.deepEqual(violations, []);
   const layout = {
-    objective: ["crud", "transition", "validation", "types"],
-    task: ["crud", "transition", "validation", "types"],
-    attempt: ["crud", "transition", "validation", "types"],
-    decision: ["crud", "validation", "types"],
-    workspace: ["crud", "validation", "types"],
-    history: ["crud", "records", "validation", "types"],
-    lease: ["crud", "types"],
-    composition: ["crud", "transition", "validation", "types"],
-    storage: ["store", "lock"],
+    attempt: ["repair", "transition", "validation", "types"],
+    identity: ["validation"],
+    record: ["types", "values"],
+    repository: ["path"],
+    storage: ["blocked-error", "lock"],
+    work: [
+      "admission",
+      "codec",
+      "decision",
+      "definition",
+      "docker-home",
+      "docker-repair",
+      "docker-restart-admission",
+      "graph",
+      "handoff",
+      "host-record",
+      "identity",
+      "lifecycle",
+      "lock",
+      "objective",
+      "objective-deletion",
+      "seal",
+      "storage",
+      "technical-retention",
+    ],
   };
   assert.deepEqual(
     files.sort(),
     [
       "index.ts",
+      "selection.ts",
       ...Object.entries(layout).flatMap(([owner, names]) =>
         names.map((name) => `${owner}/${name}.ts`),
       ),
@@ -653,14 +676,14 @@ test("Execution Modelの利用側は宣言済み公開indexだけを利用する
       [],
     );
     assert.deepEqual(
-      imports(`${prefix}"../../../execution-model/src/composition/crud.ts"`),
-      ["../../../execution-model/src/composition/crud.ts"],
+      imports(`${prefix}"../../../execution-model/src/work/storage.ts"`),
+      ["../../../execution-model/src/work/storage.ts"],
     );
     assert.deepEqual(
       imports(
-        `${prefix}"../../../execution-model/tests/support/storage-source.ts"`,
+        `${prefix}"../../../execution-model/tests/support/repair-completion.ts"`,
       ),
-      ["../../../execution-model/tests/support/storage-source.ts"],
+      ["../../../execution-model/tests/support/repair-completion.ts"],
     );
   }
   // 中立fixtureは許可し、保存内部を試験facade経由で公開する参照は拒否する。
@@ -706,7 +729,7 @@ test("Execution Modelの利用側は宣言済み公開indexだけを利用する
     return false;
   };
   assert.equal(
-    reachesPrivate(path.join(domainRoot, "tests/support/storage-source.ts")),
+    reachesPrivate(path.join(domainRoot, "tests/support/repair-completion.ts")),
     true,
   );
   assert.equal(
@@ -721,7 +744,7 @@ test("Execution Modelの利用側は宣言済み公開indexだけを利用する
     reachesPrivate(
       syntheticEntry,
       new Set(),
-      new Map([[syntheticEntry, 'import "../src/composition/crud.ts";']]),
+      new Map([[syntheticEntry, 'import "../src/work/storage.ts";']]),
     ),
     true,
   );
@@ -731,7 +754,7 @@ test("Execution Modelの利用側は宣言済み公開indexだけを利用する
       new Set(),
       new Map([
         [syntheticEntry, 'import "../../neutral-fixture.ts";'],
-        [syntheticHop, 'import "./execution-model/src/composition/crud.ts";'],
+        [syntheticHop, 'import "./execution-model/src/work/storage.ts";'],
       ]),
     ),
     true,
@@ -753,158 +776,4 @@ test("Execution Modelの利用側は宣言済み公開indexだけを利用する
       }
     }
   assert.deepEqual(violations, []);
-});
-
-/**
- * 統合した完了・履歴入口は未知用途をOwner照合前に拒否する。
- * @responsibility 旧固定Wrapperの内部kindを公開入力へ移しても閉集合を維持する。
- * @trace RCM-UT-014
- * @precondition 無効なRootと未知用途だけを使用する。
- * @stimulus 明示した未知用途で二入口を呼ぶ。
- * @observation 結果、Owner呼出し数とFilesystem Effect。
- * @oracle blocked・Effectなしで、Owner callbackも実行しない。
- * @cleanup N/A: 資源を生成しない。
- * @boundary 公開受付と保存Ownerの前境界。
- */
-test("統合完了・履歴入口は未知用途からOwnerや保存を起動しない", () => {
-  let owners = 0;
-  const owner = () => {
-    owners++;
-    return true;
-  };
-  const complete = domainLibrary.completeRecovery(
-    null,
-    "unknown",
-    owner,
-    "unknown" as never,
-  );
-  const history = domainLibrary.saveRecoveryHistory(
-    null as never,
-    "unknown",
-    owner,
-    "unknown" as never,
-  );
-  assert.equal(complete.status, "blocked");
-  assert.equal(history.status, "blocked");
-  assert.equal(complete.filesystemEffectIssued, false);
-  assert.equal(history.filesystemEffectIssued, false);
-  assert.equal(owners, 0);
-});
-
-/**
- * 統合ReaderとCheckpointの閉じた入力受付を確認する。
- * @responsibility 用途の省略・未知値・Getterから読取りやOwnerを開始しない。
- * @trace RCM-UT-014
- * @precondition 無効Authorityと外部資源を持たない入力を使う。
- * @stimulus 未知scope、余剰field、Getterと未知Checkpointを渡す。
- * @observation 拒否結果、値とFilesystem Effect、Getter・Owner回数。
- * @oracle 全件blocked・値なし・Effectなし、GetterとOwnerは0回。
- * @cleanup N/A: 資源を生成しない。
- * @boundary 公開受付と私有保存Ownerの前境界。
- */
-test("統合Reader・Checkpointは未知範囲と実行Propertyを受付で拒否する", () => {
-  let effects = 0;
-  const action = () => {
-    effects++;
-    return true;
-  };
-  for (const request of [
-    { scope: "unknown" },
-    { scope: "queue" },
-    { scope: "execution" },
-    { scope: "workspace" },
-    { scope: "recovery", extra: true },
-    {
-      get scope() {
-        action();
-        return "recovery";
-      },
-    },
-  ]) {
-    const result = domainLibrary.readState(null, request as never);
-    assert.equal(result.status, "blocked");
-    assert.equal(result.reason, "coordinator_state_read_scope_invalid");
-    assert.equal(result.value, null);
-  }
-  for (const scope of ["queue", "execution", "workspace"]) {
-    assert.deepEqual(
-      Reflect.apply(domainLibrary.readState, undefined, [
-        {
-          get directory() {
-            return action();
-          },
-        },
-        "binding-a",
-        scope,
-      ]),
-      {
-        status: "blocked",
-        reason: "coordinator_state_read_scope_invalid",
-        value: null,
-        manualRecoveryRequired: false,
-        recoveryId: null,
-      },
-    );
-  }
-  const saved = domainLibrary.saveRecoveryCheckpoint(null, "unknown", null, {
-    kind: "unknown",
-    assertOwner: action,
-  } as never);
-  assert.equal(saved.status, "blocked");
-  assert.equal(saved.filesystemEffectIssued, false);
-  assert.equal(effects, 0);
-});
-
-/**
- * 廃止したHost清掃準備をCheckpointへ暗黙配送しない。
- * @responsibility 旧kindと混合要求をAuthority観測前に拒否する。
- * @trace RCM-UT-014
- * @precondition 無効な元Authorityに観測回数だけを付ける。
- * @stimulus 旧kindだけの要求と五つの混合要求を渡す。
- * @observation Owner観測回数、保存結果とFilesystem Effect。
- * @oracle 全件blocked・Effectなし・観測0。旧kindから保存Ownerを復元しない。
- * @cleanup N/A: 資源を生成しない。
- * @boundary 公開Checkpoint受付と保存Owner観測。
- */
-test("廃止Host清掃準備はkindだけでもAuthority観測前に拒否する", () => {
-  let observations = 0;
-  const authority = {
-    identity: {},
-    observeRepository: () => {
-      observations++;
-      return null;
-    },
-  };
-  for (const extra of [
-    { assertOwner: () => true },
-    { value: null, assertOwner: () => true },
-    { observations: [], assertOwner: () => true },
-    { purpose: "foreign" },
-    { value: null },
-  ]) {
-    const saved = domainLibrary.saveRecoveryCheckpoint(
-      authority,
-      "unknown",
-      null,
-      {
-        kind: "host_cleanup_preparation",
-        ...extra,
-      } as never,
-    );
-    assert.equal(saved.status, "blocked");
-    assert.equal(saved.filesystemEffectIssued, false);
-    assert.equal(observations, 0);
-  }
-  assert.equal(
-    Reflect.apply(domainLibrary.saveRecoveryCheckpoint, undefined, [
-      authority,
-      "unknown",
-      null,
-      {
-        kind: "host_cleanup_preparation",
-      },
-    ]).status,
-    "blocked",
-  );
-  assert.equal(observations, 0);
 });

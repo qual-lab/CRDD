@@ -15,35 +15,19 @@ import { types } from "node:util";
 import vm from "node:vm";
 import * as domain from "../../src/index.ts";
 import {
-  executionStorageOperationIdentity,
-  observeExecutionRecoveryRepository,
   observeExecutionSettlementRepository,
   observeExecutionStorageRepository,
   observeOperationRepository,
+  observeWorkRecoveryRepository,
 } from "../../src/storage/lock.ts";
-import {
-  createExecutionDataArea,
-  observePhysicalExecutionDataArea,
-} from "../../src/storage/store.ts";
-import { readStoredExecutionFixture } from "../fixtures/stored-execution.ts";
 import {
   createRepositoryTestDirectory,
   prepareFixtureRecovery,
 } from "../support/repository-test-directory.ts";
 import { sourceDeclaration } from "../support/source-declaration.ts";
 
-/**
- * 正規Rootの物理保存領域だけをGitなしで扱えることを確認する。
- * @responsibility 保存OwnerのRootを受けた下位処理がGitの有無を使わないことを反証する。
- * @trace PRL-IT-012
- * @precondition 試験が所有する通常ディレクトリと既存の.crdd親。
- * @stimulus 親欠測、領域欠測、初回作成、再作成を観測する。
- * @observation 領域結果、前後の実体識別値、余分な作成の有無。
- * @oracle 起点欠測はblocked、領域欠測だけをnot_observedとし、既存領域は再作成しない。
- * @cleanup この試験が作成したRootだけを既存helperで回収する。
- * @boundary 私有の物理領域操作。公開保存入口の認可を代替しない。
- */
-test("確認済みRootの物理保存領域はGitなしで観測と排他的作成ができる", (t) => {
+/** ファイル実体が得られないRootを保存先の証明に使わない。 @trace PRL-IT-012 */
+test("GitのないRootでも実体を照合し、実体不明では結合しない", (t) => {
   const owned = createRepositoryTestDirectory("runtime-physical-area-");
   t.after(owned.cleanup);
   const root = owned.path;
@@ -67,30 +51,7 @@ test("確認済みRootの物理保存領域はGitなしで観測と排他的作�
     missingFileId.mock.restore();
   }
   assert.equal(domain.readExecutionStorageBinding(root), binding);
-  assert.equal(
-    observePhysicalExecutionDataArea(
-      path.join(root, "missing"),
-      "execution-model",
-    ).status,
-    "blocked",
-  );
-  assert.equal(
-    observePhysicalExecutionDataArea(root, "execution-model").status,
-    "not_observed",
-  );
-  fs.mkdirSync(path.join(root, ".crdd"));
-  const created = createExecutionDataArea(root);
-  assert.equal(created.status, "created");
-  if (created.status !== "created") assert.fail("fixture_area_creation_failed");
-  assert.deepEqual(
-    observePhysicalExecutionDataArea(root, "execution-model"),
-    created.observation,
-  );
-  assert.equal(createExecutionDataArea(root).effectIssued, false);
-  assert.deepEqual(fs.readdirSync(root), [".crdd"]);
-  assert.deepEqual(fs.readdirSync(path.join(root, ".crdd")), [
-    "execution-model",
-  ]);
+  assert.deepEqual(fs.readdirSync(root), []);
 });
 
 test("確定済みRootは正規パスの後に一度だけ実体を照合し、途中の差替えを拒否する", (t) => {
@@ -157,245 +118,41 @@ test("確定済みRootは正規パスの後に一度だけ実体を照合し、�
   }
 });
 
-/**
- * Gitを持たない保存先で、定義の初期化・保存・再読取りを実行する。
- * @responsibility 上位が渡した保存先と参照値だけで完成操作が成立することを確認する。
- * @trace PRL-IT-012
- * @precondition 今回生成した空ディレクトリを使う。
- * @stimulus 確定ディレクトリを初期化し、Planを保存して再読取りする。
- * @observation 保存・読取りの結果とディレクトリ内の生成物。
- * @oracle Git設定を作らず、無効な保存先の照会は拒否する。
- * @cleanup 今回生成したRootだけを回収する。
- * @boundary 信頼した利用側→EM公開定義操作→物理保存。
- */
-test("確定したディレクトリでGitなしに定義を保存・再読取りする", (t) => {
-  const owned = createRepositoryTestDirectory("definition-no-git-");
-  t.after(owned.cleanup);
-  const access: domain.ExecutionModelAccess = {
-    root: { directory: owned.path },
-    principalId: "principal-fixture",
-    revalidate: () => true,
-    initialSourceRevision: "1".repeat(40),
-  };
-  const target = { projectId: "project-a", milestoneId: "milestone-a" };
-  const initialized = domain.initializeExecutionState(access, {
-    ...target,
-    expectedAbsence: true,
-  });
-  assert.equal(initialized.status, "saved");
-  if (initialized.status !== "saved")
-    assert.fail("definition_initialization_failed");
-  const saved = domain.savePlan(access, {
-    ...target,
-    expected: initialized.version,
-    expectedDefinitionHash: null,
-    definition: {
-      milestoneAcceptanceCriteria: ["確認"],
-      objectives: [{ id: "objective", acceptanceCriteria: ["確認"] }],
-      tasks: [
-        {
-          id: "task",
-          objectiveId: "objective",
-          dependencies: [],
-          allowedPaths: ["src/file.ts"],
-          conflictKeys: [],
-        },
-      ],
-    },
-  });
-  assert.equal(saved.status, "saved");
-  assert.equal(domain.queryPlan(access, target).status, "available");
-  let recoveryCurrent = true;
-  const recovery = {
-    purpose: "recovery",
-    root: access.root,
-    revalidate: () => recoveryCurrent,
-  };
-  const observed = domain.readState(recovery, { scope: "recovery" });
-  assert.equal(observed.status, "completed");
-  assert.equal(observed.lockReleased, true);
-  assert.ok(observed.value);
-  assert.deepEqual(Object.keys(observed.value).sort(), [
-    "operationStates",
-    "payloadSha256",
-    "snapshot",
-    "versionEvidence",
-  ]);
-  assert.deepEqual(Object.keys(observed.value.snapshot).sort(), [
-    "operations",
-    "revision",
-    "unresolvedRecoveries",
-  ]);
-  assert.equal(observed.value.snapshot.revision, saved.version.revision);
-  assert.equal(observed.value.payloadSha256, saved.version.payloadSha256);
-  const versionEvidence = observed.value.versionEvidence;
-  const forged = Object.create(Object.getPrototypeOf(versionEvidence));
-  let traps = 0;
-  const proxy = new Proxy(versionEvidence, {
-    get() {
-      traps++;
-      throw new Error("must_not_observe_version_evidence_proxy");
-    },
-    getPrototypeOf() {
-      traps++;
-      throw new Error("must_not_observe_version_evidence_proxy");
-    },
-  });
-  assert.equal(versionEvidence.matches(versionEvidence), true);
-  assert.equal(versionEvidence.matches(forged), false);
-  assert.equal(versionEvidence.matches(proxy), false);
-  assert.equal(traps, 0);
-  assert.equal(
-    readStoredExecutionFixture(owned.path, observed.value.payloadSha256)
-      .revision,
-    observed.value.snapshot.revision,
-  );
-  assert.throws(
-    () =>
-      readStoredExecutionFixture(owned.path, initialized.version.payloadSha256),
-    { code: "ERR_ASSERTION" },
-  );
-  assert.ok(Object.isFrozen(observed.value.snapshot));
-  assert.equal(observed.historyPublicationStage, null);
-  assert.equal(observed.completionPublicationReady, false);
-  assert.equal(Object.hasOwn(observed, "currentHistoryPublication"), false);
-  assert.equal(Object.hasOwn(observed, "currentCompletionPublication"), false);
-  recoveryCurrent = false;
-  const refused = domain.readState(recovery, { scope: "recovery" });
-  assert.equal(refused.status, "blocked");
-  assert.equal(refused.value, null);
-  assert.equal(refused.historyPublicationStage, null);
-  assert.equal(refused.completionPublicationReady, false);
-  const missing = path.join(owned.path, "missing");
-  assert.equal(
-    domain.queryPlan({ ...access, root: { directory: missing } }, target)
-      .status,
-    "blocked",
-  );
-  assert.deepEqual(fs.readdirSync(owned.path), [".crdd"]);
-});
-
-/**
- * 技術保存入口へ生Pathや構造だけ同じ参照を渡してもEffectを発行しない。
- * @responsibility 固定用途名だけでRootの真正性を省略する退行を拒否する。
- * @trace PRL-IT-012
- * @precondition 自己生成の空Root以外を使わない。
- * @stimulus 全固定保存・照会入口へ旧文字列と偽参照を与える。
- * @observation 拒否結果とDirectory内容の不変。
- * @oracle 初期化・Lock・Snapshot作成がなく、private WriterもRoot非公開。
- * @cleanup 今回Rootだけを既存helperで清掃する。
- * @boundary Host限定の保存API。真正Rootは実行Authorityの代替ではない。
- */
-test("技術保存の全入口は生Path・偽RootをEffect前に拒否する", (t) => {
+/** 現行の技術記録の入口は、書込み前にRootの形を確認する。 @trace PRL-IT-012 */
+test("Host技術記録は生Path・偽Rootを変更前に拒否する", (t) => {
   const directory = createRepositoryTestDirectory("runtime-root-rejection-");
   t.after(directory.cleanup);
   const before = fs.readdirSync(directory.path);
-  const names = [
-    "initializeExecutionStore",
-    "updateWorkspaceMetadata",
-    "beginWorkspaceOperation",
-    "readLease",
-    "acquireLease",
-    "releaseLease",
-    "releaseLease",
-    "readProjectExecutionState",
-    "readObjectiveAdmission",
-    "createQueue",
-    "readQueueEntry",
-    "updateQueue",
-    "createQueue",
-    "updateQueue",
-    "acquireLease",
-    "readLease",
-    "recoverLease",
-    "recoverLease",
-    "recoverLease",
-    "updateQueue",
-    "updateQueue",
-    "updateQueue",
-    "selectNextQueueEntry",
-    "selectAndClaimQueue",
-    "prepareFirstTask",
-    "prepareNextTask",
-    "retireStateRecords",
-    "transferHistory",
-    "readState",
-    "saveProjectExecutionState",
-  ] as const;
-  for (const name of names)
-    for (const root of [
-      directory.path,
-      {},
-      { contract: "crdd-version-control/repository-location/v1" },
-    ]) {
-      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: 宣言した固定集合の拒否契約を全件確認する試験。
-      const operation = domain[name] as unknown as (...args: unknown[]) => {
-        status: string;
-      };
-      const lease = {
-        borrowActiveLease: () => assert.fail("偽Rootで実Leaseを借用した"),
-        isActiveLeaseObserved: () => assert.fail("偽Rootで実Leaseを観測した"),
-      };
-      const args =
-        name === "readObjectiveAdmission"
-          ? ["project-a", "queue-a"]
-          : name === "selectAndClaimQueue"
-            ? ["queue-a", 1, lease]
-            : name === "prepareFirstTask" || name === "prepareNextTask"
-              ? [
-                  {
-                    queueId: "queue-a",
-                    queueGeneration: 2,
-                    stateGeneration: 1,
-                    taskId: "task-a",
-                    attemptId: "attempt-a",
-                    authorityBindingId: "authority-a",
-                    operationId: "operation-a",
-                  },
-                  lease,
-                  ...(name === "prepareNextTask"
-                    ? [
-                        {
-                          operation: "start",
-                          queueId: "queue-a",
-                          projectId: "project-a",
-                          milestoneId: "milestone-a",
-                          requestHash: "a".repeat(64),
-                        },
-                      ]
-                    : []),
-                ]
-              : [];
-      const result = operation(root, "arbitrary-binding", ...args);
-      assert.equal(result.status, "blocked", name);
-      assert.deepEqual(fs.readdirSync(directory.path), before, name);
-    }
-  for (const name of [
-    "writeSnapshot",
-    "writeSnapshotOwned",
-    "writeStateSnapshot",
-    "withSnapshotOperation",
-    "acquireSnapshotPilotLock",
-    "resolveNamedPaths",
-    "assertArea",
-    "assertAreaUnchanged",
-    "observePhysicalExecutionDataArea",
-    "observeSnapshotLeaseResources",
-  ])
-    assert.equal(name in domain, false, name);
-  const uncheckedRoot = {
-    get directory(): string {
-      return assert.fail("受付投影が未検証のDirectory getterを評価した");
-    },
-  };
-  const rejected = domain.readObjectiveAdmission(
-    uncheckedRoot,
-    "arbitrary-binding",
-    "project-a",
-    "queue-a",
-  );
-  assert.equal(rejected.status, "blocked");
-  assert.equal(rejected.reason, "coordinator_repository_root_invalid");
+  const operationId = "OP-000091";
+  const recoveryId = `host-operation.${operationId}`;
+  for (const root of [
+    directory.path,
+    {},
+    { contract: "crdd-version-control/repository-location/v1" },
+  ]) {
+    const access = { root, revalidate: () => true } as never;
+    const record = {
+      kind: "host_operation",
+      operationId,
+      recoveryId,
+      purpose: "task",
+      resources: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      phase: "preparing",
+      rootIdentity: null,
+      childIdentities: {},
+      cleanup: "not_requested",
+    } as const;
+    assert.equal(
+      domain.observeWorkHostRecord(access, recoveryId).status,
+      "blocked",
+    );
+    assert.equal(
+      domain.saveWorkHostRecord(access, record, null).status,
+      "blocked",
+    );
+    assert.deepEqual(fs.readdirSync(directory.path), before);
+  }
 });
 
 /**
@@ -425,7 +182,7 @@ test("四用途は同じ実体結合を使いながら現在性条件を混同�
   const storageInput = { directory: root };
   const storage = observeExecutionStorageRepository(storageInput);
   let sourceCurrent = true;
-  const recovery = observeExecutionRecoveryRepository(
+  const recovery = observeWorkRecoveryRepository(
     prepareFixtureRecovery(root, () => sourceCurrent),
   );
   assert.ok(storage);
@@ -451,7 +208,6 @@ test("四用途は同じ実体結合を使いながら現在性条件を混同�
   });
   assert.ok(execution);
   assert.ok(settlement);
-  assert.equal(executionStorageOperationIdentity(access), identity);
   for (const observed of [storage, recovery, execution, settlement]) {
     assert.equal(observed.repositoryBinding, storage.repositoryBinding);
     assert.equal(observed.revalidate(), true);

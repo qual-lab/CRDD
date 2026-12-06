@@ -221,8 +221,6 @@ function createEffectFixture(
         bytes: 43_247_024,
         sha256:
           "60028870931EA6E91955BFEAEE358EC6C6920F6162C17A3D828C3C82AB3C3599",
-        publisherOrganization: "Docker Inc",
-        trustBasis: "windows_authenticode_valid_docker_inc_publisher",
       }),
     verifyCli: () => undefined,
     createConfig: () => {

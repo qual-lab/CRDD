@@ -4,33 +4,34 @@
  * @trace ARCH-000012
  */
 
-import {
-  evaluateManagementPermission,
-  readCurrentAccess,
-  type FilesystemStoreRoot,
-} from "@qual-lab/crdd-access-management";
-import {
-  resolveSharedDevelopmentAccess,
-  type SharedAccessSession,
-} from "./access.ts";
-import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
-import {
-  saveRepositoryAiSelection,
-  validateAiSelectionConfig,
-  type AiSelectionCatalog,
-  type AiSelectionReadResult,
-  type AiSelectionSaveResult,
-} from "@qual-lab/crdd-configuration-model";
 import { createHash } from "node:crypto";
 import fs, { type Stats } from "node:fs";
 import * as asyncFs from "node:fs/promises";
 import path from "node:path";
 import {
+  evaluateManagementPermission,
+  type FilesystemStoreRoot,
+  readCurrentAccess,
+} from "@qual-lab/crdd-access-management";
+import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
+import {
+  type AiSelectionCatalog,
+  type AiSelectionReadResult,
+  type AiSelectionSaveResult,
+  saveRepositoryAiSelection,
+  validateAiSelectionConfig,
+} from "@qual-lab/crdd-configuration-model";
+import {
   getRepositoryFromWorkingDirectory,
+  type Repository,
   registerRepositoryLocalIgnore,
   resolveVerifiedRepositoryRoot,
-  type Repository,
 } from "@qual-lab/crdd-version-control";
+import {
+  readSharedGitHostLink,
+  resolveSharedDevelopmentAccess,
+  type SharedAccessSession,
+} from "./access.ts";
 
 type ServerTransport = "workbench" | "mcp";
 
@@ -454,7 +455,7 @@ export type AiSelectionView = Readonly<{
   selection: AiSelectionReadResult;
 }>;
 
-export function canManageAiSelection(
+function canManageAiSelection(
   accessRoot: FilesystemStoreRoot,
   session: SharedAccessSession,
 ): boolean {
@@ -494,7 +495,7 @@ export async function resolveAiSelectionAccess(
     // 読取りは通常セッション、書込みは元の短命管理セッションも必要。
     confirmManagement: (() => boolean) | null;
   }>,
-): Promise<AiSelectionAccess> {
+): Promise<AiSelectionAccess & Readonly<{ canWrite: boolean }>> {
   if (!accessRoot) {
     if (repositoryId !== localRepositoryId)
       throw new Error("ai_selection_input_invalid");
@@ -502,6 +503,7 @@ export async function resolveAiSelectionAccess(
     if (!initial) throw new Error("ai_selection_access_unavailable");
     return {
       repositoryRoot: initial,
+      canWrite: true,
       authorize: (writeRepository = capability) =>
         !signal.aborted &&
         resolveVerifiedRepositoryRoot(writeRepository) === initial,
@@ -513,7 +515,10 @@ export async function resolveAiSelectionAccess(
     !signal.aborted &&
     confirmManagement?.() !== false &&
     canManageAiSelection(accessRoot, session);
-  if (!permitted()) throw new Error("ai_selection_access_unavailable");
+  if (!permitted()) {
+    readSharedGitHostLink(accessRoot, session, signal);
+    throw new Error("ai_selection_access_unavailable");
+  }
   const target = await resolveSharedDevelopmentAccess(
     accessRoot,
     session,
@@ -524,6 +529,7 @@ export async function resolveAiSelectionAccess(
   if (!target) throw new Error("ai_selection_access_unavailable");
   return {
     repositoryRoot: target.ownerRoot,
+    canWrite: target.canWrite,
     authorize: (repository) =>
       permitted() &&
       (repository === undefined ||

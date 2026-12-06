@@ -8,7 +8,7 @@
 import type { ExecutionOperationRecord } from "@qual-lab/crdd-execution-model";
 
 export function readRecoveryResourceSnapshots(
-  operation: ExecutionOperationRecord,
+  operation: Pick<ExecutionOperationRecord, "resources">,
 ) {
   if (!operation.resources) throw Error("resource_snapshot_missing");
   return operation.resources.snapshot.resources;

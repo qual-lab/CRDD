@@ -56,11 +56,6 @@ export {
 
 import type { DockerExecutionCallbacks } from "../../../docker-isolation/tests/support/session.ts";
 
-const ISOLATION_SETTINGS = Object.freeze({
-  windowsDirectory: "C:\\Windows",
-  userHomeDirectory: "C:\\Users\\test",
-});
-
 /**
  * 実行資源の技術計画。相関値は許可ではない。
  *
@@ -125,7 +120,7 @@ const SHORT_COMMAND_TIMEOUT_MS = 10_000;
  * @returns 検証したDocker CLI snapshot。
  * @precondition 固定本番compositionだけが使用する。
  * @postcondition 元の技術検証条件と失敗分類を維持する。
- * @effect 既存のFilesystem・署名観測を発行する。
+ * @effect 固定実行ファイルの実体と内容を観測する。
  * @failure 観測例外はdocker_effect_cli_untrusted。
  * @invariant 上位からCLI実行物・環境・OSを受け取らない。
  * @boundary DI本番入口と固定技術観測。
@@ -134,7 +129,7 @@ const SHORT_COMMAND_TIMEOUT_MS = 10_000;
  */
 function readCliSnapshot(): DockerCliTrustSnapshot {
   try {
-    return observeTrustedDockerCli(ISOLATION_SETTINGS);
+    return observeTrustedDockerCli();
   } catch {
     throw new Error("docker_effect_cli_untrusted");
   }

@@ -282,6 +282,38 @@ export function readCurrent(root: FilesystemStoreRoot) {
   return decodeCurrent(readCurrentBytes(root));
 }
 
+/** 同じ確定保存を、再読取り・再解析せず巡回中に照合する。 @trace ARCH-000013 */
+export function readCurrentForObservation(root: FilesystemStoreRoot) {
+  const file = readStableFileSnapshot(
+    resolveFilesystemStorePath(root, CURRENT),
+  );
+  const { state } = decodeCurrent(file.bytes);
+  let invalidated = false;
+  return {
+    state,
+    isCurrent: () => {
+      if (invalidated) return false;
+      try {
+        const current = resolveFilesystemStorePath(root, CURRENT);
+        if (
+          current === file.path &&
+          !present(root, PENDING) &&
+          !present(root, REPLACE) &&
+          sameStableFileIdentity(
+            file.identity,
+            identity(fs.lstatSync(current, { bigint: true })),
+          )
+        )
+          return true;
+      } catch {
+        // 観測不能ならこの巡回の読取りを止める。
+      }
+      invalidated = true;
+      return false;
+    },
+  };
+}
+
 /** 現在Fileの実体とbytesを検査し、状態の意味解釈はしない。 */
 function readCurrentBytes(root: FilesystemStoreRoot): Buffer {
   return readStableFileSnapshot(resolveFilesystemStorePath(root, CURRENT))

@@ -15,31 +15,30 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { createWindowsPowerShellAuthenticodeEnvironment } from "../../../docker-isolation/src/docker-cli/environment.ts";
+import { createDockerProcessEnvironment } from "../../../docker-isolation/src/docker-cli/environment.ts";
 import { acquireDesktopOperations } from "../../../docker-isolation/src/docker-desktop/command.ts";
 import { createDockerRestartMachine } from "../../../docker-isolation/src/docker-desktop/restart-state.ts";
 import { getIsolationSettings } from "../../src/lifecycle/environment.ts";
 
 /**
- * 中立化したRuntime子Processから実Docker CLIのPublisher Trustを確認できるを検証する。
+ * 中立化した子プロセスから固定Docker CLIの実体と内容を再確認できることを検証する。
  *
- * @responsibility 中立化したRuntime子Processから実Docker CLIのPublisher Trustを確認できるの合否判定を所有する。
+ * @responsibility 固定CLI実体の観測と同じ操作内での再照合を確認する。
  * @trace ERB-IT-014
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 中立化したRuntime子Processから実Docker CLIのPublisher Trustを確認できるの対象操作を実行する。
+ * @stimulus 中立化した子プロセスで固定CLIの実体を観測して照合する。Dockerは起動しない。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERB-IT-014=Direct Boundary: coordinator Test Source→対象契約
  */
-test("中立化したRuntime子Processから実Docker CLIのPublisher Trustを確認できる", {
+test("中立化した子プロセスから固定Docker CLIの実体を再確認できる", {
   skip:
     process.platform !== "win32" ||
     process.env.CRDD_REAL_DOCKER_OBSERVATION !== "1",
   timeout: 30_000,
 }, () => {
-  const parentEnvironment = createWindowsPowerShellAuthenticodeEnvironment(
+  const parentEnvironment = createDockerProcessEnvironment(
     getIsolationSettings(),
   );
   assert.ok(parentEnvironment);
@@ -47,18 +46,13 @@ test("中立化したRuntime子Processから実Docker CLIのPublisher Trustを�
   const temporary = fs.realpathSync.native(
     path.join(profile, "AppData", "Local", "Temp"),
   );
-  const moduleUrl = pathToFileURL(
-    fileURLToPath(
-      new URL(import.meta.resolve("@qual-lab/crdd-docker-isolation")),
-    ),
-  ).href;
   const trustModuleUrl = new URL(
     "../../../docker-isolation/src/docker-cli/trust.ts",
     import.meta.url,
   ).href;
   const source = [
-    `import { initializeIsolation } from ${JSON.stringify(moduleUrl)}; import { observeTrustedDockerCli } from ${JSON.stringify(trustModuleUrl)}; const getIsolationSettings=()=>initializeIsolation(${JSON.stringify(getIsolationSettings())});`,
-    "try{const observed=observeTrustedDockerCli(getIsolationSettings());process.stdout.write(JSON.stringify({status:'completed',trustBasis:observed.trustBasis,publisherOrganization:observed.publisherOrganization,bytesPositive:observed.bytes>0,sha256Length:observed.sha256.length}));}catch(error){process.stdout.write(JSON.stringify({status:'blocked',reason:error instanceof Error?error.message:String(error)}));process.exitCode=2;}",
+    `import { observeTrustedDockerCli, verifyTrustedDockerCliSnapshot } from ${JSON.stringify(trustModuleUrl)};`,
+    "try{const observed=observeTrustedDockerCli();process.stdout.write(JSON.stringify({status:'completed',sameIdentity:verifyTrustedDockerCliSnapshot(observed)===observed.executablePath,bytesPositive:observed.bytes>0,sha256Length:observed.sha256.length}));}catch(error){process.stdout.write(JSON.stringify({status:'blocked',reason:error instanceof Error?error.message:String(error)}));process.exitCode=2;}",
   ].join("");
   const result = childProcess.spawnSync(
     process.execPath,
@@ -76,8 +70,7 @@ test("中立化したRuntime子Processから実Docker CLIのPublisher Trustを�
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), {
     status: "completed",
-    trustBasis: "windows_authenticode_valid_docker_inc_publisher",
-    publisherOrganization: "Docker Inc",
+    sameIdentity: true,
     bytesPositive: true,
     sha256Length: 64,
   });

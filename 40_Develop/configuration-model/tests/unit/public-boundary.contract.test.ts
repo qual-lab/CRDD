@@ -35,16 +35,17 @@ const types = [
   "AiSelectionRole",
   "AiSelectionSaveResult",
   "AiSelectionSnapshot",
+  "CoordinatorConfig",
+  "ExecutionIntelligenceConfig",
   "NetworkPolicy",
   "NetworkPolicyReadResult",
   "RepositoryManifest",
   "RepositoryManifestReadResult",
-  "ToolRuntimeConfig",
-  "ToolRuntimeConfigResult",
+  "ToolSettingsReadResult",
 ] as const;
 
 /** 完成した設定操作と主要契約だけをRootから公開する。 @trace RCM-UT-014 */
-test("設定Rootは採用した10値・14型と単一公開入口だけを提供する", () => {
+test("設定Rootは採用した10値・15型と単一公開入口だけを提供する", () => {
   assert.deepEqual(Object.keys(configuration).sort(), [...values].sort());
   assert.equal(
     Object.hasOwn(configuration, "inspectRepositoryManifest"),

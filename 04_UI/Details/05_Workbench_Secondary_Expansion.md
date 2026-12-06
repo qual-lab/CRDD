@@ -68,7 +68,7 @@ Project Workspace
 | Pattern候補 | 反復した画面 | 保持する意味 | 可変部分 | 判定 |
 |---|---|---|---|---|
 | Decision Rail Shell | 4画面 | 左で場所、中央で仕事、右で根拠・境界・次行動を理解する | 中央CompositionとRailのSection | 採用候補 |
-| Screen Context Header | 4画面 | 現在地、状態、目的、AI依頼入口を同じ順で理解する | Eyebrow、Title、説明、Action | 採用候補 |
+| Screen Context Header | 4画面 | 現在地、状態、目的、対象の操作を同じ順で理解する | Eyebrow、Title、説明、Action | 採用候補 |
 | Attention Treatment | 4画面 | 判断待ち、日程Risk、未完了を通常状態と区別する | 色、Label、Action | 採用候補 |
 | Evidence／Boundary Rail | 4画面 | 根拠、不完全性、Authority、破壊操作境界を仕事の隣で確認する | Section内容 | 採用候補 |
 | Collection Control Bar | Topic、Repository、Portfolio | 大量情報を検索・絞り込み・継続読込する | Control群、取得方式 | 採用候補 |

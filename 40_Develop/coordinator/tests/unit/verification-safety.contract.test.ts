@@ -9,106 +9,9 @@
  * @boundary AIT-UT-005=N/A: 既存Ownerの局所的な入力・権限・隔離規則を検証し、総合Trustの評価器は扱わない。
  */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import fs from "node:fs";
 import test from "node:test";
-import { types } from "node:util";
-import { runInNewContext } from "node:vm";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { createTaskStageDiagnostic } from "../../src/lifecycle/validation.ts";
-import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
-
-/**
- * 本番と検証Toolの診断が旧件数を欠測へ変換しない。
- * @responsibility 同じPath・所見の件数と相関を末尾まで保持する。
- * @trace AIT-UT-005
- * @precondition 実Source宣言を局所評価し実行基盤は使わない。
- * @stimulus 正常・欠測・不正な申告Path件数と、65件までのレビュー所見を渡す。
- * @observation 段階診断の件数と閉じた結果形、レビューの固定Fixture条件。
- * @oracle 正常件数と欠測を区別し、不正な段階診断を拒否する。レビュー投影の欠測・固定分類は維持する。
- * @cleanup N/A: メモリ内だけ。
- * @boundary 診断への投影。実AI・Docker・保存なし。
- */
-test("実測を推定せず、診断の申告件数を保持する", () => {
-  const stage = createTaskStageDiagnostic({
-    taskRole: "executor",
-    result: {
-      reportedPathCount: 1001,
-      providerExecutionObservation: null,
-    },
-  });
-  assert.equal(stage?.taskRole, "executor");
-  assert.equal(
-    stage?.taskRole === "executor" ? stage.result.reportedPathCount : null,
-    1001,
-  );
-  assert.deepEqual(stage?.taskRole === "executor" ? stage.result : null, {
-    reportedPathCount: 1001,
-    providerExecutionObservation: null,
-  });
-  assert.deepEqual(
-    createTaskStageDiagnostic({
-      taskRole: "executor",
-      result: { reportedPathCount: null, providerExecutionObservation: null },
-    }),
-    {
-      taskRole: "executor",
-      result: { reportedPathCount: null, providerExecutionObservation: null },
-    },
-  );
-  const general = fs.readFileSync(
-    new URL("../system/manual/verify-general-task.ts", import.meta.url),
-    "utf8",
-  );
-  const project = runInNewContext(
-    `${[
-      "TARGET_PATH",
-      "BASE_CONTENT",
-      "EXPECTED_CONTENT",
-      "plainRecord",
-      "sha256",
-      "reviewerDiagnosisProjection",
-    ]
-      .map((name) => sourceDeclaration(general, name))
-      .join("\n")};reviewerDiagnosisProjection`,
-    { Object, Array, Reflect, Buffer, types, createHash, snapshotPlainArray },
-  ) as (raw: unknown) => Record<string, unknown>;
-  for (const count of [64, 65]) {
-    assert.equal(
-      project({
-        reviewerResult: { decision: "changes_requested", findingCount: count },
-      }).reviewerFindingCount,
-      count,
-    );
-  }
-  for (const count of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.equal(
-      createTaskStageDiagnostic({
-        taskRole: "executor",
-        result: {
-          reportedPathCount: count,
-          providerExecutionObservation: null,
-        },
-      }),
-      null,
-    );
-    assert.equal(
-      project({
-        reviewerResult: { decision: "changes_requested", findingCount: count },
-      }).reviewerFindingCount,
-      null,
-    );
-  }
-  assert.equal(
-    project({ reviewerProjectionEvidence: { files: [{}, {}] } })
-      .reviewerProjectedTargetClassification,
-    "metadata_invalid",
-  );
-});
-
 import {
   evaluateVerificationSafetyObservation,
-  salvageVerificationNullableRecovery,
   salvageVerificationRecoveryPair,
 } from "../support/verification-safety.ts";
 
@@ -141,16 +44,16 @@ const SCHEMA = Object.freeze({
 
 /**
  * 検証レポートへ回復IDの全量を保持する。
- * @responsibility 本番結果を検証Readerと複数結果集約で切り詰めない。
+ * @responsibility 結果を検証Readerで切り詰めない。
  * @trace AIT-UT-005
  * @precondition 合成した257件の正規Docker回復IDだけを使う。
- * @stimulus 全量・二分した結果と重複／単数相関不正を渡す。
- * @observation 厳密観測、救済読取りと集約の全ID・曖昧性。
+ * @stimulus 全量と重複／単数相関不正を渡す。
+ * @observation 厳密観測、救済読取りの全ID・曖昧性。
  * @oracle 正常値は全文を保持し、不正相関は不明のまま維持する。
- * @cleanup N/A: Source宣言を局所評価するだけで外部実行しない。
- * @boundary 実検証Reader／集約関数。実AI・Dockerを使用しない。
+ * @cleanup N/A: メモリ内だけで外部実行しない。
+ * @boundary 実検証Reader。実AI・Dockerを使用しない。
  */
-test("検証Readerと集約は257件の回復IDを容量だけで拒否・切詰めしない", () => {
+test("検証Readerは257件の回復IDを容量だけで拒否・切詰めしない", () => {
   const ids = Array.from(
     { length: 257 },
     (_, index) =>
@@ -183,53 +86,6 @@ test("検証Readerと集約は257件の回復IDを容量だけで拒否・切詰
     ).ambiguous,
     true,
   );
-  const generalSource = fs.readFileSync(
-    new URL("../system/manual/verify-general-task.ts", import.meta.url),
-    "utf8",
-  );
-  const collect = runInNewContext(
-    sourceDeclaration(generalSource, "collectRecoveryIds") +
-      ";collectRecoveryIds",
-    {
-      Object,
-      Set,
-      salvageVerificationRecoveryPair,
-      salvageVerificationNullableRecovery,
-    },
-  ) as (
-    values: readonly unknown[],
-    singular: string,
-    kind: string,
-    plural: string,
-  ) => { ids: readonly string[]; ambiguous: boolean };
-  const rows = [ids.slice(0, 129), ids.slice(129)].map((values) => ({
-    ...input,
-    dockerRecoveryIds: values,
-  }));
-  const collected = collect(
-    rows,
-    "dockerRecoveryId",
-    "docker",
-    "dockerRecoveryIds",
-  );
-  assert.equal(collected.ambiguous, false);
-  assert.deepEqual(Array.from(collected.ids), ids);
-  const routeSource = fs.readFileSync(
-    new URL("../system/manual/verify-route-matrix.ts", import.meta.url),
-    "utf8",
-  );
-  const aggregate = runInNewContext(
-    ["RECOVERY_PAIRS", "sanitizedRouteRecovery", "aggregateRouteRecovery"]
-      .map((name) => sourceDeclaration(routeSource, name))
-      .join("\n") + ";aggregateRouteRecovery",
-    { Object, Set, salvageVerificationRecoveryPair },
-  ) as (values: readonly unknown[]) => {
-    dockerRecoveryIds: readonly string[];
-    recoveryIdentityAmbiguous: boolean;
-  };
-  const aggregated = aggregate(rows);
-  assert.equal(aggregated.recoveryIdentityAmbiguous, false);
-  assert.deepEqual(Array.from(aggregated.dockerRecoveryIds), ids);
 });
 
 /**

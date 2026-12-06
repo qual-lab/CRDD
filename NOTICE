@@ -13,4 +13,6 @@ The Codex Executor seccomp profile is derived from the Moby default seccomp
 profile at commit c3065211177705ada59a9ccf8b5c182f286f8c97 and is used under
 the Apache License, Version 2.0. CRDD adds narrowly scoped allowances for
 clone, clone3, mount, pivot_root, unshare, and umount2 so the bundled Codex bubblewrap
-sandbox can operate inside the bounded Docker container.
+sandbox can operate inside the bounded Docker container. CRDD also removes
+the allowances for mknod and mknodat so that FIFOs and device files cannot be
+created in the task workspace.

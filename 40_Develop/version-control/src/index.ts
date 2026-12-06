@@ -7,87 +7,100 @@
  * @effect 明示操作ではローカル除外・出力先・Worktree／Branch・共有Git情報を更新し、確認済みの通常PushでRemoteへ送信し得る。
  */
 
-export { stagePaths, unstagePaths } from "./repository/working-directory.ts";
+export {
+  readCommitDiff,
+  readCommitMergeBase,
+  readWorkspaceStagingDiff,
+} from "./repository/changes.ts";
 export { commitChanges } from "./repository/commit.ts";
+export {
+  readRepositoryEntries,
+  readRepositorySubmodules,
+} from "./repository/discovery.ts";
+export {
+  readCommitFile,
+  readFile,
+  readTree,
+  readWorktreeFileContents,
+} from "./repository/files.ts";
+export { registerRepositoryLocalIgnore } from "./repository/ignore.ts";
+export {
+  getRepository,
+  getRepositoryFromWorkingDirectory,
+  resolveVerifiedRepositoryRoot,
+  resolveVerifiedRepositoryRootFromWorkingDirectory,
+} from "./repository/location.ts";
+export {
+  mergeRegisteredWorkspaceCommit,
+  observeGitMergeState,
+  readPrimaryMergeTarget,
+} from "./repository/merge.ts";
 export {
   readWorktreeCreationSource,
   removeReference,
 } from "./repository/reference.ts";
 export {
+  pushAuthorizedWorkspaceRevision,
+  pushRepositoryRevision,
   readOriginHttpsRemote,
   readRemoteTarget,
-  pushRepositoryRevision,
 } from "./repository/remote.ts";
-export type {
-  PathsRequest,
-  ChangesCommitRequest,
-  RepositoryPushRequest,
-  ReferenceRemoveRequest,
-  ReferenceResult,
-  Repository,
-  RepositoryResult,
-  CommitFileReadRequest,
-  CommitFile,
-  WorkspaceCommitMergeRequest,
-  CommitMergeResult,
-  FileReadRequest,
-  WorkingFile,
-  CommitDiffRequest,
-  CommitDiff,
-  CommitSelection,
-  CommitTemporary,
-  ChangesResult,
-  RemoteTarget,
-  WorkingChanges,
-  TreePage,
-  FileDiff,
-} from "./repository/types.ts";
-
-export { readRepositorySnapshot } from "./repository/revision.ts";
-export {
-  readRepositorySubmodules,
-  readRepositoryEntries,
-} from "./repository/discovery.ts";
-export {
-  createWorktree,
-  getWorktree,
-  removeWorktree,
-} from "./worktree/crud.ts";
-export type {
-  WorktreeTarget,
-  WorktreeResult,
-  WorktreeCreateRequest,
-  WorktreeRemoveRequest,
-} from "./worktree/types.ts";
-export { readWorkingChanges } from "./repository/working-directory.ts";
-export { registerRepositoryLocalIgnore } from "./repository/ignore.ts";
-export {
-  resolveVerifiedRepositoryRoot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-  getRepository,
-  getRepositoryFromWorkingDirectory,
-} from "./repository/location.ts";
-export {
-  readRepositoryFormat,
-  readRepositoryLocation,
-  readRepositoryRevision,
-  readRepositoryStorageIdentity,
-} from "./repository/revision.ts";
-export {
-  readFile,
-  readTree,
-  readCommitFile,
-} from "./repository/files.ts";
-export { readFileDiff, readCommitDiff } from "./repository/changes.ts";
-
-export {
-  mergeWorkspaceCommit,
-  observeGitMergeState,
-  readPrimaryMergeTarget,
-} from "./repository/merge.ts";
 export type {
   FixedRevisionIdentity,
   RepositoryRevisionObservation,
 } from "./repository/revision.ts";
+export {
+  readRepositoryFormat,
+  readRepositoryLocation,
+  readRepositoryRevision,
+  readRepositorySnapshot,
+  readRepositoryStorageIdentity,
+} from "./repository/revision.ts";
+export type {
+  ChangesCommitRequest,
+  ChangesResult,
+  CommitDiff,
+  CommitDiffRequest,
+  CommitFile,
+  CommitFileReadRequest,
+  CommitSelection,
+  CommitTemporary,
+  WorkspaceStagingDiff,
+  FileReadRequest,
+  GitUserResult,
+  PathsRequest,
+  ReferenceRemoveRequest,
+  ReferenceResult,
+  RemoteTarget,
+  Repository,
+  RepositoryPushRequest,
+  RepositoryResult,
+  TreePage,
+  WorkingChanges,
+  WorkingFile,
+  WorkspaceMergeResult,
+} from "./repository/types.ts";
 export { readGitUser } from "./repository/user.ts";
-export type { GitUserResult } from "./repository/types.ts";
+export {
+  readWorkingChanges,
+  stagePaths,
+  unstagePaths,
+} from "./repository/working-directory.ts";
+export {
+  createWorktree,
+  getWorktree,
+  removeWorktree,
+  workspaceWorktreeTarget,
+} from "./worktree/crud.ts";
+export { observeWorkspacePlacement } from "./worktree/placement.ts";
+export {
+  accessWorkspaceIgnore,
+  type WorkspaceIgnoreRequest,
+  type WorkspaceIgnoreResult,
+} from "./worktree/ignore.ts";
+export type {
+  WorktreeCreateRequest,
+  WorktreeRemoveRequest,
+  WorktreeResult,
+  WorktreeTarget,
+} from "./worktree/types.ts";

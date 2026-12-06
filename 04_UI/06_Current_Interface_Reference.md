@@ -27,12 +27,12 @@
 |---|---|---|---|
 | 案内・診断 | `help`、`capabilities --json`、`doctor`、`doctor --isolation` | 対応操作、診断理由、対象と次の処置を確認する | 構文受付・能力一覧から実行権限やDocker利用可能性を生成しない |
 | 単一Task | `run task --request-stdin --json --principal-id <local.email.address>` | 標準入力で構造化要求を渡し、標準出力のJSON終端結果を読む | 呼出し側がWorkspaceと主体を明示。Task結果のstdoutは非TTYを要求し、直接の人間向け表示は上位Clientが所有する |
-| 読取り助言 | `run advice --request-stdin --json --principal-id <local.email.address>` | Repository Contextを基に助言を取得する | 本文は`read_only_advice`、編集Pathは空、Workspaceはnull。結果は助言であり変更・採用を意味しない |
-| Project | `run objective --request-stdin --json --principal-id <local.email.address>` | 有効な新規開始の初回保存で内部初期化する | Task受付とProjectの目的・状態遷移を同一視しない |
+| Objective | Workbench・REST・MCPからObjectiveと作業領域を指定して開始する | 進行状況を確認し、一時停止・継続・終了を操作する | 個別のTask試行や技術回復とは別の操作として扱う |
+| 現在のマイルストーン | Workbenchで選択中のリポジトリのロードマップを参照する | 計画の節でID、成果、前提、対象外を確認する。同じマイルストーンへの補足リリース計画があれば併記する | 補足計画の有無にかかわらず表示する。現在指定なしと取得不能を区別する |
 | Provider認証 | `auth status codex\|claude [--json]`、`auth login codex\|claude` | 状態確認と公式対話ログインを区別する | Loginだけはstdin／stdoutを直接端末へ接続し、JSON出力を受け付けない。生対話をTask本文・診断・Snapshotへ保存しない |
 | 取消 | 実行中のCLIへSIGINT／SIGTERM | 取消要求後も終端結果を待つ | 要求受付、Process終了、回収確認、Listener解除を区別する |
-| 回復・保守 | `recovery inspect <id>`、`recovery resume <id>`、`recovery resume <id> --restart-docker`、`maintenance repair`、`maintenance repair --retain <id>` | exactな対象と結果を確認する | 表示だけで再送・再起動・削除を許可しない。明示的なDocker再起動の前に、[同じDockerを使う他の実行・回復を止める](../19_Workflows/01_Coordinator_Runtime.md#正常なdockerで作成結果不明のtaskを回復するとき) |
-| Workspace候補 | Workbench／MCPからCRDD Serverの共通Workspace操作 | 元Queue、Workspace ID、Base／Candidate Commit、固定・採用・回収結果を分ける | 旧CLIのcandidate export／discardを現行入口として案内しない。採用はTask完了と別判断 |
+| 回復・保守 | `recovery inspect <id>`、`recovery resume <id>`、`recovery resume <id> --restart-docker`、`maintenance repair`、`maintenance repair --retain <id>` | exactな対象と結果を確認する | 表示だけで再送・再起動・削除を許可しない。明示的なDocker再起動の前に、[同じDockerを使う他の実行・回復を止める](../19_Workflows/01_Coordinator_Runtime.md#docker-restart-system-preconditions) |
+| 作業領域のGit操作 | Workbench／MCPから作業領域を指定して変更・差分を確認し、明示的に操作する | 通常のGitコミットと、取り込むコミット・取り込み先を確認する | Gitの処置をTaskの完了やObjectiveの成果受入と同一視しない |
 | Checker | 対象、`--json`、`--summary`、Scope | 診断、対象、未確認範囲を読む | 指摘0を全範囲検証済みやRelease可としない |
 
 上表の構文は[能力一覧の実装](../40_Develop/coordinator/src/lifecycle/environment.ts)と[CLI契約試験](../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts)に接続する。本書の更新では操作を実行しておらず、認証・実Task・Docker・回復の成功を新たに確認したものではない。
@@ -78,7 +78,7 @@ Task／ProjectのJSONキー・状態・理由・回復参照を、表示都合�
 |---|---|---|
 | Task／Project受付 | 主体・対象・入力不正・JSON終端を識別する | [CLI受付](../40_Develop/coordinator/src/cli/command.ts)、[CLI試験](../40_Develop/coordinator/tests/integration/cli-options.contract.test.ts) |
 | Provider認証 | 状態確認と対話Loginを分け、秘密を表示記録へ複製しない | [認証受付](../40_Develop/coordinator/src/cli/command.ts) |
-| Workspace候補 | 固定・確認・採用・回収をTask完了と分ける | [候補昇格の振る舞い](../05_SPEC/Details/BHV-000027/behavior.md)、[Workspace結合試験](../40_Develop/crdd-server/tests/integration/workspace-lifecycle.integration.test.ts) |
+| 作業領域のGit操作 | 通常コミットの確認・マージをTask完了と分ける | [作業領域の契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[HTTP・MCPの契約試験](../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
 | Workspace作成 | 選択ブランチのHEADから作成する。元の未コミット変更がある場合は、引き継がないことを案内して確認を待つ | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md) |
 | 並行Graphの表示 | 同一Projectに複数の進行中Graphがあれば、対象実行を選んでTaskとWorkspaceを照合する。元Queueを確認できない履歴を選択したGraphに付け替えない | [Serverの実行状態照会](../06_Architecture/Details/workbench-server/01_Architecture.md) |
 | 取消・回復 | 要求・終端・回収確認を区別する | [取消試験](../40_Develop/coordinator/tests/integration/task-cli-cancellation.contract.test.ts)、[回復CLI試験](../40_Develop/coordinator/tests/system/coordinator-docker-recovery-cli.integration.test.ts) |
@@ -105,7 +105,11 @@ Sourceの現行接続とSPECの旧Runtime記述を自動的に同一視しない
 
 ## 8. Coordinatorの状態表示
 
-Projectの目的、Taskの処理中・終端、Workspace候補、Blockerの判断待ち、技術回収を別々に示す。件数やCompleted表示だけからRelease可能性を推定させない。内部Queue・Lock・保存段階を利用者に解釈させず、何が止まっているか、判断・再観測・明示操作のどれが必要かを説明する。
+Objectiveの調停、Task試行の処理中・終端、作業領域のGit変更、判断待ち、技術回収を別々に示す。完了件数だけからリリース可能性を推定させない。内部の待機行列や排他の状態を利用者に解釈させず、何が止まっているか、判断・再観測・明示操作のどれが必要かを説明する。
+
+Taskの試行パネルでは、保存されている最後の独立レビューの要約と指摘を「レビュー詳細」で確認できる。Objective進捗はレビューの判定・件数・周回数を表示し、詳細を開いたときだけ対象の試行を読み取る。本文が保存されていないことと、再取得できないことは区別する。
+
+単発Taskの試行パネルでは、最新試行がないか終了しており、Taskの個別取得で新規試行が案内されたときに開始操作を表示する。待機中の同じ試行を引き渡せると観測した場合は、引渡しを案内する。案内の後でその試行が終了した場合、開始要求は新しい試行を受け付けることがある。
 
 Blockerは提案と回答の履歴を持ち、回答だけで自動解決したと表示しない。適用結果と現在状態を確認し、拒否・保留や未観測を承認済み・実行再開へ補正しない。現行の[判断モデル](../06_Architecture/Details/execution-model/01_Architecture.md)と[Coordinator](../06_Architecture/Details/coordinator/01_Architecture.md)へ接続する。旧継続Capabilityや耐久ACKの手順を新しい操作条件として復活させない。
 

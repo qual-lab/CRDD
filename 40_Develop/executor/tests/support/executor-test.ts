@@ -9,22 +9,11 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { types } from "node:util";
-import type {
-  IsolationCallbacks,
-  IsolationExecutionResult,
-  ResourceSnapshot,
-} from "@qual-lab/crdd-docker-isolation";
-import type { DockerResourceCleanupObservation } from "../../../docker-isolation/tests/support/cleanup.ts";
 import { parseDockerTaskRecoveryId } from "../../../docker-isolation/tests/support/cleanup.ts";
 import type {
-  DockerCommandSession,
   DockerExecutionCallbacks,
   DockerIsolationCommand,
-  DockerSessionCleanup,
-  DockerSessionCommandHandle,
 } from "../../../docker-isolation/tests/support/session.ts";
-import { startDockerCommandSessionCandidate } from "../../../docker-isolation/tests/support/session.ts";
-import type { LockResult } from "@qual-lab/crdd-lock";
 import {
   abandon,
   cancel,
@@ -39,7 +28,6 @@ import {
 import type {
   DockerIsolationCommandInput,
   DockerIsolationRuntimeOptions,
-  HomeLease,
   ResourcePreparation,
 } from "../../src/lifecycle/types.ts";
 import {
@@ -54,6 +42,7 @@ import {
 } from "./isolation-plan.ts";
 
 export { resolveProviderExecution } from "../../src/lifecycle/attempt.ts";
+export { prepareProductAttempt as prepareIsolationAttempt };
 
 import type {
   CompletionResult,
@@ -66,38 +55,13 @@ import { createLifecycleControl } from "../../src/lifecycle/execute.ts";
 import type {
   AttemptReference,
   AttemptRequest,
+  AttemptState,
   ExecutorCallbacks,
   AttemptPlan as ProductAttemptPlan,
-  AttemptState,
   AttemptTerminalObservation as TechnicalObservation,
 } from "../../src/lifecycle/types.ts";
 
 /** 旧有限Session Oracleだけが保持するCommand投影。製品Planへ戻さない。 */
-/** 旧有限試験の入力だけに使用する。製品API・実行契約ではない。 @trace ARCH-000008 */
-export interface IsolationRuntime {
-  acquireHomeLease(
-    bindingHash: string,
-    homeSourcePath: string,
-  ): LockResult<HomeLease>;
-  startExecution(
-    plan: ProductAttemptPlan,
-    recovery: object,
-    management: object,
-    hooks: DockerExecutionCallbacks,
-  ): DockerCommandSession;
-  cleanupOwnedResources(
-    plan: ProductAttemptPlan,
-    recovery: object,
-    management: unknown,
-  ): Promise<DockerSessionCleanup>;
-  verifyCleanupOutcome(
-    result: unknown,
-    plan: ProductAttemptPlan,
-    recovery: unknown,
-    management: unknown,
-  ): DockerSessionCleanup["resourceObservations"];
-}
-
 export type TestAttemptPlan = ProductAttemptPlan &
   Readonly<{ commands: readonly DockerIsolationCommand[] }>;
 type AttemptPlan = TestAttemptPlan;
@@ -368,36 +332,6 @@ export {
   projectAttemptStartResult,
 } from "./result-validation.ts";
 
-const RECOVERY_START_FAILURE_STAGES = Object.freeze([
-  "plan_validation",
-  "operation_context",
-  "provider_home",
-  "home_lock",
-  "operation_binding",
-  "state_conflict",
-  "operation_start_save",
-  "settlement_binding",
-  "host_submission",
-  "home_lock_release",
-  "unknown",
-] as const);
-
-/** 開始Ownerから受動診断へ渡す固定段階と、取得済みの場合だけの元参照。 */
-type RecoveryStartFailureDiagnostic = Readonly<{
-  stage: (typeof RECOVERY_START_FAILURE_STAGES)[number];
-  recoveryId: string | null;
-}>;
-
-type AttemptDiagnosticNotice =
-  | TechnicalDiagnosticNotice
-  | Readonly<{
-      event: "coordinator_provider_recovery_start_failed";
-      taskRole: "executor" | "reviewer" | null;
-      provider: "codex" | "claude";
-      operationId: string;
-      diagnostic: RecoveryStartFailureDiagnostic;
-    }>;
-
 type RecordedAttemptResult = CompletionResult<"attempt"> &
   Readonly<{
     recoveryCompleted: boolean;
@@ -410,7 +344,6 @@ type ExecutionRecordOperations = Readonly<{
   beginRecovery: (
     plan: AttemptPlan,
     managementCapability: unknown,
-    observeFailure?: (diagnostic: RecoveryStartFailureDiagnostic) => void,
   ) => Recovery | BlockedRecovery | null;
   abandonRecovery?: (recoveryCapability: object) => boolean;
   bindInitializationFailure?: (
@@ -455,7 +388,7 @@ type ExecutionRecordOperations = Readonly<{
     notice: ProcessStartedNotice,
   ) => Promise<boolean>;
   reportProviderBoundaryDiagnostic?: (
-    notice: AttemptDiagnosticNotice,
+    notice: TechnicalDiagnosticNotice,
   ) => Promise<boolean>;
 }>;
 
@@ -482,43 +415,11 @@ type BlockedRecovery = Readonly<{
   manualRecoveryRequired?: boolean;
 }>;
 
-type ExecutionServices = Readonly<{
-  effectExecutorAvailable: boolean;
-  acquireHomeLease: (
-    bindingHash: string,
-    homeSourcePath: string,
-  ) => LockResult<HomeLease>;
-  startCommand?: (
-    command: DockerIsolationCommand,
-    plan: AttemptPlan,
-    managementCapability: unknown,
-  ) => DockerSessionCommandHandle;
-  startExecution?: (
-    plan: AttemptPlan,
-    recoveryCapability: object,
-    managementCapability: object,
-    hooks: DockerExecutionCallbacks,
-  ) => DockerCommandSession;
-  cleanupOwnedResources: (
-    plan: AttemptPlan,
-    recoveryCapability: object,
-    managementCapability: unknown,
-  ) => Promise<DockerSessionCleanup>;
-  verifyCleanupOutcome?: (
-    result: unknown,
-    plan: AttemptPlan,
-    recoveryCapability: unknown,
-    managementCapability: unknown,
-  ) => DockerSessionCleanup["resourceObservations"];
-}>;
-
 type ResourceCleanupResult = Readonly<{
   homeLeaseReleased: boolean;
   recoveryCompleted: boolean;
   recoveryFinalizationCapability: object | null;
 }>;
-
-type RuntimeDependencies = ExecutionRecordOperations & ExecutionServices;
 
 /**
  * 合成Hostが所有する保存・解放操作。製品の入力契約ではない。
@@ -551,13 +452,20 @@ export type ExecutorTestCleanup = Readonly<{
 export type ExecutorTestHost = DockerIsolationRuntimeOptions &
   Omit<ExecutionRecordOperations, "completeCleanup"> &
   ExecutorTestCleanup &
-  Readonly<{ acquireHomeLease?: RuntimeDependencies["acquireHomeLease"] }>;
+  Readonly<{ acquireHomeLease?: AttemptState["acquireHomeLease"] }>;
+export type TestIsolation = Pick<
+  AttemptState,
+  "prepareIsolation" | "executeIsolation"
+>;
 export type ExecutorTestDependencies = Omit<
-  RuntimeDependencies,
-  "completeCleanup" | "acquireHomeLease"
+  ExecutionRecordOperations,
+  "completeCleanup"
 > &
   ExecutorTestCleanup &
-  Readonly<{ acquireHomeLease?: RuntimeDependencies["acquireHomeLease"] }>;
+  Readonly<{
+    isolation: TestIsolation | ((plan: ProductAttemptPlan) => TestIsolation);
+    acquireHomeLease?: AttemptState["acquireHomeLease"];
+  }>;
 
 type RecordedStartResult =
   | Exclude<
@@ -599,77 +507,34 @@ export function createExecutorTestCandidate(
     management: unknown;
     recovery: unknown;
   } | null = null;
-  const runtime = createExecutorTestRuntime(
-    {
-      ...dependencies,
-      startExecution:
-        dependencies.startExecution ??
-        ((sourcePlan, recovery, management, hooks) => {
-          const plan = sourcePlan as TestAttemptPlan;
-          return startDockerCommandSessionCandidate(
-            plan.commands.map((c) => c.purpose),
-            {
-              startCommand: (purpose) => {
-                const command = plan.commands.find(
-                  (c) => c.purpose === purpose,
-                );
-                if (!command || !dependencies.startCommand)
-                  throw Error("test_command_missing");
-                return dependencies.startCommand(command, plan, management);
-              },
-              cleanup: () =>
-                dependencies.cleanupOwnedResources(plan, recovery, management),
-              verifyCleanup: (result) =>
-                dependencies.verifyCleanupOutcome
-                  ? dependencies.verifyCleanupOutcome(
-                      result,
-                      plan,
-                      recovery,
-                      management,
-                    )
-                  : (result.resourceObservations ?? null),
+  const runtime = createExecutorTestRuntime({
+    isolation: dependencies.isolation,
+    acquireHomeLease:
+      dependencies.acquireHomeLease ??
+      (() =>
+        Object.freeze({
+          status: "acquired",
+          lock: Object.freeze({
+            // この有限代役は実OS Lockを取得せず、生存中の試験Leaseだけを表す。
+            assertLive: () => true,
+            release: () => {
+              if (!context || !dependencies.verifyHomeLeaseRelease) return true;
+              const r = context.recovery as {
+                recoveryCapability?: unknown;
+                recoveryId?: unknown;
+              } | null;
+              return (
+                dependencies.verifyHomeLeaseRelease(
+                  r?.recoveryCapability,
+                  context.management,
+                  context.plan.operationId,
+                  r?.recoveryId,
+                ) === true
+              );
             },
-            hooks,
-          );
-        }),
-      verifyCleanupOutcome: (result, plan, recovery, management) =>
-        dependencies.verifyCleanupOutcome
-          ? dependencies.verifyCleanupOutcome(
-              result,
-              plan as TestAttemptPlan,
-              recovery,
-              management,
-            )
-          : ((result as DockerSessionCleanup).resourceObservations ?? null),
-      acquireHomeLease:
-        dependencies.acquireHomeLease ??
-        (() =>
-          Object.freeze({
-            status: "acquired",
-            lock: Object.freeze({
-              // この有限代役は実OS Lockを取得せず、生存中の試験Leaseだけを表す。
-              assertLive: () => true,
-              release: () => {
-                if (!context || !dependencies.verifyHomeLeaseRelease)
-                  return true;
-                const r = context.recovery as {
-                  recoveryCapability?: unknown;
-                  recoveryId?: unknown;
-                } | null;
-                return (
-                  dependencies.verifyHomeLeaseRelease(
-                    r?.recoveryCapability,
-                    context.management,
-                    context.plan.operationId,
-                    r?.recoveryId,
-                  ) === true
-                );
-              },
-            }),
-          })),
-    },
-    false,
-  );
+          }),
+        })),
+  });
   return Object.freeze({
     productionAuthority: runtime.productionAuthority,
     cancel: runtime.cancel,
@@ -723,8 +588,8 @@ export function createExecutorTestCandidate(
             ...dependencies,
             completeCleanup: (input) =>
               completeExecutorTestCleanup(dependencies, input),
-            beginRecovery: (p, m, observe) => {
-              const result = dependencies.beginRecovery(p, m, observe);
+            beginRecovery: (p, m) => {
+              const result = dependencies.beginRecovery(p, m);
               if (context) context.recovery = result;
               return result;
             },
@@ -1097,7 +962,7 @@ function startHostAttempt(
     });
   }
   const plan = inputPlan;
-  if (!plan || !isAttemptPlanValid(plan))
+  if (!plan || !validateProductPlan(plan))
     return createStartResult({
       status: "blocked",
       reason: "docker_process_controller_plan_invalid",
@@ -1109,53 +974,13 @@ function startHostAttempt(
       cleanupConfirmed: true,
     });
   }
-  let recoveryStartFailure: RecoveryStartFailureDiagnostic | null = null;
   const proceed = () => {
-    let failureObserved = false;
     const recovery = state.dependencies.beginRecovery(
       plan,
       managementCapability,
-      (raw) => {
-        if (failureObserved) return;
-        failureObserved = true;
-        const value = inspectRecoveryStartFailureDiagnostic(raw);
-        recoveryStartFailure =
-          value &&
-          (value.recoveryId === null ||
-            parseDockerTaskRecoveryId(value.recoveryId)
-              ?.stableLogicalHomeBindingHash ===
-              plan.stableLogicalHomeBindingHash)
-            ? value
-            : Object.freeze({ stage: "unknown", recoveryId: null });
-      },
     );
     const readyRecovery = snapshotReadyRecovery(recovery);
     if (!readyRecovery) {
-      if (failureObserved && recoveryStartFailure) {
-        const diagnostic =
-          recoveryStartFailure as RecoveryStartFailureDiagnostic;
-        const returnedId = resolveRecoveryReference(
-          readOwnDataProperty(recovery, "recoveryId"),
-        );
-        try {
-          const pending = state.dependencies.reportProviderBoundaryDiagnostic?.(
-            Object.freeze({
-              event: "coordinator_provider_recovery_start_failed",
-              taskRole: plan.taskRole,
-              provider: plan.provider,
-              operationId: plan.operationId,
-              diagnostic:
-                diagnostic.recoveryId === null ||
-                diagnostic.recoveryId === returnedId
-                  ? diagnostic
-                  : Object.freeze({ stage: "unknown", recoveryId: null }),
-            }),
-          );
-          if (pending) void pending.catch(() => {});
-        } catch {
-          // 合成Hostの診断失敗は、試行結果と元の回復参照を変更しない。
-        }
-      }
       const malformedCapability = readOwnDataProperty(
         recovery,
         "recoveryCapability",
@@ -1385,13 +1210,16 @@ function snapshotBlockedRecoveryWithExactId(
 }
 
 /** 有限試験だけの構成。製品の開始・取消・明示終了そのものを使用する。 */
-export function createExecutorTestRuntime(
-  isolation: IsolationRuntime,
-  productionAuthority = false,
-) {
+function createExecutorTestRuntime({
+  isolation,
+  acquireHomeLease,
+}: {
+  isolation: ExecutorTestDependencies["isolation"];
+  acquireHomeLease: AttemptState["acquireHomeLease"];
+}) {
   const state: Pick<AttemptState, "controls"> = { controls: new WeakMap() };
   return Object.freeze({
-    productionAuthority,
+    productionAuthority: false,
     start: (
       plan: AttemptPlan,
       management: unknown,
@@ -1402,7 +1230,8 @@ export function createExecutorTestRuntime(
         return start(
           {
             ...state,
-            ...bindLegacyTestIsolation(plan, management, reference, isolation),
+            ...(typeof isolation === "function" ? isolation(plan) : isolation),
+            acquireHomeLease,
             callbacks,
           },
           plan,
@@ -1427,215 +1256,6 @@ export function createExecutorTestRuntime(
     abandon: (reference: unknown, management: unknown) =>
       abandon(state, reference, management),
   });
-}
-
-/**
- * 既存の有限Session OracleをDIの型付き境界へ接続する試験専用変換。
- * @responsibility 欠測・unknownを成功へ補完せず、製品へ旧Session契約を戻さない。
- * @trace ERB-IT-004
- * @effect 試験が渡した代役だけ。実DIの実行・回収は呼ばない。
- */
-export function bindLegacyTestIsolation(
-  plan: ProductAttemptPlan,
-  management: unknown,
-  reference: AttemptReference,
-  isolation: IsolationRuntime,
-): Pick<
-  AttemptState,
-  "acquireHomeLease" | "prepareIsolation" | "executeIsolation"
-> {
-  const request = plan.isolationRequest;
-  const identities = new Map<string, string>();
-  const submitted = new Set<string>();
-  const notIssued = new Set<string>();
-  const snapshot = (
-    observations?: readonly DockerResourceCleanupObservation[] | null,
-  ): ResourceSnapshot => ({
-    resources: request.resources.map((resource) => {
-      const observed = observations?.find((o) => o.purpose === resource.key);
-      return {
-        key: resource.key,
-        identity: {
-          kind: resource.kind,
-          name: observed?.plannedResourceName ?? resource.name,
-          ownershipLabel: resource.ownershipLabel,
-          dockerId: observed
-            ? observed.dockerId
-            : (identities.get(resource.key) ?? null),
-        },
-        request: (observed ? observed.dockerId : identities.get(resource.key))
-          ? "issued"
-          : observed?.observation === "not_requested" ||
-              notIssued.has(resource.key)
-            ? "not_issued"
-            : observed?.observation === "unknown" || submitted.has(resource.key)
-              ? "unknown"
-              : "not_issued",
-        configuration: {
-          image: null,
-          command: null,
-          environmentNames: null,
-          mounts: null,
-          networks: null,
-          internal: null,
-        },
-      };
-    }),
-  });
-  const step = (purpose: string) => {
-    const found = request.steps.find((s) => s.key === purpose);
-    if (!found) throw Error("test_isolation_step_missing");
-    return found;
-  };
-  return {
-    acquireHomeLease: isolation.acquireHomeLease,
-    prepareIsolation: () => ({ resources: snapshot() }),
-    executeIsolation: (_prepared, callbacks = {}) => {
-      const hooks: DockerExecutionCallbacks = {
-        onFailure: (failure) => {
-          if (
-            failure.stage === "command_wait" &&
-            failure.kind === "threw" &&
-            failure.purpose
-          )
-            callbacks.onObserved?.(step(failure.purpose), {
-              observation: null,
-              elapsedMs: 0,
-              errorCode: "PROCESS_FAILURE",
-              classification: { category: "deadline_exceeded" },
-              exitClass: "not_observed",
-            });
-        },
-        onCommandSubmitting: async (purpose) => {
-          await callbacks.onSubmitting?.(step(purpose));
-          if (purpose.startsWith("create_")) submitted.add(purpose);
-        },
-        onCommandNotIssued: async (purpose) => {
-          if (purpose.startsWith("create_")) {
-            submitted.delete(purpose);
-            notIssued.add(purpose);
-          }
-          await callbacks.onNotIssued?.(step(purpose));
-        },
-        // 実DIはProvider予定をonSubmittingで通知する。旧Oracleの別通知は重複させない。
-        onExecutionSubmitting() {},
-        onResourceCreated: (purpose, id) => {
-          identities.set(purpose, id);
-          return callbacks.onCreated?.(
-            { ...step(purpose), resource: purpose },
-            snapshot(),
-          );
-        },
-        onExecutionStarted: () =>
-          callbacks.onStarted?.(step("start_provider_attached")),
-        onCommandObserved: (purpose, observation, classification) => {
-          const status = observation?.status;
-          const exitClass = observation?.signal
-            ? "signal"
-            : status === 0
-              ? "zero"
-              : status === 1
-                ? "one"
-                : status === 126
-                  ? "one_two_six"
-                  : status === 127
-                    ? "one_two_seven"
-                    : typeof status === "number"
-                      ? "other_nonzero"
-                      : "not_observed";
-          callbacks.onObserved?.(step(purpose), {
-            observation,
-            classification,
-            exitClass,
-            elapsedMs: 0,
-            errorCode: null,
-          });
-        },
-        onCommandCompleted: (purpose, observation) => {
-          callbacks.onCompleted?.(step(purpose), {
-            observation,
-            classification: {
-              category: "completed",
-              stdoutBytes: Buffer.byteLength(observation.stdout),
-              stderrBytes: Buffer.byteLength(observation.stderr),
-            },
-            exitClass: observation.status === 0 ? "zero" : "not_observed",
-            elapsedMs: 0,
-            errorCode: null,
-          });
-        },
-      };
-      const session = isolation.startExecution(
-        plan,
-        reference.recoveryCapability,
-        management as object,
-        hooks,
-      );
-      return {
-        cancel: session.cancel,
-        completion: session.completion.then(
-          (result): IsolationExecutionResult => {
-            const failure = result.failure;
-            const notifications: Partial<
-              Record<keyof DockerExecutionCallbacks, keyof IsolationCallbacks>
-            > = {
-              onCommandSubmitting: "onSubmitting",
-              onCommandNotIssued: "onNotIssued",
-              onExecutionSubmitting: "onSubmitting",
-              onResourceCreated: "onCreated",
-              onExecutionStarted: "onStarted",
-              onCommandObserved: "onObserved",
-              onCommandCompleted: "onCompleted",
-            };
-            const resources = snapshot(result.resourceObservations);
-            return {
-              resources,
-              cancellationRequested: result.cancellationRequested,
-              processTerminationConfirmed:
-                result.processTreeTerminationConfirmed,
-              notificationDeliveryConfirmed:
-                result.notificationDeliveryConfirmed,
-              callbackRegistrationReleased: result.callbackRegistrationReleased,
-              failure: failure
-                ? {
-                    stepKey: failure.purpose,
-                    stage:
-                      failure.stage === "gate"
-                        ? "notification"
-                        : failure.stage === "command_start"
-                          ? "start"
-                          : "wait",
-                    notification: failure.gate
-                      ? (notifications[failure.gate] ?? null)
-                      : null,
-                    kind:
-                      failure.kind === "rejected" ||
-                      failure.kind === "invalid_plan"
-                        ? "invalid_return"
-                        : failure.kind,
-                    reason: "test_session_failed",
-                    exceptionCode: failure.exceptionCode,
-                    commandHandleObtained: failure.commandHandleObtained,
-                    responseObserved: failure.responseObserved,
-                  }
-                : null,
-              cleanup: {
-                confirmed: result.cleanup.confirmed,
-                configCleanupConfirmed: result.cleanup.confirmed,
-                observations: resources.resources.map((resource) => ({
-                  key: resource.key,
-                  observation:
-                    result.resourceObservations?.find(
-                      (o) => o.purpose === resource.key,
-                    )?.observation ?? "unknown",
-                })),
-              },
-            };
-          },
-        ),
-      };
-    },
-  };
 }
 
 // 現行Hostの開始・在庫投影が返す有限理由だけを受ける。
@@ -1663,80 +1283,6 @@ const RECOVERY_START_REASON_CLASS = new Map<string, string>([
       ] as const,
   ),
 ]);
-
-/**
- * 技術結果の固定field集合を動的Propertyなしに捕捉する。
- * @responsibility 既存診断shapeの受理順序を変えず値を局所化する。
- * @trace ARCH-000008
- * @input 未検査値とこのModule内の固定Key集合。
- * @returns 凍結した浅い値又はnull。
- * @precondition 永続化・保存Schemaの判断は行わない。
- * @postcondition getter・Proxy・継承値を評価しない。
- * @effect N/A: 同期の検査のみ。
- * @failure 不正shape・取得不能はnull。
- * @invariant 観測不能を成功へ補完しない。
- * @boundary 結果・診断の内部捕捉。
- * @security 任意のfieldを公開結果へ混入させない。
- * @concurrency N/A: 共有状態なし。
- */
-function snapshotRecoveryRecord<const K extends string>(
-  value: unknown,
-  allowedKeys: ReadonlySet<K>,
-): Readonly<Record<K, unknown>> | null {
-  try {
-    if (
-      !value ||
-      typeof value !== "object" ||
-      types.isProxy(value) ||
-      Array.isArray(value)
-    )
-      return null;
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return null;
-    const descriptors = Object.getOwnPropertyDescriptors(value);
-    const keys = Reflect.ownKeys(descriptors);
-    if (
-      keys.length !== allowedKeys.size ||
-      keys.some((key) => typeof key !== "string" || !allowedKeys.has(key as K))
-    )
-      return null;
-    const snapshot = Object.create(null) as Record<K, unknown>;
-    for (const key of allowedKeys) {
-      const descriptor = descriptors[key];
-      if (
-        !descriptor ||
-        !Object.hasOwn(descriptor, "value") ||
-        descriptor.get !== undefined ||
-        descriptor.set !== undefined ||
-        descriptor.enumerable !== true
-      )
-        return null;
-      snapshot[key] = descriptor.value;
-    }
-    return Object.freeze(snapshot);
-  } catch {
-    return null;
-  }
-}
-
-/** 診断の未知値・余分な内容を拒否し、Authorityを伴わない値へ閉じる。 */
-function inspectRecoveryStartFailureDiagnostic(
-  raw: unknown,
-): RecoveryStartFailureDiagnostic | null {
-  const value = snapshotRecoveryRecord(raw, new Set(["stage", "recoveryId"]));
-  if (
-    !value ||
-    !RECOVERY_START_FAILURE_STAGES.includes(
-      value.stage as RecoveryStartFailureDiagnostic["stage"],
-    ) ||
-    (value.recoveryId !== null && !parseDockerTaskRecoveryId(value.recoveryId))
-  )
-    return null;
-  return Object.freeze({
-    stage: value.stage as RecoveryStartFailureDiagnostic["stage"],
-    recoveryId: value.recoveryId as string | null,
-  });
-}
 
 /**
  * public Docker 回復 Start Reasonを決定する。

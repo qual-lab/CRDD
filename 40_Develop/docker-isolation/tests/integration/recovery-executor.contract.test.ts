@@ -234,7 +234,8 @@ function fixture(t: TestContext) {
     argv: readonly string[];
     options: childProcess.SpawnSyncOptions;
   }[] = [];
-  let result: childProcess.SpawnSyncReturns<string> = {
+  type Result = childProcess.SpawnSyncReturns<string>;
+  let result: Result | ((argv: readonly string[]) => Result) = {
     pid: 0,
     output: [null, "", ""],
     status: 0,
@@ -251,7 +252,7 @@ function fixture(t: TestContext) {
       options: childProcess.SpawnSyncOptions,
     ) => {
       calls.push({ executable, argv, options });
-      return result;
+      return typeof result === "function" ? result(argv) : result;
     },
   );
   syncBuiltinESMExports();
@@ -266,7 +267,7 @@ function fixture(t: TestContext) {
     directory,
     configDirectory,
     configIdentity,
-    setResult: (value: childProcess.SpawnSyncReturns<string>) => {
+    setResult: (value: typeof result) => {
       result = value;
     },
   };
@@ -390,6 +391,77 @@ test("操作configは一意生成しfresh照合後の固定要求だけを発行
   assert.equal(second.executor.close(), true);
   assert.equal(fs.readFileSync(marker, "utf8"), "preserved");
   assert.equal(fs.existsSync(old), true);
+});
+
+/** 同じ認証資源の名前と所有ラベルを二組照会し、失敗を不存在にはしない。 @trace ERB-IT-004 */
+test("認証資源の不存在を同じ名前と所有ラベルで二組照会する", (t) => {
+  const f = fixture(t);
+  const ready = createDockerOperationRecoveryExecutor({
+    managementDirectory: f.directory,
+    verifyCli: () => {},
+    environment: () => ({ SystemRoot: "fixed" }),
+  });
+  assert.equal(ready.status, "ready");
+  const name = "crdd-auth-0123456789abcdef";
+  const label = "crdd.coordinator.runtime=0123456789abcdef";
+  const list = [
+    "container",
+    "ls",
+    "--all",
+    "--no-trunc",
+    "--filter",
+    "name=^/crdd-auth-0123456789abcdef$",
+  ];
+  const pair = [
+    [...list, "--format", "{{.ID}}"],
+    [
+      ...list,
+      "--filter",
+      "label=crdd.coordinator.runtime=0123456789abcdef",
+      "--format",
+      "{{.ID}}",
+    ],
+  ];
+  try {
+    for (const round of [1, 2]) {
+      assert.equal(
+        ready.executor.observeAbsent("container", name, label),
+        true,
+      );
+      assert.equal(f.calls.length, round * pair.length);
+    }
+    f.setResult((argv) => {
+      const failed = argv.includes(`label=${label}`);
+      const stderr = failed ? "unavailable" : "";
+      return {
+        pid: 0,
+        status: failed ? 1 : 0,
+        signal: null,
+        stdout: "",
+        stderr,
+        output: [null, "", stderr],
+      };
+    });
+    assert.equal(ready.executor.observeAbsent("container", name, label), false);
+  } finally {
+    assert.equal(ready.executor.close(), true);
+  }
+  assert.deepEqual(
+    f.calls.map(({ argv }) => argv.slice(4)),
+    [...pair, ...pair, ...pair],
+  );
+  const config = f.calls[0]?.argv[3];
+  assert.ok(config);
+  assert.equal(path.dirname(config), f.directory);
+  for (const call of f.calls) {
+    assert.deepEqual(call.argv.slice(0, 4), [
+      "--host",
+      "npipe:////./pipe/dockerDesktopLinuxEngine",
+      "--config",
+      config,
+    ]);
+  }
+  assert.throws(() => fs.lstatSync(config), { code: "ENOENT" });
 });
 
 /**

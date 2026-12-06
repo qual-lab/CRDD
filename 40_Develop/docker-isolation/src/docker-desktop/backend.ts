@@ -24,7 +24,7 @@ import {
  * @invariant pidを終了権限に使わず、要求発行の観測にだけ使う。
  * @boundary DI内部の修復compositionと固定Windows CLI。
  * @security 任意argv・env・実行物を公開せず、Root APIへexportしない。
- * @concurrency 15秒・16KiBの既存上限を維持し、自動再要求しない。
+ * @concurrency 15秒の期限を維持し、自動再要求しない。判定に使わない標準出力・標準エラーは保持しない。
  */
 export function terminateDockerDesktopBackendForRepair(
   settings: IsolationSettings,
@@ -41,9 +41,8 @@ export function terminateDockerDesktopBackendForRepair(
     env: environment,
     shell: false,
     windowsHide: true,
-    encoding: "buffer",
     timeout: 15_000,
-    maxBuffer: 16_384,
+    stdio: "ignore",
   });
   return Object.freeze({
     issued: result.pid !== undefined,

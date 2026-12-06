@@ -24,12 +24,13 @@ import {
   type FileReadRequest,
   type PathsRequest,
   readCommitDiff,
+  readCommitMergeBase,
   readFile,
   readTree,
   unstagePaths,
   type WorkingFile,
 } from "../../src/index.ts";
-import { readFileDiff } from "../../src/repository/changes.ts";
+import { readWorkspaceStagingDiff } from "../../src/repository/changes.ts";
 import { readRepositoryEntries } from "../../src/repository/discovery.ts";
 import {
   getRepository,
@@ -51,11 +52,11 @@ const emptyConfig = process.platform === "win32" ? "NUL" : devNull;
  * @responsibility 容量で切詰め・拒否せず、現在内容とCommit差分を区別する。
  * @trace RFD-IT-005 RFD-IT-008
  * @precondition Repository-localの自己生成Repositoryだけを使う。
- * @stimulus 1MiB超の通常Fileと256KiB超の差分を公開入口で読む。
+ * @stimulus 1MiB超の通常Fileと2MiB超の差分を公開入口で読む。
  * @observation 全内容、差分末尾、返却fieldと元HEAD。
  * @oracle 全内容が返り、旧切詰めfieldを公開しない。
  * @cleanup 自己生成Rootの実体と範囲を確認して回収する。
- * @boundary 実Gitと通常File。Git Object上限・Process出力上限は変更しない。
+ * @boundary 実Gitと通常File。Git ObjectとHTTP・MCPの容量契約は扱わない。
  */
 test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めしない", (t) => {
   fs.mkdirSync(testsRoot, { recursive: true });
@@ -81,18 +82,17 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
   const read = readFile(verified.capability, { path: "large.txt" });
   assert.equal(read.content, content);
   assert.equal(Object.hasOwn(read, "truncated"), false);
-  const patchContent = `${"changed content for the entire selected file\n".repeat(8000)}TAIL-CAPACITY\n`;
+  const patchContent = `${"changed content for the entire selected file\n".repeat(50_000)}TAIL-CAPACITY\n`;
   fs.writeFileSync(path.join(root, "patch.txt"), patchContent);
-  const diff = readFileDiff(
-    verified.capability,
-    { unregisteredPaths: [] },
-    "patch.txt",
-  );
-  assert.ok(Buffer.byteLength(diff.workingPatch) > 256 * 1024);
-  assert.ok(diff.workingPatch.includes("TAIL-CAPACITY"));
+  const diff = readWorkspaceStagingDiff(verified.capability, "patch.txt");
+  assert.ok(Buffer.byteLength(diff.unstagedPatch) > 2 * 1024 * 1024);
+  assert.ok(diff.unstagedPatch.includes("TAIL-CAPACITY"));
   assert.equal(Object.hasOwn(diff, "preparedTruncated"), false);
   assert.equal(Object.hasOwn(diff, "workingTruncated"), false);
   git(root, ["add", "--", "patch.txt"]);
+  const staged = readWorkspaceStagingDiff(verified.capability, "patch.txt");
+  assert.equal(staged.stagedPatch, diff.unstagedPatch);
+  assert.equal(staged.unstagedPatch, "");
   git(root, ["commit", "-m", "changed"]);
   const commitId = git(root, ["rev-parse", "HEAD"]).trim();
   const committed = readCommitDiff(verified.capability, {
@@ -100,8 +100,8 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
     commitId,
     path: "patch.txt",
   });
-  assert.ok(Buffer.byteLength(committed.patch) > 256 * 1024);
-  assert.ok(committed.patch.includes("TAIL-CAPACITY"));
+  assert.equal(committed.patch, diff.unstagedPatch);
+  assert.deepEqual(committed.changedPaths, ["patch.txt"]);
   assert.equal(Object.hasOwn(committed, "truncated"), false);
   const config = path.join(root, ".git", "config");
   const plain = fs.readFileSync(config);
@@ -183,6 +183,14 @@ test("現在Fileと差分表示は旧容量上限だけで拒否・切詰めし�
   git(root, ["add", "-A"]);
   git(root, ["commit", "-m", "binary and deletion"]);
   const next = git(root, ["rev-parse", "HEAD"]);
+  assert.equal(
+    readCommitMergeBase(verified.capability, commitId, next),
+    commitId,
+  );
+  assert.throws(
+    () => readCommitMergeBase(verified.capability, "not-an-object", next),
+    /commit_diff_input_invalid/u,
+  );
   const changes = readCommitDiff(verified.capability, {
     baseCommit: commitId,
     commitId: next,
@@ -380,9 +388,7 @@ test("公開File読取りとIndex操作はMain／Linkedで同じ契約を守る"
       /same.txt/u,
     );
     assert.match(
-      JSON.stringify(
-        readFileDiff(capability, { unregisteredPaths: [] }, "same.txt"),
-      ),
+      JSON.stringify(readWorkspaceStagingDiff(capability, "same.txt")),
       new RegExp(`${label} working`, "u"),
     );
     assert.throws(
@@ -677,6 +683,7 @@ function git(root: string, args: string[]) {
       encoding: "utf8",
       windowsHide: true,
       timeout: 10_000,
+      maxBuffer: Infinity,
     },
   ).trim();
 }
@@ -755,12 +762,12 @@ test("Git読取りは外部処理・親対象注入を避けliteral Pathとindex
       (e) => e.path === "file.txt",
     ),
   );
-  const patch = readFileDiff(target, changes, "file.txt");
-  assert.match(patch.preparedPatch, /prepared/u);
-  assert.match(patch.workingPatch, /working/u);
-  const literal = readFileDiff(target, changes, "[ab].txt");
-  assert.match(literal.workingPatch, /literal-working/u);
-  assert.doesNotMatch(literal.workingPatch, /other-working/u);
+  const patch = readWorkspaceStagingDiff(target, "file.txt");
+  assert.match(patch.stagedPatch, /prepared/u);
+  assert.match(patch.unstagedPatch, /working/u);
+  const literal = readWorkspaceStagingDiff(target, "[ab].txt");
+  assert.match(literal.unstagedPatch, /literal-working/u);
+  assert.doesNotMatch(literal.unstagedPatch, /other-working/u);
   const changesObserved = readWorkingChanges(repositoryTarget(work), base);
   assert.ok(changesObserved.preparedChanges.includes("file.txt"));
   assert.ok(changesObserved.workingChanges.includes("file.txt"));
@@ -786,7 +793,8 @@ test("Git読取りは外部処理・親対象注入を避けliteral Pathとindex
   assert.deepEqual(clean.preparedChanges, []);
   fs.writeFileSync(path.join(linked, "file.txt"), "linked-working\n");
   assert.match(
-    readFileDiff(repositoryTarget(linked), changes, "file.txt").workingPatch,
+    readWorkspaceStagingDiff(repositoryTarget(linked), "file.txt")
+      .unstagedPatch,
     /linked-working/u,
   );
   assert.equal(fs.existsSync(marker), false);
@@ -815,13 +823,13 @@ test("Git読取りは外部処理・親対象注入を避けliteral Pathとindex
     process.env.GIT_CONFIG_VALUE_0 = command;
     process.env.GIT_EXTERNAL_DIFF = command;
     assert.match(
-      readFileDiff(target, changes, "file.txt").workingPatch,
+      readWorkspaceStagingDiff(target, "file.txt").unstagedPatch,
       /working/u,
     );
     git(work, ["config", "core.worktree", other]);
     assert.equal(getRepository(work).status, "blocked");
     assert.throws(
-      () => readFileDiff(target, changes, "file.txt"),
+      () => readWorkspaceStagingDiff(target, "file.txt"),
       /verified_repository_root_required/u,
     );
     assert.equal(fs.existsSync(marker), false);
@@ -849,7 +857,7 @@ test("Git読取りは外部処理・親対象注入を避けliteral Pathとindex
     /worktree_external_filter_unsupported/u,
   );
   assert.throws(
-    () => readFileDiff(target, changes, "file.txt"),
+    () => readWorkspaceStagingDiff(target, "file.txt"),
     /repository_worktree_observation_failed/u,
   );
   assert.throws(
@@ -869,34 +877,29 @@ test("Git読取りは外部処理・親対象注入を避けliteral Pathとindex
   assert.equal(fs.readFileSync(marker, "utf8"), "called");
   fs.unlinkSync(marker);
   assert.throws(
-    () => readFileDiff(target, changes, "file.txt"),
+    () => readWorkspaceStagingDiff(target, "file.txt"),
     /repository_worktree_observation_failed/u,
   );
   assert.equal(fs.existsSync(marker), false);
-  const failed = runGitReadCommand(other, ["ls-files", "-z"], 1024);
+  const failed = runGitReadCommand(other, ["ls-files", "-z"]);
   assert.notEqual(failed.status, 0);
-  assert.throws(
-    () => runGitReadCommand(work, ["commit"], 1024),
-    /unsupported/u,
-  );
-  const overflow = runGitReadCommand(work, ["ls-files", "-z"], 1);
-  assert.ok(overflow.error);
+  assert.throws(() => runGitReadCommand(work, ["commit"]), /unsupported/u);
   assert.equal(fs.existsSync(marker), false);
 });
 
 /**
- * 既存のProcess失敗分類・上限・注入Runnerを維持する。
- * @responsibility 内部集約が読取り操作の出力上限や例外契約を変えないことを確認する。
+ * 既存のProcess失敗分類と期限を維持する。
+ * @responsibility 内部集約で固定容量上限を設けず、実行失敗を成功にしないことを確認する。
  * @trace RFD-IT-005
  * @trace RFD-IT-008
  * @precondition 実子Processは起動せずbuiltin差替えをCase終了時に解除する。
  * @stimulus 起動失敗・期限・出力超過と固定実行optionを観測する。
  * @observation 元error、二つの読取り操作の固定理由、上限、引数と環境。
- * @oracle 元失敗を保持し、2MiB／16MiB・30秒・shellなしを維持する。
+ * @oracle 元失敗を保持し、独自の出力上限なし・30秒・shellなしを確認する。
  * @cleanup mock解除後にbuiltin exportを同期する。
  * @boundary 試験Process内の起動境界。実Gitの証明とは分ける。
  */
-test("Git読取り集約は起動失敗・期限・上限の既存分類を維持する", (t) => {
+test("Git読取り集約は固定の出力上限を設けず起動失敗と期限を維持する", (t) => {
   const original = childProcess.spawnSync;
   t.after(() => {
     childProcess.spawnSync = original;
@@ -921,7 +924,7 @@ test("Git読取り集約は起動失敗・期限・上限の既存分類を維�
       assert.ok(argv.includes("core.fsmonitor=false"));
       assert.equal(config.shell, false);
       assert.ok(config.timeout > 0 && config.timeout <= 30_000);
-      assert.ok([2 * 1024 * 1024, 16 * 1024 * 1024].includes(config.maxBuffer));
+      assert.equal(config.maxBuffer, Infinity);
       assert.equal(config.env.GIT_TERMINAL_PROMPT, "0");
       assert.equal(config.env.GIT_NO_LAZY_FETCH, "1");
       return {
@@ -1003,11 +1006,11 @@ test("外部filterの設定あり・観測不能ではdiffを発行しない", (
       };
     }) as unknown as typeof childProcess.spawnSync;
     syncBuiltinESMExports();
-    const result = runGitReadCommand(
-      repository,
-      ["diff", "--no-ext-diff", "--no-textconv"],
-      2 * 1024 * 1024,
-    );
+    const result = runGitReadCommand(repository, [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+    ]);
     assert.deepEqual(
       calls,
       variant === "absent" ? ["config", "diff"] : ["config"],
@@ -1202,7 +1205,7 @@ test("Stageの観測不能と期限切れはaddを発行しない", (t) => {
       };
       assert.equal(opts.env.GIT_CONFIG_GLOBAL, undefined);
       assert.equal(opts.env.GIT_CONFIG_SYSTEM, undefined);
-      assert.equal(opts.maxBuffer, 4 * 1024 * 1024);
+      assert.equal(opts.maxBuffer, Infinity);
       assert.equal(opts.timeout, operation === "config" ? 30_000 : 29_000);
       now =
         variant === "expired" ||

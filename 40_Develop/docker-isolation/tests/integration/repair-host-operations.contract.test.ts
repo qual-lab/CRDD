@@ -495,7 +495,7 @@ test("修復対象は設定済み基点とnonceだけから固定しHashを返�
  * @cleanup N/A: 実WSL・Dockerを操作しない。
  * @boundary ERB-IT-001=Direct Boundary: backend停止→固定Process要求。
  */
-test("backend修復停止は固定環境・argv・上限と発行分類を保つ", () => {
+test("backend修復停止は出力を蓄積せず固定対象と期限・発行分類を保つ", () => {
   const source = fs.readFileSync(
     new URL("../../src/docker-desktop/backend.ts", import.meta.url),
     "utf8",
@@ -538,9 +538,8 @@ test("backend修復停止は固定環境・argv・上限と発行分類を保つ
             env: environment,
             shell: false,
             windowsHide: true,
-            encoding: "buffer",
             timeout: 15000,
-            maxBuffer: 16384,
+            stdio: "ignore",
           });
           if (scenario === "throw") throw new Error("spawn fixture");
           return {

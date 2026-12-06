@@ -50,6 +50,7 @@ Provider出力、Repository内文書、Docker出力および外部入力は、�
 |---|---|---|---|
 | 選択入口・必要Artifactの不一致 | 別実行物、構成取り違え | 選択Checkout／Packageの固定入口、必要Native・CLI・Image・設定のIdentity／Hashと用途限定条件。CRDD署名や巨大な実行閉包を必須にしない | 不一致・観測不能は対象Effect前に拒否 |
 | Hash・Commitを真正性やAuthorityと誤認 | 未承認送信、偽Publisher表示 | 同一性、Publisher真正性、現在の用途別実行許可を独立評価。任意配布署名から通常実行Capabilityを発行しない | 署名・HashだけでTaskを許可しない |
+| 操作開始前に置かれたDocker実行物を正規品と誤認 | Host上で意図しない実行物を起動する | [固定配置と操作内同一性の確認](../docker-isolation/01_Architecture.md)は発行元認証ではない。配置元とインストール先の保護はホスト管理者が担う | 操作中の差替え・観測不能では以後のDocker要求を発行しない |
 | SecretのPrompt・log・環境流出 | Account侵害、外部漏えい | Secret値をTask Packetへ含めない、専用Provider Home、最小環境、出力抑制 | `credentialReported=false`、既知Secret検査 |
 | Repository外Pathへの逸脱 | 別Project破壊、情報漏えい | 検証済みworktree root、相対Path閉集合、固定Docker Mount、Link／実体確認 | Canonical Repository未変更、対象外の読書き0 |
 | RoleとAuthorityの混同 | 未承認Effect | 現在Task・Operation、完全選定・役割・試行、Packetと送信同意の直接照合。観測Homeを新しい許可tokenへ昇格しない | 不一致のEffect前拒否、元の取消・回復参照の保持 |
@@ -80,7 +81,7 @@ Provider出力、Repository内文書、Docker出力および外部入力は、�
 | 判断保存と履歴確定の部分状態 | 回答喪失、状態とQueueの不整合、重複適用 | 判断・Blocker・対象状態・必要なQueue変更を同じState CASで確定する。履歴失敗でも保存済み回答・適用を保持し、再入場で同じ履歴を出版する。State確定不明を無保存へ変換しない | State旧／新の相関、履歴未確定の表示、再入場で元回答・適用時刻不変、片側更新0 |
 | 判断応答喪失 | 二重記録・二重適用 | 同じIDの要求・回答を再観測し、同じ本文だけ保存不要で再送可能とする。別本文への置換や新しい権限発行を行わない | 同一要求／回答はState保存0。別回答・別本文を拒否し、履歴だけ再入場できる |
 | 人間判断理由の注入・漏洩 | Prompt injection、秘密混入、表示崩れ | bounded UTF-8単一行として検査し、選択肢・対象・認可から分離する。非空commentは判断理由としてStateと履歴へ保存するが、Provider・Task Packet・診断ログへ転送しない。利用者が秘密を入力しない運用を前提とする | 理由からAuthorityやScopeを拡張しない。現在認可された読取りだけに理由を返し、外部AI送信0 |
-| 個別Task成功のProject成功化 | 未統合成果物の採用、受入誤判定 | Task、Objective、Milestoneを別状態・別世代とし、受入EvidenceとCross-task整合を要求 | Integration前のMilestone受入0 |
+| 個別Task成功のProject成功化 | 成果受入の誤判定、ロードマップの誤更新 | Task完了とObjectiveの成果受入を分け、対象調停・受入条件・根拠と明示権限を照合する | Task完了だけでは成果受入・Git・ロードマップを変更しない |
 | Integration候補の正本混入 | 未承認変更、既存変更の上書き | 隔離Workspace、固定候補hash、Adoption Authority、fresh Revision、Repository単位の共通操作Lock | 採用前の正本Effect 0 |
 | 未対応Platformへの暗黙fallback | 保証低下、別OS機構での未観測Effect | 各技術Ownerの実観測が不成立なら、別OS機構へ切り替えず当該技術操作を拒否 | 当該技術操作のEffect 0。先行取得済み資源は既存回復契約で扱う |
 | Project取消・Parent喪失後の部分残存 | slot誤解放、後続Task起動、Recovery衝突 | 対象Taskごとの終了・cleanup・Project State投影を分離し、unknownをexact Recoveryへ保持 | 全資源照合前のQueue完了0 |
@@ -95,7 +96,7 @@ Coordinator固有署名に続き、2026-10-19に[汎用成果物署名Component]
 
 Runtimeの信頼単位は、Coordinator本体、共通Launcherから到達する署名・4経路・Recovery実行コード、到達した兄弟ComponentのNode module解釈を決めるpackage metadata、Security Policyおよび`crdd-platform-access.exe`から機械的に算出するRuntime実行Identityである。CRDD Git TreeはRelease Identityと出所を示すが、文書だけの変更でRuntime Authorityを失効させない。Launcherの入口表をIdentity算出のseedとして共用し、選択されたscriptの推移的な静的依存を含める。字句解析はコメントや文字列中の見せかけを依存として扱わず、構文として認識したimportだけを閉包へ加える。実在する`node:`組込みmoduleと閉包内relative target以外のmodule、非literalの動的import、入口表とliteral importの不一致、解析不能なsourceをProvider Effect前に拒否する。到達した兄弟Componentの`package.json`はexactなpackage名、版、`private: true`および`type: module`を満たし、そのbyteを閉包へ含める。選択scriptの子Process／Worker起動APIはnamed importの閉集合と全binding利用を照合し、同じsourceまたは同じ閉包へ結合されたliteral targetと既知の固定終了経路だけを許可する。namespace／default／dynamic import、binding再代入、間接呼出し、可変argvまたは未説明の利用は依存閉包の迂回として拒否する。削除済みSupervisor field、旧revision、別名Path、欠落artifactまたは互換fallbackを受理しない。
 
-Release秘密鍵は任意の正式配布署名時だけHuman-only入力として使用し、環境、File、logまたはRuntimeへ保存しない。通常利用者と開発E2Eは秘密鍵もCRDD署名済み配布物も必須としない。旧V6のEd25519方式とDocker CLI等のVendor Authenticode検査は別の出所検査であり、後者を署名縮小だけを理由に撤去しない。
+Release秘密鍵は任意の正式配布署名時だけHuman-only入力として使用し、環境、File、logまたはRuntimeへ保存しない。通常利用者と開発E2Eは秘密鍵もCRDD署名済み配布物も必須としない。Docker CLIは固定のインストール先から取得し、同じ操作内で実体と内容を照合する。インストール先を保護するのはホストの管理者の責務であり、操作開始前にその場所へ置かれた実行ファイルの発行元や真正性をCRDDは確認しない。
 
 署名処理では、秘密入力前のP検査が一回限りの不透明な能力を発行し、その能力を消費したS検査だけが秘密鍵読取りと署名へ到達できる。P検査の省略、別入力への差替え、能力の偽造・再利用、P観測値の署名への流用、S検査後の値再解釈、および署名・配置後の結果field差替えを脅威として扱う。保護経路の反証は単に最終結果が拒否されたことではなく、期待した検査段階と理由が最初の拒否であり、Capability未発行かつEffect 0であることを確認する。
 
@@ -144,6 +145,6 @@ Providerの終了、Promiseの完了または取消要求の受理はcleanup完�
 - timeout、cancel、Provider失敗、owner loss、cleanup不明、Recovery競合を注入し、終了後資源を確認する。
 - 外部送信許可の再利用と失効条件、model fallbackおよび同一Provider例外を検証する。
 - 削除したcommand、module、Native成果物およびmanifest fieldがhelp、parser、配布物、文書から再出現しないことを契約試験で固定する。
-- Orchestratorでは[現在のアーキテクチャ](../coordinator/03_Task_Architecture.md)と[詳細設計](../coordinator/04_Task_Detailed_Design.md)が示す状態、資源、Lock、Authority、Effectおよび失敗注入点を、[機械可読な設計対応](../../../07_Quality/Registry/coordinator-task-design-traceability.json)によって正常・準正常・異常の`PR-*`検証へ接続する。古い世代、重複request、容量競合、Queue owner喪失、Parent喪失、Transport切断、Integration conflict、採用直前Revision差およびPlatform不在を含める。
+- [Taskのアーキテクチャ](03_Task_Architecture.md)と[詳細設計の実装・検証への接続](04_Task_Detailed_Design.md#12-実装検証への接続)から、状態、資源、排他、権限、副作用、障害時の契約を確認する。[品質定義](../../../07_Quality/Definitions/QA-000003/quality_definition.md)と実試験で、取消や起動元の喪失、結果不明、並行競合、未解決の回復を完了扱いしないことを確認する。
 
 機械試験は独立したArchitecture／Security Review、文書監査、不足／影響監査および準拠監査を代替しない。

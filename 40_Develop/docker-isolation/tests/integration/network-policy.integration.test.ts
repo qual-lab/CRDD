@@ -329,7 +329,7 @@ test("Docker explicit: Repository追加通信先のnpm・pip・拒否・取消�
     pins.proxySourceSha256,
     "proxy_build_source_changed",
   );
-  const trust = observeTrustedDockerCli(ISOLATION_SETTINGS);
+  const trust = observeTrustedDockerCli();
   const trial = randomBytes(12).toString("hex");
   const resources: {
     kind: "container" | "network";

@@ -14,7 +14,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
-
 /**
  * 確定済み試験ディレクトリと呼出し元の再確認を回復入力にする。
  * @trace ERB-IT-014

@@ -5,42 +5,46 @@
  * @boundary Browserと同Originの設定API。
  * @security 資格・Host Path・Provider実行を扱わない。
  */
+
+import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
+import type {
+  AiSelectionChoice,
+  AiSelectionReadResult,
+  AiSelectionRole,
+  AiSelectionSaveResult,
+} from "@qual-lab/crdd-configuration-model";
 import {
+  type FormEvent,
+  type ReactElement,
   useEffect,
   useRef,
   useState,
-  type ReactElement,
-  type FormEvent,
 } from "react";
-import type {
-  AiSelectionReadResult,
-  AiSelectionSaveResult,
-  AiSelectionChoice,
-  AiSelectionRole,
-} from "@qual-lab/crdd-configuration-model";
-import type { ModelCatalog } from "@qual-lab/crdd-ai-adapter";
-import { WorkbenchPanel } from "./elements.ts";
-import { requestAiSelectionSave } from "../api/mutations.ts";
-import { readWorkbenchQuery } from "../api/queries.ts";
-import { readOperationResponse } from "../api/response.ts";
 import {
   inspectWorkbenchSelectionResult,
   requestAiSelection,
 } from "../api/ai-selection.ts";
+import { requestAiSelectionSave } from "../api/mutations.ts";
+import { readWorkbenchQuery } from "../api/queries.ts";
+import {
+  isGitHostLinkRequired,
+  readOperationResponse,
+} from "../api/response.ts";
+import { GitHostConnectionLink } from "./connection.tsx";
+import { WorkbenchPanel } from "./elements.ts";
 
 const roles = [
   "coordinator",
   "executor",
   "independent_reviewer",
   "result_integration",
-  "advice",
 ] as const;
 
 /**
  * 入力途中の設定を一つのJSON draftとして扱う。
  * @responsibility 未選択のModelを補完せず、画面内の編集だけを表す。
  * @trace ARCH-000012
- * @shape 五役割の部分入力と分類・上書き。
+ * @shape 四役割の部分入力と分類・上書き。
  * @invariant 正式設定の妥当性・保存可否はServer Ownerが検査する。
  * @boundary Browser Form内部だけ。
  * @security Authority・資格・実行状態を持たない。
@@ -143,6 +147,7 @@ export function AiSelectionManagementPanel({
       : "",
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkRequired, setLinkRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workTypeId, setWorkTypeId] = useState("");
   const [workTypeLabel, setWorkTypeLabel] = useState("");
@@ -192,6 +197,7 @@ export function AiSelectionManagementPanel({
     current.current = controller;
     pending.current = true;
     setBusy(true);
+    setLinkRequired(false);
     const expected = ++generation.current;
     const active = () =>
       mounted.current &&
@@ -211,6 +217,18 @@ export function AiSelectionManagementPanel({
           browserSession,
         );
         httpStatus = response.status;
+        if (
+          response.status === 403 &&
+          (await isGitHostLinkRequired(response))
+        ) {
+          if (active()) {
+            setRead(null);
+            setResult(null);
+            setLinkRequired(true);
+            setNotice("GitHubが未連携のため、設定を保存していません。");
+          }
+          return;
+        }
         known = inspectWorkbenchSelectionResult(
           config,
           await readOperationResponse(response),
@@ -233,7 +251,7 @@ export function AiSelectionManagementPanel({
           });
         else setRead(null);
       } else {
-        const observed = await readWorkbenchQuery(
+        const { selection: observed } = await readWorkbenchQuery(
           "ai-selection",
           controller.signal,
           (signal) => requestAiSelection(repositoryId, signal, browserSession),
@@ -426,7 +444,13 @@ export function AiSelectionManagementPanel({
     >
       <p role="status">
         {notice ??
-          "五役割の既定値・作業分類・分類別上書きを、このRepositoryだけへ保存します。"}
+          "四役割の既定値・作業分類・分類別上書きを、このRepositoryだけへ保存します。"}
+        {linkRequired && (
+          <>
+            {" "}
+            <GitHostConnectionLink />
+          </>
+        )}
       </p>
       {result ? (
         <p>

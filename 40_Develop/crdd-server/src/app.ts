@@ -22,25 +22,13 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { readFilesystemStoreDirectory } from "@qual-lab/crdd-access-management";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
+import { retireCompletedWorkRecords } from "@qual-lab/crdd-execution-model";
 import { acquireLock, type LockResult } from "@qual-lab/crdd-lock";
 import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import type {
-  SharedAccessSession,
-  SharedRepositoryTarget,
-} from "./service/access.ts";
-import {
-  type AiSessionOperation,
-  createSharedAiSessions,
-} from "./service/ai-request.ts";
 import { inspectServerPublicOrigin } from "./service/configuration.ts";
-import {
-  createObjectiveRuns,
-  type ObjectiveRuns,
-} from "./service/execution.ts";
 import {
   configuredGitHosts,
   createGitHostRuntime,
@@ -48,14 +36,18 @@ import {
 import { gitHostConfigurationFailure } from "./service/git-host-configuration-error.ts";
 import { loginFailure } from "./service/login-error.ts";
 import { configuredLoginProviders } from "./service/login-providers.ts";
-import { readProjectViewData } from "./service/project-context.ts";
+import { readLocalProjectContextDocument } from "./service/project-context.ts";
+import { captureLocalRepositoryFilesTarget } from "./service/repository.ts";
 import { createRepositoryScope } from "./service/repository-scope.ts";
 import {
-  createExecutionDefinitionHandler,
-  handleExecution,
-  isExecutionStatePath,
-  isExecutionWritePath,
-} from "./transport/api-execution.ts";
+  createWorkAttemptRuns,
+  type WorkAttemptRuns,
+} from "./service/work-attempt-execution.ts";
+import {
+  createLocalWorkObservationScope,
+  createSharedWorkObservationScope,
+} from "./service/work-observation-scope.ts";
+import { createExecutionDefinitionHandler } from "./transport/api-execution.ts";
 import {
   createApiServer,
   createJsonReply,
@@ -64,7 +56,6 @@ import {
   setResponseHeaders,
 } from "./transport/api-http.ts";
 import {
-  createRepositoryFilesHandler,
   handleRepositoryAction,
   isRepositoryWritePath,
 } from "./transport/api-repository.ts";
@@ -74,22 +65,14 @@ import {
   createExecutionActivityHandler,
   createProjectContextHandler,
   createTopicMeetingHandler,
-  createWorkbenchContextHandler,
-  createWorkspaceResourceHandler,
-  handleAiRequestObservation,
-  handleAiRequestWrite,
+  createSingleSessionHandler,
   handleAiSelection,
-  handleRepositoryView,
-  handleSharedView,
-  isAiRequestReadPath,
-  isAiRequestWritePath,
+  serveWorkbenchAsset,
   isAiSelectionPath,
 } from "./transport/api-server.ts";
 import type {
   CrddServerStartRequest,
-  WorkbenchConnectionState,
   WorkbenchHandle,
-  WorkbenchPresentationState,
   WorkbenchStartRequest,
 } from "./transport/api-types.ts";
 import { SERVER_HEALTH_PATH } from "./transport/api-types.ts";
@@ -130,11 +113,11 @@ interface PreparedRequest {
  */
 export async function startWorkbench(
   request: WorkbenchStartRequest,
-  objectiveRuns = createObjectiveRuns(),
+  workAttemptRuns = createWorkAttemptRuns(),
 ): Promise<WorkbenchHandle> {
   if (request.sharedAccessRoot !== undefined)
     throw new Error("mcp_oauth_configuration_required");
-  return startOwnedHttpServer(request, objectiveRuns);
+  return startOwnedHttpServer(request, workAttemptRuns);
 }
 
 /**
@@ -147,7 +130,6 @@ export async function startWorkbench(
  */
 export async function startCrddServer(
   request: CrddServerStartRequest,
-  objectiveRuns = createObjectiveRuns(),
 ): Promise<WorkbenchHandle> {
   const { mcpPublicOrigin, mcpOAuth, ...http } = request;
   if (!http.sharedAccessRoot)
@@ -166,7 +148,7 @@ export async function startCrddServer(
     (Array.isArray(http.gitHosts) && http.gitHosts.length === 0)
   )
     throw gitHostConfigurationFailure("git_hosts_configuration_required");
-  return startOwnedHttpServer(http, objectiveRuns, mcpOAuth);
+  return startOwnedHttpServer(http, createWorkAttemptRuns(), mcpOAuth);
 }
 
 class StartupCleanupUnconfirmed extends Error {}
@@ -174,11 +156,11 @@ class StartupCleanupUnconfirmed extends Error {}
 /** 認可状態を共有するServerだけが、保存領域を終了確定まで占有する。 */
 async function startOwnedHttpServer(
   request: WorkbenchStartRequest,
-  objectiveRuns: ObjectiveRuns,
+  workAttemptRuns: WorkAttemptRuns,
   mcpOAuth?: EmbeddedMcpOAuthOptions,
 ): Promise<WorkbenchHandle> {
   if (request.sharedAccessRoot === undefined)
-    return startHttpServer(request, objectiveRuns, mcpOAuth);
+    return startHttpServer(request, workAttemptRuns, mcpOAuth);
   let acquired: LockResult;
   try {
     acquired = acquireLock({
@@ -198,9 +180,9 @@ async function startOwnedHttpServer(
   const { lock } = acquired;
   let handle: WorkbenchHandle;
   try {
-    handle = await startHttpServer(request, objectiveRuns, mcpOAuth, () => {
-      if (!lock.assertLive()) throw new Error("shared_server_lock_unavailable");
-    });
+    handle = await startHttpServer(request, workAttemptRuns, mcpOAuth, () =>
+      lock.assertLive(),
+    );
   } catch (error) {
     if (!lock.release(error instanceof StartupCleanupUnconfirmed))
       throw new Error("shared_server_lock_cleanup_unconfirmed");
@@ -242,8 +224,6 @@ function inspectStartup(
     "gitHosts",
     "sharedRepositoryRoots",
     "sharedSessionLimits",
-    "aiRequests",
-    "sharedAiRequestsFactory",
   ]);
   if (Object.keys(request).some((field) => !allowedStartFields.has(field)))
     throw new Error("workbench_configuration_invalid");
@@ -255,9 +235,7 @@ function inspectStartup(
     request.apiDocumentation !== undefined &&
     (request.apiDocumentation !== true ||
       publicOrigin !== null ||
-      request.sharedAccessRoot !== undefined ||
-      request.aiRequests !== undefined ||
-      request.sharedAiRequestsFactory !== undefined)
+      request.sharedAccessRoot !== undefined)
   )
     throw new Error("crdd_api_documentation_requires_local_mode");
   if (publicOrigin && request.sharedAccessRoot === undefined)
@@ -294,10 +272,7 @@ function inspectStartup(
   const gitRuntimes = gitHosts.map(createGitHostRuntime);
   const gitHostByName = new Map(gitRuntimes.map((host) => [host.host, host]));
   const readGitHost = (host: string) => gitHostByName.get(host);
-  if (
-    request.sharedAccessRoot !== undefined &&
-    (request.portfolio !== undefined || request.aiRequests !== undefined)
-  )
+  if (request.sharedAccessRoot !== undefined && request.portfolio !== undefined)
     throw new Error("server_shared_sources_conflicting");
   const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
     request.workingDirectory,
@@ -306,7 +281,6 @@ function inspectStartup(
     publicOrigin,
     port,
     loginProviders,
-    gitHostingEnabled,
     repositoryScope,
     gitRuntimes,
     readGitHost,
@@ -349,15 +323,14 @@ async function readWorkbenchAssets() {
 /** HTTP起動と、明示構成された場合だけMCPへの分岐を所有する。 @trace ARCH-000012 */
 async function startHttpServer(
   request: WorkbenchStartRequest,
-  objectiveRuns: ObjectiveRuns,
+  workAttemptRuns: WorkAttemptRuns,
   mcpOAuth?: EmbeddedMcpOAuthOptions,
-  beforeListen?: () => void,
+  sharedServerIsCurrent?: () => boolean,
 ): Promise<WorkbenchHandle> {
   const {
     publicOrigin,
     port,
     loginProviders,
-    gitHostingEnabled,
     repositoryScope,
     gitRuntimes,
     readGitHost,
@@ -367,42 +340,15 @@ async function startHttpServer(
   const verification = getRepository(repositoryRoot);
   if (verification.status !== "completed")
     throw new Error("workbench_repository_root_invalid");
-  const initialProjectSurface =
+  const initialProjectContext =
     request.sharedAccessRoot === undefined
-      ? await readProjectViewData(repositoryRoot)
+      ? await readLocalProjectContextDocument(repositoryRoot)
       : undefined;
-  const presentation: WorkbenchPresentationState = {
-    projectSurface: initialProjectSurface,
-    currentAiRequestId: null,
-    aiRequestSnapshot: null,
-  };
-  const aiRequests = request.aiRequests;
-  const sharedAiSessions =
-    request.sharedAiRequestsFactory && gitHostingEnabled
-      ? createSharedAiSessions(request.sharedAiRequestsFactory)
-      : undefined;
-  const openSharedAiSession = (
-    session: SharedAccessSession,
-    repositoryId: string,
-    operation: AiSessionOperation,
-    signal: AbortSignal,
-    observedRequestId?: string,
-    expectedTarget?: SharedRepositoryTarget,
-  ) =>
-    accessRoot && sharedAiSessions
-      ? sharedAiSessions.open(
-          accessRoot,
-          session,
-          repositoryId,
-          operation,
-          signal,
-          observedRequestId,
-          expectedTarget,
-        )
-      : Promise.resolve(null);
+  const localFilesTarget = captureLocalRepositoryFilesTarget(
+    repositoryRoot,
+    initialProjectContext,
+  );
   const portfolio = request.portfolio;
-  const connectionState: WorkbenchConnectionState =
-    portfolio === undefined ? "repository" : "portfolio_available";
   const actionToken = randomBytes(32).toString("base64url");
   const transport = createApiServer();
   const server = transport.server;
@@ -410,6 +356,14 @@ async function startHttpServer(
     Object.freeze({ id, displayName }),
   );
   const accessRoot = request.sharedAccessRoot;
+  const readMaintenanceScope = accessRoot
+    ? sharedServerIsCurrent &&
+      createSharedWorkObservationScope(
+        accessRoot,
+        repositoryScope,
+        sharedServerIsCurrent,
+      )
+    : createLocalWorkObservationScope(repositoryRoot);
   const reserveSharedBody = createSharedBodyAdmission();
   const shared =
     loginProviders && publicLoginProviders && accessRoot && mcpOAuth
@@ -422,12 +376,13 @@ async function startHttpServer(
           publicOrigin,
           loginProviders,
           publicLoginProviders,
+          actionToken,
           gitRuntimes,
           readGitHost,
           repositoryScope,
           sessionLimits: request.sharedSessionLimits,
           mcpOAuth,
-          objectiveRuns,
+          workAttemptRuns,
           reserveSharedBody,
         })
       : undefined;
@@ -460,7 +415,7 @@ async function startHttpServer(
     const rejectRepositoryAccess = () => {
       if (isApiPath(requestPath))
         return createJsonReply(response, { head: method === "HEAD" })(403, {
-          error: "workbench_context_unavailable",
+          error: "request_rejected",
         });
       setResponseHeaders(response);
       response.statusCode = 403;
@@ -468,61 +423,20 @@ async function startHttpServer(
         method === "HEAD" ? undefined : "local_repository_access_unavailable\n",
       );
     };
-    if (
-      request.sharedAccessRoot !== undefined &&
-      requestPath === "/api/workbench/overview" &&
-      requestUrl.searchParams.getAll("repositoryId").length > 1
-    ) {
-      rejectRepositoryAccess();
-      return;
-    }
     if (request.sharedAccessRoot !== undefined) {
       const repositoryWrite = isRepositoryWritePath(method, requestPath);
-      const browserViewSession =
-        requestPath === "/api/workbench/overview" &&
-        (method === "GET" || method === "HEAD")
-          ? readSharedSession?.(incoming)
-          : undefined;
-      const readsExecutionState =
-        (method === "GET" || method === "HEAD") &&
-        isExecutionStatePath(requestPath);
-      const readsAiRequest =
-        (method === "GET" || method === "HEAD") &&
-        isAiRequestReadPath(requestPath);
       if (
-        (method === "GET" || method === "HEAD") &&
-        !readsExecutionState &&
-        !readsAiRequest
-      ) {
-        if (
-          await handleSharedView({
-            response,
-            requestSignal,
-            method,
-            requestUrl,
-            requestPath,
-            shared:
-              browserViewSession && accessRoot && gitHostingEnabled
-                ? {
-                    root: accessRoot,
-                    session: browserViewSession,
-                    hasManagementSession: () =>
-                      Boolean(readManagementSession?.(incoming)),
-                  }
-                : undefined,
-            actionToken,
-            configuration: request,
-            observeSharedAiSelection: sharedAiSessions?.observeSelected,
-            assets,
-          })
-        )
-          return;
-      }
+        serveWorkbenchAsset({
+          response,
+          requestSignal,
+          method,
+          requestPath,
+          mode: "shared",
+          assets,
+        })
+      )
+        return;
       const sharedActionRoute =
-        readsExecutionState ||
-        readsAiRequest ||
-        isAiRequestWritePath(method, requestPath) ||
-        (method === "POST" && isExecutionWritePath(requestPath)) ||
         ((method === "GET" || method === "HEAD" || method === "PUT") &&
           isAiSelectionPath(requestPath)) ||
         repositoryWrite;
@@ -564,17 +478,6 @@ async function startHttpServer(
    * @security 資格・認可を新しい共有状態へ保存しない。
    * @concurrency 同じ要求Promiseで表示受付の終了を待つ。
    */
-  const handleRepositoryViewRequest = (context: PreparedRequest) =>
-    handleRepositoryView({
-      ...context,
-      capability: verification.capability,
-      portfolio,
-      connectionState,
-      presentation,
-      aiRequests,
-      configuration: request,
-      assets,
-    });
   /**
    * 表示・観測と静的配信、未知入力の固定処置を実行する。
    * @responsibility 移管済み操作を二重実行せず、表示・観測と固定拒否を維持する。
@@ -592,13 +495,10 @@ async function startHttpServer(
    */
   const handleFallback = async (context: PreparedRequest): Promise<void> => {
     const { response, method } = context;
-    if (method !== "GET" && method !== "HEAD") {
-      setResponseHeaders(response);
-      response.statusCode = 404;
-      response.end("not_found\n");
-      return;
-    }
-    await handleRepositoryViewRequest(context);
+    if (serveWorkbenchAsset({ ...context, mode: "repository", assets })) return;
+    setResponseHeaders(response);
+    response.statusCode = 404;
+    response.end(method === "HEAD" ? undefined : "not_found\n");
   };
   /**
    * 共通前段と個別操作を一つのHTTP lifecycleへ接続する。
@@ -637,15 +537,6 @@ async function startHttpServer(
   };
   const app = createApiApplication(
     {
-      workspaceResource: transport.handleRequest(
-        createWorkspaceResourceHandler({
-          getOrigin,
-          repositoryRoot,
-          accessRoot,
-          readSharedSession,
-          reserveSharedBody,
-        }),
-      ),
       executionDefinition: transport.handleRequest(
         createExecutionDefinitionHandler({
           getOrigin,
@@ -653,93 +544,52 @@ async function startHttpServer(
           accessRoot,
           readSharedSession,
           reserveSharedBody,
+          workAttemptRuns,
+          actionToken,
+          localFilesTarget,
         }),
       ),
-      view: bindRequest(handleRepositoryViewRequest),
+      view: bindRequest(handleFallback),
       aiSelection: bindRequest((context) =>
         handleAiSelection({
           ...context,
           capability: verification.capability,
-          localRepositoryId: initialProjectSurface?.context.repositoryId,
+          localRepositoryId: initialProjectContext?.repositoryId,
           readSharedSession,
           readManagementSession,
           reserveSharedBody,
-        }),
-      ),
-      aiRequestObservation: bindRequest((context) => {
-        const session = readSharedSession?.(context.incoming);
-        return handleAiRequestObservation({
-          ...context,
-          localRepositoryId: initialProjectSurface?.context.repositoryId,
-          loginRequired: context.sharedAccessRoot !== undefined && !session,
-          openSharedAiSession: session
-            ? (repositoryId, operation, signal, observedRequestId) => {
-                return openSharedAiSession(
-                  session,
-                  repositoryId,
-                  operation,
-                  signal,
-                  observedRequestId,
-                );
-              }
-            : undefined,
-          aiRequests,
-          presentation,
-        });
-      }),
-      aiRequestWrite: bindRequest((context) =>
-        handleAiRequestWrite({
-          ...context,
-          localRepositoryId: initialProjectSurface?.context.repositoryId,
-          readSharedSession,
-          reserveSharedBody,
-          openSharedAiSession: readSharedSession
-            ? (
-                repositoryId,
-                operation,
-                signal,
-                observedRequestId,
-                expectedTarget,
-              ) => {
-                const session = readSharedSession?.(context.incoming);
-                return session
-                  ? openSharedAiSession(
-                      session,
-                      repositoryId,
-                      operation,
-                      signal,
-                      observedRequestId,
-                      expectedTarget,
-                    )
-                  : Promise.resolve(null);
-              }
-            : undefined,
-          aiRequests,
-          presentation,
         }),
       ),
       repository: bindRequest((context) =>
         handleRepositoryAction({
           ...context,
           readSharedSession,
-          localRepositoryId: initialProjectSurface?.context.repositoryId,
+          localRepositoryId: initialProjectContext?.repositoryId,
           capability: verification.capability,
-          presentation,
           reserveSharedBody,
         }),
       ),
       ...shared?.routes,
+      ...(accessRoot === undefined && {
+        singleSession: transport.handleRequest(
+          createSingleSessionHandler({
+            getOrigin,
+            capability: verification.capability,
+            repositoryRoot,
+            repositoryId: initialProjectContext?.repositoryId,
+            actionToken,
+            portfolioAvailable: portfolio !== undefined,
+          }),
+        ),
+      }),
       topicMeeting: transport.handleRequest(
         createTopicMeetingHandler({
           getOrigin,
           repositoryRoot,
           accessRoot,
-          localContext: initialProjectSurface?.context,
+          localContext: initialProjectContext,
           readSession: readSharedSession,
           reserveSharedBody,
-          onLocalWrite: () => {
-            presentation.pendingRecordRefresh = {};
-          },
         }),
       ),
       projectContext: transport.handleRequest(
@@ -748,6 +598,7 @@ async function startHttpServer(
           repositoryRoot,
           accessRoot,
           portfolio,
+          startupContext: initialProjectContext,
           readSession: readSharedSession,
         }),
       ),
@@ -757,48 +608,14 @@ async function startHttpServer(
           repositoryRoot,
           repository: verification.capability,
           accessRoot,
-          localSurface: () => presentation.projectSurface,
+          localContext: initialProjectContext,
           readSession: readSharedSession,
-        }),
-      ),
-      workbenchContext: transport.handleRequest(
-        createWorkbenchContextHandler({
-          getOrigin,
-          accessRoot,
-          localRepositoryId: initialProjectSurface?.context.repositoryId,
-          actionToken,
-          loginProviders: publicLoginProviders,
-          readSession: readSharedSession,
-        }),
-      ),
-      execution: bindRequest((context) =>
-        handleExecution({
-          ...context,
-          readSharedSession,
-          objectiveRuns,
-          reserveSharedBody,
         }),
       ),
       executionActivity: transport.handleRequest(
         createExecutionActivityHandler({
           getOrigin,
           repositoryRoot,
-          accessRoot,
-          readSession: readSharedSession,
-        }),
-      ),
-      repositoryFiles: transport.handleRequest(
-        createRepositoryFilesHandler({
-          getOrigin,
-          repositoryRoot,
-          localTarget: initialProjectSurface
-            ? {
-                repositoryId: initialProjectSurface.context.repositoryId,
-                projectId: initialProjectSurface.context.projectId,
-                allowMissingManifest:
-                  readRepositoryManifest(repositoryRoot).status === "missing",
-              }
-            : undefined,
           accessRoot,
           readSession: readSharedSession,
         }),
@@ -823,7 +640,8 @@ async function startHttpServer(
       if (documentation?.(incoming, response)) return;
       app(incoming, response);
     });
-  beforeListen?.();
+  if (sharedServerIsCurrent && !sharedServerIsCurrent())
+    throw new Error("shared_server_lock_unavailable");
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, HOST, () => {
@@ -843,6 +661,17 @@ async function startHttpServer(
     throw new Error("workbench_address_unavailable");
   }
   const baseUrl = `http://${HOST}:${address.port}`;
+  // 保存の整理を許すのは起動済みServerだけ。要求や観測スコープ自体には許可を持たせない。
+  if (readMaintenanceScope)
+    workAttemptRuns.startMaintenance(readMaintenanceScope, {
+      retire: retireCompletedWorkRecords,
+      ...(process.platform === "win32" && {
+        observe: async (pid) =>
+          (await import("@qual-lab/crdd-coordinator")).observeExecutionProcess(
+            pid,
+          ),
+      }),
+    });
   let closeOperation: Promise<void> | null = null;
   return Object.freeze({
     contract: CONTRACT,
@@ -853,19 +682,16 @@ async function startHttpServer(
       if (closeOperation) return closeOperation;
       closeOperation = (async () => {
         let primaryFailure: unknown = null;
-        objectiveRuns.stopAll();
+        const attemptsClosed = workAttemptRuns.close();
         try {
           await transport.close();
         } catch (error) {
           primaryFailure = error;
         }
-        const ownersClosed = await Promise.allSettled([
-          aiRequests?.close?.(),
-          sharedAiSessions?.close(),
-        ]);
+        const [ownerClosed] = await Promise.allSettled([attemptsClosed]);
         if (primaryFailure !== null) throw primaryFailure;
-        if (ownersClosed.some((result) => result.status === "rejected"))
-          throw new Error("workbench_ai_close_unconfirmed");
+        if (ownerClosed?.status === "rejected")
+          throw new Error("workbench_task_close_unconfirmed");
       })();
       return closeOperation;
     },

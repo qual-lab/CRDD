@@ -9,45 +9,54 @@
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
+import { MILESTONE_ID } from "@qual-lab/crdd-document-model";
+import { GIT_OBJECT_ID, RESOURCE_ID, UUID } from "../service/identity.ts";
 import {
-  decisionRequestSchema,
-  executionDecisionTools,
-  objectiveCancellationSchema,
-  objectiveRequestSchema,
-} from "../service/execution.ts";
+  workspaceCommitMessageSchema,
+  workspaceIndexPathSchema,
+} from "../service/repository.ts";
 import {
-  definitionReadFields,
-  definitionWriteFields,
-} from "../service/execution-definition.ts";
-import { GIT_OBJECT_ID, RESOURCE_ID } from "../service/identity.ts";
-import {
-  WORKSPACE_SURFACE_CONTRACT,
-  workspaceInputSchema,
+  workspaceDiffFields,
+  workspaceRegistrationFields,
+  workspaceRegistrationRequired,
 } from "../service/workspace-request.ts";
 import { matchesRequestHost, setResponseHeaders } from "./api-http.ts";
 import { SERVER_HEALTH_CONTRACT, SERVER_HEALTH_PATH } from "./api-types.ts";
-import { objectiveRunTools } from "./mcp-types.ts";
 import {
-  aiRequestReadRoutes,
-  aiRequestWriteRoutes,
   aiSelectionRoute,
   artifactResources,
   EXECUTION_ACTIVITY_TOOL,
   executionActivityRoute,
-  executionDefinitionResources,
-  executionStateRoute,
-  executionWriteRoutes,
   getTopicMeetingToolDefinitions,
   MCP_PROJECT_CONTEXT_GET_TOOL,
   MCP_PROJECT_CONTEXT_LIST_TOOL,
+  MCP_WORK_ATTEMPT_TOOLS,
+  MCP_WORK_DEFINITION_TOOLS,
   MCP_WORKSPACE_TOOLS,
+  milestoneReads,
   projectContextRoutes,
-  repositoryFilesRoutes,
   repositoryWriteRoutes,
   topicMeetingResources,
-  workbenchContextPath,
-  workspaceResources,
+  workDecisionConflictReasons,
+  workDecisionListFields,
+  workDecisionReadTools,
+  workDecisionRequestDescription,
+  workDefinitionFields,
+  workDefinitionPatchFields,
+  workDefinitionResources,
+  workMilestoneFilter,
+  workObjectiveGraphFields,
+  workspaceIgnorePatternSchema,
+  workTaskPrerequisites,
 } from "./operation-catalog.ts";
+import {
+  workAttemptIdentity,
+  workAttemptResult,
+  workObjectiveActions,
+  workObjectiveProgress,
+  workTaskDetail,
+} from "./work-attempt-schema.ts";
+import { workContentionOutcome } from "./work-outcome.ts";
 
 const string = { type: "string" } as const;
 const boolean = { type: "boolean" } as const;
@@ -68,13 +77,8 @@ const fields = (
   required: Object.keys(properties).filter((key) => !optional.includes(key)),
   properties,
 });
-const schemaReference = (name: string) => ({
-  $ref: `#/components/schemas/${name}`,
-});
 const operationForTool = (tool: `crdd.${string}`) => tool.slice("crdd.".length);
 const headOperation = (getOperationId: string) => `head_${getOperationId}`;
-const repositoryTreeOperation = "read_repository_tree";
-const repositoryFileDiffOperation = "read_repository_file_diff";
 const aiSelectionReadOperation = "read_ai_selection";
 const localAccess = [] as const;
 const statusLocation = {
@@ -99,55 +103,24 @@ const errorResponse = (description: string, details?: object) => ({
     : apiErrorContent,
 });
 
-const workspaceView = fields({
-  workspaceId: string,
-  name: nullable(string),
-  generation: integer,
-  baseCommit: gitObjectId,
-  head: nullable(gitObjectId),
-  phase: values("creating", "ready", "discarding"),
-  holdUntil: nullable(string),
-  primaryFailure: nullable(reason),
-  merge: nullable(
-    fields({
-      operationId: string,
-      queueId: string,
-      sourceCommit: gitObjectId,
-      targetBranch: string,
-      expectedTargetHead: gitObjectId,
-      mergeCommit: gitObjectId,
-    }),
-  ),
+const workContentionDetails = fields({
+  status: values(workContentionOutcome.value.status),
+  reason: values(workContentionOutcome.value.reason),
 });
-const workspaceFailure = fields({
-  status: { const: "blocked" },
-  reason,
-  workspace: nullable(workspaceView),
-  gitEffectIssued: boolean,
-  manualRecoveryRequired: boolean,
-  recoveryId: nullable(string),
-  releaseFailure: nullable(reason),
-  releaseRecoveryId: nullable(string),
-});
-const workspaceMergeFailure = {
-  ...workspaceFailure,
-  properties: {
-    ...workspaceFailure.properties,
-    merge: nullable(
-      fields(
-        {
-          status: values("completed", "blocked"),
-          reason,
-          sourceCommit: gitObjectId,
-          commitId: nullable(gitObjectId),
-          effectIssued: boolean,
-          targetEffectIssued: boolean,
-        },
-        ["targetEffectIssued"],
-      ),
-    ),
+const workRetryAfter = {
+  "Retry-After": {
+    description:
+      "短期のロック競合を確認し、要求の処置を発行していない場合だけ返す。結果不明の再送には使わない。",
+    schema: {
+      type: "integer",
+      const: workContentionOutcome.http.retryAfterSeconds,
+    },
   },
 };
+
+function workUnavailableResponse(description: string, details: object) {
+  return { ...errorResponse(description, details), headers: workRetryAfter };
+}
 
 const recordFields = {
   projectId: string,
@@ -178,16 +151,20 @@ const blockedRecordWrite = fields(
   ["relationPaths"],
 );
 
-const repositoryActionResult = (status: "blocked" | "unknown") =>
-  fields({
-    status: { const: status },
-    reason,
-    effectIssued: boolean,
-    effectConfirmed: { const: false },
-    revisionIdentity: nullable(gitObjectId),
-    automaticRetryIssued: { const: false },
-    forcePublicationIssued: { const: false },
-  });
+const repositoryActionResult = (status: "blocked" | "unknown", stage = false) =>
+  fields(
+    {
+      status: { const: status },
+      reason,
+      effectIssued: boolean,
+      effectConfirmed: { const: false },
+      revisionIdentity: nullable(gitObjectId),
+      automaticRetryIssued: { const: false },
+      forcePublicationIssued: { const: false },
+      ...(stage && { rejectedPath: workspaceIndexPathSchema }),
+    },
+    ["rejectedPath"],
+  );
 
 const aiSelectionSetupFailure = fields({
   status: { const: "blocked" },
@@ -240,25 +217,6 @@ const aiSelectionSaveUnknown = fields(
   ["setupFailure"],
 );
 
-const stateQueryFailure = fields(
-  {
-    contract: { const: "crdd-coordinator/state-query/v2" },
-    status: { const: "blocked" },
-    reason,
-    requestId: string,
-    projectId: string,
-    repositoryRevision: gitObjectId,
-    queueId: string,
-    launchId: string,
-    observationState: { const: "unknown" },
-    projection: nullValue,
-    cleanupConfirmed: { const: true },
-    manualRecoveryRequired: boolean,
-    effectState: { const: "no_effect" },
-  },
-  ["queueId", "launchId"],
-);
-
 const managementFailure = {
   oneOf: [
     fields({
@@ -285,220 +243,6 @@ const managementFailure = {
   ],
 };
 
-const definitionConflict = fields({
-  status: { const: "conflict" },
-  value: nullValue,
-  reason: { const: "state_changed" },
-});
-const definitionBlocked = fields({
-  status: { const: "blocked" },
-  value: nullValue,
-  reason,
-});
-const definitionUnknown = fields({
-  status: { const: "unknown" },
-  value: nullValue,
-  reason,
-  publication: values("not_published", "unconfirmed", "confirmed"),
-  recoveryReferences: arrayOf(string),
-});
-const definitionReadUnknown = fields(
-  {
-    status: { const: "unknown" },
-    value: nullValue,
-    reason,
-    recoveryReferences: arrayOf(string),
-  },
-  ["recoveryReferences"],
-);
-
-const executionFailureFields = {
-  reason: string,
-  cleanupConfirmed: boolean,
-  manualRecoveryRequired: boolean,
-  effectState: values("no_effect", "settled", "unknown"),
-};
-const executionProjection = fields(
-  {
-    projectId: string,
-    queueId: string,
-    milestoneId: string,
-    generation: integer,
-    milestoneState: string,
-    objectiveCounts: { type: "object", additionalProperties: integer },
-    taskCounts: { type: "object", additionalProperties: integer },
-    objectiveTaskSummaries: arrayOf(
-      fields({
-        objectiveId: string,
-        objectiveState: string,
-        taskCounts: { type: "object", additionalProperties: integer },
-      }),
-    ),
-    workProgress: values("not_started", "in_progress", "tasks_complete"),
-    qualityState: values(
-      "not_evaluated",
-      "integration_pending",
-      "accepted",
-      "blocked",
-    ),
-    humanDecisionRequired: boolean,
-    recoveryRequired: boolean,
-    nextAction: values(
-      "schedule_task",
-      "wait_for_task",
-      "verify_objective_integration",
-      "verify_milestone_integration",
-      "human_decision",
-      "recover",
-      "complete",
-    ),
-  },
-  ["queueId"],
-);
-const objectiveOperationFailure = {
-  oneOf: [
-    fields(
-      {
-        ...executionFailureFields,
-        contract: { const: "crdd-coordinator/public-runtime/v2" },
-        status: { const: "blocked" },
-        recoveryIds: arrayOf(string),
-      },
-      ["recoveryIds"],
-    ),
-    fields(
-      {
-        ...executionFailureFields,
-        contract: { const: "crdd-coordinator/objective-intake/v4" },
-        status: values("blocked", "cancelled"),
-        requestId: string,
-        projectId: string,
-        milestoneId: string,
-        queueId: nullable(string),
-        projection: nullable(executionProjection),
-        processRestartRequired: boolean,
-        recoveryIds: arrayOf(string),
-        recoveryObligations: arrayOf(
-          fields({
-            kind: values("host", "docker", "execution_process"),
-            recoveryId: string,
-          }),
-        ),
-        workspaceResults: arrayOf(
-          fields({
-            taskId: string,
-            attemptId: string,
-            operationId: string,
-            result: fields({
-              workspaceId: nullable(string),
-              changedPaths: nullable(arrayOf(string)),
-              canonicalRepositoryChanged: nullable(boolean),
-              changeAttribution: { const: "unattributed" },
-              workspaceDeletionIssued: { const: false },
-            }),
-          }),
-        ),
-      },
-      ["workspaceResults"],
-    ),
-  ],
-};
-
-const decisionResult = {
-  answer: fields({
-    principalId: string,
-    answeredAt: string,
-    selectedOption: values("resume", "cancel", "accept", "return", "wait"),
-    reason: nullable(string),
-    evidenceIds: arrayOf(string),
-  }),
-};
-const decisionFailureFields = {
-  ...executionFailureFields,
-  contract: { const: "crdd-coordinator/human-decision/v2" },
-  decisionId: nullable(string),
-  recoveryId: nullable(string),
-  decision: nullable(
-    fields(
-      {
-        decisionId: string,
-        blockerId: string,
-        respondentPrincipalId: string,
-        target: fields(
-          {
-            queueId: string,
-            projectId: string,
-            milestoneId: string,
-            kind: values("objective", "task", "milestone"),
-            id: string,
-            generation: integer,
-            repositoryRevision: gitObjectId,
-          },
-          ["queueId"],
-        ),
-        question: string,
-        requestedAt: string,
-        queueId: string,
-        kind: values("continuation", "acceptance"),
-        options: arrayOf(
-          fields({
-            value: values("resume", "cancel", "accept", "return", "wait"),
-            label: string,
-          }),
-        ),
-        status: values("pending", "answered", "applied", "invalidated"),
-        closedAt: string,
-        closeReason: string,
-        result: nullable({
-          oneOf: [
-            fields({
-              ...decisionResult,
-              status: { const: "applied" },
-              application: fields({
-                applicationId: string,
-                appliedAt: string,
-                beforeGeneration: integer,
-                afterGeneration: integer,
-                previousState: string,
-                nextState: string,
-                blockerResolved: boolean,
-              }),
-            }),
-            fields({
-              ...decisionResult,
-              status: { const: "unapplied" },
-              reason: string,
-            }),
-          ],
-        }),
-      },
-      ["queueId", "closedAt", "closeReason"],
-    ),
-  ),
-  history: nullable({
-    oneOf: [
-      fields({ status: { const: "confirmed" } }),
-      fields({ status: { const: "unconfirmed" }, reason: string }),
-    ],
-  }),
-};
-const decisionOperationFailure = fields({
-  ...decisionFailureFields,
-  status: { const: "blocked" },
-});
-const decisionOperationUnconfirmed = {
-  oneOf: [
-    schemaReference("DecisionOperationFailure"),
-    fields({
-      ...decisionFailureFields,
-      status: { const: "completed" },
-      reason: { const: "coordinator_decision_state_saved_history_unconfirmed" },
-      cleanupConfirmed: { const: false },
-      manualRecoveryRequired: { const: true },
-      effectState: { const: "settled" },
-    }),
-  ],
-};
 const readResponses = {
   "200": json,
   "404": {
@@ -510,6 +254,48 @@ const readResponses = {
     description: "現在の対象・認可・入力を確認できない場合は結果を返さない。",
     content: apiErrorContent,
   },
+};
+const milestoneVersionId = { ...string, pattern: MILESTONE_ID.source };
+const milestoneEntry = fields({
+  milestoneId: milestoneVersionId,
+  outcome: string,
+  foundations: string,
+  outOfScope: string,
+});
+const milestoneReleasePlan = fields({
+  state: { const: "available" },
+  reason: nullValue,
+  projection: fields({
+    publishedBaseline: string,
+    targetVersion: { ...string, pattern: /^v\d+\.\d+\.\d+$/u.source },
+    targetReleaseDate: nullable(string),
+    workState: string,
+    releaseDecision: string,
+    scheduleRisk: string,
+    scope: arrayOf(
+      fields({ stage: string, scope: string, state: string, owner: string }),
+    ),
+    dependencies: arrayOf(
+      fields({ item: string, state: string, next: string }),
+    ),
+  }),
+});
+const currentMilestone = fields({
+  repositoryId: resourceId,
+  milestone: milestoneEntry,
+  state: { const: "current" },
+  plan: nullable(milestoneReleasePlan),
+});
+const milestoneDetail = {
+  oneOf: [
+    currentMilestone,
+    fields({
+      repositoryId: resourceId,
+      milestone: milestoneEntry,
+      state: values("published_baseline", "unspecified"),
+      plan: nullValue,
+    }),
+  ],
 };
 const headResponses = {
   ...withoutResponseContent(readResponses),
@@ -547,93 +333,111 @@ const executionReadResponses = {
 };
 const activityResponses = {
   ...executionReadResponses,
+  "200": {
+    ...json,
+    content: {
+      "application/json": {
+        schema: fields({
+          projectId: resourceId,
+          sources: {
+            ...arrayOf(fields({ repositoryId: resourceId })),
+            minItems: 1,
+            maxItems: 1,
+          },
+          eventState: values("observed", "unknown"),
+          eventReason: values(
+            "runtime_activity_events_observed",
+            "runtime_activity_events_unknown",
+          ),
+          events: arrayOf(
+            fields({
+              repositoryId: resourceId,
+              eventId: { ...string, pattern: "^execution-[a-f0-9]{64}$" },
+              occurredAt: { ...string, format: "date-time" },
+              objectiveId: nullable(resourceId),
+              taskId: resourceId,
+              attemptId: resourceId,
+              status: values("completed", "blocked", "cancelled", "unknown"),
+              reason: { ...string, minLength: 1, maxLength: 512 },
+              cleanupConfirmed: boolean,
+              manualRecoveryRequired: boolean,
+            }),
+          ),
+          eventContinuation: nullable({
+            ...string,
+            pattern: "^[A-Za-z0-9_-]{1,1024}$",
+          }),
+        }),
+      },
+    },
+  },
   "404": {
     description: "対象リポジトリの実行活動を現在の認可で利用できない。",
     content: apiErrorContent,
   },
 };
-const runStateResponses = {
-  ...executionReadResponses,
-  "404": errorResponse("実行状態がまだ作成されていない。", stateQueryFailure),
-  "409": errorResponse(
-    "現在のリポジトリ改訂が照会の期待値と一致しない。",
-    stateQueryFailure,
-  ),
-  "503": errorResponse("対象の実行状態を観測できない。", stateQueryFailure),
-};
-const workspaceReadResponses = {
-  ...readResponses,
-  "400": writeErrors["400"],
-  "401": loginRequiredResponse,
-  "403": writeErrors["403"],
-  "409": errorResponse("対象又は照会の期待値が現在と一致しない。"),
-  "503": errorResponse("Workspaceの状態又は対象を確認できない。"),
-};
-const workspaceWriteResponses = {
-  ...sharedWriteErrors,
-  "400": errorResponse(
-    writeErrors["400"].description,
-    schemaReference("WorkspaceWriteFailure"),
-  ),
-  "403": errorResponse(
-    writeErrors["403"].description,
-    schemaReference("WorkspaceWriteFailure"),
-  ),
-  "404": errorResponse("対象を現在の認可で利用できない。"),
-  "409": errorResponse(
-    "Workspaceの期待世代又は対象の条件が一致しない。",
-    schemaReference("WorkspaceWriteFailure"),
-  ),
-  "503": errorResponse(
-    writeErrors["503"].description,
-    schemaReference("WorkspaceWriteFailure"),
-  ),
-};
 const aiSelectionReadResponses = {
   ...readResponses,
   "200": {
-    ...json,
     description:
-      "設定の検証済み状態を取得した。未設定や設定内容の不正も取得した状態として返す。",
+      "設定状態、技術カタログ、追加通信先および現在の管理セッションでの保存可否を取得した。通信先の観測不能はnullで表す。",
+    content: {
+      "application/json": {
+        schema: fields({
+          canSave: { type: "boolean" },
+          selection: fields({
+            status: values("available", "missing", "blocked"),
+            reason: { anyOf: [string, nullValue] },
+            snapshot: { anyOf: [{ type: "object" }, nullValue] },
+          }),
+          catalog: fields({
+            identity: string,
+            catalog: {
+              type: "object",
+              required: ["contract", "models"],
+              properties: {
+                contract: { const: "crdd/ai-model-catalog" },
+                models: arrayOf({ type: "object" }),
+              },
+            },
+          }),
+          additionalHosts: {
+            anyOf: [
+              {
+                type: "array",
+                maxItems: 32,
+                items: { type: "string", maxLength: 253 },
+              },
+              nullValue,
+            ],
+          },
+        }),
+      },
+    },
   },
   "400": writeErrors["400"],
   "401": loginRequiredResponse,
   "403": writeErrors["403"],
   "503": errorResponse("設定の現在状態を確認できない。"),
 };
-const definitionWriteErrors = {
-  ...sharedWriteErrors,
-  "404": errorResponse("操作の対象を利用できない。"),
-  "503": errorResponse(writeErrors["503"].description, definitionUnknown),
-};
-const definitionReadResponses = {
-  ...readResponses,
-  "400": writeErrors["400"],
-  "401": loginRequiredResponse,
-  "403": writeErrors["403"],
-  "503": errorResponse(writeErrors["503"].description, definitionReadUnknown),
+
+type DocumentedResponse = {
+  description: string;
+  content?: Record<string, object>;
+  [field: string]: unknown;
 };
 
-function executionWriteErrors(details: object, unconfirmed: object = details) {
-  return {
-    ...sharedWriteErrors,
-    "404": errorResponse("現在の対象が見つからない。"),
-    "409": errorResponse("現在の改訂や実行条件と一致しない。", details),
-    "503": errorResponse(writeErrors["503"].description, unconfirmed),
-  };
-}
+type DocumentedOperation = {
+  responses: Record<string, DocumentedResponse>;
+  [field: string]: unknown;
+};
 
 /** HEADは失敗応答も本文を持たない。 */
-function withoutResponseContent(responses: Record<string, unknown>) {
+function withoutResponseContent(responses: Record<string, DocumentedResponse>) {
   return Object.fromEntries(
-    Object.entries(responses).map(([status, response]) => [
-      status,
-      response && typeof response === "object"
-        ? Object.fromEntries(
-            Object.entries(response).filter(([key]) => key !== "content"),
-          )
-        : response,
-    ]),
+    Object.entries(responses).map(
+      ([status, { content: _content, ...response }]) => [status, response],
+    ),
   );
 }
 
@@ -642,7 +446,7 @@ function documentGetAndHead<
   T extends {
     operationId: string;
     summary: string;
-    responses: Record<string, unknown>;
+    responses: Record<string, DocumentedResponse>;
   },
 >(get: T) {
   return {
@@ -661,23 +465,25 @@ function documentGetAndHead<
 
 /** Git書込みは実ルートのメソッド・URLと同じ粒度で公開する。 */
 const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
-  Record<string, Record<string, object>>
+  Record<string, Record<string, DocumentedOperation>>
 >((paths, { method, path, operation }) => {
-  const fields =
-    operation === "prepare" || operation === "unprepare"
-      ? { path: string }
-      : operation === "create_commit"
-        ? { message: string }
-        : {
-            destination: string,
-            branch: string,
-            humanConfirmed: { const: true },
-          };
+  const index = operation === "prepare" || operation === "unprepare";
+  const fields = index
+    ? { path: workspaceIndexPathSchema }
+    : operation === "create_commit"
+      ? { message: workspaceCommitMessageSchema }
+      : {
+          destination: string,
+          destinationIdentity: { type: "string", pattern: "^[0-9a-f]{64}$" },
+          branch: string,
+          revisionIdentity: gitObjectId,
+          humanConfirmed: { const: true },
+        };
   const ids = {
-    prepare: "stage_repository_path",
-    unprepare: "unstage_repository_path",
-    create_commit: "create_commit",
-    push_commit: "push_commit",
+    prepare: operationForTool(MCP_WORKSPACE_TOOLS.stage),
+    unprepare: operationForTool(MCP_WORKSPACE_TOOLS.unstage),
+    create_commit: operationForTool(MCP_WORKSPACE_TOOLS.commit),
+    push_commit: operationForTool(MCP_WORKSPACE_TOOLS.push),
   };
   const summaries = {
     prepare: "指定ファイルをステージ",
@@ -693,17 +499,28 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
     security: localAccess,
     parameters: [
       ...(operation === "unprepare"
-        ? [{ name: "path", in: "query", required: true, schema: string }]
+        ? [
+            {
+              name: "path",
+              in: "query",
+              required: true,
+              schema: workspaceIndexPathSchema,
+            },
+          ]
         : []),
       ...[...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
         name,
         in: "path",
         required: true,
-        schema: {
-          type: "string",
-          pattern:
-            name === "commitId" ? GIT_OBJECT_ID.source : RESOURCE_ID.source,
-        },
+        schema:
+          name === "workspaceId"
+            ? {
+                anyOf: [
+                  { const: "direct" },
+                  workspaceRegistrationFields.workspaceId,
+                ],
+              }
+            : resourceId,
       })),
       {
         name: "X-CRDD-Action-Token",
@@ -719,25 +536,51 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
             required: true,
             content: {
               "application/json": {
-                schema: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: Object.keys(fields),
-                  properties: fields,
-                },
+                schema:
+                  operation === "push_commit"
+                    ? {
+                        description:
+                          "共有ではコミットIDのみを受け、登録済みoriginに本人の資格で送信する。単体では利用者が確認した送信先を指定する。",
+                        oneOf: [
+                          {
+                            type: "object",
+                            additionalProperties: false,
+                            required: ["revisionIdentity"],
+                            properties: { revisionIdentity: gitObjectId },
+                          },
+                          {
+                            type: "object",
+                            additionalProperties: false,
+                            required: Object.keys(fields),
+                            properties: fields,
+                          },
+                        ],
+                      }
+                    : {
+                        type: "object",
+                        additionalProperties: false,
+                        required: Object.keys(fields),
+                        properties: fields,
+                      },
               },
             },
           },
         }),
     responses: {
       ...writeErrors,
-      ...(operation === "prepare" || operation === "unprepare"
-        ? { "401": loginRequiredResponse }
-        : {}),
+      "401": loginRequiredResponse,
+      ...(operation === "create_commit" && {
+        "403": errorResponse(
+          "書込みは許可されないか、共有の連携資格からコミット名義を確認できない（git_commit_identity_unavailable）。",
+        ),
+      }),
+      "404": errorResponse("対象の作業領域が存在しない。"),
       [operation === "create_commit" ? "201" : "200"]: json,
       "422": errorResponse(
-        "認可は成立したが、Gitが要求された操作を拒否した。",
-        repositoryActionResult("blocked"),
+        operation === "prepare"
+          ? "Gitが要求された操作を拒否したか、選択範囲に既知の機密情報があった。後者は拒否パスを返し、何もステージしない。"
+          : "認可は成立したが、Gitが要求された操作を拒否した。",
+        repositoryActionResult("blocked", operation === "prepare"),
       ),
       "503": errorResponse("Git操作の結果を確認できない。", {
         oneOf: [
@@ -745,114 +588,18 @@ const repositoryWriteDocumentation = repositoryWriteRoutes.reduce<
           repositoryActionResult("blocked"),
         ],
       }),
-      ...(operation === "push_commit" && {
-        "409": errorResponse(
-          "確認した改訂と現在の改訂が一致しない。",
-          repositoryActionResult("blocked"),
-        ),
-      }),
+      "409": errorResponse(
+        operation === "push_commit"
+          ? "現在の改訂や上流設定が送信の条件を満たさない。"
+          : "同じDirect Workspaceが実行中または他のGit書込みに使用されている。",
+        repositoryActionResult("blocked"),
+      ),
     },
   };
   return paths;
 }, {});
 
-/** 実際のAI依頼経路と同じ操作別入力を公開する。 */
-function aiRequestWriteOperation(route: (typeof aiRequestWriteRoutes)[number]) {
-  const { operation, path } = route;
-  const start = operation === "start";
-  const requestId = {
-    type: "string",
-    pattern: RESOURCE_ID.source,
-  };
-  const nullableString = { anyOf: [string, { type: "null" }] };
-  return {
-    operationId: start
-      ? "start_ai_request"
-      : operation === "select"
-        ? "select_ai_request"
-        : "cancel_ai_request",
-    summary: start
-      ? "AI依頼を開始"
-      : operation === "select"
-        ? "元の依頼を現在表示に選ぶ"
-        : "AI依頼の取消を要求",
-    security: localAccess,
-    parameters: [
-      ...[...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
-        name,
-        in: "path",
-        required: true,
-        schema: requestId,
-      })),
-      {
-        name: "X-CRDD-Action-Token",
-        in: "header",
-        required: true,
-        schema: string,
-      },
-    ],
-    requestBody: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            required: start
-              ? ["requestId", "mode", "prompt"]
-              : operation === "select"
-                ? ["requestId"]
-                : [],
-            properties: start
-              ? {
-                  requestId,
-                  mode: { enum: ["read_only_advice", "workspace_edit"] },
-                  prompt: string,
-                  workType: nullableString,
-                  workspaceId: nullableString,
-                  allowedPaths: nullableString,
-                  choice: { type: "object" },
-                }
-              : operation === "select"
-                ? { requestId }
-                : {},
-          },
-        },
-      },
-    },
-    responses: start
-      ? {
-          "202": {
-            ...json,
-            headers: statusLocation,
-            description:
-              "AI依頼を受け付けた。依頼の実行結果は状態照会で確認する。",
-          },
-          "409": errorResponse(
-            "開始は受理されなかった。",
-            fields({
-              status: { const: "blocked" },
-              requestId: nullable(string),
-              reason,
-            }),
-          ),
-          ...sharedWriteErrors,
-        }
-      : operation === "cancel"
-        ? {
-            ...sharedWriteErrors,
-            "202": {
-              ...json,
-              headers: statusLocation,
-              description:
-                "AI依頼の取消を受け付けた。終了は状態照会で確認する。",
-            },
-          }
-        : writeResponses,
-  };
-}
-
-const recordPaths: Record<string, Record<string, unknown>> = {};
+const recordPaths: Record<string, Record<string, DocumentedOperation>> = {};
 const recordTools = getTopicMeetingToolDefinitions("required");
 const recordAccessResponses = {
   "401": {
@@ -965,166 +712,1246 @@ for (const { method, path, kind, operation } of topicMeetingResources) {
     };
 }
 
-const workspacePaths: Record<string, Record<string, unknown>> = {};
-for (const { method, path, operation } of workspaceResources) {
-  const pathname = path.replace(/:(\w+)/gu, "{$1}");
-  const schema = workspaceInputSchema(operation, "rest");
-  const parameters: object[] = [];
-  const properties: Record<string, unknown> = {};
-  const required: string[] = [];
-  for (const [name, field] of Object.entries(schema.properties)) {
-    if (name === "projectId") continue;
-    if (pathname.includes(`{${name}}`)) {
-      parameters.push({ name, in: "path", required: true, schema: field });
-      continue;
-    }
-    if (method === "get" || method === "delete") {
-      parameters.push(
-        query(
-          name,
-          !["cursor", "limit"].includes(name) && schema.required.includes(name),
-          name === "cursor"
-            ? string
-            : name === "limit"
-              ? { ...field, default: 20 }
-              : field,
-        ),
-      );
-      continue;
-    }
-    properties[name] = field;
-    if (schema.required.includes(name)) required.push(name);
-  }
-  workspacePaths[pathname] ??= {};
-  workspacePaths[pathname][method] = {
-    operationId: operationForTool(MCP_WORKSPACE_TOOLS[operation]),
-    summary: `Workspace: ${operation}`,
-    security: localAccess,
-    parameters,
-    ...(method === "get" || method === "delete"
-      ? {}
-      : {
-          description:
-            "同一OriginのJSON受付。対象と操作はURLとHTTPメソッドで指定する。",
-          requestBody: {
-            required: true,
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  additionalProperties: false,
-                  required,
-                  properties,
-                },
-              },
-            },
-          },
-        }),
-    responses:
-      method === "get"
-        ? workspaceReadResponses
-        : {
-            ...workspaceWriteResponses,
-            [operation === "create" ? "201" : "200"]: json,
-          },
-  };
-  if (method === "get")
-    workspacePaths[pathname].head = {
-      operationId: headOperation(
-        operationForTool(MCP_WORKSPACE_TOOLS[operation]),
-      ),
-      summary: `Workspace: ${operation}（本文なし）`,
-      security: localAccess,
-      parameters,
-      responses: withoutResponseContent(workspaceReadResponses),
-    };
-}
-
-const definitionFields = { ...definitionReadFields, ...definitionWriteFields };
-const definitionPaths: Record<string, Record<string, unknown>> = {};
+const definitionPaths: Record<string, Record<string, DocumentedOperation>> = {};
 const definitionId = {
   type: "string",
   pattern: RESOURCE_ID.source,
 };
-for (const [key, route] of Object.entries(executionDefinitionResources)) {
-  const operation = key as keyof typeof definitionFields;
+
+for (const route of workDefinitionResources) {
+  const response = (description: string, schema: object) => ({
+    description,
+    content: { "application/json": { schema } },
+  });
   const pathname = route.path.replace(/:(\w+)/gu, "{$1}");
+  if (route.operation === "delete") {
+    const task = route.resource === "task";
+    definitionPaths[pathname] ??= {};
+    definitionPaths[pathname][route.method] = {
+      operationId: operationForTool(
+        task
+          ? MCP_WORK_DEFINITION_TOOLS.deleteTask
+          : MCP_WORK_DEFINITION_TOOLS.deleteObjective,
+      ),
+      summary: task ? "Taskの定義を削除" : "Objectiveと所属Taskを削除",
+      description: task
+        ? "本文は受け付けない。同一Originと対象への書込み権限が必要。共有配置ではブラウザーセッションも必要。"
+        : "現在のObjectiveと所属Taskを削除する。削除中なら残りを処置する。本文は受け付けない。同一Originと書込み権限が必要。共有配置ではブラウザーセッションも必要。",
+      security: localAccess,
+      parameters: ["repositoryId", task ? "taskId" : "objectiveId"].map(
+        (name) => ({
+          name,
+          in: "path",
+          required: true,
+          schema: definitionId,
+        }),
+      ),
+      responses: {
+        "200": response("定義を削除した。", fields({ id: definitionId })),
+        "400": errorResponse("指定したパスが不正、または本文を含む。"),
+        "401": errorResponse("共有接続でログインしていない。"),
+        "403": errorResponse("現在の権限がない、または要求を許可できない。"),
+        "404": errorResponse("対象の定義は存在しない。"),
+        "409": errorResponse(
+          task
+            ? "参照、未完了試行、未閉鎖の判断、または未解決の回復がある。"
+            : "進行中の調停、未完了試行・未閉鎖判断・未解決回復、または別Objectiveからの依存がある。",
+          fields({
+            status: values("blocked"),
+            reason: task
+              ? values("definition_in_use", "definition_referenced")
+              : values("definition_in_use"),
+          }),
+        ),
+        "503": workUnavailableResponse("削除の可否または結果を確認できない。", {
+          oneOf: [
+            fields(
+              {
+                status: values("blocked"),
+                reason: values("storage_unavailable", "lock_contended"),
+              },
+              ["reason"],
+            ),
+            fields(
+              {
+                status: values("unconfirmed"),
+                recoveryId: {
+                  type: "string",
+                  pattern: "^work-write\\.[a-f0-9]{64}$",
+                },
+              },
+              ["recoveryId"],
+            ),
+          ],
+        }),
+      },
+    };
+    continue;
+  }
+  if (route.resource === "decision") {
+    const list = route.operation === "listDecisions";
+    const listFields = workDecisionListFields;
+    const basis = fields({ taskId: definitionId, attemptId: definitionId });
+    const target = fields({ kind: listFields.targetKind, id: definitionId });
+    const decision = fields(
+      {
+        id: listFields.cursor,
+        kind: values("continuation", "acceptance"),
+        target,
+        basis,
+        question: { type: "string" },
+        status: listFields.status,
+        requestedAt: { type: "string", format: "date-time" },
+        answer: {
+          anyOf: [
+            { type: "null" },
+            fields(
+              {
+                selectedOption: values(
+                  "resume",
+                  "cancel",
+                  "accept",
+                  "return",
+                  "wait",
+                ),
+                comment: { type: ["string", "null"] },
+                answeredAt: { type: "string", format: "date-time" },
+                evidence: {
+                  type: "array",
+                  items: fields({
+                    taskId: definitionId,
+                    attemptId: definitionId,
+                    evidenceId: definitionId,
+                  }),
+                },
+              },
+              ["evidence"],
+            ),
+          ],
+        },
+        appliedAt: { type: "string", format: "date-time" },
+        closedAt: { type: "string", format: "date-time" },
+        closeReason: { type: "string" },
+      },
+      ["answer", "appliedAt", "closedAt", "closeReason"],
+    );
+    definitionPaths[pathname] ??= {};
+    if (route.method === "post") {
+      const create = route.operation === "requestDecision";
+      const success = response(
+        create ? "本人の判断を登録した。" : "本人の判断を更新した。",
+        decision,
+      );
+      definitionPaths[pathname].post = {
+        operationId: operationForTool(route.tool),
+        summary: route.title,
+        ...(create && { description: workDecisionRequestDescription }),
+        security: localAccess,
+        parameters: [
+          {
+            in: "path",
+            name: "repositoryId",
+            required: true,
+            schema: definitionId,
+          },
+          ...(!create
+            ? [
+                {
+                  in: "path",
+                  name: "decisionId",
+                  required: true,
+                  schema: listFields.cursor,
+                },
+              ]
+            : []),
+          {
+            name: "X-CRDD-Action-Token",
+            in: "header",
+            required: true,
+            schema: string,
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: route.schema } },
+        },
+        responses: {
+          [create ? "201" : "200"]: create
+            ? { ...success, headers: statusLocation }
+            : success,
+          ...(create && {
+            "200": response("既存のレビュー継続判断を返した。", decision),
+          }),
+          "400": errorResponse("判断の入力が不正。"),
+          "401": loginRequiredResponse,
+          "403": errorResponse("現在の権限がない。"),
+          "404": errorResponse("確認できる判断または対象がない。"),
+          "409": errorResponse(
+            "対象の状態または判断の状態が適用条件に合わない。",
+            fields({
+              status: values("blocked"),
+              reason: values(...workDecisionConflictReasons),
+            }),
+          ),
+          "413": errorResponse("本文が上限を超えた。"),
+          "415": errorResponse("本文はJSONのみ。"),
+          "503": workUnavailableResponse(
+            "一時的なロック競合、または判断の保存・適用を確認できない。",
+            {
+              oneOf: [
+                workContentionDetails,
+                fields(
+                  {
+                    status: values("unconfirmed"),
+                    decisionId: listFields.cursor,
+                    recoveryId: string,
+                  },
+                  ["decisionId", "recoveryId"],
+                ),
+              ],
+            },
+          ),
+        },
+      };
+      continue;
+    }
+    Object.assign(
+      definitionPaths[pathname],
+      documentGetAndHead({
+        operationId: operationForTool(workDecisionReadTools[route.operation]),
+        summary: list ? "判断の一覧を取得" : "判断を取得",
+        security: localAccess,
+        parameters: [
+          {
+            in: "path",
+            name: "repositoryId",
+            required: true,
+            schema: definitionId,
+          },
+          ...(list
+            ? Object.entries(listFields).map(([name, schema]) => ({
+                in: "query",
+                name,
+                schema,
+                ...(name === "targetKind" || name === "targetId"
+                  ? { description: "対象を絞る場合は種類とIDを両方指定する。" }
+                  : {}),
+              }))
+            : [
+                {
+                  in: "path",
+                  name: "decisionId",
+                  required: true,
+                  schema: listFields.cursor,
+                },
+              ]),
+        ],
+        responses: {
+          "200": response(
+            list ? "取得できる判断と次ページ。" : "本人の判断。",
+            list
+              ? fields({
+                  decisions: { type: "array", items: decision },
+                  continuation: {
+                    anyOf: [listFields.cursor, { type: "null" }],
+                  },
+                })
+              : decision,
+          ),
+          "400": errorResponse("照会の入力が不正。"),
+          "401": loginRequiredResponse,
+          "403": errorResponse("現在の権限がない。"),
+          ...(!list && { "404": errorResponse("確認できる判断がない。") }),
+          "503": errorResponse("判断を観測できない。"),
+        },
+      }),
+    );
+    continue;
+  }
   const parameters = [...pathname.matchAll(/\{(\w+)\}/gu)].map(([, name]) => ({
     name,
     in: "path",
     required: true,
-    schema: definitionId,
+    schema:
+      name === "workspaceId"
+        ? route.operation === "workspaceDetails" ||
+          route.operation === "updateWorkspace" ||
+          route.operation === "registeredWorkspaceChanges" ||
+          route.operation === "workspaceGitStatus" ||
+          route.operation === "registeredWorkspaceTree" ||
+          route.operation === "registeredWorkspaceFile" ||
+          route.operation === "listWorkspaceIgnores" ||
+          route.operation === "checkWorkspaceIgnore" ||
+          route.operation === "addWorkspaceIgnore" ||
+          route.operation === "removeWorkspaceIgnore" ||
+          route.operation === "registeredWorkspaceDiff"
+          ? workAttemptIdentity.workspaceId
+          : { type: "string", pattern: UUID.source }
+        : definitionId,
   }));
-  const read = route.method === "get";
-  const bodyFields = definitionFields[operation].filter(
-    (field) => !pathname.includes(`{${field}}`),
-  );
-  const properties: Record<string, object> = {
-    expected: {
-      type: "object",
-      additionalProperties: false,
-      required: ["revision", "payloadSha256"],
-      properties: {
-        revision: { type: "integer", minimum: 0 },
-        payloadSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
-      },
-    },
-    definition: { type: "object" },
-  };
-  definitionPaths[pathname] ??= {};
-  definitionPaths[pathname][route.method] = {
-    operationId: operationForTool(route.tool),
-    summary: `実行定義: ${operation}`,
-    security: localAccess,
-    parameters:
-      operation === "tasks"
-        ? [...parameters, query("queueId", false, definitionId)]
-        : parameters,
-    ...(!read &&
-      route.method !== "delete" && {
-        description: "同一オリジンのJSONを受け付ける。要求は実行を開始しない。",
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                additionalProperties: false,
-                required: bodyFields,
-                properties: Object.fromEntries(
-                  bodyFields.map((name) => [name, properties[name]]),
-                ),
+  if (route.operation === "workspaceGitStatus") {
+    const paths = arrayOf(string);
+    definitionPaths[pathname] ??= {};
+    Object.assign(
+      definitionPaths[pathname],
+      documentGetAndHead({
+        operationId: "get_workspace_status",
+        summary: "選択した作業領域の変更状態と公開先を取得",
+        parameters,
+        responses: {
+          ...readResponses,
+          "400": writeErrors["400"],
+          "401": loginRequiredResponse,
+          "403": writeErrors["403"],
+          "200": {
+            description: "選択された作業領域の状態を観測できた。",
+            content: {
+              "application/json": {
+                schema: fields({
+                  repositoryId: resourceId,
+                  workspaceId: workAttemptIdentity.workspaceId,
+                  kind: { const: "status" },
+                  worktree: fields({
+                    state: { const: "available" },
+                    reason: nullValue,
+                    changeSet: fields({
+                      contract: string,
+                      contractRevision: { type: "integer" },
+                      revisionChanges: paths,
+                      preparedChanges: paths,
+                      workingChanges: paths,
+                      unregisteredPaths: paths,
+                      observationComplete: { const: true },
+                      repositoryPathReported: { const: false },
+                    }),
+                    publicationTarget: fields({
+                      status: values("available", "not_configured", "unknown"),
+                      reason: string,
+                      destination: nullable(string),
+                      destinationIdentity: nullable({
+                        type: "string",
+                        pattern: "^[0-9a-f]{64}$",
+                      }),
+                      branch: nullable(string),
+                      localBranch: nullable(string),
+                      revisionIdentity: nullable({
+                        type: "string",
+                        pattern: GIT_OBJECT_ID.source,
+                      }),
+                    }),
+                  }),
+                }),
               },
             },
           },
         },
       }),
-    responses: read
-      ? definitionReadResponses
-      : {
-          ...definitionWriteErrors,
+    );
+    continue;
+  }
+  if (
+    route.operation === "workspaceDetails" ||
+    route.operation === "updateWorkspace"
+  ) {
+    const rename = route.operation === "updateWorkspace";
+    const workspace = fields({
+      workspaceId: workAttemptIdentity.workspaceId,
+      name: workspaceRegistrationFields.name,
+    });
+    const operation = {
+      operationId: operationForTool(
+        MCP_WORKSPACE_TOOLS[rename ? "update" : "get"],
+      ),
+      summary: rename ? "作業領域を改名" : "作業領域の表示名を取得",
+      security: localAccess,
+      parameters,
+      responses: {
+        "200": response(
+          rename
+            ? "表示名の保存を確定した。"
+            : "登録済みのIDと表示名を取得した。",
+          rename ? fields({ status: values("renamed"), workspace }) : workspace,
+        ),
+        "400": errorResponse("作業領域IDまたは入力が不正。"),
+        "401": loginRequiredResponse,
+        "403": errorResponse("現在の権限がない。"),
+        "404": errorResponse("指定した作業領域がない。"),
+        ...(rename && {
           "409": errorResponse(
-            route.method === "post" && operation !== "initialize"
-              ? "対象が既にあるか、作成要求の状態改訂が現在と一致しない。"
-              : "既に初期化済み、対象を使用中など、現在の状態では操作を適用できない。",
-            route.method === "post" && operation !== "initialize"
-              ? { oneOf: [definitionConflict, definitionBlocked] }
-              : definitionBlocked,
+            "作業領域を実行中、または破棄中。",
+            fields({
+              status: values("blocked"),
+              reason: values("workspace_busy", "workspace_discard_pending"),
+            }),
           ),
-          [route.method === "post" ? "201" : "200"]: json,
+          "413": errorResponse("受信上限は16KiB。"),
+          "415": errorResponse("本文はJSONのみ。"),
+        }),
+        "503": errorResponse(
+          "作業領域の観測または保存結果を確認できない。",
+          rename
+            ? fields({
+                status: values("unconfirmed"),
+                reason: values("workspace_unavailable"),
+                workspaceId: workAttemptIdentity.workspaceId,
+              })
+            : fields({
+                status: values("blocked"),
+                reason: values("workspace_unavailable"),
+              }),
+        ),
+      },
+    };
+    definitionPaths[pathname] ??= {};
+    Object.assign(
+      definitionPaths[pathname],
+      rename
+        ? {
+            patch: {
+              ...operation,
+              requestBody: {
+                required: true,
+                content: {
+                  "application/json": {
+                    schema: fields({ name: workspaceRegistrationFields.name }),
+                  },
+                },
+              },
+            },
+          }
+        : documentGetAndHead(operation),
+    );
+    continue;
+  }
+  if (route.operation === "mergeRegisteredWorkspace") {
+    const oid = { type: "string", pattern: GIT_OBJECT_ID.source };
+    definitionPaths[pathname] ??= {};
+    definitionPaths[pathname].post = {
+      operationId: "merge_workspace",
+      summary: "登録済み作業領域のコミットを正本へマージ",
+      description:
+        "同一Originと書込み認可が必要。順番待ちや事前シミュレーションをせず、Gitの競合状態は残す。",
+      security: localAccess,
+      parameters,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: fields({ sourceCommit: oid }) },
         },
-  };
-  // 定義のGETはExpressで同じhandlerのHEADも登録される。書込みは対象外。
-  if (read) {
-    definitionPaths[pathname].head = {
-      operationId: headOperation(operationForTool(route.tool)),
-      summary: `実行定義を本文なしで確認: ${operation}`,
+      },
+      responses: {
+        "200": {
+          description:
+            "マージを確認したか、同じコミットは既に取り込まれている。",
+          content: {
+            "application/json": {
+              schema: fields({
+                status: values("merged", "already_integrated"),
+                sourceCommit: oid,
+                head: oid,
+                workspaceId: { type: "string", pattern: UUID.source },
+              }),
+            },
+          },
+        },
+        "400": errorResponse("入力が不正。"),
+        "401": errorResponse("共有でログインしていない。"),
+        "403": errorResponse("現在の書込み権限がない。"),
+        "404": errorResponse("登録済みの独立作業領域がない。"),
+        "409": errorResponse(
+          "作業領域が使用中、対象が変わった、またはマージが競合した。",
+          fields({
+            status: values("blocked"),
+            reason: values(
+              "workspace_busy",
+              "commit_merge_source_changed",
+              "commit_merge_target_changed",
+              "commit_merge_in_progress",
+              "commit_merge_conflict",
+              "commit_merge_driver_unsupported",
+            ),
+          }),
+        ),
+        "413": errorResponse("受信上限は4MiB。"),
+        "415": errorResponse("本文はJSONのみ。"),
+        "503": errorResponse("Gitの処置又は結果を確認できない。"),
+      },
+    };
+    continue;
+  }
+  if (route.operation === "registeredWorkspaceTree") {
+    definitionPaths[pathname] = documentGetAndHead({
+      operationId: operationForTool(MCP_WORKSPACE_TOOLS.tree),
+      summary: "指定した作業領域のファイルツリーを取得",
+      description:
+        "ignored=trueではGitが除外した未追跡の名前を返します。本文は取得できず、通常ツリーの継続カーソルと共用できません。",
+      security: localAccess,
+      parameters: [
+        ...parameters,
+        query("directory"),
+        query("cursor"),
+        query("ignored", false, boolean),
+      ],
+      responses: {
+        "200": response(
+          "同じ作業領域の直下の一覧。",
+          fields({
+            kind: values("tree"),
+            workspaceId: workAttemptIdentity.workspaceId,
+            tree: fields({
+              directory: string,
+              nextCursor: nullable(string),
+              entries: arrayOf(
+                fields({
+                  path: string,
+                  name: string,
+                  kind: values("directory", "file"),
+                  prepared: boolean,
+                  working: boolean,
+                  unregistered: boolean,
+                }),
+              ),
+            }),
+          }),
+        ),
+        "400": errorResponse("照会の入力が不正。"),
+        "401": loginRequiredResponse,
+        "403": errorResponse("現在の権限がない。"),
+        "404": errorResponse("指定した作業領域またはディレクトリがない。"),
+        "503": errorResponse("指定した作業領域を観測できない。"),
+      },
+    });
+    continue;
+  }
+  if (
+    route.operation === "listWorkspaceIgnores" ||
+    route.operation === "checkWorkspaceIgnore" ||
+    route.operation === "addWorkspaceIgnore" ||
+    route.operation === "removeWorkspaceIgnore"
+  ) {
+    const kind =
+      route.operation === "listWorkspaceIgnores"
+        ? "ignoreList"
+        : route.operation === "checkWorkspaceIgnore"
+          ? "ignoreCheck"
+          : route.operation === "addWorkspaceIgnore"
+            ? "ignoreAdd"
+            : "ignoreRemove";
+    const read = kind === "ignoreList" || kind === "ignoreCheck";
+    const schema =
+      kind === "ignoreList"
+        ? fields({ status: values("available"), patterns: arrayOf(string) })
+        : kind === "ignoreCheck"
+          ? fields({
+              status: values("available"),
+              path: workspaceIndexPathSchema,
+              ignored: boolean,
+              match: nullable(
+                fields({
+                  section: nullable(values("user", "standard")),
+                  pattern: string,
+                  line: { type: "integer", minimum: 1 },
+                }),
+              ),
+              blockedByParent: nullable(workspaceIndexPathSchema),
+            })
+          : fields({ status: values("completed"), changed: boolean });
+    const operation = {
+      operationId: operationForTool(MCP_WORKSPACE_TOOLS[kind]),
+      summary: {
+        ignoreList: "利用者の除外パターンを一覧",
+        ignoreCheck: "パスの除外理由を取得",
+        ignoreAdd: "利用者の除外パターンを追加",
+        ignoreRemove: "利用者の除外パターンを削除",
+      }[kind],
       security: localAccess,
       parameters:
-        operation === "tasks"
-          ? [...parameters, query("queueId", false, definitionId)]
+        kind === "ignoreCheck"
+          ? [...parameters, query("path", true, workspaceIndexPathSchema)]
           : parameters,
-      responses: withoutResponseContent(definitionReadResponses),
+      responses: {
+        "200": response("作業領域の除外操作の結果。", schema),
+        "400": writeErrors["400"],
+        "401": loginRequiredResponse,
+        "403": errorResponse(
+          "現在の権限がない、または保護対象を除外から戻す指定。",
+        ),
+        "404": errorResponse("対象の作業領域がない。"),
+        "409": errorResponse(
+          ".gitignoreに管理区画がない、または作業領域を実行中。",
+        ),
+        ...(!read && { "413": writeErrors["413"], "415": writeErrors["415"] }),
+        "503": read
+          ? errorResponse("除外状態を確認できない。")
+          : workUnavailableResponse(
+              "一時的なロック競合、または除外状態を確認できない。",
+              {
+                oneOf: [
+                  workContentionDetails,
+                  fields({
+                    status: values("blocked"),
+                    reason: values("workspace_ignore_unconfirmed"),
+                  }),
+                ],
+              },
+            ),
+      },
+    };
+    definitionPaths[pathname] ??= {};
+    if (read)
+      Object.assign(definitionPaths[pathname], documentGetAndHead(operation));
+    else
+      Object.assign(definitionPaths[pathname], {
+        [route.method]: {
+          ...operation,
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: fields({ pattern: workspaceIgnorePatternSchema }),
+              },
+            },
+          },
+        },
+      });
+    continue;
+  }
+  if (route.operation === "registeredWorkspaceFile") {
+    definitionPaths[pathname] = documentGetAndHead({
+      operationId: operationForTool(MCP_WORKSPACE_TOOLS.file),
+      summary: "指定した作業領域のファイル本文を取得",
+      description:
+        "ツリーと同じ追跡済み・未追跡ファイルを対象とし、.gitと.crddの配下や機密を含む本文は公開しません。",
+      security: localAccess,
+      parameters: [
+        ...parameters,
+        query("path", true, workspaceIndexPathSchema),
+      ],
+      responses: {
+        "200": response(
+          "選択した作業ファイルの現在の本文。",
+          fields({
+            kind: values("file"),
+            workspaceId: workAttemptIdentity.workspaceId,
+            path: workspaceIndexPathSchema,
+            encoding: values("utf-8", "base64"),
+            content: string,
+          }),
+        ),
+        "400": errorResponse("照会の入力が不正。"),
+        "401": loginRequiredResponse,
+        "403": errorResponse("現在の権限がない、または本文を公開できない。"),
+        "404": errorResponse("対象がない、またはツリーの読取り範囲外。"),
+        "503": errorResponse("対象や内容を確認できない。"),
+      },
+    });
+    continue;
+  }
+  if (
+    route.operation === "registeredWorkspaceChanges" ||
+    route.operation === "registeredWorkspaceDiff"
+  ) {
+    const diff = route.operation === "registeredWorkspaceDiff";
+    const operationId = operationForTool(
+      MCP_WORKSPACE_TOOLS[diff ? "diff" : "changes"],
+    );
+    const { comparison, path } = workspaceDiffFields;
+    const oid = { type: "string", pattern: GIT_OBJECT_ID.source };
+    const paths = { type: "array", items: path };
+    const requestParameters = diff
+      ? [
+          ...parameters,
+          query("comparison", true, comparison),
+          query("path", true, path),
+        ]
+      : parameters;
+    const baseFields = {
+      workspaceId: workAttemptIdentity.workspaceId,
+      head: oid,
+    };
+    const schema = diff
+      ? {
+          oneOf: [
+            fields({
+              ...baseFields,
+              kind: values("diff"),
+              comparison: values("working", "committed"),
+              baseCommit: oid,
+              path,
+              binary: { type: "boolean" },
+              patch: { type: "string" },
+            }),
+            fields({
+              ...baseFields,
+              kind: values("diff"),
+              comparison: { const: "staging" },
+              repositoryId: resourceId,
+              path,
+              stagedPatch: string,
+              unstagedPatch: string,
+              untracked: { type: "boolean" },
+            }),
+          ],
+        }
+      : fields({
+          ...baseFields,
+          kind: values("changes"),
+          primaryHead: oid,
+          baseCommit: oid,
+          committedPaths: paths,
+          stagedPaths: paths,
+          workingPaths: paths,
+          untrackedPaths: paths,
+        });
+    const responses = {
+      "200": {
+        description: "Gitから観測した差分を取得した。",
+        content: { "application/json": { schema } },
+      },
+      "400": errorResponse("対象ID、パス、比較方法が不正。"),
+      "401": errorResponse("共有でログインしていない。"),
+      "403": errorResponse("現在の読取り権限がない。"),
+      "404": errorResponse("指定した対象またはコミット済みの差分がない。"),
+      "503": errorResponse(
+        "現在の作業領域・認可・差分を確認できない。",
+        fields({
+          status: values("blocked"),
+          reason: values("workspace_unavailable"),
+        }),
+      ),
+    };
+    const shared = {
+      parameters: requestParameters,
+      security: localAccess,
+      description:
+        "共有では対象リポジトリの現在の読取り権限が必要。Directは自身のHEAD、Isolationのコミット済み差分は正本との共通祖先を基準とする。",
+    };
+    definitionPaths[pathname] ??= {};
+    definitionPaths[pathname].get = {
+      ...shared,
+      operationId,
+      summary: diff
+        ? "登録済み作業領域のファイル差分を取得"
+        : "登録済み作業領域の変更を一覧",
+      responses,
+    };
+    definitionPaths[pathname].head = {
+      ...shared,
+      operationId: headOperation(operationId),
+      summary: "差分の照会可否を本文なしで確認",
+      responses: withoutResponseContent(responses),
+    };
+    continue;
+  }
+  if (
+    route.operation === "createWorkspace" ||
+    route.operation === "deleteWorkspace"
+  ) {
+    const create = route.operation === "createWorkspace";
+    const workspaceId = { type: "string", pattern: UUID.source };
+    definitionPaths[pathname] ??= {};
+    definitionPaths[pathname][route.method] = {
+      operationId: operationForTool(
+        MCP_WORKSPACE_TOOLS[create ? "create" : "delete"],
+      ),
+      summary: create ? "独立作業領域を作成" : "独立作業領域を削除",
+      description: create
+        ? "既存の単体・共有認可と同一Originが必要。Directは操作しない。"
+        : "既存の単体・共有認可と同一Originが必要。Directは操作しない。作成の中断後は、対象を確認できる場合だけ削除できる。削除の中断後は同じDELETEを送る。",
+      security: localAccess,
+      parameters,
+      ...(create && {
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                ...fields(workspaceRegistrationFields),
+                required: workspaceRegistrationRequired,
+              },
+            },
+          },
+        },
+      }),
+      responses: {
+        [create ? "201" : "200"]: {
+          description: "作業領域の処置と保存が確定した。",
+          content: {
+            "application/json": {
+              schema: fields({
+                status: values(create ? "created" : "discarded"),
+                workspaceId,
+              }),
+            },
+          },
+        },
+        "400": errorResponse("本文または対象IDが不正。"),
+        "401": errorResponse("共有でログインしていない。"),
+        "403": errorResponse("現在の権限がない。"),
+        ...(!create && {
+          "404": errorResponse("対象の独立作業領域がない。"),
+        }),
+        ...(create && {
+          "413": errorResponse("受信上限は16KiB。"),
+          "415": errorResponse("本文はJSONのみ。"),
+        }),
+        "409": errorResponse(
+          "作業領域を使用中、または確定した前提の拒否。",
+          fields({
+            status: values("blocked"),
+            reason: values(
+              "workspace_exists",
+              ...(create ? ["workspace_discard_pending"] : []),
+              "workspace_busy",
+              "workspace_materials_retained",
+              "workspace_creation_confirmation_required",
+              "workspace_creation_branch_head_changed",
+            ),
+          }),
+        ),
+        "503": workUnavailableResponse(
+          "一時的なロック競合、または保存・Gitの処置や結果を確認できない。",
+          {
+            oneOf: [
+              workContentionDetails,
+              {
+                ...fields({
+                  status: values("unconfirmed"),
+                  reason: values("workspace_unavailable"),
+                  workspaceId,
+                  ...(create && {
+                    recoveryId: {
+                      type: "string",
+                      pattern: "^work-write\\.[a-f0-9]{64}$",
+                    },
+                  }),
+                }),
+                required: ["status", "reason", "workspaceId"],
+              },
+            ],
+          },
+        ),
+      },
+    };
+    continue;
+  }
+  const body =
+    route.resource === "task"
+      ? workDefinitionFields.task
+      : workDefinitionFields.objective;
+  const read = route.method === "get";
+  const update = route.operation === "update";
+  const list = route.operation === "list";
+  const workspaceList = list && route.resource === "workspace";
+  const objectiveList = list && route.resource === "objective";
+  const taskList = list && route.resource === "task";
+  const objectiveProgress = route.operation === "progress";
+  const objectivePause = route.operation === "pauseObjective";
+  const objectiveResume = route.operation === "resumeObjective";
+  const objectiveEnd = route.operation === "endObjective";
+  const objectiveStart = "objective" in route && route.operation === "start";
+  const attemptAdmission = route.operation === "start";
+  const operationId = objectiveStart
+    ? MCP_WORK_ATTEMPT_TOOLS.startObjective.slice("crdd.".length)
+    : workspaceList
+      ? operationForTool(MCP_WORKSPACE_TOOLS.list)
+      : objectiveList
+        ? operationForTool(MCP_WORK_DEFINITION_TOOLS.listObjectives)
+        : taskList
+          ? operationForTool(MCP_WORK_DEFINITION_TOOLS.listTasks)
+          : route.resource === "attempt"
+            ? MCP_WORK_ATTEMPT_TOOLS[route.operation].slice("crdd.".length)
+            : operationForTool(
+                update
+                  ? route.resource === "task"
+                    ? MCP_WORK_DEFINITION_TOOLS.updateTask
+                    : MCP_WORK_DEFINITION_TOOLS.updateObjective
+                  : route.resource === "task"
+                    ? read
+                      ? MCP_WORK_DEFINITION_TOOLS.getTask
+                      : MCP_WORK_DEFINITION_TOOLS.createTask
+                    : read
+                      ? MCP_WORK_DEFINITION_TOOLS.getObjective
+                      : MCP_WORK_DEFINITION_TOOLS.createObjective,
+              );
+  const blockedAttempt = fields({ status: values("blocked"), reason });
+  const unconfirmedAttempt = {
+    ...fields(
+      {
+        status: values("unconfirmed"),
+        reason,
+        recoveryId: { type: "string", pattern: "^work-write\\.[a-f0-9]{64}$" },
+        taskId: definitionId,
+        attemptId: definitionId,
+      },
+      ["reason", "recoveryId", "taskId", "attemptId"],
+    ),
+    dependentRequired: { taskId: ["attemptId"], attemptId: ["taskId"] },
+  };
+  const attemptFailure = route.resource === "attempt";
+  const blockedDefinition = fields(
+    {
+      status: values("blocked"),
+      reason: read
+        ? values("storage_unavailable")
+        : values("storage_unavailable", "lock_contended"),
+    },
+    ["reason"],
+  );
+  const unconfirmedDefinition = fields(
+    {
+      status: values("unconfirmed"),
+      recoveryId: { type: "string", pattern: "^work-write\\.[a-f0-9]{64}$" },
+    },
+    ["recoveryId"],
+  );
+  const responses = {
+    "400": errorResponse("パス・問い合わせ・本文が不正。"),
+    "401": errorResponse("共有接続でログインしていない。"),
+    "403": errorResponse("現在の権限がない、または要求を許可できない。"),
+    "503": (read ? errorResponse : workUnavailableResponse)(
+      "書込みの一時的なロック競合、または現在の状態や処置結果を確認できない。",
+      attemptFailure
+        ? { oneOf: [blockedAttempt, unconfirmedAttempt] }
+        : read
+          ? blockedDefinition
+          : { oneOf: [blockedDefinition, unconfirmedDefinition] },
+    ),
+    ...(read
+      ? {
+          "200": response(
+            workspaceList
+              ? "登録済み作業領域のIDと表示名を返す。実行可能性と待機行列の内容は含まない。"
+              : objectiveList
+                ? "Objectiveの選択用の要約をID順に返す。Task・Queueの状態は含めない。"
+                : taskList
+                  ? "TaskをID順に返す。所属ObjectiveのID以外に定義・試行・Queueの内容は含めない。"
+                  : objectiveProgress
+                    ? "Objectiveの調停状態、現在の調停に属するTaskの試行と確認済みの中断観測を返す。"
+                    : route.resource === "attempt"
+                      ? "Task試行の保存状態と確認済みの中断観測。待機行列への登録、外部実行先の起動、回復状態は保証しない。"
+                      : route.resource === "objective"
+                        ? "保存済みのObjective定義と、現在案内できる調停操作。"
+                        : "保存済みのTask定義と新規試行の案内。作業領域の選択後に受付可否を判定し、実行・回復状態は含めない。",
+            workspaceList
+              ? fields({
+                  workspaces: {
+                    type: "array",
+                    maxItems: 50,
+                    items: fields({
+                      workspaceId: workAttemptIdentity.workspaceId,
+                      name: workspaceRegistrationFields.name,
+                    }),
+                  },
+                  continuation: {
+                    anyOf: [workAttemptIdentity.workspaceId, { type: "null" }],
+                  },
+                })
+              : objectiveList
+                ? fields({
+                    objectives: {
+                      type: "array",
+                      maxItems: 50,
+                      items: {
+                        oneOf: [
+                          fields(
+                            {
+                              objectiveId: definitionId,
+                              coordinationState: values(
+                                "idle",
+                                "waiting",
+                                "running",
+                                "paused",
+                                "ended",
+                              ),
+                              workspaceId: {
+                                anyOf: [
+                                  workAttemptIdentity.workspaceId,
+                                  { type: "null" },
+                                ],
+                              },
+                              milestoneId: milestoneVersionId,
+                            },
+                            ["milestoneId"],
+                          ),
+                          fields({
+                            objectiveId: definitionId,
+                            deleting: { const: true },
+                          }),
+                        ],
+                      },
+                    },
+                    continuation: { anyOf: [definitionId, { type: "null" }] },
+                  })
+                : taskList
+                  ? fields({
+                      tasks: {
+                        type: "array",
+                        maxItems: 50,
+                        items: fields({
+                          taskId: definitionId,
+                          objectiveId: {
+                            anyOf: [definitionId, { type: "null" }],
+                          },
+                        }),
+                      },
+                      continuation: { anyOf: [definitionId, { type: "null" }] },
+                    })
+                  : objectiveProgress
+                    ? workObjectiveProgress
+                    : route.resource === "attempt"
+                      ? workAttemptResult
+                      : route.resource === "task"
+                        ? workTaskDetail
+                        : fields({
+                            kind: values(route.resource),
+                            ...body,
+                            ...(route.resource === "objective" &&
+                              workObjectiveGraphFields),
+                            ...(route.resource === "objective" && {
+                              availableActions: workObjectiveActions,
+                            }),
+                          }),
+          ),
+          ...(!list && {
+            "404": errorResponse(
+              route.resource === "attempt" && !objectiveProgress
+                ? "対象のTaskまたはAttemptは存在しない。"
+                : "対象の定義は存在しない。",
+            ),
+          }),
+        }
+      : {
+          "413": errorResponse("受信上限は4MiB。"),
+          "415": errorResponse("JSONのContent-Typeが必要。"),
+          ...(objectiveResume
+            ? {
+                "202": {
+                  ...response(
+                    "保存済み調停の継続を受け付けた。試行の起動・完了は保証しない。",
+                    fields({ status: values("continuation_accepted") }),
+                  ),
+                  headers: {
+                    Location: {
+                      description: "同じObjectiveの進捗照会先。",
+                      schema: { type: "string" },
+                    },
+                  },
+                },
+                "404": errorResponse("対象のObjectiveは存在しない。"),
+                "409": errorResponse(
+                  "現在の調停は継続できない。",
+                  blockedAttempt,
+                ),
+              }
+            : objectivePause || objectiveEnd
+              ? {
+                  "200": response(
+                    objectiveEnd
+                      ? "調停を終了し、作業領域の所有を解放した。Taskの結果と成果の受入は変更しない。"
+                      : "Objectiveの調停を一時停止した。引渡し済みの試行は取り消さない。",
+                    fields({
+                      status: values("saved"),
+                      state: values(objectiveEnd ? "ended" : "paused"),
+                    }),
+                  ),
+                  "404": errorResponse("対象のObjectiveは存在しない。"),
+                  "409": errorResponse(
+                    objectiveEnd
+                      ? "未完了の試行がある、または作業領域が使用中。"
+                      : "現在の調停は一時停止できない。",
+                    blockedAttempt,
+                  ),
+                }
+              : route.operation === "cancel"
+                ? {
+                    "202": {
+                      ...response(
+                        "同じ実行中の試行へ取消を通知した。停止・回収の確定は状態照会で確認する。",
+                        fields({
+                          status: values("cancellation_requested"),
+                          taskId: definitionId,
+                          attemptId: definitionId,
+                        }),
+                      ),
+                      headers: {
+                        Location: {
+                          schema: { type: "string" },
+                          description: "同じTask・Attemptの状態照会先。",
+                        },
+                      },
+                    },
+                    "200": response(
+                      "待機中又は停止確認済みの単発試行を取り消した。外部実行先を停止しない。",
+                      fields({
+                        status: values("cancelled"),
+                        taskId: definitionId,
+                        attemptId: definitionId,
+                      }),
+                    ),
+                    "404": errorResponse(
+                      "対象のTaskまたはAttemptは存在しない。",
+                    ),
+                    "409": errorResponse(
+                      "待機中のObjective由来試行、現在の取消先を確認できない引渡し済み試行、別結果で終端、又は処置競合。",
+                      blockedAttempt,
+                    ),
+                  }
+                : attemptAdmission
+                  ? {
+                      "202": {
+                        ...response(
+                          objectiveStart
+                            ? "Objectiveの先頭Task・Attemptを待機行列に登録した。Objectiveの進捗や完了は保証しない。"
+                            : "Task試行を待機行列へ登録した。同じ作業領域へ未引渡しの試行を再搬送した場合は同じ試行IDと resumed: true を返す。実行先の起動・完了は保証しない。",
+                          fields(
+                            {
+                              status: values("queued"),
+                              taskId: definitionId,
+                              attemptId: definitionId,
+                              ...(!objectiveStart && {
+                                resumed: { const: true },
+                              }),
+                            },
+                            ["resumed"],
+                          ),
+                        ),
+                        headers: statusLocation,
+                      },
+                      "404": errorResponse(
+                        objectiveStart
+                          ? "対象のObjectiveは存在しない。"
+                          : "対象のTaskまたはAttemptは存在しない。",
+                      ),
+                      "409": errorResponse(
+                        "他の試行を使用中、または現在の状態が受付条件に合わない。",
+                        blockedAttempt,
+                      ),
+                    }
+                  : update
+                    ? {
+                        "200": response(
+                          "送信した定義項目だけを更新した。",
+                          fields({ id: definitionId }),
+                        ),
+                        "404": errorResponse("対象の定義は存在しない。"),
+                        "409": errorResponse(
+                          "未完了の試行または開始済みの調停が定義を使用している。",
+                          fields({
+                            status: values("blocked"),
+                            reason: values("definition_in_use"),
+                          }),
+                        ),
+                      }
+                    : {
+                        "201": {
+                          ...response(
+                            "定義を作成した。最初のObjective・単発Taskの場合は必要な保存領域も準備する。",
+                            fields({ id: definitionId }),
+                          ),
+                          headers: statusLocation,
+                        },
+                        "409": errorResponse(
+                          "既に定義がある、または所属・依存先を確認できない。",
+                          fields({
+                            status: values("blocked"),
+                            reason: values(
+                              "already_exists",
+                              "membership_unconfirmed",
+                              "definition_in_use",
+                            ),
+                          }),
+                        ),
+                      }),
+        }),
+  };
+  const requestParameters = list
+    ? [
+        ...parameters,
+        query(
+          "cursor",
+          false,
+          workspaceList ? workAttemptIdentity.workspaceId : definitionId,
+        ),
+        query("limit", false, {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          default: 20,
+        }),
+        ...(!workspaceList
+          ? [query("milestoneId", false, workMilestoneFilter)]
+          : []),
+      ]
+    : parameters;
+  definitionPaths[pathname] ??= {};
+  definitionPaths[pathname][route.method] = {
+    operationId,
+    summary: workspaceList
+      ? "作業領域の一覧を取得"
+      : objectiveList
+        ? "実行目標（Objective）の一覧を取得"
+        : objectiveProgress
+          ? "Objectiveの調停と試行の進捗を取得"
+          : objectiveResume
+            ? "Objectiveの調停の継続を受け付ける"
+            : objectiveEnd
+              ? "Objectiveの調停を終了"
+              : objectivePause
+                ? "Objectiveの調停を一時停止"
+                : route.operation === "cancel"
+                  ? "実行試行の取消を要求"
+                  : attemptAdmission
+                    ? objectiveStart
+                      ? "Objectiveの調停開始を受け付ける"
+                      : "Taskの試行を受け付ける"
+                    : route.resource === "attempt"
+                      ? "Taskの実行試行を取得"
+                      : `Work定義: ${route.resource} ${route.operation}`,
+    description: read
+      ? "この仕様は単体配置向け。共有配置の同じ経路ではブラウザーセッションと対象の読取り権限が必要。"
+      : "この仕様は単体配置向け。書込みは同一OriginのJSONに限る。共有配置の同じ経路ではさらにブラウザーセッションと対象の書込み権限が必要。",
+    security: localAccess,
+    parameters: requestParameters,
+    ...(!read && {
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: fields(
+              route.operation === "update"
+                ? workDefinitionPatchFields[route.resource]
+                : route.operation === "start"
+                  ? { workspaceId: workAttemptIdentity.workspaceId }
+                  : objectivePause ||
+                      objectiveResume ||
+                      objectiveEnd ||
+                      route.operation === "cancel"
+                    ? {}
+                    : route.resource === "task" && route.operation === "create"
+                      ? { ...body, requires: workTaskPrerequisites }
+                      : body,
+              ["requires"],
+            ),
+          },
+        },
+      },
+    }),
+    responses,
+  };
+  if (read) {
+    definitionPaths[pathname].head = {
+      operationId: headOperation(operationId),
+      summary:
+        route.resource === "attempt"
+          ? "実行試行を本文なしで確認"
+          : list
+            ? "一覧の状態を本文なしで確認"
+            : "保存済みの定義を本文なしで確認",
+      description: "共有配置ではGETと同じ読取り認可が必要。",
+      security: localAccess,
+      parameters: requestParameters,
+      responses: withoutResponseContent(responses),
     };
   }
 }
@@ -1162,31 +1989,22 @@ const openApiDocument = {
     title: "CRDD Server HTTP API",
     version: "0.22",
     description:
-      "単体loopback配置のHTTP操作の開発用参照。共有のログイン・管理操作、BrowserのHTML・静的資産、MCP JSON-RPCは対象外。AI実行は文書を有効にするだけでは利用できない。",
+      "単体loopback配置のHTTP操作の開発用参照。対応する共有のリポジトリ個別操作では、ログイン済みでGitHub未連携の場合、IDや登録の有無を問わず403 git_host_link_requiredを返す。共有のログイン・管理操作、BrowserのHTML・静的資産、MCP JSON-RPCは対象外。AI実行は文書を有効にするだけでは利用できない。",
   },
   servers: [{ url: "/", description: "単体loopback配置（--docs）" }],
   components: {
+    examples: {
+      GitHostLinkRequired: {
+        summary: "共有の個別操作で本人のGitHub連携がない場合",
+        value: { error: "git_host_link_required" },
+      },
+    },
     schemas: {
       ManagementError: {
         description:
           "共有の管理経路が返す認可済みの操作結果。共有経路自体はこの単体向け文書では公開しない。",
         ...apiErrorSchema(managementFailure),
       },
-      ObjectiveOperationFailure: objectiveOperationFailure,
-      DecisionOperationFailure: decisionOperationFailure,
-      WorkspaceWriteFailure: fields({
-        contract: { const: WORKSPACE_SURFACE_CONTRACT },
-        projectId: string,
-        operation: values(
-          "create",
-          "select",
-          "rename",
-          "hold",
-          "discard",
-          "merge",
-        ),
-        data: workspaceMergeFailure,
-      }),
     },
   },
   paths: {
@@ -1246,20 +2064,42 @@ const openApiDocument = {
       }),
     },
     [projectContextRoutes.detail.replace(/:(\w+)/gu, "{$1}")]: {
-      ...documentGetAndHead({
-        operationId: operationForTool(MCP_PROJECT_CONTEXT_GET_TOOL),
-        summary: "指定リポジトリのProject Contextを取得",
-        security: localAccess,
-        parameters: [
-          {
-            name: "repositoryId",
-            in: "path",
-            required: true,
-            schema: resourceId,
+      ...(() => {
+        const headers = {
+          "X-CRDD-Workspace-Access": {
+            description:
+              "共有配置で、同じ要求のリポジトリ認可から得た作業領域の操作可否。単体配置では返さない。",
+            schema: values("read", "write"),
           },
-        ],
-        responses: readResponses,
-      }),
+        };
+        const operation = documentGetAndHead({
+          operationId: operationForTool(MCP_PROJECT_CONTEXT_GET_TOOL),
+          summary: "指定リポジトリのProject Contextを取得",
+          security: localAccess,
+          parameters: [
+            {
+              name: "repositoryId",
+              in: "path",
+              required: true,
+              schema: resourceId,
+            },
+          ],
+          responses: {
+            ...readResponses,
+            "200": { ...readResponses["200"], headers },
+          },
+        });
+        return {
+          ...operation,
+          head: {
+            ...operation.head,
+            responses: {
+              ...operation.head.responses,
+              "200": { ...headResponses["200"], headers },
+            },
+          },
+        };
+      })(),
     },
     [artifactResources.change.replace(/:(\w+)/gu, "{$1}")]: {
       ...documentGetAndHead({
@@ -1278,90 +2118,85 @@ const openApiDocument = {
     [artifactResources.owner.replace(/:(\w+)/gu, "{$1}")]: {
       ...documentGetAndHead({
         operationId: "get_owner_artifact",
-        summary: "指定リポジトリの公開対象文書を取得",
+        summary: "指定リポジトリの公開対象文書の一覧または本文を取得",
+        description:
+          "pathを省略すると公開対象文書の一覧を返す。pathを指定すると、その文書の本文だけを返す。",
         security: localAccess,
         parameters: [
           { name: "repositoryId", in: "path", required: true, schema: string },
-          query("path", true),
+          query("path"),
         ],
-        responses: readResponses,
-      }),
-    },
-    [workbenchContextPath]: {
-      ...documentGetAndHead({
-        operationId: "get_workbench_context",
-        summary: "Workbench共通の起動先またはログイン案内を取得",
-        description: "概要・リポジトリ一覧・文書本文は含まない。",
-        security: localAccess,
-        responses: readResponses,
-      }),
-    },
-    "/api/workbench/overview": {
-      ...documentGetAndHead({
-        operationId: "get_workbench_overview",
-        summary: "現在表示可能なWorkbench投影を取得",
-        description:
-          "指定リポジトリの概要を取得する。共有モードでは repositoryId が必須。",
-        security: localAccess,
-        parameters: [query("repositoryId")],
         responses: {
           ...readResponses,
           "400": writeErrors["400"],
-          "200": {
-            ...json,
-            description:
-              "選択したリポジトリの概要（crdd/workbench/view/v1、projectData）。接続状態は context、Topic・Meetingの一覧と詳細、AI選定、実行活動、作業ツリーは専用リソースで取得する。",
-          },
+          "401": loginRequiredResponse,
+          "403": writeErrors["403"],
         },
       }),
     },
-    ...definitionPaths,
-    ...recordPaths,
     ...Object.fromEntries(
       [
-        ...Object.entries(aiRequestReadRoutes).map(([kind, path]) => [
-          path.replace(/:(\w+)/gu, "{$1}"),
-          documentGetAndHead({
-            operationId:
-              kind === "current" ? "read_current_ai_request" : "get_ai_request",
-            summary:
-              kind === "current"
-                ? "指定リポジトリの現在のAI依頼を取得"
-                : "指定したAI依頼を取得",
-            description:
-              "画面再構築や新たな依頼の開始・取消は行わない。共有では現在許可された接続の既存実行先のみを照会する。",
-            security: localAccess,
-            parameters: [...path.matchAll(/:(\w+)/gu)].map(([, name]) => ({
-              name,
+        ...Object.values(milestoneReads).map(({ route, tool, title }) => ({
+          route,
+          operationId: operationForTool(tool),
+          title,
+        })),
+        {
+          route: artifactResources.currentMilestone,
+          operationId: "get_current_milestone",
+          title: "ロードマップで現在と指定されたマイルストーンを取得",
+        },
+      ].map(({ route, operationId, title }) => [
+        route.replace(/:(\w+)/gu, "{$1}"),
+        documentGetAndHead({
+          operationId,
+          summary: title,
+          security: localAccess,
+          parameters: [
+            {
+              name: "repositoryId",
               in: "path",
               required: true,
               schema: string,
-            })),
-            responses: {
-              ...readResponses,
-              "401": loginRequiredResponse,
-              "403": writeErrors["403"],
             },
-          }),
-        ]),
-        ...aiRequestWriteRoutes
-          .filter(({ operation }) => operation !== "select")
-          .map((route) => [
-            route.path.replace(/:(\w+)/gu, "{$1}"),
-            { post: aiRequestWriteOperation(route) },
-          ]),
-      ].map(([path, item]) => {
-        const selection = aiRequestWriteRoutes.find(
-          (route) => route.operation === "select",
-        );
-        return [
-          path,
-          selection && selection.path.replace(/:(\w+)/gu, "{$1}") === path
-            ? { ...(item as object), put: aiRequestWriteOperation(selection) }
-            : item,
-        ];
-      }),
+            ...(route === artifactResources.milestone
+              ? [
+                  {
+                    name: "milestoneId",
+                    in: "path",
+                    required: true,
+                    schema: milestoneVersionId,
+                  },
+                ]
+              : []),
+          ],
+          responses: {
+            ...readResponses,
+            "200": {
+              description: "ロードマップの版情報を取得できた。",
+              content: {
+                "application/json": {
+                  schema:
+                    route === artifactResources.milestones
+                      ? fields({
+                          repositoryId: resourceId,
+                          milestones: arrayOf(milestoneEntry),
+                        })
+                      : route === artifactResources.currentMilestone
+                        ? currentMilestone
+                        : milestoneDetail,
+                },
+              },
+            },
+            "400": writeErrors["400"],
+            "401": loginRequiredResponse,
+            "403": writeErrors["403"],
+          },
+        }),
+      ]),
     ),
+    ...definitionPaths,
+    ...recordPaths,
     [aiSelectionRoute.replace(/:(\w+)/gu, "{$1}")]: {
       parameters: [
         { name: "repositoryId", in: "path", required: true, schema: string },
@@ -1443,176 +2278,60 @@ const openApiDocument = {
         }),
       },
     },
-    [executionStateRoute.replace(/:(\w+)/gu, "{$1}")]: {
-      ...documentGetAndHead({
-        operationId: operationForTool(objectiveRunTools.state),
-        summary: "対象リポジトリの実行状態を取得",
-        description:
-          "認可済みProjectの実行状態を照会する。分離WorkspaceのQueueを明示した場合は、そのQueueの受付時改訂を指定する。Queueを省略して複数Graphが該当する場合は一つを推定しない。取消済みQueueを実行可能とは表示しない。同じサーバーが所有する実行の場合は、所有者にだけ現在の起動識別子 launchId を返す。",
-        security: localAccess,
-        parameters: [
-          {
-            name: "repositoryId",
-            in: "path",
-            required: true,
-            schema: resourceId,
-          },
-          { name: "requestId", in: "path", required: true, schema: resourceId },
-          query("repositoryRevision", true, gitObjectId),
-          query("queueId", false, resourceId),
-        ],
-        responses: runStateResponses,
-      }),
-    },
-    ...Object.fromEntries(
-      executionWriteRoutes.map((route) => {
-        const { path, summary } = route;
-        const operationId = operationForTool(
-          route.operation === "decision"
-            ? executionDecisionTools[route.action]
-            : route.operation === "cancel"
-              ? objectiveRunTools.cancel
-              : objectiveRunTools[route.action],
-        );
-        const pathFields = [...path.matchAll(/:(\w+)/gu)].map(
-          (match) => match[1] as string,
-        );
-        return [
-          path.replace(/:(\w+)/gu, "{$1}"),
-          {
-            post: {
-              operationId,
-              summary,
-              description:
-                "同一OriginのJSON受付。URLに含む識別子とoperationは本文に指定しない。",
-              security: localAccess,
-              parameters: [
-                ...pathFields.map((name) => ({
-                  name,
-                  in: "path",
-                  required: true,
-                  schema: resourceId,
-                })),
-                {
-                  name: "X-CRDD-Action-Token",
-                  in: "header",
-                  required: true,
-                  schema: string,
-                },
-              ],
-              requestBody: {
-                required: true,
-                content: {
-                  "application/json": {
-                    schema:
-                      route.operation === "objective"
-                        ? objectiveRequestSchema([...pathFields, "projectId"])
-                        : route.operation === "cancel"
-                          ? objectiveCancellationSchema([
-                              ...pathFields,
-                              "projectId",
-                            ])
-                          : decisionRequestSchema(route.action, [
-                              ...pathFields,
-                              "projectId",
-                            ]),
-                  },
-                },
-              },
-              responses:
-                route.operation === "cancel"
-                  ? {
-                      "202": {
-                        description:
-                          "取消を要求した。実行や回収の終了を保証しない。",
-                        content: {
-                          "application/json": {
-                            schema: {
-                              type: "object",
-                              additionalProperties: false,
-                              required: ["status"],
-                              properties: {
-                                status: { const: "cancellation_requested" },
-                              },
-                            },
-                          },
-                        },
-                      },
-                      ...sharedWriteErrors,
-                    }
-                  : route.action === "start" || route.action === "resume"
-                    ? {
-                        "200": {
-                          ...json,
-                          description: "同じ要求の確定済み結果を返した。",
-                        },
-                        ...executionWriteErrors(
-                          schemaReference("ObjectiveOperationFailure"),
-                        ),
-                        "202": {
-                          ...json,
-                          headers: statusLocation,
-                          description:
-                            "開始または再開の実行所有権を確定した。後続の進行や回復の完了は保証しない。",
-                        },
-                      }
-                    : {
-                        ...executionWriteErrors(
-                          schemaReference(
-                            route.operation === "decision"
-                              ? "DecisionOperationFailure"
-                              : "ObjectiveOperationFailure",
-                          ),
-                          route.operation === "decision"
-                            ? decisionOperationUnconfirmed
-                            : undefined,
-                        ),
-                        [route.action === "request" || route.action === "answer"
-                          ? "201"
-                          : "200"]: json,
-                      },
-            },
-          },
-        ];
-      }),
-    ),
-    ...workspacePaths,
-    [repositoryFilesRoutes.tree.replace(/:(\w+)/gu, "{$1}")]: {
-      parameters: [
-        { name: "repositoryId", in: "path", required: true, schema: string },
-        query("directory"),
-        query("cursor"),
-      ],
-      get: {
-        operationId: repositoryTreeOperation,
-        summary: "対象リポジトリの作業ツリーを取得",
-        responses: readResponses,
-      },
-      head: {
-        operationId: headOperation(repositoryTreeOperation),
-        summary: "対象リポジトリの作業ツリーを本文なしで確認",
-        responses: headResponses,
-      },
-    },
-    [repositoryFilesRoutes.diff.replace(/:(\w+)/gu, "{$1}")]: {
-      parameters: [
-        { name: "repositoryId", in: "path", required: true, schema: string },
-        query("path", true),
-      ],
-      get: {
-        operationId: repositoryFileDiffOperation,
-        summary: "対象リポジトリのファイル差分を取得",
-        responses: readResponses,
-      },
-      head: {
-        operationId: headOperation(repositoryFileDiffOperation),
-        summary: "対象リポジトリのファイル差分を本文なしで確認",
-        responses: headResponses,
-      },
-    },
     ...repositoryWriteDocumentation,
   },
 } as const;
+
+/** 一覧と管理APIは変えず、共有にも対応する個別操作の403に固定例を載せる。 */
+function documentSharedLinkResponses() {
+  const paths = Object.fromEntries(
+    Object.entries(openApiDocument.paths).map(([path, operations]) => {
+      if (
+        !path.startsWith("/api/repositories/{repositoryId}/") &&
+        path !== "/api/projects/{projectId}"
+      )
+        return [path, operations];
+      const methods = Object.fromEntries(
+        Object.entries(operations).map(([method, operation]) => {
+          // Path Itemには操作のほか、共通parametersも含まれる。
+          if (!("responses" in operation)) return [method, operation];
+          const response =
+            operation.responses["403"] ??
+            errorResponse("対象の操作は許可されない。");
+          const description = `${response.description} 共有の有効な本人にGitHub連携がなければ git_host_link_required を返す。登録の有無やGitHubの権限の証明ではない。`;
+          const accessError =
+            method === "head"
+              ? { description }
+              : {
+                  ...response,
+                  description,
+                  content: {
+                    ...response.content,
+                    "application/json": {
+                      ...(response.content?.["application/json"] ??
+                        apiErrorContent["application/json"]),
+                      examples: {
+                        gitHostLinkRequired: {
+                          $ref: "#/components/examples/GitHostLinkRequired",
+                        },
+                      },
+                    },
+                  },
+                };
+          return [
+            method,
+            {
+              ...operation,
+              responses: { ...operation.responses, "403": accessError },
+            },
+          ];
+        }),
+      );
+      return [path, methods];
+    }),
+  );
+  return { ...openApiDocument, paths };
+}
 
 const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CRDD Server API</title><link rel="stylesheet" href="/docs/swagger-ui.css"></head><body><div id="swagger-ui"></div><script defer src="/docs/swagger-ui-bundle.js"></script><script defer src="/docs/swagger-initializer.js"></script></body></html>`;
 const initializer = `SwaggerUIBundle({
@@ -1636,7 +2355,7 @@ export async function createApiDocumentation() {
       "/openapi.json",
       [
         "application/json; charset=utf-8",
-        Buffer.from(JSON.stringify(openApiDocument)),
+        Buffer.from(JSON.stringify(documentSharedLinkResponses())),
       ],
     ],
     ["/docs", ["text/html; charset=utf-8", Buffer.from(html)]],

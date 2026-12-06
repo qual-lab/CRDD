@@ -134,6 +134,13 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
         },
       };
     },
+    {
+      actionToken: "a".repeat(43),
+      loginProviders: [
+        { id: "google", displayName: "Google" },
+        { id: "fixture", displayName: "Fixture" },
+      ],
+    },
   );
   t.after(browser.close);
   server.on("request", transport.handleRequest(browser.handle));
@@ -277,6 +284,10 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
         role: "developer",
       },
     }),
+    {
+      actionToken: "a".repeat(43),
+      loginProviders: [{ id: "google", displayName: "Google" }],
+    },
     undefined,
     () => {
       acceptedInvitations++;
@@ -340,6 +351,9 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
     unregisterRepository: false,
   };
   assert.deepEqual(await existing.json(), {
+    mode: "shared",
+    actionToken: "a".repeat(43),
+    loginProviders: [{ id: "google", displayName: "Google" }],
     username: "B",
     role: "developer",
     management: developerManagement,
@@ -472,6 +486,13 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     const otherPaths = gitHostConnectionPaths("fixture-host");
     let otherPending: string | undefined;
     let linkReference: ReturnType<typeof links.save> = null;
+    const sessionDisplay = {
+      actionToken: "a".repeat(43),
+      loginProviders: [
+        { id: "google", displayName: "Google" },
+        { id: "fixture", displayName: "Fixture" },
+      ],
+    };
     const browser = createClientSessionHandler(
       origin,
       {
@@ -546,6 +567,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
           ? { status: "completed", account }
           : { status: "rejected" };
       },
+      sessionDisplay,
       [
         {
           id: "github",
@@ -656,7 +678,6 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       aiRequestWrite: fallback,
       execution: fallback,
       executionActivity: fallback,
-      repositoryFiles: fallback,
     };
     const withoutGit = createApiApplication(handlers, null);
     server.on("request", withoutGit);
@@ -809,6 +830,8 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       headers: { cookie: requestCookie },
     });
     assert.deepEqual(await user.json(), {
+      mode: "shared",
+      ...sessionDisplay,
       username: "利用者",
       role: "administrator",
       management: {
@@ -1123,6 +1146,8 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
         await request(sessionPath, { headers: { cookie: requestCookie } })
       ).json(),
       {
+        mode: "shared",
+        ...sessionDisplay,
         username: "利用者",
         role: "developer",
         management: {

@@ -102,7 +102,7 @@ test("Windows Process Gate: Codex編集CLI起動と借用三Mountを無通信で
   assert.equal(plan.status, "candidate");
   if (plan.status !== "candidate") throw new Error("probe_plan_unavailable");
   const image = describeDockerProviderAssets("codex").fixedImageDigest;
-  const snapshot = observeTrustedDockerCli(getIsolationSettings());
+  const snapshot = observeTrustedDockerCli();
   const env = createDockerProcessEnvironment(getIsolationSettings());
   /**
    * 信頼を前後再確認して固定Engineへ試験用Docker要求を出す。
@@ -745,7 +745,7 @@ test("Windows Process Gate: 未起動認証五資源の実構成と作成Receipt
   const plan = planDockerAuthenticationCommands(input);
   const createRuntime = createDockerAuthenticationRuntimeFactory();
   const runtime = createRuntime(plan);
-  const snapshot = observeTrustedDockerCli(getIsolationSettings());
+  const snapshot = observeTrustedDockerCli();
   const environment = createDockerProcessEnvironment(getIsolationSettings());
   const receipts: Array<{ kind: string; name: string; id: string }> = [];
   const freshPlan = planDockerAuthenticationCommands({
@@ -1332,7 +1332,7 @@ test("Windows Process Gate: 公式助言Imageの版と三Hashを実配置物で�
   };
   const repository = fileURLToPath(new URL("../../../../", import.meta.url));
   const parent = path.join(repository, ".crdd", "tests");
-  const snapshot = observeTrustedDockerCli(getIsolationSettings());
+  const snapshot = observeTrustedDockerCli();
   const environment = createDockerProcessEnvironment(getIsolationSettings());
   fs.mkdirSync(parent, { recursive: true });
   const directory = fs.realpathSync(

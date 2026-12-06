@@ -152,13 +152,12 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
         executor: task,
         independent_reviewer: task,
         result_integration: choice,
-        advice: choice,
       },
       workTypes: {},
       overrides: {},
     };
     const resolved = resolveFixtureExecutionSelection(config, {
-      role: "advice",
+      role: "result_integration",
       workType: null,
     });
     assert.equal(resolved.status, "resolved");
@@ -185,8 +184,10 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
       provider === "claude" ? "alias" : "exact",
     );
     assert.equal(
-      resolveFixtureExecutionSelection(null, { role: "advice", workType: null })
-        .status,
+      resolveFixtureExecutionSelection(null, {
+        role: "result_integration",
+        workType: null,
+      }).status,
       "blocked",
     );
   }
@@ -197,7 +198,7 @@ test("技術Catalogの明示選定をProvider計画へ無変換で搬送する",
  * @responsibility exact Modelとmedium、両役割のCode Mode条件を検証する。
  * @trace RCM-IT-005
  * @precondition 新Model二件が同梱Catalogにあり、配置は固定構成Ownerから取得する。
- * @stimulus 五役割を選定し、Task計画と不正選定を生成する。
+ * @stimulus 四役割を選定し、Task計画と不正選定を生成する。
  * @observation Model・Effort・argv・拒否理由と不変の権限制限。
  * @oracle Modelを旧版へ補完せず、reviewerのread-only／never／network／Code Mode Host条件と不正選定の起動前拒否を維持する。
  * @cleanup N/A: 値検査だけで外部実行・保存なし。
@@ -218,7 +219,6 @@ test("新Model設定はmediumを維持しCodexの両役割と保護条件へ接�
       executor: codex,
       independent_reviewer: claude,
       result_integration: codex,
-      advice: codex,
     },
     workTypes: {},
     overrides: {},
@@ -228,7 +228,6 @@ test("新Model設定はmediumを維持しCodexの両役割と保護条件へ接�
     "executor",
     "independent_reviewer",
     "result_integration",
-    "advice",
   ] as const) {
     const result = resolveFixtureExecutionSelection(config, {
       role,

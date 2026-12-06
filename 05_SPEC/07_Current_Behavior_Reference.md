@@ -11,7 +11,7 @@ Last Updated: 2026-11-29
 | 観点 | v0.22の現在投影 | 正本 |
 |---|---|---|
 | Workspaceと作業結果 | CRDD Serverは認可済みのWorkspace管理と通常コミットの明示マージを受け付ける。旧候補の操作・保存互換・自動整理は提供しない | [Workspace横断契約](../06_Architecture/Details/coordinator/05_Workspace.md)、[Server設計](../06_Architecture/Details/workbench-server/01_Architecture.md) |
-| 単発AI実行 | Coordinatorは上位が解決したDirect TreeまたはIsolated Worktreeを借用する。候補固定、採用、Merge、Workspace削除を所有せず、Task完了からそれらを推定しない | [Coordinator詳細](../06_Architecture/Details/coordinator/01_Architecture.md#借用実行の具体接続) |
+| 単発Taskの試行 | Coordinatorは選択した作業領域（DirectまたはIsolation）のツリーを使う。試行完了はGitへの取り込みや作業領域の削除を意味しない | [Coordinator詳細](../06_Architecture/Details/coordinator/01_Architecture.md#作業領域を使う試行の境界) |
 | 正本への取り込み | 指定された通常コミットを、主作業ツリーの現在ブランチに通常のGitマージで取り込む。Task完了からコミット・マージせず、取り込み時にもPushしない | [Version Control詳細](../06_Architecture/Details/version-control/01_Architecture.md) |
 | 検証と通常利用 | 検証Toolは専用Worktreeで原本不変などを確認する。通常のWorkspaceマージは旧署名済みCandidate Storeを前提にせず、任意配布物の署名検証は別の適用範囲として保持する | [Coordinatorの現在境界](../06_Architecture/Details/coordinator/01_Architecture.md#24-候補診断配布検証と旧署名gateの公開境界) |
 
@@ -21,7 +21,7 @@ Last Updated: 2026-11-29
 |---|---|---|---|---|---|---|---|---|
 | Use Case／振る舞いFlow | 公開Task | 入力、受理、実行、結果、取消の主分岐 | 作成不能 | [公開Taskの入力・結果・取消](#公開taskの入力結果取消)は入力例と規則であり、端から端のFlowではない | v0.22 Candidate | 未作成 | 入力から取消・結果までの順序と分岐 | Group BのSPECでWorkbench対象と合わせて作成する |
 | 状態遷移表／状態遷移図 | Task、候補、取消、回復 | 状態と許可される遷移の固定 | 作成不能 | 結果意味表と取消規則はあるが、状態と許可遷移を一つに固定する表または図ではない | v0.22 Candidate | 未作成 | 状態、遷移条件、禁止遷移、終端状態 | Group BのSPECで対象状態を確定して作成する |
-| Actor／System間Sequence図 | 一般TaskとWorkbench | Actor、Browser、Node Runtime、Provider、Reviewerの順序 | 既存参照 | [Coordinator一般Taskの主シーケンス](../06_Architecture/Details/coordinator/01_Architecture.md#3-一般taskの主シーケンス)と[Workbench Architecture](../06_Architecture/Details/workbench-server/01_Architecture.md) | v0.22 Candidate | WorkbenchのCSR Read・POST・AI依頼経路を実装済み | 実Provider E2E | 実Provider閉包またはSequence変更時に再評価する |
+| Actor／System間Sequence図 | 一般TaskとWorkbench | Actor、Browser、Node Runtime、Provider、Reviewerの順序 | 既存参照 | [Coordinator一般Taskの主シーケンス](../06_Architecture/Details/coordinator/01_Architecture.md#3-一般taskの主シーケンス)と[Workbench Architecture](../06_Architecture/Details/workbench-server/01_Architecture.md) | v0.22 Candidate | Workbenchの読取り・書込み・Task試行を接続済み。内蔵相談は対象外 | 実Provider E2E | 実Provider閉包またはSequence変更時に再評価する |
 | Error／Effect分岐図 | 診断・回復 | Effect前停止と回復義務の分岐 | 作成不能 | [診断・回復の公開境界](#診断回復の公開境界)は条件説明であり、ErrorとEffectの分岐図ではない | v0.22 Candidate | 未作成 | Effect前後の失敗、結果、回復義務の分岐 | Group BのSPECで操作対象と合わせて作成する |
 | UI／SPEC対応図 | 現行Tool操作 | UI表示・操作と本仕様の対応 | 既存参照 | [Workbench UI／SPEC Detail対応](Details/02_UI_SPEC_Detail_Correspondence.md)。[UI側の概観](../04_UI/06_Current_Interface_Reference.md#6-uiと振る舞い仕様の対応)は補助投影 | v0.22 Candidate | Workbench実装とHTTP／Browser試験へ接続済み | AI関連2画面の実Provider E2E | 対応またはBehavior変更時に共同レビューする |
 
@@ -138,9 +138,10 @@ Task Promptは目的、受入基準、許可Pathおよび役割の搬送に使�
 #### Roleと編集可能範囲
 
 一般TaskではRoleとClaude CodeのPermission Modeを分離する。
-- Executorだけがread-writeの隔離Workspace、`Read,Glob,Grep,Edit,Write`および`acceptEdits`を同時に受け、非対話実行でもCandidateを作成できる。
-- Independent Reviewerはread-only mount、`Read,Glob,Grep`および`dontAsk`へ固定する。
-- どちらもBash、Web、MCP、SubagentおよびProvider Home built-in tool accessを拒否する。
+- Executorだけがread-writeの隔離Workspace、`Read,Glob,Grep,Edit,Write,Bash`および`acceptEdits`を同時に受け、非対話実行でもCandidateを作成できる。
+- ExecutorのBashは事前許可しない。すべてのシェル実行は固定の隔離シェルを通り、CRDDの隔離（Networkなし、固定3変数以外の環境変数なし、認証領域と`.git`・`.crdd`を隠し、永続的に書き込めるのは作業領域だけ）の中でだけ実行される。固定hookは背景実行・過大な入力などを拒否する。hookが失敗しても隔離外では実行されない。詳細は[Docker隔離設計のD11](../06_Architecture/Details/docker-isolation/01_Architecture.md#claudeのbash隔離d11)を参照する。
+- Independent Reviewerはread-only mount、`Read,Glob,Grep`および`dontAsk`へ固定し、Bashを持たない。
+- どちらもWeb、MCP、SubagentおよびProvider Home built-in tool accessを拒否する。
 - `acceptEdits`はCanonical Repositoryへの書込みAuthorityではなく、隔離Candidate内の編集を許可するだけである。
 - Executorの`changedPaths`は各turnの書込み履歴ではなく、開始Revisionから見た最終Candidateの完全な差分集合とする。
 - 一回是正時も先行Candidate差分を含め、Runtime所有inventoryと完全一致しなければ永続Candidate未発行として停止する。
@@ -220,7 +221,7 @@ Task Promptは目的、受入基準、許可Pathおよび役割の搬送に使�
 - 診断結果はreadiness、blockerおよび副作用なしの観測だけを表し、診断自体をAuthority、CapabilityまたはEffectの発行に使用しない。
 
 - `doctor --isolation`は、Runtime 1.0で唯一対応する実行基盤であるDocker DesktopのLinux container内にFake Providerを起動する。
-- Docker CLIは固定install root、Docker Incの有効なAuthenticode署名を確認して選択した固定Hashおよび実体Identityへ照合し、PATH候補やDocker Contextから差し替えない。
+- Docker CLIは固定インストール先から取得し、同じ操作の実体と内容ハッシュを照合する。PATH候補やDocker Contextから差し替えず、発行元・署名の検証は行わない。
 - 固定DigestのProbe image、read-only root filesystem、全Capability削除、`no-new-privileges`、PID上限および`--network=none`を使用し、Operation専用の`workspace/`、`provider-home/`、`tmp/`だけをmountする。
 - 動的Fake Providerライフサイクル観測（Dynamic Fake Provider Lifecycle Observation）は、同じrunのexact結果正規化、所有containerの回収、ID／name／labelの3軸不存在およびHost cleanupをFake限定で投影する。
 - Codex／Claude Code、認証、外部Provider endpointまたは対象Repositoryの変更は実行しない。
@@ -353,65 +354,16 @@ Task Promptは目的、受入基準、許可Pathおよび役割の搬送に使�
 
 ## 指定経路と復旧検証の受入条件
 
-### 固定Task・指定経路・再試行条件
+### 作業領域の手動検証
 
-- 正式署名4経路行列は、実Providerの自由生成差を無制限に再実行しない。
-- 固定fixtureはGit checkoutでもLFを維持し、RunnerがTask開始前に基準35 bytesを完全一致で確認する。
-- CRLF変換、欠落または読取不能なら外部送信前に停止する。
-- Candidate検証差は、生内容ではなくbundle契約fieldまたは公開fixtureのCRLF、終端LF欠落、未置換、その他byte差という固定識別子だけで診断する。
-- 同じ経路を再試行できるのは、独立Reviewer不承認またはRunnerによるexact Candidate内容不一致の閉集合理由で停止し、永続Candidateがまだ発行されていないこと、または発行済みCandidateをexactに破棄したことをRuntimeが明示し、全Recovery IDが空、cleanup確認済み、Effect不明なし、正本変更なし、秘密・Host Path・生Provider出力の報告なしを同じ結果で確認できた場合だけである。
-- Candidateの終了状態は`not_issued`、`discarded`、`recovery_required`の閉集合で表し、理由文字列やID欠落から推定しない。
-- 上限は一経路3回とし、全試行結果を保持する。
-- Provider非ゼロ終了、timeout、取消、Recovery曖昧、Candidate終了状態不明または観測不能を自動再試行しない。
-- この再試行はRelease Verification Harnessの検証契約であり、通常Taskの失敗を成功へ変更するRuntime fallbackではない。
+[手順書の作業領域の手動検証](../19_Workflows/01_Coordinator_Runtime.md#workspace-task-verification)に従う。Codexで編集してClaudeで独立レビューする経路と、その逆を別の実行として扱う。実行する組合せは事前に承認を得る。各実行はDirectとIsolationの合成リポジトリを使い、現行の分割試行から成果・独立レビュー・回収を照合する。実行ソースのGit改訂と試験対象を混同せず、検証結果は実行した改訂へ限定する。利用したフロントAIの実体はこの試験だけでは証明しない。
 
-- このRunnerは公開の合成Taskをprocess内で固定構成する。
-- 引数なしは`requested Codex Front → Claude Code Executor → Codex Independent Reviewer`、exact `--route reverse`は`requested Claude Code Front → Codex Executor → Claude Code Independent Reviewer`、exact `--route same-codex`は具体化済み検証というCodex特性により`requested Codex Front → Codex Executor → Claude Code Independent Reviewer`を選ぶ。
-- `same-codex`はProvider独立Reviewerを維持し、同一Provider Reviewerを強制しない。
-- それ以外の引数、任意Provider名、任意Taskまたは同一Provider強制を受理しない。
-- Runnerの引数と結果は要求したFront軸を示すが、caller processが実Codex／Claude Code Frontだったことを観測・証明しない。
-- Front実体を含むE2E成立は、該当する公式Frontからこの固定Runnerを起動したrun Evidenceと、Runnerが確認するProvider経路の両方で判定する。
-- 変更候補は`40_Develop/coordinator/tests/fixtures/general-task-verification.txt`のexact 1件に限定し、期待byteとの完全一致をRuntime Candidate Storeから再確認した後にdiscardする。
-- manifest内の署名配布Source Commit A／Tree Aと、manifest一件だけを加えた配布Commit B／Tree Bを、作業対象RepositoryのExecution Commit／Treeから分ける。Runtimeは配布内容をAとBの関係へ結合し、Candidate Revisionを実行前に独立観測した作業対象Revisionへ結合して、実行後も同じRevisionであることを再観測する。CRDD自身を作業対象にする場合だけExecution Revisionが配布Bと一致し得る。親RepositoryがCRDDをsubmoduleとして利用する場合、配布A／Bはsubmodule側、Execution RevisionとCandidate baseは親Repository側であり、両者を同一視しない。全Candidate Identity Hash、経路、独立Review、cleanup、Recovery ID不存在、canonical Repository非変更およびCandidate残存0も成立した場合だけPassを返す。
-- TaskがCandidate IDを返した後はPass可否にかかわらずRuntime Candidate Storeのdiscardを試行し、処置不明ならIDを保持して手動回復を要求する。
-- 通常の`coordinator task --request-stdin`契約は変更しない。
+期待する変更は合成リポジトリの `source.txt` に限り、保護すべき変更を保全する。本文・Gitの結果・回収を独立に確認する。失敗・取消・結果不明で別の作業領域へ進まず、同じ試行の結果と回復参照を保持する。試験先を消してよいのは、元の試行・Gitの実体・資源の回収を照合できた場合に限る。旧候補の作成・破棄や署名は現在の試験条件ではない。
 
-- `--route same-claude`はClaude特性により`requested Claude Code Front → Claude Code Executor → Codex Independent Reviewer`を選ぶ。
-- 同一Executor Provider経路でもProvider独立Reviewerを維持し、同一Provider Reviewerを強制しない。
-- 4経路Matrixは既存同意を取り消さない。
-- 最初の経路は必要な初回同意または有効な既存同意の再利用を確認し、後続経路と許可された再試行は同じ境界の再利用を要求する。
-- 各Runnerのcontract revision、要求経路、Executor／Reviewer、Candidate破棄、全Recovery ID空、秘密・Host Path・生Provider出力の非報告およびcanonical Repository無変更を完全一致で検査する。
+### 固定ワーカーによる回復検証
 
-### 復旧検証と合成観測の限界
+[手順書の回復検証](../19_Workflows/01_Coordinator_Runtime.md#fixed-worker-recovery-verification)は、固定したワーカーで失敗・取消・中断・実体の回収を確認する。実Provider、認証、通信は使わず、選んだ作業領域で同じ回復参照を使う。観測不能を資源不存在とみなさない。合成や過去の結果を、現行版の実Provider・端末・外部通信の確認へ読み替えない。[現在の品質状態](../07_Quality/01_Quality_Center.md)で検証範囲を確認する。
 
-- このRunnerは署名Releaseと配布Rootを先に検証し、固定Fake Workerだけでnonzero exit、timeout、出力上限、不正出力、取消、親Process実消失、およびcleanup観測不明からの手動Recovery相当経路を一括実測する。
-- 通常Task Schema、Provider選択、任意command、任意image、任意timeout、任意signalまたは任意scenarioを入力として受理しない。
-- 親消失では固定子Processがdurable Recovery IDと実Docker containerの受領を確定した後に親側が子Process treeを終了し、新しいProcessからexact IDの正式Recoveryを実行する。
-- cleanup不明では観測を意図的に完了扱いせず、`manualRecoveryRequired`とexact IDを確認してから正式Recoveryを行う。
-- どちらも所有Identityが一致する資源だけを回収し、Operation directoryとcontainerの残存0を確認する。
-- Provider Home Credential、Provider Network、実Provider Request、API key、有料APIまたは追加購入は使用しない。
-- このMatrixはProcess／Recovery境界の本番同等検証であり、実Provider自身を意図的に失敗させる契約ではない。
-
-- 合成Fake観測候補は、callerが与えたtimeout、cancel、stdin／stdout／stderr量、終了状態、process tree／container不存在のclaimおよび結果exact 1件を構造的に評価するだけである。
-- 正常形も`candidate`、`observationAuthority:false`、`fakeProviderExecuted:false`、`processAbsenceVerified:false`に固定し、実測、実Codex／Claude Codeの認証、subscription残量、追加費用不要性、Egress、Telemetry、自動更新またはOperation Capabilityを証明しない。
-- subscriptionのquota／creditが不足または判定不能な場合は追加購入やAPI fallbackを行わず`blocked`とする。
-
-### 固定版の結果と現在の未完了範囲
-
-- 現在の機械固定では、4経路Runnerが要求入口Profile、実Executor／Reviewer、独立性、初回経路では有効な既存同意の再利用または新規同意、後続3経路では同意の完全一致再利用、Candidate破棄、全Recovery ID空、秘密・Host Path・生Provider出力の非報告およびcanonical Repository無変更を完全一致で検査する。
-- 入口Providerの実Process IdentityはRunner単独ではattestせず、要求Profileと実Executor／ReviewerのEvidenceを区別する。
-- v0.18.1の現行Runtime実行Identity `e290df01…d9d41`ではfresh clone／submodule一般Task、4経路4/4とRecovery Matrixを完了した。旧候補Identity `f2243b46…f1aaa`と`33cca9b8…2473a`は[未公開候補の署名済み履歴](../99_Roadmap/Changes/CHG-000056/change.md#8-現在状態と残件)として保持し、最終Authority根拠へ流用しない。旧`48515eb`の実Task取消と旧`45ea2ac`の通常CLIによる実務1件は版の違いを保持する。実務有用性は[現時点の評価](../99_Roadmap/Changes/CHG-000055/change.md#26-実務評価と最終確認への引渡し)へ集約済みだが、比較優位は未実証である。
-- Runtime全体の監査指摘の是正・再確認と端末追加確認を完了し、人間が内容と移行方針を採用した。v0.19.0でmain統合・公開し、v0.20.0の責務分離後も正式4経路E2EとRecovery Matrixを再確認した。[品質の現在状態](../07_Quality/01_Quality_Center.md)で追跡する。
-
-- 4経路実測より前の経緯として、production回復／CLI matrixの実装と旧固定版の独立確認を終え、正式署名一般Task Runnerの対話搬送、実行Identity、Release grammar、複合Recoveryおよび取消境界の機械確認と独立再レビュー／再監査を経て、固定1 Pathの`Codex Front → Claude Code Executor → Codex Independent Reviewer`成功経路を完走した。
-- 当時の他経路未確認という状態は、後続の固定版`0c3e6d2`の4経路実測より前の履歴である。
-- 公開済み範囲、未評価範囲および後続候補は[品質の現在状態](../07_Quality/01_Quality_Center.md)を参照する。
-- 完了した新配置の正式E2Eを、実Provider取消・是正の未証明範囲、Runtime全体の完成監査、統合およびReleaseの完了へ読み替えない。
-
-- 正式署名Route Matrixは有効な初期同意を強制失効させず、保存済み同意があれば初回経路から再利用し、存在しない場合だけ一度確認する。
-- 残る3経路は同じ同意の再利用を要求する。
-- Release鍵passphraseは新しい署名Distributionを作るときだけ必要であり、通常Operationごとには要求しない。
-- OAuth Sessionが失効した場合の公式再認証は別に必要となる。
 
 <a id="checker-contract"></a>
 
@@ -460,6 +412,8 @@ Windowsのタスク回復は対象のHost操作とProvider Homeを排他し、Do
 <a id="orchestrator-contract"></a>
 
 ## Orchestrator契約
+
+以下はv0.19の公開契約と観測結果の記録であり、v0.22の提供仕様ではない。現行は[分割保存](../06_Architecture/Details/execution-model/03_Repository_Storage.md#分割保存)を使用する。Objectiveは調停を、所属または単発のTaskは試行を所有する。Milestoneはロードマップ上の区分で、Objectiveとの関連は任意。成果受入はObjectiveだけ、継続判断はTaskだけを対象にする。
 
 本節はv0.19.0で公開したOrchestrator契約を定義する。人間または許可されたMCP／CLI入口から一つのProjectとMilestoneを受け取り、複数ObjectiveとTask Graphへ計画し、Single Task Runtimeを実行単位として使用して、統合済み結果とProject Stateを返す。MCPとCLIは同じ意味契約へ到達し、Transport固有入力からAuthority、Project正本または追加のEffect権限を生成しない。共通Objective入口、対話優先Queue、同一計画の再試行・部分再計画・人間判断移送、Task候補の耐久状態への受渡し、OS管理Rootの判断記録、MCP標準入出力Process、実Candidate Storeの統合候補・明示採用・受入を接続した。公開MCPの実Provider 2経路、実Provider開始後の取消、親Process消失後のexact Recoveryとfresh再入場は最終署名E2Eで確認した。任意Project検索、複数Repository横断、Linux／macOS実装、実電源断および無制限規模の運用保証は含まない。
 

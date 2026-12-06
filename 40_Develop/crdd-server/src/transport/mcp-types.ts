@@ -60,14 +60,6 @@ export function readMcpAccountSubject(subject: string) {
     : null;
 }
 
-/** SDK登録とstdioの受付順が参照する公開ツール名。 @trace ARCH-000012 */
-export const objectiveRunTools = {
-  start: "crdd.start_run",
-  resume: "crdd.resume_run",
-  state: "crdd.get_execution_state",
-  cancel: "crdd.cancel_run",
-} as const;
-
 /** 通信入口で検査したJSON-RPC要求の外枠。 @trace ARCH-000012 */
 export type McpProtocolRequest = Readonly<{
   id: JsonRpcId;

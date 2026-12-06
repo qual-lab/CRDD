@@ -2,17 +2,25 @@
 
 ## Graphの具体Task接続
 
-Objective回復では元Rootの相関観測と既存回復処理の具体接続を使う。PRL-UT-014は診断の凍結コピー・非待機・失敗非干渉、及び空の旧Binding項目だけを拒否し他の照合値を維持することを確認する。結合試験の回復と診断の代役は固有Moduleに閉じる。
+Objective回復では元Rootの相関観測と既存回復処理の具体接続を使う。PRL-UT-014は空の旧Binding項目だけを拒否し他の照合値を維持することを確認する。旧Objective専用診断の代役は撤去した。結合試験の回復の代役は固有Moduleに閉じる。
 
-PRL-IT-011は、同一Projectの別Workspaceで取得した実Leaseを使い、片方の回復意図を保存した後、回復確定を行う前に他方の子Processが物理解放と解放証拠の保存を完了する順序を固定する。実Ownerの不存在、両者の元Queueに属する証拠各一件、余剰Intent・物理Leaseの不存在を確認する。合図待ちで状態ファイルを読み続けず、子の解放結果と各証拠を別々に確認する。
+PRL-IT-011では、別プロセスから同じ作業領域へ引き渡しても実行枠の取得は一件であることを確認する。別作業領域の対照では、Directの中断結果を確定する直前にIsolationの試行を正常終了させる。Directの終端保存が不明でも元の回復IDで続けられ、Isolationの確定結果・空のQueue・解放済みの実行枠が以後変わらないことを確認する。旧Project単位のQueueと長期Leaseの検証は現行の合否に用いない。
 
-PRL-IT-012は同じProject・Milestoneの別Workspaceを実Gitで採用し、初回の旧HEAD拒否では固定候補・固定証拠と先に採用した別Queueの結果を変えず、新HEADの明示要求後にその候補だけを採用できることを確認する。現在HEADの採用証拠を別Queueや省略された対象の品質受入へ流用しない。再入場では、今回の観測が未発行でも過去のMerge開始を取り消さず、元の取込先と `MERGE_HEAD` を保持する。
+旧方式の候補固定と期待HEADを使った採用は、現在の`PRL-IT-012`の検証条件ではない。現在の作業領域のGitマージは[QA-000007の内容観測と通常マージ](../QA-000007/quality_definition.md#workspaceの内容観測と通常マージの検証条件)で判定する。Gitマージの成立を別Taskの完了やObjectiveの成果受入の根拠にしない。
 
-PRL-IT-005は、同じProject・Milestoneと同じTask IDの二つの受付を元の失敗状態にしてから一方だけを部分再計画する。旧Taskの試行・終端情報、他方のQueue・固定計画・進捗・Lease証拠を失わない。PRL-IT-012はHTTPとMCPからTask照会へ同じ任意の `queueId` を搬送し、別々の固定Task定義と進捗、未指定時の共有定義、欠測・不正入力・認可拒否を区別する。
+PRL-IT-013では、停止中のObjectiveを失敗した末尾から再開すると、同じTaskに新しい試行が一件だけ作られることを確認する。以前の終端情報、Task定義、Objectiveの所属・依存関係、別作業領域の待機行列は変更されない。部分再計画や同じTaskを複数のQueueから実行する旧方式は現行の確認条件ではない。
 
 PRL-IT-005のLease回復では、実短期保存Lockを別Ownerとして保持し、初回の読取り競合だけでは回復参照を合成しないことを確認する。待機が取消・再認可拒否で止まる場合はOwner観測0、Lockが解放されてから進む場合はOwner観測1回とし、生存する元Owner・保存本文を保全する。終了したGraphのLeaseだけを回収しても、回復待ちのQueueに対する新規Lease取得を許可しない。正式なQueue再開の反証とは区別する。
 
-PRL-UT-006／PRL-IT-005は、Queue選択の省略・不正IDでは保存読取りをせず、欠測IDでは更新なし、同一WorkspaceまたはDirectが競合する場合だけ対象範囲を待たせることを確認する。PRL-IT-012は実Server子Processの回復確定直後に短期ロック競合と取消を与える。応答の元Queueと同じ回復参照、回復証拠一件、新規Task開始なし、別WorkspaceのQueue不変を対照し、その後は同じ受付を明示再開する。
+現行の即時受付では、作業領域に先客がいるかObjectiveが所有中なら、TaskとQueueを書き換えない。試行の引渡しでは、失敗や観測不能で元の試行・回復参照を保ち、別の作業領域を止めない。これらは実行モデルの分割受付・引渡し試験で確認する。旧Queueの対話優先・ID順や、Directが別の作業領域を待たせる規則は現行の試験へ移さない。
+
+現行の定義照会では、Objective／Taskの対象を分け、読取り中の認可失効や未確定記録から本文を返さないことを確認する。破損・途中版・対象外の保全は、現行の記録を読む入口で検証する。
+
+分割保存の技術回復は、元の回復参照と記録だけで修復結果を確定する。活動履歴の保存が失敗した場合や活動履歴が存在しない場合にも、技術上の確定結果を変更しない。
+
+Hostは通常の読取りと同じ回復参照の途中版を区別する。途中版の観測だけでHostの更新や資源の清掃を許可せず、同じ実体と物理排他で作成・回収することを確認する。
+
+分割保存のDocker技術回復は、実ファイルのHost／Provider Homeロックで、競合と取得不能を区別し、別の所有者に触れず取得済みの分だけを解放することを確認する。両方の取得後に回復記録を読めなくなった場合は、途中保存・Host清掃に進まない。Homeの解放が不明でもHostを解放し、元の回復参照と不明なロックの世代を保全する。実行中の試行と待ち行列は変えない。旧回復APIの解放関数が例外を投げた場合の直接試験とは区別する。
 
 PRL-IT-012ではServerが宣言されたローカル依存からCoordinatorの公開ルートをNodeで解決し、非公開Sourceへのパッケージ下位経路を拒否することも確認する。Server起動だけでは実行Sessionを作らず、MCPの回復結果では元Queueに結合した公開可能なLease参照と内部Storeの参照を区別する。Task保存の故障注入と再試行は同じ元Queueの受付情報を使い、注入前の拒否を故障処置の成立に数えない。
 
@@ -26,11 +34,9 @@ PRL-IT-005の許可範囲外・余分field等は、廃止した計画callbackの
 
 ## 共通実行Ownerの配置追従
 
-PRL-IT-012の実行・取消・取得後保存失敗、PRL-UT-006の受付と共通Lease終結、純粋依存閉包と循環検査は`lifecycle/execution.ts`の同じ実体へ接続する。型用参照、query付き動的import、実宣言読取り、所有者別Module代役も同じ所在へ揃える。本文一致と旧Path不在だけを動作保証へ換算せず、実Writer及び通常入口の限定結合で搬送・終結を確認する。台帳の識別子、保存形式と既存assertは維持し、旧Sourceへの互換転送は作らない。
+PRL-IT-012の実行・取消・終端保存は、現行の公開入口から `lifecycle/workspace.ts` の分割試行へ接続する。元の試行の完了と資源回収、作業領域の実行枠、保存の確定を区別し、未確定なら同じ回復参照を保持する。取消の応答だけから終了を推定せず、元の実行を観測する。代役の観測結果は実環境での保証に読み替えない。
 
-終結結果の回帰では、Objectiveの回復Queue保存・物理解放・解放確定の成否ごとに、表示理由・完了Task・回復義務と呼出し順を照合する。単発Taskでは開始保存失敗に解放失敗が重なっても、元理由と回復IDを失わず、解放未確認と保存副次失敗をこの順に返し、解放確定を発行しないことを確認する。
-
-単発の明示回復も共通終結に接続する。PRL-UT-006は`running`で通常終了だけが確定を短絡すること、回復保存の成否に応じたQueue世代、元Lease、失敗理由と回復IDの順序・重複除外を確認する。旧Owner喪失の照合と、再取得したLeaseの解放は別扱いとする。
+独立レビューでは、本文の機密を覆う場合と、投影できず起動しない場合を区別する。安全な所見は件数だけでなく、現行の認可付き試行詳細から全件を照会できることを確認する。手動検証は対応外のNodeを処置前に拒否し、指定した改訂・作業領域・回復参照を現行の分割保存と照合する。旧Runnerの出力形式や旧ファイルへの参照の有無は、現行動作の成立根拠にしない。
 
 ## CLI統合の境界検証
 
@@ -82,25 +88,31 @@ state/transaction.tsへの統合では、PRL-IT-013の単発受付・開始更�
 
 PRL-UT-006のreserved、開始済みmatched、handoff明示不存在、running不存在拒否の四試験は、検証内容を保持してEMへ移す。集合欠測・余剰・重複・別Operation、世代差、未知入力、非対象行不変と複数Task一世代更新を差分で反証する。同じOperation参照を持つ終了済み行をmatched／verified_absentの双方で用意し、対象外行の参照・本文不変を確認する。PRL-IT-005の実Writerでは明示不存在による相関解除、拒否bytes不変と遷移後再要求の拒否を確認する。
 
-CoordinatorのPRL-UT-014は観測不明による保存0、保存拒否／metadata不正後の後続0と元回復ID搬送、任意診断throw／拒否時の既存継続を区別する。既存のOwner喪失再入場の実保存結合も確認し、部分断面の有限Port試験だけからOwner不在の実観測成立を主張しない。
+CoordinatorのPRL-UT-014は観測不明による保存0、保存拒否／metadata不正後の後続0と元回復ID搬送を区別する。既存のOwner喪失再入場の実保存結合も確認し、部分断面の有限Port試験だけからOwner不在の実観測成立を主張しない。
 
 ## 回復義務更新のモデルOwner接続 — 2026-11-18
 
-PRL-UT-006の回復義務phase保持と外部Effect未解決の二試験を、assertを保持してEM snapshot-typesへ移す。元値不変、異phase・kind・ID・世代の拒否、Getter／Proxy非実行、直後再送、複数Task一世代更新、混合ready行の不変、1件不適格による全件拒否を差分で確認する。
+再起動・回復では、元の操作・同じ回復参照と元版を照合する。別ID・非終端・異なる世代・認可の失効では処置せず、同じ再入場で別の試行を変更しない。
 
-PRL-IT-005はEM実Writerの回復開始・処置済み保存と同一再送bytes不変、別ID及びCleanup未確認の拒否を確認する。Coordinatorの既存中断・取消・通知失敗・混在義務・exact回復再入場の試験は技術処置と通知順序の検証を維持する。試験準備も公開の有限保存を使用し、旧私有遷移や互換Readerへ迂回しない。
+分割保存では、元プロセスの停止が不明なら起動世代と実行枠を保全して、新しい実行を始めない。停止を確認できた場合も、技術回復は元の試行の資源を回収し、未反映の結果または中断を確定するだけで、AIや後続Taskを起動しない。これとは別に、一時停止に対する継続判断で再開するときは同じ試行を使い、失敗・中断が確定したTaskの明示的なやり直しでは新しい試行を作る。
+
+引渡し前の拒否は `work-attempt-execution.contract.test.ts` で確認する。認可失効で開始しない場合は外部起動・回復記録ともに0件。Queueの選択行の削除が確定しない場合は、返した回復IDから元の試行と記録したロック件数を確認でき、外部起動は0件である。旧実行専用の結果投影は現行の判定根拠に使わない。
 
 ## 通常終端のモデルOwner接続 — 2026-11-18
 
+以下は当時の単一保存での検証を記録する。旧Snapshot Writerの専用試験は現行の合否に使わず、終端と回収の現行根拠は[分割保存と技術回復の検証](#分割保存と技術回復の検証)を参照する。
+
 PRL-UT-006のモデル局所五試験を、検証内容を保ってEM snapshot-typesへ移す。清掃未確認・依存充足・相関拒否・結果受領非追加の規則はEMが所有する。Coの取消・品質投影と回復試験のassertは残し、終端準備は既知の状態値へ置き換え、EM私有関数への直接／推移的参照や転送fixtureを追加しない。通常終端の候補・清掃・重複義務・上限文法・Objective／Milestone未受入の差分をモデル側で追加確認する。
 
-PRL-IT-005の保存は同内容の再送でbytes不変、同じ状態本文でも結果事実だけ異なる再送は拒否を確認する。PRL-IT-012は既存Operation原子整理のnormal／save_failure／history_missingを維持し、故障注入先だけを完成した有限更新へ追従する。開始候補の七差分は残し、通常終端の保存後metadata不正を加える。元回復ID・再起動必要性を保持し、確認済み終了へ新たな回復IDを捏造しない。
+PRL-IT-005の保存は同内容の再送でbytes不変、同じ状態本文でも結果事実だけ異なる再送は拒否を確認する。PRL-IT-012は既存Operation原子整理のnormal／save_failure／history_missingを維持し、故障注入先だけを完成した有限更新へ追従する。当時は開始候補の七差分を維持して通常終端の保存後metadata不正を追加した。開始候補の返却を撤去した現在の検証とは区別する。元回復ID・再起動必要性を保持し、確認済み終了へ新たな回復IDを捏造しない。
 
 判断fixtureとWorkspace結合はEM公開の有限終端保存へ接続し、旧受領field拒否の負例候補は既知値として保持する。今回Rootだけを既存hookで回収し、129 Operation長時間例・全体回帰・実AI・Docker・過去保持物は対象外とする。
 
 ## 開始前終端のモデルOwner接続 — 2026-11-18
 
-PRL-UT-006は引渡し準備済みの三outcome、元世代・Task／Attempt／Operation／Authority、回復義務、Objective／Milestoneと元値不変、余分field拒否を確認する。PRL-IT-005は独立Rootで失敗・取消・回復必要を実保存し、Caller resultFacts注入拒否、同内容再送bytes／世代不変、別相関・後続世代拒否を確認する。結果事実はEM内部で捕捉済み要求から一件だけ生成する。この三例のOperation集合は空であり、技術Operation整理の反証とは区別する。
+以下は当時の単一保存での反証を記録する。当時専用のWriterと試験は撤去し、現行の開始前拒否・回収は[分割保存と技術回復の検証](#分割保存と技術回復の検証)で扱う。
+
+旧保存の直接試験では、PRL-UT-006が引渡し準備済みの三結果と元世代・試行相関・余分な項目の拒否を確認する。PRL-IT-005は独立した試験用リポジトリで失敗・取消・回復必要を実保存する。同じ受付情報・世代を持つ要求本文に外部の結果事実だけを追加した場合は入力検査で拒否し、元本文は変わらない。結果事実はライター内で生成する。同内容の再送で本文・世代が不変、別相関・後続世代は拒否であることも保つ。この三例の技術操作集合は空であり、実資源の回収の検証とは区別する。
 
 PRL-IT-012の追加一例は、既存の合成技術Operationと確認済み履歴を一件作り、開始前終端の直前にTaskのhandoffとexact参照結合を確認する。同じ有限保存のSnapshot改訂＋1にTask failed／settled、executor_resultの未解決falseと関連Operation除去が揃い、同要求再送でbytesが変わらないことを実Writerで確認する。合成技術完了を実Provider／Process開始の証明にはしない。無関係Operationの全組合せを新kindで確認したとは主張しない。
 
@@ -108,17 +120,17 @@ PRL-IT-012の追加一例は、既存の合成技術Operationと確認済み履�
 
 ## 再計画・再試行のモデルOwner接続 — 2026-11-18
 
-PRL-UT-006の生存依存Taskによる部分再計画拒否、再試行回数と置換済みTask数の別上限、元世代、初期化対象、部分再計画のEvidence消去、Path・定義順・直後再送はEMの既存snapshot-types試験で維持する。本番未接続だったCoordinator Classifierと専用の候補形・偽成功metadata試験は退役し、撤去をPassに数えない。PRL-IT-005の既存結合試験は明示task_retry／task_replanをEM完成保存へ直接渡し、保存後のQueue、兄弟定義、Definition Hash、履歴、再送bytes／世代不変を確認する。人間判断は現役Decisionのrequest／answerで確認し、自動分類・自動再開を追加しない。Workspaceの保存Portと浅いState投影Helperの撤去では、既存EMの同Identity再送・異内容拒否、世代・Lease・保存不明の検証を維持する。限定試験を実AI・Docker・全体回帰の成立へ換算しない。
+旧再試行と部分再計画の専用試験は退役した。定義を変えずに同じTaskへ新しい試行を登録し、重複要求や古い世代で再登録しないことは、分割保存の引渡し・再試行試験で確認する。人間判断は現行の判断操作で確認し、自動分類・自動再開は確認対象にしない。技術回復の世代・ロック・保存不明の確認は別に維持する。対象試験の成功を実AI・Docker・全体回帰の成立へ換算しない。
 
 ## Objective結果の完成受付
 
-列挙値・契約名・回復kind・判断結果のEffect状態・Candidate終了区分は、文字列型を先行確認する。PRL-UT-006／PRL-UT-014の既存試験で、toString・valueOf・Symbol.toPrimitiveとProxyを持つObjectを渡し、正常文字列の維持、不正値のnull拒否、変換hook実行0と例外非漏出を確認する。内部添字や安全整数確認済みの変換を未知入力と混同しない。
+旧単一保存のObjective一括応答とその入力検査は廃止し、現行の完了条件には使わない。現行の入力検査では、未知の値を文字列へ暗黙変換して既知の識別子や状態として受け付けない。
 
-PPR-UT-006／PRL-UT-006の状態照会試験で、実Producerの差戻し・回復必要を共通Parser、Objective結果、状態照会へ搬送する。PRL-IT-012のMCP試験は本番Factoryと公式SDKを使い、同じProducerの結果を両Toolへ接続し、既存のGetter／Proxy拒否、独立捕捉、回復ID／義務、Workspace相関、取消・不明・終了条件を維持する。PRL-IT-008の明示受入は公開名の本体で認証・世代・根拠・再送と保存bytes／履歴不変を確認する。新しい検証ID・試験File・保存形式は追加しない。
+分割保存では、試行結果、Objectiveの調停進捗と成果受入を別々に確認する。成果受入の判断は、現在の受入条件と同じ調停で完了したTaskの根拠に結び付き、単独のTask完了をObjectiveの受入にしない。現行のHTTP・MCPでは同じ対象を照会し、回収不明を成功扱いせず、認可を失った利用者へ本文や回復参照を返さない。旧Projectの一括件数・Queue ID・作業領域一覧の検査は、現行側へ引き継がない。
 
 ## Coordinator Rootの完成操作と独立受付
 
-能力一覧の改訂11は、CLIとAPIの集合を別々に固定し、API集合にはメタ操作自身を除く完成17操作を過不足なく含める。既存Workbenchが利用する`readRepositoryNetworkHosts`を欠落させず、受付Helperを操作として追加しない。明示受入のAPI提供をCLI対応と誤認させない。
+能力一覧の改訂12は、CLIとパッケージAPIの集合を別々に検証する。Objective開始の旧CLIは正しかった引数をすべて渡しても受付前に拒否し、エラー終了とする。CLIの廃止をもって旧パッケージAPIや保存の撤去を確認したことにはしない。API集合にメタ操作自身や入力検査だけの関数を含めない。
 
 PRL-IT-012の公開Root固定集合は26値・27型の境界を確認する。外部本番ConsumerがないTask内部受付・Node版判定・判断契約定数をRootから外し、活動の真偽値Wrapperは宣言ごと撤去する。内部CLIの受付・Node版検査と判断の契約照合、活動Parserの所有捕捉・余剰値拒否はOwner試験へ維持する。MCPが実使用する受付・結果相関を、公開数だけを理由に削除しない。
 
@@ -146,17 +158,19 @@ PRL-IT-012では通常実行、引渡し準備保存後の取消、開始観測�
 
 ## 初期Project生成のモデルOwner接続 — 2026-11-18
 
-初期生成のOwner・受入説明文・Repository Path・循環／欠落依存の4試験を、assertを維持してEMのsnapshot-typesへ移す。同じ既存PRL-UT-006に、容量境界のモデル側assertを維持する試験も配置する。Coordinatorの大規模投影と進行・Authority・回復の試験は残し、共有fixtureは既知の有効な値だけを生成する。fixtureからEM内部実装を再exportせず、公開境界の推移依存検査を維持する。
+当時は旧Project初期生成と単一保存でのQueue同時作成を検証した。旧ProjectのOwner、固定選定、規模、初期値、Queue再送を確認する入口とその専用試験は撤去した。現在の保存成功・認可の根拠に、この結果は使わない。
 
-PRL-IT-005の初回受付は不正Owner・上限・旧完成State・getter／Proxy・循環・対象違いをStore作成前に拒否し、入力hook 0・state.json不存在を確認する。正常入力はProjectとQueueを同じ候補へ一体保存し、generation 1・固定選定・Owner・初期値を照合する。二Processの同ID受付と保存後再読の既存試験を維持する。CoのSource閉集合は値だけのworkspace/recordを純粋分類へ置き、推移import・OS非依存を検査する。領域例外の型参照は元Module・実Path・単一Symbolだけに限定し、実行時参照・別Symbol・別呼出元の負例も維持する。
+現行の定義作成は、不正な対象・アクセサー・Proxyを処置前に拒否し、リポジトリ外のパス、存在しない依存、循環を許可しない。受入条件の本文はパスに変換せず、正規の読み書き対象とは別の本文として確定ファイルに保存されることを `work-admission.contract.test.ts` で確認する。初回準備の中断と、受け付けた同じ試行の再送も現行の試験で確認する。
 
 ## 開始候補と予約の同一モデルOwner — 2026-11-18
 
-PRL-UT-006の並列上限・Path／Conflict Key・親子Pathの三試験を既存EM snapshot-typesへ移す。依存充足・Cleanup不明・回復後の競合予約もモデル側の反証で維持し、Coordinator側にはHandoff以降の状態遷移と表示・搬送の検証を残す。合成予約fixtureは既知の前提値だけを作り、製品の予約検査・保存成功には数えない。
+当時の単一保存の開始候補と予約は退役した。現行の受付・引渡しと終端は、分割保存の対象試行、同じ回復参照、対象別の排他で確認する。
 
-PRL-IT-005は初回保存の同じ新品Rootで、保存Stateと非永続の開始候補のProject／世代相関、予約のgeneration＋1、古い世代・予約済みTaskの拒否と保存bytes不変を確認する。CoのPPR-UT-006は同版の開始候補を表示へ搬送し、欠測や別世代を待機へ補完しない。有限Executor結合は、予約保存後だけHandoffと実行へ進む条件を維持する。実AI・Docker・全体回帰の成立とは区別する。 PRL-IT-012は二Taskの直列進行と、初回読取り・予約・引渡し・開始観測・終端保存の候補搬送不正を対照する。確認済み候補の再捕捉省略を、保存結果が異なる境界の照合省略とは扱わない。
+現行の試行引渡しでは、依存を満たしたTaskだけが進み、同じ作業領域で試行が競合しても二重に引き渡さず、回収が不明な元の実行枠を解放しないことを確認する。一方の作業領域で取出しが止まっても、別の作業領域の試行は進められる。旧方式の固定並列枠・Path／Conflict Key・親子Pathによる開始候補選定は現行の検証条件ではない。Coordinator側は引渡し後の状態遷移と表示・搬送の検証を保持する。
 
-候補metadata由来の停止は、初回・recovering／settled保存後・最終読取りでも既知の元回復ID・種別・Process再起動必要性を維持する。PRL-UT-014の有限Source接続とMCP搬送で、公開Promiseへの例外漏出なし、projection null、unknown、清掃未確認、手動確認必要、元ID集合一致、停止後の追加Effectなしを確認する。未解決状態にIDがない場合も成功へ補完しない。 状態照会はPPR-UT-006で、各候補を一度だけ受け付け、同じ候補が複数一致する場合は表示せず観測不能にすることも確認する。 公開照会の試験は取得済み断面の同一参照、保存読取り拒否・未初期化・別形式では表示0、回復義務有無とEffect未発行の区別を確認する。 公開の `queryState` で既知の保存例外2種だけを同じEffect・清掃・回復参照へ投影し、他の例外はそのまま伝播することも確認する。
+当時のPRL-IT-005は初回保存の同じ新品Rootで、保存Stateと非永続の開始候補のProject／世代相関、予約のgeneration＋1、古い世代・予約済みTaskの拒否と保存bytes不変を確認した。CoのPPR-UT-006は同版の開始候補を表示へ搬送し、欠測や別世代を待機へ補完しないことを確かめた。有限Executor結合では、予約保存後だけHandoffと実行へ進む条件を維持した。実AI・Docker・全体回帰の成立とは区別する。当時のPRL-IT-012は二Taskの直列進行と、初回読取り・予約・引渡し・開始観測・終端保存の候補搬送不正を対照した。確認済み候補の再捕捉省略を、保存結果が異なる境界の照合省略とは扱わなかった。
+
+当時の候補metadata由来の停止は、初回・recovering／settled保存後・最終読取りでも既知の元回復ID・種別・Process再起動必要性を維持する。PRL-UT-014の有限Source接続とMCP搬送で、公開Promiseへの例外漏出なし、projection null、unknown、清掃未確認、手動確認必要、元ID集合一致、停止後の追加Effectなしを確認する。未解決状態にIDがない場合も成功へ補完しない。分割保存の試行・Objective進捗の照会では、認可済みの正本を読み、別の試行を返さず、不存在と観測不能を区別する。旧スナップショットの状態照会は検証対象から除く。
 
 ## 履歴・退役の完成操作への直接接続 — 2026-11-18
 
@@ -168,11 +182,11 @@ PRL-IT-012の実Objective受付からWorkspace観測のMCP投影までの一試�
 
 ## 公開入口のSource配線検査Owner — 2026-11-14
 
-PRL-IT-012の公開Root自己迂回拒否はCoordinatorのpublic-owner-boundary、利用側からの直接接続はWorkbenchのai-shared-task ITとMCPのruntime-activity-adapter ITが所有する。元のRoot三assert・利用側各一assertと変異負例を維持し、Source配線だけの成功から実行時認可・Transport疎通・Reader終了を推定しない。新しい正式項目や全体Passは追加しない。
+PRL-IT-012の公開Root自己迂回拒否はCoordinatorのpublic-owner-boundary、利用側からの直接接続はWorkbenchのexecution-activity-source ITとMCPのruntime-activity-adapter ITが所有する。元のRoot三assert・利用側各一assertと変異負例を維持し、Source配線だけの成功から実行時認可・Transport疎通・Reader終了を推定しない。新しい正式項目や全体Passは追加しない。
 
 ## 未接続Temporary Operationの退役 — 2026-11-12
 
-旧署名準備の未接続Temporary Operationを実装・専用試験ごと退役するため、下段の過去の容量対照に含まれるpurpose513文字／allowedContent65件は現在の自動試験対象ではなくなる。他の現役State・Task・候補保存の検証義務は変更しない。正式IDと旧一時操作の検証sliceの扱いは[QA-000008](../QA-000008/quality_definition.md#未接続temporary-operationの退役--2026-11-12)を正本とし、退役を正式項目全体の成功・免除へ読み替えない。
+旧署名準備の未接続Temporary Operationは実装・専用試験ごと退役した。当時確認したpurpose513文字／allowedContent65件は現行の自動試験対象に含めない。他の現役State・Task・候補保存の検証義務は変更しない。現行の保存・回復の検証定義は[QA-000008](../QA-000008/quality_definition.md#分割保存の観測更新回復)を参照する。旧一時操作の退役判断は[当時の変更記録](../../../99_Roadmap/Changes/CHG-000082/change.md#未接続temporary-operationの退役--2026-11-12)に残し、退役を正式項目全体の成功・免除へ読み替えない。
 
 ## 実行モデルの24 Source配置への追従 — 2026-11-12
 
@@ -192,19 +206,21 @@ PRL-IT-012の公開Root自己迂回拒否はCoordinatorのpublic-owner-boundary�
 
 ## 回復・受領情報の後段容量拒否撤去
 
-既存Task Adapter・状態遷移・受領保存・Cleanup適格性・MCP結果・回復投影へ、129件の回復ID／義務／引渡し／終端／受領と、257件の正規回復ID・対応Home Hashを接続する。正常集合の末尾まで保持し、129番目の不正世代・不正Hashや重複・未参照・能力不一致・未清掃を拒否する。実処置や資源不存在を配列の大きさから推定しない。
+既存Task Adapter・状態遷移・受領保存・Cleanup適格性・MCP結果・回復投影では、129件の回復ID／義務／引渡し／終端／受領を扱う契約を確認する。正常集合の末尾まで保持し、129番目の不正世代・不正Hashや重複・未参照・能力不一致・未清掃を拒否する。実処置や資源不存在を配列の大きさから推定しない。
+
+分割保存の個別試行では、終了または回収が不明なら元の起動世代・実行枠・回復参照を保全し、試行照会に終端結果を出さない。旧単発結果に257件の回復IDを配列で載せる形式は、現行の個別試行結果の検証対象としない。
 
 検証Readerと複数結果の集約は、257件の正規回復IDを切り詰めず保持し、量だけで曖昧としない。不正値・単数／複数の相関差・重複を不明として残す。実AI・Dockerを使わず、実保存・模擬依存・実Source宣言の局所評価を区別して結果を記録する。全体QA・E2Eの成功とはしない。
 
 ## 保存前のモデル件数・本文容量制限の撤去
 
-既存のPRL-UT-006／007／015と保存・Git候補・一時操作の契約へ、129 Objective／1,025 Task、129受入条件・Path・回復義務・受領、65回復ID、長い作業指示・条件・Path、257根拠IDと判断本文の全量を接続する。Coordinator作成・再計画、Domainの候補／保存値／投影とMCP結果検査で同じ量を再拒否しない。重複・未参照・相関不正・Hash不正・安全整数逸脱と、同時実行／再計画の制御は別の負例として維持する。
+当時は単一Projectの129 Objective／1,025 Taskなどの集約を検証した。現在の定義にはこの旧集約を使わない。現行の実保存では、Task・Objectiveの受入条件130件と、Taskの許可パス130件を長い値も含めて確定ファイルから直接確認する。記録全体の容量は、分割保存で16 MiB超の正常な本文を書き込んで読み戻せることを別に確認する。重複、未参照の値、相関不正、本文不正、競合の検査と容量は区別する。
 
-候補selection1,001件・関連CHG101件・長Pathは実Source検査とDomain捕捉、64MiB超Fileと4,097文字Commitは実Git、一時操作purpose513文字・allowedContent65件は新規作成・読戻し・終端回収で確認する。大量selectionの全Git発行と局所入力検査、制限環境のfixture生成失敗と製品判定は区別する。Reader旧名は現行試験の`file-snapshot`識別子・Header・台帳へ追従し、過去Evidenceの名前や安定Context IDは変更しない。正式項目全体のPassへ合算せず、実施結果と未実施範囲はCHG-000082へ残す。全体回帰・実AI・Docker・過去保持物は対象外。
+候補selection1,001件・関連CHG101件・長Pathは実Source検査とDomain捕捉、64MiB超Fileと4,097文字Commitは実Gitで確認する。大量selectionの全Git発行と局所入力検査、制限環境のfixture生成失敗と製品判定は区別する。現行のファイル読取り試験は`file-snapshot`として台帳に接続し、過去Evidenceの名前や安定Context IDは変更しない。正式項目全体のPassへ合算せず、実施結果と未実施範囲はCHG-000082へ残す。全体回帰・実AI・Docker・過去保持物はこの局所確認の対象外。
 
 ## 内部保存と診断表示の容量制限撤去
 
-Domainの内部State・履歴の16MiB、AI選択設定1MiB、通信設定16KiB、Blocker／Decision蓄積4,096件・技術記録64件による独自拒否を撤去する。旧byte境界の直前・一致・超過で正常保存と再読取りを確認し、不正Schema・UTF-8・相関差・Lock／Revision競合の拒否は維持する。Readerは`readStableFileSnapshot(file)`へ追従し、容量引数・旧公開上限定数や互換別名を残さない。実体の多重照合そのものの簡素化は今回別扱いとする。
+Domainの内部State・履歴の16MiB、AI選択設定1MiB、通信設定16KiB、Blocker／Decision蓄積4,096件・技術記録64件による独自拒否を撤去する。不正Schema・UTF-8・相関差・Lock／Revision競合の拒否は維持する。単一保存Stateの16 MiB境界の直前・一致・超過は容量制限撤去時に確認した結果であり、同じ旧形式の試験は維持しない。現行の分割記録は、`work-handoff.contract.test.ts` の共通Codecの試験で16 MiB超の保存・再読取りと、元版が異なる更新の拒否を確認する。Readerの容量引数・旧公開上限定数や互換別名は残さない。実体の多重照合そのものの簡素化は別扱いとする。
 
 Source診断・表示の独自容量／取得件数／切詰めを撤去した対照を既存ERB-IT-004、RFD-IT-005／008へ接続する。この先行段階ではHTTP・MCP・CLIの受信、Git Object展開・再帰深度、子Process出力上限を変更しなかった。全体回帰・実AI・Docker・過去保持物は対象外。
 
@@ -218,37 +234,17 @@ Source診断・表示の独自容量／取得件数／切詰めを撤去した�
 
 ## 判断・阻害条件・履歴の統合候補 — 実装中
 
-### Blockerと提案・回答の1:N接続
+### 判断の回答・適用と再入場
 
-既知問題の進行Gateでは、同scope複数承認の先行回答はanswered／unappliedで保存し業務世代を維持、最後の承認又は明示applyで全関連承認・Blocker・対象状態を一回CASにする反例を追加する。旧回答の上書き・片側適用・再送による二度適用・履歴故障時の再保存を拒否する。return後の対象変更を挟む場合は古い承認を数えず、明示再提案を要する。終端対象への新規要求は保存0、既存再送は再観測だけとする。
+現行の継続判断は同じTaskの停止中の試行に、成果受入の判断は終了した同じObjectiveの調停に対応させる。要求した本人だけが判断を照会・回答でき、対象が異なる要求、不正入力、別主体の回答を拒否する。回答の保存だけでは試行・作業領域の待ち行列を変更しない。
 
-PRL-UT-006のQueue候補と単一保存境界では、active問題中の新規queued／leased／running又はTask reserved／handoffを拒否し、同じ開始候補が問題なしでは成立する対照を置く。結果受領・取消・回復・解放の既存条件は維持する。PRL-IT-014のqueryDecisionsは`{blockers, decisions}`の同改訂・同scope・返却前再認可を確認し、2問題cancel時のpending提案／cancelled問題、承認待ちの未適用／activeを同時観測する。
+PRL-IT-014では、回答ファイルの置換直後に応答が失われても、その判断IDで確定済みの回答を確認する。同一回答の再送は元の結果を返し、異なる回答の再送・別主体は拒否する。判断ファイルの置換が合計1回であり、判断ディレクトリに同じ判断の1ファイルだけが残ること、対象Taskと待ち行列の本文が変わらないこと、ロックが解放されることを確認する。
 
-同対象の承認でも根拠が異なる場合は、順序を入れ替えても双方を未適用・問題をactiveのまま保持し、Projectや元回答を変更しない。正式なexact回復の完了記録はactive問題があっても受理するが、回復参照・世代の差を拒否し、その直後のleased／Task開始は拒否する対照を確認する。
+継続の適用前に元の試行と起動世代を照合する。適用の保存・引渡しが不明なら、新しい試行を作らず元の回復参照を返す。成果受入では、現在の条件と同じ調停で完了したTaskの根拠を照合し、同じ判断の再適用で成果を重複更新しない。REST・MCPの状態照会と現在認可は公開契約の試験で確認する。実保存の試験は実AI・Dockerの結果を代替しない。
 
-Blocker再評価（副次解決・別問題の出現・再分類・異種効果の自動順序付け）はv0.22残件であり、この限定検証から成立を主張しない。
+判断が停滞していても、技術回復は許可された同じ元の対象だけを扱う。判断の履歴とは独立して、途中記録・回復ID・実行枠の保全を確認する。
 
-PRL-UT-015は、一つのBlockerへのreturn／wait→再提案→accept適用、無効化→再提案→cancel適用を確認する。提案ごとに回答は0..1件で上書きせず、同じblockerIdを履歴にも保持する。拒否・保留・未適用はactive、承認適用だけresolved、中止適用はcancelledとして解消と区別する。再提案の別回答先・別対象・pending中の二重提案・終了済みBlockerの再開を拒否し、旧提案への遅延回答・未適用回答のapply・無効化で現在問題を変えないことを確認する。
-
-同じ項目で、Queue終了は未解決Blockerを判定し、元提案がinvalidatedでも新しい明示中止とTask／Lease終了条件が共同成立すれば終了できることを確認する。退役は問題単位で、全提案の履歴確認・Project／Queue／結果の参照不存在が必要。一件の履歴欠測、片側除去、過去提案だけの除去を拒否し、原本を保持する。
-
-同scopeに別Blockerを二件以上持つ場合、一方のcancel適用で同Project・Milestoneのactive問題だけがcancelledとなり、各提案・回答・現在参照は不変であることを確認する。別Milestone・終了済み問題は保持し、偽／未適用のcancelledByDecisionIdを拒否する。中止参照の先行退役を拒否し、共同退役又は参照元からの順序を確認する。技術回復が未完了なら問題を中止終了してもQueueを退役できないことを独立に確認する。
-
-PRL-IT-008／014の公開受入・継続判断試験は、明示blockerIdを搬送し、保留→同じ問題への承認、無効化→同じ問題への中止を実State／Historyで確認する。異なるPrincipalによる再提案は保存0、過去提案の本文不変、同じ問題を示す履歴を観測する。旧一対一のfieldを補完する互換Readerや過去記録の操作は行わない。
-
-PRL-IT-014の再送反証は、事前applied観測後に現Stateで不在になった場合、同IDの別本文・別status、別回答を含む。`expectedApplied`の一致確認を同Owner内・履歴再入場前に行い、不一致ならState／History処置0で止める。同じappliedの正規再送は履歴だけを確定しState本文不変とする。比較値は認可又は永続的なAuthorityではない。
-
-明示受入の公開入口は新判断集合へ接続する。PRL-UT-015は要求→回答のメモリ内合成と四区画の再導出を反証し、PRL-IT-014は一回CAS・履歴故障後の同一再送保存0・新集合Queryと認可拒否を確認する。既存PRL-ST-009は公開受入の三選択、同一再送の状態本文不変、適用済み／履歴未確定の結果搬送と履歴再入場を確認する。PRL-IT-008を現行acceptResultの実保存へ置換し、継続判断の公開入口と旧Host Store撤去も同じ限定回帰で確認する。旧Portの過去結果は流用しない。
-
-PRL-UT-015／IT-014では、要求時の回答先`respondentPrincipalId`と回答Principalのexact一致を追加確認する。別主体・回答先欠測は補完せず拒否し、要求・回答の履歴にも回答先を保持する。実保存の別主体回答ではState／Historyの本文不変を確認する。Coordinatorの状態照会はPPR-UT-006の未認証拒否と、既存PRL-ST-009の認証Context付き状態投影により、旧Host Storeを本人確認へ使わずRoot・Revision・非開示境界を維持することを確認する。継続判断の要求・回答も同じ認証Contextと新集合へ接続する。
-
-Objective受付からも旧Host Storeの開閉Gateを外す。既存の公開操作結合試験では旧Store opener自体を撤去し、認証Context付きのObjective受付・状態照会・既存の品質受入と再入場が、Host Storeを一度も開かず成立することを確認する。未認証のObjective・照会・判断要求は引き続き拒否し、実AI・Dockerを代替するfixtureの成功を実E2Eへ換算しない。
-
-新しいPRL-UT-015で新モデルの要求・回答・適用・失効・履歴投影を確認し、同じSuite内の既存PRL-UT-007は受入遷移の義務として維持する。質問・表示付き選択肢・Principal・回答理由・根拠を保持し、未適用理由、保留適用時の同世代・同状態・Blocker未解消を確認する。時間経過による非失効、旧期限field／期限切れ履歴の拒否、異種選択肢、世代差、未知field、getter／Proxy、壊れた既存判断の再適用・失効を反証する。履歴は要求時点へ未来の回答を混入せず、同じ判断から同じID・本文を再構成する。
-
-純粋候補では対象State／Queue／Blockerの片側更新拒否と、同一回答の再観測を確認する。判断に期限は設けず、要求・回答・適用の日時順序と未来回答拒否を維持し、回答時刻と適用時刻を区別する。新しいPRL-IT-014を判断State／Historyの直接保存境界へ割り当て、受入判断の一回保存、同一再送保存0、別回答拒否、新Schemaでの旧版拒否を確認する。既存PRL-IT-012の公開TransportとPRL-IT-013のTask／Recovery再入場の義務は変更しない。Queueを含む公開判断と後日適用は自己生成Repository・実Lease・State／履歴の限定試験へ接続する。実AI／Dockerの再成立は別Gateである。単体・限定ITの件数から6項目全体の完成又はQA全体Passを主張しない。旧保持物の移行は実施しない。
-
-同じ選択ITで、State確定後のhistory rename失敗を注入し、適用済みと履歴未確定を分けた返却、元判断の保持、同回答再入場のState保存0と履歴全件確定を確認する。部分行・同ID別本文は上書きせず、退役も保存0で拒否する。正常履歴へ戻した後だけ、非参照・終了済みのBlockerと関連全提案を退役し、長期履歴と対象の適用状態を保持する。退役後の同ID新規発行も履歴が保持されていれば拒否する。これは自己生成Repositoryの故障注入であり、旧記録移行や実AI・Dockerの実境界確認ではない。
+継続判断・成果受入は、同じ停止試行、回答者、元の調停の根拠、再送と閉鎖を照合する。保存準備は現行の定義操作を使い、判断試験のためだけに別の保存入口を用意しない。
 
 ## 終了記録の改訂と前版相関 — 2026-11-11
 
@@ -264,7 +260,7 @@ PRL-IT-012の既存取得・解放・Owner喪失回復に、wx Fileへの接続�
 
 ### Core公開入口の分離確認 — 2026-10-28
 
-共通保存先の切替は既存`PRL-IT-012`／`PRL-IT-013`へ接続する。自己生成Rootで旧領域のDirectory・File・junction・観測不能・親実体差を用意し、空初期化の処置前拒否を確認する。初回出版中の後発出現はunknownと同じmarker／pendingを保持し、再入場の上書き零・両本文不変・正本不存在を観測する。新正本成立後の通常Reader／Writerは旧領域を探索せず、Schema・CAS・Kernel排他・一回使用証拠を維持する。これは実データ移行・旧保持物の回収試験ではない。
+現行の初回準備は、未初期化と観測不能を区別する。Directの配置確定が中断した場合は、途中版を保持し、通常受付の再送では上書きせず、同じ途中版を明示回復した後に通常受付を続ける。
 
 `PRL-IT-012`ではCoordinator／ExecutorのModule解決を拒否した実子ProcessからMCPとWorkbenchのPackage Rootを読み、正式Factory／HTTPを通して初期化・定義CRUD・保存・再読取り・古いCAS拒否を確認する。MCPの既存同期結果Inspectorも同条件で同期呼出しし、単体Toolだけの読込み成功で上位入口の成立を代用しない。Automation区画の非対象保全と保存不明は既存Domain実保存シナリオで別に確認する。
 
@@ -292,7 +288,7 @@ Caller Task Graphの[公開入力契約](../../../06_Architecture/Details/execut
 
 Task実行／Review条件、Objectiveの集約受入条件、実行全体のMilestone条件は別のOracleで確認する。Task成功から上位acceptや文書更新を自動生成しない。Mapだけで実保存・Process終了・実AIを成立扱いにせず、各既存QA Ownerの必要な実境界へ接続する。
 
-文書のMilestone／Roadmap／WBSと実行状態の[用途境界](../../../06_Architecture/Details/execution-model/01_Architecture.md#model-boundary)を既存PRL-IT-008／012へ接続する。実行内Objective／MilestoneのacceptedやTask completedだけで文書の進捗・正式受入を変更しないこと、Callerが明示した文書処理以外の文書更新を発行しないことを負例とする。小・中規模Taskの分解済み入力はCallerの責務であり、自動文書解析・WBS生成・同期を新しい完了条件にしない。現行公開入口の1 Objective＋1 Task包装と目標のTask Graph搬送を区別し、後者はNot Run。値・APIの移管が文書管理の別正本を作らないことを確認する。
+文書のMilestone／Roadmap／WBSと実行状態の[用途境界](../../../06_Architecture/Details/execution-model/01_Architecture.md#model-boundary)を既存PRL-IT-008／012へ接続する。Objectiveの成果受入やTaskの完了だけで文書の進捗・正式受入を変更しないこと、Callerが明示した文書処理以外の文書更新を発行しないことを負例とする。小・中規模Taskの分解済み入力はCallerの責務であり、自動文書解析・WBS生成・同期を新しい完了条件にしない。現行公開入口の1 Objective＋1 Task包装と目標のTask Graph搬送を区別し、後者はNot Run。値・APIの移管が文書管理の別正本を作らないことを確認する。
 
 [API・状態境界の引渡し](../../../06_Architecture/Details/execution-model/01_Architecture.md#verification)を既存項目の下位シナリオとして受け取る。新しいLocal Itemを発行せず、旧Passを継承しない。以下はすべてNot Run。
 
@@ -327,92 +323,33 @@ Task実行／Review条件、Objectiveの集約受入条件、実行全体のMile
 
 独立評価器・旧署名・旧codec専用の開発義務は撤去した。通常実行・保存・共通Lock・回復は既存Ownerの契約で維持する。具体的な残存確認はQA-000010に従い、旧方式の本文・試験を残さない。
 
-## 耐久受付と実行開始の分離の検証条件 — 2026-10-25
+## Task受付と引渡しの検証
 
-[Task受付と実行開始の境界](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#task-acceptance-execution-boundary)を、既存`PRL-IT-013`とWorkbench境界`ERB-IT-021`で確認する。受付保存の失敗ではacceptedを返さず、保存成功後の返却はexecute・操作保存・running通知より先となる。返却後の同じOwnerがPromiseを保持し、即時Cancel／close、Lease取得・starting保存失敗を終端又は元回復義務へ接続する。Client切断は明示Cancelと分け、Taskの同ID観測と継続、応答喪失時の自動再送0を確認する。accepted直後のProcess喪失からfresh Ownerで同記録を読取り、本文再送0・未開始終了・Lease残存0を観測する。Taskのrunning表示をProvider Effectの証明へ換算せず、個別試験から実AI・元ECONNRESET解消・全体QA成立を推定しない。
+[Task受付と実行開始の境界](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#task-acceptance-execution-boundary)に従い、`work-admission.contract.test.ts` と `work-handoff.contract.test.ts` で、受付確定、元の試行への引渡し、別作業領域への非波及、取消と終端を分けて確認する。受付や引渡しの結果が不明な場合は元の参照を保ち、別の試行の開始・完了に読み替えない。
 
-上記のHTTP検証Toolは通信Clientだけを固定Node子Processへ分離する。Task Owner・取消・保存・回復は従来の親側が所有し、API・15秒HTTP期限・Reader清掃1秒を変えない。子へ渡すのはloopback URL、固定Route、用途限定Form／操作Tokenだけとし、Provider資格・Repository Root Capability・親環境を渡さない。新しいTask Worker／Queueや同文再送の冪等性契約は追加しない。
+公開境界では、受付・応答の状態と同じTask・試行の照会を対応付け、通信の切断を試行への明示取消や自動再送と混同しない。代役で確認した受付・取消・回復から、実AIの起動、外部処理の成立、回収完了を推定しない。
 
-`ERB-IT-021`では、正常応答、切断、HTTP期限、子起動・pipe・出力上限・終了値不一致、結果出力後の終了欠測を区別する。親は元の子へ終了要求を最大一回発行し、実close前に結果を成功にしない。親event loop上の20秒監視と終了要求後2秒待機はProcessの観測期限であり、HTTP期限の延長でも、親の同期処理中を含む壁時計上限でもない。終了未確認は同Clientの次要求を拒否し、Taskの一次結果・同じ回復参照とは別に保持する。ToolはClient→Task Ownerを含むServer→自己生成試験物の順で終了条件を確認し、Client close故障でも既存Server closeを必ず実行する。
+## 分割保存と技術回復の検証
 
-計測はClient POST開始、Server POST受信、耐久受付完了、Server応答finish、子Clientのheaders受信・本文完了、初回GETを有限の非秘密時刻として相関する。親のclose callback処理時刻を子の実終了時刻と同一視しない。実保存HTTPで通常完了・明示取消・応答喪失後の同ID継続を確認し、POST後の子故障では再送せず一回の既存状態照会から同ID結果・回復参照を保持する。同Process Clientの既存期限超過と元ECONNRESETを解消済みにせず、別Processでの成功だけから原因を断定しない。
+過去の単一保存、受領待ち、配送の終了記録を対象にした条件と結果は[当時の統合計画](../../../99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#375-保存統合bの最終確認)に残す。現行の試行・実行枠・判断・技術記録の検証には、その試験結果を流用しない。
 
-## 保存統合B案の検証条件 — 2026-10-22
-
-Lease固定候補は九用途について、資源不存在→Root→mark、元intent一致→Lock観測、回復時の元Root／Queue／intent全文、strict boolean、同期Root二field、観測throwとmark零回を`PRL-UT-006`で反証する。取得／解放／Owner喪失回復／取得unknown終了の証拠は本文・Hash・世代・外側freezeを比較し、現在の実Lock処置と区別する。履歴三用途では既存pendingの観測短絡、Queue退役のepoch一回・採用結果のみの零回、履歴null／非同期と後続行未観測、対象外全文を確認する。実Ownerでの出版失敗・再入場・Lock解放は`PRL-IT-005`／`PRL-IT-011`／`PRL-IT-012`の既存Oracleで別に確認し、局所値試験へ置換しない。
-
-後続のDomain保存移管では、[十九固定用途の署名と観測位置](../../../99_Roadmap/Changes/CHG-000082/runtime-domain-storage-after.md#runtime-domain-fixed-storage-uses)を母集団として既存項目へ接続する。`PRL-UT-006`／`PRL-UT-007`では世代・ID・相関、対象外区画全文、借用／生存観測の0／1回、時計0／2回と順序、throw・Promise／thenableを反証する。`PRL-IT-011`／`PRL-IT-013`では同じ実短期Owner、実保存一改訂、無変更時bytes不変、保存前後Owner失効、解放不明、同じpending再入場、別Process競合を確認する。単発更新の借用が前状態検査より先に発生する既存順序を、Queue一般更新の順序と混同しない。Scheduling／回復発火・実Lease・Process判断のOwnerをDomainへ移した試験で置き換えず、同じ一回証拠Mapの二重化・任意Snapshot取引公開・旧Writer残存も確認する。各用途の部分成功を物理閉包の全面移管・Core単独成立・実AI成功へ合算しない。
-
-[単一保存Lifecycle](../../../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#unified-storage-lifecycle)の採用により、旧七Sourceのbytes凍結は移管元保証の照合として扱う。新方式の単一Writer・共通Owner・原子受領・履歴のSource接続と旧試験移行、外部AIなしの固定全体回帰は完了し、限定実Filesystem／別Process再入場を評価済みである。限定独立再確認済みであり、全異常経路の集約・実AI／実Dockerを含む実境界一体・全体QA・Releaseは未完了として、限定成功を全体Passにしない。[現在の結果と残件](../../../99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#375-保存統合bの最終確認)と過去の旧ACK試験を区別する。追加条件は既存項目へ接続し、新Runner・Registry・Lock Frameworkを作らない。
-
-後続の[Source構造再設計](../../../06_Architecture/Details/coordinator/01_Architecture.md#161-保存統合後のsource構造再設計)では、File数ではなく各Ownerの入力・出力、私有状態、開始・取消・回収・結果受領と既知利用側の不変性を確認する。`PRL-IT-012`の純粋依存閉包、`PRL-IT-005`／`PRL-IT-013`の受付・保存・回復接続、既存Task状態遷移試験へ変更意味に応じて追従する。型専用のPortを実装Ownerと混同せず、試験のPath・抽出位置だけを更新する場合も拒否条件・負対照を維持する。Storage六Fileは人間承認された同一Symbolへのimport参照先変更だけを許容し、旧／新Symbolの型・実体・本文の同一性とimport以外の差分0を確認する。公開Root・全利用側・Symbol／Catalog／Test Relationも追従する。Bの旧結果は比較基準であり、移管後の実行成功へ流用しない。Provider・Docker・Nativeの保証は各QA Ownerの既存項目を併用し、この構造整理だけで実境界やQA全体をPassにしない。
-
-State九Fileへの再配置では、`PRL-IT-012`でmodel／request／projectionの実行時依存閉包を照合する。保存Writerの値検査がquery／observation／storage／実行Ownerへ逆依存しないこと、Clock／Leaseの型移動だけで実装や新Ownerを生成しないこと、B六Fileが同一Symbolへのimport参照変更だけであることを反証する。照会・Cursor・入力Snapshotの意味検査はQA-000004の既存項目へ接続し、同じ試験を二重の正式成果へ数えない。Source移管後の根拠は未取得である。
-
-| 既存項目 | 新方式で確認する条件 |
+| 境界 | 反証と観測 |
 |---|---|
-| `PRL-UT-006`、`PRL-IT-012` | 同Repository／Task／Attempt／論理操作／実行操作／回復参照／結果の相関。別結果・別Attempt・同じ回復参照への異なる結果を拒否し、初回受理世代を維持する |
-| `PRL-UT-006`、`PRL-IT-013` | Operationのない開始前拒否、委譲結果不正・通知矛盾、差替えExecutorを区別し、空の技術集合からcleanup成功を推定しない。複数executor／reviewerの元参照とretry前Attemptの必要な受領・義務を保持する。Docker以外のLease／判断／Process安全状態の義務を技術Operationへ付け替えない |
-| `PRL-IT-011` | Task更新・Operation終端・結果受理・履歴更新の競合を単一保存改訂と短期排他で直列化。同じ真正OwnerからのReader反復再入場・保存Lock再取得0、競合取得拒否、偽造・コピー・解放済みOwner拒否を確認する。借用中の`ownerHeld=true`／`lockReleased=false`、外側一回解放、読取り前後のstate bytes不変を個別に観測する。実行Lease／Home／Host排他の寿命は維持する |
-| `PRL-IT-012`、`PRL-IT-013` | 履歴確認前の耐久受領保存を拒否する。確認後、耐久Consumerの受領事実を一度保存し、Task反映とProducer内部配送待ち解消を同じ更新で確定。結果保存済み未受領は搬送・受領だけを再開し、受領保存済み応答喪失は同じ確定を再観測する。二重適用・再配送・再受領と受領前のOperation整理を拒否する |
-| `PRL-IT-013`、`PRL-ST-003`、`PRL-ST-004` | 開始前／開始後取消と親喪失を分け、実合成子Processのjoinを観測。元Identity・unknown・一次失敗・未解決義務を保持し、保存値から実行Capabilityを再生成しない |
-| `PRL-ST-001`、`PRL-IT-012` | 公開入口から同じWriterへ到達。CLI／Workbenchへ表示・既読ACKを追加せず、一時返却失敗を技術回収未完了やAI再送へ変換しない。Task完了をWorkspace終了・Commit／Merge／採用にしない |
+| 定義・途中版 | 実ファイルで開けない途中版・部分書込み・確定失敗・置換後の応答喪失を分ける。確定版と別の記録を保全し、同じ書込みが不明なら回復参照を保持する。残った途中版を再送で上書きしない。[受付・保存](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts) |
+| 引渡し・取消・排他 | 同じ作業領域への二重引渡し、古い取消による新しい試行の変更、解放未確認を成功にすることを反証する。解放と回復記録の保存がともに不明なら元の短期ロックを保全する。[実行枠](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts) |
+| 判断の回答と適用 | 回答の確定と試行への処置を区別する。異なる対象・停止世代では適用せず、回答の応答喪失は同じ確定結果を返す。適用開始の保存が不明なら処置せず、待機行列の反映が不明なら同じ回復参照を保ち再処置しない。[判断を含む受付](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts) |
+| 起動・段階・回収 | 同じ試行の開始、段階完了、Process終了、資源の回収、試行の終端保存、実行枠の解放を別々に観測する。実行を再発行せず、同じ参照で処置する。技術操作や試行の記録の欠測から回収を推定しない。[試行と取消](../../../40_Develop/coordinator/tests/integration/work-attempt-execution.contract.test.ts)、[公開回復](../../../40_Develop/coordinator/tests/system/recovery-matrix.contract.test.ts) |
+| 公開入口と中断 | HTTP・MCPで受付と完了を区別し、CLIは元の試行の結果を待って取消する。規格外の入力を処置前に止め、公開結果の再取得と新規実行を区別する。[CLIの終了と取消](../../../40_Develop/coordinator/tests/integration/task-cli-cancellation.contract.test.ts)、[公開試行の並行検証](../../../40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts) |
 
-これらのSTは、実AIなしの合成Process／依存でも接続と中断を確認できる範囲を先に実施する。実Provider・Docker隔離の全体成立へ昇格しない。②のAI再試行・保持物操作は許可範囲外である。
+型や値の局所試験は、実ファイル・実Processの排他と再入場の試験を代替しない。代役の提供元・Dockerによる成功を、実AI・実Dockerと組み合わせた試験の結果に数えない。
 
-`PRL-IT-012`／`PRL-IT-013`では、通常Taskの捕捉済み結果集合の全件一括受領と、複数Docker回復のexact参照単位の逐次受領を区別する。各CASでは受領・対象配送解除・適格Operation除去が一体であり、回復中は未受領の残存Operation参照を保持し、全対象受領後だけ`executor_result`へ切り替える。既存`PRL-UT-006`の値反証も接続し、通常二件目不正では全件受領0、回復一件受領では対象だけ除去・残り保持、最終対象前の`executor_result`拒否、未受領参照欠落・除去済み参照残留・配送片側除去の拒否を確認する。通常原子受領、回復再入場IT／ST、純粋モデルの結果母集団を合算して一種類の実境界保証にしない。
+## 作業領域の対象・並行実行とGitの検証
 
-C物理統合候補は単一Coordinatorの150 Sourceと元両Rootの120実行値・型の保持、全Consumer・Catalog／Symbolの新Path、単一bin／template／Package入口の同じ受付を検証する。Taskの純粋閉包へExecutionを混入させず、指定値型だけの型専用辺を確認する。外部送信四Decisionと一端末実体の移管では、同意Hash・Grant・一回性・元Process poisonを保持する。保存は二Fileの三specifierだけを許可し、残る五Fileのbytesと保存意味を維持する。Source観測Scope v2は旧配置のv1と同値と扱わず、旧Packetの移行はフロントAIが再生成する。以降のC前のbytes一致・二Packageという検証記述は基準時点の義務であり、C後の物理構成を要求しない。
+[実行先の結合と検証境界](../../../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#workspace接続の実装順序と移管先)に従い、保存・回復の対象であるリポジトリと実際に編集する作業ツリーを区別する。DirectとIsolationの両方で、先行Taskの終端と後続Taskへの引継ぎを確認し、Task完了・取消・回復で作業領域を削除したり自動でコミット・マージしたりしないことを観測する。
 
-Cの入口切替は[公開入口と同意の境界](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#c-integration-entry-boundary)へ接続する。direct／interactive／automation各Project／Taskの六経路、元stdin・PID・cwd・環境、128KiB／EOF／UTF-8／JSON拒否、Node・TTY・JSON条件、取消一回搬送・join・公開終了値を既存CLI結合項目で確認する。未使用Human表示の撤去では、取消・回復参照・cleanup・機密非公開の義務を実JSONへ移し、doctor表示は維持する。Root検査は値と型、namespace・inline type・dynamic importを含め、外部保持と内部直接接続を分ける。試験専用公開名も、公開保証か内部検査かを確定する前に義務を削除しない。同意と端末の移管では同じHash・Grant・Map・Process安全状態、期限・一回性・失効・端末終了不明の反証を維持する。文書棚卸しはSource接続や実送信成功の証拠ではない。
-
-先行CLI整理では`PRL-IT-012`に対し、`request.ts`のimport-only無出力とProject拒否JSON bytes・終了値を実Processで確認する。`ERB-IT-003`の取消接続検査では、引数拒否の先頭guard内出力とfinally後の終端出力を別に照合し、拒否return欠落と終了前追加出力を反証する。Human表示の専用試験撤去を、Domain共通結果の`RCM-UT-016`廃止とは扱わない。元結果・回復参照・機密非公開の既存義務は実JSONと元結果の検査に残す。
-
-Cの三接続は[接続設計](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md#c-integration-three-connections)に対し、既存`PRL-IT-012`・`PRL-IT-013`等の検証を移管先へ接続する。Task Identity検査と単発実行の値検査を混同せず、元Controlの同期配送捕捉、Executor初回開始とReviewer通知、重複・終端後通知、通知false／throw／欠測、開始前後取消・取消例外と元完了joinを確認する。技術開始の第5〜第8引数に搬送する用途・実行対象・記録メタデータ・Host情報、助言と編集、Workbench／CLIの一時返却とObjectiveの耐久記録を別母集団として扱う。
-
-回復では技術終端・cleanup・実履歴確認後、Task反映・Root受領本文・配送待ち解除を確定する単一CASを確認する。保存前失敗、保存後応答喪失、readback失敗、Owner解放不明と同じ候補の再入場を分け、exact参照を保持する。Provider・資源回収を再発行せず、私有CapabilityをIDから復元しない。元Map・Writer・短期Ownerを複製せず、既存の不正入力・相関差・失敗Oracleを維持する。
-
-Cの物理移管当時は保存七Sourceを凍結し、同一実体へのspecifier追従だけを許可した。保存統合Bでは採用済み範囲の凍結を解除し、単一Snapshot・Writer・Ownerと原子受領へ接続する。旧bytes一致を新方式の根拠へ流用せず、競合・世代差・保存中断・読戻し・解放不明と利用側を現候補で確認する。
-
-判断入口へのPrincipal観測の同居では、関数本文・Headerの移管前後一致とRootの公開集合を静的に照合し、既存の公開Owner境界・判断操作の回帰を実施する。呼出しごとの保護Store観測、completed以外のunknown、未作成Storeの初期化可能性を変更しない。配置の同居を認証・Authority拡張や実Storeの新しい保証成立と扱わず、保存七Sourceは変更しない。
-
-Executionの準備接続では、両Providerの同期prepareが不変の完全選定・試行番号・Home四値から計画を直接返すことを確認する。準備Store・二WeakMap・消費tokenを設けず、現在Operation、用途別Packet、Provider・役割・試行の不一致を受付で拒否する。Taskの開始／終端投影と助言のRequest／Dispatch拒否・unknown分類、元Signal、一回開始、元Host参照、実cleanupを維持する。内部export縮小はRoot公開集合を変えず、Storageの本文Hashと実Ownerの保存条件を維持する。
-
-統合前の構造整理では[両Packageの移行計画](../../../99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#24-両packageのafterを基準にした統合前整理)を既存の単発実行・上位Task・元観測・状態保存の検証面へ接続する。基準83／71 Sourceの処置対応を確認し、削除前に全Consumerと保持Capabilityを照合する。統合前はRoot公開集合・値契約・拒否理由を維持し、開始通知、取消join、元結果・exact回復参照、観測失効、Writer内fresh再確認、本番／候補の独立性を確認する。Cの公開切替は新入口から全利用側までの閉包を別途確認する。
-
-活動Readerの移管では、`state/activity.ts`と値契約・検査・Cursor三Fileへの本文移管を照合し、Workbench／MCPとExecution Intelligence接続、Source・Cursor・ページ境界・欠測・競合の意味を維持する。履歴はEIの正本に残し、状態照会への配置をState Writerの統合と扱わない。共有保存Bindingは`state/binding.ts`で同じRoot bytesから導出し、Objective／Decision／Task／Workspace／状態照会の直接Consumerを接続する。三層RecoveryとStorage凍結を確認し、Schema bytes・Hash・Lock／CAS・pending／marker・履歴時刻・ACK・操作除去を配置変更で変えない。新しいRegistry、永続State、Lock、互換中継、重複Writerを増やさず、旧Path不存在だけから移管完了を推定しない。文書計画の確認はSource接続・実境界の成功へ換算せず、将来の削除候補を既存の検証義務から除外しない。
-
-CLIの責務整理では、元Errorを実行側で登録してCLI表示で同じ回復参照を取得でき、コピーErrorから参照を復元しないことを確認する。現在Rootの検証失敗は回復対象Readerへ進まず、Reader欠測・解放不明・単一一致不成立は停止する。端末のcleanup unknown→同じProcess poison、Signalの一回取消・登録Rollback・解放結果、Node版のEffect前拒否、旧Path中継なしと公開Root集合不変を、移設先の既存単体・結合・操作境界試験へ接続する。実行中の処理がないことやSource配置だけを、実Docker回収・実Provider成功の証明にしない。
-
-C前のTask入力／助言分離では、既存入力Snapshot、助言受付・固定選定／配送／結果、Provider実行、Task／開発Taskの試験を移設先へ接続する。Task入力が助言Moduleの実行依存を読み込まないこと、公開Rootの関数名集合が不変であること、既存の拒否・取消・一回送信・cleanup／unknownを保持することを確認する。入力検査成功を実AI・実Dockerの成立へ昇格しない。
-
-元観測の限定分離は既存ERB-IT-002／ERB-IT-004とPRL-IT-013の検証面へ接続する。本番・候補Ownerの交差、コピー結果、別Owner／操作／回復参照、同期callbackの正常・false・throw後失効を反証する。外側確認後に失効した通知はWriter排他内で再確認して拒否し、本文を変更しない。照合Ownerは既存の非耐久二WeakMapだけを持ち、Root公開・Map公開・再入場時の復元を追加しない。限定試験を実Dockerや実AIの成立へ昇格しない。過去Evidenceと全体品質評価は維持する。
-
-## Workspace方式の追加検証条件（2026-10-17）
-
-2026-10-18の公開結果搬送では、`PRL-UT-006`／`PRL-IT-012`とMCPの`PRL-UT-014`へ、同Task／Attempt／Operationの変更観測をObjective結果まで保持する検証を接続する。DirectのnullとIsolatedのUUID、対象相違・混在・重複・Accessor／Proxy、入力後のnested値変更を確認する。観測がない応答と観測不正のnullを空の変更一覧へ丸めず、既存失敗の一次理由・回復・cleanupを保持する。
-
-実受付・実Writer・DispatcherからMCPの最終公開まで、内部Task完了／公開採用待ちを区別して観測する。raw完了の安全条件を緩めず、内部結果の意味・旧Bundle Consumerをこの表示是正で変更しない。有限Provider代役の結果搬送成功から、旧Bundle統合停止・読取り助言・Workbench切替・実Providerの成立を推定しない。
-
-Orchestratorへの接続では[保存・搬送・終了の実装順序](../../../06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#workspace接続の実装順序と移管先)を対象に、実Git・実state Writer・既存利用調停を組み合わせる。AI実行は有限の代役にできるが、Git・保存・利用調停を一括mockで代替しない。
-
-| 既存項目 | 追加する反証と観測 |
-|---|---|
-| `PRL-UT-006`／`PRL-IT-013` | Workspace所属・対象の欠落／変更／不一致を受付・取得後・retry・Replanで拒否。二Taskで同Workspaceを継続し、先行Task終端と通常履歴整理でTree・現在Workspaceを失わない |
-| `PRL-IT-012`／`PRL-IT-013` | linked起動でも所属Repositoryのstate一つへ保存し、選択した実行Treeだけへ到達する。状態・認可・回復・配送のRootを実行Treeへ混同しない |
-| `PRL-IT-011` | 複数Processの同対象取得競合、取得後の対象／世代変更、終了処置中の新Task受付を既存調停で拒否。既存binding-wide直列化解除や別Workspace並行成立を単体結果から推定しない |
-| `PRL-IT-013`／`PRL-ST-001` | QA-000005の採否と接続し、取込済み又は不採用・破棄確定後だけ削除へ進む。旧Bundle採用をGit取込としない。継続・明示保留・実行中・回復／配送未解決は削除せず、Directの現在Tree／通常Branchは対象外 |
-| `PRL-IT-013` | VC更新後の保存失敗、Worktree除去後のBranch失敗、次Processの再入場を確認。同じ対象・期待HEAD・成立済み段階を保持し、二重実行・別対象削除0。不要な現在記録は履歴確定後整理し、資料残存はOwnerへ返す |
-
-VC単独の実Git試験はこの上位結合試験の代替ではない。本表のうち今回実施する限定結合は`workspace-lifecycle.integration.test.ts`へ接続する。既存結果を新方式のPassへ転用しない。
-
-Merge後分析は既存`PRL-ST-001`／`PRL-IT-013`へ追加する。Merge成功後の分析成功・失敗・取消・保存中断後再入場を分け、対象Workspace・取込Commit・Task・分析資料の相関、元Merge結果とRefの保持、分析段階からの自動Rollback／追加修正／Merge再発行0を観測する。先行する明示MergeのEffectを0とは主張しない。資料保存が失敗してもMerge未実施へ巻戻さず、分析未完了と必要な再分析・人間判断を返す。古いCommitへの分析を現在の完了へ昇格しない。
-
-[Workspace詳細](../../../06_Architecture/Details/coordinator/05_Workspace.md)の`orchestrator.workspace-task-target`（ARCH-000004／000012）を追加条件として導出する。`PRL-UT-006`は対象結合・方式・状態判定、`PRL-IT-011`は同Workspace競合／別Workspace並行と共有資源制限・複数Process取得、`PRL-IT-012`はWorkbench／MCP／CLIの共通Task搬送、`PRL-IT-013`は元Attemptの再入場を確認する。`PRL-ST-001`／003／004は通常実行・取消・親喪失の公開経路で、Repository／Workspaceと開始・結果・保存・終了後資源を相関する。`PRL-UAT-002`は対象・判断待ち・再開を利用者が区別できるか評価する。取消時のContainer／Process回収を継続Workspaceの削除・resetへ変換せず、既存dirty・他Task成果の前後不変を観測する。旧Queue／Lease試験から新方式の並行・再入場成功を推定しない。
-
-既存`PRL-IT-005`では共通Attemptへ渡す借用対象の明示null・別Root・Getter・Proxyを拒否し、取消済みでも違反理由が変わらず技術依存に触れないことを確認する。借用先の既存対照試験では、元入力と同内容で独立した凍結結果を技術開始に渡し、Main／Linkedのdirty基準と所有寿命を変えないことを確認する。
-
-本節の全体評価はNot Run。限定結合は実Git・実Writer・既存Lease、二Task継続、保存Rootと実行Tree分離、別Processの競合・再入場、保存前open失敗とRef削除失敗を対象とする。再観測時の別HEAD／dirty／locked／prunable、破棄時の既終端Queue結果保持、委譲前拒否の回復非発行も反証する。保存失敗の一地点を全保存障害・実Process強制終了の実証へ一般化しない。回復／配送未解決、retry／Replan、履歴整理後継続、実Provider・公開Surface・Git採用・Merge・利用者受入は未確認として残す。既存Local Itemの元結果・旧方式のEvidenceは維持し、新方式へ継承しない。UT、IT、公開ST、利用者UATを相互代替しない。実施結果は[変更記録](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md)へ接続する。
+- 同一作業領域は二重に実行せず、別作業領域の受付・実行に妨げが波及しないことを[並行試行](../../../40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts)で確認する。
+- 作業領域の作成・破棄、実行枠を取れない場合の拒否、同じ破棄要求での続行、同じ対象以外を処置しないことを[作業領域の結合試験](../../../40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts)で確認する。
+- Gitマージは通常のGitの結果を観測し、Objectiveの成果受入の根拠にしない。Git単独の正常試験を、認可から操作後の状態までの上位結合試験の代替にしない。
 
 成果物種別: Quality定義
 Quality ID: `QA-000003`
@@ -442,7 +379,7 @@ Snapshot検査の既存ヘルパーへ接続する際は、Descriptor自身の`v
 | [UX-000005](../../../02_UX/Definitions/UX-000005/ux_definition.md) | `ux-000005.qa-000003` | UX Definition（利用者成果・重要場面・重要な失敗） | 内部タスクを逐次操作せず、目的・受入条件・統合状態から節目の完成と必要な判断を理解できる。節目が停止した場合も、受入条件と現在状態を失わず、同じ目的・節目・判断点へ再開するかを判断できる。重要場面「タスク成功と節目完成を区別する」で、避ける失敗を利用者が正常状態や完了として誤認しない。入口、実装または利用主体が変わっても、この利用者成果の意味を維持する。タスク数や部分成功を完成へ畳む表示と、停止後に目的・受入条件・判断点を失った別の節目として再開する挙動を反証する | ST／UAT | `PRL-UAT-002`、`PRL-ST-001`、`PRL-UAT-010` |
 | [UX-000021](../../../02_UX/Definitions/UX-000021/ux_definition.md) | `ux-000021.qa-000003` | UX Definition（利用者成果・重要場面・重要な失敗） | 応答喪失後に新規実行せず、現在の利用権限で同じ依頼の状態・結果・回復義務へ戻れる。重要場面「再実行するか判断する直前」で、避ける失敗を利用者が正常状態や完了として誤認しない。入口、実装または利用主体が変わっても、この利用者成果の意味を維持する。再接続時の外部作用（Effect）の二重実行、古いセッションの決定権限および別依頼への誤結合を反証する | IT／ST | `PRL-ST-004`、`PRL-IT-005` |
 | [UX-000022](../../../02_UX/Definitions/UX-000022/ux_definition.md) | `ux-000022.qa-000003` | UX Definition（利用者成果・重要場面・重要な失敗） | 失敗後に残存の由来・影響・再入場先を理解し、必要な回復を行って不存在まで確認できる。重要場面「削除または回復を選ぶ場面」で、避ける失敗を利用者が正常状態や完了として誤認しない。入口、実装または利用主体が変わっても、この利用者成果の意味を維持する。清掃要求だけの完了表示、別処理の巻込みおよび不明状態での削除を反証する | ST／UAT | `PRL-ST-004`、`PRL-ST-003`、`PRL-UAT-002` |
-| [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | `ia-000002.qa-000003` | IA Definition（情報・関係・状態・見つけ方） | 内部Taskを逐次操作せず、何をどこまで誰へ任せ、何をもって受け入れるか理解する。UX-000002: 準備中／許可待ち／実行中／停止。権限発行前後を分ける。UX-000003: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000005: Task完了／Objective受入／Milestone受入を別にする | ST／UAT | `PRL-ST-001`、`PRL-UAT-002`、`PRL-ST-004` |
+| [IA-000002](../../../03_IA/Definitions/IA-000002/ia_definition.md) | `ia-000002.qa-000003` | IA Definition（情報・関係・状態・見つけ方） | 内部Taskを逐次操作せず、何をどこまで誰へ任せ、何をもって受け入れるか理解する。UX-000002: 準備中／許可待ち／実行中／停止。権限発行前後を分ける。UX-000003: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000005: Task完了とObjectiveの成果受入を区別する | ST／UAT | `PRL-ST-001`、`PRL-UAT-002`、`PRL-ST-004` |
 | [IA-000003](../../../03_IA/Definitions/IA-000003/ia_definition.md) | `ia-000003.qa-000003` | IA Definition（情報・関係・状態・見つけ方） | 失敗後に再接続、再試行、回復、清掃を取り違えず、二重作用を避ける。UX-000003: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）。UX-000004: 失敗後の作用なし／作用済み／不明、回復要／不要。UX-000021: 進行中（active）／切断（disconnected）／結果取得可能（result_available）／回復必要（recovery_required）／確定済み（settled）。UX-000022: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible） | ST | `PRL-ST-004`、`PRL-ST-001`、`PRL-ST-003` |
 | [UI-000002](../../../04_UI/Definitions/UI-000002/ui_definition.md) | `ui-000002.qa-000003` | UI Definition（認識・操作・Feedback・失敗表示） | 任せた範囲と進行状態を理解し、必要な時だけ判断する。UX-000002: 複数AIへ任せる範囲と権限を理解する: 外部作用（Effect）の前の委任境界: 委任状態・停止理由・回復先を行動可能に示す: 暗黙の範囲拡張や回復不能。UX-000003: 現在の実行状態と必要な判断を確認する: 応答がなく待機か停止かを判断する場面: 観測時点・停止理由・必要な判断を行動可能に示す: 古い観測や一律表示を進捗・完了と誤認する。UX-000002／IA-000002: 準備中／許可待ち／実行中／停止。権限発行前後を分ける: 目的→範囲と担い手→許可→実行。UX-000003／IA-000002: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）: Task→現在状態→判断要否→待機・入力・取消・回復。UX-000003／IA-000003: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）: Task→現在状態→判断要否→待機・入力・取消・回復 | IT／ST／UAT | `PRL-IT-005`、`PRL-UAT-002`、`PRL-ST-001` |
 | [UI-000003](../../../04_UI/Definitions/UI-000003/ui_definition.md) | `ui-000003.qa-000003` | UI Definition（認識・操作・Feedback・失敗表示） | 失敗後に同じ作用を重複させず、安全な回復方法を選べる。UX-000004: 再試行・回復・清掃の違いを理解する: 同じ外部作用（Effect）を再発行する直前: 外部作用（Effect）状態・回復対象の識別情報・終了条件を示す: 結果不明の処理を新規実行して外部作用（Effect）の二重実行を起こす。UX-000022: 残存資源の由来・保持・清掃・回復を理解する: 削除または回復を選ぶ場面: 残存・観測不能・不存在を区別する: 名前や経過時間だけで由来不明物を削除する。UX-000004／IA-000003: 失敗後の作用なし／作用済み／不明、回復要／不要: 失敗→作用状態→同じ依頼の結果→回復処置または再試行。UX-000022／IA-000003: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible）: 停止→残存観測→同一の回復対象識別子→回復処置・清掃→不存在確認→義務解消。UX-000022／IA-000012: 存在（present）／不存在（absent）／不明（unknown）、回復可能（recoverable）／清掃可能（cleanup_eligible）: 停止→残存観測→同一の回復対象識別子→回復・清掃→不存在確認 | IT／ST | `PRL-ST-004`、`PRL-ST-003`、`PRL-IT-005` |
@@ -455,12 +392,12 @@ Snapshot検査の既存ヘルパーへ接続する際は、Descriptor自身の`v
 | [SPEC-000028](../../../05_SPEC/Definitions/SPEC-000028/spec_definition.md) | `spec-000028.qa-000003` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: exactなTaskへの取消要求後、Process終了と終了後資源を観測し、取消完了を返す。境界: Task／試行／世代／取消権限の一致と不一致を分け、別対象へ取消を発行しない。失敗: 要求受理だけを終了とみなさず、終了観測不能時は結果不明と回復義務を保持する。観測不能: 不明を取消完了へ丸めず、取消の重複発行と新規Provider作用を0に保つ。失敗: 対象Identity不一致、古い世代、権限不一致、既に確定した結果または作用状態不明では、取消を新規発行しない。副作用: 検証済みの対象Taskと試行に限り、取消要求を一度だけ発行する。Providerの新規実行、別Taskの変更または正本更新は行わない。終了を確認できない場合は同じRecovery Identityへ未解消義務を結び、取消要求を再発行せず回復または再確認へ戻す | ST | `PRL-ST-003`、`PRL-ST-004`、`PRL-ST-001` |
 | [SPEC-000029](../../../05_SPEC/Definitions/SPEC-000029/spec_definition.md) | `spec-000029.qa-000003` | SPEC Definition（正常・境界・失敗・観測不能・副作用） | 正常: exactな判断点へ許可された判断を記録し、同じTaskを再開可能にする。境界: Task／判断点／世代／決定権限の一致と不一致を分け、別対象へ判断を適用しない。失敗: 許可外入力や古い判断をEffect 0で拒否し、判断待ち状態を保持する。観測不能: 判断記録済みか不明な時に重複記録または新規Task作成を行わない。失敗: 古い世代、別Task、別判断点、許可外の選択肢、権限不一致または既に処置済みの判断はEffect 0で拒否する。副作用: 検証済みの判断点へ判断または入力を一度記録し、同じTaskへ再開可能通知を一度だけ渡す。新しいTaskや試行は自動作成しない。記録後に再開結果を観測できない場合は、判断を重複記録せず同じTaskの状態照会または回復へ戻す | IT／ST／UAT | `PRL-UAT-002`、`PRL-ST-004`、`PRL-IT-005` |
 | [ARCH-000004](../../../06_Architecture/Definitions/ARCH-000004/architecture_definition.md) | `arch-000004.qa-000003` | Architecture Definition（責務・境界・状態・故障） | 委任、状態照会、再試行／回復選別、清掃、引継ぎを同じRequest／Task／Recovery Identityへ結ぶ。ただし受付、実行、Recovery、清掃は独立した状態機械と終了条件を持つ。所有する責務: Objective／Task受付、Project-level状態、判断待ち、取消、Recovery義務、再入場、結果。所有しない責務: Provider選定、OS操作、Transport、人間の採用判断。主な外部境界: Coordinator Execution Port、状態Store、人間判断。SPEC-000002: 不足・競合・未承認範囲はEffect前に停止し、暗黙に補完しない。Effect: 受理前はEffect 0。受理後はTask作成だけを許し、Provider Effectは別状態とする。SPEC-000003: 観測不能や古い状態を進行中・完了へ推定しない。Effect: 読取り専用。TaskやProvider Processを変更しない。SPEC-000004: 古い権限、曖昧な識別情報、作用不明では再発行を拒否する。Effect: 本SPECは次の行動を分類する。実際の回復Effectは別のCapability取得後に限る。SPEC-000005: 由来不明、参照中、観測不能は削除せず、義務を保持する。Effect: 対象残存へのFilesystem Effectを発行する。対象外PathとProvider Effectは0。SPEC-000017: 応答喪失を未実行とみなさず、別依頼として再発行しない。Effect: 許可時だけ情報搬送または結果取得を行う。応答喪失後はProvider Effectを再発行しない。SPEC-000028: 取消要求の受理を終了とみなさず、競合完了と終了観測不能を区別する。Effect: exactなTask／Attemptへ取消を一度だけ発行し、新規Provider実行は0。SPEC-000029: 古い世代、別判断点、重複または競合を成功へ丸めない。Effect: 判断を一度記録して同じTaskへ再開可能通知を渡し、新規Task／Attemptは作らない。入力SPECが固有Recoveryを定義しない場合、Architectureから追加しない。結果には最後に確認できた状態、観測時点、不足および次の安全な行動を、入力契約が必要とする範囲で含める | ST | `PRL-ST-004`、`PRL-ST-001`、`PRL-ST-003` |
-| [ARCH-000005](../../../06_Architecture/Definitions/ARCH-000005/architecture_definition.md) | `arch-000005.qa-000003` | Architecture Definition（責務・境界・状態・故障） | Objective／Milestoneの受入、差戻し、判断待ちを、検証済みProject・対象・世代・判断Authorityへ一度だけ記録する。読取り投影、Task完了、Provider結果または下位状態から上位受入を推定しない。所有する責務: 公開判断操作、Decision記録、競合・重複・古い世代の拒否。所有しない責務: Task作成、Provider Effect、Projection生成、受入結果の自動決定。主な外部境界: Project運営者、Coordinator、Execution ModelのState Writer。SPEC-000002だけが限定した記録Effectへ到達し、SPEC-000006／SPEC-000007の読取り要求からは到達できない | UT／IT／ST／UAT | `PRL-UT-007`、`PRL-IT-008`、`PRL-ST-009`、`PRL-UAT-010` |
+| [ARCH-000005](../../../06_Architecture/Definitions/ARCH-000005/architecture_definition.md) | `arch-000005.qa-000003` | Architecture Definition（責務・境界・状態・故障） | Objectiveの受入、差戻し、判断待ちを、検証済みProject・対象・世代・判断Authorityへ一度だけ記録する。読取り投影、Task完了、Provider結果または下位状態から上位受入を推定しない。所有する責務: 公開判断操作、Decision記録、競合・重複・古い世代の拒否。所有しない責務: Task作成、Provider Effect、Projection生成、受入結果の自動決定。主な外部境界: Project運営者、Coordinator、Execution ModelのState Writer。SPEC-000002だけが限定した記録Effectへ到達し、SPEC-000006／SPEC-000007の読取り要求からは到達できない | UT／IT／ST／UAT | `PRL-UT-007`、`PRL-IT-008`、`PRL-ST-009`、`PRL-UAT-010` |
 ### Architecture詳細設計入力
 
 | 詳細設計領域 | 受け取る成立条件 |
 |---|---|
-| [coordinator](../../../06_Architecture/Details/coordinator/01_Architecture.md) | 実行編成、Authority、外部Effect、候補、回収・回復と[Task詳細](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md)のObjective／Task、Objective／Milestone受入判断、Task内判断、取消、公開結果 |
+| [coordinator](../../../06_Architecture/Details/coordinator/01_Architecture.md) | 実行編成、Authority、外部Effect、候補、回収・回復と[Task詳細](../../../06_Architecture/Details/coordinator/03_Task_Architecture.md)のObjective／Task、Objective受入判断、Task内判断、取消、公開結果 |
 
 | [execution-model](../../../06_Architecture/Details/execution-model/01_Architecture.md) | 現在の局所責務・正常／失敗・終了条件を統合表の導出キーとLocal Itemへ対応付ける。旧機構の過去Passを流用しない |
 
@@ -507,18 +444,18 @@ Snapshot検査の既存ヘルパーへ接続する際は、Descriptor自身の`v
 | Local ID | 条件区分 | 試験段階 | 試験種別 | 対象／境界 | 外部境界の段階 | 事前状態／入力 | 操作／刺激 | 観測 | Oracle | Evidence | 終了後条件 | 実行形態 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `PRL-UT-015` | 境界 | UT | 判断・阻害条件・履歴の値契約 | Domainの要求・回答・適用・失効・退役候補と履歴codec | N/A | 対象・世代・質問・選択肢・回答・適用結果、正規／不正な元判断 | 通常回答、保留、未適用、後日適用、明示無効化、時間経過、旧期限契約、異種選択、片側更新、getter／Proxy、履歴重複・部分行を入力する | 候補全区画、元本文不変、回答／適用日時、固定拒否、イベントIDと本文 | 質問と回答理由を保持し、回答と適用を区別する。保留でBlockerを解消せず、片側更新・不正元判断・未来回答混入を拒否する | 固定候補版、入力差分、返却値、イベント本文、例外・getter評価数、Oracle結果 | 元値不変、保存・Provider・Docker Effect 0 | Automated |
-| `PRL-IT-014` | 回復 | IT | 判断State／Historyの確定と再入場 | Domain内部Writer→同じRepositoryのState／History／共通Lock | Direct Boundary | 自己生成Repository、受入判断要求、履歴期限直前の非保護行 | 回答、履歴rename故障、2日後の再入場、同ID別本文・部分行、退役、同ID再発行、getter／Proxy要求を与える | State改訂・本文、履歴全行・pending、判断と履歴の返却、実体・Lock終了 | 回答と状態は一回CAS。履歴失敗でも適用を保持し、再入場はState再保存0で元候補を確定する。不正履歴の上書き・退役と副作用付き入力評価を拒否する。全履歴確認後だけ非参照判断を退役し、保持中IDの再発行を拒否する | 固定候補版、故障到達、前後State／History・返却値、期限跨ぎ、清掃観測、Oracle結果 | 非対象状態・履歴を保全し、所有Lock解放と自己生成Rootの不存在を確認。外部AI・Docker・過去保持物の操作0 | Automated |
-| `PRL-ST-001` | 正常 | ST | Scenario／Lifecycle | 公開入口→Orchestrator→Execution→統合待ち | System/E2E | 単一Objective、明示範囲・受入条件、未開始Task、Provider境界Event Observer、終了後資源Observer | 公開入口からTaskを開始し、候補統合後の人間受入待ちまで進める | Project／Task／Operation Identity、Provider境界の設定・Process開始・終了診断、候補、統合結果、`integration_pending`投影、Effect件数、資源残存数および失敗理由を別々に記録する | 同じIdentityで受付、実行、候補および統合待ちが相関し、Task完了や候補採用をObjective／Milestone受入へ昇格しない。設定・開始・終了Eventの欠落、余分、順序差またはIdentity差を成功へ畳まない | PRL-ST-001、固定した改訂版・環境・各Identity、Provider境界Event、状態遷移、結果field、Effect／資源件数、Oracle判定および終了後条件を保存する。Secret、鍵bytes、passphrase、生Provider出力および絶対Pathは保存しない | 子Process、Container、network、Lock、一時領域なし。受入は`PRL-ST-009`の明示判断まで未成立 | Automated |
+| `PRL-IT-014` | 回復 | IT | 判断の回答確定通知を失った後の同一回答の照会 | 実行モデルの認可付き回答・照会→分割保存と対象ロック | Direct Boundary | 自己生成Repository、停止中の単発試行、同じ試行を指す継続判断 | 回答確定直後の通知喪失、その判断の照会、同じ回答・異なる回答・別主体の再送 | 判断ID、回答、置換回数、判断・Task・待ち行列の本文、残るファイルとロック | 同じ判断の確定済み回答を返し、最初の置換以外を発行しない。別回答・別主体を拒否する | 固定候補版、故障到達、前後の保存本文と返却値、Oracle結果 | Taskや待ち行列を変更せずロックを解放する。外部AI・Docker・過去保持物の操作0 | Automated |
+| `PRL-ST-001` | 正常 | ST | Scenario／Lifecycle | 公開HTTP→Coordinator→分割保存 | System/E2E | 二Taskが依存順に進むObjective、一つの作業領域、編集とレビューの有限代役 | 公開入口から調停を始め、二試行の終端と成果受入前の状態を照会する | Objective／Task／試行／作業領域のID、各役割の開始と回収、依存順、前の編集、成果受入の状態、Gitの変化を別々に観測する | 同じ作業領域で先行Taskの変更を引き継ぐ。試行の完了をGitのコミットやマージ、Objectiveの成果受入へ昇格しない | 固定した改訂版・対象と、試行・回収・未確認範囲を保存する。機密値と生Provider出力を保存しない | 確定した試行の資源は回収され、Objectiveの成果受入は明示判断まで未成立 | Automated |
 | `PRL-UAT-002` | 準正常 | UAT | Decision／Resume | 公開入口→判断待ち→人間判断→同一Task再開 | User Acceptance | 人間判断が必要な実行中Task、判断待ち状態、再開用Identity | 判断待ちまで進め、人間判断を返して再開する | PRL-UAT-002として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 自動継続せず判断待ちと必要情報を返し、判断返却後だけ再開 | PRL-UAT-002、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「自動継続せず判断待ちと必要情報を返し、判断返却後だけ再開」および終了後条件「一度だけsettle」を保存する | 一度だけsettle | Hybrid |
 | `PRL-ST-003` | 準正常 | ST | Cancellation／Cleanup | 公開入口→Runtime→Provider・Process→資源Observer | System/E2E | 実行中Task、取消Authority、Provider・Process・資源Observer | 公開入口から取消を要求する | PRL-ST-003として、「公開入口から取消を要求する」前後の公開入口→Runtime→Provider・Process→資源Observerについて、Identity、phase／state遷移、結果field、Effect発行回数、資源残存数および失敗理由を記録する | 取消要求、Provider／Process終了、結果、cleanupを別々に観測 | PRL-ST-003、固定した改訂版・環境・入力Identity、phase／state遷移、結果field、Effect／資源件数、Oracle判定「取消要求、Provider／Process終了、結果、cleanupを別々に観測」および終了後条件「未終了資源がある間は成功にしない」を保存する。Secret、鍵bytes、passphrase、生Provider出力および絶対Pathは保存しない | 未終了資源がある間は成功にしない | Automated |
 | `PRL-ST-004` | 回復 | ST | Recovery／Fault Injection | 公開入口→Runtime→耐久Store→回復再入場 | System/E2E | Effect成立が不明になる故障点、同じTask・Recovery Identityの耐久Store | 故障を発生させ、公開入口から同じIdentityで再入場する | PRL-ST-004として、「故障を発生させ、公開入口から同じIdentityで再入場する」前後の公開入口→Runtime→耐久Store→回復再入場について、Identity、phase／state遷移、結果field、Effect発行回数、資源残存数および失敗理由を記録する | 自動再試行せずexact Recovery Identityを最初の失敗結果から耐久記録、再入場、settlementまで保持 | PRL-ST-004、固定した改訂版・環境・入力Identity、phase／state遷移、結果field、Effect／資源件数、Oracle判定「自動再試行せずexact Recovery Identityを最初の失敗結果から耐久記録、再入場、settlementまで保持」および終了後条件「回復義務がsettleするまで通常完了にしない」を保存する。Secret、鍵bytes、passphrase、生Provider出力および絶対Pathは保存しない | 回復義務がsettleするまで通常完了にしない | Automated |
 | `PRL-IT-005` | 異常 | IT | Contract／Authorization | Task State／Candidate Store→Authority Gate／Integration Record→Runtime | Related 2 Blocks | 別Task状態、変更済み範囲・Authority、cleanup要求だけ、正規Candidate Identity、改変・短縮Candidate Identityの各反例 | 各反例で再開、完了またはIntegration Record作成を要求する | Task／Candidate Identity、phase／state遷移、Integration Record、結果field、Effect件数、資源残存数および失敗理由を記録する | 別Identity混入、範囲拡張、未確認cleanupを理由別に拒否し、正規Candidate IdentityはConsumer独自の長さ制限で拒否・短縮・再採番せず完全に保持する | PRL-IT-005、固定した改訂版・環境・入力Identity、Integration Record、状態遷移、結果field、Effect／資源件数、Oracle判定および終了後条件を保存する。Secret、鍵bytes、passphrase、生Provider出力および絶対Pathは保存しない | 拒否時は追加Effect 0。正常時は完全なCandidate Identityを持つRecord一件 | Automated |
 | `PRL-UT-006` | 境界 | UT | State Machine／Authority | Task状態遷移とAuthority判定 | N/A | 正常遷移、判断待ち、競合完了、古い世代、別Task Identityの各入力 | 状態更新、再開、取消、完了をそれぞれ要求する | PRL-UT-006として、「状態更新、再開、取消、完了をそれぞれ要求する」前後のTask状態遷移とAuthority判定について、入力差分、判定結果、欠落・重複・不一致および理由codeを記録する | 許可した遷移だけを返し、不正遷移を理由別に拒否する | PRL-UT-006、固定入力「正常遷移、判断待ち、競合完了、古い世代、別Task Identityの各入力」、観測した差分と理由code、Oracle判定「許可した遷移だけを返し、不正遷移を理由別に拒否する」および終了後条件「Provider・Process・Store Effect 0」を保存する | Provider・Process・Store Effect 0 | Automated |
-| `PRL-UT-007` | 境界 | UT | Acceptance State Machine | Objective／Milestone Acceptance Decision状態遷移 | N/A | Task完了、Objective受入／差戻し／判断待ち、Milestone受入／差戻し／判断待ち | 各状態から次の受入判断を要求する | PRL-UT-007として、「各状態から次の受入判断を要求する」前後のObjective／Milestone Acceptance Decision状態遷移について、入力差分、判定結果、欠落・重複・不一致および理由codeを記録する | 受入・差戻し・判断待ちを別状態で返し、Objective受入済みだけがMilestone判断待ちへ進む | PRL-UT-007、固定入力「Task完了、Objective受入／差戻し／判断待ち、Milestone受入／差戻し／判断待ち」、観測した差分と理由code、Oracle判定「受入・差戻し・判断待ちを別状態で返し、Objective受入済みだけがMilestone判断待ちへ進む」および終了後条件「不正遷移ではDecision Record、Task、Provider Effect 0」を保存する | 不正遷移ではDecision Record、Task、Provider Effect 0 | Automated |
-| `PRL-IT-008` | 異常 | IT | Contract／Authorization | 公開acceptResult→Domain State Writer→History | Direct Boundary | SPEC-000006／000007、Projection由来入力、別対象、古い世代、重複判断、権限不一致と、SPEC-000002の明示判断 | 各入力でObjective／Milestone判断記録を要求する | PRL-IT-008として、「各入力でObjective／Milestone判断記録を要求する」前後の公開acceptResult→Domain State Writer→Historyについて、Identity、phase／state遷移、結果field、Effect発行回数、資源残存数および失敗理由を記録する | SPEC-000002のexactな対象・世代・Authorityだけを一度記録し、その他を理由別にEffect 0で拒否する | PRL-IT-008、固定した改訂版・環境・入力Identity、phase／state遷移、結果field、Effect／資源件数、Oracle判定「SPEC-000002のexactな対象・世代・Authorityだけを一度記録し、その他を理由別にEffect 0で拒否する」および終了後条件「対象判断・必要な適用State・Blocker・履歴以外の変更0、新Task／Provider Effect 0」を保存する。Secret、鍵bytes、passphrase、生Provider出力および絶対Pathは保存しない | 対象判断・必要な適用State・Blocker・履歴以外の変更0、新Task／Provider Effect 0 | Automated |
-| `PRL-ST-009` | 正常 | ST | 明示受入・状態投影 | 公開明示受入→Domain単一State Writer／History→状態投影 | System/E2E | Task根拠、受入条件、Objective／Milestone Identity、認証済み運営者、Effect Observer | Objective受入後のMilestone三選択、同一再送、履歴rename失敗後の再入場を与える | 判断・Blocker・対象State・履歴、公開結果、State改訂・本文と非対象Effectを観測する | 回答と適用は一回CAS。同一再送はState保存0。履歴未確定を未適用へ戻さず再入場し、投影からAuthorityを生成しない | 固定改訂版・入力Identity、認可、前後State／History本文、結果field、故障到達、Effect件数とOracle結果を保存する。秘密値・生Provider出力・絶対Pathは保存しない | 対象の判断・適用State・Blocker・履歴以外の正本変更0、新Task作成・Provider Effect 0、自己生成fixture回収 | Automated |
-| `PRL-UAT-010` | 境界 | UAT | Acceptance／Non-inference | Project運営者→Objective判断→Milestone判断 | User Acceptance | Task完了、Objective差戻し、Objective判断待ち、Objective受入済みの各Project View | 利用者がObjective／Milestoneの次の判断を選ぶ | PRL-UAT-010として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | Task完了だけではObjective受入にならず、Objective差戻し／判断待ちではMilestone判断へ進めず、Objective受入済みでだけMilestone判断を選べる | PRL-UAT-010、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「Task完了だけではObjective受入にならず、Objective差戻し／判断待ちではMilestone判断へ進めず、Objective受入済みでだけMilestone判断を選べる」および終了後条件「利用者の明示判断前はDecision Record、Task、Provider Effect 0」を保存する | 利用者の明示判断前はDecision Record、Task、Provider Effect 0 | Manual |
-| `PRL-IT-011` | 境界 | IT | Resource Lifecycle／Concurrency | Queue→Project Operation Lease→Scheduler Slot→Task開始 | Related 2 Blocks | 同じProjectの競合予約、期限切れLease、cleanup不明Leaseおよび利用可能Slot | 予約、更新、解放および再利用を要求する | Queue Item、Lease、Slot、TaskのIdentity、Owner、世代、状態遷移、解放確認およびEffect件数を記録する | 同じOwner・世代だけがLeaseを更新・解放でき、cleanup不明または期限切れを安全確認なしに再利用しない | PRL-IT-011、各資源Identity、Owner・世代、状態遷移、解放確認、競合理由、Effect件数およびOracle判定を保存する | 正常完了時はLease／Slot残存0。観測不能時は再利用せず回復義務を保持する | Automated |
+| `PRL-UT-007` | 境界 | UT | 現行のTask・Objective・試行の入力 | 実行モデルの局所値検査 | N/A | 合成ID・定義・依存関係 | 不正ID、対象外パス、未定義の依存、循環、余剰項目を与える | 入力の捕捉結果と拒否 | 閉じた値域と対象の相関を守る | 固定候補、入力と結果の対照 | 永続書込みと外部処置なし | Automated |
+| `PRL-IT-008` | 異常 | IT | 成果受入の認可と再入場 | 現行の判断操作→分割保存 | Direct Boundary | 終了したObjective、現在の受入条件、同じ調停で完了したTaskの試行 | 別主体・別試行・根拠の欠落、判定後の条件変更、保存結果不明と再送を与える | 対象判断と無関係な判断、Objective・Task・Queue本文、公開理由 | 許可された本人・対象・根拠だけを記録し、同一判断の再送で適用を繰り返さない。不明を未適用と断定しない | 固定改訂版、入力の相関、前後の記録、理由、故障到達と再観測結果 | 判断以外の変更と新しい試行の開始なし | Automated |
+| `PRL-ST-009` | 正常 | ST | 明示受入・状態投影 | 公開HTTP→実行基盤→分割保存 | System/E2E | Direct／Isolation、同じObjectiveの二つの完了試行、認証済み利用者 | 成果受入を要求し、後続Taskの根拠を指定して回答・適用・再送・照会する | 判断と根拠、Objective・Task・Queue本文、GitのHEADとIndex、実行段階と代役資源 | 回答と適用を区別し、同一再送では適用済みの同じ判断を返す | 固定改訂版、前後の状態、対象ID、HTTP結果、処置と資源の観測 | 判断以外の変更0、後続起動・コミット・マージなし、代役資源の回収を確認 | Automated |
+| `PRL-UAT-010` | 境界 | UAT | Acceptance／Non-inference | Project運営者によるObjectiveの成果受入 | User Acceptance | 終了したObjective、Taskの根拠、受入条件、任意のMilestone | 利用者がTask完了と成果受入を区別し、根拠を確認して判断する | 利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 利用者がTaskの完了を受入済みと誤認せず、対象Objectiveを特定できる。Milestoneの進行状態を成果受入と混同しない | 固定した参加条件と入力、利用者の選択・理由・参照根拠・未判断範囲を保存する | 閲覧だけでは判断・Task・Git・ロードマップは変更されない | Manual |
+| `PRL-IT-011` | 境界 | IT | 資源の終了・競合 | 作業領域のQueue→実行枠→試行の終端・回復 | Related 2 Blocks | 同じ作業領域の二重取出し、別作業領域にある中断試行と実行中の試行 | 別プロセスで取出しを競合させ、元の中断を回復中に別試行を完了し、未確定の回復を再送する | 各Task・試行・実行枠の世代、回復ID、Queue、終端を別々に観測する | 同一作業領域の二重取得なし。元の回復だけを確定し、別試行の終端・解放を妨げず、再送でも変更しない | 元の試行・起動世代・回復IDと両作業領域の観測結果 | 確認済みの実行枠だけを解放し、不明な終端を成功として返さない | Automated |
 | `PRL-IT-012` | 境界 | IT | Application Contract／Transport | UI・CLI・MCP Adapter→Coordinator公開操作→Core | Related 2 Blocks | 同一のProject Authority、workType／choice、Core結果と、Authority追加・成功意味変更・field欠落・Reviewerへの明示choice誤伝播を含むTransport反例 | 各入口から同じ公開操作を要求し、受付で固定したExecutor／Reviewer選定をCoreへ搬送する | Adapter入力、Core入力、固定選定、Authority差分、Core結果、公開結果、Effect件数および拒否理由をTransport間で比較する | Transportは選定を再解決せず、ReviewerへExecutorの明示choiceを継承せず、Authority、成功条件または回復意味を新設しない。搬送確認と固定選定Grantの下位安全検査は別Oracleとし、搬送成功だけでGrant成立を主張しない | PRL-IT-012、Transport別入力・結果、固定選定、Authority差分、Effect件数、拒否理由およびOracle判定を保存する | 正常時は同じCore Effect一件。選定不一致・不正入力ではProvider Effect 0 | Automated |
 | `PRL-IT-013` | 回復 | IT | Recovery State／Re-entry | Task／Recovery Store→再入場Application | Related 2 Blocks | 同じTask Identityの取消済み、Effect不明、cleanup未確認、回復可能状態、同じRuntime Stateに複数Recoveryが残る状態 | Recovery recordを読み同じTaskへ再入場し、複数件では選択したexact Recoveryだけを順次処置する | Task／Recovery Identity、全Inventory、対象Scope、状態、再発行Effect、終了後義務を記録する | 別Taskや新Authorityを作らず同じRecovery義務を継続し、未選択Recoveryを削除または完了化しない | Identity、Inventory差、状態遷移、Effect件数、判定 | 重複Effect 0、別Task 0、未選択Recovery変更0 | Automated |
 | `PRL-UT-014` | 正常 | UT | 公開操作の意味と選定搬送 | Coordinator Objective入力・固定選定組の搬送／下位の選定境界 | N/A | 分類・明示選択の有無、十項目の選定組、未知field、動的入力と内部Path。下位の旧入力拒否・現在Operation相関反例は各既存Suiteで別評価する | Objective入力を固定し、同じ設定由来の選定組をTaskへ搬送する。下位の選定・開始・取消は各OwnerのOracleで検査する | 正規化入力、選定組、拒否理由と操作別の下位判定を、責務を混ぜず確認する | 搬送は完全な値を保持し、再選定・Authority発行を行わない。既存下位の選択・Authority・成功／回復条件は別Oracleを維持し、純粋搬送の成功から実開始・回収成立を推定しない | Transport別入力、選定の全項目・出所、旧入力拒否、下位ごとの独立結果 | 外部Effect 0 | Automated |
@@ -583,15 +520,21 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 ## Host回復の相関・排他と保存
 
-`docker-recovery-owner-reentry`では、`PRL-IT-013`の未登録Capability／Ownerと不正completionを公開Owner入口へ渡し、拒否時のHost復帰・Lease解放・lifecycle保存・清掃Capability発行の増分0、operations全文とHost観測不変を確認する。Host完了依存の拒否では正常解放の証明を返さず、清掃準備も未発行とし、同じCapability／Owner／元completionの再入場だけを既存の肯定経路へ戻す。再入場Caseの下位は模擬である。実Host／Writerの完了意図・pending・応答喪失・元版／token保持は`coordinator-state-runtime`の実Host試験を共同根拠とし、旧AppData pointerの欠測・partial・replacement形式を再現しない。正常1回の別Caseは、実Root／Home排他／Host／現在Writerと真正Host清掃を接続する。Home観測・Docker証明だけを厳密tupleで模擬し、実Leaseの競合拒否と再取得、清掃前finalizeの本文／履歴不変、清掃結果コピーの拒否、対象だけの履歴化／除去、非対象全文保持とHost／marker／短命物不存在を確認する。清掃例外・世代解放falseでは、同じ清掃本文の反証で後続全回収・模擬復元、最初の失敗保持とRoot削除0を確認する。新正常1回の限定成立から、同一Host／Home直列2回、abandon物理回復、実Dockerや通常完了Capability全体の成立を推定しない。旧3Caseは撤去済みであり、現行正常1／2回・別Process放棄回復を検証先とする。
+現行の `PRL-IT-013` は `docker-probe-completion` で、別プロセスの元所有者・同じ回復ID・HostとHomeの排他を実保存で確認する。生存中または排他残存中は処置せず、終了確認後も元の実体と版にだけ処置する。認可失効、異なる実体、記録の観測不能を成功にせず、対象外の保存・実体は不変とする。単一保存での旧Owner復帰・履歴化・Writer境界の当時の結果は変更記録に保持し、この試験の現行保証には用いない。
 
 同一Host／Home直列の`PRL-IT-013`では、同じ管理Owner・Host領域で2回の技術終端を保持し、実保存nonce／回復IDの一意性、各版の先行記録・非対象全文不変、実Home排他の解放と再取得、Host token復帰、交差した証明の拒否、最後の真正Host清掃一回と逆順終了保存・履歴相関を確認する。`PRL-UT-006`は同Host lineage、旧操作全文不変、Lease解放・旧Owner disabled、五資源終端・実行評価既知・清掃未要求・結果未固定・再起動なし・未解決資源義務なしの共同条件を確認する。条件単独のdecode成功反例、同じ開始版での旧操作正常化、別Host／別Root・token・directory identityと、同Host条件省略／disabled保存省略のメモリ反例を拒否する。保存・読戻し・解放不明で正常completeや清掃Capabilityを発行しない。物理marker identityは各正常遷移で変わり得るため一致条件にせず、既存のfresh実体照合とHost lineageを区別する。正常1／2回と別Process放棄回復を個別に評価し、旧3Caseは保証対応後の撤去済み固定候補として独立確認する。正常解放はcomplete前の元tuple false、complete後の真正別Owner・別operation ID・別回復ID各一軸falseと元tuple true継続、finalize後の元tuple trueを確認する。実Docker・unknown要求終端・全体完成は未成立のまま分離する。
 
-同じ`PRL-IT-013`のOwner喪失後の相関解決は、`current-host-transition`の`cli_entry_orchestrator`へ移す。初回Identity保存前の上位相関と内部Operation IDを別値に固定し、別Processの実Resolverが真正Repositoryの現在stateからexact回復IDと明示不存在を返すこと、偽造Capabilityでは両集合が空の拒否となること、読取り前後の本文不変と排他解放を確認する。検査したResolver返却IDを実CLIへ渡し、Host回収後も同じ相関・exact配送ID・未受領が保持されることを確認する。全資源未要求の正例であり、要求済み資源の回収結合は次のidentified条件が担当する。ACK待ちをTask完了へ読み替えない。
+現行の公開回復照会・回復処置では、同じリポジトリ参照を装った偽造値や空の回復IDを受付前に拒否する。正規の元リポジトリ・元IDだけを照会し、別ID／別リポジトリの未記録と、別リポジトリへ複製された記録や読取り失敗の観測不能を区別する。元の技術記録・試行とロック一覧は不変である。旧上位相関の配列探索は移管しない。
 
-`cli_entry_orchestrator_identified`は、既知Provider資源IDを保存した状態からの相関解決と回収を担当する。親の実Writerで意図・発行・ID確定を三版に保存し、各改訂／元版Hashと非対象操作不変を確認する。旧Owner解放後、子Processの実Resolver返却IDを公開回復compositionへ渡し、本番DIの構成照合・config生成／同実体確認／回収・Host回収・履歴／未受領配送保持までを結合する。Docker／Authenticodeの応答だけは固定模擬し、実Nativeはexact配布物・既知操作を元Process APIへ委譲する。ID照会→inspect→exact ID回収一回→ID不存在→exact名不存在の全数消費、未知要求sticky拒否、元結果・他操作・同相関・未受領保持を確認する。構成差／rm失敗／残存はDIの`resource-recovery`、環境・CLI・config・close不明は`recovery-executor`、inspect後Owner失効と保存不明の処置前停止は`current-recovery-resources`の既存反例を共同根拠とする。模擬応答から実Docker daemon・実Publisher観測・実Provider E2E・当該条件のCLI起動成立を主張しない。旧identified相関Caseはこの対応を確認して撤去し、反例・QA項目・既存Suite IDは維持する。
+現行の分割保存では、同じ回復IDで既知資源の不存在を再観測する場合と、資源を今回回収する場合を区別する。専用の認証観測を得ても、設定の片付けが確認できない場合や現在の書込み許可を失った場合は、認証不存在・回収終端を書かず、元のHost・試行と対象外の記録を保全する。検証は `docker-probe-completion` が担う。旧単一保存の履歴と回収順序を照合する試験は退役した。
 
-`PRL-IT-013`の現行保存方式への移行では、旧AppData pointerの専用刺激と、維持するfresh再入場義務を分ける。`current-host-transition.integration.test.ts`のA／B／Cは現在stateと実Hostの途中保存・別Process再入場、Domainの`publication-reentry.contract.test.ts`はcurrent/pending/historyの拒否・保全、旧marker拒否と同Owner借用を担当する。引渡し前失敗は同じHost試験の`handoff_failure`で、親が既に知るexact ID、全五Docker資源未要求、準備Owner解放、別PIDの本番CLI、元例外の非0終了／stdout空、元結果・一次失敗の履歴保持、非対象操作不変、Host／marker／短命物の不存在を確認する。throw省略変異は同じ捕捉Oracleの反証に限り、物理回収の根拠にしない。この対応は実Docker資源の回復、未伝達IDの自動発見、実Provider E2Eまたは旧Suite全体の移行完了を意味しない。
+現行の分割保存では、`docker-probe-completion` で実IDを削除前に保存・再読取りすること、認可失効や元版の確認不能で処置しないこと、再入場が同じIDで残りの資源だけを扱うことを確認する。`docker-home` は元の技術記録・試行の確定版と途中版、ロック解放不明、認証資源の不存在を検証する。構成差・削除失敗・残存の確認は引き続きDocker隔離の `resource-recovery`、環境・CLI・設定・終了の確認不能は `recovery-executor` が担う。これらの模擬応答から実Dockerデーモンや実Providerでの成功は主張しない。現行の回復は旧履歴と未受領配送を終端判定に使わない。
+
+現行の `PRL-IT-013` では、`docker-probe-completion.contract.test.ts` の分割保存試験で、元の回復参照を使う別プロセスの再入場、未確定の読戻しを成功にしないこと、確定済みのHostを再清掃しないことを確認する。置換前の失敗では同じ途中版だけを確定する。置換は済んだが読戻しに失敗した場合は、観測が戻った再送で確定記録を確認し、試行の状態を変更しない。対象外のHostの不変は同じ試験ファイルの認証資源回復で確認する。旧単一保存のCLI出力、改訂番号、履歴の順は現行の検証条件に含めない。
+
+現行の `docker-restart-recovery-storage.contract.test.ts` は、再起動後と同じ要求の再送後に、対象外の生存Hostの記録本文、領域実体と物理ロックが変わらないことを確認する。別プロセスから元の参照で技術回収する確認は `docker-probe-completion.contract.test.ts` が担う。旧改訂・履歴の一致は現行の終端条件に移さない。
+
+Hostを作る前の拒否・取消と、作成の意図を保存した後の取消・作成失敗は `coordinator-state-storage.contract.test.ts` で区別する。前者はHost記録を作らず、後者は元の記録を確定して実体とロックを残さない。同じProbeの回復では、読取り不能・別参照・失効した所有者・差し替えられた管理領域を受理せず、正規の実体と同じ回復参照が確認できた場合だけ進む。この検証は `host-recovery-record.contract.test.ts` の現行経路に置き、旧単一保存のHost専用試験は退役した。
 
 `PRL-UT-006`の旧同期排他controllerと未使用解放集約の局所試験は退役した。共通JSON保存の削除四状態はDomain Modelの私有分類UTで維持し、現在のSnapshot再入場は元版／次版Hash・Repository結合・初回Root・unknown・不正版を既存UTで確認する。旧Journalのmove十六組・directory清掃分類は旧本番Consumer撤去に伴い退役し、現行回復の根拠にしない。現行の全解放・一次失敗保持・解放不明停止はKernel／現在WriterとDI回収試験へ接続し、純粋分類の成功を実OS回収の証明にしない。
 
@@ -613,7 +556,7 @@ Source Definition由来の検証義務を維持し、Detailは具体的な観測
 
 
 
-Host終端専用環境の十五入力区分は、本番未使用入口の撤去に伴い2026-11-09に退役した。削除を成功へ換算しない。`PRL-UT-006`の共用環境試験は維持し、共通の本番関数bodyへ合成OS・所在を与え、Windows固定の取得不能を空環境へfallbackしないこと、Profile要求時だけ検証済み値を付与することを確認する。既存の台帳IDは追跡用に維持するが、Host終端環境の提供や実OS所在・保護・正常保存の成立根拠として扱わない。Docker署名確認の固定五項目への投影はDI側の既存環境試験で確認する。
+Host終端専用環境の十五入力区分は、本番未使用入口の撤去に伴い2026-11-09に退役した。削除を成功へ換算しない。`PRL-UT-006`の共用環境試験は維持し、共通の本番関数bodyへ合成OS・所在を与え、Windows固定の取得不能を空環境へfallbackしないこと、Profile要求時だけ検証済み値を付与することを確認する。既存の台帳IDは追跡用に維持するが、Host終端環境の提供や実OS所在・保護・正常保存の成立根拠として扱わない。
 
 `PRL-UT-006`の現在状態モデルでは、再起動記録と資源要求の保存順序を次の組合せで確認する。
 
@@ -626,13 +569,27 @@ Host終端専用環境の十五入力区分は、本番未使用入口の撤去�
 
 現在回収Ownerの退役接続は`ERB-IT-014`で確認する。真正な準備・同Root／Host世代・対象のHost操作／Provider Homeの排他・元版全文一致を前提に、active／unknownからphaseとownerEffectだけを変更し、他の実行評価・資源・一次失敗・結果・履歴・他操作を保持する。既退役の書込み0、後期状態拒否、各lock・Reader・Writer・読戻し不明後の後段処置0、保存後取消と全解放を反証する。メモリWriterによる境界試験と、実Kernel排他・実Writer・実読戻しを通す保存試験を区別する。退役成功を孤立CLI終端・遅延create無害化・資源不存在や限定unknown終了の根拠にしない。
 
-`PRL-IT-013`の開始拒否は、現行beginから実Home排他・Reader／Writer・Hostへ接続して検証する。invalid current、正規currentに対する不正pending、未知entry、Reader後の実Writerによる有効な同Home未終端状態の追加、abandonで物理Homeが解放された後の耐久同Home残存、Home取得後のRoot失効を独立に刺激する。各到達を一回確認し、Host開始0、Coordinator直下の全名前集合・種別・実体・本文とHost marker不変、実行binding・資源記録・清掃資格の非発行、失敗後のHome再取得を確認する。注入自身または競合Writer完了直後を比較基準にし、拒否直後と資格に対する負例の実行後、fixture復元前に全領域を比較する。短命物追加、本文変更、同本文の別実体への置換を同じ観測で拒否できることも確認する。Root失効は全既存操作と異なる専用Homeを用い、同Home競合による代替拒否を除く。実Home取得後の失効到達、実ReaderのRoot拒否・値なし、Writer／Host開始0を確認し、HEAD復元後に旧CapabilityでRepository操作を再開しない。生成済みIDと使用可能な実行Authorityを同一視せず、新品RootのReader値なしを不正状態と一括しない。旧五Callerの開始側をこの現行反例へ対応し、混合三Caseの旧Recovery側・kill fixture・実Dockerと全体完成は別範囲として残す。
+`PRL-IT-013`の分割Docker受付では、`docker-home.contract.test.ts` で実Writerの保存直前に同じHomeの別プロセス要求を入れる。共通ロック中は別要求の書込みを許さず、保存確定後は同じHomeの未解決記録だけで拒否し、別Homeの登録はできることを確認する。正本・途中版の破損や不正なDocker記録名では記録を変えず、Host読取り後に回復領域を差し替えた場合はどちらの領域にも書き込まない。旧単一保存の全ファイル検査やHEAD不変条件を現行へ戻さない。
 
-`PRL-IT-013`の放棄・再入場は、実begin／abandon／Host世代解放を行う旧Processの終了確認後、別Processが真正Rootと同じexact回復IDから本番consumer回復へ進む条件を検証する。放棄前後のstate全文・改訂・Host marker不変、実Home排他再取得と正常解放証明の非発行を確認し、排他解放を清掃へ読み替えない。回復子は同期・非同期Process発行を観測し、許可した固定Native／Host supervisorと読取りGit以外をsticky拒否する。五資源未要求からDocker／Provider要求0、両子Processの終了、非対象操作全文保全、対象exact履歴、対象state除去、Host／marker／短命物不存在を独立に確認する。未確認時は試験Rootを保持する。この限定結合の成功から実Docker・作成結果不明・遅延要求の終端を推定せず、旧3Caseは対応確認後に撤去済みであり、現行の別Process放棄回復を検証先とする。
+放棄と回復は `docker-probe-completion.contract.test.ts` の公開CLIと実保存・物理ロックで確認する。元Hostを解放すると、それまで有効だった元の起動証明は使えない。Homeの物理ロックだけを解放しても元の未解決記録があれば、別の試行のDocker開始記録は確定できない。元の回復が確定した後だけ、同じHomeで別の試行のDocker開始記録を確定できる。正本・途中版・リポジトリ結合・Docker記録名が不正な回復要求は、清掃・保存を発行せず、本文・実体・試行・既存ロックを保全する。他用途のファイルは回復の対象にも拒否理由にもしない。
 
-認証作成の通常例外は、同じ`PRL-IT-013`と`ERB-IT-003`の限定範囲として、実Owner／Writer／Home排他・Host世代とDocker代役を結合する。image確認・create後inspect・unknown保存前・実Writer返却後かつ結果検査前のfixture例外・packet直前の五刺激を分け、前半三形はintent_saved、後半二形はunknownの実model全文を要求する。指定故障到達一回、真正abandon一回、一次例外の保持、実Home再取得・解放、Host／marker実体・本文と非対象操作保全を確認する。Writer内部の応答喪失を実測したとは主張しない。正常完了・Container回収・実Dockerや親統括の成立には流用しない。fakeは通常自己生成試験Rootだけに限定し、実証専用Rootと実Docker発行を拒否する。
+`PRL-IT-013`の別プロセス回復では、試行を実際に引き渡した子が、Host開始またはDocker発行前の記録を確定する。生存中と、子の強制停止または清掃を伴わない正常終了の直後は、元のロック・Host・試行を保全する。終了通知とOS上の元起動の消失を確認し、試験が元の実体・本文・世代に一致したロックだけを外した後、同じ回復参照を公開CLIへ渡す。元Hostの清掃確定と同じ試行の中断、対象外のHost・Docker記録・Home・実行枠の保全、再送時の不変を `docker-probe-completion.contract.test.ts` で確認する。終了未確認と排他残存を清掃済みにせず、自動回収や実Dockerの成立を示すものではない。
 
-認証作成の手動親では、実本文の一意抽出と閉じた境界代役で、正常時の全spy接続、入口・各baseline時点・通知・再起動・削除前保存・実rm省略・不存在の各軸・最終清掃の単独故障を確認する。故障到達一回と後続処置0を共同条件とし、最初のReader不明では参照を推測せず、確定後だけ同exact IDを保持する。named bindingとimport接続の省略、identified確認省略は同じOracleの変異で反証する。毎回新品の評価閉包・登録表・Process代役を用い、実Node module mockや実Dockerへ接続しない。合成Reader／Writer／Runtimeの成功値は実codec・保存・Kernel・Nativeの成立根拠にせず、既存実境界と後続限定実証を別に評価する。
+同じ別プロセス試験で、認証作成の発行意図を現行Writerで確定してから子を強制停止する。子通知のハッシュと元の確定記録・試行を照合し、子の生存中とロック残存中は認証資源の清掃・照会も行わない。試験がロックを外し、代役の再起動結果を現行Writerで確定した後だけ、公開CLIが同じIDの認証資源の不存在を確定し、元の試行を中断として閉じる。再送では清掃・照会を繰り返さない。実OSの停止と現行の保存・回復を使うが、Dockerの再起動や資源の観測は代役である。
+
+着手保存の拒否と、着手・短期排他解放が確定した直後の停止は `docker-probe-completion.contract.test.ts` で確認する。同じHostだけが別CLIで回収され、非対象の保存・実体・排他は変わらない。終端の途中版がなく元の場所が不在の場合は、物理削除でも別の場所への移動でも確定しない。同じ回復IDの再送でも、移動先への清掃、HostおよびDockerの確定書込み、試行・非対象の変更はない。不在だけを回収済みにした旧試験は撤去した。試験が自身の停止済み子のロックを処置するときも、全数照合で後続の実体差がある場合、または最初の削除直前に本文差がある場合は一件も削除しない。削除直前はその対象を再照合する。旧形式の改訂、履歴行、旧Docker記録の削除やstdoutの形は現行の検証に数えない。
+
+Host単独回復では、通常照会で書かず、明示CLIの同じ回復IDで元のHost終端途中版そのものを確定する。版の違い、同一HostのDocker開始記録、元の場所にある別実体、真偽が確認できない回収結果では処置しない。置換後も同じ親と現在性を確認し、書込み先と親の差し替えを成功扱いにしない。既に確定した場合は再出版せず、別Hostと試行の状態を変えない。
+
+Docker回復IDでは、未発行の無効化後と、発行済み資源を確定解放した後の両方で、同じHost終端途中版からDocker終端へ進む。Home使用中とHost保存拒否では出版せず、Host保存拒否では取得したHomeをHostより先に解放する。発行済みでは同じ試行で閉鎖済みの別段階を保存し直さず、未閉鎖・別試行・途中版の別段階があれば対象も変更しない。Host確定後にDocker終端保存が止まっても再送はDockerの途中版だけを確定し、実Docker要求・清掃・試行の変更は発行しない。対応する旧の終端Writer拒否の代役は撤去した。
+
+認証資源の発行・受領・受領記録の確定前後・本体起動直前で停止する場合は、`coordinator-state-storage.contract.test.ts` で確認する。現行Executorに通知失敗と回収未確認を返し、本体起動を行わず、同じHost、Task・試行、発行意図または受領記録を保つことを確認する。回収未確認時は製品がHomeの排他を保持する。試験終了時の明示解放は試験が所有する排他の後処理に限り、資源の回収や製品の自動解放を示さない。別プロセスの強制終了・回復と、Docker実資源の不存在の根拠にはしない。
+
+認証作成の故障注入は、現行の手動親が使う工程を直接呼び、最初の故障点以後の処置が0であることを確認する。固定Docker引数、受領のない削除・別ID・重複の拒否、段階外のbridge差・非対象資源の変化、不在準備前後での元版の保持、清掃前実体差や清掃後不明を追試する。元のプロセスと保存版は別プロセス試験、再起動・受領の確定と不存在観測は分割回復とDocker分離の試験で担当する。旧統括本文を文字列として実行する代役は退役し、現行の代役による結果を実Dockerの通し確認とは区別する。
+
+分割保存の認証回復試験では、元Hostに結び付いた通常のWriterで発行意図を保存し、別Hostを拒否して保存を変えないこと、旧版を現在として扱わないことを確かめる。子通知の代役を同じ試行と回復IDの確定版に結び付け、記録ハッシュ、受領前のチェックポイント、未起動・未送信・未書込みを照合する。認証資源は手動試験子と同じ固定構成で、専用Homeのみを読取り専用でマウントし、ネットワークを使わない。Taskの予定マウントとは区別する。ほかの4資源は発行せず、現行の回復条件に必要な未発行の記録だけを持つ。代役による試験は実Docker検証の成立には数えない。
+
+手動試験は分割保存に切り替えた。子は開始版と発行意図版を同じ回復IDに結び、親から同じID・版の許可を一度受ける。作成直前にも元の空の専用Homeと同じ実体であることを照合する。親は子の実プロセスと確定版・三つのロックを作成許可前に確認し、子の終了とOS観測の後に同じロックだけを処置する。公開再起動・回復は同じ回復IDを使い、資源の実IDと受領保存を照合できない場合は削除しない。不在モードでは製品側の削除がないことと、確定した不存在の記録を確認し、終了後の独立した二回の照会と区別する。現行の手動親の実Docker確認は未実施であり、旧統括の故障注入結果を流用しない。
 
 ## C前のCoordinator受付整理の検証条件
 
@@ -652,7 +609,9 @@ C前の現在配置は`execution`／`storage`／`external-send`／`cli`とし、
 
 ## Workspace・診断Folderの解体に伴う検証
 
-Task／助言の未消費Packet・Mount失効では、成功・拒否・観測不能・例外を独立して与え、失効各一回、残る失効と終了処理の継続、元の一次理由・exact回復参照・清掃未確認・再利用禁止を確認する。poison通知とRecovery放棄の例外でも元結果を失わせず、Host物理清掃だけの成功で失効未確認を補完しない。
+以下は保存の分割前に行った配置変更の検証であり、当時の版・保存器・試験接続を記録する。現行の技術記録、回復の判定と試験は[分割保存と技術回復の検証](#分割保存と技術回復の検証)を参照する。
+
+Taskの未消費Packet・Mount失効では、成功・拒否・観測不能・例外を独立して与え、失効各一回、残る失効と終了処理の継続、元の一次理由・exact回復参照・清掃未確認・再利用禁止を確認する。poison通知とRecovery放棄の例外でも元結果を失わせず、Host物理清掃だけの成功で失効未確認を補完しない。
 
 Source配置の変更からWorkspace管理・診断の成立条件を変更しない。既存のRepository結合・借用Tree・変更Snapshot試験で、別Operation／偽Capability、Revision変化、Git実体差替え、保護マスク改変、dirtyを含む差分、Reviewer投影と容量・秘密検査を維持する。通常結合とSettlementの再検証条件差を消さず、借用Treeを自己生成一時物として清掃しない。現役Node／VCによるRoot・Link・実体観測と、観測不能時の拒否を保持する。
 
@@ -668,15 +627,13 @@ Docker固有記録の移管では、DI Rootの技術回復IDと、Coordinatorの
 
 ## 保持設定の試験Owner — 2026-11-15
 
-既存PRL-UT-006の保持設定3試験は、Coordinatorのstorage/history-retentionへ移す。初回値・通常呼出しの設定再観測0・同値default／file・初期不正・途中変更／不正化／例外・元Owner呼出し回数を、自己のpersistence宣言から生成した入力とrevalidateで確認する。EM内部Helperを外部から呼んだり、その規則をコピーしたりしない。EM側のhistory-retention-boundaryはnull／不正日数の早期拒否・callback未呼出し・元Owner拒否と履歴保存／一回Contextを継続して確認する。旧3親の検証観点を両Ownerへ対応付け、正式項目ID・検証義務は変更しない。試験Suiteの新所在だけを台帳へ追加し、移管を全体回帰や実保存の成功へ読み替えない。
+活動履歴の保持は実行インテリジェンス、技術回復の保持は分割記録の規則に従う。技術記録は活動履歴の確定や保持日数を前提としない。
 
 ## State候補と観測調停の試験Owner — 2026-11-15
 
-既存PRL-UT-006／PRL-UT-007のLease九用途はlease/crud.ts、Queue候補はTask CRUD、履歴候補はHistory CRUDとStateの横断調停の実宣言を確認する。Root・資源不存在・借用Lease・生存確認・時計・保存前通知の位置／回数と、元本文・対象外区画・世代・Owner・失敗理由・exact回復参照を維持する。全StateへのTask組込・投影はCompositionの遷移・統合検査で確認し、通常値検査からCRUD／Storageへ戻る依存は認めない。Source試験補助はLeaseを含む固定10Sourceを一回ずつ展開し、専用候補constructorとStorage結果の名前・型を混同せずMap／Ownerを共有しない。代表実保存ではWriter直前の独立候補照合・fresh元版・CAS・解放と履歴再入場を確認する。Task遷移の宣言元・台帳・試験参照を照合し、公開集合・保存Schema・正式検証項目は不変更とする。
+旧単一保存のLease取得予約は撤去した。現行の分割引渡しでは、別プロセスからの同時取得、古い世代からの解放拒否、解放不明時の元参照の保全を確認する。旧方式の操作や状態名を現行の検証に数えない。
 
-## Lease変更単位の分離 — 2026-11-15
-
-Leaseの既存四操作・九候補はlease/crud.tsの実宣言を検証し、Rootの名前・overload・戻り値とRequest型は維持する。通常State保存への接続は既存withSnapshotOperationだけで、短期排他の保持区間と観測／通知順、元版・CAS・解放確認は変更しない。Source準備の反証は固定10Sourceを一回ずつ読み、Leaseを含むexportと未束縛factoryを毎fixture評価する。従来のMap／Owner非共有、override・変異・失敗後の再生成を維持し、単なる読取り数変更だけを成立根拠にしない。既存Suite・正式QA項目を維持してSymbolのPath／確認対象を追従する。
+分割保存の終端では、実行枠が消えた後も解放を確認できなければ元の試行を保全し、Taskの削除と別世代への処置を止める。書込み・復旧は同じ元版と回復参照で照合し、対象外の記録を変えない。
 
 
 
@@ -698,25 +655,27 @@ PRL-UT-014はCoordinatorがState全体や世代加算を渡さず、同じ対象
 
 ## 利用側の試験準備を有限受付へ接続 — 2026-11-19
 
-PRL-IT-005／011／013は、初回QueueとProjectの同時受付を使って準備し、既存Projectに初期化を重ねない。判断用Taskの開始・引渡し・開始確認は有限更新へ接続する。Project初期値の同値性、追加Queueの一改訂と既存区画の保全、世代差・途中取消・回復ID・履歴・Workspace寿命の既存反証を維持する。PPR-IT-012とEST-IT-010の活動照会は同じ正規受付後の実状態を読み、出所・現在認可・部分失敗の分類を確認する。
+PRL-IT-005／011／013の現行の検証では、公開入口でTaskを受け付け、対象試行と元の保存版を使う。活動照会は出所・認可・部分失敗を分けて確認する。
 
 この移行は任意Stateの保存保証をConsumer側の試験準備で代用するものではない。低位の保存競合・破損試験のOwner整理と、旧Port／任意State受付の撤去は別に完了を確認する。
 
-EMの回復phase・開始前終端・Owner喪失の有限保存試験も、同じ初回受付から準備し元Projectとの同値性を確認する。有限要求、同一再送、異内容、Cleanup不明、明示不存在、古い世代、外部結果事実の注入拒否と正本bytes保全は維持する。長期Leaseの共通準備も同じ受付を使い、通常の対象外区画保全・Owner喪失・解放意図・遅延回復と新Owner保全を限定確認する。
+開始前の取消、引渡し後の観測不明、別プロセスからの回復を分ける。元の起動世代と回復参照、途中版、物理排他を観測し、別の試行の誤起動や書込みがないことを確認する。
 
 ## 保存Reader反証のOwnerと有限Portの再送 — 2026-11-19
 
-PRL-IT-012の破損本文、Project構造不正、不可能なTask状態／Identity三反例、Envelope／pending六反例は、EMの公開Readerへ直接接続する。初回Queue＋Project受付から正常状態を準備し、各拒否理由、回復必要表示、正本・pending・Directory一覧の保全を維持する。Coordinatorの試験Helperへ逆依存せず、悪い本文の構築と拒否・元bytes保全のOracleを区別する。
+PRL-IT-012の本文破損と試行の不整合は、分割保存のTask定義と試行の認可付き照会で確認する。正規に受け付けた試行を基に、必須欄欠落・別ID・引渡し世代欠落・調停相関欠落・中断元欠落・実行中の試行の重複とI/O異常を与え、不在にせず読取り不能を返すこと、確定版・途中版・待ち行列が不変であることを照合する。確定版がある場合と途中版しかない場合を分け、通常照会から途中版の本文を返さない。確定の観測では途中版を不明とすることを別に確認する。旧単一保存固有のSchema・改訂連鎖の試験は移さない。固定容量を超える保存・再読取りと古い版からの更新拒否は分割保存の共通Codecで確認する。
 
-Coordinator側は同じ有限Task開始の直後再送と異なるAuthority再送を区別し、前者は同bytes・後者は既存の有限要求の理由で拒否する。RootとBindingを閉じるPortは二引数の有限更新と読取りへ接続し、選定値の不変性、Project世代、実Leaseの条件を保持する。Queue／Leaseの六試験も初回受付へ準備を統合し、既存の再送・Scope・不正Identity・終了保存失敗の全反証を維持する。
+当時のCoordinator側は、同じ有限Task開始の直後再送では保存本文を保ち、異なる実行権限による再送を拒否した。保存先と結合を閉じる入口は、選定値・Project世代・Leaseの各条件を保持した。当時はQueue／Leaseの六試験を初回受付へ統合していたが、現行の分割引渡しの検証件数には含めない。
 
 ## 任意State保存入口の撤去と結果事実の内部生成 — 2026-11-19
 
-PRL-IT-005／012は、初回Project作成をQueueの原子的受付へ、以後のTask更新を用途固定の有限要求へ接続する。State Portに旧`writeState`が存在しないこと、EM公開保存がState全体・JSON・旧第六引数の外部結果事実を拒否して元bytesを保全することを確認する。結果事実は終端要求の同Task／Attempt／Operationと未解決観測からのみ生成し、同一再送でも現在版とWriterの相関検査を通す。
+以下は当時の単一保存の検証である。専用のSnapshot Writerと旧Queueを用いた試験は、現行の分割保存には移さない。現在の保存・回復の根拠は[分割保存と技術回復の検証](#分割保存と技術回復の検証)を参照する。
 
-採用結果の参照あり／なしでの段階退役、別ProjectのLease証拠保全、閉Queue履歴の一回確定、旧受付とMilestone差の拒否はEMの保存・履歴試験が所有する。任意の参照値を作るために公開保存APIを追加せず、EMの既存私有Snapshot Writerを検証する。Leaseの保存前提に使う合成観測は実Hostの不存在・実排他解放の保証へ拡張しない。
+当時はPRL-IT-005／012の準備でProjectとQueueを同時に受け付け、正規の状態を用意してから用途を限定した要求を内部Writerへ渡した。任意の状態やJSON本文の公開保存は認めず、既存の受付情報と世代が正しくても外部の結果事実を追加した要求は拒否した。元のTask／試行／操作と未解決観測から結果事実を内部生成し、同一再送の際は保存済みの版との相関を検証した。
 
-pendingの作成拒否・部分作成・置換・観測不能・既存物・遅延履歴・現在本文不明は、正常な初回受付後の有限Task更新で反証する。Decision対象の改訂番号は実際のTask準備と適用結果から取得し、固定値で受付を迂回しない。旧容量境界の正確なbytes検査はEM私有Writerの範囲で維持する。
+採用結果の参照の有無での段階退役、別ProjectのLease証拠保全、閉Queue履歴の一回確定、旧受付とMilestone差の拒否は、当時のEMの保存・履歴試験で扱った。任意の参照値を作る公開保存APIは追加せず、私有Snapshot Writerで確認した。合成観測から、実Hostの不存在や実排他の解放までは主張していない。
+
+pendingの作成拒否・部分作成・置換・観測不能・既存物・遅延履歴・現在本文不明は、当時の試験Writerで正規の状態とQueueを用意した後の有限Task更新で反証した。Decision対象の改訂番号には実際のTask準備と適用結果を使った。旧容量境界のbytes検査は当時のEM私有Writerの範囲であり、現行の分割保存の容量契約ではない。
 
 ## 内部生成・開発計測・Process停止の限定検証
 

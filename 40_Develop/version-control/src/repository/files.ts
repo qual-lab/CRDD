@@ -17,7 +17,12 @@ import {
   isCommitId,
   isCommitPath,
 } from "./commit.ts";
-import { inspectRepositoryGitObjectFormat } from "./layout.ts";
+import {
+  identity,
+  inspectRepositoryGitObjectFormat,
+  readStableFileBytes,
+  sameIdentity,
+} from "./layout.ts";
 import {
   observeVerifiedRepositoryLayout,
   type Repository,
@@ -34,17 +39,24 @@ import type {
 } from "./types.ts";
 
 /**
- * Git管理下と未追跡のPathを同じWorktreeから有界に読む。
+ * Git管理下と未追跡のPathを同じWorktreeから読む。
  * @responsibility TreeとFile差分の存在確認。Package内部専用。
  * @trace ARCH-000002
  * @failure Git失敗・不正UTF-8を空集合へ補完しない。
  */
-export function readRepositoryPaths(root: string): readonly string[] {
-  const result = runGitReadCommand(
-    root,
-    ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    2 * 1024 * 1024,
-  );
+export function readRepositoryPaths(
+  root: string,
+  selectedPath?: string,
+  ignored = false,
+): readonly string[] {
+  const result = runGitReadCommand(root, [
+    "ls-files",
+    ignored ? "--ignored" : "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+    ...(selectedPath === undefined ? [] : ["--", selectedPath]),
+  ]);
   if (result.error !== undefined || result.status !== 0)
     throw new Error("repository_worktree_observation_failed");
   return Object.freeze(
@@ -53,6 +65,44 @@ export function readRepositoryPaths(root: string): readonly string[] {
       .split("\0")
       .filter(Boolean),
   );
+}
+
+/** 通常の作業ファイルだけを開き、同じ実体・版から本文を読む。 */
+export function readWorktreeFileBytes(root: string, relativePath: string) {
+  if (!inspectWorktreeFileAncestors(root, relativePath)) return null;
+  const file = path.join(root, ...relativePath.split("/"));
+  const stat = () => fs.lstatSync(file, { bigint: true });
+  let before: ReturnType<typeof stat>;
+  try {
+    before = stat();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  if (!before.isFile() || before.nlink !== 1n)
+    throw Error("repository_file_path_invalid");
+  const { value, snapshot } = readStableFileBytes(file, [], true);
+  const after = stat();
+  if (
+    !sameIdentity(identity(before, "file"), snapshot.identity) ||
+    after.nlink !== 1n ||
+    !sameIdentity(identity(after, "file"), snapshot.identity)
+  )
+    throw Error("repository_file_observation_unavailable");
+  return value;
+}
+
+/** Treeと同じGit列挙に現れるファイルの本文。差分・コミット本文は読まない。 @trace ARCH-000009 */
+export function readWorktreeFileContents(
+  capability: Repository,
+  relativePath: string,
+) {
+  const selectedPath = validateRelativePath(relativePath, false);
+  const root = resolveVerifiedRepositoryRoot(capability);
+  if (root === null) throw Error("verified_repository_root_required");
+  if (!readRepositoryPaths(root, selectedPath).includes(selectedPath))
+    return null;
+  return readWorktreeFileBytes(root, selectedPath);
 }
 
 /** HEAD・Index・Working Treeで区別する変更Path集合。 */
@@ -119,7 +169,11 @@ export function validateRelativePath(
  * @security Cursorから任意Pathへの移動を許可しない。
  * @concurrency N/A: 共有状態を持たない同期処理である。
  */
-function decodeCursor(value: unknown, directory: string): string | null {
+function decodeCursor(
+  value: unknown,
+  directory: string,
+  ignored: boolean,
+): string | null {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value !== "string")
     throw new Error("repository_worktree_cursor_invalid");
@@ -129,7 +183,8 @@ function decodeCursor(value: unknown, directory: string): string | null {
     );
     if (
       !Array.isArray(decoded) ||
-      decoded.length !== 2 ||
+      decoded.length !== (ignored ? 3 : 2) ||
+      (ignored && decoded[2] !== true) ||
       decoded[0] !== directory ||
       typeof decoded[1] !== "string"
     )
@@ -213,7 +268,7 @@ export function readTree(
     preparedChanges: readonly string[];
     workingChanges: readonly string[];
     unregisteredPaths: readonly string[];
-  }>,
+  }> | null,
   directoryValue: unknown,
   cursorValue: unknown,
   limitValue: unknown,
@@ -221,16 +276,23 @@ export function readTree(
   const root = resolveVerifiedRepositoryRoot(capability);
   if (root === null) throw new Error("verified_repository_root_required");
   const directory = validateRelativePath(directoryValue ?? "", true);
-  const cursor = decodeCursor(cursorValue, directory);
+  const ignored = changes === null;
+  const cursor = decodeCursor(cursorValue, directory, ignored);
+  const internal = (relativePath: string) =>
+    relativePath
+      .split("/")
+      .some((segment) => /^\.(?:git|crdd)$/iu.test(segment));
+  if (ignored && (internal(directory) || (cursor !== null && internal(cursor))))
+    throw new Error("repository_worktree_directory_not_found");
   const limit = limitValue === undefined ? 50 : Number(limitValue);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
     throw new Error("repository_worktree_limit_invalid");
   const paths = Object.freeze(
     [
       ...new Set(
-        readRepositoryPaths(root).map((path) =>
-          validateRelativePath(path, false),
-        ),
+        readRepositoryPaths(root, undefined, ignored)
+          .filter((path) => !ignored || !internal(path))
+          .map((path) => validateRelativePath(path, false)),
       ),
     ].sort(),
   );
@@ -240,9 +302,9 @@ export function readTree(
   )
     throw new Error("repository_worktree_directory_not_found");
   const entries = immediateEntries(paths, directory, {
-    prepared: new Set(changes.preparedChanges),
-    working: new Set(changes.workingChanges),
-    unregistered: new Set(changes.unregisteredPaths),
+    prepared: new Set(changes?.preparedChanges),
+    working: new Set(changes?.workingChanges),
+    unregistered: new Set(changes?.unregisteredPaths),
   });
   const remainingEntries =
     cursor === null ? entries : entries.filter((entry) => entry.path > cursor);
@@ -250,7 +312,11 @@ export function readTree(
   const nextCursor =
     remainingEntries.length > limit
       ? Buffer.from(
-          JSON.stringify([directory, pageEntries.at(-1)?.path]),
+          JSON.stringify(
+            ignored
+              ? [directory, pageEntries.at(-1)?.path, true]
+              : [directory, pageEntries.at(-1)?.path],
+          ),
           "utf8",
         ).toString("base64url")
       : null;
@@ -398,6 +464,41 @@ export function readFile(
   const baseCommit = requestedBase ?? head;
   if (baseCommit.length !== oidLength)
     throw new Error("repository_file_input_invalid");
+  const trackedMode = request.trackedOnly
+    ? (() => {
+        const tracked = ctx.run(ctx.owner, [
+          "ls-tree",
+          "-z",
+          head,
+          "--",
+          selectedPath,
+        ]);
+        if (tracked.status !== 0)
+          throw new Error("repository_file_observation_unavailable");
+        const headMode = /^(100(?:644|755)) blob [0-9a-f]+\t/u.exec(
+          tracked.stdout,
+        )?.[1];
+        if (headMode && tracked.stdout.endsWith(`\t${selectedPath}\0`))
+          return headMode;
+        const index = ctx.run(ctx.target, [
+          "ls-files",
+          "--stage",
+          "-z",
+          "--",
+          selectedPath,
+        ]);
+        if (index.status !== 0)
+          throw new Error("repository_file_observation_unavailable");
+        for (const entry of index.stdout.split("\0")) {
+          const stagedMode = /^(100(?:644|755)) [0-9a-f]+ [0-3]\t/u.exec(
+            entry,
+          )?.[1];
+          if (stagedMode && entry.endsWith(`\t${selectedPath}`))
+            return stagedMode;
+        }
+        throw new Error("repository_file_not_found");
+      })()
+    : undefined;
   const segments = selectedPath.split("/");
   let parentsPresent: boolean;
   try {
@@ -414,17 +515,14 @@ export function readFile(
       if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1)
         throw new Error("repository_file_path_invalid");
       bytes = fs.readFileSync(file);
-      const tracked = ctx.run(ctx.owner, [
-        "ls-tree",
-        baseCommit,
-        "--",
-        selectedPath,
-      ]);
-      if (tracked.status !== 0)
+      const tracked = trackedMode
+        ? null
+        : ctx.run(ctx.owner, ["ls-tree", baseCommit, "--", selectedPath]);
+      if (tracked && tracked.status !== 0)
         throw new Error("repository_file_observation_unavailable");
       mode = (
         process.platform === "win32"
-          ? tracked.stdout.startsWith("100755 ")
+          ? trackedMode === "100755" || tracked?.stdout.startsWith("100755 ")
           : (info.mode & 0o111) !== 0
       )
         ? "100755"
@@ -432,7 +530,7 @@ export function readFile(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-  if (bytes === null) {
+  if (bytes === null && !trackedMode) {
     const tracked = ctx.run(ctx.owner, [
       "ls-tree",
       "-z",

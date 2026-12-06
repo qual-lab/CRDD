@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
+import { renameSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
@@ -17,6 +18,7 @@ import test from "node:test";
 
 import {
   commitChanges,
+  pushAuthorizedWorkspaceRevision,
   pushRepositoryRevision,
   readOriginHttpsRemote,
   readRemoteTarget,
@@ -59,6 +61,297 @@ function git(cwd: string, ...args: readonly string[]): string {
     windowsHide: true,
   }).trim();
 }
+
+/** 登録先に一致するHTTPS送信だけに本人資格が付き、再送や代替資格を使わない。 @trace RFD-IT-014 */
+test("共有pushは登録先だけを本人資格で一度送信し、失効や送信先差分では発行しない", async (t) => {
+  const parent = path.join(repositoryRoot, ".crdd", "tests");
+  await mkdir(parent, { recursive: true });
+  const root = await mkdtemp(path.join(parent, "shared-push-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  git(root, "init", "--initial-branch=main");
+  git(root, "config", "user.name", "Fixture");
+  git(root, "config", "user.email", "fixture@example.invalid");
+  git(root, "commit", "--allow-empty", "-m", "Fixture revision");
+  const head = git(root, "rev-parse", "HEAD");
+  const address = "https://example.invalid/team/repository.git";
+  const alternate = "https://example.invalid/team/other.git";
+  git(root, "remote", "add", "origin", address);
+  git(root, "config", "branch.main.remote", "origin");
+  git(root, "config", "branch.main.merge", "refs/heads/main");
+  const verified = getRepository(root);
+  assert.equal(verified.status, "completed");
+  if (verified.status !== "completed") assert.fail("fixture_not_verified");
+  const fixtureToken = "synthetic-test-token";
+  const request = { workspaceId: "direct", revisionIdentity: head };
+  let token: string | null = fixtureToken;
+  let revokeAfterPush = false;
+  let changeSettingsAfterPush = false;
+  const privateTransport = `http.${address}.sslCAInfo`;
+  let pushStatus = 0;
+  const credential = { address, readAccessToken: () => token };
+  const commands: string[] = [];
+  const original = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", ((
+    ...args: Parameters<typeof original>
+  ) => {
+    const [, argv, options] = args;
+    const operation = argv?.find(
+      (argument) => argument === "push" || argument === "ls-remote",
+    );
+    if (!operation) return original(...args);
+    const environment = options?.env;
+    assert.equal(environment?.GIT_ALLOW_PROTOCOL, "https");
+    assert.ok(
+      argv?.every(
+        (argument) =>
+          !argument.includes(fixtureToken) && !argument.includes(address),
+      ),
+    );
+    assert.ok(argv?.every((argument) => !argument.startsWith("--force")));
+    const settings = Array.from(
+      { length: Number(environment?.GIT_CONFIG_COUNT) },
+      (_, index) => [
+        environment?.[`GIT_CONFIG_KEY_${index}`],
+        environment?.[`GIT_CONFIG_VALUE_${index}`],
+      ],
+    );
+    const lastSetting = (name: string) =>
+      settings.findLast(([key]) => key === name)?.[1];
+    assert.equal(
+      lastSetting(`http.${address}.extraHeader`),
+      `Authorization: Basic ${Buffer.from(`x-access-token:${fixtureToken}`).toString("base64")}`,
+    );
+    assert.equal(lastSetting(`http.${address}.followRedirects`), "false");
+    assert.equal(lastSetting(`http.${address}.sslVerify`), "true");
+    assert.equal(lastSetting("credential.helper"), "");
+    commands.push(operation);
+    if (operation === "push" && revokeAfterPush) token = null;
+    if (operation === "push" && changeSettingsAfterPush)
+      git(root, "config", privateTransport, "fixture-only-ca.pem");
+    return {
+      status: operation === "push" ? pushStatus : 0,
+      signal: null,
+      stdout: Buffer.from(
+        operation === "ls-remote" ? `${head}\trefs/heads/main\n` : "",
+      ),
+    };
+  }) as typeof original);
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+
+  assert.equal(
+    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
+      .status,
+    "completed",
+  );
+  assert.deepEqual(commands, ["push", "ls-remote"]);
+  commands.length = 0;
+  pushStatus = 1;
+  assert.equal(
+    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
+      .status,
+    "completed",
+  );
+  assert.deepEqual(commands, ["push", "ls-remote"]);
+  pushStatus = 0;
+  commands.length = 0;
+  git(root, "remote", "set-url", "--push", "origin", alternate);
+  assert.equal(
+    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
+      .effectIssued,
+    false,
+  );
+  git(root, "config", "--unset", "remote.origin.pushurl");
+  git(root, "config", privateTransport, "fixture-only-ca.pem");
+  assert.equal(
+    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
+      .effectIssued,
+    false,
+  );
+  git(root, "config", "--unset", privateTransport);
+  token = null;
+  assert.equal(
+    pushAuthorizedWorkspaceRevision(verified.capability, request, credential)
+      .effectIssued,
+    false,
+  );
+  assert.deepEqual(commands, []);
+  token = fixtureToken;
+  revokeAfterPush = true;
+  const result = pushAuthorizedWorkspaceRevision(
+    verified.capability,
+    request,
+    credential,
+  );
+  assert.equal(result.status, "unknown");
+  assert.equal(result.effectIssued, true);
+  assert.equal(result.revisionIdentity, head);
+  assert.deepEqual(commands, ["push"]);
+  assert.ok(!JSON.stringify(result).includes(fixtureToken));
+  commands.length = 0;
+  token = fixtureToken;
+  revokeAfterPush = false;
+  changeSettingsAfterPush = true;
+  const changed = pushAuthorizedWorkspaceRevision(
+    verified.capability,
+    request,
+    credential,
+  );
+  assert.equal(changed.status, "unknown");
+  assert.equal(changed.effectIssued, true);
+  assert.deepEqual(commands, ["push"]);
+});
+
+/** 同名ファイルでもステージ・解除は指定Indexだけを変更する。 @trace RFD-IT-014 */
+test("Isolationのステージ・解除・コミットはDirectの作業内容に影響しない", async (t) => {
+  const parent = path.join(repositoryRoot, ".crdd", "tests");
+  await mkdir(parent, { recursive: true });
+  const root = await mkdtemp(path.join(parent, "workspace-stage-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspaceId = "4ea86344-3ce9-40db-832c-f7639f103ed0";
+  const worktree = path.join(
+    root,
+    ".crdd",
+    "workspaces",
+    workspaceId,
+    "worktree",
+  );
+  git(root, "init", "--initial-branch=main");
+  git(root, "config", "--local", "user.name", "Fixture");
+  git(root, "config", "--local", "user.email", "fixture@example.invalid");
+  await writeFile(path.join(root, "source.txt"), "base\n");
+  git(root, "add", "--", "source.txt");
+  git(root, "commit", "-m", "Base");
+  git(root, "worktree", "add", "-b", `crdd/workspace/${workspaceId}`, worktree);
+  await writeFile(path.join(root, "source.txt"), "direct\n");
+  await writeFile(path.join(worktree, "source.txt"), "isolation\n");
+  const repository = getRepository(root);
+  assert.ok(repository.status === "completed");
+
+  const direct = { paths: ["source.txt"] };
+  const isolation = { ...direct, workspaceId };
+  const isolatedGitDirectory = path.resolve(
+    git(worktree, "rev-parse", "--absolute-git-dir"),
+  );
+  const observedOperations: string[] = [];
+  const marker = path.join(worktree, ".git");
+  const heldMarker = path.join(worktree, ".git-held-for-test");
+  let hideMarkerAfterRejection = false;
+  let markerHidden = false;
+  const originalSpawn = childProcess.spawnSync;
+  const witness = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof originalSpawn>) => {
+      const [command, argv, options] = args;
+      if (
+        typeof command === "string" &&
+        Array.isArray(argv) &&
+        options?.cwd === worktree
+      ) {
+        const operation = [
+          "config",
+          "add",
+          "reset",
+          "commit",
+          "rev-parse",
+        ].find((item) => argv.includes(item));
+        if (operation) {
+          const gitDir = argv.find((argument) =>
+            argument.startsWith("--git-dir="),
+          );
+          assert.ok(gitDir);
+          assert.equal(
+            path.resolve(gitDir.slice("--git-dir=".length)),
+            isolatedGitDirectory,
+          );
+          observedOperations.push(operation);
+        }
+      }
+      const result = originalSpawn(...args);
+      if (
+        hideMarkerAfterRejection &&
+        Array.isArray(argv) &&
+        argv.includes("commit") &&
+        options?.cwd === worktree &&
+        result.status !== 0
+      ) {
+        renameSync(marker, heldMarker);
+        markerHidden = true;
+      }
+      return result;
+    },
+  );
+  syncBuiltinESMExports();
+  t.after(() => {
+    witness.mock.restore();
+    syncBuiltinESMExports();
+  });
+  assert.equal(
+    stagePaths(repository.capability, isolation).status,
+    "completed",
+  );
+  assert.equal(git(root, "show", ":source.txt"), "base");
+  assert.equal(git(worktree, "show", ":source.txt"), "isolation");
+  assert.equal(stagePaths(repository.capability, direct).status, "completed");
+  assert.equal(
+    unstagePaths(repository.capability, isolation).status,
+    "completed",
+  );
+  assert.equal(git(worktree, "show", ":source.txt"), "base");
+  assert.equal(git(root, "show", ":source.txt"), "direct");
+  const primaryHead = git(root, "rev-parse", "HEAD");
+  assert.equal(
+    stagePaths(repository.capability, isolation).status,
+    "completed",
+  );
+  await writeFile(path.join(worktree, "source.txt"), "unstaged later\n");
+  const committed = commitChanges(repository.capability, {
+    workspaceId,
+    message: "Isolation only",
+  });
+  assert.equal(committed.status, "completed");
+  assert.equal(
+    git(worktree, "show", `${committed.revisionIdentity}:source.txt`),
+    "isolation",
+  );
+  assert.equal(git(root, "rev-parse", "HEAD"), primaryHead);
+  assert.equal(git(root, "show", ":source.txt"), "direct");
+  assert.equal(git(worktree, "diff", "--name-only"), "source.txt");
+  assert.deepEqual(observedOperations, [
+    "config",
+    "add",
+    "reset",
+    "config",
+    "add",
+    "commit",
+    "rev-parse",
+  ]);
+  const noStagedCommit = { workspaceId, message: "No staged change" };
+  assert.equal(
+    commitChanges(repository.capability, noStagedCommit).reason,
+    "revision_creation_rejected",
+  );
+  try {
+    hideMarkerAfterRejection = true;
+    const unconfirmed = commitChanges(repository.capability, noStagedCommit);
+    assert.equal(markerHidden, true);
+    assert.equal(unconfirmed.status, "unknown");
+    assert.equal(unconfirmed.revisionIdentity, null);
+  } finally {
+    hideMarkerAfterRejection = false;
+    if (markerHidden) renameSync(heldMarker, marker);
+  }
+  git(worktree, "checkout", "-b", "different-branch");
+  assert.throws(
+    () => stagePaths(repository.capability, isolation),
+    /worktree_target_mismatch/u,
+  );
+  assert.equal(git(worktree, "show", ":source.txt"), "isolation");
+});
 
 /** 呼出し側が指定した名義は一回のCommitにだけ適用し、認証資格にはしない。 @trace RFD-IT-014 */
 test("明示したCommit名義は著者とコミッターの双方に適用しGit設定を変更しない", async (t) => {

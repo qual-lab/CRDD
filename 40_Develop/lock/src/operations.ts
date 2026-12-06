@@ -64,6 +64,101 @@ function observeDirectory(directory: string): fs.BigIntStats | null {
   }
 }
 
+const lockSchema = "crdd-lock/v1";
+const writerUuid =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+
+function encodeLockRecord(
+  identity: string,
+  { processId, processIdentity }: LockReference["owner"],
+  generation: string,
+) {
+  return Buffer.from(
+    `${JSON.stringify({ schema: lockSchema, identity, owner: { processId, processIdentity }, generation })}\n`,
+  );
+}
+
+/** 記録の実体と世代だけを観測し、取得・回収の権限は発行しない。 */
+export function observeLockGeneration(
+  request: LockRequest,
+):
+  | Readonly<{ status: "present"; generation: string }>
+  | Readonly<{ status: "missing" | "unconfirmed" }> {
+  const unknown = { status: "unconfirmed" } as const;
+  const target = targetPath(request);
+  if (!target) return unknown;
+  const directory = observeDirectory(request.directory);
+  if (!directory) return unknown;
+  const directoryIsCurrent = () => {
+    const current = observeDirectory(request.directory);
+    return current?.dev === directory.dev && current.ino === directory.ino;
+  };
+  try {
+    let before: fs.BigIntStats;
+    try {
+      before = fs.lstatSync(target, { bigint: true });
+    } catch (error) {
+      return error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT" &&
+        directoryIsCurrent()
+        ? { status: "missing" }
+        : unknown;
+    }
+    const matches = (stat: fs.BigIntStats) =>
+      stat.isFile() &&
+      stat.nlink === 1n &&
+      stat.dev === before.dev &&
+      stat.ino === before.ino &&
+      stat.size === before.size &&
+      stat.ctimeNs === before.ctimeNs;
+    if (
+      !matches(before) ||
+      before.size <= 0n ||
+      before.size > RECORD_LIMIT_BYTES
+    )
+      return unknown;
+    const descriptor = fs.openSync(target, "r");
+    try {
+      if (!matches(fs.fstatSync(descriptor, { bigint: true }))) return unknown;
+      const bytes = Buffer.alloc(Number(before.size));
+      for (let offset = 0; offset < bytes.length; ) {
+        const count = fs.readSync(
+          descriptor,
+          bytes,
+          offset,
+          bytes.length - offset,
+          offset,
+        );
+        if (count === 0) return unknown;
+        offset += count;
+      }
+      const { schema, identity, owner, generation } = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      );
+      if (
+        schema !== lockSchema ||
+        identity !== request.identity ||
+        !Number.isSafeInteger(owner?.processId) ||
+        owner.processId <= 0 ||
+        typeof owner.processIdentity !== "string" ||
+        !writerUuid.test(owner.processIdentity) ||
+        typeof generation !== "string" ||
+        !writerUuid.test(generation) ||
+        !bytes.equals(encodeLockRecord(identity, owner, generation)) ||
+        !matches(fs.lstatSync(target, { bigint: true })) ||
+        !directoryIsCurrent()
+      )
+        return unknown;
+      return { status: "present", generation };
+    } finally {
+      fs.closeSync(descriptor);
+    }
+  } catch {
+    return unknown;
+  }
+}
+
 /**
  * wxで一度取得する。EEXIST・不明は拒否し、残存を自動回復しない。
  * @effect 新しいLock Fileだけを作成し、descriptorを保持する。
@@ -96,9 +191,7 @@ export function acquireLock(request: LockRequest): LockResult {
     processId: process.pid,
     processIdentity: PROCESS_IDENTITY,
   });
-  const record = Buffer.from(
-    `${JSON.stringify({ schema: "crdd-lock/v1", identity: request.identity, owner, generation })}\n`,
-  );
+  const record = encodeLockRecord(request.identity, owner, generation);
   const observedRecord = Buffer.alloc(record.length);
   let descriptor: number;
   try {

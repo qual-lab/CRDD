@@ -1,186 +1,615 @@
 /**
  * RESTの操作IDとMCP Toolが共有する名前・入力契約。
  * @trace ARCH-000012
- * @boundary 宣言のみ。要求処理・認証・認可は所有しない。
+ * @boundary 入力契約のみ。要求配送・認証・認可は所有しない。
  */
+import type { WorkDecisionOperation } from "@qual-lab/crdd-coordinator";
 import {
+  MILESTONE_ID,
   type ProjectOperationRecordKind,
   recordListQueryConstraints,
 } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
-import { RESOURCE_ID } from "../service/identity.ts";
-import type { ExecutionDefinitionOperation } from "../service/execution-definition.ts";
+import { RESOURCE_ID, UUID_V4 } from "../service/identity.ts";
 
 /** HTTPのリポジトリ配下に共通の対象セグメント。 */
 export const repositoryResourcePath = "/api/repositories/:repositoryId";
+const workspaceCollection = `${repositoryResourcePath}/workspaces`;
+const workspaceItem = `${workspaceCollection}/:workspaceId`;
+const workDecisionCollection = `${repositoryResourcePath}/decisions`;
+const workDecisionItem = `${workDecisionCollection}/:decisionId`;
 
-export const repositoryFilesRoutes = {
-  tree: `${repositoryResourcePath}/worktree/tree`,
-  diff: `${repositoryResourcePath}/worktree/diff`,
+export const workDecisionReadTools = {
+  listDecisions: "crdd.list_decisions",
+  readDecision: "crdd.get_decision",
 } as const;
+
+export const workDecisionConflictReasons = [
+  "decision_already_resolved",
+  "decision_basis_unavailable",
+  "acceptance_tasks_unconfirmed",
+  "acceptance_evidence_unconfirmed",
+  "workspace_busy",
+  "membership_changed",
+  "attempt_not_resumable",
+  "attempt_not_retryable",
+  "attempt_not_cancellable",
+] as const;
+
+const decisionRecordId = {
+  type: "string",
+  pattern: RESOURCE_ID.source,
+} as const;
+const decisionText = {
+  type: "string",
+  pattern:
+    "^(?=[\\s\\S]*\\S)[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+$",
+} as const;
+function decisionFields(properties: Record<string, object>) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties,
+    required: Object.keys(properties),
+  } as const;
+}
+const decisionBasis = { taskId: decisionRecordId, attemptId: decisionRecordId };
+const workDecisionTargetPairs = [
+  ["continuation", "task"],
+  ["acceptance", "objective"],
+] as const;
+export const workDecisionRequestDescription =
+  "継続判断は停止した試行のTaskに付け、根拠のTask IDは対象と同じにします。Objective配下の試行もTaskを指定します。独立レビューの上限で停止した試行では、元の回答者に現在の停止に保存された判断IDと設問を返します。入力の設問で置き換えず、以前の周の判断は開きません。成果受入はObjectiveだけに付けます。";
+export const workDecisionWriteRoutes = {
+  requestDecision: {
+    method: "post",
+    path: workDecisionCollection,
+    operation: "requestDecision",
+    resource: "decision",
+    tool: "crdd.request_decision",
+    title: "判断を要求",
+    schema: {
+      ...decisionFields({
+        kind: {
+          type: "string",
+          enum: workDecisionTargetPairs.map(([kind]) => kind),
+        },
+        target: decisionFields({
+          kind: {
+            type: "string",
+            enum: workDecisionTargetPairs.map(([, target]) => target),
+          },
+          id: decisionRecordId,
+        }),
+        basis: decisionFields(decisionBasis),
+        question: decisionText,
+      }),
+      oneOf: workDecisionTargetPairs.map(([kind, target]) => ({
+        properties: {
+          kind: { const: kind },
+          target: { properties: { kind: { const: target } } },
+        },
+      })),
+    },
+  },
+  answerDecision: {
+    method: "post",
+    path: `${workDecisionItem}/answers`,
+    operation: "answerDecision",
+    resource: "decision",
+    tool: "crdd.answer_decision",
+    title: "判断に回答",
+    schema: {
+      ...decisionFields({
+        selectedOption: {
+          type: "string",
+          enum: ["resume", "cancel", "accept", "return", "wait"],
+        },
+        comment: { anyOf: [decisionText, { type: "null" }] },
+        evidence: {
+          type: "array",
+          items: decisionFields({
+            ...decisionBasis,
+            evidenceId: decisionRecordId,
+          }),
+        },
+      }),
+      required: ["selectedOption", "comment"],
+    },
+  },
+  applyDecision: {
+    method: "post",
+    path: `${workDecisionItem}/apply`,
+    operation: "applyDecision",
+    resource: "decision",
+    tool: "crdd.apply_decision",
+    title: "判断を適用",
+    schema: decisionFields({}),
+  },
+  closeDecision: {
+    method: "post",
+    path: `${workDecisionItem}/close`,
+    operation: "closeDecision",
+    resource: "decision",
+    tool: "crdd.close_decision",
+    title: "判断を閉鎖",
+    schema: decisionFields({ reason: decisionText }),
+  },
+} as const;
+
+/** PathまたはToolから搬送された値を同じ判断操作にする。 */
+export function readWorkDecisionCommand(
+  action: keyof typeof workDecisionWriteRoutes,
+  id: string | undefined,
+  input: Readonly<Record<string, unknown>>,
+): WorkDecisionOperation | null {
+  if (action === "requestDecision") return { kind: "request", input };
+  if (!id || !UUID_V4.test(id)) return null;
+  if (action === "answerDecision") return { kind: "answer", id, input };
+  if (action === "applyDecision")
+    return Object.keys(input).length === 0 ? { kind: "apply", id } : null;
+  return Object.keys(input).length === 1 && Object.hasOwn(input, "reason")
+    ? { kind: "close", id, reason: input.reason }
+    : null;
+}
+
+export const workDecisionStates = [
+  "open",
+  "answered",
+  "applying",
+  "applied",
+  "closed",
+] as const;
+
+export const workDecisionListFields = {
+  limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+  cursor: { type: "string", pattern: UUID_V4.source },
+  targetKind: { type: "string", enum: ["task", "objective"] },
+  targetId: { type: "string", pattern: RESOURCE_ID.source },
+  status: { type: "string", enum: workDecisionStates },
+} as const;
+
+/** RESTのクエリとMCPの引数を同じ絞り込み条件へ変換する。 */
+export function readWorkDecisionListQuery(
+  input: Readonly<Record<string, unknown>>,
+): Extract<WorkDecisionOperation, { kind: "list" }>["query"] | null {
+  const {
+    limit = workDecisionListFields.limit.default,
+    cursor,
+    targetKind,
+    targetId,
+    status,
+  } = input;
+  const page = workDecisionListFields.limit;
+  if (
+    typeof limit !== "number" ||
+    !Number.isInteger(limit) ||
+    limit < page.minimum ||
+    limit > page.maximum ||
+    (cursor !== undefined &&
+      (typeof cursor !== "string" || !UUID_V4.test(cursor)))
+  )
+    return null;
+  const state = workDecisionStates.find((value) => value === status);
+  if (status !== undefined && !state) return null;
+  if (targetKind === undefined && targetId === undefined)
+    return {
+      limit,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(state ? { status: state } : {}),
+    };
+  if (
+    (targetKind !== "task" && targetKind !== "objective") ||
+    typeof targetId !== "string" ||
+    !RESOURCE_ID.test(targetId)
+  )
+    return null;
+  return {
+    limit,
+    ...(cursor === undefined ? {} : { cursor }),
+    ...(state ? { status: state } : {}),
+    target: { kind: targetKind, id: targetId },
+  };
+}
 
 export const repositoryWriteRoutes = [
   {
     method: "post",
-    path: `${repositoryResourcePath}/staging`,
+    path: `${workspaceItem}/staging`,
     operation: "prepare",
   },
   {
     method: "delete",
-    path: `${repositoryResourcePath}/staging`,
+    path: `${workspaceItem}/staging`,
     operation: "unprepare",
   },
   {
     method: "post",
-    path: `${repositoryResourcePath}/commits`,
+    path: `${workspaceItem}/commits`,
     operation: "create_commit",
   },
   {
     method: "post",
-    path: `${repositoryResourcePath}/commits/:commitId/push`,
+    path: `${workspaceItem}/push`,
     operation: "push_commit",
   },
 ] as const;
 
-export const executionMilestonePath = `${repositoryResourcePath}/milestones/:milestoneId`;
-export const executionStateRoute = `${repositoryResourcePath}/runs/:requestId`;
-const decisionCollection = `${executionMilestonePath}/decisions`;
-const decisionResource = `${decisionCollection}/:decisionId`;
-export const executionWriteRoutes = [
+/** リポジトリ直下の分割定義と実行試行の照会。初回準備はPUT。 @trace ARCH-000012 */
+export const workDefinitionResources = [
+  ...Object.values(workDecisionWriteRoutes),
   {
-    action: "start",
-    operation: "objective",
-    path: `${executionMilestonePath}/runs`,
-    summary: "Objectiveを開始する",
+    method: "get",
+    path: workDecisionCollection,
+    operation: "listDecisions",
+    resource: "decision",
   },
   {
-    action: "resume",
-    operation: "objective",
-    path: `${executionStateRoute}/resume`,
-    summary: "既存のObjectiveを再開する",
+    method: "get",
+    path: `${workDecisionCollection}/:decisionId`,
+    operation: "readDecision",
+    resource: "decision",
   },
   {
-    action: undefined,
+    method: "get",
+    path: workspaceCollection,
+    operation: "list",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: workspaceItem,
+    operation: "workspaceDetails",
+    resource: "workspace",
+  },
+  {
+    method: "patch",
+    path: workspaceItem,
+    operation: "updateWorkspace",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/changes`,
+    operation: "registeredWorkspaceChanges",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/status`,
+    operation: "workspaceGitStatus",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/tree`,
+    operation: "registeredWorkspaceTree",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/diff`,
+    operation: "registeredWorkspaceDiff",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/files`,
+    operation: "registeredWorkspaceFile",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/ignore`,
+    operation: "listWorkspaceIgnores",
+    resource: "workspace",
+  },
+  {
+    method: "post",
+    path: `${workspaceItem}/ignore`,
+    operation: "addWorkspaceIgnore",
+    resource: "workspace",
+  },
+  {
+    method: "delete",
+    path: `${workspaceItem}/ignore`,
+    operation: "removeWorkspaceIgnore",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${workspaceItem}/ignore/check`,
+    operation: "checkWorkspaceIgnore",
+    resource: "workspace",
+  },
+  {
+    method: "post",
+    path: `${workspaceItem}/merge`,
+    operation: "mergeRegisteredWorkspace",
+    resource: "workspace",
+  },
+  {
+    method: "post",
+    path: workspaceCollection,
+    operation: "createWorkspace",
+    resource: "workspace",
+  },
+  {
+    method: "delete",
+    path: workspaceItem,
+    operation: "deleteWorkspace",
+    resource: "workspace",
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/objectives`,
+    operation: "list",
+    resource: "objective",
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/tasks`,
+    operation: "list",
+    resource: "task",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/tasks`,
+    operation: "create",
+    resource: "task",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/objectives`,
+    operation: "create",
+    resource: "objective",
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/tasks/:taskId`,
+    operation: "read",
+    resource: "task",
+  },
+  {
+    method: "patch",
+    path: `${repositoryResourcePath}/tasks/:taskId`,
+    operation: "update",
+    resource: "task",
+  },
+  {
+    method: "patch",
+    path: `${repositoryResourcePath}/objectives/:objectiveId`,
+    operation: "update",
+    resource: "objective",
+  },
+  {
+    method: "delete",
+    path: `${repositoryResourcePath}/objectives/:objectiveId`,
+    operation: "delete",
+    resource: "objective",
+  },
+  {
+    method: "delete",
+    path: `${repositoryResourcePath}/tasks/:taskId`,
+    operation: "delete",
+    resource: "task",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/tasks/:taskId/attempts`,
+    operation: "start",
+    resource: "attempt",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/objectives/:objectiveId/start`,
+    operation: "start",
+    resource: "attempt",
+    objective: true,
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/objectives/:objectiveId/progress`,
+    operation: "progress",
+    resource: "attempt",
+    objective: true,
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/objectives/:objectiveId/pause`,
+    operation: "pauseObjective",
+    resource: "attempt",
+    objective: true,
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/objectives/:objectiveId/resume`,
+    operation: "resumeObjective",
+    resource: "attempt",
+    objective: true,
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/objectives/:objectiveId/end`,
+    operation: "endObjective",
+    resource: "attempt",
+    objective: true,
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/tasks/:taskId/attempts/latest`,
+    operation: "latest",
+    resource: "attempt",
+  },
+  {
+    method: "get",
+    path: `${repositoryResourcePath}/tasks/:taskId/attempts/:attemptId`,
+    operation: "read",
+    resource: "attempt",
+  },
+  {
+    method: "post",
+    path: `${repositoryResourcePath}/tasks/:taskId/attempts/:attemptId/cancel`,
     operation: "cancel",
-    path: `${executionStateRoute}/cancel`,
-    summary: "現在のObjectiveに取消を要求する",
+    resource: "attempt",
   },
   {
-    action: "request",
-    operation: "decision",
-    path: decisionCollection,
-    summary: "判断を要求する",
-  },
-  {
-    action: "answer",
-    operation: "decision",
-    path: `${decisionResource}/answers`,
-    summary: "判断に回答する",
-  },
-  {
-    action: "apply",
-    operation: "decision",
-    path: `${decisionResource}/apply`,
-    summary: "判断を明示的に適用する",
-  },
-  {
-    action: "close",
-    operation: "decision",
-    path: `${decisionResource}/close`,
-    summary: "判断を閉鎖する",
+    method: "get",
+    path: `${repositoryResourcePath}/objectives/:objectiveId`,
+    operation: "read",
+    resource: "objective",
   },
 ] as const;
-const definitionBase = executionMilestonePath;
+export const MCP_WORKSPACE_TOOLS = Object.freeze({
+  list: "crdd.list_workspaces",
+  get: "crdd.get_workspace",
+  update: "crdd.update_workspace",
+  changes: "crdd.list_workspace_changes",
+  tree: "crdd.get_workspace_tree",
+  diff: "crdd.get_workspace_diff",
+  file: "crdd.get_workspace_file",
+  ignoreList: "crdd.list_workspace_ignores",
+  ignoreAdd: "crdd.add_workspace_ignore",
+  ignoreRemove: "crdd.remove_workspace_ignore",
+  ignoreCheck: "crdd.check_workspace_ignore",
+  stage: "crdd.stage_workspace_files",
+  unstage: "crdd.unstage_workspace_files",
+  commit: "crdd.commit_workspace",
+  push: "crdd.push_workspace",
+  merge: "crdd.merge_workspace",
+  create: "crdd.create_workspace",
+  delete: "crdd.delete_workspace",
+} as const);
+export const MCP_WORK_DEFINITION_TOOLS = {
+  listObjectives: "crdd.list_objectives",
+  listTasks: "crdd.list_tasks",
+  createObjective: "crdd.create_objective",
+  createTask: "crdd.create_task",
+  getObjective: "crdd.get_objective",
+  getTask: "crdd.get_task",
+  updateObjective: "crdd.update_objective",
+  updateTask: "crdd.update_task",
+  deleteObjective: "crdd.delete_objective",
+  deleteTask: "crdd.delete_task",
+} as const;
 
-// 一つの定義操作に一つずつHTTPリソースとMCPツールを対応させる。
-export const executionDefinitionResources = {
-  plan: {
-    method: "get",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.get_execution_plan",
+const workId = { type: "string", pattern: RESOURCE_ID.source };
+const workText = { type: "string", minLength: 1 };
+export const workspaceIgnorePatternSchema = {
+  ...workText,
+  maxLength: 4096,
+  description: "リポジトリ直下の .gitignore の利用者区画に置く1行のパターン。",
+} as const;
+const workCriteria = { type: "array", items: workText, minItems: 1 };
+const workPath = {
+  ...workText,
+  description: "リポジトリ内の正規相対パス。区切りは /。",
+};
+const workFields = (properties: Record<string, object>) => ({
+  type: "object",
+  additionalProperties: false,
+  properties,
+  required: Object.keys(properties),
+});
+const milestoneVersion = { type: "string", pattern: MILESTONE_ID.source };
+export const workMilestoneFilter = {
+  anyOf: [milestoneVersion, { const: "none" }],
+  description:
+    "指定なしは全件。版ラベルはObjectiveの保存値との一致、noneは未割当。Taskは所属Objectiveの値を参照します。currentは指定できません。",
+};
+const workDefinitionBody = (properties: Record<string, object>) => ({
+  ...workFields(properties),
+  properties: {
+    ...properties,
+    milestoneId: {
+      anyOf: [milestoneVersion, { type: "null" }],
+      description:
+        "このObjectiveに割り当てる版ラベル（例: Phase1、v0.22.0）。nullで紐付けを解除します。",
+    },
   },
-  objectives: {
-    method: "get",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.list_objectives",
+});
+export const workTaskPrerequisites = {
+  type: "array",
+  items: workId,
+  uniqueItems: true,
+  description:
+    "所属ObjectiveのGraphで、このTaskより先に完了が必要な既存TaskのID。単発Taskは指定不要。",
+} as const;
+export const workObjectiveGraphFields = {
+  taskIds: { type: "array", items: workId, uniqueItems: true },
+  dependencies: {
+    type: "array",
+    items: workFields({ taskId: workId, requires: workId }),
   },
-  tasks: {
-    method: "get",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.list_tasks",
+} as const;
+export const workDefinitionFields = {
+  task: {
+    id: workId,
+    objectiveId: { anyOf: [workId, { type: "null" }] },
+    definition: workFields({
+      instruction: workText,
+      acceptanceCriteria: workCriteria,
+      allowedPaths: { type: "array", items: workPath, minItems: 1 },
+      readPaths: { type: "array", items: workPath },
+    }),
   },
-  initialize: {
-    method: "post",
-    path: `${definitionBase}/definition`,
-    tool: "crdd.initialize_execution_definition",
+  objective: {
+    id: workId,
+    definition: workDefinitionBody({
+      purpose: workText,
+      acceptanceCriteria: workCriteria,
+    }),
   },
-  "plan.save": {
-    method: "put",
-    path: `${definitionBase}/plan`,
-    tool: "crdd.save_execution_plan",
+} as const;
+const partialWorkFields = ({
+  properties,
+}: {
+  properties: Record<string, object>;
+}) => ({
+  type: "object",
+  additionalProperties: false,
+  minProperties: 1,
+  properties,
+});
+export const workDefinitionPatchFields = {
+  task: { definition: partialWorkFields(workDefinitionFields.task.definition) },
+  objective: {
+    definition: partialWorkFields(workDefinitionFields.objective.definition),
   },
-  "objective.create": {
-    method: "post",
-    path: `${definitionBase}/objectives`,
-    tool: "crdd.create_objective",
-  },
-  "objective.update": {
-    method: "patch",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.update_objective",
-  },
-  "objective.delete": {
-    method: "delete",
-    path: `${definitionBase}/objectives/:objectiveId`,
-    tool: "crdd.delete_objective",
-  },
-  "task.create": {
-    method: "post",
-    path: `${definitionBase}/tasks`,
-    tool: "crdd.create_task",
-  },
-  "task.update": {
-    method: "patch",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.update_task",
-  },
-  "task.delete": {
-    method: "delete",
-    path: `${definitionBase}/tasks/:taskId`,
-    tool: "crdd.delete_task",
-  },
-} as const satisfies Record<
-  ExecutionDefinitionOperation,
-  {
-    method: "get" | "post" | "put" | "patch" | "delete";
-    path: string;
-    tool: `crdd.${string}`;
-  }
->;
-export const workbenchContextPath = "/api/workbench/context";
+} as const;
 export const artifactResources = {
   change: `${repositoryResourcePath}/changes/:changeId`,
   owner: `${repositoryResourcePath}/artifacts`,
+  milestones: `${repositoryResourcePath}/milestones`,
+  currentMilestone: `${repositoryResourcePath}/milestones/current`,
+  milestone: `${repositoryResourcePath}/milestones/:milestoneId`,
+} as const;
+
+/** ロードマップの版を読むRESTとMCPの公開名・選択子。 */
+export const milestoneReads = {
+  list: {
+    route: artifactResources.milestones,
+    tool: "crdd.list_milestones",
+    title: "ロードマップの版一覧を取得",
+    fields: {},
+  },
+  read: {
+    route: artifactResources.milestone,
+    tool: "crdd.get_milestone",
+    title: "ロードマップの指定マイルストーンを取得",
+    fields: {
+      milestoneId: {
+        anyOf: [milestoneVersion, { const: "current" }],
+        description:
+          "マイルストーンのID。ロードマップで現在と指定されたものを読むには current。",
+      },
+    },
+  },
 } as const;
 
 /** 実行系の公開HTTPパス。受付と仕様表示で共用する。 @trace ARCH-000012 */
 export const executionActivityRoute = `${repositoryResourcePath}/activity`;
 export const aiSelectionRoute = `${repositoryResourcePath}/ai-selection`;
-const aiRequestCollection = `${repositoryResourcePath}/ai-requests`;
-export const aiRequestReadRoutes = {
-  current: `${repositoryResourcePath}/ai-request`,
-  detail: `${aiRequestCollection}/:requestId`,
-} as const;
-/** AI依頼の書込みは、要求本文で操作を選ばない。 */
-export const aiRequestWriteRoutes = [
-  { method: "post", path: aiRequestCollection, operation: "start" },
-  {
-    method: "post",
-    path: `${aiRequestReadRoutes.detail}/cancel`,
-    operation: "cancel",
-  },
-  { method: "put", path: aiRequestReadRoutes.current, operation: "select" },
-] as const;
 
 export const projectContextRoutes = {
   list: "/api/projects",
@@ -218,37 +647,6 @@ export const topicMeetingResources = [
     path: `${repositoryResourcePath}/meetings/:meetingId/outcomes/:outcomeId/treat`,
   },
 ] as const;
-
-const workspaceBase = repositoryResourcePath;
-const workspaceCollection = `${workspaceBase}/workspaces`;
-const workspaceItem = `${workspaceCollection}/:workspaceId`;
-export const workspaceResources = [
-  { method: "get", path: workspaceCollection, operation: "list" },
-  { method: "get", path: workspaceItem, operation: "get" },
-  { method: "get", path: `${workspaceItem}/inspection`, operation: "inspect" },
-  { method: "post", path: workspaceCollection, operation: "create" },
-  {
-    method: "put",
-    path: `${workspaceBase}/selected-workspace`,
-    operation: "select",
-  },
-  { method: "patch", path: workspaceItem, operation: "rename" },
-  { method: "post", path: `${workspaceItem}/hold`, operation: "hold" },
-  { method: "post", path: `${workspaceItem}/merge`, operation: "merge" },
-  { method: "delete", path: workspaceItem, operation: "discard" },
-] as const;
-
-export const MCP_WORKSPACE_TOOLS = Object.freeze({
-  list: "crdd.list_workspaces",
-  get: "crdd.get_workspace",
-  inspect: "crdd.inspect_workspace",
-  create: "crdd.create_workspace",
-  select: "crdd.select_workspace",
-  rename: "crdd.rename_workspace",
-  hold: "crdd.hold_workspace",
-  merge: "crdd.merge_workspace",
-  discard: "crdd.discard_workspace",
-} as const);
 
 export const MCP_PROJECT_CONTEXT_LIST_TOOL = "crdd.list_projects" as const;
 export const MCP_PROJECT_CONTEXT_GET_TOOL = "crdd.get_project_context" as const;
@@ -290,6 +688,19 @@ const TOPIC_ID_SCHEMA = Object.freeze({
   type: "string",
   pattern: recordIdPatterns.topic.source,
 });
+
+/** Taskの実行試行を、RESTの操作と同じ命名で公開する。 @trace ARCH-000012 */
+export const MCP_WORK_ATTEMPT_TOOLS = Object.freeze({
+  startObjective: "crdd.start_objective",
+  progress: "crdd.get_objective_progress",
+  pauseObjective: "crdd.pause_objective",
+  resumeObjective: "crdd.resume_objective",
+  endObjective: "crdd.end_objective",
+  start: "crdd.start_work_attempt",
+  read: "crdd.get_work_attempt",
+  latest: "crdd.get_latest_work_attempt",
+  cancel: "crdd.cancel_work_attempt",
+} as const);
 const MEETING_ID_SCHEMA = Object.freeze({
   type: "string",
   pattern: recordIdPatterns.meeting.source,

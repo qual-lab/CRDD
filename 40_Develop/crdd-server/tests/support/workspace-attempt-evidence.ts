@@ -1,0 +1,249 @@
+/**
+ * 合成Workspaceの完了済み試行を公開読取りと終了証跡で照合する。
+ * @trace ARCH-000015
+ * @boundary 自己所有の試験リポジトリだけ。物理資源の観測・回収・削除は行わない。
+ */
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
+import {
+  readLocalTaskRequestAttempt,
+  readWorkDockerRecovery,
+  readWorkHostRecovery,
+} from "@qual-lab/crdd-execution-model";
+import {
+  type Repository,
+  resolveVerifiedRepositoryRoot,
+} from "@qual-lab/crdd-version-control";
+import { prepareFixtureRecovery } from "../../../coordinator/tests/support/recovery-repository.ts";
+
+type TrialLaunch = Readonly<{
+  taskId: string;
+  attemptId: string;
+  workspaceId: string;
+  launchGeneration: string;
+}>;
+type TrialStage = Readonly<{
+  provider: "codex" | "claude";
+  role: "executor" | "independent_reviewer";
+  round: number;
+}>;
+
+const trialSelections = {
+  codex: { provider: "codex", model: "gpt-6.1-sol", effort: "medium" },
+  claude: { provider: "claude", model: "claude-opus-5-5", effort: "medium" },
+} as const;
+
+/** 承認された実行役に対応する固定選定。独立レビューはもう一方の提供元で行う。 */
+export function selectWorkspaceTrialRoles(
+  executor: keyof typeof trialSelections,
+) {
+  return {
+    executor: trialSelections[executor],
+    independent_reviewer:
+      trialSelections[executor === "codex" ? "claude" : "codex"],
+  };
+}
+
+type TrialRoles = ReturnType<typeof selectWorkspaceTrialRoles>;
+
+/** 段階数・順序の期待値は、保存された終了証跡以外から呼出し側が渡す。 */
+export function verifyWorkspaceAttemptEvidence(
+  repository: Repository,
+  expected: TrialLaunch,
+  stages: readonly TrialStage[],
+) {
+  const directory = resolveVerifiedRepositoryRoot(repository);
+  const access = prepareFixtureRecovery(repository);
+  assert.ok(directory && access);
+  const records = path.join(directory, ".crdd", "recovery");
+  const names = fs.readdirSync(records).sort();
+  const receipts = names.filter((name) =>
+    /^work-completion\.OP-[0-9]+\.json$/u.test(name),
+  );
+  const [receiptName] = receipts;
+  assert.ok(receipts.length === 1 && receiptName);
+  const receiptPath = path.join(records, receiptName);
+  const receiptBytes = fs.readFileSync(receiptPath);
+  const receipt = JSON.parse(receiptBytes.toString("utf8"));
+  assert.deepEqual(receipt.attempt, expected);
+  assert.equal(receipt.docker.scope, "stage");
+  const entries = receipt.docker.records as {
+    recoveryId: string;
+    payloadSha256: string;
+  }[];
+  assert.equal(entries.length, stages.length, "incomplete stage evidence");
+  assert.equal(
+    new Set(entries.map(({ recoveryId }) => recoveryId)).size,
+    stages.length,
+  );
+
+  const hostId = receiptName
+    .replace(/^work-completion\./u, "host-operation.")
+    .slice(0, -5);
+  const host = readWorkHostRecovery(access, hostId);
+  assert.equal(host.status, "recorded");
+  assert.equal(host.record.phase, "terminal");
+  assert.equal(host.record.cleanup, "confirmed");
+  assert.deepEqual(host.attempt, expected);
+  const hash = (bytes: Buffer) =>
+    createHash("sha256").update(bytes).digest("hex");
+  const hostName = `${hostId}.json`;
+  assert.equal(
+    hash(fs.readFileSync(path.join(records, hostName))),
+    receipt.hostPayloadSha256,
+  );
+  const docker = new Map(
+    names
+      .filter((name) =>
+        /^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.json$/u.test(name),
+      )
+      .map((name) => {
+        const bytes = fs.readFileSync(path.join(records, name));
+        const token: string = JSON.parse(bytes.toString("utf8")).operation
+          .recoveryId;
+        return [token, { name, sha256: hash(bytes) }] as const;
+      }),
+  );
+  assert.deepEqual(
+    [...docker.values()]
+      .map(({ name }) => name)
+      .concat(hostName, receiptName)
+      .sort(),
+    names,
+  );
+  assert.equal(docker.size, stages.length);
+  const { launchGeneration: _launchGeneration, ...attempt } = expected;
+  const settlements: Array<
+    Readonly<{
+      recoveryId: string;
+      provider: TrialStage["provider"];
+      taskRole: "executor" | "reviewer";
+      round: number;
+    }>
+  > = [];
+  for (const [index, item] of entries.entries()) {
+    assert.equal(docker.get(item.recoveryId)?.sha256, item.payloadSha256);
+    const stage = readWorkDockerRecovery(access, item.recoveryId);
+    assert.equal(stage.status, "recorded");
+    assert.deepEqual(stage.attempt, attempt);
+    assert.equal(stage.hostCleanup, "confirmed");
+    assert.equal(stage.record.phase, "terminal");
+    assert.equal(stage.record.lease, "released");
+    assert.equal(stage.record.outcome?.cleanupConfirmed, true);
+    const identity = JSON.parse(stage.record.identityJson);
+    const planned = stages[index];
+    assert.ok(planned);
+    assert.equal(identity.operationId, host.record.operationId);
+    assert.equal(identity.taskAttempt, planned.round);
+    assert.equal(
+      identity.workspaceMountMode,
+      planned.role === "executor" ? "read_write" : "read_only",
+    );
+    assert.equal(identity.executionSelection.role, planned.role);
+    assert.equal(identity.provider, planned.provider);
+    settlements.push({
+      recoveryId: item.recoveryId,
+      provider: planned.provider,
+      taskRole: planned.role === "executor" ? "executor" : "reviewer",
+      round: planned.round,
+    });
+  }
+  assert.ok(access.revalidate());
+  assert.deepEqual(fs.readFileSync(receiptPath), receiptBytes);
+  assert.equal(
+    hash(fs.readFileSync(path.join(records, hostName))),
+    receipt.hostPayloadSha256,
+  );
+  for (const { name, sha256 } of docker.values())
+    assert.equal(hash(fs.readFileSync(path.join(records, name))), sha256);
+  assert.deepEqual(fs.readdirSync(records).sort(), names);
+  assert.ok(access.revalidate());
+  return {
+    operationId: host.record.operationId,
+    stageCount: stages.length,
+    settlements,
+  };
+}
+
+/**
+ * 元の単発Task正本から完了・レビュー・実行枠解放を確認する。
+ * 試行に対応する記録を持たない、別の試行、未確認の保存は完了と扱わない。
+ */
+export function verifySettledWorkspaceTrial(
+  repository: Repository,
+  access: unknown,
+  target: Omit<TrialLaunch, "launchGeneration">,
+  definition: Parameters<typeof readLocalTaskRequestAttempt>[3],
+  expectedOutcome: "completed" | "failed",
+  roles: TrialRoles,
+) {
+  const directory = resolveVerifiedRepositoryRoot(repository);
+  assert.ok(directory, "workspace_trial_root_unconfirmed");
+  assert.match(target.taskId, /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u);
+  const tasks = path.join(directory, ".crdd", "works", "tasks");
+  assert.equal(fs.realpathSync.native(tasks), tasks);
+  const file = path.join(tasks, `${target.taskId}.json`);
+  assert.equal(fs.lstatSync(file).isFile(), true);
+  const bytes = fs.readFileSync(file);
+  const read = () =>
+    readLocalTaskRequestAttempt(
+      access,
+      target.taskId,
+      target.workspaceId,
+      definition,
+    );
+  const current = read();
+  if (current.status === "unconfirmed") return current;
+  assert.equal(current.status, "available", "workspace_trial_unconfirmed");
+  assert.equal(current.value.taskId, target.taskId);
+  assert.equal(current.value.attemptId, target.attemptId);
+  assert.equal(current.value.workspaceId, target.workspaceId);
+  assert.equal(current.value.state, "terminal");
+  assert.equal(current.value.outcome, expectedOutcome);
+  const review = current.value.review;
+  assert.ok(review, "workspace_trial_review_unconfirmed");
+  assert.equal(review.decision === "approved", expectedOutcome === "completed");
+  // 一回の検証では継続判断を適用しないため、起動時の通常の周回上限を超えない。
+  const settings = readCoordinatorConfig(directory);
+  assert.equal(settings.status, "ready");
+  assert.ok(review.roundCount <= settings.config.independentReviewRoundLimit);
+  const task = JSON.parse(bytes.toString("utf8"));
+  assert.equal(task.id, target.taskId);
+  assert.equal(task.attempts.length, 1);
+  const [attempt] = task.attempts;
+  assert.equal(attempt.id, target.attemptId);
+  assert.equal(attempt.workspaceId, target.workspaceId);
+  assert.equal(typeof attempt.launchGeneration, "string");
+  const stages: TrialStage[] = [];
+  for (let round = 0; round <= review.roundCount; round++) {
+    stages.push(
+      { provider: roles.executor.provider, role: "executor", round },
+      {
+        provider: roles.independent_reviewer.provider,
+        role: "independent_reviewer",
+        round,
+      },
+    );
+  }
+  const evidence = verifyWorkspaceAttemptEvidence(
+    repository,
+    { ...target, launchGeneration: attempt.launchGeneration },
+    stages,
+  );
+  const rechecked = read();
+  if (rechecked.status === "unconfirmed") return rechecked;
+  assert.deepEqual(rechecked, current);
+  assert.deepEqual(fs.readFileSync(file), bytes);
+  return {
+    status: "settled" as const,
+    ...evidence,
+    ...target,
+    outcome: expectedOutcome,
+    review,
+    launchGeneration: attempt.launchGeneration as string,
+  };
+}

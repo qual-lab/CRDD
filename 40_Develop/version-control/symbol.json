@@ -86,11 +86,7 @@
         "RCM-IT-004",
         "RFD-IT-029"
       ],
-      "verifies": [
-        "version-control.public-api",
-        "domain-model.workspace.types",
-        "domain-model.workspace.validation"
-      ]
+      "verifies": ["version-control.public-api"]
     },
 
     {
@@ -100,6 +96,43 @@
       "archIds": [
         "ARCH-000009"
       ]
+    },
+    {
+      "symbolId": "version-control.workspace-ignore",
+      "kind": "file",
+      "path": "src/worktree/ignore.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.workspace-placement",
+      "kind": "file",
+      "path": "src/worktree/placement.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.repository.submodule",
+      "kind": "file",
+      "path": "src/repository/submodule.ts",
+      "archIds": ["ARCH-000002", "ARCH-000009"]
+    },
+    {
+      "symbolId": "version-control.test.integration.submodule-observation",
+      "kind": "test-suite",
+      "path": "tests/integration/submodule-observation.integration.test.ts",
+      "qaIds": ["QA-000007"],
+      "localTestIds": ["RFD-IT-029"],
+      "verifies": [
+        "version-control.repository.submodule",
+        "version-control.worktree.submodule",
+        "version-control.git-worktree-management",
+        "version-control.workspace-placement"
+      ]
+    },
+    {
+      "symbolId": "version-control.worktree.submodule",
+      "kind": "file",
+      "path": "src/worktree/submodule.ts",
+      "archIds": ["ARCH-000009"]
     },
     {
       "symbolId": "version-control.test.integration.worktree-management",
@@ -113,6 +146,7 @@
       ],
       "verifies": [
         "version-control.git-worktree-management",
+        "version-control.workspace-placement",
         "version-control.repository.commit",
         "version-control.repository.merge"
       ]

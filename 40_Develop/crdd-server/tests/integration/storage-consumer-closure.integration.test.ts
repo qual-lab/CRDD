@@ -15,24 +15,15 @@ import test from "node:test";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-const RESOLVER_PATH = "40_Develop/execution-model/src/storage/store.ts";
 const RUNTIME_STORAGE_OWNERS = new Set([
-  "40_Develop/execution-model/src/composition/crud.ts",
   // CurrentState wxの固定所在だけを所有する。任意Consumerのraw Root利用は認めない。
   "40_Develop/execution-model/src/storage/lock.ts",
   "40_Develop/configuration-model/src/ai-selection/crud.ts",
   "40_Develop/configuration-model/src/network-policy/crud.ts",
-  RESOLVER_PATH,
-  "40_Develop/execution-model/src/storage/store.ts",
-  "40_Develop/execution-model/src/storage/store.ts",
   "40_Develop/configuration-model/src/manifest/crud.ts",
   "40_Develop/configuration-model/src/manifest/validation.ts",
-  "40_Develop/configuration-model/src/history/crud.ts",
+  "40_Develop/configuration-model/src/tool-settings/crud.ts",
   "40_Develop/configuration-model/src/manifest/types.ts",
-  "40_Develop/execution-model/src/storage/store.ts",
-  "40_Develop/execution-model/src/storage/store.ts",
-  "40_Develop/execution-model/src/storage/store.ts",
-  "40_Develop/execution-model/src/storage/lock.ts",
   "40_Develop/coordinator/src/lifecycle/host.ts",
 ]);
 const runtimePublicEntries = [
@@ -53,32 +44,18 @@ const expectedProtectedSigningConsumers: readonly string[] = [];
 const HOST_OPERATION_OWNER = "40_Develop/coordinator/src/lifecycle/host.ts";
 const HOST_RECOVERY_OWNER =
   "40_Develop/coordinator/src/lifecycle/environment.ts";
-const ATTEMPT_OWNER = "40_Develop/execution-model/src/attempt/crud.ts";
-const STATE_OWNER = "40_Develop/execution-model/src/composition/crud.ts";
 const expectedAreaConsumers = [
   "40_Develop/coordinator/scripts/benchmark.ts",
 ] as const;
-const physicalAreaRequests = new Map([
-  [
-    ATTEMPT_OWNER,
-    /^ensurePhysicalExecutionDataArea\s*\(\s*repository\.repositoryRoot\s*,\s*"tmp"\s*,?\s*\)$/u,
-  ],
-  [
-    STATE_OWNER,
-    /^ensurePhysicalExecutionDataArea\s*\(\s*issued\.repositoryRoot\s*,\s*"tmp"\s*,?\s*\)$/u,
-  ],
-]);
 const fixedAreaRequests = new Map([
   [
     HOST_OPERATION_OWNER,
     /^ensureRepositoryExecutionDataArea\s*\(\s*input\.root\s*,\s*"coordinator"\s*\)$/u,
   ],
 ]);
-const PUBLIC_COORDINATOR_BOUNDARIES = [
-  "40_Develop/coordinator/src/lifecycle/execution.ts",
-  "40_Develop/coordinator/src/lifecycle/decision.ts",
-  "40_Develop/coordinator/src/lifecycle/query.ts",
-] as const;
+// 分割保存の初回準備で失敗の根拠を保持する所有者。
+const WORK_PREPARATION_OWNER = "40_Develop/execution-model/src/work/storage.ts";
+const WORK_LOCK_OWNER = "40_Develop/execution-model/src/work/lock.ts";
 const COORDINATOR_BLOCKED_PROJECTION =
   "40_Develop/coordinator/src/lifecycle/host.ts";
 const EXECUTION_INTELLIGENCE_CONSUMER =
@@ -93,9 +70,7 @@ const blockedMeaningFields = [
   "recoveryReference",
 ] as const;
 const SEMANTIC_ROOT_LITERAL_OWNERS = new Set([
-  RESOLVER_PATH,
   "40_Develop/execution-model/src/storage/lock.ts",
-  "40_Develop/execution-model/src/storage/store.ts",
   "40_Develop/configuration-model/src/storage/store.ts",
   "40_Develop/configuration-model/src/storage/lock.ts",
   "40_Develop/coordinator/src/lifecycle/host.ts",
@@ -103,29 +78,19 @@ const SEMANTIC_ROOT_LITERAL_OWNERS = new Set([
 ]);
 const ALLOWED_TOP_LEVEL_AREAS = new Set([
   "config",
-  "execution-model",
   "execution-intelligence",
+  "works",
   "workspaces",
+  "recovery",
   "release",
   "communication",
   "tests",
   "tmp",
   "lock",
 ]);
-const retiredTopLevelAreas = [
-  "operations",
-  "domain-model",
-  "orchestrator",
-  "dogfooding",
-  "native-fixture",
-  "release-staging",
-  "test-fixtures",
-  "test-tmp",
-  "verification-results",
-  "verification",
-] as const;
 const privateStorageExports = [
   ...rawResolverSymbols,
+  "executionStorageRoot",
   PROTECTED_SIGNING_SYMBOL,
   "resolveRepositoryExecutionDataPaths",
   "resolveRepositoryExecutionDataPathsFromWorkingDirectory",
@@ -133,8 +98,6 @@ const privateStorageExports = [
   "requireReadyRepositoryExecutionDataArea",
   "ensureRepositoryExecutionDataArea",
   "ensureRepositoryExecutionDataAreaFromWorkingDirectory",
-  "ensurePhysicalExecutionDataArea",
-  "createExecutionDataArea",
   "checkRepositoryRuntimeDataProtectionDirectory",
   "resolveHostStoragePaths",
   "HostStorageRootInput",
@@ -317,11 +280,11 @@ function violations(rawSources: SourceSet): string[] {
       findings.push(`raw-root-value:${item}`);
     const areas = [
       ...source.matchAll(
-        /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?(?:ensureRepositoryExecutionDataArea|ensurePhysicalExecutionDataArea)\s*\(/gu,
+        /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?ensureRepositoryExecutionDataArea\s*\(/gu,
       ),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
     const properties =
-      "config|orchestrator|coordinator|domainModel|executionModel|executionIntelligence|verification|workspaces|operations|release|communication|tests|temporary|locks";
+      "config|coordinator|executionIntelligence|works|workspaces|recovery|release|communication|tests|temporary|locks";
     if (
       pathSets.some((name) =>
         new RegExp(
@@ -337,8 +300,6 @@ function violations(rawSources: SourceSet): string[] {
     )
       findings.push(`named-parent:${item}`);
 
-    // HostのLease・Process処理は受付で確定した保存ディレクトリから保存先を求め、
-    // Git配置・HEADを再観測しない。確定済みRoot用の解決だけを認め、内部用は拒否する。
     const forbiddenResolverSymbols = isCoordinatorHost
       ? rawResolverSymbols.filter(
           (symbol) =>
@@ -350,10 +311,6 @@ function violations(rawSources: SourceSet): string[] {
       forbiddenResolverSymbols.some((symbol) => consumerSource.includes(symbol))
     )
       findings.push(`internal-resolver:${item}`);
-
-    for (const area of retiredTopLevelAreas)
-      if (source.includes(`.crdd/${area}`))
-        findings.push(`retired-area:${area}:${item}`);
 
     // coordinatorの登録はHost用途に限定し、raw Root検査の免除には使わない。
     const isRegisteredArea = (area: string) =>
@@ -390,19 +347,6 @@ function violations(rawSources: SourceSet): string[] {
     ) {
       findings.push(`runtime-area-request:${item}`);
     }
-    const physicalRequests = [
-      ...source.matchAll(
-        /(?<!function )\bensurePhysicalExecutionDataArea\s*\([^)]*\)/gu,
-      ),
-    ];
-    const physicalRequest = physicalAreaRequests.get(item);
-    if (
-      physicalRequest
-        ? physicalRequests.length !== 1 ||
-          !physicalRequest.test(physicalRequests[0]?.[0] ?? "")
-        : physicalRequests.length !== 0
-    )
-      findings.push(`runtime-area-request:${item}`);
     for (const match of source.matchAll(/["'`]\.crdd\/([^/"'`]+)/gu)) {
       const area = match[1];
       if (area !== undefined && !isRegisteredArea(area))
@@ -467,19 +411,31 @@ function violations(rawSources: SourceSet): string[] {
     if (!doesPreserveBlockedResult)
       findings.push(`runtime-area-blocked-result:${item}`);
   }
+  // ロックは、保存先の実体確認に含めた固定ディレクトリからだけ取得する。
   try {
-    const lease = sourceDeclaration(
-      rawSources.get(COORDINATOR_BLOCKED_PROJECTION) ?? "",
-      "acquireCoordinatorSnapshotLease",
+    const records = sourceDeclaration(
+      rawSources.get(WORK_PREPARATION_OWNER) ?? "",
+      "observeWorkRecords",
     );
-    // 確定済み保存ディレクトリから求めたlock領域を、同じ固定名の領域として照合する。
+    const acquire = sourceDeclaration(
+      rawSources.get(WORK_LOCK_OWNER) ?? "",
+      "acquireWorkLock",
+    );
     if (
-      !/resolveRepositoryExecutionDataPathsFromValidatedRoot\s*\(\s*storageDirectory\s*\)/u.test(
-        lease,
+      !/const candidate = executionStorageRoot\(root\)/u.test(records) ||
+      !/const lockDirectory = path\.join\(candidate, "lock"\)/u.test(records) ||
+      !/observeWorkStorageArea\(root, \[[^\]]*\blockDirectory\b[^\]]*\]\)/u.test(
+        records,
       ) ||
-      !/assertArea\s*\(\s*repositoryRoot\s*,\s*"lock"\s*,/u.test(lease)
+      !/acquireLock\(\{\s*directory: store\.lockDirectory,\s*name,\s*identity: workLockIdentity\(store\.binding, name\),\s*\}\)/u.test(
+        acquire,
+      )
     )
-      findings.push(`runtime-area-request:${COORDINATOR_BLOCKED_PROJECTION}`);
+      findings.push("work-lock-storage-boundary");
+  } catch {
+    findings.push("work-lock-storage-boundary");
+  }
+  try {
     const store = sourceDeclaration(
       rawSources.get(EXECUTION_INTELLIGENCE_STORE) ?? "",
       "getExecutionIntelligenceStore",
@@ -495,7 +451,7 @@ function violations(rawSources: SourceSet): string[] {
       );
     const diagnostic = sourceDeclaration(
       rawSources.get(EXECUTION_INTELLIGENCE_CONSUMER) ?? "",
-      "reportExecutionRecordingUnavailable",
+      "reportWorkActivityStorageFailure",
     );
     if (
       !diagnostic.includes("ExecutionStorageBlockedError") ||
@@ -508,31 +464,24 @@ function violations(rawSources: SourceSet): string[] {
   } catch {
     findings.push("execution-intelligence-storage-contract-unavailable");
   }
-  const boundarySources = PUBLIC_COORDINATOR_BOUNDARIES.map(
-    (file) => sources.get(file) ?? "",
-  );
-  let blockedProjection = "";
+  let workPreparation = "";
   try {
-    blockedProjection = sourceDeclaration(
-      rawSources.get(COORDINATOR_BLOCKED_PROJECTION) ?? "",
-      "coordinatorDataBoundaryBlocked",
+    workPreparation = sourceDeclaration(
+      rawSources.get(WORK_PREPARATION_OWNER) ?? "",
+      "prepareWorkStorage",
     );
   } catch {
-    // 宣言の欠測や抽出不能も、投影契約の不成立として扱う。
+    // 宣言の欠測や抽出不能も、現在の失敗搬送が確認できない結果として扱う。
   }
   if (
-    !boundarySources.every(
-      (source) =>
-        source.includes("ExecutionStorageBlockedError") &&
-        source.includes("coordinatorDataBoundaryBlocked"),
+    !workPreparation.includes(
+      "error instanceof ExecutionStorageBlockedError",
     ) ||
     !blockedMeaningFields.every((field) =>
-      blockedProjection.includes(
-        field === "recoveryReference" ? "recoveryIds" : field,
-      ),
+      workPreparation.includes(`${field}: error.${field}`),
     )
   )
-    findings.push("orchestrator-area-final-boundary");
+    findings.push("work-storage-preparation-boundary");
   return findings.sort();
 }
 
@@ -551,6 +500,17 @@ function violations(rawSources: SourceSet): string[] {
 test("本番保存Consumerは各Ownerの固定所在と失敗搬送を維持する", () => {
   const sources = consumerSources();
   assert.deepEqual(violations(sources), []);
+  const preparationSource = sources.get(WORK_PREPARATION_OWNER) ?? "";
+  const preparationWithRawResolver = new Map(sources);
+  preparationWithRawResolver.set(
+    WORK_PREPARATION_OWNER,
+    `${preparationSource}\nresolveRepositoryExecutionDataPathsFromValidatedRoot(unboundRoot);\n`,
+  );
+  assert.ok(
+    violations(preparationWithRawResolver).includes(
+      `internal-resolver:${WORK_PREPARATION_OWNER}`,
+    ),
+  );
   const projectionSource = sources.get(COORDINATOR_BLOCKED_PROJECTION) ?? "";
   const leaseRootEscape = new Map(sources);
   leaseRootEscape.set(
@@ -562,40 +522,52 @@ test("本番保存Consumerは各Ownerの固定所在と失敗搬送を維持す�
       `raw-root:${COORDINATOR_BLOCKED_PROJECTION}`,
     ),
   );
-  const wrongLeaseArea = new Map(sources);
-  const leaseAreaCheck = /(assertArea\(\s*repositoryRoot\s*,\s*)"lock"/gu;
-  // 変異の対象が消えた場合に、検出成功を見かけ上の合格にしない。
-  assert.ok((projectionSource.match(leaseAreaCheck)?.length ?? 0) > 0);
-  wrongLeaseArea.set(
-    COORDINATOR_BLOCKED_PROJECTION,
-    projectionSource.replace(leaseAreaCheck, '$1"tests"'),
-  );
-  assert.ok(
-    violations(wrongLeaseArea).includes(
-      `runtime-area-request:${COORDINATOR_BLOCKED_PROJECTION}`,
-    ),
-  );
+  for (const [file, before, after] of [
+    [
+      WORK_PREPARATION_OWNER,
+      'path.join(candidate, "lock")',
+      'path.join(candidate, "tests")',
+    ],
+    [WORK_PREPARATION_OWNER, "      lockDirectory,", "      candidate,"],
+    [
+      WORK_LOCK_OWNER,
+      "return acquireLock({\n    directory: store.lockDirectory",
+      "return acquireLock({\n    directory: store.binding",
+    ],
+  ] as const) {
+    const source = sources.get(file) ?? "";
+    const mutated = source.replace(before, after);
+    assert.notEqual(mutated, source, before);
+    const sample = new Map(sources);
+    sample.set(file, mutated);
+    assert.ok(
+      violations(sample).includes("work-lock-storage-boundary"),
+      before,
+    );
+  }
+  const workSource = sources.get(WORK_PREPARATION_OWNER) ?? "";
   const withoutDeclaration = new Map(sources);
   withoutDeclaration.set(
-    COORDINATOR_BLOCKED_PROJECTION,
-    projectionSource.replace(
-      "function coordinatorDataBoundaryBlocked(",
-      "function missingBoundaryProjection(",
+    WORK_PREPARATION_OWNER,
+    workSource.replace(
+      "function prepareWorkStorage(",
+      "function missingPreparation(",
     ),
   );
   assert.ok(
-    violations(withoutDeclaration).includes("orchestrator-area-final-boundary"),
+    violations(withoutDeclaration).includes(
+      "work-storage-preparation-boundary",
+    ),
   );
   for (const field of blockedMeaningFields) {
     const withoutProjection = new Map(sources);
-    const projected = field === "recoveryReference" ? "recoveryIds" : field;
     withoutProjection.set(
-      COORDINATOR_BLOCKED_PROJECTION,
-      projectionSource.replaceAll(projected, "missingProjection"),
+      WORK_PREPARATION_OWNER,
+      workSource.replace(`error.${field}`, "error.missingProjection"),
     );
     assert.ok(
       violations(withoutProjection).includes(
-        "orchestrator-area-final-boundary",
+        "work-storage-preparation-boundary",
       ),
       field,
     );
@@ -664,7 +636,7 @@ test("新規Componentのraw Root構築と名前付きPathの親再解釈を拒�
     "40_Develop/future-tool/src/consumer.ts",
     [
       "const paths = resolveRepositoryExecutionDataPaths(capability);",
-      "const parent = path.dirname(paths.executionModel);",
+      "const parent = path.dirname(paths.workspaces);",
     ].join("\n"),
   );
   assert.ok(
@@ -754,55 +726,37 @@ test("3Rootの内部保存公開と予定外の保護署名Consumerを拒否す�
 });
 
 /**
- * 配布Toolを含む利用側で旧Area名と未登録Top-level Areaを拒否するを検証する。
+ * 配布Toolを含む利用側で未登録の保存領域を検出する。
  *
- * @responsibility 配布Toolを含む利用側で旧Area名と未登録Top-level Areaを拒否するの合否判定を所有する。
+ * @responsibility 保存領域の登録と所有者の境界を検証する。
  * @trace RDL-IT-001
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 配布Toolを含む利用側で旧Area名と未登録Top-level Areaを拒否するの対象操作を実行する。
+ * @stimulus 未登録領域と所有者外の領域要求を合成Sourceへ追加する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RDL-IT-001=Direct Boundary: runtime-data Test Source→対象契約
  */
-test("配布Toolを含む利用側で旧Area名と未登録Top-level Areaを拒否する", () => {
+test("配布Toolを含む利用側で未登録・所有者外の保存領域を検出する", () => {
   const sources = consumerSources();
   sources.set(
     "template/tools/future-tool.ts",
-    [
-      'const retired = ".crdd/test-tmp/run";',
-      'const unknown = ".crdd/future-cache/item";',
-    ].join("\n"),
+    'const unknown = ".crdd/future-cache/item";',
   );
   const findings = violations(sources);
-  assert.ok(
-    findings.includes("retired-area:test-tmp:template/tools/future-tool.ts"),
-  );
   assert.ok(
     findings.includes(
       "unregistered-area:future-cache:template/tools/future-tool.ts",
     ),
   );
-  for (const area of ["operations", "orchestrator"]) {
-    const retired = new Map(sources);
-    retired.set(
-      "template/tools/future-tool.ts",
-      `const retired = ".crdd/${area}/state.json";`,
-    );
-    assert.ok(
-      violations(retired).includes(
-        `retired-area:${area}:template/tools/future-tool.ts`,
-      ),
-    );
-  }
   const owned = new Map(sources);
   owned.set(
-    RESOLVER_PATH,
-    `${sources.get(RESOLVER_PATH)}\nconst unknown = path.join(repositoryRoot, ".crdd", "future-cache");`,
+    WORK_PREPARATION_OWNER,
+    `${sources.get(WORK_PREPARATION_OWNER)}\nconst unknown = path.join(repositoryRoot, ".crdd", "future-cache");`,
   );
   assert.ok(
     violations(owned).includes(
-      `unregistered-area:future-cache:${RESOLVER_PATH}`,
+      `unregistered-area:future-cache:${WORK_PREPARATION_OWNER}`,
     ),
   );
   const elsewhere = "template/tools/future-tool.ts";
@@ -824,8 +778,6 @@ test("配布Toolを含む利用側で旧Area名と未登録Top-level Areaを拒�
       "coordinator",
       "tmp",
     ],
-    [ATTEMPT_OWNER, "ensurePhysicalExecutionDataArea", "tmp", "coordinator"],
-    [STATE_OWNER, "ensurePhysicalExecutionDataArea", "tmp", "coordinator"],
   ] as const) {
     const finite = new Map(sources);
     const fixedSource = sources.get(owner) ?? "";

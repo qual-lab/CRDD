@@ -10,8 +10,9 @@ import {
   serveStdio,
 } from "@modelcontextprotocol/server/stdio";
 import {
-  finishMcpSdkRequest,
   acceptMcpRequest,
+  createUnsupportedProtocolVersionResponse,
+  finishMcpSdkRequest,
   inspectMcpEnvelope,
   inspectProtocolRequest,
   isMcpPublicRequest,
@@ -19,13 +20,11 @@ import {
   protocolError,
   readMcpProtocolVersion,
   readRequestRecord,
-  createUnsupportedProtocolVersionResponse,
 } from "./mcp-protocol.ts";
-import {
-  type McpProtocolRequest,
-  type McpResponse,
-  type McpServerFactory,
-  objectiveRunTools,
+import type {
+  McpProtocolRequest,
+  McpResponse,
+  McpServerFactory,
 } from "./mcp-types.ts";
 import { parseUnambiguousJsonDocument } from "./parse-json.ts";
 
@@ -38,8 +37,6 @@ type StdioFrame = Readonly<{
   size: number;
   id: string | number | null;
   protocolVersion: string | undefined;
-  runsObjective: boolean;
-  controlsObjective: boolean;
 }>;
 
 type ActiveFrame = {
@@ -51,23 +48,12 @@ type ActiveFrame = {
 function inspectStdioFrame(raw: StdioFrame["raw"], size: number): StdioFrame {
   const request = inspectProtocolRequest(raw);
   const params = request?.params;
-  const tool =
-    request?.method === "tools/call" &&
-    params &&
-    typeof params === "object" &&
-    "name" in params
-      ? params.name
-      : undefined;
   return {
     raw,
     request,
     size,
     id: request?.id ?? null,
     protocolVersion: readMcpProtocolVersion(params),
-    runsObjective:
-      tool === objectiveRunTools.start || tool === objectiveRunTools.resume,
-    controlsObjective:
-      tool === objectiveRunTools.state || tool === objectiveRunTools.cancel,
   };
 }
 
@@ -243,9 +229,6 @@ async function runMcpStdioWithHandler(
   let semanticCleanupConfirmed = true;
   let semanticManualRecoveryRequired = false;
   let primary: ActiveFrame | null = null;
-  let allowControl = false;
-  let control: ActiveFrame | null = null;
-  let controlCompletion: Promise<void> | null = null;
   let wake: (() => void) | null = null;
   const notify = () => {
     wake?.();
@@ -312,30 +295,6 @@ async function runMcpStdioWithHandler(
     )
       failOutput();
   };
-  const pumpControl = () => {
-    if (!allowControl || control || isFailed || controller.signal.aborted)
-      return;
-    const next = lines.findIndex(({ controlsObjective }) => controlsObjective);
-    if (next < 0) return;
-    const [frame] = lines.splice(next, 1);
-    if (!frame) return;
-    queuedBytes -= frame.size;
-    const active: ActiveFrame = {
-      frame,
-      cancel: null,
-      pendingCancellation: null,
-    };
-    control = active;
-    controlCompletion = dispatch(active)
-      .then(send)
-      .catch(failOutput)
-      .finally(() => {
-        if (frame.id !== null) outstanding.delete(frame.id);
-        control = null;
-        controlCompletion = null;
-        pumpControl();
-      });
-  };
   const receive = (rawChunk: string | Buffer) => {
     if (isInputClosed || isFailed) return;
     pending += String(rawChunk);
@@ -381,12 +340,7 @@ async function runMcpStdioWithHandler(
       ) {
         const id = notification.params.requestId;
         if (typeof id === "string" || typeof id === "number") {
-          const target =
-            primary?.frame.id === id
-              ? primary
-              : control?.frame.id === id
-                ? control
-                : null;
+          const target = primary?.frame.id === id ? primary : null;
           // 新しい版の可否をここで判定せず、通知を同じ要求の宣言と照合する。
           if (
             Object.hasOwn(notification.params, "_meta") &&
@@ -422,7 +376,7 @@ async function runMcpStdioWithHandler(
       isFailed = true;
       controller.abort();
       input.pause();
-    } else pumpControl();
+    }
     notify();
   };
   const waitForInput = () =>
@@ -450,12 +404,7 @@ async function runMcpStdioWithHandler(
       if (!frame) continue;
       queuedBytes -= frame.size;
       primary = { frame, cancel: null, pendingCancellation: null };
-      allowControl = frame.runsObjective;
-      const operation = dispatch(primary);
-      pumpControl();
-      const bytes = await operation;
-      allowControl = false;
-      await controlCompletion;
+      const bytes = await dispatch(primary);
       await send(bytes);
       if (frame.id !== null) outstanding.delete(frame.id);
       primary = null;
@@ -465,9 +414,7 @@ async function runMcpStdioWithHandler(
     isFailed = true;
   } finally {
     controller.abort();
-    allowControl = false;
     primary = null;
-    await controlCompletion;
     if (isFailed) await new Promise<void>((resolve) => setImmediate(resolve));
     input.removeListener("data", receive);
     input.removeListener("end", closeForParentLoss);

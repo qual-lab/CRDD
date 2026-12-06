@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { parseUnambiguousJsonDocument } from "../../src/transport/parse-json.ts";
 import {
-  isVerificationAiWrite,
+  isVerificationAttemptRead,
+  isVerificationAttemptWrite,
   isVerificationWorkspaceRead,
   projectVerificationTransportFailure,
   requestInChild,
@@ -41,9 +42,11 @@ import { createReadonlyVerificationTiming } from "../support/readonly-request-ti
 test("IPC子は不正入力でもchannelを残さず終了する", async () => {
   const repo = "/api/repositories/repository.fixture";
   const workspace = `${repo}/workspaces/84accd64-9b4a-4c35-9b0e-c21a662c5912`;
-  assert.equal(isVerificationWorkspaceRead(`${workspace}/inspection`), true);
+  assert.equal(isVerificationWorkspaceRead(`${workspace}/diff`), true);
   assert.equal(
-    isVerificationAiWrite(`${repo}/ai-requests/request.fixture/cancel`),
+    isVerificationAttemptWrite(
+      `${repo}/tasks/task.fixture/attempts/request.fixture/cancel`,
+    ),
     true,
   );
   let requests = 0;
@@ -57,7 +60,7 @@ test("IPC子は不正入力でもchannelを残さず終了する", async () => {
     assert.ok(address && typeof address === "object");
     const input = {
       baseUrl: `http://127.0.0.1:${address.port}`,
-      route: "/api/workbench/overview",
+      route: "/api/session",
       write: null,
     };
     for (const message of [
@@ -70,12 +73,13 @@ test("IPC子は不正入力でもchannelを残さず終了する", async () => {
       JSON.stringify({ ...input, baseUrl: "https://example.invalid" }),
       JSON.stringify({
         ...input,
-        route: "/api/ai-request",
+        route:
+          "/api/repositories/fixture/tasks/task.fixture/attempts/fixture-request",
         write: { actionToken: "synthetic", body: {} },
       }),
       JSON.stringify({
         ...input,
-        route: "/api/repositories/fixture/ai-requests",
+        route: "/api/repositories/fixture/tasks/task.fixture/attempts",
       }),
       JSON.stringify({
         ...input,
@@ -84,7 +88,7 @@ test("IPC子は不正入力でもchannelを残さず終了する", async () => {
       }),
       JSON.stringify({
         ...input,
-        route: "/api/repositories/fixture/ai-requests",
+        route: "/api/repositories/fixture/tasks/task.fixture/attempts",
         write: { actionToken: "synthetic", body: "not an object" },
       }),
     ]) {
@@ -197,7 +201,8 @@ test("IPC子は二件目を実行せず拒否経路でも購読を解除する",
       parseUnambiguousJsonDocument,
       projectVerificationTransportFailure,
       isVerificationWorkspaceRead,
-      isVerificationAiWrite,
+      isVerificationAttemptRead,
+      isVerificationAttemptWrite,
       subscribe: (name: string, callback: unknown) => {
         assert.ok(
           ["undici:request:create", "undici:client:sendHeaders"].includes(name),
@@ -226,7 +231,7 @@ test("IPC子は二件目を実行せず拒否経路でも購読を解除する",
             ? '{"route":"a","route":"b"}'
             : JSON.stringify({
                 baseUrl: "http://127.0.0.1:12345",
-                route: "/api/workbench/overview",
+                route: "/api/session",
                 write: null,
               });
       fake.emit("message", message);
@@ -276,7 +281,7 @@ test("HTTP送出時計はServer受信前のevent loop待ちを区別する", asy
   try {
     const pending = requestInChild(
       base,
-      "/api/workbench/overview",
+      "/api/session",
       undefined,
       timing.client,
     );
@@ -371,7 +376,7 @@ test("IPC入力は親22秒停止中にも子のHTTP完了を妨げない", async
     const timings: { startedAt: number; completedAt: number }[] = [];
     const result = await requestInChild(
       `http://127.0.0.1:${port}`,
-      "/api/workbench/overview",
+      "/api/session",
       undefined,
       (t) => timings.push(t),
     );
@@ -461,8 +466,8 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
   ] as const;
   for (const { route, scenario } of [
     "/api/repositories/fixture/workspaces?limit=20",
-    "/api/repositories/fixture/ai-requests",
-    "/api/workbench/overview",
+    "/api/repositories/fixture/tasks/task.fixture/attempts/latest",
+    "/api/session",
   ].flatMap((route) => scenarios.map((scenario) => ({ route, scenario })))) {
     const child = new EventEmitter() as EventEmitter & {
       send: (input: string, callback: (error: Error | null) => void) => boolean;
@@ -530,7 +535,8 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
       process: { execPath: "fixed-node" },
       CLIENT_PROCESS_TIMEOUT_MS: 20_000,
       isVerificationWorkspaceRead,
-      isVerificationAiWrite,
+      isVerificationAttemptRead,
+      isVerificationAttemptWrite,
       CLIENT_PROCESS_CLOSE_TIMEOUT_MS: 2_000,
       CLIENT_OUTPUT_MAX_BYTES: 6 * 1024 * 1024 + 4096,
       parseUnambiguousJsonDocument,
@@ -648,6 +654,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
               child.stdout.emit("data", Buffer.from(output));
               frameDelivered = true;
               if (scenario === "deferred-close") {
+                child.emit("exit", 0, null);
                 deferred.close = () => child.emit("close", 0, null);
               } else if (
                 scenario === "payload-no-close" ||
@@ -659,7 +666,11 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
                   isVerificationWorkspaceRead(route) ? 65_000 : 20_000,
                 );
                 assert.ok(deadline);
+                if (scenario === "late-close-unknown")
+                  child.emit("exit", 0, null);
                 deadline();
+                if (scenario === "late-close-unknown")
+                  child.stderr.emit("error", Error("synthetic-secret"));
                 if (
                   scenario === "cleanup-unknown" ||
                   scenario === "late-close-unknown"
@@ -688,7 +699,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
     const operation = invoke(
       "http://127.0.0.1:1234/",
       route,
-      isVerificationAiWrite(route)
+      isVerificationAttemptWrite(route)
         ? { actionToken: "synthetic-token", body: {} }
         : undefined,
       (timing) => {
@@ -767,6 +778,18 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
           assert.equal(diagnostic?.clientProcess?.stderrBytes, 16);
           assert.equal(diagnostic?.clientProcess?.signal, null);
         }
+        if (scenario === "late-close-unknown") {
+          assert.equal(closeObserved, false);
+          assert.equal(kills, 1);
+          assert.equal(diagnostic?.clientProcess?.stage, "deadline");
+          const beforeClose = JSON.stringify(diagnostic);
+          child.emit("close", null, "SIGKILL");
+          assert.equal(
+            JSON.stringify(projectVerificationTransportFailure(error)),
+            beforeClose,
+          );
+          assert.equal(observations.length, 0);
+        }
         return true;
       });
     assert.equal(spawned, 1);
@@ -801,7 +824,7 @@ test("HTTP子は結果frameと実closeを共同確認し異常を有限分類す
     if (input)
       assert.deepEqual(
         JSON.parse(input).write,
-        isVerificationAiWrite(route)
+        isVerificationAttemptWrite(route)
           ? { actionToken: "synthetic-token", body: {} }
           : null,
       );
@@ -838,14 +861,11 @@ test("実HTTP子は通常・切断・15秒期限を区別して終了する", as
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const url = `http://127.0.0.1:${address.port}/`;
-    assert.equal(
-      (await requestInChild(url, "/api/workbench/overview")).body,
-      "synthetic",
-    );
+    assert.equal((await requestInChild(url, "/api/session")).body, "synthetic");
     for (const next of ["disconnect", "timeout"]) {
       mode = next;
       await assert.rejects(
-        requestInChild(url, "/api/workbench/overview"),
+        requestInChild(url, "/api/session"),
         (error: unknown) => {
           const failure = projectVerificationTransportFailure(error);
           assert.equal(

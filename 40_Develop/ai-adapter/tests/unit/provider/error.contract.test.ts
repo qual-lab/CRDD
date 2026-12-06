@@ -296,6 +296,66 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
 });
 
 /**
+ * 成功ラベルでも明示的なエラーの説明だけを既存理由へ変換する。
+ * @trace ERB-UT-032
+ * @precondition 合成入力だけを使用する。
+ * @stimulus CLIの成功ラベルと失敗フラグ、認証説明、HTTP 401、形の反例。
+ * @observation 生本文を含まない固定理由。
+ * @oracle 通常回答や不正な説明を認証失敗へ読み替えず、stderrを優先する。
+ * @cleanup N/A: 純粋同期処理。
+ * @responsibility CLIの失敗Envelopeの変種と通常回答の境界を検証する。
+ * @boundary 外部AI・Process・保存なし。
+ */
+test("Claude非0終了は成功ラベル付きの明示エラーを既存理由へ変換する", () => {
+  const envelope = { type: "result", subtype: "success", is_error: true };
+  const encode = (changes: Record<string, unknown>) =>
+    JSON.stringify({ ...envelope, ...changes });
+  for (const [message, reason] of [
+    [
+      "authentication failed synthetic-secret",
+      "provider_authentication_expired",
+    ],
+    ["API Error: 401 synthetic-secret", "provider_authentication_expired"],
+    [
+      "quota exceeded synthetic-secret",
+      "provider_subscription_quota_exhausted",
+    ],
+    ["unknown synthetic-secret", "provider_process_exit_nonzero"],
+  ] as const) {
+    const result = convertProviderError(
+      "claude",
+      { stdout: encode({ result: message }), stderr: "" },
+      true,
+    );
+    assert.equal(result.reason, reason);
+    assert.equal(JSON.stringify(result).includes("synthetic-secret"), false);
+  }
+  for (const changes of [
+    { is_error: false, result: "authentication failed" },
+    { is_error: undefined, result: "authentication failed" },
+    { is_error: "true", result: "authentication failed" },
+    { subtype: "future_error", result: "authentication failed" },
+    { result: "authentication failed\0" },
+    { result: ["authentication failed"] },
+    { result: "", errors: ["authentication failed"] },
+    { result: "API Error: 403" },
+  ]) {
+    assert.equal(
+      convertProviderError("claude", { stdout: encode(changes), stderr: "" })
+        .reason,
+      "provider_process_exit_nonzero",
+    );
+  }
+  assert.equal(
+    convertProviderError("claude", {
+      stdout: encode({ result: "API Error: 401" }),
+      stderr: "quota exceeded",
+    }).reason,
+    "provider_subscription_quota_exhausted",
+  );
+});
+
+/**
  * Claudeの未知・曖昧な入力を説明として利用しない。
  * @responsibility 通常回答の誤分類と不正なエラー説明の利用を防ぐ。
  * @trace ERB-UT-032

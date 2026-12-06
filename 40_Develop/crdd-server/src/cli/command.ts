@@ -12,25 +12,11 @@ import {
   readHostInitializationState,
   resolveHostRootInput,
 } from "@qual-lab/crdd-access-management";
-import type {
-  TaskSession,
-  TaskSessionContext,
-} from "@qual-lab/crdd-coordinator";
-import {
-  getRepository,
-  resolveVerifiedRepositoryRoot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "@qual-lab/crdd-version-control";
+import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startCrddServer, startWorkbench } from "../app.ts";
 import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
-import {
-  createObjectiveRuns,
-  type ObjectiveRuns,
-} from "../service/execution.ts";
-import type { AiRequests } from "../service/ai-request.ts";
-import { resolveLocalDefinitionAccess } from "../service/execution-definition.ts";
-import { UUID_V4 } from "../service/identity.ts";
 import { readGitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
+import { UUID_V4 } from "../service/identity.ts";
 import { loginFailure, readLoginFailure } from "../service/login-error.ts";
 import {
   configuredLoginProviders,
@@ -39,14 +25,15 @@ import {
   loginProviderRegistry,
 } from "../service/login-providers.ts";
 import {
+  readLocalProjectContextDocument,
   readLocalProjectPortfolio,
-  readProjectViewData,
 } from "../service/project-context.ts";
 import { createLocalRecords } from "../service/records.ts";
+import { captureLocalRepositoryFilesTarget } from "../service/repository.ts";
 import {
-  readLocalGitPrincipal,
-  readLocalManifestBinding,
-} from "../service/repository-scope.ts";
+  createWorkAttemptRuns,
+  type WorkAttemptRuns,
+} from "../service/work-attempt-execution.ts";
 import type { WorkbenchHandle } from "../transport/api-types.ts";
 import {
   createMcpServerFactory,
@@ -58,6 +45,7 @@ import {
   consumeOAuthEnvironment,
   type SharedOAuthConfiguration,
 } from "./environment.ts";
+import { isSupportedNodeVersion } from "./node-version.ts";
 
 const usage = [
   "使い方: crdd-server [--shared | --mcp-stdio] [--port <0-65535>] [--docs]",
@@ -156,162 +144,6 @@ function readOptions(
   };
 }
 
-/** Nodeの対応版を起動・外部Effectより前に確認する。 @trace ARCH-000012 */
-function supportedNode(): boolean {
-  const version = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.exec(
-    process.versions.node,
-  );
-  if (version === null) return false;
-  const [major, minor, patch] = version.slice(1).map(Number);
-  return (
-    [major, minor, patch].every(Number.isSafeInteger) &&
-    ((major ?? -1) > 24 || (major === 24 && (minor ?? -1) >= 12))
-  );
-}
-
-/** 起動に伴う保存は行わず、認可されたAI操作でだけ既存Sessionを開く。 @trace ARCH-000012 @trace ARCH-000015 */
-function createAiRequests(
-  resolveContext: () =>
-    | TaskSessionContext
-    | null
-    | Promise<TaskSessionContext | null>,
-): AiRequests {
-  let current:
-    | { context: TaskSessionContext; session: TaskSession }
-    | undefined;
-  const readCurrent = () => current;
-  let closed = false;
-  const blocked = (reason: string) => ({
-    status: "blocked" as const,
-    requestId: null,
-    reason,
-  });
-  async function resolveSession(
-    signal: AbortSignal | undefined,
-    admissionCurrent?: () => boolean,
-  ) {
-    if (closed || signal?.aborted || admissionCurrent?.() === false)
-      return blocked("workbench_ai_closed");
-    if (!current) {
-      const context = await resolveContext();
-      if (closed || signal?.aborted || admissionCurrent?.() === false)
-        return blocked("workbench_ai_closed");
-      if (context === null) return blocked("local_git_user_unavailable");
-      const { openTaskSession } = await import("@qual-lab/crdd-coordinator");
-      if (
-        closed ||
-        signal?.aborted ||
-        !context.authorize() ||
-        admissionCurrent?.() === false
-      )
-        return blocked("workbench_ai_access_unavailable");
-      // 最初の要求同士が並行しても、同じProject・主体のOwnerにだけ合流する。
-      const initialized = readCurrent();
-      if (
-        initialized &&
-        (initialized.context.principalId !== context.principalId ||
-          initialized.context.projectId !== context.projectId)
-      )
-        return blocked("workbench_ai_access_unavailable");
-      current ??= { context, session: openTaskSession(context) };
-    }
-    return { status: "ready" as const, ...current };
-  }
-  return {
-    async start(request, signal, admissionCurrent) {
-      const owner = await resolveSession(signal, admissionCurrent);
-      if (owner.status === "blocked") return owner;
-      if (
-        closed ||
-        signal?.aborted ||
-        !owner.context.authorize() ||
-        admissionCurrent?.() === false
-      )
-        return blocked("workbench_ai_access_unavailable");
-      if (!request.workspaceId)
-        return owner.session.start(
-          request,
-          signal,
-          undefined,
-          admissionCurrent,
-        );
-      const { prepareWorkspaceExecutionTarget } = await import(
-        "../service/workspace.ts"
-      );
-      if (
-        closed ||
-        signal?.aborted ||
-        !owner.context.authorize() ||
-        admissionCurrent?.() === false
-      )
-        return blocked("workbench_ai_access_unavailable");
-      const root = resolveVerifiedRepositoryRoot(owner.context.rootCapability);
-      return owner.session.start(
-        request,
-        signal,
-        root === null
-          ? null
-          : prepareWorkspaceExecutionTarget(
-              root,
-              owner.context.projectId,
-              request.workspaceId,
-            ),
-        admissionCurrent,
-      );
-    },
-    async observe(requestId, signal) {
-      const owner = await resolveSession(signal);
-      if (
-        owner.status !== "ready" ||
-        closed ||
-        signal?.aborted ||
-        !owner.context.authorize()
-      )
-        throw new Error("workbench_ai_request_unavailable");
-      return owner.session.observe(requestId);
-    },
-    async cancel(requestId, signal) {
-      const owner = await resolveSession(signal);
-      if (
-        owner.status !== "ready" ||
-        closed ||
-        signal?.aborted ||
-        !owner.context.authorize()
-      )
-        throw new Error("workbench_ai_request_unavailable");
-      return owner.session.cancel(requestId);
-    },
-    async join(requestId) {
-      if (!current) throw new Error("workbench_ai_request_unavailable");
-      await current.session.join(requestId);
-    },
-    async close() {
-      closed = true;
-      await current?.session.close();
-    },
-  };
-}
-
-/** Git配下の同じローカル主体と現在Projectだけを既存AI受付に渡す。 @trace ARCH-000015 */
-async function resolveLocalAiContext(
-  repositoryRoot: string,
-): Promise<TaskSessionContext | null> {
-  const verified = getRepository(repositoryRoot);
-  if (verified.status !== "completed") return null;
-  const readPrincipal = () => readLocalGitPrincipal(verified.capability);
-  const principalId = readPrincipal();
-  if (!principalId) return null;
-  const project = await readProjectViewData(repositoryRoot);
-  return {
-    rootCapability: verified.capability,
-    projectId: project.context.projectId,
-    principalId,
-    authorize: () =>
-      resolveVerifiedRepositoryRoot(verified.capability) === repositoryRoot &&
-      readPrincipal() === principalId,
-  };
-}
-
 /**
  * MCP Application全体の依存を構成する。
  *
@@ -329,46 +161,24 @@ async function resolveLocalAiContext(
  * @security Repository単体利用ではCredentialを要求せず、現在Repositoryだけを読む。
  * @concurrency 各呼出しが独立したSnapshotを取得する。
  */
-function createLocalMcpDependencies(
+async function createLocalMcpDependencies(
   repositoryRoot: string,
-  objectiveRuns: ObjectiveRuns,
-): McpServerDependencies {
-  const workspace = (repositoryId: string) => {
-    const verified = getRepository(repositoryRoot);
-    if (verified.status !== "completed") return null;
-    const initial = readLocalManifestBinding(repositoryRoot, repositoryId);
-    if (initial.status !== "ready") return null;
-    const manifest = initial.manifest;
-    return {
-      ownerRoot: repositoryRoot,
-      projectId: manifest.projectId,
-      authorize: () => {
-        if (
-          resolveVerifiedRepositoryRoot(verified.capability) !== repositoryRoot
-        )
-          return false;
-        return initial.isCurrent();
-      },
-    };
-  };
+  workAttemptRuns: WorkAttemptRuns,
+): Promise<McpServerDependencies> {
+  const startupContext = await readLocalProjectContextDocument(repositoryRoot);
   return {
-    coordinator: { scope: "local", repositoryRoot, objectiveRuns },
-    executionActivity: { repository: { scope: "local", repositoryRoot } },
-    workspace,
-    runtimeDefinition: (repositoryId, signal) => {
-      if (signal.aborted) return null;
-      const verified = getRepository(repositoryRoot, "placement");
-      if (
-        verified.status !== "completed" ||
-        verified.placement.directory !== repositoryRoot
-      )
-        return null;
-      return resolveLocalDefinitionAccess(
-        verified.capability,
-        repositoryId,
-        signal,
-      );
+    workAttempts: {
+      runs: workAttemptRuns,
+      repository: {
+        kind: "local",
+        directory: repositoryRoot,
+        filesTarget: captureLocalRepositoryFilesTarget(
+          repositoryRoot,
+          startupContext,
+        ),
+      },
     },
+    executionActivity: { repository: { scope: "local", repositoryRoot } },
     projectContext: {
       readPortfolio: (target, signal) =>
         readLocalProjectPortfolio(
@@ -414,18 +224,6 @@ async function startShared(
     ...configuration,
     ...oauth,
     ...(mcpPublicOrigin === undefined ? {} : { mcpPublicOrigin }),
-    sharedAiRequestsFactory: (
-      rootCapability,
-      projectId,
-      principalId,
-      authorize,
-    ) =>
-      createAiRequests(() => ({
-        rootCapability,
-        projectId,
-        principalId,
-        authorize,
-      })),
   });
 }
 
@@ -446,7 +244,7 @@ export async function runCrddServerCommand(): Promise<void> {
     process.exitCode = 64;
     return;
   }
-  if (!supportedNode()) {
+  if (!isSupportedNodeVersion(process.versions.node)) {
     process.stderr.write(
       "CRDD Serverには検証済みのNode.js 24.12.0以降が必要です。\n",
     );
@@ -490,26 +288,20 @@ export async function runCrddServerCommand(): Promise<void> {
     const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
       process.cwd(),
     );
-    const objectiveRuns = createObjectiveRuns();
+    const workAttemptRuns = createWorkAttemptRuns();
     const mcp = options.mcpStdio
       ? createMcpServerFactory(
-          createLocalMcpDependencies(repositoryRoot, objectiveRuns),
+          await createLocalMcpDependencies(repositoryRoot, workAttemptRuns),
         )
       : null;
     const local = {
       workingDirectory: repositoryRoot,
       port: options.port,
-      ...(options.documentation
-        ? { apiDocumentation: true as const }
-        : {
-            aiRequests: createAiRequests(() =>
-              resolveLocalAiContext(repositoryRoot),
-            ),
-          }),
+      ...(options.documentation && { apiDocumentation: true as const }),
     };
     const handle = options.shared
       ? await startShared(repositoryRoot, options.port, oauth)
-      : await startWorkbench(local, objectiveRuns);
+      : await startWorkbench(local, workAttemptRuns);
     const stop = new AbortController();
     let resolveShutdown!: () => void;
     let rejectShutdown!: (reason: unknown) => void;

@@ -23,6 +23,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  deinitializeLocalSubmodules,
+  expandLocalSubmodules,
+  hasLocalSubmoduleCheckout,
+  prepareLocalSubmodules,
+} from "./submodule.ts";
+import {
   observeVerifiedRepositoryLayout,
   observeExactRepositoryLayout,
   resolveVerifiedRepositoryRoot,
@@ -48,6 +54,72 @@ type RecordEntry = {
   prunable: boolean;
   bare: boolean;
 };
+
+/** Workspace IDを専用Worktreeの固定パスとブランチへ写す。 @trace ARCH-000009 */
+export function workspaceWorktreeTarget(workspaceId: string): WorktreeTarget {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(workspaceId))
+    throw Error("worktree_id_invalid");
+  return Object.freeze({
+    relativePath: `.crdd/workspaces/${workspaceId}/worktree`,
+    branch: `crdd/workspace/${workspaceId}`,
+  });
+}
+
+/** 所属と実体を確かめたWorkspaceのGit管理先。差分比較を行う場合だけ指定HEADも保持する。 @trace ARCH-000009 */
+export function observeWorkspaceGitTarget(
+  repository: Repository,
+  workspaceId: string,
+  head?: string,
+) {
+  const owner = observeVerifiedRepositoryLayout(repository);
+  const target = workspaceWorktreeTarget(workspaceId);
+  if (owner?.layout.kind !== "normal_worktree")
+    throw new Error("worktree_target_mismatch");
+  const directory = path.join(owner.root, target.relativePath);
+  const reference = `refs/heads/${target.branch}`;
+  const tree = observeExactRepositoryLayout(directory);
+  if (
+    tree?.kind !== "linked_worktree" ||
+    tree.root.realPath !== directory ||
+    tree.commonDirectory.realPath !== owner.layout.commonDirectory.realPath ||
+    tree.headReference !== reference
+  )
+    throw new Error("worktree_target_mismatch");
+  const registered = observeLinkedWorktreeRegistration(tree);
+  if (!registered) throw new Error("worktree_target_mismatch");
+  const membership = [
+    ...new Set([
+      ...owner.layout.structuralGraph,
+      ...tree.structuralGraph,
+      registered,
+    ]),
+  ];
+  const check = () => {
+    for (const snapshot of membership) {
+      if (snapshot.identity.type === "directory")
+        verifyEntitySnapshot(snapshot);
+      else verifySnapshot(snapshot);
+    }
+    if (head === undefined) return;
+    const current =
+      readLooseBranchOid(tree, reference) ??
+      readDirectBranchOid(reference, (args) => {
+        const result = executeGit(owner.root, args, {
+          gitDirectory: owner.layout.gitDirectory.realPath,
+        });
+        if (result.error || result.signal)
+          throw new Error("worktree_ref_unavailable");
+        return {
+          status: result.status,
+          stdout: result.stdout.toString("utf8"),
+          stderr: result.stderr.toString("utf8"),
+        };
+      });
+    if (current !== head) throw new Error("worktree_target_mismatch");
+  };
+  check();
+  return { directory, gitDirectory: tree.gitDirectory.realPath, check };
+}
 
 /** 同じ配置のDirectory実体かを、内容変更に依存せず照合する。 @trace ARCH-000009 */
 function sameLayoutEntity(before: EntitySnapshot, after: EntitySnapshot) {
@@ -80,7 +152,7 @@ function sameFileLayout(
  * @returns 寿命が一要求に閉じる技術操作。
  * @precondition 認可と非使用の調停は上位が所有する。
  * @postcondition 所属Rootの固定Pathだけが操作候補となる。
- * @effect 有界Git読取りのみ。
+ * @effect 期限付きのGit読取りのみ。
  * @failure 不正・別Root・外部filter・観測不能はthrow。
  * @invariant 新台帳・独自Lockなし。
  * @boundary ローカルGit子Process。
@@ -226,7 +298,6 @@ export function createWorktreeGitContext(
       ...options,
       gitDirectory,
       timeout,
-      maxBuffer: 2 * 1024 * 1024,
     });
     if (raw.error || raw.signal)
       throw new Error("worktree_git_outcome_unknown");
@@ -376,10 +447,19 @@ export function createWorktreeGitContext(
       throw new Error("worktree_branch_not_direct");
   };
   const inspect = (
-    phase?: "before-create" | "after-create",
+    phase?: "before-create" | "after-create" | "discard-changes",
+    requireExclusiveBranch = false,
   ): WorktreeObservation => {
     const entries =
       targetRead || phase === "before-create" ? initialEntries : list();
+    if (
+      requireExclusiveBranch &&
+      entries.some(
+        (entry) =>
+          entry.branch === branch && pathKey(entry.root) !== pathKey(target),
+      )
+    )
+      throw new Error("worktree_branch_in_use");
     // 選択Commitでは準備中の二度目の一覧を省き、処置前後の新しい一覧で受付Rootも確認する。
     if (
       selectedCommit &&
@@ -529,7 +609,8 @@ export function createWorktreeGitContext(
         !fileRead &&
         !targetRead &&
         !selectedCommit &&
-        phase !== "after-create"
+        phase !== "after-create" &&
+        phase !== "discard-changes"
       ) {
         const result = run(target, [
           "status",
@@ -815,9 +896,21 @@ export function createWorktree(
         if (base.status !== 0 || base.stdout.trim() !== request.baseCommit)
           throw Error("worktree_commit_invalid");
       }
+      const submodules = request.expandLocalSubmodules
+        ? prepareLocalSubmodules(
+            capability,
+            ctx.owner,
+            request.baseCommit,
+            request.isCurrent,
+          )
+        : null;
       const parent = path.dirname(ctx.target);
       safeDirectoryPath(ctx.owner, parent);
-      progress.effectIssued = true;
+      const beforeEffect = () => {
+        if (request.isCurrent && !request.isCurrent())
+          throw Error("worktree_create_unconfirmed");
+        progress.effectIssued = true;
+      };
       // 上位指定の相対Pathの祖先を一階層ずつ検証する。
       let cursor = ctx.owner;
       for (const segment of path
@@ -825,12 +918,19 @@ export function createWorktree(
         .split(path.sep)
         .slice(0, -1)) {
         cursor = path.join(cursor, segment);
-        if (!safeDirectoryPath(ctx.owner, cursor)) fs.mkdirSync(cursor);
+        if (!safeDirectoryPath(ctx.owner, cursor)) {
+          beforeEffect();
+          fs.mkdirSync(cursor);
+        }
         safeDirectoryPath(ctx.owner, cursor);
       }
-      if (!safeDirectoryPath(ctx.owner, parent)) fs.mkdirSync(parent);
+      if (!safeDirectoryPath(ctx.owner, parent)) {
+        beforeEffect();
+        fs.mkdirSync(parent);
+      }
       if (!safeDirectoryPath(ctx.owner, parent))
         throw new Error("worktree_path_invalid");
+      beforeEffect();
       const added = ctx.run(ctx.owner, [
         "-c",
         "submodule.recurse=false",
@@ -852,6 +952,18 @@ export function createWorktree(
         after.branchHead !== request.baseCommit
       )
         throw new Error("worktree_create_unconfirmed");
+      if (submodules) {
+        expandLocalSubmodules(ctx.target, submodules, request.isCurrent);
+        const confirmed = ctx.inspect("after-create");
+        if (
+          !confirmed.registered ||
+          !confirmed.directoryPresent ||
+          confirmed.head !== request.baseCommit ||
+          confirmed.branchHead !== request.baseCommit
+        )
+          throw Error("worktree_create_unconfirmed");
+        return confirmed;
+      }
       return after;
     },
     "create",
@@ -867,7 +979,7 @@ export function createWorktree(
  * @returns 独立観測又はblocked。
  * @precondition 上位が閲覧許可を確認する。
  * @postcondition 不明を不存在へ補完しない。
- * @effect 有界Git／Filesystem読取りのみ。
+ * @effect 期限付きのGit読取りとFilesystemの読取りのみ。
  * @failure 対象不一致・観測不能は停止。
  * @invariant Worktree／Branch更新0。target観測ではdirtyは未観測のnullを返す。
  * @boundary ローカル実Git。
@@ -910,7 +1022,18 @@ export function removeWorktree(
   return operate(capability, request, request.expectedHead, (ctx, progress) => {
     if (pathKey(ctx.target) === pathKey(ctx.owner))
       throw new Error("worktree_main_not_removable");
-    let state = ctx.inspect();
+    const beforeEffect = () => {
+      if (request.isCurrent && !request.isCurrent())
+        throw Error("worktree_remove_unconfirmed");
+      progress.effectIssued = true;
+    };
+    // 明示破棄ではdirtyの有無を判定に使わない。登録・HEAD・実体の照合は行う。
+    const inspect = () =>
+      ctx.inspect(
+        request.discardChanges === true ? "discard-changes" : undefined,
+        true,
+      );
+    let state = inspect();
     if (state.branchHead !== null && state.branchHead !== request.expectedHead)
       throw new Error("worktree_head_changed");
     if (state.registered !== state.directoryPresent || state.prunable)
@@ -925,7 +1048,7 @@ export function removeWorktree(
       if (state.dirty !== false && request.discardChanges !== true)
         throw new Error("worktree_changes_not_discarded");
       // 処置直前にもGit登録・HEADと実体を再観測する。
-      state = ctx.inspect();
+      state = inspect();
       if (
         state.head !== request.expectedHead ||
         state.branchHead !== request.expectedHead ||
@@ -940,6 +1063,18 @@ export function removeWorktree(
       // gitlinkがIndexから消えていても、forceで管理情報を巻き込まない。
       const admin = resolveRepositoryGitLayout(ctx.target).gitDirectory
         .realPath;
+      if (hasLocalSubmoduleCheckout(admin)) {
+        if (request.discardChanges !== true)
+          throw Error("worktree_changes_not_discarded");
+        deinitializeLocalSubmodules(
+          ctx.target,
+          request.expectedHead,
+          () => {
+            progress.effectIssued = true;
+          },
+          request.isCurrent,
+        );
+      }
       try {
         fs.lstatSync(path.join(admin, "modules"));
         throw Error("worktree_nested_repository_unsupported");
@@ -947,7 +1082,7 @@ export function removeWorktree(
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
       rejectNestedRepositories(ctx);
-      progress.effectIssued = true;
+      beforeEffect();
       const removed = ctx.run(ctx.owner, [
         "worktree",
         "remove",
@@ -957,14 +1092,14 @@ export function removeWorktree(
       ]);
       if (removed.status !== 0) throw new Error("worktree_remove_failed");
     }
-    state = ctx.inspect();
+    state = ctx.inspect(undefined, true);
     if (state.registered || state.directoryPresent)
       throw new Error("worktree_remove_unconfirmed");
     progress.worktreeRemoved = true;
     if (state.branchHead !== null) {
       if (state.branchHead !== request.expectedHead)
         throw new Error("worktree_head_changed");
-      progress.effectIssued = true;
+      beforeEffect();
       const removed = ctx.run(ctx.owner, [
         "update-ref",
         "--no-deref",
@@ -975,7 +1110,7 @@ export function removeWorktree(
       if (removed.status !== 0)
         throw new Error("worktree_branch_remove_failed");
     }
-    state = ctx.inspect();
+    state = ctx.inspect(undefined, true);
     if (state.branchHead !== null || state.registered || state.directoryPresent)
       throw new Error("worktree_branch_remove_unconfirmed");
     progress.branchRemoved = true;

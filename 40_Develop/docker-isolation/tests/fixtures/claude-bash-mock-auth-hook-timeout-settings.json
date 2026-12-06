@@ -1,0 +1,20 @@
+{
+  "allowManagedHooksOnly": true,
+  "autoUpdates": false,
+  "feedbackSurveyRate": 0,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "/bin/sleep 8",
+            "timeout": 2,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ]
+  },
+  "skipWebFetchPreflight": true
+}

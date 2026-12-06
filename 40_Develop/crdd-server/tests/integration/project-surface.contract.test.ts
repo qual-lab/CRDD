@@ -16,7 +16,6 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import {
-  parseQualityCenter,
   parseRepositoryProjectContextMarkdown,
   parseRepositoryReleaseProjectionMarkdown,
 } from "@qual-lab/crdd-document-model";
@@ -24,9 +23,11 @@ import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crd
 import {
   type OwnerArtifactCatalog,
   readArtifactSelection,
+  readAuthorizedOwnerArtifactCatalog,
   readOwnerArtifact,
   readOwnerArtifactCatalog,
-  readProjectViewData,
+  readLocalProjectContextDocument,
+  readRepositoryReleasePlan,
 } from "../../src/service/project-context.ts";
 import { createLocalRecords } from "../../src/service/records.ts";
 
@@ -62,24 +63,30 @@ async function readDedicatedRecordLists(root: string, repositoryId: string) {
  * @boundary PPR-IT-019=Direct Boundary: workbench Test Source→対象契約
  */
 test("共通Project Contextと専用一覧は未構成Capabilityを明示する", async () => {
-  const surface = await readProjectViewData(repositoryRoot);
+  const surface = await readLocalProjectContextDocument(repositoryRoot);
 
-  assert.equal(surface.context.projectId, "qual-lab.crdd");
+  assert.equal(surface.projectId, "qual-lab.crdd");
   assert.deepEqual(
-    surface.context.scenes.map((scene) => scene.key),
+    surface.scenes.map((scene) => scene.key),
     ["current", "risk", "decision", "reason", "next"],
   );
   assert.equal(Object.hasOwn(surface, "topics"), false);
   assert.equal(Object.hasOwn(surface, "meetings"), false);
   const records = await readDedicatedRecordLists(
     repositoryRoot,
-    surface.context.repositoryId,
+    surface.repositoryId,
   );
   assert.equal(records.topics.status, "not_configured");
   assert.deepEqual(records.topics.records, []);
   assert.equal(records.meetings.status, "not_configured");
-  assert.equal(surface.ownerArtifacts.state, "available");
-  assert.equal(surface.plan.state, "available");
+  const catalog = await readAuthorizedOwnerArtifactCatalog(
+    repositoryRoot,
+    surface,
+    () => {},
+  );
+  assert.equal(catalog.state, "available");
+  const plan = await readRepositoryReleasePlan(repositoryRoot);
+  assert.equal(plan.state, "available");
   const release = parseRepositoryReleaseProjectionMarkdown(
     await readFile(
       path.join(repositoryRoot, "99_Roadmap", "03_Releases.md"),
@@ -87,46 +94,30 @@ test("共通Project Contextと専用一覧は未構成Capabilityを明示する"
     ),
   );
   assert.equal(release.targetVersion, "v0.22.0");
-  assert.deepEqual(surface.plan.projection, release);
-  assert.equal(surface.quality.state, "available");
-  assert.equal(surface.quality.projection?.target, "v0.22.0");
-  const { currentProjection } = parseQualityCenter({
-    path: "07_Quality/01_Quality_Center.md",
-    content: await readFile(
-      path.join(repositoryRoot, "07_Quality", "01_Quality_Center.md"),
-      "utf8",
-    ),
-  }).result;
-  assert.equal(currentProjection.status, "complete");
-  const quality = currentProjection.result;
-  assert.ok(quality.unobserved.length > 0);
-  assert.deepEqual(surface.quality.projection, quality);
+  assert.deepEqual(plan.projection, release);
   assert.ok(
-    surface.ownerArtifacts.artifacts.some(
+    catalog.artifacts.some(
       (artifact) => artifact.relativePath === "99_Roadmap/01_Roadmap.md",
     ),
   );
   assert.ok(
-    surface.ownerArtifacts.artifacts.some(
+    catalog.artifacts.some(
       (artifact) => artifact.relativePath === "99_Roadmap/03_Releases.md",
     ),
   );
   assert.ok(
-    surface.ownerArtifacts.artifacts.some(
+    catalog.artifacts.some(
       (artifact) => artifact.relativePath === "07_Quality/01_Quality_Center.md",
     ),
   );
   assert.ok(
-    surface.ownerArtifacts.artifacts.some(
+    catalog.artifacts.some(
       (artifact) =>
         artifact.origin === "project_context" &&
         artifact.sourceSection === "1. 今どうなっているか",
     ),
   );
   assert.deepEqual(records.meetings.records, []);
-  assert.equal(surface.repository.state, "available");
-  assert.equal(surface.repository.changeSet?.observationComplete, true);
-  assert.equal(surface.repository.changeSet?.repositoryPathReported, false);
 });
 
 /**
@@ -399,8 +390,8 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
       "utf8",
     );
 
-    const surface = await readProjectViewData(fixtureRoot);
-    assert.deepEqual(surface.context, intake.result);
+    const surface = await readLocalProjectContextDocument(fixtureRoot);
+    assert.deepEqual(surface, intake.result);
     assert.equal(
       await readFile(path.join(fixtureRoot, "PROJECT_CONTEXT.md"), "utf8"),
       partialContext,
@@ -408,7 +399,7 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
 
     const records = await readDedicatedRecordLists(
       fixtureRoot,
-      surface.context.repositoryId,
+      surface.repositoryId,
     );
     assert.equal(records.topics.status, "available");
     assert.equal(records.topics.records.length, 1);
@@ -421,25 +412,27 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
     assert.ok(meeting && "meetingId" in meeting);
     assert.equal(meeting.meetingId, "MTG-000042");
     assert.equal(meeting.pendingOutcomeCount, 1);
-    assert.equal(surface.plan.state, "not_configured");
-    assert.equal(surface.quality.state, "not_configured");
-    assert.equal(surface.repository.state, "unknown");
-    assert.equal(surface.repository.changeSet, null);
+    assert.equal(
+      (await readRepositoryReleasePlan(fixtureRoot)).state,
+      "not_configured",
+    );
 
-    const qualityDirectory = path.join(fixtureRoot, "07_Quality");
-    await mkdir(qualityDirectory);
+    const roadmapDirectory = path.join(fixtureRoot, "99_Roadmap");
+    await mkdir(roadmapDirectory, { recursive: true });
     await writeFile(
-      path.join(qualityDirectory, "01_Quality_Center.md"),
-      "# Quality Center\n\n状態: Quality Ready\n",
+      path.join(roadmapDirectory, "03_Releases.md"),
+      "# Releases\n\n日付: 不明\n",
       "utf8",
     );
-    const after = await readProjectViewData(fixtureRoot);
-    assert.deepEqual(after.quality, {
+    assert.deepEqual(await readRepositoryReleasePlan(fixtureRoot), {
       state: "unknown",
       projection: null,
-      reason: "quality_projection_invalid",
+      reason: "release_projection_invalid",
     });
-    assert.deepEqual(after.context, surface.context);
+    assert.deepEqual(
+      await readLocalProjectContextDocument(fixtureRoot),
+      surface,
+    );
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }

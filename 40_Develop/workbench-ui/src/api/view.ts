@@ -40,23 +40,29 @@ export function readWorkbenchDisplayQuery(search: string) {
  * @security Origin・秘密値を返却URLへ追加しない。
  * @concurrency Callerは待機後にも同じ対象を確認する。
  */
-export function createSelectedWorkbenchViewUrl(
+export function createRepositoryContextUrl(
   current: URL,
-  repositoryId: string | null,
+  selectedRepositoryId: string | null,
+  repositoryId: string,
 ): string {
   const parameters = new URLSearchParams(current.search);
   if (
     parameters.getAll("repositoryId").length > 1 ||
-    (parameters.get("repositoryId") || null) !== repositoryId
+    (parameters.get("repositoryId") || null) !== selectedRepositoryId ||
+    (selectedRepositoryId !== null && selectedRepositoryId !== repositoryId)
   )
     throw new Error("workbench_view_selection_changed");
-  return repositoryId === null
-    ? workbenchViewPath
-    : `${workbenchViewPath}?${new URLSearchParams({ repositoryId })}`;
+  return workbenchPath(["GET", "/api/repositories/:repositoryId/context"], {
+    repositoryId,
+  });
 }
 
 import type { TopicMeetingListQuery } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import type {
+  RegisteredWorkspaceChanges,
+  RegisteredWorkspaceDiff,
+} from "@qual-lab/crdd-server";
 import { requestAiSelection } from "./ai-selection.ts";
 import { requestWorkbench } from "./connection.ts";
 import { workbenchPath } from "./path.ts";
@@ -64,19 +70,251 @@ import { readWorkbenchQuery } from "./queries.ts";
 import type { MainViewResponse, ViewResponse } from "./response.ts";
 import {
   isFederatedProject,
-  validateAiRequestSnapshot,
+  isGitHostLinkRequired,
   validateArtifactResource,
+  validateCurrentMilestone,
   validateExecutionActivity,
-  validateOverviewResponse,
+  validateMilestoneIds,
+  validateOwnerArtifactCatalog,
   validateProjectPage,
   validateRecordPage,
   validateRecordResource,
+  validateRegisteredWorkspaceChanges,
+  validateRegisteredWorkspaceDiff,
   validateViewResponse,
-  validateWorkbenchContext,
+  validateWorkbenchSession,
+  validateWorkObjectivePage,
+  validateWorkObjectiveProgress,
+  validateWorkspaceGitStatus,
+  validateWorkTaskAttempt,
+  validateWorkTaskPage,
+  validateWorkWorkspacePage,
 } from "./response.ts";
 
-const workbenchViewPath = workbenchPath(["GET", "/api/workbench/overview"]);
-const workbenchContextPath = workbenchPath(["GET", "/api/workbench/context"]);
+const workbenchSessionPath = workbenchPath(["GET", "/api/session"]);
+
+export async function readWorkWorkspacePage(
+  repositoryId: string,
+  cursor: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/workspaces"],
+    { repositoryId },
+  );
+  const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
+  const response = await requestWorkbench(url, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_workspace_page_unavailable");
+  return validateWorkWorkspacePage(await response.json(), cursor);
+}
+
+export async function readWorkspaceChanges(
+  repositoryId: string,
+  workspaceId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/changes"],
+    { repositoryId, workspaceId },
+  );
+  const response = await requestWorkbench(path, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_registered_workspace_changes_unavailable");
+  return validateRegisteredWorkspaceChanges(await response.json(), workspaceId);
+}
+
+export async function readWorkspaceDiff(
+  repositoryId: string,
+  observed: RegisteredWorkspaceChanges,
+  comparison: RegisteredWorkspaceDiff["comparison"],
+  file: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/diff"],
+    {
+      repositoryId,
+      workspaceId: observed.workspaceId,
+    },
+  );
+  const query = new URLSearchParams({ comparison, path: file });
+  const response = await requestWorkbench(
+    `${path}?${query}`,
+    { signal },
+    browserSession,
+  );
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_registered_workspace_diff_unavailable");
+  return validateRegisteredWorkspaceDiff(
+    await response.json(),
+    observed,
+    comparison,
+    file,
+  );
+}
+
+export async function readWorkObjectivePage(
+  repositoryId: string,
+  cursor: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/objectives"],
+    { repositoryId },
+  );
+  const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
+  const response = await requestWorkbench(url, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_objective_page_unavailable");
+  return validateWorkObjectivePage(await response.json(), cursor);
+}
+
+export async function readMilestoneIds(
+  repositoryId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const route = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/milestones"],
+    { repositoryId },
+  );
+  const response = await requestWorkbench(route, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw Error("workbench_milestone_list_unavailable");
+  return validateMilestoneIds(await response.json(), repositoryId);
+}
+
+export async function readWorkTaskPage(
+  repositoryId: string,
+  cursor: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(["GET", "/api/repositories/:repositoryId/tasks"], {
+    repositoryId,
+  });
+  const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
+  const response = await requestWorkbench(url, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw Error("workbench_task_page_unavailable");
+  return validateWorkTaskPage(await response.json(), cursor);
+}
+
+/** 作業領域を選ぶ前に、新規試行を案内できるかを同じTaskの照会で確認する。 */
+export async function readWorkTaskStartAvailability(
+  repositoryId: string,
+  taskId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/tasks/:taskId"],
+    { repositoryId, taskId },
+  );
+  const response = await requestWorkbench(path, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw Error("workbench_task_detail_unavailable");
+  const value: unknown = await response.json();
+  return (
+    !signal.aborted &&
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "task" &&
+    "id" in value &&
+    value.id === taskId &&
+    "availableActions" in value &&
+    Array.isArray(value.availableActions) &&
+    value.availableActions.length === 1 &&
+    value.availableActions[0] === "start"
+  );
+}
+
+export async function readLatestWorkTaskAttempt(
+  repositoryId: string,
+  taskId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/tasks/:taskId/attempts/latest"],
+    { repositoryId, taskId },
+  );
+  return await readWorkTaskAttemptResponse(
+    path,
+    taskId,
+    signal,
+    browserSession,
+  );
+}
+
+/** 選んだ試行だけを現在の閲覧認可で取得する。 */
+export async function readWorkTaskAttempt(
+  repositoryId: string,
+  taskId: string,
+  attemptId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    [
+      "GET",
+      "/api/repositories/:repositoryId/tasks/:taskId/attempts/:attemptId",
+    ],
+    { repositoryId, taskId, attemptId },
+  );
+  const value = await readWorkTaskAttemptResponse(
+    path,
+    taskId,
+    signal,
+    browserSession,
+  );
+  if (value && value.attemptId !== attemptId)
+    throw Error("workbench_task_attempt_invalid");
+  return value;
+}
+
+async function readWorkTaskAttemptResponse(
+  path: string,
+  taskId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const response = await requestWorkbench(path, { signal }, browserSession);
+  if (signal.aborted || (!response.ok && response.status !== 404))
+    throw Error("workbench_task_attempt_unavailable");
+  const value = await response.json();
+  if (response.status === 404) {
+    if (
+      value?.error === "work_attempt_not_found" &&
+      Object.keys(value).join(",") === "error"
+    )
+      return null;
+    throw Error("workbench_task_attempt_unavailable");
+  }
+  return validateWorkTaskAttempt(value, taskId);
+}
+
+export async function readWorkObjectiveProgress(
+  repositoryId: string,
+  objectiveId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/objectives/:objectiveId/progress"],
+    { repositoryId, objectiveId },
+  );
+  const response = await requestWorkbench(path, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_objective_progress_unavailable");
+  return validateWorkObjectiveProgress(await response.json(), objectiveId);
+}
 
 /** 現在のリポジトリの活動だけを専用APIで読む。 */
 export async function readExecutionActivityPage(
@@ -240,29 +478,77 @@ export function composeWorkbenchRecordDisplay(
       };
 }
 
-/**
- * 現在のAI依頼だけを読み、画面全体の取得と分離する。
- * @trace ARCH-000015
- * @security 対象URLには選択Repositoryだけを載せ、依頼IDの相関は画面で行う。
- */
-export async function readCurrentAiRequest(
+/** Gitの状態と公開先だけを選択したリポジトリから取得する。 @trace ARCH-000012 */
+export async function readWorkspaceStatus(
   repositoryId: string,
+  workspaceId: string,
   signal: AbortSignal,
-  browserSession = false,
+  browserSession: boolean,
 ) {
   const response = await requestWorkbench(
-    workbenchPath(["GET", "/api/repositories/:repositoryId/ai-request"], {
-      repositoryId,
-    }),
-    {
-      signal,
-    },
+    workbenchPath(
+      ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/status"],
+      {
+        repositoryId,
+        workspaceId,
+      },
+    ),
+    { signal },
     browserSession,
   );
-  if (!response.ok) throw new Error("workbench_ai_request_unavailable");
-  const snapshot = validateAiRequestSnapshot(await response.json());
-  if (signal.aborted) throw new Error("workbench_ai_request_unavailable");
-  return snapshot;
+  if (!response.ok)
+    throw new Error("workbench_repository_observation_unavailable");
+  return validateWorkspaceGitStatus(
+    await response.json(),
+    repositoryId,
+    workspaceId,
+  );
+}
+
+/** 選択中のリポジトリの成果物一覧だけを取得する。 @trace ARCH-000016 */
+async function readRepositoryArtifactCatalog(
+  repositoryId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const response = await requestWorkbench(
+    workbenchPath(["GET", "/api/repositories/:repositoryId/artifacts"], {
+      repositoryId,
+    }),
+    { signal },
+    browserSession,
+  );
+  if (!response.ok) throw new Error("workbench_artifact_catalog_unavailable");
+  return validateOwnerArtifactCatalog(await response.json(), repositoryId);
+}
+
+/** 選択中のリポジトリの現在のマイルストーンを読む。 @trace ARCH-000012 */
+async function readCurrentMilestone(
+  repositoryId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const response = await requestWorkbench(
+    workbenchPath(
+      ["GET", "/api/repositories/:repositoryId/milestones/current"],
+      {
+        repositoryId,
+      },
+    ),
+    { signal },
+    browserSession,
+  );
+  const value: unknown = await response.json();
+  if (
+    response.status === 404 &&
+    typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    value.error === "milestone_unavailable"
+  )
+    return { state: "not_configured" } as const;
+  if (!response.ok) throw new Error("workbench_current_milestone_unavailable");
+  return validateCurrentMilestone(value, repositoryId);
 }
 
 /**
@@ -273,7 +559,7 @@ export async function readCurrentAiRequest(
  * @returns 検査済みWorkbench Client Model。
  * @precondition Workbenchが同一Originで起動している。
  * @postcondition 不正JSONをReactへ渡さない。
- * @effect 共有の未選択画面はcontextだけを読み、選択後は対応する専用資源を読む。
+ * @effect 共有の未選択画面はセッションだけを読み、選択後は対応する専用資源を読む。
  * @failure HTTPまたは契約不一致で例外を送出する。
  * @invariant Browser側で業務状態を補完しない。
  * @boundary Workbench JSON APIとBrowser Reactの境界。
@@ -286,14 +572,29 @@ export async function readViewResponse(
 ): Promise<ViewResponse> {
   return readWorkbenchQuery("view", signal, async (signal) => {
     const parameters = new URLSearchParams(url.search);
-    const readContext = async () => {
-      const result = await requestWorkbench(
-        workbenchContextPath,
-        { signal },
-        true,
-      );
-      if (!result.ok) throw new Error("workbench_client_model_unavailable");
-      return validateWorkbenchContext(await result.json());
+    let session:
+      | Promise<ReturnType<typeof validateWorkbenchSession>>
+      | undefined;
+    const readSession = () =>
+      (session ??= (async () => {
+        const result = await requestWorkbench(
+          workbenchSessionPath,
+          { signal },
+          true,
+        );
+        if (result.status !== 200 && result.status !== 401)
+          throw new Error("workbench_client_model_unavailable");
+        return validateWorkbenchSession(await result.json(), result.status);
+      })());
+    const recoverGitHostLinkView = async (response: Response) => {
+      if (!(await isGitHostLinkRequired(response)) || signal.aborted)
+        return null;
+      const entry = await readSession();
+      return !signal.aborted &&
+        entry.mode === "shared" &&
+        entry.access.authenticated
+        ? entry.access
+        : null;
     };
     if (url.pathname === "/change" || url.pathname === "/owner-artifact") {
       const kind = url.pathname === "/change" ? "change" : "owner";
@@ -312,7 +613,7 @@ export async function readViewResponse(
       )
         throw new Error("workbench_client_model_unavailable");
       if (repositoryId === null) {
-        const entry = await readContext();
+        const entry = await readSession();
         if (entry.mode === "shared" && !entry.access.authenticated)
           return entry.access;
         if (entry.mode !== "single")
@@ -331,11 +632,15 @@ export async function readViewResponse(
           : `${workbenchPath(["GET", "/api/repositories/:repositoryId/artifacts"], { repositoryId })}?${new URLSearchParams({ path: identity })}`;
       const response = await requestWorkbench(endpoint, { signal }, true);
       if (response.status === 401) {
-        const entry = await readContext();
+        const entry = await readSession();
         if (entry.mode === "shared" && !entry.access.authenticated)
           return entry.access;
       }
-      if (!response.ok) throw new Error("workbench_client_model_unavailable");
+      if (!response.ok) {
+        const access = await recoverGitHostLinkView(response);
+        if (access) return access;
+        throw new Error("workbench_client_model_unavailable");
+      }
       const model = validateArtifactResource(
         await response.json(),
         repositoryId,
@@ -348,7 +653,7 @@ export async function readViewResponse(
       )
         throw new Error("workbench_client_model_unavailable");
       if (explicit !== null && model.selectedRepositoryId === null) {
-        const entry = await readContext();
+        const entry = await readSession();
         if (entry.mode !== "single" || entry.repositoryId !== repositoryId)
           throw new Error("workbench_client_model_unavailable");
       }
@@ -367,7 +672,7 @@ export async function readViewResponse(
       )
         throw new Error("workbench_client_model_unavailable");
       if (repositoryId === null) {
-        const entry = await readContext();
+        const entry = await readSession();
         if (entry.mode === "shared") return entry.access;
         repositoryId = entry.repositoryId;
       }
@@ -383,11 +688,15 @@ export async function readViewResponse(
             );
       const response = await requestWorkbench(recordPath, { signal }, true);
       if (response.status === 401) {
-        const entry = await readContext();
+        const entry = await readSession();
         if (entry.mode === "shared" && !entry.access.authenticated)
           return entry.access;
       }
-      if (!response.ok) throw new Error("workbench_client_model_unavailable");
+      if (!response.ok) {
+        const access = await recoverGitHostLinkView(response);
+        if (access) return access;
+        throw new Error("workbench_client_model_unavailable");
+      }
       return validateRecordResource(
         await response.json(),
         repositoryId,
@@ -412,11 +721,15 @@ export async function readViewResponse(
         : workbenchPath(["GET", "/api/projects/:projectId"], { projectId });
       const response = await requestWorkbench(endpoint, { signal }, true);
       if (response.status === 401) {
-        const context = await readContext();
+        const context = await readSession();
         if (context.mode === "shared" && !context.access.authenticated)
           return context.access;
       }
-      if (!response.ok) throw new Error("workbench_client_model_unavailable");
+      if (!response.ok) {
+        const access = await recoverGitHostLinkView(response);
+        if (access) return access;
+        throw new Error("workbench_client_model_unavailable");
+      }
       const project: unknown = await response.json();
       if (
         !isFederatedProject(project) ||
@@ -435,12 +748,18 @@ export async function readViewResponse(
     const explicit = parameters.get("repositoryId") || null;
     if (parameters.getAll("repositoryId").length > 1)
       throw new Error("workbench_client_model_unavailable");
-    if (explicit === null) {
-      const entry = await readContext();
-      if (entry.mode === "shared") return entry.access;
-    }
+    const entry = await readSession();
+    if (
+      entry.mode === "shared" &&
+      (explicit === null || !entry.access.authenticated)
+    )
+      return entry.access;
+    const repositoryId =
+      entry.mode === "single" ? entry.repositoryId : explicit;
+    if (repositoryId === null)
+      throw new Error("workbench_client_model_unavailable");
     const response = await requestWorkbench(
-      createSelectedWorkbenchViewUrl(url, explicit),
+      createRepositoryContextUrl(url, explicit, repositoryId),
       {
         cache: "no-store",
         credentials: "same-origin",
@@ -449,24 +768,41 @@ export async function readViewResponse(
       },
       true,
     );
-    if (response.status === 401 || response.status === 403) {
-      const entry = await readContext();
-      if (entry.mode === "shared" && !entry.access.authenticated)
-        return entry.access;
+    if (response.status === 401 && entry.mode === "shared") {
+      session = undefined;
+      const latest = await readSession();
+      if (latest.mode === "shared" && !latest.access.authenticated)
+        return latest.access;
     }
-    if (!response.ok) throw new Error("workbench_client_model_unavailable");
-    const { aiSelectionCatalog, aiSelectionManagement, ...model } =
-      validateOverviewResponse(await response.json());
-    const browserSession = model.workspaceAccess !== undefined;
-    const repositoryId = model.projectData.context.repositoryId;
+    if (!response.ok) {
+      const access = await recoverGitHostLinkView(response);
+      if (access) return access;
+      throw new Error("workbench_client_model_unavailable");
+    }
+    const project: unknown = await response.json();
+    const browserSession = entry.mode === "shared";
+    const workspaceAccess = response.headers.get("x-crdd-workspace-access");
+    const source =
+      isFederatedProject(project) && project.sources.length === 1
+        ? project.sources[0]
+        : undefined;
     if (
       signal.aborted ||
+      source?.repositoryId !== repositoryId ||
+      source.context === null ||
       (browserSession
-        ? model.selectedRepositoryId !== explicit
-        : explicit !== null && explicit !== repositoryId)
+        ? workspaceAccess !== "read" && workspaceAccess !== "write"
+        : workspaceAccess !== null)
     )
       throw new Error("workbench_client_model_unavailable");
-    const [topic, meeting, selection] = await Promise.all([
+    const [
+      topic,
+      meeting,
+      selection,
+      worktree,
+      ownerArtifacts,
+      currentMilestone,
+    ] = await Promise.all([
       readRecordCollectionPage(
         repositoryId,
         "topic",
@@ -481,17 +817,59 @@ export async function readViewResponse(
         signal,
         browserSession,
       ),
-      aiSelectionCatalog === null
-        ? null
-        : requestAiSelection(repositoryId, signal, browserSession).catch(
-            () => null,
-          ),
+      requestAiSelection(repositoryId, signal, browserSession).catch(
+        () => null,
+      ),
+      readWorkspaceStatus(repositoryId, "direct", signal, browserSession).catch(
+        () => null,
+      ),
+      readRepositoryArtifactCatalog(repositoryId, signal, browserSession).catch(
+        () => null,
+      ),
+      readCurrentMilestone(repositoryId, signal, browserSession).catch(
+        () => null,
+      ),
     ]);
     if (signal.aborted) throw new Error("workbench_client_model_unavailable");
     return validateViewResponse({
-      ...model,
+      contract: "crdd/workbench/view/v1",
+      view: "main",
+      actionToken:
+        entry.mode === "single" ? entry.actionToken : entry.access.actionToken,
+      portfolioAvailable:
+        entry.mode === "shared" || !entry.recordActionsConfigured,
+      connection: {
+        state:
+          entry.mode === "shared" || !entry.recordActionsConfigured
+            ? "portfolio_available"
+            : "repository",
+      },
+      selectedRepositoryId: browserSession ? repositoryId : null,
+      recordActionsConfigured:
+        entry.mode === "single"
+          ? entry.recordActionsConfigured
+          : workspaceAccess === "write",
+      repositoryActions:
+        entry.mode === "single"
+          ? entry.repositoryActions
+          : workspaceAccess === "write"
+            ? ["prepare", "unprepare", "create_commit", "push_commit"]
+            : [],
+      ...(browserSession && { workspaceAccess }),
       projectData: {
-        ...model.projectData,
+        context: source.context,
+        currentMilestone: currentMilestone ?? { state: "unknown" },
+        ownerArtifacts: ownerArtifacts ?? {
+          state: "unknown",
+          reason: "owner_artifact_observation_failed",
+          artifacts: [],
+        },
+        repository: worktree ?? {
+          state: "unknown",
+          reason: "observation_failed",
+          changeSet: null,
+          publicationTarget: null,
+        },
         topics: topic.collection,
         meetings: meeting.collection,
       },
@@ -499,15 +877,16 @@ export async function readViewResponse(
       topicQuery: topic.query,
       meetingPage: meeting.page,
       meetingQuery: meeting.query,
-      aiSelection:
-        aiSelectionCatalog !== null && selection !== null
-          ? { catalog: aiSelectionCatalog, selection }
-          : null,
+      aiSelection: selection && {
+        catalog: selection.catalog,
+        selection: selection.selection,
+      },
       aiSelectionManagement: {
-        allowed: aiSelectionManagement.allowed,
+        allowed: selection?.canSave === true,
         snapshot:
-          aiSelectionManagement.allowed && selection?.status === "available"
-            ? selection.snapshot
+          selection?.canSave === true &&
+          selection?.selection.status === "available"
+            ? selection.selection.snapshot
             : null,
         result: null,
       },

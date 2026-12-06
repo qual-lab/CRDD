@@ -1,14 +1,14 @@
 /**
  * Repository別AI選択の閉形式と優先順位を検証する。
  * @packageDocumentation
- * @responsibility 五役割・分類・技術対応と、保存選定の閉形式・現在Catalog非依存復元を反証する。
+ * @responsibility 四役割・分類・技術対応と、保存選定の閉形式・現在Catalog非依存復元を反証する。
  * @trace RCM-UT-001
  * @trace ERB-UT-023
  * @level UT
  * @scope Coordinatorの新規選定と実行前照合、実行モデルの保存値検査、AI Adapterの技術選定。
  * @boundary 同一Process内。保存・認証・外部AI・Dockerを使用しない。
  */
-import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -20,176 +20,13 @@ import {
   resolveModelSelection,
 } from "@qual-lab/crdd-ai-adapter";
 import { validateAiSelectionConfig } from "@qual-lab/crdd-configuration-model";
-import { snapshotPlainRecord } from "../../../src/lifecycle/validation.ts";
+import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
 import { resolveTaskExecutionSelections } from "../../../src/lifecycle/selection.ts";
+import { snapshotPlainRecord } from "../../../src/lifecycle/validation.ts";
 import { resolveFixtureExecutionSelection } from "../../fixtures/ai-selection.ts";
 
 const catalog = getModelCatalog().catalog;
-
-/**
- * 実行前に現在操作と技術適合だけを照合する。
- * @responsibility 実際の製品宣言で完全一致とEffect非発行を確認する。
- * @trace ERB-UT-023
- * @precondition 有限の管理・Repository観測と実Catalogを使用する。
- * @stimulus 確定済み選定一件・二件、別操作、技術不一致と照合例外を与える。
- * @observation 読取り順、拒否理由と返却field。
- * @oracle 完全一致時だけ一致を返し、技術照合の拒否後に後続を照合しない。
- * @cleanup N/A: 局所値のみ。
- * @boundary 現在操作とAI Adapterの値照合。外部AI・Docker・保存なし。
- */
-test("実行前の選定照合は現在操作と技術適合だけを確認する", () => {
-  const source = fs.readFileSync(
-    new URL("../../../src/lifecycle/selection.ts", import.meta.url),
-    "utf8",
-  );
-  const operationSource = fs.readFileSync(
-    new URL("../../../src/lifecycle/host.ts", import.meta.url),
-    "utf8",
-  );
-  const body = [
-    sourceDeclaration(source, "preflightDelegationSelections"),
-    sourceDeclaration(operationSource, "currentBinding"),
-    sourceDeclaration(operationSource, "verifyRepositoryOperation"),
-  ].join("\n");
-  const operationId = "OP-123456";
-  const reference = Object.freeze({});
-  const bound = Object.freeze({
-    operationId,
-    repositoryRoot: "fixture-root",
-    repositoryKind: "ordinary",
-    logicalRepositoryIdentity: "logical",
-    repositoryInstanceIdentity: "physical",
-    revision: "a".repeat(40),
-  });
-  let binding: Readonly<{ operationId: string }> | null = bound;
-  let current = bound;
-  let repositoryThrows = false;
-  let managementRevoked = false;
-  let catalogThrows = false;
-  const calls: string[] = [];
-  const { preflight: invoke, verify } = compileFunction(
-    `${body}\nreturn {
-    preflight: preflightDelegationSelections,
-    verify: verifyRepositoryOperation,
-  };`,
-    [
-      "verifyOwnedOperationManagementCapability",
-      "bindings",
-      "observe",
-      "resolveModelSelection",
-    ],
-  )(
-    (value: unknown) => {
-      calls.push("management");
-      if (value !== reference || managementRevoked)
-        throw Error("unrecognized owner");
-      return { operationId };
-    },
-    {
-      get: (value: unknown) => {
-        calls.push("binding");
-        return value === reference ? binding : null;
-      },
-    },
-    (root: string) => {
-      calls.push("repository");
-      assert.equal(root, bound.repositoryRoot);
-      if (repositoryThrows) throw Error("repository error");
-      return current;
-    },
-    (input: { provider: string }) => {
-      calls.push(input.provider);
-      if (catalogThrows) throw Error("catalog error");
-      return resolveModelSelection(input);
-    },
-  ) as {
-    preflight: (
-      owner: unknown,
-      request: Parameters<
-        typeof import("../../../src/lifecycle/selection.ts").preflightDelegationSelections
-      >[1],
-    ) => { status: "matched" } | { status: "blocked"; reason: string };
-    verify: typeof import("../../../src/lifecycle/host.ts").verifyRepositoryOperation;
-  };
-  const selected = resolveTaskExecutionSelections(config(), {
-    workType: "coding",
-  });
-  assert.equal(selected.status, "resolved");
-  if (selected.status !== "resolved") return;
-  const { executor, reviewer } = selected.value;
-  const request = (executionSelections: readonly ExecutionSelection[]) => ({
-    operationId,
-    executionSelections,
-  });
-  const observations = ["management", "binding", "repository"];
-  for (const selections of [[executor], [executor, reviewer]]) {
-    calls.length = 0;
-    const result = invoke(reference, request(selections));
-    assert.deepEqual(result, { status: "matched" });
-    assert.ok(Object.isFrozen(result));
-    assert.deepEqual(calls, [
-      ...observations,
-      ...selections.map((selection) => selection.provider),
-    ]);
-  }
-  const invalid = "delegation_slate_selection_invalid";
-  const failed = "delegation_slate_preflight_failed";
-  const reject = (
-    owner: unknown,
-    input: Parameters<typeof invoke>[1],
-    reason: string,
-    expectedCalls: string[],
-  ) => {
-    calls.length = 0;
-    assert.deepEqual(invoke(owner, input), { status: "blocked", reason });
-    assert.deepEqual(calls, expectedCalls);
-  };
-  for (const input of [
-    { ...request([executor]), operationId: "OP-654321" },
-    request([]),
-    request([executor, reviewer, executor]),
-  ])
-    reject(reference, input, invalid, observations);
-  for (const other of [null, { ...bound, operationId: "OP-654321" }]) {
-    binding = other;
-    reject(reference, request([executor]), invalid, ["management", "binding"]);
-  }
-  binding = bound;
-  current = { ...bound, revision: "b".repeat(40) };
-  reject(reference, request([executor]), invalid, observations);
-  current = bound;
-  repositoryThrows = true;
-  reject(reference, request([executor]), invalid, observations);
-  repositoryThrows = false;
-  reject({}, request([executor]), failed, ["management"]);
-  calls.length = 0;
-  assert.ok(verify(reference));
-  assert.deepEqual(calls, ["binding", "management", "repository"]);
-  managementRevoked = true;
-  calls.length = 0;
-  assert.equal(verify(reference), null);
-  assert.deepEqual(calls, ["binding", "management"]);
-  reject(reference, request([executor]), failed, ["management"]);
-  managementRevoked = false;
-  const firstOnly = [...observations, executor.provider];
-  const unsupported: ExecutionSelection[] = [
-    { ...executor, modelIdentifier: "retired-model" },
-    {
-      ...executor,
-      identifierKind: executor.identifierKind === "exact" ? "alias" : "exact",
-    },
-  ];
-  for (const rejected of unsupported)
-    reject(
-      reference,
-      request([rejected, reviewer]),
-      "delegation_selection_model_unsupported",
-      firstOnly,
-    );
-  catalogThrows = true;
-  reject(reference, request([executor, reviewer]), failed, firstOnly);
-});
 
 /**
  * 二役選定は検査済み設定を共有し、役割要求と技術適合は省略しない。
@@ -241,13 +78,7 @@ test("二役選定は設定検査を一回にし役割別の技術検査を維�
       technical += 1;
       return resolveModelSelection(input);
     },
-    [
-      "coordinator",
-      "executor",
-      "independent_reviewer",
-      "result_integration",
-      "advice",
-    ],
+    ["coordinator", "executor", "independent_reviewer", "result_integration"],
   ) as typeof resolveTaskExecutionSelections;
   const expected = resolveTaskExecutionSelections(config(), {
     workType: "coding",
@@ -478,7 +309,7 @@ test("現在の選定は廃止済みモデルを別モデルへ補完しない",
 
 /**
  * 実Model採用を行わず、現在技術カタログ内の組で合成設定を作る。
- * @responsibility 五役割の選択値と二つの分類を独立生成する。
+ * @responsibility 四役割の選択値と二つの分類を独立生成する。
  * @trace RCM-UT-001
  * @precondition 試験専用の値であり本体設定へ保存しない。
  * @stimulus 各Caseが必要な変更を加える。
@@ -498,7 +329,6 @@ function config() {
       executor: { ...task },
       independent_reviewer: { ...task },
       result_integration: { ...advice },
-      advice: { ...advice },
     },
     workTypes: {
       coding: { label: "コード" },
@@ -514,17 +344,17 @@ function config() {
 }
 
 /**
- * 選定優先順位と五役割の用途を固定する。
+ * 選定優先順位と四役割の用途を固定する。
  * @responsibility 明示指定、分類上書き、役割既定値が混在しないことを検証する。
  * @trace RCM-UT-001
  * @precondition 有効な合成設定。
- * @stimulus 五役割と上書き・明示選択を渡す。
+ * @stimulus 四役割と上書き・明示選択を渡す。
  * @observation Model、Effort、用途、alias、選定元、内容Identity。
  * @oracle 指定順を保持しAuthorityを生成しない。
  * @cleanup N/A: 値処理のみ。
  * @boundary Coordinator方針と技術Catalog。
  */
-test("五役割は明示指定・分類上書き・既定値の順で固定する", () => {
+test("四役割は明示指定・分類上書き・既定値の順で固定する", () => {
   const source = config();
   for (const role of Object.keys(source.roleDefaults)) {
     const result = resolveFixtureExecutionSelection(source, {
@@ -567,8 +397,10 @@ test("五役割は明示指定・分類上書き・既定値の順で固定す�
     "role_default",
   );
   assert.equal(
-    resolveFixtureExecutionSelection(source, { role: "advice", workType: null })
-      .value?.workType,
+    resolveFixtureExecutionSelection(source, {
+      role: "result_integration",
+      workType: null,
+    }).value?.workType,
     null,
   );
   source.roleDefaults.executor.model = "changed";
@@ -620,7 +452,7 @@ test("未知・欠落・技術不対応と分類参照欠落を補完しない",
       ...source,
       roleDefaults: {
         ...source.roleDefaults,
-        developer: source.roleDefaults.advice,
+        developer: source.roleDefaults.result_integration,
       },
     },
     { ...source, overrides: { unknown: {} } },
@@ -629,7 +461,7 @@ test("未知・欠落・技術不対応と分類参照欠落を補完しない",
       ...source,
       roleDefaults: {
         ...source.roleDefaults,
-        executor: source.roleDefaults.advice,
+        executor: source.roleDefaults.result_integration,
       },
     },
   ])

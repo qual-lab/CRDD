@@ -4,25 +4,30 @@
  * @trace ARCH-000008
  */
 
-import type { ExecutionStateSnapshot } from "../composition/types.ts";
 import { createHash } from "node:crypto";
 import {
   encodeStateValue,
   hasExecutionStateRecordKeys,
   isSha256Hex,
-} from "../composition/validation.ts";
-import type { ExecutionOperationRecord, OperationResources } from "./types.ts";
+} from "../record/values.ts";
+import type {
+  ExecutionOperationRecord,
+  HostOperationRecord,
+  OperationResources,
+  RepairOperationRecord,
+} from "./types.ts";
 import {
   areTaskResourcesSettled,
+  authenticationClosureEvidence,
   decodeDockerRestartCheckpoint,
   decodeEnvironmentRepairCheckpoint,
   decodeEnvironmentRepairDisposalCheckpoint,
   decodeHostOperation,
-  indexOperationHosts,
-  operationNonce,
+  isDockerRestartCheckpointSettled,
   prepareEnvironmentRepairSessionCheckpoint,
   REPAIR_ACTIONS,
   REPAIR_DIRECTORIES,
+  validateOperationIdentity,
   validateResourceBook,
   validateResourceBookTransition,
 } from "./validation.ts";
@@ -209,17 +214,90 @@ export function applyResourceCleanup(
   }
 }
 
-/** 同じ資源記録を保存する前に、未受領の不存在観測を識別する。 @trace ARCH-000008 */
-export function hasAuthenticationUnknownAbsence(
-  snapshot: ExecutionStateSnapshot,
-): boolean {
-  return snapshot.operations.some(
-    (operation) =>
-      operation.kind === "docker_task" &&
-      (operation.resources?.checkpoints ?? []).some(
-        isAuthenticationUnknownAbsence,
-      ),
-  );
+/** 元の保存版と、対象操作の回収観測を同じ資源記録へ結び付ける。 @trace ARCH-000008 */
+export function prepareDockerCleanupResources(
+  operation: ExecutionOperationRecord,
+  input: unknown,
+  previousPayloadSha256: string,
+): Readonly<{ resources: OperationResources | null }> | null {
+  try {
+    const payload = JSON.parse(encodeStateValue(input));
+    if (!hasExecutionStateRecordKeys(payload, ["snapshot", "observations"]))
+      return null;
+    const { snapshot, observations } = payload;
+    if (!Array.isArray(observations)) return null;
+    if (!operation.resources) {
+      if (
+        snapshot !== null ||
+        operation.execution.providerStart !== "not_started" ||
+        operation.execution.externalSend !== "not_issued" ||
+        operation.execution.sharedWrite !== "not_issued" ||
+        observations.length === 0 ||
+        new Set(observations.map((item: { key: string }) => item.key)).size !==
+          observations.length ||
+        observations.some(
+          (item: { observation: string }) =>
+            !hasExecutionStateRecordKeys(item, ["key", "observation"]) ||
+            item.observation !== "not_requested",
+        )
+      )
+        return null;
+      return { resources: null };
+    }
+    if (
+      !snapshot ||
+      observations.length !== operation.resources.checkpoints.length
+    )
+      return null;
+    const resources = applyResourceCleanup(
+      operation.resources,
+      snapshot,
+      observations,
+      {
+        recoveryId: operation.recoveryId,
+        previousPayloadSha256,
+      },
+    );
+    return resources ? { resources } : null;
+  } catch {
+    return null;
+  }
+}
+
+const authenticationAbsenceObservations = Object.freeze([
+  Object.freeze({ round: 1, name: "absent", name_label: "absent" }),
+  Object.freeze({ round: 2, name: "absent", name_label: "absent" }),
+]);
+
+/**
+ * 同じ認証資源の二組四観測だけを専用の不存在記録へ変換する。
+ * @trace ARCH-000008
+ * @boundary 物理観測や発行権限は作らない。元版との照合は回復Writerが行う。
+ */
+export function prepareDockerAuthenticationClosure(
+  operation: ExecutionOperationRecord,
+  observations: unknown,
+): ExecutionOperationRecord | null {
+  if (
+    !operation.resources ||
+    encodeStateValue(observations) !==
+      encodeStateValue(authenticationAbsenceObservations)
+  )
+    return null;
+  const hash = authenticationClosureEvidence(operation);
+  if (!hash) return null;
+  if (areTaskResourcesSettled(operation)) return operation;
+  const resources: OperationResources = {
+    ...operation.resources,
+    checkpoints: operation.resources.checkpoints.map((checkpoint) =>
+      checkpoint.key !== "create_subscription_auth_probe"
+        ? checkpoint
+        : { ...checkpoint, observation: "absent", absenceEvidenceSha256: hash },
+    ),
+  };
+  return validateResourceBookTransition(operation.resources, resources)
+    ? { ...operation, resources }
+    : null;
 }
 
 function isAuthenticationUnknownAbsence(
@@ -232,47 +310,16 @@ function isAuthenticationUnknownAbsence(
   );
 }
 
-/**
- * 新しい認証unknown不存在の生成・変更を一般保存から識別する。
- * @responsibility 保存済み専用値の同値保全と新しい終了辺を区別する。
- * @trace ARCH-000008
- * @input before、after: 復号済み元Snapshotと保存候補。
- * @returns 専用Contextを要する資源差分があればtrue。
- * @precondition 両Snapshotは現在codecで検査済み。
- * @postcondition 操作除去や同値保全を新しい不存在観測に数えない。
- * @effect N/A: 同期値比較だけ。
- * @failure 元操作・元資源欠落は新しい辺として拒否対象にする。
- * @invariant 複合更新でも資源差分の検査を省略しない。
- * @boundary 一般Writerと専用の一回保存Context。
- * @security 保存値・Hashだけから専用保存を許可しない。
- * @concurrency 保存排他の外側と内側で同じ差分を確認する。
- */
-export function authenticationUnknownAbsenceChanged(
-  before: ExecutionStateSnapshot | null,
-  after: ExecutionStateSnapshot,
-): boolean {
-  return after.operations.some(
-    (operation) =>
-      operation.kind === "docker_task" &&
-      (operation.resources?.checkpoints ?? []).some((resource) => {
-        if (!isAuthenticationUnknownAbsence(resource)) return false;
-        const previous = before?.operations.find(
-          (item) =>
-            item.kind === "docker_task" &&
-            item.recoveryId === operation.recoveryId,
-        );
-        const priorResource =
-          previous?.kind === "docker_task"
-            ? previous.resources?.checkpoints.find(
-                (item) => item.key === resource.key,
-              )
-            : null;
-        return (
-          !priorResource ||
-          encodeStateValue(priorResource) !== encodeStateValue(resource)
-        );
-      }),
-  );
+/** 受領なしの不存在観測を通常の資源更新から分離する。 @trace ARCH-000008 */
+export function dockerAuthenticationAbsenceChanged(
+  before: OperationResources | null,
+  after: OperationResources | null,
+) {
+  return (after?.checkpoints ?? []).some((resource) => {
+    if (!isAuthenticationUnknownAbsence(resource)) return false;
+    const prior = before?.checkpoints.find((item) => item.key === resource.key);
+    return !prior || encodeStateValue(prior) !== encodeStateValue(resource);
+  });
 }
 
 /**
@@ -443,37 +490,6 @@ export function validHostOperationTransition(
     );
   const prior = decodeHostOperation(before);
   if (!prior) return false;
-  if (prior.git && (!next.git || next.git.length < prior.git.length))
-    return false;
-  if (
-    (next.git?.length ?? 0) > (prior.git?.length ?? 0) &&
-    (prior.phase !== "active" ||
-      prior.cleanup !== "not_requested" ||
-      next.git?.length !== (prior.git?.length ?? 0) + 1 ||
-      next.git.at(-1)?.commitId !== null ||
-      next.git.at(-1)?.temporary !== null ||
-      next.git.at(-1)?.request !== "not_issued" ||
-      next.git.at(-1)?.cleanup !== "pending")
-  )
-    return false;
-  for (let index = 0; index < (prior.git?.length ?? 0); index++) {
-    const old = prior.git?.[index],
-      current = next.git?.[index];
-    if (
-      !old ||
-      !current ||
-      old.name !== current.name ||
-      (old.commitId !== null && old.commitId !== current.commitId) ||
-      (old.temporary !== null &&
-        encodeStateValue(old.temporary) !==
-          encodeStateValue(current.temporary)) ||
-      (old.request !== "not_issued" && current.request === "not_issued") ||
-      (old.request === "confirmed" && current.request !== "confirmed") ||
-      (old.cleanup === "confirmed" &&
-        encodeStateValue(old) !== encodeStateValue(current))
-    )
-      return false;
-  }
   const priorResource = prior.resources?.snapshot.resources[0];
   const nextResource = next.resources?.snapshot.resources[0];
   if (
@@ -508,406 +524,363 @@ export function validHostOperationTransition(
 }
 
 /**
- * 復号済みOperationのLifecycleと未解決義務の保全を判定する。
- * @responsibility Effect履歴、正常継続、修復専用辺と配送参照を同じ規則で検査する。
+ * 現行Identityを実行開始前のDocker技術記録へ組み立てる。
  * @trace ARCH-000008
- * @input current: 検査済み元値、next: 検査済み次値、repairSessionId: 既存専用用途。
- * @returns 既存の全遷移条件が成立した場合だけtrue。
- * @precondition byte復号・元改訂・Hash比較は保存Ownerが同じ順序で確認する。
- * @postcondition unknownと一次結果を補完せず、実資源の観測を発行しない。
- * @effect N/A: 同期値判定だけ。
- * @failure 不正遷移・相関又は解釈不能はfalse。
- * @invariant 正常継続とOwner喪失後の回復Authorityを混同しない。
- * @boundary Operationの意味と統合保存の構造・CAS。
- * @security この判定だけで実行・削除Authorityを生成しない。
- * @concurrency Writerのfresh元版検査を外へ移動しない。
+ * @boundary 値だけ。Repository・Host・Homeの現在性と書込みはWriterが照合する。
  */
-export function validateOperationTransitions(
-  current: Readonly<{ snapshot: ExecutionStateSnapshot }> | null,
-  next: Readonly<{ snapshot: ExecutionStateSnapshot }>,
+export function prepareDockerOperationRecord(
+  identityJson: unknown,
+  repositoryBinding: string,
+  expectedOperationId?: string,
+): ExecutionOperationRecord | null {
+  try {
+    if (typeof identityJson !== "string" || !isSha256Hex(repositoryBinding))
+      return null;
+    const identity = JSON.parse(identityJson);
+    if (
+      identity === null ||
+      typeof identity !== "object" ||
+      `${JSON.stringify(identity)}\n` !== identityJson ||
+      !isSha256Hex(identity.operationNonce) ||
+      (expectedOperationId !== undefined &&
+        identity.operationId !== expectedOperationId) ||
+      !validateOperationIdentity(
+        identity,
+        identity.operationNonce,
+        repositoryBinding,
+      )
+    )
+      return null;
+    const identitySha256 = createHash("sha256")
+      .update(identityJson, "utf8")
+      .digest("hex");
+    return {
+      kind: "docker_task",
+      dockerRestart: null,
+      identityJson,
+      identitySha256,
+      recoveryId: `docker-task.${identity.stableLogicalHomeBindingHash}.${identity.operationNonce}.${identitySha256}`,
+      phase: "executing",
+      resources: null,
+      lease: "held",
+      execution: {
+        providerStart: "not_started",
+        externalSend: "not_issued",
+        sharedWrite: "not_issued",
+        ownerEffect: "active",
+        workspaceReusable: false,
+      },
+      primaryFailure: null,
+      outcome: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+type DockerHomePeer = Readonly<{
+  previous: ExecutionOperationRecord | undefined;
+  current: ExecutionOperationRecord;
+  previousHost: HostOperationRecord | null | undefined;
+  currentHost: HostOperationRecord | null | undefined;
+  unresolved: boolean;
+  technicallyClosed?: boolean;
+}>;
+
+/**
+ * Hostと同一Homeの元記録が新しいDocker開始を妨げるかを判定する。
+ * @trace ARCH-000008
+ * @precondition Writerが同一Home全件、対応するHost、未解決回復、修復の現在値を同じ保存境界で捕捉済み。
+ * @boundary 保存形式を読まず、値だけではDocker要求やLeaseのAuthorityを発行しない。
+ */
+export function canRegisterDockerOperation(
+  operation: ExecutionOperationRecord,
+  host: HostOperationRecord | null | undefined,
+  peers: readonly DockerHomePeer[],
+  repairActive: boolean,
+) {
+  const identity = JSON.parse(operation.identityJson);
+  if (
+    repairActive ||
+    !host ||
+    host.operationId !== identity.operationId ||
+    host.purpose === "isolation_probe" ||
+    host.phase !== "active" ||
+    host.cleanup !== "not_requested" ||
+    operation.phase !== "executing" ||
+    operation.resources !== null ||
+    operation.lease !== "held" ||
+    operation.execution.providerStart !== "not_started" ||
+    operation.execution.externalSend !== "not_issued" ||
+    operation.execution.sharedWrite !== "not_issued" ||
+    operation.execution.ownerEffect !== "active" ||
+    operation.primaryFailure !== null ||
+    operation.outcome !== null ||
+    operation.dockerRestart !== null
+  )
+    return false;
+
+  return peers.every(
+    ({
+      previous,
+      current,
+      previousHost,
+      currentHost,
+      unresolved,
+      technicallyClosed,
+    }) => {
+      if (!previous || previous.recoveryId !== current.recoveryId || unresolved)
+        return false;
+      const previousIdentity = JSON.parse(previous.identityJson);
+      const currentIdentity = JSON.parse(current.identityJson);
+      if (
+        !previousHost ||
+        previousHost.operationId !== previousIdentity.operationId ||
+        !currentHost ||
+        currentHost.operationId !== currentIdentity.operationId ||
+        previousIdentity.stableLogicalHomeBindingHash !==
+          identity.stableLogicalHomeBindingHash ||
+        currentIdentity.stableLogicalHomeBindingHash !==
+          identity.stableLogicalHomeBindingHash
+      )
+        return false;
+      const sameHostContinuation =
+        previousIdentity.operationId === identity.operationId &&
+        previousIdentity.recoveryCorrelationId ===
+          identity.recoveryCorrelationId &&
+        encodeStateValue(previous) === encodeStateValue(current);
+      return (
+        [
+          [previous, previousHost],
+          [current, currentHost],
+        ] as const
+      ).every(([value, peerHost]) => {
+        const hostCleanupComplete =
+          value.phase !== "executing" &&
+          (value.outcome?.cleanupConfirmed === true ||
+            (technicallyClosed === true && peerHost?.phase === "terminal")) &&
+          peerHost?.cleanup === "confirmed";
+        // 過去のTaskの効果は推定し直さない。確認済みの技術回収でもHomeの再使用は可能。
+        const previousCleanupConfirmed =
+          hostCleanupComplete &&
+          peerHost?.phase === "terminal" &&
+          (technicallyClosed === true ||
+            (value.phase === "terminal" &&
+              (value.outcome?.status === "completed" ||
+                value.outcome?.status === "cancelled"))) &&
+          isDockerRestartCheckpointSettled(value.dockerRestart);
+        // 同じHostの連続stageは、元のHostの物理清掃を二重に要求しない。
+        const hostCleanupDeferred =
+          sameHostContinuation &&
+          value.phase === "settling" &&
+          value.outcome === null &&
+          value.primaryFailure === null &&
+          value.dockerRestart === null &&
+          value.execution.workspaceReusable === false &&
+          peerHost?.cleanup === "not_requested";
+        return (
+          (hostCleanupComplete || hostCleanupDeferred) &&
+          value.lease === "released" &&
+          value.execution.ownerEffect === "disabled" &&
+          (hostCleanupDeferred ||
+            previousCleanupConfirmed ||
+            (value.execution.providerStart !== "unknown" &&
+              value.execution.externalSend !== "unknown" &&
+              value.execution.sharedWrite !== "unknown")) &&
+          areTaskResourcesSettled(value)
+        );
+      });
+    },
+  );
+}
+
+/**
+ * 一操作の技術状態だけを元版から更新できるか判定する。
+ * @trace ARCH-000008
+ * @boundary 物理保存、cleanupの実観測、他操作との競合はWriterと元Ownerの契約。
+ */
+export function canUpdateDockerOperation(
+  prior: ExecutionOperationRecord,
+  operation: ExecutionOperationRecord,
+) {
+  const phases = ["executing", "settling", "terminal"];
+  if (
+    !validateDockerRestartCheckpointTransition(
+      prior.dockerRestart,
+      operation.dockerRestart,
+    )
+  )
+    return false;
+  if (
+    operation.identityJson !== prior.identityJson ||
+    operation.identitySha256 !== prior.identitySha256 ||
+    operation.recoveryId !== prior.recoveryId ||
+    phases.indexOf(operation.phase) < phases.indexOf(prior.phase)
+  )
+    return false;
+  if (
+    prior.dockerRestart === null &&
+    operation.dockerRestart !== null &&
+    encodeStateValue(operation.resources) !== encodeStateValue(prior.resources)
+  )
+    return false;
+  if (
+    prior.dockerRestart !== null &&
+    operation.resources?.checkpoints.some(
+      (checkpoint) =>
+        checkpoint.submission === "intent_saved" &&
+        prior.resources?.checkpoints.find(
+          (before) => before.key === checkpoint.key,
+        )?.submission !== "intent_saved",
+    )
+  )
+    return false;
+  if (!validateResourceBookTransition(prior.resources, operation.resources))
+    return false;
+  if (
+    prior.primaryFailure !== null &&
+    encodeStateValue(operation.primaryFailure) !==
+      encodeStateValue(prior.primaryFailure)
+  )
+    return false;
+  if (
+    prior.outcome !== null &&
+    (operation.outcome === null ||
+      operation.outcome.status !== prior.outcome.status ||
+      operation.outcome.reason !== prior.outcome.reason ||
+      (prior.outcome.cleanupConfirmed && !operation.outcome.cleanupConfirmed))
+  )
+    return false;
+  for (const [field, known] of [
+    ["providerStart", "started"],
+    ["externalSend", "issued"],
+    ["sharedWrite", "possible"],
+    ["ownerEffect", "disabled"],
+  ] as const) {
+    if (
+      prior.execution[field] === known &&
+      operation.execution[field] !== known
+    )
+      return false;
+    if (
+      prior.execution[field] === "unknown" &&
+      operation.execution[field] !== "unknown" &&
+      operation.execution[field] !== known
+    )
+      return false;
+  }
+  if (prior.lease === "released" && operation.lease !== "released")
+    return false;
+  return true;
+}
+
+/**
+ * 一件の修復記録の遷移を検査する。
+ * @trace ARCH-000008
+ * @boundary 検査済みの記録値だけ。全体の一意性、認可、保存、処置は呼出し側が所有する。
+ */
+export function validRepairRecordTransition(
+  prior: RepairOperationRecord | null,
+  operation: RepairOperationRecord,
   repairSessionId: string | null,
 ): boolean {
-  try {
-    const priorOperations = new Map(
-      (current?.snapshot.operations ?? []).map((operation) => [
-        operationNonce(operation),
-        operation,
-      ]),
-    );
-    const priorTasksByRecoveryId = new Map<string, ExecutionOperationRecord>();
-    for (const operation of current?.snapshot.operations ?? [])
-      if (
-        operation.kind === "docker_task" &&
-        !priorTasksByRecoveryId.has(operation.recoveryId)
+  if (prior === null) {
+    if (
+      operation.phase !== "repairing" ||
+      operation.checkpoint !== null ||
+      operation.disposition !== "not_applicable" ||
+      operation.disposal !== null ||
+      operation.primaryFailure !== null ||
+      operation.outcome !== null
+    )
+      return false;
+  } else {
+    if (
+      operation.identityJson !== prior.identityJson ||
+      operation.identitySha256 !== prior.identitySha256 ||
+      operation.recoveryId !== prior.recoveryId
+    )
+      return false;
+    // 回収進捗は専用の完全再導出だけ。通常保存で判断・技術値を更新しない。
+    if (
+      encodeStateValue(operation.retention ?? null) !==
+        encodeStateValue(prior.retention ?? null) ||
+      encodeStateValue(operation.disposal) !==
+        encodeStateValue(prior.disposal) ||
+      (prior.disposal !== null &&
+        encodeStateValue(operation) !== encodeStateValue(prior))
+    )
+      return false;
+    if (
+      prior.disposition === "pending_human_decision" &&
+      operation.disposition !== prior.disposition
+    )
+      return false;
+    if (
+      operation.phase !== prior.phase &&
+      !(
+        (prior.phase === "repairing" &&
+          ["settling", "awaiting_disposition"].includes(operation.phase)) ||
+        (prior.phase === "settling" && operation.phase === "terminal")
       )
-        priorTasksByRecoveryId.set(operation.recoveryId, operation);
-    const nextObligationsByNonce = new Map(
-      next.snapshot.unresolvedRecoveries.map((record) => [
-        record.operationNonce,
-        record,
-      ]),
-    );
-    let peersByHome: Map<string, ExecutionOperationRecord[]> | undefined;
-    let hosts: ReturnType<typeof indexOperationHosts> | undefined;
-    let recoveryIds: Set<string> | undefined;
-    const phases = ["executing", "settling", "terminal"];
-    for (const operation of next.snapshot.operations) {
-      const nonce = operationNonce(operation);
-      const prior = priorOperations.get(nonce);
-      if (operation.kind === "host_operation") {
-        if (!validHostOperationTransition(prior ?? null, operation))
-          return false;
-        priorOperations.delete(nonce);
-        continue;
-      }
-      if (operation.kind === "docker_repair") {
-        if (prior === undefined) {
-          if (
-            operation.phase !== "repairing" ||
-            operation.checkpoint !== null ||
-            operation.disposition !== "not_applicable" ||
-            operation.disposal !== null ||
-            operation.primaryFailure !== null ||
-            operation.outcome !== null ||
-            operation.summarySha256 !== null ||
-            operation.history !== null
-          )
-            return false;
-        } else {
-          if (
-            prior.kind !== "docker_repair" ||
-            operation.identityJson !== prior.identityJson ||
-            operation.identitySha256 !== prior.identitySha256 ||
-            operation.recoveryId !== prior.recoveryId
-          )
-            return false;
-          // 回収進捗は専用の完全再導出だけ。通常保存で判断・技術値を更新しない。
-          if (
-            encodeStateValue(operation.retention ?? null) !==
-              encodeStateValue(prior.retention ?? null) ||
-            encodeStateValue(operation.disposal) !==
-              encodeStateValue(prior.disposal) ||
-            (prior.disposal !== null &&
-              encodeStateValue({
-                ...operation,
-                summarySha256: null,
-                history: null,
-              }) !==
-                encodeStateValue({
-                  ...prior,
-                  summarySha256: null,
-                  history: null,
-                }))
-          )
-            return false;
-          if (
-            prior.disposition === "pending_human_decision" &&
-            operation.disposition !== prior.disposition
-          )
-            return false;
-          if (
-            operation.phase !== prior.phase &&
-            !(
-              (prior.phase === "repairing" &&
-                ["settling", "awaiting_disposition"].includes(
-                  operation.phase,
-                )) ||
-              (prior.phase === "settling" && operation.phase === "terminal")
-            )
-          )
-            return false;
-          if (
-            prior.checkpoint !== null
-              ? !(operation.recoveryId === repairSessionId
-                  ? validateEnvironmentRepairSessionCheckpoint(
-                      prior.checkpoint,
-                      operation.checkpoint,
-                    )
-                  : validateEnvironmentRepairCheckpointTransition(
-                      prior.checkpoint,
-                      operation.checkpoint,
-                    ))
-              : operation.checkpoint !== null &&
-                (Object.values(operation.checkpoint.actions).some(
-                  (action) =>
-                    action.intent !== "not_saved" ||
-                    action.request !== "not_issued" ||
-                    action.result !== "unobserved",
-                ) ||
-                  Object.values(operation.checkpoint.directories).some(
-                    (pair) =>
-                      pair.expected !== null ||
-                      pair.source.state !== "unobserved" ||
-                      pair.retained.state !== "unobserved",
-                  ))
-          )
-            return false;
-          if (
-            prior.primaryFailure !== null &&
-            encodeStateValue(prior.primaryFailure) !==
-              encodeStateValue(operation.primaryFailure)
-          )
-            return false;
-          if (
-            prior.outcome !== null &&
-            (operation.outcome === null ||
-              encodeStateValue(operation.primaryFailure) !==
-                encodeStateValue(prior.primaryFailure) ||
-              encodeStateValue(operation.checkpoint?.actions ?? null) !==
-                encodeStateValue(prior.checkpoint?.actions ?? null) ||
-              operation.outcome.status !== prior.outcome.status ||
-              operation.outcome.reason !== prior.outcome.reason ||
-              (prior.outcome.cleanupConfirmed &&
-                !operation.outcome.cleanupConfirmed))
-          )
-            return false;
-          if (
-            operation.disposition === "retained_by_human_decision" &&
-            prior.disposition === "not_applicable"
-          )
-            return false;
-          if (
-            prior.disposition === "retained_by_human_decision" &&
-            operation.disposition !== prior.disposition
-          )
-            return false;
-          if (
-            prior.summarySha256 !== null &&
-            operation.summarySha256 !== prior.summarySha256
-          )
-            return false;
-          if (prior.history === null) {
-            if (operation.history?.confirmed) return false;
-          } else if (
-            operation.history === null ||
-            operation.history.occurredAt !== prior.history.occurredAt ||
-            operation.history.lineSha256 !== prior.history.lineSha256 ||
-            (prior.history.confirmed && !operation.history.confirmed)
-          )
-            return false;
-          if (
-            (prior.history !== null || operation.history !== null) &&
-            encodeStateValue({
-              ...prior,
-              summarySha256: null,
-              history: null,
-            }) !==
-              encodeStateValue({
-                ...operation,
-                summarySha256: null,
-                history: null,
-              })
-          )
-            return false;
-        }
-        priorOperations.delete(nonce);
-        continue;
-      }
-      if (!prior) {
-        const identity = JSON.parse(operation.identityJson);
-        if (!peersByHome) {
-          if (
-            next.snapshot.operations.some(
-              (other) =>
-                other.kind === "docker_repair" && other.phase !== "terminal",
-            )
-          )
-            return false;
-          peersByHome = new Map();
-          for (const other of next.snapshot.operations) {
-            if (other.kind !== "docker_task") continue;
-            const home = JSON.parse(
-              other.identityJson,
-            ).stableLogicalHomeBindingHash;
-            const peers = peersByHome.get(home);
-            if (peers) peers.push(other);
-            else peersByHome.set(home, [other]);
-          }
-        }
-        hosts ??= indexOperationHosts(next.snapshot.operations);
-        recoveryIds ??= new Set(
-          [
-            ...(current?.snapshot.unresolvedRecoveries ?? []),
-            ...next.snapshot.unresolvedRecoveries,
-          ].map((record) => record.recoveryId),
-        );
-        const nextHost = hosts.get(identity.operationId);
-        // 新操作だけを制約する。旧競合Snapshotの読取り・回収を不能にしない。
-        if (
-          peersByHome
-            .get(identity.stableLogicalHomeBindingHash)
-            ?.some((other) => {
-              if (other.recoveryId === operation.recoveryId) return false;
-              const before = priorTasksByRecoveryId.get(other.recoveryId);
-              if (!before) return true;
-              const previousIdentity = JSON.parse(before.identityJson);
-              // 同一Hostの正常技術終端は、物理Host清掃を二重に要求しない。
-              // marker実体は状態遷移ごとに置換されるため、その同一性は比較しない。
-              const sameHostContinuation =
-                previousIdentity.operationId === identity.operationId &&
-                previousIdentity.recoveryCorrelationId ===
-                  identity.recoveryCorrelationId &&
-                encodeStateValue(before) === encodeStateValue(other);
-              // 同じ更新内の終端偽装や、二つの新規開始を受理しない。
-              return (
-                [before, other].some((value) => {
-                  const host = hosts?.get(
-                    value === before
-                      ? previousIdentity.operationId
-                      : JSON.parse(value.identityJson).operationId,
-                  );
-                  const hostCleanupComplete =
-                    value.phase !== "executing" &&
-                    value.outcome?.cleanupConfirmed === true &&
-                    host?.cleanup === "confirmed";
-                  const hostCleanupDeferred =
-                    sameHostContinuation &&
-                    value.phase === "settling" &&
-                    value.outcome === null &&
-                    value.primaryFailure === null &&
-                    value.summarySha256 === null &&
-                    value.history === null &&
-                    value.dockerRestart === null &&
-                    value.execution.workspaceReusable === false &&
-                    host?.cleanup === "not_requested";
-                  return (
-                    !(hostCleanupComplete || hostCleanupDeferred) ||
-                    value.lease !== "released" ||
-                    value.execution.ownerEffect !== "disabled" ||
-                    // 過去Effectの不確実性は、同Hostの正常技術終端を取り消さない。
-                    // 新stageのAuthorityは開始保存前の既存実行入口が確認する。
-                    (!hostCleanupDeferred &&
-                      (value.execution.providerStart === "unknown" ||
-                        value.execution.externalSend === "unknown" ||
-                        value.execution.sharedWrite === "unknown")) ||
-                    !areTaskResourcesSettled(value)
-                  );
-                }) || recoveryIds?.has(other.recoveryId) === true
-              );
-            })
-        )
-          return false;
-        if (
-          operation.phase !== "executing" ||
-          operation.resources !== null ||
-          nextHost?.phase !== "active" ||
-          nextHost?.cleanup !== "not_requested" ||
-          operation.lease !== "held" ||
-          operation.execution.providerStart !== "not_started" ||
-          operation.execution.externalSend !== "not_issued" ||
-          operation.execution.sharedWrite !== "not_issued" ||
-          operation.execution.ownerEffect !== "active" ||
-          operation.primaryFailure !== null ||
-          operation.outcome !== null ||
-          operation.summarySha256 !== null ||
-          operation.history !== null ||
-          operation.dockerRestart !== null
-        )
-          return false;
-        continue;
-      }
-      priorOperations.delete(nonce);
-      if (prior.kind !== "docker_task") return false;
-      if (
-        !validateDockerRestartCheckpointTransition(
-          prior.dockerRestart,
-          operation.dockerRestart,
-        )
-      )
-        return false;
-      if (
-        operation.identityJson !== prior.identityJson ||
-        operation.identitySha256 !== prior.identitySha256 ||
-        operation.recoveryId !== prior.recoveryId ||
-        phases.indexOf(operation.phase) < phases.indexOf(prior.phase)
-      )
-        return false;
-      if (
-        prior.dockerRestart === null &&
-        operation.dockerRestart !== null &&
-        encodeStateValue(operation.resources) !==
-          encodeStateValue(prior.resources)
-      )
-        return false;
-      if (
-        prior.dockerRestart !== null &&
-        operation.resources?.checkpoints.some(
-          (checkpoint) =>
-            checkpoint.submission === "intent_saved" &&
-            prior.resources?.checkpoints.find(
-              (before) => before.key === checkpoint.key,
-            )?.submission !== "intent_saved",
-        )
-      )
-        return false;
-      if (!validateResourceBookTransition(prior.resources, operation.resources))
-        return false;
-      if (
-        prior.primaryFailure !== null &&
+    )
+      return false;
+    if (
+      prior.checkpoint !== null
+        ? !(operation.recoveryId === repairSessionId
+            ? validateEnvironmentRepairSessionCheckpoint(
+                prior.checkpoint,
+                operation.checkpoint,
+              )
+            : validateEnvironmentRepairCheckpointTransition(
+                prior.checkpoint,
+                operation.checkpoint,
+              ))
+        : operation.checkpoint !== null &&
+          (Object.values(operation.checkpoint.actions).some(
+            (action) =>
+              action.intent !== "not_saved" ||
+              action.request !== "not_issued" ||
+              action.result !== "unobserved",
+          ) ||
+            Object.values(operation.checkpoint.directories).some(
+              (pair) =>
+                pair.expected !== null ||
+                pair.source.state !== "unobserved" ||
+                pair.retained.state !== "unobserved",
+            ))
+    )
+      return false;
+    if (
+      prior.primaryFailure !== null &&
+      encodeStateValue(prior.primaryFailure) !==
+        encodeStateValue(operation.primaryFailure)
+    )
+      return false;
+    if (
+      prior.outcome !== null &&
+      (operation.outcome === null ||
         encodeStateValue(operation.primaryFailure) !==
-          encodeStateValue(prior.primaryFailure)
-      )
-        return false;
-      if (
-        prior.summarySha256 !== null &&
-        operation.summarySha256 !== prior.summarySha256
-      )
-        return false;
-      if (prior.history === null) {
-        if (operation.history?.confirmed) return false;
-      } else if (
-        operation.history === null ||
-        operation.history.occurredAt !== prior.history.occurredAt ||
-        operation.history.lineSha256 !== prior.history.lineSha256 ||
-        (prior.history.confirmed && !operation.history.confirmed)
-      )
-        return false;
-      if (
-        prior.outcome !== null &&
-        (operation.outcome === null ||
-          operation.outcome.status !== prior.outcome.status ||
-          operation.outcome.reason !== prior.outcome.reason ||
-          (prior.outcome.cleanupConfirmed &&
-            !operation.outcome.cleanupConfirmed))
-      )
-        return false;
-      for (const [field, known] of [
-        ["providerStart", "started"],
-        ["externalSend", "issued"],
-        ["sharedWrite", "possible"],
-        ["ownerEffect", "disabled"],
-      ] as const) {
-        if (
-          prior.execution[field] === known &&
-          operation.execution[field] !== known
-        )
-          return false;
-        if (
-          prior.execution[field] === "unknown" &&
-          operation.execution[field] !== "unknown" &&
-          operation.execution[field] !== known
-        )
-          return false;
-      }
-      if (prior.lease === "released" && operation.lease !== "released")
-        return false;
-    }
-    if (priorOperations.size !== 0) return false;
-    for (const before of current?.snapshot.unresolvedRecoveries ?? []) {
-      const after = nextObligationsByNonce.get(before.operationNonce);
-      if (
-        !after ||
-        after.recoveryId !== before.recoveryId ||
-        before.obligations.some(
-          (obligation) => !after.obligations.includes(obligation),
-        )
-      )
-        return false;
-    }
-    return true;
-  } catch {
-    return false;
+          encodeStateValue(prior.primaryFailure) ||
+        encodeStateValue(operation.checkpoint?.actions ?? null) !==
+          encodeStateValue(prior.checkpoint?.actions ?? null) ||
+        operation.outcome.status !== prior.outcome.status ||
+        operation.outcome.reason !== prior.outcome.reason ||
+        (prior.outcome.cleanupConfirmed && !operation.outcome.cleanupConfirmed))
+    )
+      return false;
+    if (
+      operation.disposition === "retained_by_human_decision" &&
+      prior.disposition === "not_applicable"
+    )
+      return false;
+    if (
+      prior.disposition === "retained_by_human_decision" &&
+      operation.disposition !== prior.disposition
+    )
+      return false;
   }
+  return true;
 }
 
 /**

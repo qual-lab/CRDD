@@ -11,6 +11,7 @@ import {
 import type { SharedAccessSession } from "../service/access.ts";
 import { gitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
 import type { GitHostLinkFlow, ReadGitHost } from "../service/git-host.ts";
+import type { PublicLoginProvider } from "../service/login-providers.ts";
 import {
   type AccountObservation,
   clientSessionLifetimeSeconds,
@@ -110,6 +111,10 @@ export function createClientSessionHandler(
     identity: VerifiedIdentity,
     session?: AccountBinding,
   ) => AccountObservation,
+  display: Readonly<{
+    actionToken: string;
+    loginProviders: readonly PublicLoginProvider[];
+  }>,
   gitHostOptions?: readonly (Omit<SessionGitHost, "cancelPending"> & {
     id: string;
     displayName: string;
@@ -483,18 +488,24 @@ export function createClientSessionHandler(
       return;
     }
     if (method !== "GET") return reject(response, 405);
+    const reply = createJsonReply(response, {
+      head: request.method === "HEAD",
+      signal,
+    });
+    if (!matchesRequestOrigin(request, origin.origin, "optional"))
+      return reply(403, { error: "request_rejected" });
     const current = readCurrent(request);
-    if (current.status === "unavailable") return reject(response, 503);
-    if (current.status === "rejected") return reject(response, 401);
-    return sendResponseBody(
-      response,
-      "application/json; charset=utf-8",
-      JSON.stringify({
-        username: current.account.username,
-        role: current.account.role,
-        management: describeManagementPermissions(current.account.role),
-      }),
-    );
+    if (current.status === "unavailable")
+      return reply(503, { error: "session_unavailable" });
+    const entry = { mode: "shared" as const, ...display };
+    if (current.status === "rejected")
+      return reply(401, { error: "login_required", details: entry });
+    return reply(200, {
+      ...entry,
+      username: current.account.username,
+      role: current.account.role,
+      management: describeManagementPermissions(current.account.role),
+    });
   };
   return Object.freeze({
     handle,

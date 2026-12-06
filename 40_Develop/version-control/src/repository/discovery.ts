@@ -12,8 +12,6 @@ import path from "node:path";
 
 // Repositoryの一覧と宣言されたsubmoduleを技術値として観測する。
 
-const MAX_OUTPUT_BYTES = 16 * 1_024 * 1_024;
-
 /**
  * Git Commandを実行する。
  *
@@ -48,9 +46,7 @@ function runGitCommand(
       ? resolveVerifiedRepositoryRoot(repository.capability)
       : null;
   if (actual === null) return { status: null, stdout: "", stderr: "" };
-  const result = executeGit(actual, commandArguments, {
-    maxBuffer: MAX_OUTPUT_BYTES,
-  });
+  const result = executeGit(actual, commandArguments);
   return {
     status: result.error || result.signal ? null : result.status,
     stdout: result.stdout?.toString("utf8") ?? "",
@@ -122,18 +118,14 @@ export function readRepositorySubmodules(
 ):
   | Readonly<{ status: "completed"; paths: readonly string[] }>
   | Readonly<{ status: "unavailable"; paths: readonly string[] }> {
-  const raw = executeGit(
-    repositoryRoot,
-    [
-      "config",
-      "-z",
-      "--file",
-      path.join(repositoryRoot, ".gitmodules"),
-      "--get-regexp",
-      "^submodule\\..*\\.path$",
-    ],
-    { maxBuffer: MAX_OUTPUT_BYTES },
-  );
+  const raw = executeGit(repositoryRoot, [
+    "config",
+    "-z",
+    "--file",
+    path.join(repositoryRoot, ".gitmodules"),
+    "--get-regexp",
+    "^submodule\\..*\\.path$",
+  ]);
   const result = {
     status: raw.error || raw.signal ? null : raw.status,
     stdout: raw.stdout?.toString("utf8") ?? "",

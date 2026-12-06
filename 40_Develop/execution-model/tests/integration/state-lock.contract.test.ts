@@ -12,10 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  acquireExecutionStateLock,
-  acquireStorageOwnerForRepository,
-} from "../../src/storage/lock.ts";
+import { acquireWorkPreparationLock } from "../../src/storage/lock.ts";
 
 function fixture(t: TestContext) {
   const parent = fileURLToPath(
@@ -35,19 +32,19 @@ function fixture(t: TestContext) {
 test("同じCurrentStateだけが競合し、通常解放後は新世代で取得する", (t) => {
   const { root, hash } = fixture(t);
   for (const value of [null, {}, "", "A".repeat(64), "a".repeat(63)]) {
-    assert.equal(acquireExecutionStateLock(value, root).status, "blocked");
+    assert.equal(acquireWorkPreparationLock(value, root).status, "blocked");
   }
-  const first = acquireExecutionStateLock(hash, root);
+  const first = acquireWorkPreparationLock(hash, root);
   assert.ok(first.status === "acquired");
-  assert.equal(acquireExecutionStateLock(hash, root).status, "blocked");
-  const other = acquireExecutionStateLock(
+  assert.equal(acquireWorkPreparationLock(hash, root).status, "blocked");
+  const other = acquireWorkPreparationLock(
     randomBytes(32).toString("hex"),
     root,
   );
   assert.equal(other.status, "blocked");
   // 同じ保存先は、異なる結合値を渡しても別Lockへ分断しない。
   const independent = fixture(t);
-  const independentLock = acquireExecutionStateLock(
+  const independentLock = acquireWorkPreparationLock(
     independent.hash,
     independent.root,
   );
@@ -56,7 +53,7 @@ test("同じCurrentStateだけが競合し、通常解放後は新世代で取�
   assert.equal(first.lock.assertLive(), true);
   assert.equal(first.lock.release(), true);
   assert.equal(first.lock.release(), false);
-  const next = acquireExecutionStateLock(hash, root);
+  const next = acquireWorkPreparationLock(hash, root);
   assert.ok(next.status === "acquired");
   assert.notEqual(
     next.lock.reference.generation,
@@ -99,7 +96,7 @@ test("CurrentState Owner強制終了後も残存で拒否し、停止下のexact
     }),
   ]);
   assert.equal(ready[0].toString(), "READY\n");
-  assert.equal(acquireExecutionStateLock(hash, root).status, "blocked");
+  assert.equal(acquireWorkPreparationLock(hash, root).status, "blocked");
   const target = path.join(root, ".crdd", "lock", "execution-model.state.lock");
   const bytes = fs.readFileSync(target);
   const stat = fs.lstatSync(target, { bigint: true });
@@ -108,14 +105,14 @@ test("CurrentState Owner強制終了後も残存で拒否し、停止下のexact
   assert.equal(record.identity, `current-state:${hash}`);
   assert.equal(child.kill(), true);
   await closed;
-  assert.equal(acquireExecutionStateLock(hash, root).status, "blocked");
+  assert.equal(acquireWorkPreparationLock(hash, root).status, "blocked");
   const current = fs.lstatSync(target, { bigint: true });
   assert.equal(current.dev, stat.dev);
   assert.equal(current.ino, stat.ino);
   assert.deepEqual(fs.readFileSync(target), bytes);
   // 唯一の子はjoin済み。この試験の全利用者停止下で元世代だけを回収する。
   fs.unlinkSync(target);
-  const next = acquireExecutionStateLock(hash, root);
+  const next = acquireWorkPreparationLock(hash, root);
   assert.ok(next.status === "acquired");
   assert.notEqual(next.lock.reference.generation, record.generation);
   assert.equal(next.lock.release(), true);
@@ -154,24 +151,12 @@ test("CurrentStateの初期化失敗は取得参照・手動回復とdescriptor�
         st.mock.method(fs, "closeSync", () => {
           throw Error("finite_close");
         });
-      const outcome = acquireStorageOwnerForRepository({
-        repositoryRoot: root,
-        repositoryBinding: hash,
-        revalidate: () => true,
-      });
+      const outcome = acquireWorkPreparationLock(hash, root);
       assert.equal(outcome.status, "blocked");
-      assert.ok(outcome.status === "blocked");
-      assert.equal(outcome.manualRecoveryRequired, true);
-      assert.match(
-        outcome.recoveryId ?? "",
-        /^current-state-lock\.[a-f0-9-]{36}$/u,
-      );
-      assert.equal(
-        outcome.reason,
-        fault === "close"
-          ? "coordinator_state_lock_descriptor_close_unconfirmed"
-          : "coordinator_state_lock_initialization_failed",
-      );
+      assert.equal(outcome.cleanupConfirmed, false);
+      assert.equal(outcome.descriptorClosed, fault !== "close");
+      assert.equal(outcome.reason, "lock_initialization_failed");
+      assert.match(outcome.reference?.generation ?? "", /^[a-f0-9-]{36}$/u);
       assert.equal(JSON.stringify(outcome).includes(root), false);
       st.mock.restoreAll();
       const file = path.join(
@@ -181,7 +166,7 @@ test("CurrentStateの初期化失敗は取得参照・手動回復とdescriptor�
         "execution-model.state.lock",
       );
       assert.equal(fs.existsSync(file), true);
-      assert.equal(acquireExecutionStateLock(hash, root).status, "blocked");
+      assert.equal(acquireWorkPreparationLock(hash, root).status, "blocked");
       assert.notEqual(descriptor, null);
       const fd = descriptor;
       assert.ok(typeof fd === "number");

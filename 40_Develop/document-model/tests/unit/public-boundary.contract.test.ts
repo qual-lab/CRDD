@@ -72,6 +72,7 @@ function exportedNames(relativePath: string): readonly string[] {
  */
 test("Package Rootは採用済みの固定公開集合だけを提供する", () => {
   assert.deepEqual(Object.keys(domainLibrary).sort(), [
+    "MILESTONE_ID",
     "applyProjectOperationCandidateDecision",
     "compileQualitySemanticRelations",
     "compileSemanticIr",
@@ -140,6 +141,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "parseReadme",
     "parseRealitySymbolManifest",
     "parseRealityTestCatalog",
+    "parseRepositoryMilestonesMarkdown",
     "parseRepositoryProjectContextMarkdown",
     "parseRepositoryReleaseProjectionMarkdown",
     "parseSpecAnalysis",
@@ -209,6 +211,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "IaStructureNavigation",
     "IntegratedQualityGate",
     "LoadedRealitySymbolManifest",
+    "MILESTONE_ID",
     "MarkdownLinkReference",
     "MeetingOperations",
     "MeetingOutcomeCommandResult",
@@ -250,6 +253,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "RealitySymbolRepositoryObservation",
     "RealityTestCatalog",
     "ReleaseConsistencyRequest",
+    "RepositoryMilestone",
     "RepositoryObservationPort",
     "RepositoryProjectContext",
     "RepositoryProjectContextReadResult",
@@ -370,6 +374,7 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "parseReadme",
     "parseRealitySymbolManifest",
     "parseRealityTestCatalog",
+    "parseRepositoryMilestonesMarkdown",
     "parseRepositoryProjectContextMarkdown",
     "parseRepositoryReleaseProjectionMarkdown",
     "parseSpecAnalysis",
@@ -484,7 +489,7 @@ test("srcのDirectoryはCapability-firstかつ二階層以内に保つ", () => {
   visit(sourceRoot);
   assert.deepEqual(violations, []);
   const releaseValidation = fs.readFileSync(
-    path.join(sourceRoot, "release/validation.ts"),
+    path.join(sourceRoot, "roadmap/validation.ts"),
     "utf8",
   );
   assert.doesNotMatch(

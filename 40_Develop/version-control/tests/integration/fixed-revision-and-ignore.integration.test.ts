@@ -13,7 +13,11 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { readRepositorySnapshot } from "../../src/index.ts";
+import {
+  accessWorkspaceIgnore,
+  readRepositorySnapshot,
+  readTree,
+} from "../../src/index.ts";
 import {
   registerRepositoryLocalIgnore,
   writeRepositoryLocalExclude,
@@ -130,6 +134,161 @@ function observationRepository(t: test.TestContext) {
   ]);
   return root;
 }
+
+/** 配布元を導入した場合だけGitが標準区画を適用し、利用者区画より優先する。 @trace RFD-IT-008 */
+test("配布の標準除外は利用者区画の指定より優先する", (t) => {
+  const root = observationRepository(t);
+  const source = fs.readFileSync(
+    new URL("../../../../template/gitignore.template", import.meta.url),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(root, ".gitignore"),
+    source.replace(
+      "# ---- end user ----",
+      "!/.env\n*.json\n# ---- end user ----",
+    ),
+    { flag: "wx" },
+  );
+  const paths = [
+    ".env",
+    ".crdd/works/tasks/sample.json",
+    ".crdd/config/private.json",
+    ".crdd/config/ai-selection.json",
+    "ordinary.json",
+  ];
+  const result = git(root, [
+    "check-ignore",
+    "-v",
+    "--no-index",
+    "--",
+    ...paths,
+  ]);
+  assert.deepEqual(
+    result
+      .split(/\r?\n/u)
+      .map((line) => line.replace(/^\.gitignore:\d+:/u, "")),
+    [
+      "/.env\t.env",
+      "/.crdd/*\t.crdd/works/tasks/sample.json",
+      "/.crdd/config/*\t.crdd/config/private.json",
+      "!/.crdd/config/ai-selection.json\t.crdd/config/ai-selection.json",
+      "*.json\tordinary.json",
+    ],
+  );
+});
+
+/** 実Gitの除外判定と利用者区画だけの編集を確認する。 @trace RFD-IT-008 */
+test("作業領域の除外操作は利用者区画を編集し実Gitの根拠を返す", (t) => {
+  const root = observationRepository(t);
+  const repository = getRepository(root).capability;
+  assert.ok(repository);
+  const file = path.join(root, ".gitignore");
+  const apply = (request: Parameters<typeof accessWorkspaceIgnore>[2]) =>
+    accessWorkspaceIgnore(repository, "direct", request, () => true);
+  assert.deepEqual(apply({ kind: "list" }), {
+    status: "blocked",
+    reason: "workspace_ignore_unmanaged",
+  });
+  const source = fs
+    .readFileSync(
+      new URL("../../../../template/gitignore.template", import.meta.url),
+      "utf8",
+    )
+    .replace(
+      "# ---- end user ----",
+      "*.txt\n!/keep.txt\n/logs/\n!/logs/keep.txt\n# ---- end user ----",
+    );
+  fs.writeFileSync(file, source);
+  assert.deepEqual(apply({ kind: "list" }), {
+    status: "available",
+    patterns: ["*.txt", "!/keep.txt", "/logs/", "!/logs/keep.txt"],
+  });
+  assert.deepEqual(apply({ kind: "check", path: "keep.txt" }), {
+    status: "available",
+    path: "keep.txt",
+    ignored: false,
+    match: { section: "user", line: 3, pattern: "!/keep.txt" },
+    blockedByParent: null,
+  });
+  fs.mkdirSync(path.join(root, "logs"));
+  assert.deepEqual(apply({ kind: "check", path: "logs/keep.txt" }), {
+    status: "available",
+    path: "logs/keep.txt",
+    ignored: true,
+    match: { section: "user", line: 4, pattern: "/logs/" },
+    blockedByParent: "logs",
+  });
+  const standard = apply({ kind: "check", path: ".env" });
+  assert.ok(standard.status === "available" && "ignored" in standard);
+  assert.equal(standard.ignored, true);
+  assert.equal(standard.match?.section, "standard");
+  assert.deepEqual(apply({ kind: "add", pattern: "!/.CRDD/state/" }), {
+    status: "blocked",
+    reason: "workspace_ignore_protected_path",
+  });
+  fs.writeFileSync(`${file}.lock`, "other writer");
+  assert.deepEqual(apply({ kind: "add", pattern: "/temporary/" }), {
+    status: "blocked",
+    reason: "lock_contended",
+  });
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), "other writer");
+  fs.unlinkSync(`${file}.lock`);
+  assert.deepEqual(apply({ kind: "add", pattern: "/temporary/" }), {
+    status: "completed",
+    changed: true,
+  });
+  assert.deepEqual(apply({ kind: "add", pattern: "/temporary/" }), {
+    status: "completed",
+    changed: false,
+  });
+  assert.deepEqual(apply({ kind: "remove", pattern: "/temporary/" }), {
+    status: "completed",
+    changed: true,
+  });
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+});
+
+/** 除外一覧に内部の名前を載せず、カーソルを通常一覧と共用しない。 @trace RFD-IT-008 */
+test("除外ツリーのカーソルは除外一覧だけで続き、内部領域は開けない", (t) => {
+  const root = observationRepository(t);
+  const repository = getRepository(root).capability;
+  assert.ok(repository);
+  fs.writeFileSync(path.join(root, ".gitignore"), "/*.ignored\n/.crdd/\n");
+  fs.writeFileSync(path.join(root, "a.ignored"), "not returned");
+  fs.writeFileSync(path.join(root, "z.ignored"), "not returned");
+  fs.mkdirSync(path.join(root, ".crdd"));
+  fs.writeFileSync(path.join(root, ".crdd", "internal.txt"), "not returned");
+  for (const directory of [".crdd", ".git"]) {
+    assert.throws(
+      () => readTree(repository, null, directory, undefined, 1),
+      /repository_worktree_directory_not_found/u,
+    );
+  }
+  const first = readTree(repository, null, "", undefined, 1);
+  assert.deepEqual(
+    first.entries.map((entry) => entry.path),
+    ["a.ignored"],
+  );
+  assert.ok(first.nextCursor);
+  const second = readTree(repository, null, "", first.nextCursor, 1);
+  assert.deepEqual(
+    second.entries.map((entry) => entry.path),
+    ["z.ignored"],
+  );
+  assert.equal(second.nextCursor, null);
+  assert.throws(
+    () =>
+      readTree(
+        repository,
+        { preparedChanges: [], workingChanges: [], unregisteredPaths: [] },
+        "",
+        first.nextCursor,
+        1,
+      ),
+    /repository_worktree_cursor_invalid/u,
+  );
+});
 
 /**
  * Git管理Fileを旧容量上限だけで拒否しない。

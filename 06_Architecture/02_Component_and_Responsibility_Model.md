@@ -6,11 +6,11 @@
 
 ## Core独立の責務差分 — 2026-10-27
 
-業務計画の正本はCRDD文書、計画とTask分解はCaller、渡されたTaskの実行調整はCoordinatorとする。Domainの実行依頼モデルを文書側Milestone／Roadmap／WBSモデルへ拡張しない。[用途境界](Details/execution-model/05_Runtime_Domain.md#document-and-execution-ownership)を参照する。
+業務計画と文書の更新判断はCRDD文書側、計画とTaskへの分解は呼出し側、登録されたTaskの実行調整はCoordinatorが担う。[文書と実行状態の分担](Details/execution-model/01_Architecture.md#document-and-execution-ownership)を参照する。
 
-[Runtime Domain契約](Details/execution-model/05_Runtime_Domain.md)を目標Owner分担とする。Domainは定義・局所CRUDと共通保存、Coordinatorは選択・Claim／再試行の横断調停、Executorは単一試行を所有する。ExecutorはLibraryであり、新しい常駐Process・Queue・Domain Storeを持たない。既存DI／PA・AI Adapter・VC・Access Managementの技術責務は再実装しない。この差分は設計であり本番移管は未完了。
+[実行モデル](Details/execution-model/01_Architecture.md#model-boundary)は定義・試行・判断の局所状態と保存、Coordinatorは配下Taskの順序・実行・回復の調整、Executorは一回の技術実行を所有する。Executorは別の常駐プロセス・待ち行列・定義保存先を持たない。Git、認証・認可、隔離、Provider入出力は既存の専門パッケージの責務とする。
 
-Workspace再編の状態Owner・所有禁止・依存方向は[横断契約§3](Details/coordinator/05_Workspace.md#3-packageの責務と依存方向)へ接続する。物理統合後は単一CoordinatorがWorkspace・Task・採用判断と単発Executionを別責務として所有する。Git操作はVersion Control、隔離資源の技術操作はDocker Isolationが所有する。以下の旧構成のCandidate Store・Workbench専用AI処理・二Package図は移行元の比較対象であり、現行構成や新版の検証根拠ではない。
+作業領域の担当と依存方向は[横断契約§3](Details/coordinator/05_Workspace.md#3-packageの責務と依存方向)に従う。Serverは公開操作と受付後の引継ぎ、Coordinatorは試行とObjectiveの調停、実行モデルは分割保存を担当する。Git操作はVersion Control、隔離資源の技術操作はDocker Isolationが所有する。以下の旧構成の図は移行元の比較対象であり、現行構成や新版の検証根拠ではない。
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
@@ -69,7 +69,7 @@ Last Updated: 2026-10-11
 | 利用範囲・接続管理 | [接続主体・管理権限とリポジトリの集約](Definitions/ARCH-000013/architecture_definition.md) | アクセス管理: 現在の利用者・ロール・外部紐付け・登録状態。Server: セッション・OAuth・Gitホスト連携。ドメインモデル: 認可済みContextの集約 | 現在の管理権限と本人のGitホスト上の実効権限を分離し、許可済み対象だけを集約する | 汎用ID管理、Gitホストの権限設定、リポジトリ内部ACL、Taskの進行・取消 |
 | 利用能力 | [Tool CapabilityとAIモデル構成](Definitions/ARCH-000010/architecture_definition.md) | Capability Registry、Model Configuration Resolver | Tool候補、構成検証、選択理由 | Tool実行、利用可能性の捏造 |
 | Project Application | [Project実行](Definitions/ARCH-000004/architecture_definition.md) | Coordinator内Task／Objective | Objective／Task、判断待ち、取消、Recovery、結果 | Provider選定、Transport、OS操作、人間判断 |
-| Project状態投影／受入判断記録 | [Project・Portfolio状態投影と受入判断記録](Definitions/ARCH-000005/architecture_definition.md) | Project Management Projection<br>Objective／Milestone Acceptance Decision Record | 投影: 正本を変えない現在状態・比較View<br>判断記録: Project運営者が明示したObjective／Milestoneの受入・差戻し・判断待ちの限定記録 | 投影: 受入判断の記録、その他の正本更新、優先順位の自動決定<br>判断記録: Task作成、Provider Effect、下位完了からの上位受入推定、読取りProjectionからのAuthority生成 |
+| Project状態投影／受入判断記録 | [Project・Portfolio状態投影と受入判断記録](Definitions/ARCH-000005/architecture_definition.md) | Project Management Projection<br>Objective Acceptance Decision Record | 投影: 正本を変えない現在状態・比較View<br>判断記録: Project運営者が明示したObjectiveの受入・差戻し・判断待ちの限定記録 | 投影: 受入判断の記録、その他の正本更新、優先順位の自動決定<br>判断記録: Task作成、Provider Effect、下位完了からの上位受入推定、読取りProjectionからのAuthority生成 |
 | 実行観測 | [実行事実と評価候補の取得](Definitions/ARCH-000007/architecture_definition.md)<br>[実行境界の診断](Definitions/ARCH-000008/architecture_definition.md)<br>[実行事実の記録](Definitions/ARCH-000018/architecture_definition.md) | 実行記録Writer／Store、読取りProjection、Platform Access診断Port | Canonical記録、不変公開、欠測を保つ事実取得、境界別診断 | Task更新、Provider実行、修復、評価採用 |
 | 運用Context | [Topic・Meeting Lifecycleと正本への引渡し](Definitions/ARCH-000006/architecture_definition.md) | Project Operation Context | Topic／Meeting CRUD、Outcome処置、Action移管、Relation整合、安全な削除 | Meeting本文の意味決定、自動採用、正当な履歴の物理削除 |
 | Repository／Runtime基盤 | [Repository境界とBinding](Definitions/ARCH-000009/architecture_definition.md)<br>[Runtime Dataの配置・保持・清掃](Definitions/ARCH-000011/architecture_definition.md) | Binding Resolver、Runtime Data Contract | Root／Identity／Binding、配置・保持・清掃 | Tool選択、任意Path書込み、由来不明残存の削除 |

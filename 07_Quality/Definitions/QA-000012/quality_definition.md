@@ -1,10 +1,10 @@
 # QA-000012 実行記録の公開と再利用の検証定義
 
-## Graph実行とGroup記録の直接接続
+## 試行の終端と活動記録の分離
 
-ERP-IT-008は、Group開始の具体Ownerで成功・Repository拒否／例外・保存先欠測／例外・保存拒否／例外を対照する。読取り前のattempted、同じID、一回だけの試行、成功時だけの元Store保持を確認し、任意記録の失敗で上位へ例外を返さない。実Sourceの宣言を一度取得し、各条件のContext・観測値は独立させる。
+現行の活動記録は確定したTask試行を単位とし、Objective開始時にGroupを作らない。記録や診断の失敗を試行や回復の結果へ持ち込まない。汎用のExecutionGroupの保存・照会は実行知パッケージで確認し、CoordinatorによるGroup開始を検証対象にしない。
 
-既存public-operationの実EM／EI保存と合成Task接続で、consumer引数、元Group ID・workType・Task相関の搬送、Group終結及び同じ要求の再入場でTask・記録を増やさないことを確認する。Group completedと後続の品質受入待ちを区別し、Taskの合成結果を実Provider成功へ換算しない。Graph専用の結果callbackは本番から撤去し、試験だけの具体Module代役へ移す。保存失敗、取消、未確認終了と元回復参照の既存検証は維持する。
+現行の公開調停試験は、二つのTaskが同じ作業領域で実行された後、活動がそれぞれのTask・試行・Objectiveに対応することを確認する。活動の表示からObjectiveの成果受入や実Providerの成功を推定しない。`ERP-IT-008` は分割試行の確定済み終端を一度だけ活動へ保存し、未計測の値を補わず、保存先の失敗と試行結果を分離することを確認する。提供元段階別の計測と途中の活動行は保存しない。
 
 ## EI内部記録・Metadata・Queryの量制約撤去 — 2026-11-12
 
@@ -24,7 +24,7 @@ ERP-IT-008は、Group開始の具体Ownerで成功・Repository拒否／例外�
 | `ERP-IT-005`／`ERP-UT-006` | 旧形式・混在・不正shape・accessor・Proxy・File実体差を拒否し、旧容量・総件数上限を超える有効履歴を受理。新9操作だけを公開 | EI保存試験・`execution-intelligence.contract.test.ts` |
 | `ERP-IT-006` | Group終了が子を終了・成功化せず、未完了・未解決の子と参照Groupを期限整理から保護 | EI `groups.contract.test.ts` |
 | `ERP-IT-007` | 完全一致検索・期間・ページ境界、全対象集計、未観測／非該当／取得済み0、通貨／Credit／報告額／推定額を分離 | EI `query-summary.contract.test.ts` |
-| `ERP-IT-008` | CoordinatorがAI要求直前に開始、下位Completionで時刻を固定、最終Host判定後に同じIDへ一度だけ保存。AI結果とTask結果を混ぜず、記録失敗で実行を止めない | Coordinator `provider-intelligence.contract.test.ts`、既存Controller／Advice有限試験、活動投影試験 |
+| `ERP-IT-008` | 分割試行の終端を同じ試行IDで一度だけ記録し、保存先の失敗と元の回復参照を内部診断へ渡す | Coordinator `work-attempt-activity.contract.test.ts`。公開投影と試行への非干渉は分割試行の結合試験でも確認する |
 
 EIの構造検査は、任意メタデータの未知Secret不存在証明ではない。CRDDのProducerはID・固定分類・技術結果だけを投影し、外部アプリケーションは自分の情報分類を所有する。保存不明の再送禁止とexactな記録参照、読取り不能と空履歴の区別、Writer／Lock／pendingの終了後条件は維持する。
 
@@ -92,7 +92,7 @@ Execution Identity、Source Identity、Observed At、観測状態、記録先の
 | `ERP-UAT-007` | 境界 | UAT | Acceptance／Provenance | 公開記録→外部アプリ利用者 | User Acceptance | 異なる実行基盤の記録、欠測、観測不能、異なる観測時点 | 利用者が記録を比較し再利用可否を判断する | ERP-UAT-007として、利用者の選択、判断理由、参照した根拠、理解できなかった項目および未判断範囲を記録する | 事実・未観測・評価候補と出所を区別し、再探索なしに根拠へ戻れる | ERP-UAT-007、固定した参加条件と入力、利用者の選択・理由・参照根拠、未判断範囲、Oracle判定「事実・未観測・評価候補と出所を区別し、再探索なしに根拠へ戻れる」および終了後条件「記録・対象Task・Provider Effect 0」を保存する | 記録・対象Task・Provider Effect 0 | Manual |
 | `ERP-IT-006` | 境界 | IT | Persistence／Retention | Group→Execution参照→Store | Direct Boundary | Groupなし・未知・終了済みGroup、期限超過Groupとopen／unknown／unresolved／通常終了の子 | 開始・終了・同内容再送・異内容競合と期限整理を公開APIから行う | Groupと子の状態、ID、保持前後の記録集合、拒否理由 | Group終了で子を自動終了・成功化しない。未知Groupを補完せず、保持対象子と参照Groupを保全する | 固定改訂版・新品Store・入力ID・前後の集合・理由と各Oracleを記録。本文・Credential・絶対Pathは記録しない | 対象外記録不変。fixtureが自己生成Rootだけを削除し、削除失敗は試験失敗 | Automated |
 | `ERP-IT-007` | 境界 | IT | Query／Aggregation | Reader→Query／Summary | Direct Boundary | exact条件・半開期間・ページを跨ぐ記録と、欠測／非該当／取得済み0、異なる費用単位・出所 | get／list／summarizeを正常・不正条件で実行する | 該当ID・件数・分母・欠測件数・単位別集計と保存bytes | 別対象を混入せず、ページだけを集計しない。未完了・unknownを成功率の分母から分離し、欠測・0・通貨・Credit・報告額・推定額を混ぜない | 固定改訂版・入力集合・検索条件・観測値・保存前後bytesの一致を記録。秘密や本文は含めない | Readerによる記録変更0。自己生成Rootだけをfixtureで回収 | Automated |
-| `ERP-IT-008` | 境界 | IT | Producer Integration／Timing | Coordinator→EI→Store | Related 2 Blocks | 固定時計、元Completion、Host後処理結果、複数AI、EI保存拒否と元回復参照 | Provider要求直前・元Completion・上位最終判定へ通知し、保存失敗も注入する | 開始／終了日時・EI ID・AI結果とTask診断・呼出し回数・元Effect／回復参照 | 準備や後段待機をAI計測へ混ぜず、元Completionの欠測を補完しない。AI結果とTask結果を別保持し、一回保存する。EI失敗を新しいAI停止条件にせず、同じIDと元境界参照を保持する | 固定改訂版・時計と刺激・保存記録・呼出し回数・同じ記録IDと元参照を記録。実AI／Dockerを使用しない | 必須Recovery通知の停止条件は不変。fixture所有Rootだけを回収し、既存履歴は不変更 | Automated |
+| `ERP-IT-008` | 境界 | IT | 試行の終端と活動の保存 | Coordinator→EI→Store | Related 2 Blocks | 確定した試行の3終端、重複通知、Manifest変更、既知・未知の保存先障害 | 実Storeへ終端を渡し、保存先拒否と診断失敗を故障注入する | Task・試行・Objective・活動のID、終端、欠測、書込み回数、元の回復参照 | 途中行を作らず確定終端を一度だけ保存する。未計測の時間とAI結果を補わない。別のProjectへ書かず、既知失敗の内訳と参照を保持する。未知の例外本文と架空の参照を出さない | 保存された本文、診断と書込み回数を照合する。実AI／Dockerを使わない | 必須Recovery通知と試行結果は変えず、試験が作ったRootだけを回収する | Automated |
 
 ## 5. 評価
 

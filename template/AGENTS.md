@@ -151,7 +151,7 @@ CRDDのタグ、コミット、サブモジュール参照、`00_CRDD/`の配布
 
 フロントAIは試験終了時に同じrunの結果を確認し、必要な根拠を正式記録へ昇格するか不要理由を確定する。その後、参照終了、非使用、回復義務を確認して一時物を清掃し、不存在を確認する。中断残存は次回作業開始時に確認する。完了Fileの存在だけで清掃可能とせず、唯一の必要根拠、未受理結果、使用中または観測不能な対象を年齢だけで削除しない。
 
-Repositoryに固有の非秘密設定は`.crdd/config/`へTool別のファイルとして置く。設定例はCRDD配布物の`template/.crdd/config/*.example.json`を参照し、例そのものを実設定や実行許可として読み込まない。`execution-intelligence.json`と`coordinator.json`は独立したTool設定であり、それぞれ`schemaRevision`と`historyRetentionDays`を保持する。Taskと技術実行の履歴はCoordinatorの同じ設定を使い、旧`orchestrator.json`は読まない。設定ファイルの不存在だけ各30日となり、不正な設定は当該Toolの整理を止める。保持期間を未解決回復・未受理結果やCandidateの自動削除へ適用しない。
+Repositoryに固有の非秘密設定は`.crdd/config/`へTool別のファイルとして置く。設定例はCRDD配布物の`template/.crdd/config/*.example.json`を参照し、例そのものを実設定や実行許可として読み込まない。`execution-intelligence.json`と`coordinator.json`は独立し、それぞれ`schemaRevision`と`historyRetentionDays`を持つ。設定ファイルがなければ保持期間は30日。不正な設定を既定値へ読み替えない。`coordinator.json` にだけ任意の `independentReviewRoundLimit` があり、省略時は3周とする。保持期間は未解決の回復や未受理の結果を自動削除する根拠にしない。
 
 `template/.crdd/`の`.gitkeep`は、フォルダの用途を配布時に明示するためのものであり、保存済み状態や初期化の証拠ではない。
 

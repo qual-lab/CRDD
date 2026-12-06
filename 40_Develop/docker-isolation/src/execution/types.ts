@@ -107,6 +107,8 @@ export interface PreparedIsolation {
 
 /** 必須通知は正常完了後に次のEffectへ進む。結果解釈通知は同期だけで、同じ観測の分類を搬送する。 */
 export interface IsolationCallbacks {
+  /** 明示回復の各子Processの発行を、現在の回復Ownerだけに限る。 */
+  isCleanupCurrent?(): boolean;
   onSubmitting?(step: IsolationStep): void | Promise<void>;
   onNotIssued?(step: IsolationStep): void | Promise<void>;
   /** 作成応答の完全IDを構成検査前に通知する。構成検査成功・現在存在の証明ではない。 */

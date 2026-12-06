@@ -291,6 +291,11 @@ export function parseAccessManagementState(
         "repositoryRoot",
         "repositoryBindingId",
         "hostedRepository",
+        ...(value !== null &&
+        typeof value === "object" &&
+        Object.hasOwn(value, "workObservationBinding")
+          ? ["workObservationBinding"]
+          : []),
       ]);
       const { repositoryBindingId } = repository;
       if (
@@ -313,6 +318,11 @@ export function parseAccessManagementState(
       );
       if (repositoryBindingId !== expectedBinding) throw new Error("invalid");
       if (!captureGitHostReference(repository.hostedRepository))
+        throw new Error("invalid");
+      if (
+        Object.hasOwn(repository, "workObservationBinding") &&
+        !isWorkObservationBinding(repository.workObservationBinding)
+      )
         throw new Error("invalid");
     }
     const initialization = requireClosedRecord(state.initialization, [
@@ -346,4 +356,8 @@ export function parseAccessManagementState(
   } catch {
     return { status: "invalid", reason: "state_schema_invalid" };
   }
+}
+
+export function isWorkObservationBinding(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 }

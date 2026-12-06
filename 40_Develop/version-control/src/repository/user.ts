@@ -25,7 +25,6 @@ export function readGitUser(repository: Repository): GitUserResult {
       {
         configuration: "repository",
         gitDirectory: initial.layout.gitDirectory.realPath,
-        maxBuffer: 8192,
       },
     );
     if (

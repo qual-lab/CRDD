@@ -518,10 +518,15 @@ test("GitHub link uses PKCE, the same CRDD session, and a verified numeric accou
   const result = await github.complete(reply, "session-a", () => true, signal);
   assert.equal(result?.accountId, "49");
   assert.equal(result?.accessToken, "ghu_test");
+  assert.deepEqual(result.commitIdentity, {
+    name: "mutable-name",
+    email: "49+mutable-name@users.noreply.github.com",
+  });
   assert.ok(result.expiresAt > Date.now());
   assert.deepEqual(Object.keys(result).sort(), [
     "accessToken",
     "accountId",
+    "commitIdentity",
     "expiresAt",
   ]);
   assert.equal(

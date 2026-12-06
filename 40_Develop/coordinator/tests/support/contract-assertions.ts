@@ -22,6 +22,15 @@ import { createHash } from "node:crypto";
 
 export type MutableRecord = Record<PropertyKey, unknown>;
 
+/** 現行と旧Writerの合成試験で照合するDocker資源の固定キー。 @trace ERB-IT-003 */
+export const dockerTaskResourceKeys = [
+  "create_egress_network",
+  "create_internal_network",
+  "create_provider",
+  "create_proxy",
+  "create_subscription_auth_probe",
+] as const;
+
 /** 有限のReader／Writer代役でのみ保存版の比較を観測する。製品の証拠は発行しない。 @trace ERB-IT-014 */
 export function fixtureVersionEvidence(source: string | Buffer) {
   const bytes =

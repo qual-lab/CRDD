@@ -18,7 +18,7 @@ import {
  * 人間確認とWindows専用条件の段階を計画へ保持する。
  * @responsibility 順序を返すことと起動を区別する。
  * @trace CQS-UT-010
- * @precondition 二種類の固定試験情報。
+ * @precondition Windows固有の自動試験、人間操作、別の負荷計画を組み合わせる。
  * @stimulus 段階計画を構築する。
  * @observation 段階順と条件。
  * @oracle Windows専用と手動UATを明示する。
@@ -36,9 +36,29 @@ test("計画は段階順と人間確認を保ち起動機構を必要としな�
       },
       {
         owner: "checker",
+        level: "system",
+        path: "system.ts",
+        executionProfiles: ["windows_process_control"],
+      },
+      {
+        owner: "checker",
+        level: "system",
+        path: "manual-system.ts",
+        humanInput: true,
+        executionProfiles: ["windows_process_control"],
+      },
+      {
+        owner: "checker",
         level: "acceptance",
         path: "human.ts",
         humanInput: true,
+        executionProfiles: ["windows_process_control"],
+      },
+      {
+        owner: "checker",
+        level: "performance",
+        path: "load.ts",
+        executionProfiles: ["windows_process_control"],
       },
     ],
     ["sample.ts"],
@@ -55,6 +75,14 @@ test("計画は段階順と人間確認を保ち起動機構を必要としな�
       "acceptance",
     ],
   );
+  assert.deepEqual(
+    plan.find((entry) => entry.stage === "windows_process_control")?.selected,
+    ["sample.ts", "system.ts"],
+  );
+  assert.deepEqual(plan.find((entry) => entry.stage === "system")?.selected, [
+    "system.ts",
+    "manual-system.ts",
+  ]);
   assert.equal(plan.at(-1)?.execution, "human_input_required");
   for (const invalid of ["../x", "C:/x", "/x", "./x", "x\\y", "x//y", "x/../y"])
     assert.throws(() => normalizeExplicitChangedPaths([invalid]));

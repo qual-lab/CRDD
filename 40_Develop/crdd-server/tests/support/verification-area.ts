@@ -3,12 +3,13 @@
  * @responsibility 自己生成試験領域の所在だけを扱い、モデルの状態・保存を実装しない。
  * @trace ARCH-000012
  */
+
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import {
-  resolveVerifiedRepositoryRoot,
   type Repository,
+  resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 
 /**
@@ -85,7 +86,6 @@ function resolveRepositoryRuntimeDataPathsFromValidatedRoot(
     repositoryRoot,
     root,
     config: path.join(root, "config"),
-    executionModel: path.join(root, "execution-model"),
     workspaces: path.join(root, "workspaces"),
     tests: path.join(root, "tests"),
     temporary: path.join(root, "tmp"),

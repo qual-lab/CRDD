@@ -2,9 +2,9 @@
 
 ## Core独立方針の設計伝播 — 2026-10-27
 
-Project-level状態は実行依頼に結合したRuntime状態を意味する。CRDD文書群のMilestone／Roadmap／WBSは文書側が正本であり、Callerが計画分解したTaskを本領域へ渡す。既存Objective／Milestoneの受入は実行内の判断で、文書側完了の自動更新ではない。[用途確認](../../Details/execution-model/05_Runtime_Domain.md#document-and-execution-ownership)を参照し、新しい同期機構を追加しない。
+Project-level状態は実行依頼に結合した実行状態を意味する。CRDD文書群のMilestone／Roadmap／WBSは文書側が正本であり、Callerが計画分解したTaskを本領域へ渡す。Objectiveの成果受入は実行内の判断で、文書側完了の自動更新ではない。[分割保存](../../Details/execution-model/03_Repository_Storage.md#分割保存)を参照し、新しい同期機構を追加しない。
 
-目的・Task・判断の定義管理を単一実行Runtimeの導入条件から独立させる。目標OwnerはDomainの局所CRUD・共通保存、任意Coordinatorの横断調停、Executorの単一試行であり、具体契約は[Runtime Domain詳細](../../Details/execution-model/05_Runtime_Domain.md)を参照する。既存の認可・受付と開始の区別・Effect／回復相関を緩和しない。本書以下のCoordinator中心の配置は移管元の比較で、新目標の実装成立は未確認。新しい要求・ARCH-ID・常駐実行基盤を追加するものではない。
+Objective・Task・判断の定義管理をProviderや隔離環境の起動条件から独立させる。定義・試行・判断は[実行モデル](../../Details/execution-model/01_Architecture.md#model-boundary)、保存と排他は[分割保存](../../Details/execution-model/03_Repository_Storage.md#分割保存)を正本とする。Coordinatorは調停、Executorは一回の技術実行を担う。以下の従来構成の記述は移管元との比較であり、現行の回帰・実環境検証の成立を示さない。
 
 成果物種別: Architecture定義
 Architecture ID: `ARCH-000004`
@@ -185,7 +185,7 @@ Detailは第2・3節のDefinition入力を置き換えず、その意味を実�
 
 | 基準版Capability | 旧Owner／現行照合先 | 新Owner | 保持状態 | Evidence | Gap／移行 |
 |---|---|---|---|---|---|
-| v0.20.1のOrchestrator、Coordinator、取消、判断再開、Recovery | Orchestrator／Coordinator | Orchestrator | 保持・責務分離 | [orchestrator:unit:objective-intake](../../../07_Quality/Registry/test-catalog.json)、[orchestrator:unit:state-query](../../../07_Quality/Registry/test-catalog.json)、[coordinator:integration:orchestrator-full-flow](../../../07_Quality/Registry/test-catalog.json) | 取消／判断再開の実装Evidence対応とWorkbench／MCP入口との接続は詳細設計で再確認する |
+| v0.20.1のOrchestrator、Coordinator、取消、判断再開、Recovery | Orchestrator／Coordinator | Orchestrator | 保持・責務分離 | [現行の分割受付](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[現行の引渡しと実行枠の回復](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[現行の公開調停](../../../40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts) | 取消／判断再開の実装Evidence対応とWorkbench／MCP入口との接続は詳細設計で再確認する |
 
 現行設計はこの比較だけに使い、UI／SPECにない望ましい意味を補わない。新規責務は基準版能力や実装Evidenceが存在するように表示しない。
 

@@ -6,9 +6,18 @@
  * @trace ARCH-000012
  * @boundary 同一Origin HTTPとWorkbenchの表示。Gitの許可・結果の意味判定はServerが所有する。
  */
-import type { RepositoryFilesResponse } from "@qual-lab/crdd-server";
+import type {
+  RegisteredWorkspaceTree,
+  WorkspaceStagingDiffResponse,
+} from "@qual-lab/crdd-server";
 import { requestWorkbench } from "./connection.ts";
-import { RESOURCE_ID, workbenchPath, workbenchRequest } from "./path.ts";
+import {
+  GIT_OBJECT_ID,
+  RESOURCE_ID,
+  workbenchPath,
+  workbenchRequest,
+} from "./path.ts";
+import { readOperationResponse } from "./response.ts";
 
 export function readRepositoryFileSelection(search: string) {
   const parameters = new URLSearchParams(search);
@@ -39,8 +48,12 @@ export function repositoryFilesLocation(
 }
 
 /** ツリー／差分を別々に一度読取り、要求した対象と一致する結果だけを採用する。 */
+export type RepositoryPanelFiles =
+  | RegisteredWorkspaceTree
+  | WorkspaceStagingDiffResponse;
+
 export async function readRepositoryFiles<
-  K extends RepositoryFilesResponse["kind"],
+  K extends RepositoryPanelFiles["kind"],
 >(
   kind: K,
   repositoryId: string,
@@ -48,16 +61,22 @@ export async function readRepositoryFiles<
   cursor: string,
   signal: AbortSignal,
   browserSession: boolean,
-): Promise<Extract<RepositoryFilesResponse, { kind: K }>> {
-  const tree = kind === "tree";
-  const route = tree
-    ? "/api/repositories/:repositoryId/worktree/tree"
-    : "/api/repositories/:repositoryId/worktree/diff";
-  const path = workbenchPath(["GET", route], { repositoryId });
-  const parameters = new URLSearchParams(
-    tree ? { directory: target } : { path: target },
+): Promise<Extract<RepositoryPanelFiles, { kind: K }>> {
+  if (kind === "diff") {
+    return (await readWorkspaceStagingDiff(
+      repositoryId,
+      "direct",
+      target,
+      signal,
+      browserSession,
+    )) as Extract<RepositoryPanelFiles, { kind: K }>;
+  }
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/tree"],
+    { repositoryId, workspaceId: "direct" },
   );
-  if (tree && cursor) parameters.set("cursor", cursor);
+  const parameters = new URLSearchParams({ directory: target });
+  if (cursor) parameters.set("cursor", cursor);
   const reply = await requestWorkbench(
     `${path}?${parameters}`,
     { signal },
@@ -69,16 +88,45 @@ export async function readRepositoryFiles<
   if (
     signal.aborted ||
     !isRepositoryFilesRecord(value) ||
-    Object.keys(value).sort().join(",") !==
-      (tree ? "kind,repositoryId,tree" : "diff,kind,repositoryId") ||
-    value.repositoryId !== repositoryId ||
-    value.kind !== kind ||
-    !(tree
-      ? validRepositoryTree(value.tree, target)
-      : validRepositoryDiff(value.diff, target))
+    value.workspaceId !== "direct" ||
+    value.kind !== "tree" ||
+    Object.keys(value).sort().join(",") !== "kind,tree,workspaceId" ||
+    !validRepositoryTree(value.tree, target)
   )
     throw new Error("repository_files_response_invalid");
-  return value as Extract<RepositoryFilesResponse, { kind: K }>;
+  return value as Extract<RepositoryPanelFiles, { kind: K }>;
+}
+
+/** 選択したリポジトリ・作業領域・ファイルのステージ境界を読取る。 */
+export async function readWorkspaceStagingDiff(
+  repositoryId: string,
+  workspaceId: string,
+  selectedPath: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+): Promise<WorkspaceStagingDiffResponse> {
+  const path = workbenchPath(
+    ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/diff"],
+    { repositoryId, workspaceId },
+  );
+  const parameters = new URLSearchParams({
+    path: selectedPath,
+    comparison: "staging",
+  });
+  const reply = await requestWorkbench(
+    `${path}?${parameters}`,
+    { signal },
+    browserSession,
+  );
+  if (!reply.ok || signal.aborted)
+    throw Error("repository_files_response_invalid");
+  const value: unknown = await reply.json();
+  if (
+    signal.aborted ||
+    !validWorkspaceStagingDiff(value, repositoryId, workspaceId, selectedPath)
+  )
+    throw Error("repository_files_response_invalid");
+  return value;
 }
 
 function isRepositoryFilesRecord(
@@ -112,15 +160,26 @@ function validRepositoryTree(value: unknown, directory: string) {
   );
 }
 
-function validRepositoryDiff(value: unknown, path: string) {
+function validWorkspaceStagingDiff(
+  value: unknown,
+  repositoryId: string,
+  workspaceId: string,
+  path: string,
+): value is WorkspaceStagingDiffResponse {
   return (
     isRepositoryFilesRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "path,preparedPatch,unregistered,workingPatch" &&
+      "comparison,head,kind,path,repositoryId,stagedPatch,unstagedPatch,untracked,workspaceId" &&
+    value.comparison === "staging" &&
+    value.kind === "diff" &&
+    value.workspaceId === workspaceId &&
+    value.repositoryId === repositoryId &&
+    typeof value.head === "string" &&
+    GIT_OBJECT_ID.test(value.head) &&
     value.path === path &&
-    typeof value.preparedPatch === "string" &&
-    typeof value.workingPatch === "string" &&
-    typeof value.unregistered === "boolean"
+    typeof value.stagedPatch === "string" &&
+    typeof value.unstagedPatch === "string" &&
+    typeof value.untracked === "boolean"
   );
 }
 
@@ -142,6 +201,100 @@ export interface RepositorySubmission {
   }>;
 }
 
+const indexRejections: Readonly<Partial<Record<number, string>>> = {
+  400: "repository_action_rejected",
+  401: "login_required",
+  403: "repository_action_rejected",
+  404: "resource_not_found",
+  413: "request_body_too_large",
+  415: "invalid_content_type",
+};
+/** 確定した拒否だけを「結果不明」と区別し、本文のない応答から成功を推測しない。 */
+export async function readWorkspaceGitResult(
+  submission: RepositorySubmission,
+  response: Response,
+): Promise<RepositoryOperationDisplay> {
+  let refusal: RepositoryOperationDisplay | undefined;
+  const payload = await readOperationResponse(response, (reason) => {
+    if (
+      indexRejections[response.status] === reason ||
+      (response.status === 403 && reason === "git_host_link_required") ||
+      (response.status === 403 &&
+        reason === "git_commit_identity_unavailable" &&
+        submission.completedReason === "revision_created")
+    ) {
+      refusal = { status: "blocked", reason };
+    }
+  });
+  return (
+    refusal ??
+    readRepositoryOperationDisplay(submission, payload, response.status)
+  );
+}
+
+/** 資格と名義の不足は、Gitの処置が始まっていないことを明示する。 */
+export function workspaceGitRejectionMessage(reason: string): string | null {
+  if (reason === "git_host_link_required")
+    return "このセッションではGitHubが未連携です。Git操作は実行していません。";
+  return reason === "git_commit_identity_unavailable"
+    ? "連携したGitHubアカウントのコミット名義を確認できなかったため、コミットしていません。"
+    : null;
+}
+/** 選択された作業領域に、ステージ済みの内容のコミットを要求する。 */
+export function createWorkspaceCommitSubmission(
+  repositoryId: string,
+  workspaceId: string,
+  message: string,
+  token: string,
+): RepositorySubmission {
+  return {
+    publicationRevision: null,
+    completedReason: "revision_created",
+    completionHasRevision: true,
+    request: {
+      ...workbenchRequest(
+        [
+          "POST",
+          "/api/repositories/:repositoryId/workspaces/:workspaceId/commits",
+        ],
+        { repositoryId, workspaceId },
+      ),
+      body: JSON.stringify({ message }),
+      token,
+    },
+  };
+}
+
+/** 選択した作業領域への一件のGitインデックス操作を組み立てる。 */
+export function createWorkspaceIndexSubmission(
+  operation: "prepare" | "unprepare",
+  repositoryId: string,
+  workspaceId: string,
+  path: string,
+  token: string,
+): RepositorySubmission {
+  const unstage = operation === "unprepare";
+  const route = workbenchRequest(
+    [
+      unstage ? "DELETE" : "POST",
+      "/api/repositories/:repositoryId/workspaces/:workspaceId/staging",
+    ],
+    { repositoryId, workspaceId },
+  );
+  return {
+    publicationRevision: null,
+    completedReason: `${operation}_completed`,
+    completionHasRevision: false,
+    request: {
+      ...route,
+      ...(unstage
+        ? { path: `${route.path}?${new URLSearchParams({ path })}` }
+        : { body: JSON.stringify({ path }) }),
+      token,
+    },
+  };
+}
+
 /**
  * 現在の画面で生成できる一件の入力だけを送信対象にする。
  * @trace ARCH-000009
@@ -151,6 +304,7 @@ export function readRepositorySubmission(
   form: URLSearchParams,
   repositoryId: string,
   actionToken: string,
+  shared = false,
 ): RepositorySubmission {
   const operation = form.get("operation");
   const fields =
@@ -159,7 +313,13 @@ export function readRepositorySubmission(
       : operation === "create_commit"
         ? ["message"]
         : operation === "push_commit"
-          ? ["destination", "branch", "revisionIdentity", "humanConfirmed"]
+          ? [
+              "destination",
+              "destinationIdentity",
+              "branch",
+              "revisionIdentity",
+              ...(shared ? [] : ["humanConfirmed"]),
+            ]
           : null;
   if (fields === null) throw new Error("repository_form_selection_invalid");
   const keys = ["operation", "repositoryId", "actionToken", ...fields];
@@ -169,57 +329,75 @@ export function readRepositorySubmission(
     !RESOURCE_ID.test(repositoryId) ||
     form.get("repositoryId") !== repositoryId ||
     form.get("actionToken") !== actionToken ||
-    (operation === "push_commit" && form.get("humanConfirmed") !== "true")
+    (operation === "push_commit" &&
+      !shared &&
+      form.get("humanConfirmed") !== "true")
   )
     throw new Error("repository_form_selection_invalid");
-  const publication = operation === "push_commit";
-  const revision = publication ? form.get("revisionIdentity") : null;
-  if (publication && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(revision ?? ""))
+  if (operation === "prepare" || operation === "unprepare")
+    return createWorkspaceIndexSubmission(
+      operation,
+      repositoryId,
+      "direct",
+      form.get("path") ?? "",
+      actionToken,
+    );
+  if (operation === "create_commit")
+    return createWorkspaceCommitSubmission(
+      repositoryId,
+      "direct",
+      form.get("message") ?? "",
+      actionToken,
+    );
+  const revision = form.get("revisionIdentity") ?? "";
+  return createWorkspacePushSubmission(
+    repositoryId,
+    "direct",
+    {
+      destination: form.get("destination") ?? "",
+      destinationIdentity: form.get("destinationIdentity") ?? "",
+      branch: form.get("branch") ?? "",
+      revisionIdentity: revision,
+    },
+    actionToken,
+    shared,
+  );
+}
+
+/** 人が確認した同じ作業領域と送信先を送る。送信の再試行は行わない。 */
+export function createWorkspacePushSubmission(
+  repositoryId: string,
+  workspaceId: string,
+  target: {
+    destination: string;
+    destinationIdentity: string;
+    branch: string;
+    revisionIdentity: string;
+  },
+  actionToken: string,
+  shared = false,
+): RepositorySubmission {
+  const revision = target.revisionIdentity;
+  if (
+    !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(revision) ||
+    !/^[0-9a-f]{64}$/u.test(target.destinationIdentity)
+  )
     throw new Error("repository_form_selection_invalid");
-  const route = publication
-    ? workbenchRequest(
-        ["POST", "/api/repositories/:repositoryId/commits/:commitId/push"],
-        { repositoryId, commitId: revision ?? "" },
-      )
-    : operation === "create_commit"
-      ? workbenchRequest(["POST", "/api/repositories/:repositoryId/commits"], {
-          repositoryId,
-        })
-      : workbenchRequest(
-          [
-            operation === "unprepare" ? "DELETE" : "POST",
-            "/api/repositories/:repositoryId/staging",
-          ],
-          { repositoryId },
-        );
+  const route = workbenchRequest(
+    ["POST", "/api/repositories/:repositoryId/workspaces/:workspaceId/push"],
+    { repositoryId, workspaceId },
+  );
   return {
     publicationRevision: revision,
-    completedReason:
-      operation === "push_commit"
-        ? "publication_confirmed"
-        : operation === "create_commit"
-          ? "revision_created"
-          : `${operation}_completed`,
-    completionHasRevision:
-      operation === "push_commit" || operation === "create_commit",
+    completedReason: "publication_confirmed",
+    completionHasRevision: true,
     request: {
       ...route,
-      ...(operation === "unprepare"
-        ? {
-            path: `${route.path}?${new URLSearchParams({ path: form.get("path") ?? "" })}`,
-          }
-        : {
-            body: JSON.stringify(
-              Object.fromEntries(
-                fields
-                  .filter((name) => name !== "revisionIdentity")
-                  .map((name) => [
-                    name,
-                    name === "humanConfirmed" ? true : form.get(name),
-                  ]),
-              ),
-            ),
-          }),
+      body: JSON.stringify(
+        shared
+          ? { revisionIdentity: revision }
+          : { ...target, humanConfirmed: true },
+      ),
       token: actionToken,
     },
   };

@@ -16,9 +16,7 @@ import {
   createExecutionProcessRecoveryIdentity,
   getExecutionProcessInstanceIdentity,
   inspectExecutionProcessRecoveryIdentity,
-  poisonExecutionProcessAfterCleanupUnknown,
 } from "../../src/lifecycle/host.ts";
-import { startCoordinatorTask } from "../../src/lifecycle/execution.ts";
 
 /**
  * 対話cleanup不明は同一Process stateを不可逆にpoisonするを検証する。
@@ -41,7 +39,7 @@ test("対話cleanup不明は同一Process stateを不可逆にpoisonする", () 
         [
           "--input-type=module",
           "--eval",
-          `import {isExecutionProcessPoisoned,poisonExecutionProcessAfterCleanupUnknown} from ${JSON.stringify(url)}; ${body}`,
+          `import {getExecutionProcessInstanceIdentity,isExecutionProcessPoisoned,poisonExecutionProcessAfterCleanupUnknown} from ${JSON.stringify(url)}; ${body}`,
         ],
         { encoding: "utf8", windowsHide: true },
       ),
@@ -49,12 +47,13 @@ test("対話cleanup不明は同一Process stateを不可逆にpoisonする", () 
   assert.deepEqual(
     observe(`
       const initial = isExecutionProcessPoisoned();
+      const generation = getExecutionProcessInstanceIdentity();
       poisonExecutionProcessAfterCleanupUnknown();
       const stopped = isExecutionProcessPoisoned();
       poisonExecutionProcessAfterCleanupUnknown();
-      process.stdout.write(JSON.stringify([initial, stopped, isExecutionProcessPoisoned()]));
+      process.stdout.write(JSON.stringify([initial, stopped, isExecutionProcessPoisoned(), getExecutionProcessInstanceIdentity() === generation]));
     `),
-    [false, true, true],
+    [false, true, true, true],
   );
   assert.equal(
     observe(
@@ -120,48 +119,5 @@ test("execution_process回復Identityはattemptとoperationへ結合されfresh 
   assert.notEqual(
     inspectedFresh.processIdentity,
     getExecutionProcessInstanceIdentity(),
-  );
-});
-
-/**
- * 回収不明のProcessはTask入力を読む前に再起動要求で拒否するを検証する。
- *
- * @responsibility 回収不明のProcessでTask入力読取り前の拒否が不可逆に維持されることを確認する。
- * @trace PRL-IT-005
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Cleanup不明の観測後にTaskの現在入口を繰り返し実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-005=Direct Boundary: coordinator Test Source→対象契約
- */
-test("回収不明のProcessはTask入力を読む前に再起動要求で拒否する", async () => {
-  poisonExecutionProcessAfterCleanupUnknown();
-  let taskReads = 0;
-  const taskInput = new Proxy(
-    {},
-    {
-      get() {
-        taskReads += 1;
-        throw new Error("must_not_read");
-      },
-      ownKeys() {
-        taskReads += 1;
-        throw new Error("must_not_enumerate");
-      },
-      getOwnPropertyDescriptor() {
-        taskReads += 1;
-        throw new Error("must_not_inspect");
-      },
-    },
-  );
-  assert.throws(
-    () => startCoordinatorTask(taskInput, "C:\\repository"),
-    /coordinator_task_process_restart_required/u,
-  );
-  assert.equal(taskReads, 0);
-  assert.throws(
-    () => startCoordinatorTask(Object.freeze({}), "C:\\repository"),
-    /coordinator_task_process_restart_required/u,
   );
 });

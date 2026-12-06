@@ -24,24 +24,39 @@ if (
   const observation = installTaskSummaryObservation(
     containsRecognizedSecretMaterial,
   );
+  const { installWorkAttemptBoundaryObservation } = await import(
+    "../../../../coordinator/tests/support/work-attempt-boundary-observation.ts"
+  );
+  let boundary:
+    | Awaited<ReturnType<typeof installWorkAttemptBoundaryObservation>>
+    | undefined;
   try {
+    boundary = await installWorkAttemptBoundaryObservation();
     process.argv.splice(
       2,
       process.argv.length - 2,
       "--external-send-confirmed-direct-diagnostic",
     );
     const { verificationResult } = await import("./verify-workspace-ai.ts");
-    const outcome = observation.finish(verificationResult, (text) => {
-      process.stdout.write(
-        `\n未信頼のProvider説明文（故障の証明ではありません）:\n${text}\n`,
-      );
-    });
+    const outcome = observation.finish(
+      verificationResult,
+      (text) => {
+        process.stdout.write(
+          `\n未信頼のProvider説明文（故障の証明ではありません）:\n${text}\n`,
+        );
+      },
+      boundary.matches,
+    );
     process.stdout.write(
       `${JSON.stringify({ instrumentedDiagnostic: true, summaryInspection: outcome })}\n`,
     );
     if (!outcome.displayed) process.exitCode = 2;
   } finally {
-    observation.close();
+    try {
+      boundary?.close();
+    } finally {
+      observation.close();
+    }
   }
 }
 

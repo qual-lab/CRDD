@@ -96,10 +96,7 @@ function fixture(fault = "") {
       );
       assert.deepEqual(Object.keys(environment), ["fixed"]);
       assert.equal(stdin, null);
-      assert.equal(
-        (options as { stdoutLimitBytes: number }).stdoutLimitBytes,
-        16384,
-      );
+      assert.equal(Object.keys(options).join(","), "workingDirectory");
       const entry = { argv: Array.from(argv), timeout: null as number | null };
       calls.push(entry);
       const handle: OwnedCommandHandle = {
@@ -123,7 +120,7 @@ function fixture(fault = "") {
                 : JSON.stringify({
                     SessionID: desktopSessionId,
                     Status: "stopped",
-                  }),
+                  }) + (fault === "large_status" ? " ".repeat(17_000) : ""),
             stderr: "",
             outputExceeded: fault === "output",
           };
@@ -190,7 +187,7 @@ test("statusは既知の二状態だけを受理し、曖昧値をstoppedにし�
     assert.equal(parseDesktopStatus(output), "unknown");
 });
 test("固定CLIの同期stop/status/startと有界出力・closeを保持する", async () => {
-  const f = fixture();
+  const f = fixture("large_status");
   const operations = f.acquired.operations;
   assert.ok(operations);
   assert.equal((await operations.command("stop")).completed, true);

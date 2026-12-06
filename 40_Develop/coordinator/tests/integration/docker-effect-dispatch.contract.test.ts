@@ -10,34 +10,40 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test, { mock } from "node:test";
+import {
+  admitAuthorizedWorkAttempt,
+  createAuthorizedWorkDefinition,
+  prepareAuthorizedWorkHandoff,
+} from "@qual-lab/crdd-execution-model";
+import {
+  getRepository,
+  readRepositoryRevision,
+} from "@qual-lab/crdd-version-control";
 import type { DockerExecutionCallbacks } from "../../../docker-isolation/tests/support/session.ts";
 import { startDockerCommandSessionCandidate } from "../../../docker-isolation/tests/support/session.ts";
-import { getRepository } from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import type { TestAttemptPlan } from "../../../executor/tests/support/executor-test.ts";
 import {
   bindIsolationRuntime,
   describeIsolationContract,
   isAttemptPlanValid,
+  prepareAttempt,
   resolveIsolationCommandInput,
 } from "../../../executor/tests/support/executor-test.ts";
 import type { DockerIsolationRuntimePlan } from "../../../executor/tests/support/isolation-execution.ts";
-import type { TestAttemptPlan } from "../../../executor/tests/support/executor-test.ts";
 import { planDockerIsolationCommands } from "../../../executor/tests/support/isolation-plan.ts";
 import {
-  ensureRepositoryExecutionDataAreaFromWorkingDirectory,
-  requireReadyRepositoryExecutionDataArea,
-} from "../../src/lifecycle/host.ts";
-import {
-  acquireHostOperationRecoveryGeneration,
+  acquireWorkHostRecoveryGeneration,
   borrowOwnedDockerExecutionPaths,
   cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
   createOwnedOperationDirectories,
-  createOwnedOperationManagementCapability,
   getOwnedHostRecoveryId,
+  prepareExecutionStorageIgnore,
+  prepareWorkExecutionMount,
   recoverOwnedOperationDirectories,
   releaseHostOperationRecoveryGeneration,
   verifyOwnedOperationCleanupOutcome,
@@ -47,28 +53,137 @@ import { executionSelection } from "../fixtures/ai-selection.ts";
 import { createAttemptPreparation } from "../fixtures/attempt-preparation.ts";
 
 /**
- * 現行Host記録を自己生成Repositoryへ保存する準備を行う。
- * @responsibility 合成Git識別だけを準備し、実Dockerや既存保存物へ接続しない。
+ * 自己生成RepositoryのDirectでTaskを引き渡し、現行Hostへ実行先を渡す。
+ * @responsibility 同じ試行にだけHostを結び付ける。Docker資源の発行は行わない。
  * @trace ERB-IT-003
  */
-function fixtureRepository(root: string) {
-  const git = path.join(root, ".git");
-  fs.mkdirSync(path.join(git, "refs", "heads"), { recursive: true });
-  fs.mkdirSync(path.join(git, "info"));
-  fs.writeFileSync(path.join(git, "HEAD"), "ref: refs/heads/main\n");
-  fs.writeFileSync(
-    path.join(git, "refs", "heads", "main"),
-    `${"a".repeat(40)}\n`,
+async function prepareDispatchHost(t: test.TestContext) {
+  const fixture = createRepositoryTestDirectory("host-dispatch-");
+  const root = fixture.path;
+  let cleaned = false;
+  t.after(() => {
+    if (cleaned) fixture.cleanup();
+  });
+  const config = path.join(root, "fixture.gitconfig");
+  fs.writeFileSync(config, "", { flag: "wx" });
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
+    ),
+    GIT_CONFIG_GLOBAL: config,
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", `core.hooksPath=${path.join(root, "unused-hooks")}`, ...args],
+      { cwd: root, env, windowsHide: true },
+    );
+  git("init", "--quiet", "--template=");
+  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
+  git(
+    "-c",
+    "user.name=CRDD Test",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--allow-empty",
+    "--quiet",
+    "-m",
+    "fixture",
   );
-  fs.writeFileSync(
-    path.join(git, "config"),
-    "[core]\nrepositoryformatversion = 0\nbare = false\n",
+  const located = getRepository(root);
+  assert.equal(located.status, "completed");
+  const repository = located.capability;
+  const revision = readRepositoryRevision(repository);
+  assert.ok(revision);
+  const access = {
+    root: { directory: root },
+    principalId: "test-owner",
+    revalidate: () => true,
+  };
+  const taskId = "host-dispatch-test";
+  const workspaceId = "direct";
+  const created = createAuthorizedWorkDefinition(
+    access,
+    {
+      kind: "task",
+      id: taskId,
+      objectiveId: null,
+      definition: {
+        instruction: "試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    },
+    () => true,
+    () => prepareExecutionStorageIgnore(repository),
   );
-  fs.writeFileSync(path.join(git, "info", "exclude"), "/.crdd/\n");
-  const result = getRepository(root);
-  assert.equal(result.status, "completed");
-  assert.ok(result.capability);
-  return result.capability;
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const admitted = admitAuthorizedWorkAttempt(access, {
+    kind: "task",
+    taskId,
+    workspaceId,
+  });
+  assert.equal(admitted.status, "queued");
+  const handoff = await prepareAuthorizedWorkHandoff(
+    { ...access, confirmWorkspace: () => true },
+    workspaceId,
+    { taskId, attemptId: admitted.attemptId },
+  );
+  assert.equal(handoff.status, "prepared");
+  const cleanup = handoff.bindCleanup(() => true);
+  assert.ok(cleanup);
+  return {
+    root,
+    repository,
+    confirmCleanup(ownedRoot: string, recoveryId: string) {
+      const launch = handoff.launch.reference;
+      const operationId = recoveryId.slice("host-operation.".length);
+      assert.throws(() => fs.lstatSync(ownedRoot), { code: "ENOENT" });
+      assert.throws(
+        () =>
+          fs.lstatSync(
+            path.join(
+              launch.directory,
+              `coordinator.host-operation.${operationId}.lock`,
+            ),
+          ),
+        { code: "ENOENT" },
+      );
+      assert.equal(
+        handoff.settle({ cleanup: "confirmed", outcome: "cancelled" }).status,
+        "settled",
+      );
+      assert.throws(
+        () => fs.lstatSync(path.join(launch.directory, launch.name)),
+        { code: "ENOENT" },
+      );
+      cleaned = true;
+    },
+    hostInput: {
+      root: repository,
+      purpose: "task" as const,
+      recordingCurrent: cleanup.isCurrent,
+      workAttempt: {
+        ...handoff.item,
+        workspaceId,
+        launchGeneration: handoff.launch.reference.generation,
+      },
+      workDefinition: handoff.definition,
+      bindWorkHostOperation: cleanup.bindHostOperation,
+    },
+    target: {
+      workspaceId,
+      ownerRepositoryRoot: root,
+      executionTree: root,
+      baseCommit: revision.revisionIdentity,
+      head: revision.revisionIdentity,
+    },
+  };
 }
 
 /**
@@ -118,6 +233,38 @@ function createPlanFixture(
   });
   let randomValue = 0;
   const technicalPlans: TestAttemptPlan[] = [];
+  if (isAdvice) {
+    // 旧記録の回復が依存するExecutor/Dockerの技術契約を、Coordinatorの起動経路を通さず確認する。
+    const plan = prepareAttempt(
+      { randomBytes: (size) => Buffer.alloc(size, ++randomValue) },
+      {
+        kind: "attempt",
+        purpose: "advice",
+        input: "Give advice from the supplied projection.",
+        additionalHosts: [],
+        allowedReferences: ["PROJECT_CONTEXT.md"],
+        selection: {
+          provider,
+          modelIdentifier: selected.modelIdentifier,
+          identifierKind: selected.identifierKind,
+          reasoningEffort: selected.reasoningEffort,
+          purpose: "advice",
+        },
+        target: {
+          operationId,
+          provider,
+          providerHomeSourcePath: providerHome.providerHomeSourcePath,
+          providerHomeIdentityHash: providerHome.providerHomeIdentityHash,
+          stableLogicalHomeBindingHash:
+            providerHome.stableLogicalHomeBindingHash,
+          workspaceSourcePath: "C:\\operation\\workspace",
+          temporarySourcePath: "C:\\operation\\tmp",
+        },
+      },
+    );
+    assert.ok(plan);
+    return { plan, managementCapability };
+  }
   const adapter = createAttemptPreparation(
     provider,
     {
@@ -158,54 +305,20 @@ function createPlanFixture(
           additionalHosts: Object.freeze([]),
           promptTransport: "provider_stdin_only" as const,
         }),
-      consumeAdvicePacket: () => {
-        return Object.freeze({
-          contract: "crdd-executor/advice-input",
-          contractRevision: 2,
-          packetRef: "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-          operationId,
-          executionSelection: selected,
-          provider,
-          taskHash: "2".repeat(64),
-          projectionHash: "3".repeat(64),
-
-          packetHash: "5".repeat(64),
-          additionalHosts: Object.freeze([]),
-          providerPrompt: "Give advice from the supplied projection.",
-          allowedReferences: Object.freeze(["PROJECT_CONTEXT.md"]),
-          repositoryMounted: false as const,
-          workspaceMounted: false as const,
-          toolsAllowed: false as const,
-          sessionPersistenceAllowed: false as const,
-        });
-      },
     },
     (_upper, technical) => technicalPlans.push(technical),
   );
-  const prepared = isAdvice
-    ? adapter.prepare({
-        purpose: "advice",
-        managementCapability: managementCapability,
-        mountCapability: mountCapability,
-        providerHome,
-        packetRef: "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-        taskAttempt: 0,
-        recoveryCorrelationId: null,
-        consumer: "workbench",
-        packetCapability: Object.freeze({}),
-        packetOwnerCapability: Object.freeze({}),
-      })
-    : adapter.prepare({
-        purpose: "task",
-        managementCapability: managementCapability,
-        mountCapability: mountCapability,
-        providerHome,
-        packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
-        taskAttempt: 0,
-        recoveryCorrelationId: null,
-        consumer: "coordinator_cli",
-        packetCapability: Object.freeze({}),
-      });
+  const prepared = adapter.prepare({
+    purpose: "task",
+    managementCapability: managementCapability,
+    mountCapability: mountCapability,
+    providerHome,
+    packetRef: "TASKPKT-00112233445566778899AABBCCDDEEFF",
+    taskAttempt: 0,
+    recoveryCorrelationId: null,
+    consumer: "coordinator_cli",
+    packetCapability: Object.freeze({}),
+  });
   assert.equal(prepared.status, "prepared");
   const plan = technicalPlans[0];
   assert.ok(plan);
@@ -508,7 +621,7 @@ test("固定planの所属と借用所在を技術Runtimeへ投影する", async 
 });
 
 /**
- * 正常清掃後の旧Ownerから認証create／startを再生成できないことを確認する。
+ * 正常清掃後に失効したOwnerから認証create／startを再生成できないことを確認する。
  * @responsibility 実Host失効と本番binderの毎回借用を生成点まで接続する。
  * @trace ERB-IT-004
  * @trace ERB-IT-003
@@ -519,30 +632,28 @@ test("固定planの所属と借用所在を技術Runtimeへ投影する", async 
  * @cleanup 真正清掃のcompleted後だけ自己生成親を削除し、回復世代をfinally解放する。
  * @boundary 実Host／Kernelと本番投影。下位開始は記録代役でDocker・外部Processを作らない。
  */
-test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬送を分離する", async () => {
+test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬送を分離する", async (t) => {
   assert.equal(process.platform, "win32");
-  const area = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-      import.meta.dirname,
-      "tests",
-    ),
-    "retired_owner_test",
-  );
-  const parent = fs.mkdtempSync(path.join(area.directory, "retired-owner-"));
-  const repository = fixtureRepository(parent);
-  const owned = createOwnedOperationDirectories({
-    root: repository,
-    purpose: "advice",
-    recordingCurrent: () => true,
-  });
-  const mount = createOwnedMountCapability(owned);
-  const management = createOwnedOperationManagementCapability(
-    createOwnedOperationContextCapability(owned),
-    mount,
-  );
+  const { repository, hostInput, confirmCleanup, target } =
+    await prepareDispatchHost(t);
+  const owned = createOwnedOperationDirectories(hostInput);
+  const recoveryId = getOwnedHostRecoveryId(owned);
+  let cleaning = false;
   let cleaned = false;
+  const cleanHost = async () => {
+    cleaning = true;
+    const result = await cleanupOwnedOperationDirectories(owned);
+    assert.equal(
+      verifyOwnedOperationCleanupOutcome(result, owned),
+      "completed",
+    );
+    cleaned = true;
+  };
   let generation: object | null = null;
   try {
+    const issued = prepareWorkExecutionMount(owned, target, () => target);
+    assert.ok(issued);
+    const { managementCapability: management, mountCapability: mount } = issued;
     const mountBinding = verifyOwnedOperationManagementMountBinding(
       management,
       mount,
@@ -559,7 +670,6 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
       assert.ok(command, purpose);
       return command;
     });
-    const recoveryId = getOwnedHostRecoveryId(owned);
     // 下位代役の到達印であり、実構成・実Handle生成の観測ではない。
     const calls = { starts: 0, configurations: 0, handles: 0 };
     const arrivals: Array<{ purpose: string; owner: unknown }> = [];
@@ -615,18 +725,14 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
       assert.equal(arrivals[count]?.owner, management);
     }
     assert.deepEqual(calls, { starts: 2, configurations: 2, handles: 2 });
-    const cleanup = await cleanupOwnedOperationDirectories(owned);
-    assert.equal(
-      verifyOwnedOperationCleanupOutcome(cleanup, owned),
-      "completed",
-    );
-    cleaned = true;
+    await cleanHost();
     assert.equal(fs.existsSync(owned.root), false);
     assert.throws(() => borrowOwnedDockerExecutionPaths(management));
-    generation = acquireHostOperationRecoveryGeneration(
+    generation = acquireWorkHostRecoveryGeneration(
       repository,
       recoveryId,
       () => true,
+      "task",
     );
     assert.ok(generation);
     const baseline = { ...calls };
@@ -637,25 +743,12 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
       assert.throws(() => borrowOwnedDockerExecutionPaths(management));
     }
     assert.equal(calls.starts, baseline.starts + commands.length);
-    assert.equal(releaseHostOperationRecoveryGeneration(generation), true);
-    generation = null;
     assert.equal(fs.existsSync(owned.root), false);
   } finally {
     if (generation)
       assert.equal(releaseHostOperationRecoveryGeneration(generation), true);
-    if (!cleaned) {
-      const cleanup = await cleanupOwnedOperationDirectories(owned);
-      assert.equal(
-        verifyOwnedOperationCleanupOutcome(cleanup, owned),
-        "completed",
-      );
-      cleaned = true;
-    }
-    if (cleaned) {
-      assert.equal(fs.realpathSync(parent), parent);
-      fs.rmSync(parent, { recursive: true });
-      assert.equal(fs.existsSync(parent), false);
-    }
+    if (!cleaning) await cleanHost();
+    if (cleaned) confirmCleanup(owned.root, recoveryId);
   }
 });
 
@@ -666,12 +759,14 @@ test("Host Windows: 清掃後の上位所在取得拒否と固定値の技術搬
  * @trace ERB-IT-004
  * @precondition 実共通Lockを取得し、Host操作Lockの生存確認だけを代役にする。実Filesystemと新しく読み込んだ本番moduleを使う。
  * @stimulus 元auth create／startの肯定到達後、assertLiveをfalse・trueの順にする。
- * @observation 上位false観測、固定技術値の配送、Root・子実体・EM本文不変と解放一回。
+ * @observation 上位false観測、固定技術値の配送、Root・子実体・元Host記録の不変と解放一回。
  * @oracle 元Owner拒否は上位の責務とし、固定値を使う下位が上位Queryを再評価しない。
  * @cleanup 元Ownerの失効を保ったまま既存Recoveryで今回のRoot・記録を回収しmockを復元する。
  * @boundary 共通Lock生存観測の模擬故障・実Filesystem・本番世代。実Kernel故障やDaemon終端は証明しない。
  */
-test("Host Windows: 世代失効は上位で拒否し固定値から上位を再照会しない", async () => {
+test("Host Windows: 世代失効は上位で拒否し固定値から上位を再照会しない", async (t) => {
+  const { root, repository, hostInput, confirmCleanup, target } =
+    await prepareDispatchHost(t);
   const lockUrl = new URL(import.meta.resolve("@qual-lab/crdd-lock"));
   const lock = (await import(
     lockUrl.href
@@ -719,29 +814,17 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         import.meta.url,
       ).href
     )) as typeof import("../../src/lifecycle/host.ts");
-    const area = requireReadyRepositoryExecutionDataArea(
-      ensureRepositoryExecutionDataAreaFromWorkingDirectory(
-        import.meta.dirname,
-        "tests",
-      ),
-      "generation_loss_test",
-    );
-    const parent = fs.mkdtempSync(
-      path.join(area.directory, "generation-loss-"),
-    );
-    const repository = fixtureRepository(parent);
-    const owned = host.createOwnedOperationDirectories({
-      root: repository,
-      purpose: "advice",
-      recordingCurrent: () => true,
-    });
+    const owned = host.createOwnedOperationDirectories(hostInput);
     const recoveryId = host.getOwnedHostRecoveryId(owned);
-    const mount = host.createOwnedMountCapability(owned);
-    const management = host.createOwnedOperationManagementCapability(
-      host.createOwnedOperationContextCapability(owned),
-      mount,
-    );
     try {
+      const issued = host.prepareWorkExecutionMount(
+        owned,
+        target,
+        () => target,
+      );
+      assert.ok(issued);
+      const { managementCapability: management, mountCapability: mount } =
+        issued;
       const mountBinding = host.verifyOwnedOperationManagementMountBinding(
         management,
         mount,
@@ -760,13 +843,13 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         return command;
       });
       const beforeRoot = fs.lstatSync(owned.root, { bigint: true });
-      const statePath = path.join(
-        parent,
+      const hostRecord = path.join(
+        root,
         ".crdd",
-        "execution-model",
-        "state.json",
+        "recovery",
+        `${recoveryId}.json`,
       );
-      const stateBytes = fs.readFileSync(statePath);
+      const hostRecordBytes = fs.readFileSync(hostRecord);
       const childrenBefore = fs.readdirSync(owned.root).map((name) => {
         const entry = fs.lstatSync(path.join(owned.root, name), {
           bigint: true,
@@ -827,7 +910,7 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
       for (const key of ["dev", "ino", "birthtimeNs"] as const) {
         assert.equal(afterRoot[key], beforeRoot[key]);
       }
-      assert.deepEqual(fs.readFileSync(statePath), stateBytes);
+      assert.deepEqual(fs.readFileSync(hostRecord), hostRecordBytes);
       assert.deepEqual(
         fs.readdirSync(owned.root).map((name) => {
           const entry = fs.lstatSync(path.join(owned.root, name), {
@@ -842,31 +925,31 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         /owned_operation_generation_liveness_lost/u,
       );
       assert.equal(fs.existsSync(owned.root), true);
-      assert.deepEqual(fs.readFileSync(statePath), stateBytes);
+      assert.deepEqual(fs.readFileSync(hostRecord), hostRecordBytes);
     } finally {
       assert.ok(releaseGenerationLock);
       assert.equal(releaseGenerationLock(), true);
       assert.equal(releases, 1);
       lockMock.restore();
-      const generation = acquireHostOperationRecoveryGeneration(
+      const generation = acquireWorkHostRecoveryGeneration(
         repository,
         recoveryId,
         () => true,
+        "task",
       );
       assert.ok(generation);
-      const recovered = recoverOwnedOperationDirectories(
-        recoveryId,
-        generation,
-      );
+      let recovered: ReturnType<typeof recoverOwnedOperationDirectories>;
+      try {
+        recovered = recoverOwnedOperationDirectories(recoveryId, generation);
+      } finally {
+        assert.equal(releaseHostOperationRecoveryGeneration(generation), true);
+      }
       assert.equal(recovered.status, "recovered", JSON.stringify(recovered));
       assert.equal(recovered.reason, "host_cleanup_recovered");
       assert.equal(recovered.recoveryId, null);
-      assert.equal(releaseHostOperationRecoveryGeneration(generation), true);
       assert.equal(releases, 1);
       assert.equal(fs.existsSync(owned.root), false);
-      assert.equal(fs.realpathSync(parent), parent);
-      fs.rmSync(parent, { recursive: true });
-      assert.equal(fs.existsSync(parent), false);
+      confirmCleanup(owned.root, recoveryId);
     }
   } finally {
     lockMock.restore();
@@ -1001,18 +1084,18 @@ test("Task本文はprovider startのstdinだけへ渡しDocker argvへ含めな�
 });
 
 /**
- * Workbench助言本文を非共有Providerのstdinだけへ渡すことを検証する。
+ * 下位の非共有実行は入力をProviderのstdinだけへ渡すことを検証する。
  *
  * @responsibility Advice Packet由来PromptとRepository非共有Docker PlanのEffect直前一致を判定する。
  * @trace ERB-IT-004
- * @precondition Adapterが生成したworkbench_advice Planを使用する。
+ * @precondition Executorが直接生成したworkbench_advice Planを使用する。
  * @stimulus Provider start commandをDocker Effectへ渡す。
  * @observation stdin、argv、Workspace Mount有無を観測する。
  * @oracle Promptはstdinだけにあり、interactiveで、`/work` Mountを持たない。
  * @cleanup fixtureの疑似Processはwaitで終了する。
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Workbench助言本文を非共有Providerのstdinだけへ渡す", async () => {
+test("下位の非共有実行は入力をProviderのstdinだけへ渡す", async () => {
   const fixture = createEffectFixture({ isAdvice: true });
   const providerStart = fixture.plan.commands.find(
     (command) => command.purpose === "start_provider_attached",
@@ -1164,7 +1247,7 @@ test("Taskの上限改変と同じ上限になる作業量の差替えを拒否�
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Docker Effect contractは発行者Trustと任意command禁止を公開する", () => {
+test("Docker Effect contractは固定実体の照合と任意command禁止を公開する", () => {
   const contract = describeIsolationContract();
   assert.equal(contract.contractRevision, 10);
   assert.equal(contract.dockerCli.exactVersionRequired, false);
@@ -1173,7 +1256,6 @@ test("Docker Effect contractは発行者Trustと任意command禁止を公開す�
     contract.dockerCli.sameIdentityAndHashRequiredWithinOperation,
     true,
   );
-  assert.equal(contract.dockerCli.publisherOrganization, "Docker Inc");
   assert.equal(contract.dockerCli.pathLookupAllowed, false);
   assert.equal(contract.dockerCli.shellAllowed, false);
   assert.equal(contract.environment, "minimal_environment_replacement");
@@ -1184,16 +1266,14 @@ test("Docker Effect contractは発行者Trustと任意command禁止を公開す�
   );
   assert.deepEqual(contract.dockerCli, {
     contract: "crdd-coordinator/docker-cli-trust",
-    contractRevision: 1,
+    contractRevision: 2,
     absolutePath:
       "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
     pathLookupAllowed: false,
-    publisherOrganization: "Docker Inc",
-    trustBasis: "windows_authenticode_valid_docker_inc_publisher",
     exactVersionRequired: false,
     exactHashRequiredAcrossOperations: false,
     sameIdentityAndHashRequiredWithinOperation: true,
-    unknownOrInvalidSignatureEffect: "fail_closed_before_docker_effect",
+    unknownOrChangedIdentityEffect: "fail_closed_before_docker_effect",
     shellAllowed: false,
   });
   assert.equal(

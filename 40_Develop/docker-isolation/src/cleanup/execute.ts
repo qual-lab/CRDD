@@ -50,10 +50,10 @@ let recoveryDockerCliSnapshot: DockerCliTrustSnapshot | null = null;
  * @security 任意実行物や上位入力のCLI検証を採用しない。
  * @concurrency 同期確認でmodule内の同じsnapshotを共有する。
  */
-function verifyRecoveryDockerCli(settings: IsolationSettings) {
+function verifyRecoveryDockerCli() {
   try {
     if (recoveryDockerCliSnapshot === null) {
-      recoveryDockerCliSnapshot = observeTrustedDockerCli(settings);
+      recoveryDockerCliSnapshot = observeTrustedDockerCli();
     } else {
       verifyTrustedDockerCliSnapshot(recoveryDockerCliSnapshot);
     }
@@ -85,7 +85,7 @@ export function createTrustedDockerRecoveryExecutor(
   return createDockerOperationRecoveryExecutor({
     managementDirectory: input.managementDirectory,
     ...(input.signal ? { signal: input.signal } : {}),
-    verifyCli: () => verifyRecoveryDockerCli(settings),
+    verifyCli: verifyRecoveryDockerCli,
     environment: () => {
       const environment = createDockerCliEnvironment(settings, {
         dockerConfig: null,

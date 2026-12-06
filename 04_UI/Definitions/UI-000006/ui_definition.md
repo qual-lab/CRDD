@@ -61,7 +61,7 @@ Project→Repository→Binding→検証済みRoot／Repository→手元の正本
 | IA-000007 | 作業ツリー状態 | 共有前の変更と競合を見分ける現在状態 | Repository＋Path＋観測改訂版 |
 | IA-000007 | 変更差分 | Stage／Commitへ進める変更内容 | Repository＋Path＋比較基準 |
 | IA-000007 | 変更集合 | Commitへ含めるStaged集合 | Staged集合＋Message |
-| IA-000007 | 外部共有対象 | Push前に確認するRemote、Branch、Commit集合 | Repository＋Remote＋Branch＋Commit集合 |
+| IA-000007 | 外部共有対象 | 単体では利用者が確認するRemote、Branch、Commit。共有では指定Commitを実行時点の登録済み `origin` の上流へ送信する | Repository＋Remote＋Branch＋Commit |
 | IA-000007 | 履歴管理操作結果 | Stage、Commit、Pushの要求・受理・終了後状態 | 操作Identity＋要求／受理／終了後観測 |
 
 同じ画面や応答へ置く場合も、上表の独立軸を一つの成功・信頼・完了へ畳まない。重要な不足、制限、判断要否は詳細へ隠さない。

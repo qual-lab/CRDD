@@ -7,40 +7,40 @@
  */
 
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { types } from "node:util";
+import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import {
-  parseDockerTaskRecoveryId,
   isPrincipalId,
+  parseDockerTaskRecoveryId,
 } from "@qual-lab/crdd-execution-model";
 import {
+  getRepository,
+  resolveVerifiedRepositoryRootFromWorkingDirectory,
+} from "@qual-lab/crdd-version-control";
+import {
+  authenticateProvider,
+  diagnoseEnvironment,
+  finishDirectInitialization,
+  getAuthenticationStatus,
+  getCapabilities,
+  isSupportedNodeRuntime,
+  PROVIDER_AUTHENTICATION_INPUT_NOTICE,
+  type RecoveryObservation,
+  readRecovery,
+  recoverExecution,
+  repairDockerRuntime,
+  restartDockerForRecovery,
+  retainRepair,
+} from "../api.ts";
+import { classifyDoctorOperationInitializationFailure } from "../lifecycle/environment.ts";
+import {
+  inspectTaskRunRequest,
   parseUnambiguousJsonDocument,
   snapshotPlainArray,
 } from "../lifecycle/validation.ts";
-import path from "node:path";
-import { types } from "node:util";
-import { classifyDoctorOperationInitializationFailure } from "../lifecycle/environment.ts";
-import {
-  type RecoveryObservation,
-  authenticateProvider,
-  getAuthenticationStatus,
-  PROVIDER_AUTHENTICATION_INPUT_NOTICE,
-  isSupportedNodeRuntime,
-  diagnoseEnvironment,
-  recoverExecution,
-  restartDockerForRecovery,
-  repairDockerRuntime,
-  retainRepair,
-  readRecovery,
-  inspectSingleTaskCommand,
-  runObjective,
-  runTask,
-  getCapabilities,
-} from "../api.ts";
-import {
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-  getRepository,
-} from "@qual-lab/crdd-version-control";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
-import { fileURLToPath } from "node:url";
+import { executeLocalTask } from "./task.ts";
 
 /**
  * file-snapshotで使用するStable File Identityの値契約を定義する。
@@ -257,12 +257,20 @@ export function parseDoctorArguments(
   let operation:
     | "resume"
     | "inspect"
+    | "finish-direct-initialization"
     | "restart-docker"
     | "repair-docker"
     | "retain-repair";
   let recoveryId: string | null = null;
   let flags: readonly string[];
-  if (target === "recovery" && (action === "resume" || action === "inspect")) {
+  if (target === "recovery" && action === "finish-direct-initialization") {
+    if (tail.length > 1 || (tail.length === 1 && tail[0] !== "--json"))
+      return response("blocked", "doctor_arguments_invalid", null, json);
+    operation = action;
+  } else if (
+    target === "recovery" &&
+    (action === "resume" || action === "inspect")
+  ) {
     recoveryId = tail[0] ?? null;
     flags = tail.slice(1);
     if (
@@ -708,10 +716,19 @@ export function renderRecoveryObservation(
       : observation.observationState === "not_recorded"
         ? "現在の保存正本に一致する記録はありません。資源の不存在や回復完了を意味しません。"
         : "現在の保存記録を確認できません。自動再試行せず停止理由を確認してください。";
+  const dispatch = observation.dispatch;
+  const dispatchLabel =
+    dispatch?.status === "matching"
+      ? `元の世代が存在します（${dispatch.name}、世代 ${dispatch.generation}）。残存理由や削除可否は判定していません。`
+      : dispatch?.status === "missing"
+        ? "対象のロックファイルは見つかりません。"
+        : dispatch?.status === "different"
+          ? "別世代です。元の対象として扱わないでください。"
+          : "対象の世代を確認できません。";
   return Object.freeze({
     stdout: json
       ? `${JSON.stringify(observation)}\n`
-      : `${label}\n回復ID: ${observation.recoveryId}\n理由: ${observation.reason}\nDocker資源の現在状態は観測していません。保存時点の値: ${JSON.stringify(observation.record)}\n`,
+      : `${label}\n回復ID: ${observation.recoveryId}\n理由: ${observation.reason}\nDocker資源の現在状態は観測していません。保存時点の値: ${JSON.stringify(observation.record)}\n${dispatch ? `実行枠（照会時点）: ${dispatchLabel}\n` : ""}`,
     exitCode: observation.status === "completed" ? 0 : 2,
   });
 }
@@ -838,6 +855,17 @@ export function renderDockerRecoveryDoctorReport(
     throw new Error("diagnostic_failed");
   const contract = contractDescriptor?.value;
   if (contract === "crdd-coordinator/current-runtime-repair") {
+    const workReference = Object.getOwnPropertyDescriptor(
+      reportValue,
+      "workRecoveryId",
+    );
+    if (
+      workReference &&
+      (!("value" in workReference) ||
+        typeof workReference.value !== "string" ||
+        !/^work-write\.[a-f0-9]{64}$/u.test(workReference.value))
+    )
+      throw new Error("diagnostic_failed");
     const fields = [
       "contract",
       "status",
@@ -846,7 +874,6 @@ export function renderDockerRecoveryDoctorReport(
       "finalCheckpointConfirmed",
       "outcomeConfirmed",
       "retentionConfirmed",
-      "historyConfirmed",
       "completionConfirmed",
       "operationCleanupConfirmed",
       "cliCleanupConfirmed",
@@ -880,12 +907,14 @@ export function renderDockerRecoveryDoctorReport(
     if (
       !["observed", "blocked"].includes(safe.status) ||
       !reasons.includes(safe.reason) ||
+      (workReference &&
+        (safe.status !== "blocked" || safe.recoveryId !== null)) ||
       (safe.recoveryId !== null &&
         (typeof safe.recoveryId !== "string" ||
           !/^docker-repair\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
             safe.recoveryId,
           ))) ||
-      fields.slice(4, 11).some((key) => typeof safe[key] !== "boolean") ||
+      fields.slice(4, 10).some((key) => typeof safe[key] !== "boolean") ||
       (safe.retentionReviewAfter !== null &&
         (typeof safe.retentionReviewAfter !== "string" ||
           !Number.isFinite(Date.parse(safe.retentionReviewAfter)) ||
@@ -898,28 +927,27 @@ export function renderDockerRecoveryDoctorReport(
       (safe.completionConfirmed &&
         (safe.status !== "observed" ||
           safe.reason !== "docker_repair_recovered" ||
-          !safe.historyConfirmed ||
+          !safe.outcomeConfirmed ||
+          !safe.finalCheckpointConfirmed ||
+          !safe.operationCleanupConfirmed ||
           safe.recoveryId === null)) ||
       (safe.retentionConfirmed &&
         !safe.completionConfirmed &&
         safe.status === "observed" &&
         (!safe.outcomeConfirmed ||
           !safe.finalCheckpointConfirmed ||
-          !safe.operationCleanupConfirmed)) ||
-      (safe.historyConfirmed && safe.recoveryId === null)
+          !safe.operationCleanupConfirmed))
     )
       throw new Error("diagnostic_failed");
     const recovered =
       safe.status === "observed" &&
       safe.reason === "docker_repair_recovered" &&
       safe.recoveryId !== null;
-    const completeState =
-      recovered && safe.completionConfirmed && safe.historyConfirmed;
+    const completeState = recovered && safe.completionConfirmed;
     const retained =
       recovered &&
       !safe.completionConfirmed &&
       safe.retentionConfirmed &&
-      safe.historyConfirmed &&
       safe.outcomeConfirmed &&
       safe.finalCheckpointConfirmed &&
       safe.operationCleanupConfirmed;
@@ -927,7 +955,6 @@ export function renderDockerRecoveryDoctorReport(
       recovered &&
       !safe.completionConfirmed &&
       !safe.retentionConfirmed &&
-      !safe.historyConfirmed &&
       safe.outcomeConfirmed &&
       safe.finalCheckpointConfirmed &&
       safe.operationCleanupConfirmed;
@@ -938,15 +965,17 @@ export function renderDockerRecoveryDoctorReport(
     const completed = completeState && safe.cliCleanupConfirmed;
     return Object.freeze({
       stdout: shouldOutputJson
-        ? `${JSON.stringify(safe, null, 2)}\n`
+        ? `${JSON.stringify({ ...safe, ...(workReference && { workRecoveryId: workReference.value }) }, null, 2)}\n`
         : [
             `Coordinator Docker実行環境の修復: ${completed ? (safe.retentionConfirmed ? "保持引渡し完了" : "完了") : awaitingDisposition ? "技術修復済み・保持判断待ち" : retained ? "保持済み・終了整理待ち" : "停止・確認待ち"}`,
             `- 理由: ${safe.reason}`,
             ...(safe.recoveryId === null
               ? []
               : [`- 回復ID: ${safe.recoveryId}`]),
-            `- 履歴保存: ${safe.historyConfirmed ? "確認済み" : "未確認"}`,
-            `- 現在状態の終了整理: ${safe.completionConfirmed ? "確認済み" : "未確認"}`,
+            ...(workReference
+              ? [`- 保存領域の回復ID: ${workReference.value}`]
+              : []),
+            `- 修復記録の完了: ${safe.completionConfirmed ? "確認済み" : "未確認"}`,
             ...(safe.retentionReviewAfter === null
               ? []
               : [
@@ -962,113 +991,92 @@ export function renderDockerRecoveryDoctorReport(
       exitCode: completed ? 0 : 2,
     });
   }
-  if (contract === "crdd-coordinator/current-task-recovery") {
-    const fields = [
+  const taskRecovery =
+    contract === "crdd-coordinator/work-docker-task-recovery/v1";
+  const technicalRecovery =
+    contract === "crdd-coordinator/work-docker-technical-recovery/v1" ||
+    contract === "crdd-coordinator/work-host-technical-recovery/v1";
+  const missingOperation =
+    contract === undefined &&
+    statusDescriptor.value === "blocked" &&
+    Object.getOwnPropertyDescriptor(reportValue, "reason")?.value ===
+      "coordinator_recovery_current_operation_unconfirmed";
+  if (taskRecovery || technicalRecovery || missingOperation) {
+    const safe: Record<string, string | boolean | null> = {};
+    for (const key of [
       "contract",
       "status",
       "reason",
       "recoveryId",
-      "dockerCleanupConfirmed",
-      "hostCleanupConfirmed",
-      "locksReleased",
-      "historyConfirmed",
-      "operationRetained",
-      "operationRemovalConfirmed",
+      "workRecoveryId",
+      "taskRecoveryReason",
+      "hostCleanupCompleted",
+      "technicalRecoveryCompleted",
       "taskRecoveryCompleted",
-      "cleanupReason",
       "cliCleanupConfirmed",
       "cliCleanupReason",
-    ] as const;
+    ] as const) {
+      const field = Object.getOwnPropertyDescriptor(reportValue, key);
+      if (!field) continue;
+      if (!("value" in field)) throw new Error("diagnostic_failed");
+      const value: unknown = field.value;
+      if (key.endsWith("Confirmed") || key.endsWith("Completed")) {
+        if (typeof value !== "boolean") throw new Error("diagnostic_failed");
+      } else if (value === null) {
+        if (key !== "recoveryId" && key !== "cliCleanupReason")
+          throw new Error("diagnostic_failed");
+      } else {
+        if (typeof value !== "string") throw new Error("diagnostic_failed");
+        const pattern =
+          key === "recoveryId"
+            ? /^(?:docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}|host-operation\.OP-[0-9]{6,39})$/u
+            : key === "workRecoveryId"
+              ? /^work-write\.[a-f0-9]{64}$/u
+              : key === "contract"
+                ? null
+                : /^[a-z0-9_]{1,160}$/u;
+        if (pattern && !pattern.test(value))
+          throw new Error("diagnostic_failed");
+      }
+      safe[key] = value;
+    }
+    const recovered = safe.status === "recovered";
+    const taskCompleted = safe.taskRecoveryCompleted === true;
+    const technicalCompleted =
+      safe.technicalRecoveryCompleted === true ||
+      (taskRecovery && taskCompleted);
     if (
-      fields.some((key) => {
-        const descriptor = Object.getOwnPropertyDescriptor(reportValue, key);
-        return descriptor && !("value" in descriptor);
-      })
-    )
-      throw new Error("diagnostic_failed");
-    const safe = Object.fromEntries(
-      fields.map((key) => [
-        key,
-        Object.getOwnPropertyDescriptor(reportValue, key)?.value ?? null,
-      ]),
-    );
-    if (
-      !["blocked", "recovered", "completed"].includes(safe.status) ||
+      (safe.status !== "blocked" && !recovered) ||
       typeof safe.reason !== "string" ||
-      !/^[a-z0-9_]{1,160}$/u.test(safe.reason) ||
-      (safe.recoveryId !== null &&
-        (typeof safe.recoveryId !== "string" ||
-          !/^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
-            safe.recoveryId,
-          ))) ||
-      fields
-        .slice(4)
-        .some((key) =>
-          key === "cleanupReason" || key === "cliCleanupReason"
-            ? safe[key] !== null &&
-              (typeof safe[key] !== "string" ||
-                !/^[a-z0-9_]{1,160}$/u.test(safe[key]))
-            : key === "operationRetained" && safe[key] === null
-              ? false
-              : typeof safe[key] !== "boolean",
-        )
+      (recovered &&
+        (!technicalCompleted ||
+          typeof safe.recoveryId !== "string" ||
+          typeof safe.taskRecoveryCompleted !== "boolean")) ||
+      (!recovered && taskCompleted)
     )
       throw new Error("diagnostic_failed");
-    const technical =
-      safe.dockerCleanupConfirmed &&
-      safe.hostCleanupConfirmed &&
-      safe.locksReleased &&
-      safe.historyConfirmed &&
-      safe.cleanupReason === null;
-    const recovered =
-      technical &&
-      safe.status === "recovered" &&
-      safe.reason === "docker_task_recovery_completed" &&
-      safe.operationRetained === false &&
-      safe.operationRemovalConfirmed &&
-      safe.taskRecoveryCompleted;
-    const pending =
-      technical &&
-      safe.status === "completed" &&
-      safe.reason === "docker_task_recovery_terminal_confirmed" &&
-      safe.operationRetained === true &&
-      !safe.operationRemovalConfirmed &&
-      !safe.taskRecoveryCompleted;
-    const blocked =
-      safe.status === "blocked" &&
-      !safe.operationRemovalConfirmed &&
-      !safe.taskRecoveryCompleted &&
-      safe.operationRetained !== false &&
-      ![
-        "docker_task_recovery_completed",
-        "docker_task_recovery_terminal_confirmed",
-      ].includes(safe.reason);
-    const valid =
-      (blocked || recovered || pending) &&
-      (safe.cliCleanupConfirmed
-        ? safe.cliCleanupReason === null
-        : safe.cliCleanupReason !== null);
-    if (!valid) throw new Error("diagnostic_failed");
+    const lines = [
+      `Coordinator 技術回復: ${technicalCompleted ? "回収済み" : "停止"}`,
+      taskCompleted
+        ? taskRecovery
+          ? "元の試行の終端を確定しました。Taskは再実行していません。"
+          : "元の試行を中断として確定しました。Taskは再実行していません。"
+        : "Taskの終了は確認できません。再実行は行っていません。",
+      ...(safe.taskRecoveryReason
+        ? [`Taskの停止理由: ${safe.taskRecoveryReason}`]
+        : []),
+      ...(safe.recoveryId ? [`回復ID: ${safe.recoveryId}`] : []),
+      ...(safe.workRecoveryId
+        ? [`保存領域の回復ID: ${safe.workRecoveryId}`]
+        : []),
+      `理由: ${safe.reason}`,
+      "",
+    ];
     return Object.freeze({
       stdout: shouldOutputJson
         ? `${JSON.stringify(safe, null, 2)}\n`
-        : [
-            `Coordinator Task回復: ${recovered ? "完了" : pending ? "技術回収済み・Task保存待ち" : "停止"}`,
-            `- 理由: ${safe.reason}`,
-            ...(safe.recoveryId === null
-              ? []
-              : [`- 回復ID: ${safe.recoveryId}`]),
-            `- Task回復完了: ${safe.taskRecoveryCompleted ? "はい" : "いいえ"}`,
-            `- CLI後片付け: ${safe.cliCleanupConfirmed ? "確認済み" : "未確認"}`,
-            ...(safe.cleanupReason === null
-              ? []
-              : [`- 資源解放の停止理由: ${safe.cleanupReason}`]),
-            ...(safe.cliCleanupReason === null
-              ? []
-              : [`- CLIの停止理由: ${safe.cliCleanupReason}`]),
-            "",
-          ].join("\n"),
-      exitCode: (recovered || pending) && safe.cliCleanupConfirmed ? 0 : 2,
+        : lines.join("\n"),
+      exitCode: recovered && safe.cliCleanupConfirmed === true ? 0 : 2,
     });
   }
   if (contract === "crdd-coordinator/docker-restart-for-recovery") {
@@ -1085,179 +1093,20 @@ export function renderDockerRecoveryDoctorReport(
             "Taskの復旧・再実行は行っていません。",
             isCompleted
               ? "次の操作: 同じRepositoryで同じ復旧IDを指定して recovery resume を実行してください。作成結果不明は別途停止する場合があります。"
-              : "次の操作: 保存された停止理由と残存記録を確認してください。再起動を繰り返さないでください。",
+              : reportValue.reason === "docker_restart_record_recovered"
+                ? "途中の保存だけを回復しました。再起動は発行していません。同じ復旧IDで保存された結果を確認してください。"
+                : "次の操作: 保存された停止理由と残存記録を確認してください。再起動を繰り返さないでください。",
             `理由: ${typeof reportValue.reason === "string" && /^[a-z0-9_]{1,128}$/u.test(reportValue.reason) ? reportValue.reason : "unconfirmed"}`,
             `資源回収: ${reportValue.cleanupConfirmed === true ? "確認済み" : "未確認"}`,
           ].join("\n")}\n`,
       exitCode: isCompleted ? 0 : 2,
     });
   }
-  if (shouldOutputJson) {
-    const isRepairReport =
-      contract === "crdd-coordinator/docker-desktop-runtime-repair";
-    const isRepairSucceeded =
-      isRepairReport &&
-      [
-        "closed_retained",
-        "closed_historical_effect_unknown_retained",
-        "historical_closed_retained",
-      ].includes(reportValue.status) &&
-      reportValue.nativeHelperCleanupConfirmed === true &&
-      reportValue.newRepairPermitted === true;
+  if (shouldOutputJson)
     return Object.freeze({
       stdout: `${JSON.stringify(report, null, 2)}\n`,
-      exitCode: (isRepairReport
-        ? isRepairSucceeded
-          ? [reportValue.status]
-          : []
-        : ["ready", "recovered"]
-      ).includes(reportValue.status)
-        ? 0
-        : 2,
+      exitCode: ["ready", "recovered"].includes(reportValue.status) ? 0 : 2,
     });
-  }
-  if (contract === "crdd-coordinator/docker-desktop-runtime-repair") {
-    const tri = (value: unknown) =>
-      value === true ? "はい" : value === false ? "いいえ" : "未確認";
-    const lines = [`Coordinator Docker Desktop復旧: ${reportValue.status}`];
-    if (
-      typeof reportValue.reason === "string" &&
-      /^[a-z0-9_]{1,128}$/u.test(reportValue.reason)
-    )
-      lines.push(`- 理由: ${reportValue.reason}`);
-    if (
-      typeof reportValue.repairId === "string" &&
-      /^docker-desktop-repair\.[a-f0-9]{32}$/u.test(reportValue.repairId)
-    )
-      lines.push(`- 復旧ID: ${reportValue.repairId}`);
-    lines.push(`- Docker Engineの準備完了: ${tri(reportValue.engineReady)}`);
-    lines.push(
-      `- Docker Engine起動所要時間（参考値）: ${
-        typeof reportValue.engineStartupDurationMs === "number" &&
-        Number.isFinite(reportValue.engineStartupDurationMs) &&
-        reportValue.engineStartupDurationMs >= 0
-          ? `${Math.round(reportValue.engineStartupDurationMs)} ms`
-          : "未計測"
-      }`,
-    );
-    lines.push(`- プロセス操作の発行: ${tri(reportValue.processEffectIssued)}`);
-    lines.push(
-      `- プロセス操作の確認状態: ${
-        ["not_issued", "confirmed", "unknown"].includes(
-          String(reportValue.processEffectConfirmation),
-        )
-          ? String(reportValue.processEffectConfirmation)
-          : "unknown"
-      }`,
-    );
-    lines.push(
-      `- ファイルシステム操作の発行: ${tri(reportValue.filesystemEffectIssued)}`,
-    );
-    lines.push(
-      `- ファイルシステム操作の確認状態: ${
-        ["not_issued", "confirmed", "unknown"].includes(
-          String(reportValue.filesystemEffectConfirmation),
-        )
-          ? String(reportValue.filesystemEffectConfirmation)
-          : "unknown"
-      }`,
-    );
-    lines.push(
-      `- 退避した実行時フォルダの状態: ${
-        ["absent", "retained", "unknown"].includes(
-          String(reportValue.staleRuntimeDirectory),
-        )
-          ? String(reportValue.staleRuntimeDirectory)
-          : "unknown"
-      }`,
-    );
-    lines.push(`- 削除の実行: なし`);
-    lines.push(
-      `- 復旧根拠の保持状態: ${
-        ["preserved", "not_preserved", "unknown"].includes(
-          String(reportValue.evidenceState),
-        )
-          ? String(reportValue.evidenceState)
-          : "unknown"
-      }`,
-    );
-    lines.push(
-      `- ネイティブ補助プロセスの資源回収確認: ${tri(
-        reportValue.nativeHelperCleanupConfirmed,
-      )}`,
-    );
-    lines.push(
-      `- 新しい復旧操作の許可: ${tri(reportValue.newRepairPermitted)}`,
-    );
-    if (
-      [
-        "recovered_pending_close",
-        "historical_recovered_pending_close",
-      ].includes(reportValue.status) &&
-      typeof reportValue.repairId === "string" &&
-      /^docker-desktop-repair\.[a-f0-9]{32}$/u.test(reportValue.repairId)
-    ) {
-      lines.push(
-        "- 次の操作: 旧形式の復旧記録です。根拠と対象を保持したまま、フロントAIの移行手順で確認してください。現在の修復IDへ自動変換しません。",
-      );
-    } else if (
-      reportValue.manualRecoveryRequired === true ||
-      reportValue.operatorActionRequired === true
-    ) {
-      lines.push(
-        "- 次の操作: 新しい復旧の試行を止め、Runtime運用担当者へ連絡してください。",
-      );
-      lines.push(
-        "- 保持した根拠や段階記録を手動で削除・改名しないでください。",
-      );
-      if (
-        [
-          "docker_desktop_repair_record_capacity_unavailable",
-          "docker_desktop_repair_operation_capacity_unavailable",
-        ].includes(String(reportValue.reason))
-      )
-        lines.push(
-          "- 復旧記録の上限: 再試行や復旧記録の削除・圧縮をしないでください。",
-        );
-    } else if (reportValue.status === "historical_closed_retained") {
-      lines.push(
-        "- 結果: 現在のDocker正常状態を確認し、旧版の復旧記録を保持したまま終了しました。",
-      );
-      lines.push(
-        "- 過去の不明な操作は再実行せず、不明だった事実も変更していません。",
-      );
-      lines.push(
-        reportValue.staleRuntimeDirectory === "retained"
-          ? "- 退避フォルダ: 元の実体を保持しています。"
-          : "- 退避フォルダ: 不存在を確認しました。旧記録は保持しています。",
-      );
-    } else if (reportValue.status === "closed_retained") {
-      lines.push(
-        reportValue.staleRuntimeDirectory === "absent"
-          ? "- 結果: 復旧記録を終了しました。退避した実行時フォルダは残っていません。復旧記録と確認済みのホスト操作履歴は意図的に保持しています。"
-          : "- 結果: 復旧記録を終了しました。退避した実行時フォルダの根拠は意図的に保持しています。",
-      );
-    } else if (
-      reportValue.status === "closed_historical_effect_unknown_retained"
-    ) {
-      lines.push(
-        "- 結果: 復旧記録を終了しました。退避した実行時フォルダは観測されていません。過去のプロセス操作が不明だった事実と復旧記録は意図的に保持しています。",
-      );
-    }
-    return Object.freeze({
-      stdout: `${lines.join("\n")}\n`,
-      exitCode:
-        [
-          "closed_retained",
-          "closed_historical_effect_unknown_retained",
-          "historical_closed_retained",
-        ].includes(reportValue.status) &&
-        reportValue.nativeHelperCleanupConfirmed === true &&
-        reportValue.newRepairPermitted === true
-          ? 0
-          : 2,
-    });
-  }
   const lines = [`Coordinator環境診断: ${reportValue.status}`];
   if (
     typeof reportValue.reason === "string" &&
@@ -1487,6 +1336,32 @@ export async function runDoctorCommand(
       process.stdout.write(rendered.stdout);
       process.exitCode = rendered.exitCode;
       return;
+    } else if (options.action === "finish-direct-initialization") {
+      const controller = new AbortController();
+      const binding = bindTaskCliCancellationSignals(async () =>
+        controller.abort(),
+      );
+      if (binding.status !== "bound")
+        throw new Error("coordinator_cli_cancellation_binding_failed");
+      cliCleanupConfirmed = false;
+      let result: ReturnType<typeof finishDirectInitialization>;
+      try {
+        result = finishDirectInitialization(context, controller.signal);
+      } finally {
+        cliCleanupConfirmed = binding.unbind().status === "released";
+      }
+      const rendered = {
+        ...result,
+        cliCleanupConfirmed,
+      };
+      process.stdout.write(
+        json
+          ? `${JSON.stringify(rendered)}\n`
+          : `作業領域の回復: ${result.reason}\n`,
+      );
+      process.exitCode =
+        cliCleanupConfirmed && result.status === "recovered" ? 0 : 2;
+      return;
     } else if (options.action === "check" || options.action === "isolation") {
       const controller = new AbortController();
       const binding = bindTaskCliCancellationSignals(async () =>
@@ -1540,7 +1415,6 @@ export async function runDoctorCommand(
               outcomeConfirmed: false,
               retentionConfirmed: false,
               retentionReviewAfter: null,
-              historyConfirmed: false,
               completionConfirmed: false,
               operationCleanupConfirmed: false,
             }
@@ -1609,130 +1483,21 @@ export async function runDoctorCommand(
 }
 
 /**
- * Project Commandを実行する。
- *
- * @responsibility Project Commandの実行条件、Effect範囲、終了結果の境界を所有する。
- * @trace ARCH-000004
- * @input args: readonly string[]
- * @returns runProjectCommandの計算結果を返す。
- * @precondition 「args: readonly string[]」がrunProjectCommandの入力契約を満たす。
- * @postcondition runProjectCommandの責務を完了した結果だけを返す。
- * @effect runProjectCommandは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure runProjectCommandは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant runProjectCommandは宣言した境界以外へEffectを拡張しない。
- * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security N/A: runProjectCommandはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency runProjectCommandは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
- */
-export async function runProjectCommand(args: readonly string[]) {
-  if (
-    args.length !== 5 ||
-    args[0] !== "objective" ||
-    args[1] !== "--request-stdin" ||
-    args[2] !== "--json" ||
-    args[3] !== "--principal-id" ||
-    !isPrincipalId(args[4]) ||
-    !args[4].startsWith("local.email.")
-  ) {
-    process.stdout.write(
-      `${JSON.stringify(
-        Object.freeze({
-          command: "project",
-          status: "blocked",
-          reason: "project_arguments_invalid",
-        }),
-        null,
-        2,
-      )}\n`,
-    );
-    process.exitCode = 64;
-    return;
-  }
-  let request: unknown;
-  try {
-    request = readBoundedTaskRequestFromStdin();
-  } catch (rawError) {
-    process.stdout.write(
-      `${JSON.stringify(
-        Object.freeze({
-          command: "project",
-          status: "blocked",
-          reason:
-            rawError instanceof UsageError
-              ? rawError.message
-              : "project_request_invalid",
-        }),
-        null,
-        2,
-      )}\n`,
-    );
-    process.exitCode = rawError instanceof UsageError ? 64 : 2;
-    return;
-  }
-  const controller = new AbortController();
-  const binding = bindTaskCliCancellationSignals(async () =>
-    controller.abort(),
-  );
-  let result:
-    | Awaited<ReturnType<typeof runObjective>>
-    | Readonly<{ status: "blocked"; reason: string }>;
-  let released: ReturnType<typeof binding.unbind> | undefined;
-  try {
-    result =
-      binding.status === "bound"
-        ? await runObjective(request, controller.signal, process.cwd(), {
-            principalId: args[4],
-          })
-        : {
-            status: "blocked",
-            reason: "project_cli_cancellation_binding_failed",
-          };
-  } finally {
-    try {
-      released = binding.unbind();
-    } catch {
-      released = undefined;
-    }
-  }
-  if (binding.status !== "bound" || released?.status !== "released") {
-    process.stdout.write(
-      `${JSON.stringify(
-        Object.freeze({
-          command: "project",
-          ...result,
-          status: "unknown",
-          cliCleanupConfirmed: false,
-          cliReason: "project_cli_cancellation_binding_failed",
-        }),
-        null,
-        2,
-      )}\n`,
-    );
-    process.exitCode = 2;
-    return;
-  }
-  process.stdout.write(
-    `${JSON.stringify({ command: "project", ...result })}\n`,
-  );
-  process.exitCode = result.status === "completed" ? 0 : 2;
-}
-
-/**
- * 編集・助言CLIを共通の単発Ownerと上位の対象解決へ接続する。
- * @responsibility 用途一致、編集時の明示Workspace、固定選定、取消joinと結果公開。
+ * 単発TaskのCLIを実行Ownerと上位の対象解決へ接続する。
+ * @responsibility 明示した作業領域、取消、元の試行結果の表示。
  * @trace ARCH-000004
  * @trace ARCH-000012
- * @input --request-stdin --json --principal-idと共通SingleTaskCommand。
+ * @input --request-stdin --json --principal-idと単発Taskの要求。
  * @returns 終端を一回出力する。
  * @effect 既存Ownerの受付・保存・AI実行。入力拒否では開始しない。
  * @failure 対象省略、旧Task形式、Root／Context不明は開始前停止。
  * @invariant Workspace選択をCoordinatorへ委譲せず、未指定をDirect化しない。
  * @boundary 配布CLIからCoordinator。新しい台帳・Lock・Recoveryなし。
  */
-export async function runSingleTaskCommand(args: readonly string[]) {
+export async function runTaskCommand(args: readonly string[]) {
   if (
     args.length !== 5 ||
-    !["task", "advice"].includes(args[0] ?? "") ||
+    args[0] !== "task" ||
     args[1] !== "--request-stdin" ||
     args[2] !== "--json" ||
     args[3] !== "--principal-id" ||
@@ -1740,31 +1505,23 @@ export async function runSingleTaskCommand(args: readonly string[]) {
     !args[4].startsWith("local.email.")
   ) {
     process.stdout.write(
-      `${JSON.stringify({ command: args[0] === "advice" ? "advice" : "task", status: "blocked", reason: "task_arguments_invalid" }, null, 2)}\n`,
+      `${JSON.stringify({ command: "task", status: "blocked", reason: "task_arguments_invalid" }, null, 2)}\n`,
     );
     process.exitCode = 64;
     return;
   }
-  const operation = args[0] === "advice" ? "advice" : "task";
   let cancellation: ReturnType<typeof bindTaskCliCancellationSignals> | null =
     null;
   const controller = new AbortController();
   let report: Record<string, unknown> = {
-    command: operation,
+    command: "task",
     status: "blocked",
     reason: "task_entry_unconfirmed",
   };
   try {
-    const command = inspectSingleTaskCommand(readBoundedTaskRequestFromStdin());
-    if (
-      command?.mode !==
-      (operation === "advice" ? "read_only_advice" : "workspace_edit")
-    )
-      throw new UsageError(
-        operation === "advice"
-          ? "advice_request_required"
-          : "task_workspace_request_required",
-      );
+    const command = inspectTaskRunRequest(readBoundedTaskRequestFromStdin());
+    if (command?.mode !== "workspace_edit")
+      throw new UsageError("task_workspace_request_required");
     const root = resolveVerifiedRepositoryRootFromWorkingDirectory(
       process.cwd(),
     );
@@ -1790,16 +1547,10 @@ export async function runSingleTaskCommand(args: readonly string[]) {
     if (cancellation.status !== "bound")
       throw new UsageError("task_cancellation_binding_failed");
     report = {
-      command: operation,
-      ...(await runTask(
-        {
-          rootCapability: verified.capability,
-          projectId: context.projectId,
-          principalId: args[4],
-          authorize: () =>
-            resolveVerifiedRepositoryRootFromWorkingDirectory(root) === root,
-          consumer: "coordinator_cli",
-        },
+      command: "task",
+      ...(await executeLocalTask(
+        verified.capability,
+        args[4],
         command,
         controller.signal,
       )),
@@ -1807,7 +1558,7 @@ export async function runSingleTaskCommand(args: readonly string[]) {
   } catch (error) {
     report = {
       ...report,
-      command: operation,
+      command: "task",
       status: typeof report.requestId === "string" ? "unknown" : "blocked",
       cleanupConfirmed: false,
       reason:
@@ -1836,7 +1587,7 @@ export async function runSingleTaskCommand(args: readonly string[]) {
   }
   process.stdout.write(`${JSON.stringify(report)}\n`);
   process.exitCode =
-    report.status === "completed" && report.cleanupConfirmed === true ? 0 : 2;
+    report.status === "completed" && report.state === "terminal" ? 0 : 2;
 }
 
 /**
@@ -1893,7 +1644,7 @@ export function resolveCoordinatorLaunch(
     return blocked("coordinator_launch_terminal_output_required");
   if (target === "run") {
     if (
-      !["task", "objective", "advice"].includes(action ?? "") ||
+      action !== "task" ||
       tail.length !== 4 ||
       tail[0] !== "--request-stdin" ||
       tail[1] !== "--json" ||
@@ -1971,7 +1722,7 @@ export async function runCoordinatorCommand(
   });
   if (plan.status !== "ready") {
     process.stderr.write(
-      coordinatorLaunchFailureMessage(plan.reason) + "\n" + plan.reason + "\n",
+      `${coordinatorLaunchFailureMessage(plan.reason)}\n${plan.reason}\n`,
     );
     process.exitCode = 64;
     return;
@@ -1986,7 +1737,7 @@ export async function runCoordinatorCommand(
       process.stdout.write(
         "Coordinator — 対象と操作\n" +
           getCapabilities()
-            .commands.map((c) => "  coordinator " + c.invocation)
+            .commands.map((c) => `  coordinator ${c.invocation}`)
             .join("\n") +
           "\n",
       );
@@ -1997,12 +1748,10 @@ export async function runCoordinatorCommand(
         process.exitCode = 64;
         return;
       }
-      process.stdout.write(JSON.stringify(getCapabilities()) + "\n");
+      process.stdout.write(`${JSON.stringify(getCapabilities())}\n`);
       process.exitCode = 0;
     } else if (target === "auth") await runAuthenticationCommand(rest);
-    else if (target === "run" && rest[0] === "objective")
-      await runProjectCommand(rest);
-    else if (target === "run") await runSingleTaskCommand(rest);
+    else if (target === "run") await runTaskCommand(rest);
     else await runDoctorCommand(plan.forwardedArgs);
   } catch {
     process.stderr.write(

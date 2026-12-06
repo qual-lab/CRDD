@@ -31,6 +31,31 @@ const checkerRoot = path.resolve(
   "../../..",
 );
 const repositoryRoot = path.resolve(checkerRoot, "../..");
+const currentPilotMeanings = {
+  coordinator: [
+    "coordinator.objective-lifecycle",
+    "coordinator.provider-effect-authority",
+    "coordinator.provider-selection-boundary",
+    "coordinator.external-boundary-diagnostics",
+    "coordinator.candidate-review-boundary",
+    "coordinator.recovery-obligation",
+    "coordinator.cleanup-before-result",
+  ],
+  orchestrator: [
+    "orchestrator.objective-task-lifecycle",
+    "orchestrator.acceptance-decision-authority",
+    "orchestrator.task-authority-narrowing",
+    "orchestrator.durable-before-effect",
+    "orchestrator.queue-lease-lifecycle",
+    "orchestrator.recovery-obligation",
+    "orchestrator.transport-neutral-application-contract",
+    "orchestrator.execution-intelligence-read-model",
+    "orchestrator.candidate-adoption",
+  ],
+} as const;
+const currentPilotMeaningKeys = Object.values(currentPilotMeanings)
+  .flat()
+  .sort();
 
 /**
  * 前提診断があるとGraph構築へ進まないことを検証する。
@@ -183,7 +208,7 @@ const qualitySources = [
 ] as const;
 
 /**
- * CoordinatorとCoordinatorの可視表からPilot IRを決定論的に生成するを検証する。
+ * CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生成する。
  *
  * @responsibility CoordinatorとCoordinatorの可視表からPilot IRを決定論的に生成するの合否判定を所有する。
  * @trace PPR-UT-016
@@ -199,13 +224,11 @@ test("CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生�
     {
       subsystem: "coordinator",
       sourceDocument: "06_Architecture/Details/coordinator/01_Architecture.md",
-      expectedMeaningCount: 7,
     },
     {
       subsystem: "orchestrator",
       sourceDocument:
         "06_Architecture/Details/coordinator/04_Task_Detailed_Design.md",
-      expectedMeaningCount: 10,
     },
   ] as const;
   for (const pilot of pilots) {
@@ -222,7 +245,10 @@ test("CoordinatorとOrchestratorの可視表からPilot IRを決定論的に生�
     assert.deepEqual(first.findings, []);
     assert.ok(first.ir);
     assert.equal(first.ir.stability, "pilot");
-    assert.equal(first.ir.meanings.length, pilot.expectedMeaningCount);
+    assert.deepEqual(
+      first.ir.meanings.map(({ semanticKey }) => semanticKey).sort(),
+      [...currentPilotMeanings[pilot.subsystem]].sort(),
+    );
     assert.equal(JSON.stringify(first), JSON.stringify(second));
   }
 });
@@ -295,12 +321,22 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
   );
   assert.deepEqual(built.findings, []);
   assert.ok(built.graph);
-  assert.equal(built.graph.meaningsByKey.size, 17);
+  const graph = built.graph;
+  assert.deepEqual(
+    [...built.graph.meaningsByKey.keys()].sort(),
+    currentPilotMeaningKeys,
+  );
   assert.equal(
     built.graph.meaningsByKey.has("coordinator.runtime-trust-consumption"),
     false,
   );
-  assert.equal(built.graph.implementationIdsByMeaningKey.size, 17);
+  assert.deepEqual(
+    [...graph.meaningsByKey.keys()].filter(
+      (key) => !graph.implementationIdsByMeaningKey.has(key),
+    ),
+    [],
+    "全Pilot意味に実装の参照が必要",
+  );
   const environmentTests = discovery.manifests.flatMap(({ manifest }) =>
     manifest.symbols.filter(
       (symbol) => symbol.verificationTarget === "environment",
@@ -354,7 +390,10 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
       false,
     );
   }
-  assert.equal(built.graph.qualityLocalIdsByMeaningKey.size, 17);
+  assert.deepEqual(
+    [...built.graph.qualityLocalIdsByMeaningKey.keys()].sort(),
+    currentPilotMeaningKeys,
+  );
   assert.ok(
     built.graph.implementationIdsByMeaningKey
       .get("orchestrator.candidate-adoption")
@@ -364,7 +403,13 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
     built.graph.qualityLocalIdsByMeaningKey.get(
       "orchestrator.candidate-adoption",
     ),
-    ["QA-000005/CPR-IT-006", "QA-000005/CPR-UT-009"],
+    ["QA-000005/CPR-IT-006"],
+  );
+  assert.deepEqual(
+    built.graph.testSymbolIdsByMeaningKey.get(
+      "orchestrator.candidate-adoption",
+    ),
+    ["workbench.test.integration.runtime-definition"],
   );
   assert.deepEqual(
     built.graph.implementationIdsByMeaningKey.get(
@@ -392,18 +437,19 @@ test("Pilot Semantic Keyを実装Symbol側のimplementsから解決する", () =
     built.graph.testSymbolIdsByMeaningKey.get(
       "orchestrator.objective-task-lifecycle",
     ),
-    undefined,
+    ["workbench-server.test.system.parallel-work-attempts"],
   );
   assert.ok(
-    toolTestIds.has(
-      "coordinator.test.system.orchestrator-real-provider-verification-script",
-    ),
+    toolTestIds.has("workbench-server.test.integration.ai-verification-client"),
   );
   assert.deepEqual(
     built.graph.testSymbolIdsByMeaningKey.get(
       "orchestrator.queue-lease-lifecycle",
     ),
-    ["coordinator.test.integration.orchestrator-queue-priority"],
+    [
+      "coordinator.test.integration.docker-probe-completion",
+      "execution-model.test.integration.work-handoff",
+    ],
   );
   assert.deepEqual(
     built.graph.verificationModesByMeaningKey.get(
@@ -720,9 +766,11 @@ test("Quality Local Itemが全Pilot Semantic Keyの正方向Relationを所有す
   );
   assert.deepEqual(compiled.findings, []);
   assert.ok(compiled.relations);
-  assert.equal(
-    new Set(compiled.relations.map(({ semanticKey }) => semanticKey)).size,
-    17,
+  assert.deepEqual(
+    [
+      ...new Set(compiled.relations.map(({ semanticKey }) => semanticKey)),
+    ].sort(),
+    currentPilotMeaningKeys,
   );
 });
 

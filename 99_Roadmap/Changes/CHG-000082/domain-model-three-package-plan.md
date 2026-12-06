@@ -4183,7 +4183,7 @@ State／Task／Queue／Decision／回復義務は既存の単一SnapshotとWrite
 
 領域確保の失敗は既存ExecutionStorageBlockedErrorを実行失敗契約として公開し、Coのinstanceof投影へ接続する。単なる一般Errorや未実施に変換せず、Effect不明・Cleanup・元回復参照を保持する。宣言はstorage/store.tsで所有し、他モデルのReturnTypeへ依存しない。
 
-局所I/O・EOF・close・Getter／Proxy拒否は各入力／保存Ownerへ必要分を置く。共通Helper全文の複製や第4Packageは作らない。詳細な局所遷移・出版の契約は[API・単一保存](../../../06_Architecture/Details/execution-model/05_Runtime_Domain.md)を参照する。保持設定・Owner配置の新しい境界は本書を正本とする。
+局所I/O・EOF・close・Getter／Proxy拒否は各入力／保存Ownerへ必要分を置く。共通Helper全文の複製や第4Packageは作らない。詳細な局所遷移・出版の契約は[当時のAPI・単一保存の検討](runtime-domain-storage-after.md#4-単一保存と状態の正本)を参照する。保持設定・Owner配置の新しい境界は本書を正本とする。
 
 ##### 保存証拠の寿命と物理出版の分類
 

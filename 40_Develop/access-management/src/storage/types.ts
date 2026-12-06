@@ -75,6 +75,7 @@ export type AccessManagementState = {
     repositoryRoot: string;
     repositoryBindingId: string;
     hostedRepository: GitHostRepositoryReference;
+    workObservationBinding?: string;
   }[];
   initialization: InitializationRecord;
 };

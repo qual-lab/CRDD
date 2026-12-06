@@ -21,10 +21,15 @@ export type GitUserResult =
     }>;
 
 /** 対象Worktreeと操作する相対Path集合を指定する。 */
-export type PathsRequest = Readonly<{ paths: readonly string[] }>;
-/** 現在の変更からCommitするPath集合とメッセージを指定する。 */
+export type PathsRequest = Readonly<{
+  paths: readonly string[];
+  /** 起点Repositoryに属する専用Worktree。省略時は起点自身のIndex。 */
+  workspaceId?: string;
+}>;
+/** 指定WorktreeのIndexにある変更だけを、メッセージ付きでCommitする。 */
 export type ChangesCommitRequest = Readonly<{
   message: string;
+  workspaceId?: string;
   /** 呼出し側が確定させた著者・コミッター共通の名義。 */
   identity?: Readonly<{ name: string; email: string }>;
 }>;
@@ -33,6 +38,7 @@ export type ChangesCommitRequest = Readonly<{
 export type ChangesResult = Readonly<{
   status: "completed" | "blocked" | "unknown";
   reason: string;
+  rejectedPath?: string;
   effectIssued: boolean;
   effectConfirmed: boolean;
   revisionIdentity: string | null;
@@ -42,7 +48,9 @@ export type ChangesResult = Readonly<{
 
 /** 送信Revisionと確認済み公開先を照合するPush要求。 */
 export type RepositoryPushRequest = Readonly<{
+  workspaceId?: string;
   destination: string;
+  destinationIdentity?: string;
   branch: string;
   revisionIdentity: string;
   humanConfirmed: true;
@@ -56,6 +64,7 @@ export type RemoteTarget = Readonly<{
     | "publication_upstream_not_configured"
     | "publication_target_observation_failed";
   destination: string | null;
+  destinationIdentity: string | null;
   branch: string | null;
   localBranch: string | null;
   revisionIdentity: string | null;
@@ -135,11 +144,11 @@ export type TreePage = Readonly<{
 }>;
 
 /** 一Fileの取得済み差分全体と未追跡状態を返す。 */
-export type FileDiff = Readonly<{
+export type WorkspaceStagingDiff = Readonly<{
   path: string;
-  preparedPatch: string;
-  workingPatch: string;
-  unregistered: boolean;
+  stagedPatch: string;
+  unstagedPatch: string;
+  untracked: boolean;
 }>;
 
 /** 固定Commit内の一Fileを、作業Treeに依存せず読み取る。 */
@@ -171,32 +180,32 @@ export type CommitTemporary = Readonly<{
   identity: string | null;
 }>;
 
-/** 正本の期待HEADと取込元Workspace、Git履歴の相関に使う識別子。 */
-export type WorkspaceCommitMergeRequest = Readonly<{
-  baseCommit: string;
-  sourceCommit: string;
-  targetBranch: string;
-  expectedHead: string;
-  worktree: WorktreeTarget;
-  operationId: string;
-  observeOnly?: boolean;
-}>;
-/** Merge結果・現在Revision・発行有無と未確認状態。 */
-export type CommitMergeResult = Readonly<{
-  status: "completed" | "blocked";
-  reason: string;
-  sourceCommit: string;
-  commitId: string | null;
-  effectIssued: boolean;
-  /** 取込先のGit処置を発行したか。 */
-  targetEffectIssued?: boolean;
-}>;
+/** 通常のマージで確認したHEAD、Gitが残した競合・拒否、または結果不明。 */
+export type WorkspaceMergeResult =
+  | Readonly<{ status: "merged"; head: string }>
+  | Readonly<{ status: "already_integrated"; head: string }>
+  | Readonly<{
+      status: "blocked";
+      reason:
+        | "not_authorized"
+        | "commit_merge_input_invalid"
+        | "commit_merge_source_changed"
+        | "commit_merge_target_changed"
+        | "commit_merge_in_progress"
+        | "commit_merge_conflict"
+        | "commit_merge_driver_unsupported";
+    }>
+  | Readonly<{
+      status: "unconfirmed";
+      reason: "commit_merge_outcome_unknown";
+    }>;
 
 /** 現在Fileを読む。比較基準の省略時は同じ観測のHEADを使う。 */
 export type FileReadRequest = Readonly<{
   baseCommit?: string | undefined;
   path: string;
   worktree?: Readonly<WorktreeTarget & { expectedHead: string }>;
+  trackedOnly?: true;
 }>;
 /** 現在Worktreeから読んだFile内容と比較・取得結果。 */
 export type WorkingFile = Readonly<{

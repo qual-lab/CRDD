@@ -7,14 +7,13 @@
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { dockerResourceLocatorIsValid } from "./validation.ts";
 import path from "node:path";
 import { types } from "node:util";
 import { observeDockerDirectoryIdentity } from "../docker-cli/config.ts";
 import {
-  type IsolationSettings,
   captureIsolationSettings,
   createDockerCliEnvironment,
+  type IsolationSettings,
 } from "../docker-cli/environment.ts";
 import {
   type DockerCliTrustSnapshot,
@@ -38,6 +37,7 @@ import type {
   ContainerResourceTarget,
   ResourceSnapshot,
 } from "./types.ts";
+import { dockerResourceLocatorIsValid } from "./validation.ts";
 
 /**
  * 固定CLIと限定環境を借用する。
@@ -72,7 +72,7 @@ export function createDockerContainerBinding(
     throw Error("docker_backend_platform_unsupported");
   let snapshot: DockerCliTrustSnapshot;
   try {
-    snapshot = observeTrustedDockerCli(settings);
+    snapshot = observeTrustedDockerCli();
   } catch {
     throw Error("docker_cli_untrusted");
   }
@@ -346,7 +346,6 @@ export function inspectDockerContainer(
     (argv) => run(binding, argv),
     "container",
     captured.id,
-    64 * 1024,
   );
   if (
     configuration
@@ -459,7 +458,6 @@ export function cleanupDockerContainer(
         (argv) => run(binding, argv),
         "container",
         captured.id,
-        64 * 1024,
       ),
       {
         kind: "container",

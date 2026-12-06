@@ -7,19 +7,25 @@
 import type { SpawnSyncReturns } from "node:child_process";
 import { runGitReadCommand } from "../git/read.ts";
 import { executeGit, inspectGitExternalFilters } from "../git/execute.ts";
+import { observeWorkspaceGitTarget } from "../worktree/crud.ts";
+import { isCommitId } from "./commit.ts";
+import { readWorktreeFileBytes } from "./files.ts";
 import { resolveVerifiedRepositoryRoot, type Repository } from "./location.ts";
 import type { ChangesResult, PathsRequest, WorkingChanges } from "./types.ts";
 
 export const LOCAL_CHANGE_SET_CONTRACT =
   "crdd-version-control/local-change-set/v1";
 export const LOCAL_CHANGE_SET_CONTRACT_REVISION = 1;
+type StageInspection = Readonly<{
+  authorize: () => boolean;
+  containsSecret: (bytes: Uint8Array) => boolean;
+}>;
 
 /** 作成受付用にcheckoutを含むfilterを確認し、通常Indexを変えず変更の有無を返す。 @trace ARCH-000009 */
 export function readWorktreeCreationDirty(repository: Repository): boolean {
   const root = resolveVerifiedRepositoryRoot(repository);
   if (root === null) throw Error("verified_repository_root_required");
-  const options = { maxBuffer: 16 * 1024 * 1024 };
-  const filters = inspectGitExternalFilters(root, options, true);
+  const filters = inspectGitExternalFilters(root, {}, true);
   if (
     filters.error ||
     filters.signal ||
@@ -28,11 +34,12 @@ export function readWorktreeCreationDirty(repository: Repository): boolean {
     filters.stderr.length !== 0
   )
     throw Error("working_tree_status_unavailable");
-  const result = executeGit(
-    root,
-    ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
-    options,
-  );
+  const result = executeGit(root, [
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=normal",
+  ]);
   if (
     result.error ||
     result.signal ||
@@ -48,9 +55,8 @@ function changePaths(
   repository: Repository,
   request: PathsRequest,
   stage: boolean,
+  inspect?: StageInspection,
 ): ChangesResult {
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (root === null) throw Error("verified_repository_root_required");
   if (
     !Array.isArray(request.paths) ||
     request.paths.length === 0 ||
@@ -69,10 +75,58 @@ function changePaths(
     )
   )
     throw Error("change_publication_paths_invalid");
+  const workspace =
+    request.workspaceId === undefined
+      ? null
+      : observeWorkspaceGitTarget(repository, request.workspaceId);
+  const root =
+    workspace?.directory ?? resolveVerifiedRepositoryRoot(repository);
+  if (root === null) throw Error("verified_repository_root_required");
   const started = performance.now();
-  const maxBuffer = 4 * 1024 * 1024;
   const deadline = started + 30_000;
-  if (stage && !stageFiltersAreSafe(root, request.paths, deadline, maxBuffer))
+  const options = {
+    configuration: "repository",
+    ...(workspace && { gitDirectory: workspace.gitDirectory }),
+  } as const;
+  const rejected = (reason: string, rejectedPath?: string): ChangesResult =>
+    Object.freeze({
+      status: "blocked",
+      reason,
+      ...(rejectedPath !== undefined && { rejectedPath }),
+      effectIssued: false,
+      effectConfirmed: false,
+      revisionIdentity: null,
+      automaticRetryIssued: false,
+      forcePublicationIssued: false,
+    });
+  let selected: readonly string[] | undefined;
+  if (stage && inspect) {
+    try {
+      selected = listStagePaths(root, request.paths, deadline, options);
+      if (
+        !request.paths.every((candidate) =>
+          selected?.some(
+            (file) => file === candidate || file.startsWith(`${candidate}/`),
+          ),
+        )
+      )
+        return rejected("prepare_rejected");
+      for (const file of selected) {
+        if (performance.now() >= deadline)
+          return rejected("prepare_inspection_unavailable");
+        // ENOENTは追跡済みの削除。リンクや辿り直せないファイルは検査済みにしない。
+        const bytes = readWorktreeFileBytes(root, file);
+        if (bytes !== null && inspect.containsSecret(bytes))
+          return rejected("prepare_secret_detected", file);
+      }
+    } catch {
+      return rejected("prepare_inspection_unavailable");
+    }
+  }
+  if (
+    stage &&
+    !stageFiltersAreSafe(root, request.paths, deadline, options, selected)
+  )
     return Object.freeze({
       status: "blocked",
       reason: "prepare_external_filter_unavailable",
@@ -93,32 +147,80 @@ function changePaths(
       automaticRetryIssued: false,
       forcePublicationIssued: false,
     });
+  if (stage) workspace?.check();
+  if (inspect && !inspect.authorize())
+    return rejected("repository_action_not_authorized");
   const execution = executeGit(
     root,
     stage
-      ? ["add", "--", ...request.paths]
+      ? selected
+        ? ["add", "--pathspec-from-file=-", "--pathspec-file-nul"]
+        : ["add", "--", ...request.paths]
       : ["reset", "--quiet", "HEAD", "--", ...request.paths],
-    { maxBuffer, configuration: "repository", timeout },
+    {
+      ...options,
+      timeout,
+      ...(selected && { input: Buffer.from(`${selected.join("\0")}\0`) }),
+    },
   );
+  let current = true;
+  try {
+    workspace?.check();
+  } catch {
+    current = false;
+  }
+  const unknown = !current || !!execution.error || !!execution.signal;
   const operation = stage ? "prepare" : "unprepare";
   return Object.freeze({
-    status:
-      execution.error || execution.signal
-        ? "unknown"
-        : execution.status === 0
-          ? "completed"
-          : "blocked",
-    reason:
-      execution.error || execution.signal
-        ? "repository_effect_unknown"
-        : `${operation}_${execution.status === 0 ? "completed" : "rejected"}`,
+    status: unknown
+      ? "unknown"
+      : execution.status === 0
+        ? "completed"
+        : "blocked",
+    reason: unknown
+      ? "repository_effect_unknown"
+      : `${operation}_${execution.status === 0 ? "completed" : "rejected"}`,
     effectIssued: true,
-    effectConfirmed:
-      !execution.error && !execution.signal && execution.status === 0,
+    effectConfirmed: !unknown && execution.status === 0,
     revisionIdentity: null,
     automaticRetryIssued: false,
     forcePublicationIssued: false,
   });
+}
+
+/** Directory指定もGit自身のliteral Path選択でFile集合へ展開する。 */
+function listStagePaths(
+  root: string,
+  paths: readonly string[],
+  deadline: number,
+  options: Parameters<typeof inspectGitExternalFilters>[1],
+) {
+  const timeout = Math.ceil(deadline - performance.now());
+  if (timeout <= 0) throw Error("prepare_inspection_unavailable");
+  const files = executeGit(
+    root,
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      ...paths,
+    ],
+    { ...options, timeout },
+  );
+  if (files.error || files.signal || files.status !== 0)
+    throw Error("prepare_inspection_unavailable");
+  const source = new TextDecoder("utf8", {
+    fatal: true,
+    ignoreBOM: true,
+  }).decode(files.stdout);
+  if (source !== "" && !source.endsWith("\0"))
+    throw Error("prepare_inspection_unavailable");
+  const selected = [...new Set(source.split("\0").filter(Boolean))];
+  validatePaths(selected, "stage_filters");
+  return selected;
 }
 
 /** 同じ有効設定で、今回追加するPathに外部clean／processが適用されないことを確認する。 */
@@ -126,12 +228,12 @@ function stageFiltersAreSafe(
   root: string,
   paths: readonly string[],
   deadline: number,
-  maxBuffer: number,
+  options: Parameters<typeof inspectGitExternalFilters>[1],
+  inspected?: readonly string[],
 ): boolean {
   try {
     const filters = inspectGitExternalFilters(root, {
-      maxBuffer,
-      configuration: "repository",
+      ...options,
       timeout: Math.max(1, Math.ceil(deadline - performance.now())),
     });
     if (filters.error || filters.signal || performance.now() >= deadline)
@@ -148,27 +250,8 @@ function stageFiltersAreSafe(
       if (!match?.[1]) return false;
       drivers.add(match[1]);
     }
-    // Directory指定もGit自身のliteral Path選択でFile集合へ展開する。
-    const timeout = Math.ceil(deadline - performance.now());
-    if (timeout <= 0) return false;
-    const files = executeGit(
-      root,
-      [
-        "ls-files",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "-z",
-        "--",
-        ...paths,
-      ],
-      { maxBuffer, configuration: "repository", timeout },
-    );
-    if (files.error || files.signal || files.status !== 0) return false;
-    const source = decode(files.stdout);
-    if (source !== "" && !source.endsWith("\0")) return false;
-    const selected = [...new Set(source.split("\0").filter(Boolean))];
-    validatePaths(selected, "stage_filters");
+    const selected =
+      inspected ?? listStagePaths(root, paths, deadline, options);
     if (selected.length === 0) return performance.now() < deadline;
     const remaining = Math.ceil(deadline - performance.now());
     if (remaining <= 0) return false;
@@ -176,8 +259,7 @@ function stageFiltersAreSafe(
       root,
       ["check-attr", "-z", "--stdin", "filter"],
       {
-        maxBuffer,
-        configuration: "repository",
+        ...options,
         timeout: remaining,
         input: Buffer.from(`${selected.join("\0")}\0`),
       },
@@ -215,8 +297,9 @@ function stageFiltersAreSafe(
 export function stagePaths(
   repository: Repository,
   request: PathsRequest,
+  inspect?: StageInspection,
 ): ChangesResult {
-  return changePaths(repository, request, true);
+  return changePaths(repository, request, true, inspect);
 }
 
 /** 指定Worktreeの明示PathだけをHEADのStage状態へ戻す。作業Fileは変更しない。 */
@@ -354,13 +437,34 @@ function uniqueSorted(
 export function readWorkingChanges(
   capability: Repository,
   comparisonBase: unknown,
+  workspace?: Readonly<{ workspaceId: string; expectedHead: string }>,
 ): WorkingChanges {
   validateComparisonBase(comparisonBase);
-  const repositoryRoot = resolveVerifiedRepositoryRoot(capability);
+  if (workspace && !isCommitId(workspace.expectedHead))
+    throw new Error("change_comparison_base_invalid");
+  const pinned =
+    workspace &&
+    observeWorkspaceGitTarget(
+      capability,
+      workspace.workspaceId,
+      workspace.expectedHead,
+    );
+  if (
+    workspace &&
+    (!isCommitId(comparisonBase) ||
+      comparisonBase.length !== workspace.expectedHead.length)
+  )
+    throw new Error("change_comparison_base_invalid");
+  const repositoryRoot =
+    pinned?.directory ?? resolveVerifiedRepositoryRoot(capability);
   if (repositoryRoot === null)
     throw new Error("verified_repository_root_required");
-  const runCommand = (args: readonly string[]) =>
-    runGitReadCommand(repositoryRoot, args, 16 * 1024 * 1024);
+  const runCommand = (args: readonly string[]) => {
+    pinned?.check();
+    const result = runGitReadCommand(repositoryRoot, args);
+    pinned?.check();
+    return result;
+  };
   const observed = Object.freeze({
     revisionChanges: parsePaths(
       runCommand([
@@ -370,7 +474,9 @@ export function readWorkingChanges(
         "--name-only",
         "--no-renames",
         "-z",
-        `${comparisonBase}...HEAD`,
+        ...(workspace
+          ? [comparisonBase, workspace.expectedHead, "--"]
+          : [`${comparisonBase}...HEAD`]),
       ]),
       "revision_changes",
     ),
@@ -383,7 +489,7 @@ export function readWorkingChanges(
         "--name-only",
         "--no-renames",
         "-z",
-        "HEAD",
+        workspace?.expectedHead ?? "HEAD",
       ]),
       "prepared_changes",
     ),

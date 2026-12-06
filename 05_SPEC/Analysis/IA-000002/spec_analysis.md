@@ -18,7 +18,7 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 |---|---|---|---|---|
 | [UX-000002](../../../03_IA/Analysis/UX-000002/ia_analysis.md) | プロジェクト運営者／PM／複数AIへ仕事を委ねる時 | 目的、対象範囲、担い手、決定権限、入力、候補、取消、回復 | 準備中／許可待ち／実行中／停止。権限発行前後を分ける | 目的→範囲と担い手→許可→実行 |
 | [UX-000003](../../../03_IA/Analysis/UX-000003/ia_analysis.md) | プロジェクト運営者／PM／委任した仕事の応答を待つ時 | 作業（Task）、実行主体、現在状態、判断、入力、次の行動 | 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed） | Task→現在状態→判断要否→待機・入力・取消・回復 |
-| [UX-000005](../../../03_IA/Analysis/UX-000005/ia_analysis.md) | プロジェクト運営者／PM／プロジェクトの成果をまとめて任せる時 | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質 | Task完了／Objective受入／Milestone受入を別にする | Milestone→目的と受入条件→Task根拠→受入判断 |
+| [UX-000005](../../../03_IA/Analysis/UX-000005/ia_analysis.md) | プロジェクト運営者／PM／プロジェクトの成果をまとめて任せる時 | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質 | Task完了とObjectiveの成果受入を区別する | （割当があれば節目→）目的と受入条件→Taskの根拠→成果受入 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -29,17 +29,18 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 | 対象 | 利用者にとっての意味 | 識別・関係 |
 |---|---|---|
 | プロジェクト（Project） | 継続する活動の境界 | プロジェクト識別子（Project ID） |
-| 節目（Milestone） | 人が委ね受入を判断する到達点 | Projectに属する安定ID |
-| 目的（Objective） | Milestoneを成立させる目的 | Milestoneに属する安定ID |
-| 作業（Task） | 実行可能な仕事単位 | Objectiveと作業識別子（Task Identity） |
+| 節目（Milestone） | ロードマップ上の到達点 | 対象リポジトリのロードマップ上のラベル |
+| 目的（Objective） | 成果の目的と完了条件を持つ単位 | リポジトリ内のObjective ID。節目との関連は任意 |
+| 作業（Task） | 実行可能な仕事単位 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない |
 | 決定権限 | 誰が何を決められるか | 対象・主体・時点へ結合 |
-| 受入条件 | 上位成果を受け入れる条件 | Milestone／Objectiveへ結合 |
+| 受入条件 | Objectiveの成果を受け入れる条件 | Objectiveへ結合 |
 
 ```text
 [O: プロジェクト（Project）] --含む--> [O: 節目（Milestone）]
-[O: 節目（Milestone）] --含む--> [O: 目的（Objective）]
-[O: 目的（Objective）] --含む--> [O: 作業（Task）]
-[O: 節目（Milestone）] --受入条件を持つ--> [O: 受入条件]
+[O: プロジェクト（Project）] --含む--> [O: 目的（Objective）]
+[O: 目的（Objective）] --任意に関連付く--> [O: 節目（Milestone）]
+[O: 目的（Objective）] --所属作業を持つ（単発作業は所属しない）--> [O: 作業（Task）]
+[O: 目的（Objective）] --受入条件を持つ--> [O: 受入条件]
 [O: 作業（Task）] --制約される--> [O: 決定権限]
 ```
 
@@ -53,7 +54,7 @@ UX、UIまたはREQを直接読んで不足を補完しない。この分析はI
 
 - `UX-000002`: 準備中／許可待ち／実行中／停止。権限発行前後を分ける
 - `UX-000003`: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）
-- `UX-000005`: Task完了／Objective受入／Milestone受入を別にする
+- `UX-000005`: Task完了とObjectiveの成果受入を区別する
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 

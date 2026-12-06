@@ -578,9 +578,17 @@
       ]
     },
     {
-      "symbolId": "executor.test.unit.legacy-snapshot",
+      "symbolId": "executor.test.support.isolation-steps",
+      "kind": "file",
+      "path": "tests/support/isolation-steps.ts",
+      "archIds": [
+        "ARCH-000008"
+      ]
+    },
+    {
+      "symbolId": "executor.test.unit.isolation-step-snapshot",
       "kind": "test-suite",
-      "path": "tests/unit/legacy-snapshot.contract.test.ts",
+      "path": "tests/unit/isolation-step-snapshot.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
@@ -588,7 +596,7 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "executor.verification.test-entry"
+        "executor.test.support.isolation-steps"
       ]
     },
     {

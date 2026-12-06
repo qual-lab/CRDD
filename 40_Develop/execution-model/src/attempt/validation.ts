@@ -3,30 +3,23 @@
  * @responsibility I/Oや新しい権限を発行せず、モデル固有の受入条件を判定する。
  * @trace ARCH-000008
  */
-import { ID } from "../composition/validation.ts";
 
 import { createHash } from "node:crypto";
 import { types } from "node:util";
-import {
-  matchesOperationHistory,
-  repairSummaryBytes,
-} from "../history/records.ts";
-import type { ExecutionStateSnapshot } from "../composition/types.ts";
+import { RESOURCE_ID } from "../identity/validation.ts";
 import {
   encodeStateValue,
   hasExecutionStateRecordKeys,
   isSha256Hex,
   snapshotStateRecord,
-} from "../composition/validation.ts";
-import { inspectExecutionSelection } from "../task/validation.ts";
+} from "../record/values.ts";
+import { inspectExecutionSelection } from "../selection.ts";
 import type {
   DirectoryIdentity,
   DirectoryObservation,
   ExecutionOperationRecord,
   HostOperationRecord,
-  OperationRecord,
   OperationResources,
-  OperationState,
   RepairAction,
   RepairCheckpoint,
   RepairDisposalCheckpoint,
@@ -36,31 +29,6 @@ import type {
   RestartCheckpoint,
 } from "./types.ts";
 import { dockerProcessControllerPublicCompletionReasons } from "./types.ts";
-
-/** 元操作IDに属する唯一のHost保存記録を同じStateから取得する。 @trace ARCH-000008 */
-export function readOperationHost(
-  operations: readonly OperationRecord[],
-  operation: ExecutionOperationRecord,
-): HostOperationRecord | null {
-  const operationId = JSON.parse(operation.identityJson).operationId;
-  const hosts = operations.filter(
-    (item): item is HostOperationRecord =>
-      item.kind === "host_operation" && item.operationId === operationId,
-  );
-  return hosts.length === 1 ? (hosts[0] ?? null) : null;
-}
-
-/** 一つの状態内のHostを識別子で引く。重複は唯一のHostとみなさない。 @trace ARCH-000008 */
-export function indexOperationHosts(operations: readonly OperationRecord[]) {
-  const hosts = new Map<string, HostOperationRecord | null>();
-  for (const operation of operations)
-    if (operation.kind === "host_operation")
-      hosts.set(
-        operation.operationId,
-        hosts.has(operation.operationId) ? null : operation,
-      );
-  return hosts;
-}
 
 /**
  * 有限な修復checkpointを独立した凍結DTOへ復号する。
@@ -542,26 +510,9 @@ export function createEnvironmentRepairDisposalCheckpoint(): RepairDisposalCheck
   return Object.freeze({ directories: Object.freeze(result) });
 }
 
-/**
- * 修復専用の終端・処置・履歴条件を同じ判定で確認する。
- * @responsibility Taskの配送・ACK条件を修復へ流用せず、二つの保存codecで条件を共用する。
- * @trace ARCH-000008
- * @input operation: codec検証済み修復、snapshot: 同じ保存の回復・配送区画。
- * @returns 終了条件が成立する場合だけtrue。
- * @precondition 物理Ownerが現在の保存資格と履歴読戻しを別途確認する。
- * @postcondition 保存値や他操作を変更しない。
- * @effect N/A: メモリ内の同期比較だけ。
- * @failure 未回収かつ引渡し未確定の保持物・未終端・未確認履歴・同ID参照はfalse。
- * @invariant 通常更新の暗黙除去拒否とTask終了契約を変更しない。
- * @boundary 修復現在状態と既存completion Writer。
- * @security 候補生成を削除許可や実資源不存在の観測にしない。
- * @concurrency 元版・履歴・現在Ownerの再照合は物理Writerが所有する。
- */
-export function repairCanComplete(
+/** 履歴の有無と分離し、元の修復の結果・技術終端・処置判断だけを確認する。 */
+export function repairEffectsSettled(
   operation: RepairOperationRecord,
-  snapshot: Readonly<{
-    unresolvedRecoveries: readonly Readonly<{ recoveryId: string }>[];
-  }>,
 ): boolean {
   return !(
     operation.phase !== "settling" ||
@@ -585,75 +536,24 @@ export function repairCanComplete(
         operation.checkpoint.stale === "retained" &&
         operation.retention !== undefined)
     ) ||
-    operation.history?.confirmed !== true ||
-    JSON.parse(operation.identityJson).consumer !== "coordinator_cli" ||
-    snapshot.unresolvedRecoveries.some(
-      (item) => item.recoveryId === operation.recoveryId,
-    )
+    JSON.parse(operation.identityJson).consumer !== "coordinator_cli"
   );
 }
 
 /**
- * 技術実行区画を保存Envelopeから独立して検証する。
- * @responsibility Operation、exact回復参照、配送待ちの構造と相関を検証する。
+ * Repository結合済みのDocker一記録を、対応するHostと照合して読む。
  * @trace ARCH-000008
- * @input snapshot: 復号済みの現在集合、repositoryBinding: 検証済みRepository結合。
- * @returns 全ての構造・相関条件が成立した版のTask参照、又はnull。
- * @precondition 入力はJSONから復号され、保存Rootの検証は呼出し側が行う。
- * @postcondition 未知区画や孤立参照を受理しない。
- * @effect N/A: 同期の値検査だけ。
- * @failure 不正構造・相関不一致はnull。
- * @invariant 保存形式の検証と実資源観測を同一視しない。
- * @boundary 保存Envelopeと技術実行モデル。
- * @security 保存内容を処置Authorityへ昇格しない。
- * @concurrency N/A: 共有状態を変更しない。
+ * @precondition 入力は正規JSONの復号値、Hostは同じ観測境界の値。
+ * @boundary 保存形式・回収・再起動Authorityは所有せず、Hostは同じ観測境界から受ける。
  */
-export function inspectExecutionState(
-  snapshot: Pick<ExecutionStateSnapshot, "operations" | "unresolvedRecoveries">,
+export function inspectDockerOperationRecord(
+  value: unknown,
   repositoryBinding: string,
-): Readonly<{
-  tasks: ReadonlyMap<
-    string,
-    Readonly<{ operation: ExecutionOperationRecord; host: HostOperationRecord }>
-  >;
-  recoveryIdsByTask: ReadonlyMap<string, readonly string[]>;
-}> | null {
-  if (
-    !Array.isArray(snapshot.operations) ||
-    !Array.isArray(snapshot.unresolvedRecoveries)
-  )
-    return null;
-  const operations = new Map<string, OperationRecord>();
-  const hosts = indexOperationHosts(snapshot.operations);
-  const tasks = new Map<
-    string,
-    { operation: ExecutionOperationRecord; host: HostOperationRecord }
-  >();
-  const recoveryIdsByTask = new Map<string, string[]>();
-  let unresolvedRestarts = 0;
-  let unresolvedRepairs = 0;
-  let previousNonce = "";
-  for (const operation of snapshot.operations) {
-    if (operation.kind === "host_operation") {
-      if (!decodeHostOperation(operation)) return null;
-      const nonce = operationNonce(operation);
-      if (nonce <= previousNonce) return null;
-      previousNonce = nonce;
-      operations.set(nonce, operation);
-      continue;
-    }
-    if (operation.kind === "docker_repair") {
-      if (!validRepairOperation(operation, repositoryBinding as string))
-        return null;
-      const nonce = operationNonce(operation);
-      if (nonce <= previousNonce) return null;
-      previousNonce = nonce;
-      operations.set(nonce, operation);
-      if (operation.phase !== "terminal" && ++unresolvedRepairs > 1)
-        return null;
-      continue;
-    }
-    if (operation.kind !== "docker_task") return null;
+  findHost: (operationId: string) => HostOperationRecord | null | undefined,
+) {
+  try {
+    const operation = value as ExecutionOperationRecord;
+    if (operation?.kind !== "docker_task") return null;
     if (
       !hasExecutionStateRecordKeys(operation, [
         "kind",
@@ -667,15 +567,12 @@ export function inspectExecutionState(
         "execution",
         "primaryFailure",
         "outcome",
-        "summarySha256",
-        "history",
       ])
     )
       return null;
     const recovery = parseDockerTaskRecoveryId(operation.recoveryId);
     if (
       !recovery ||
-      recovery.operationNonce <= previousNonce ||
       typeof operation.identityJson !== "string" ||
       !operation.identityJson.endsWith("\n")
     )
@@ -696,7 +593,7 @@ export function inspectExecutionState(
         identity.stableLogicalHomeBindingHash
     )
       return null;
-    previousNonce = recovery.operationNonce;
+    let restartUnsettled = false;
     if (operation.dockerRestart !== null) {
       const restart = decodeDockerRestartCheckpoint(operation.dockerRestart);
       if (
@@ -710,16 +607,12 @@ export function inspectExecutionState(
           )
       )
         return null;
-      if (restart.result === null || !isDockerRestartCheckpointSettled(restart))
-        unresolvedRestarts += 1;
-      if (unresolvedRestarts > 1) return null;
+      restartUnsettled =
+        restart.result === null || !isDockerRestartCheckpointSettled(restart);
     }
-    operations.set(recovery.operationNonce, operation);
     if (
       !["executing", "settling", "terminal"].includes(operation.phase) ||
-      !["held", "released", "unknown"].includes(operation.lease) ||
-      (operation.summarySha256 !== null &&
-        !isSha256Hex(operation.summarySha256))
+      !["held", "released", "unknown"].includes(operation.lease)
     )
       return null;
     if (
@@ -730,13 +623,13 @@ export function inspectExecutionState(
       )
     )
       return null;
-    const host = hosts.get(identity.operationId);
-    if (!host || host.purpose === "isolation_probe") return null;
-    tasks.set(operation.recoveryId, { operation, host });
-    const taskId = identity.recoveryCorrelationId ?? identity.operationId;
-    const recoveryIds = recoveryIdsByTask.get(taskId);
-    if (recoveryIds) recoveryIds.push(operation.recoveryId);
-    else recoveryIdsByTask.set(taskId, [operation.recoveryId]);
+    const host = findHost(identity.operationId);
+    if (
+      !host ||
+      host.operationId !== identity.operationId ||
+      host.purpose === "isolation_probe"
+    )
+      return null;
     const execution = operation.execution;
     if (
       !hasExecutionStateRecordKeys(execution, [
@@ -755,11 +648,55 @@ export function inspectExecutionState(
       execution.workspaceReusable !== false
     )
       return null;
-    if (
-      !validPrimaryFailure(operation.primaryFailure) ||
-      !validOutcome(operation.outcome)
-    )
+    const outcome = operation.outcome;
+    if (!validPrimaryFailure(operation.primaryFailure)) return null;
+    if (outcome?.reason === WORK_DOCKER_NOT_ISSUED) {
+      if (
+        !hasExecutionStateRecordKeys(outcome, [
+          "status",
+          "reason",
+          "cleanupConfirmed",
+        ]) ||
+        outcome.status !== "blocked" ||
+        operation.phase !== "terminal" ||
+        operation.lease !== "released" ||
+        !hasOnlyUnissuedTaskResources(operation.resources) ||
+        restartUnsettled ||
+        operation.primaryFailure !== null ||
+        outcome.cleanupConfirmed !== true ||
+        execution.ownerEffect !== "disabled" ||
+        execution.providerStart !== "not_started" ||
+        execution.externalSend !== "not_issued" ||
+        execution.sharedWrite !== "not_issued" ||
+        host.purpose !== "task" ||
+        host.resources !== null ||
+        host.phase !== "terminal" ||
+        host.cleanup !== "confirmed"
+      )
+        return null;
+    } else if (outcome?.reason === WORK_DOCKER_RESOURCES_RECOVERED) {
+      if (
+        !hasExecutionStateRecordKeys(outcome, [
+          "status",
+          "reason",
+          "cleanupConfirmed",
+        ]) ||
+        outcome.status !== "blocked" ||
+        outcome.cleanupConfirmed !== true ||
+        operation.phase !== "terminal" ||
+        operation.lease !== "released" ||
+        execution.ownerEffect !== "disabled" ||
+        host.purpose !== "task" ||
+        host.phase !== "terminal" ||
+        host.cleanup !== "confirmed" ||
+        host.resources !== null ||
+        restartUnsettled ||
+        !areTaskResourcesSettled(operation)
+      )
+        return null;
+    } else if (!validOutcome(outcome)) {
       return null;
+    }
     if (
       Object.hasOwn(
         ATTEMPT_START_FAILURE_STAGES,
@@ -794,61 +731,21 @@ export function inspectExecutionState(
         !areTaskResourcesSettled(operation))
     )
       return null;
-    if ((operation.summarySha256 === null) !== (operation.history === null))
-      return null;
-    if (operation.history !== null) {
-      const history = operation.history;
-      if (
-        !operation.outcome ||
-        !hasExecutionStateRecordKeys(history, [
-          "occurredAt",
-          "lineSha256",
-          "confirmed",
-        ]) ||
-        typeof history.occurredAt !== "string" ||
-        !Number.isFinite(Date.parse(history.occurredAt)) ||
-        new Date(Date.parse(history.occurredAt)).toISOString() !==
-          history.occurredAt ||
-        !isSha256Hex(history.lineSha256) ||
-        typeof history.confirmed !== "boolean" ||
-        !matchesOperationHistory(operation, identity, history)
-      )
-        return null;
-    }
+    return {
+      operation,
+      host,
+      recovery,
+      taskId: identity.recoveryCorrelationId ?? identity.operationId,
+      taskAttempt: identity.taskAttempt as number,
+      recoveryCorrelationId:
+        typeof identity.recoveryCorrelationId === "string"
+          ? identity.recoveryCorrelationId
+          : null,
+      restartUnsettled,
+    };
+  } catch {
+    return null;
   }
-  let previousRecovery = "";
-  for (const recovery of snapshot.unresolvedRecoveries) {
-    const referencedOperation = operations.get(recovery.operationNonce);
-    if (
-      !hasExecutionStateRecordKeys(recovery, [
-        "operationNonce",
-        "recoveryId",
-        "reason",
-        "obligations",
-      ]) ||
-      recovery.operationNonce <= previousRecovery ||
-      referencedOperation?.kind !== "docker_task" ||
-      referencedOperation.recoveryId !== recovery.recoveryId ||
-      !finalReasons.has(recovery.reason) ||
-      !Array.isArray(recovery.obligations) ||
-      recovery.obligations.length === 0 ||
-      recovery.obligations.length > 4
-    )
-      return null;
-    previousRecovery = recovery.operationNonce;
-    let previousObligation = "";
-    for (const obligation of recovery.obligations) {
-      if (
-        !["docker_resources", "host_cleanup", "lease_release"].includes(
-          obligation,
-        ) ||
-        obligation <= previousObligation
-      )
-        return null;
-      previousObligation = obligation;
-    }
-  }
-  return { tasks, recoveryIdsByTask };
 }
 
 /**
@@ -883,8 +780,6 @@ export function validRepairOperation(
       ...(Object.hasOwn(operation, "retention") ? ["retention"] : []),
       "primaryFailure",
       "outcome",
-      "summarySha256",
-      "history",
     ]) ||
     operation.kind !== "docker_repair" ||
     typeof operation.identityJson !== "string"
@@ -908,7 +803,7 @@ export function validRepairOperation(
       typeof identity.operationId !== "string" ||
       !/^OP-[0-9]{6,}$/u.test(identity.operationId) ||
       typeof identity.consumer !== "string" ||
-      !ID.test(identity.consumer) ||
+      !RESOURCE_ID.test(identity.consumer) ||
       `${JSON.stringify(identity)}\n` !== operation.identityJson
     )
       return false;
@@ -962,8 +857,6 @@ export function validRepairOperation(
         !Number.isFinite(Date.parse(disposal.decidedAt)) ||
         new Date(disposal.decidedAt).toISOString() !== disposal.decidedAt ||
         !decodeEnvironmentRepairDisposalCheckpoint(disposal.checkpoint) ||
-        (!isRepairDisposalSettled(disposal.checkpoint) &&
-          (operation.summarySha256 !== null || operation.history !== null)) ||
         operation.phase !== "settling" ||
         operation.outcome?.status !== "recovered" ||
         operation.primaryFailure !== null ||
@@ -1036,49 +929,10 @@ export function validRepairOperation(
         operation.disposition === "pending_human_decision")
     )
       return false;
-    if ((operation.summarySha256 === null) !== (operation.history === null))
-      return false;
-    if (operation.history === null) return true;
-    const history = operation.history;
-    return (
-      repairCanSummarize(operation) &&
-      hasExecutionStateRecordKeys(history, [
-        "occurredAt",
-        "lineSha256",
-        "confirmed",
-      ]) &&
-      typeof history.occurredAt === "string" &&
-      Number.isFinite(Date.parse(history.occurredAt)) &&
-      new Date(history.occurredAt).toISOString() === history.occurredAt &&
-      (operation.retention === undefined ||
-        history.occurredAt === operation.retention.decidedAt) &&
-      typeof history.confirmed === "boolean" &&
-      isSha256Hex(history.lineSha256) &&
-      matchesOperationHistory(operation, identity, history)
-    );
+    return true;
   } catch {
     return false;
   }
-}
-
-/**
- * 検査済みvariantの共通操作世代を取り出す。
- * @responsibility Task専用回復ID parserへ修復IDを渡さない。
- * @trace ARCH-000008
- * @input operation: 検査済みの一操作。
- * @returns 不変Identityに保存した64hex世代。
- * @precondition operationは現在codecが検査済み。
- * @postcondition 返却値からAuthorityを生成しない。
- * @effect N/A: 局所JSONの読取りのみ。
- * @failure 不正JSONは外側codecへ例外を返す。
- * @invariant 異なるvariantで同じ世代を重複させない。
- * @boundary 現在操作の相関と順序。
- * @security 任意PathやHomeを参照しない。
- * @concurrency N/A: 同期値読取り。
- */
-export function operationNonce(operation: OperationRecord): string {
-  if (operation.kind === "host_operation") return operation.operationId;
-  return JSON.parse(operation.identityJson).operationNonce;
 }
 
 /**
@@ -1097,12 +951,6 @@ export function decodeHostOperation(
       "recoveryId",
       "purpose",
       "resources",
-      ...(value !== null &&
-      typeof value === "object" &&
-      !types.isProxy(value) &&
-      Object.hasOwn(value, "git")
-        ? ["git"]
-        : []),
       "createdAt",
       "phase",
       "rootIdentity",
@@ -1171,99 +1019,13 @@ export function decodeHostOperation(
       if (!receipt) return null;
       receipts[name as keyof typeof receipts] = receipt;
     }
-    const git: NonNullable<HostOperationRecord["git"]>[number][] = [];
-    const hasGit = Object.hasOwn(operation, "git");
-    if (hasGit) {
-      if (
-        operation.purpose !== "task" ||
-        !Array.isArray(operation.git) ||
-        types.isProxy(operation.git)
-      )
-        return null;
-      const descriptors = Object.getOwnPropertyDescriptors(operation.git);
-      const count = operation.git.length;
-      if (
-        Reflect.ownKeys(descriptors).some(
-          (key) =>
-            typeof key !== "string" ||
-            (key !== "length" &&
-              (!/^(0|[1-9][0-9]*)$/u.test(key) || Number(key) >= count)),
-        )
-      )
-        return null;
-      for (let index = 0; index < operation.git.length; index++) {
-        const descriptor = descriptors[String(index)];
-        const item =
-          descriptor && "value" in descriptor
-            ? capture(descriptor.value, [
-                "name",
-                "commitId",
-                "temporary",
-                "request",
-                "cleanup",
-              ])
-            : null;
-        const expected = `refs/heads/crdd/operation/${operation.operationId}/${index === 0 ? "baseline" : `candidate-${index}`}`;
-        if (
-          !item ||
-          item.name !== expected ||
-          !(
-            item.commitId === null ||
-            (typeof item.commitId === "string" &&
-              /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(item.commitId))
-          ) ||
-          !["not_issued", "unknown", "confirmed"].includes(
-            item.request as string,
-          ) ||
-          !["pending", "confirmed"].includes(item.cleanup as string) ||
-          (item.request !== "not_issued" && item.commitId === null)
-        )
-          return null;
-        const temporary =
-          item.temporary === null
-            ? null
-            : capture(item.temporary, ["relativePath", "identity"]);
-        // 旧記録は読み戻せる範囲を狭めない。物理回収では記録したexact Pathと実体を照合する。
-        if (
-          item.temporary !== null &&
-          (!temporary ||
-            typeof temporary.relativePath !== "string" ||
-            !new RegExp(
-              `^\\.crdd/coordinator/${operation.operationId}/management/(?:commit-index-[A-Za-z0-9]{6}|candidate-index-[A-Za-z0-9]+)$`,
-              "u",
-            ).test(temporary.relativePath) ||
-            !(temporary.identity === null || isSha256Hex(temporary.identity)))
-        )
-          return null;
-        if (operation.cleanup === "confirmed" && item.cleanup !== "confirmed")
-          return null;
-        git.push(
-          Object.freeze({
-            name: item.name as string,
-            commitId: item.commitId as string | null,
-            temporary: temporary
-              ? Object.freeze({
-                  relativePath: temporary.relativePath as string,
-                  identity: temporary.identity as string | null,
-                })
-              : null,
-            request: item.request as "not_issued" | "unknown" | "confirmed",
-            cleanup: item.cleanup as "pending" | "confirmed",
-          }),
-        );
-      }
-    }
     const root =
       operation.rootIdentity === null
         ? null
         : readIdentity(operation.rootIdentity);
     if (
       (operation.rootIdentity !== null && root === null) ||
-      (root === null && Object.keys(receipts).length !== 0) ||
-      (hasGit &&
-        (operation.phase === "preparing" ||
-          root === null ||
-          Object.keys(receipts).length !== names.length))
+      (root === null && Object.keys(receipts).length !== 0)
     )
       return null;
     const resources: unknown = JSON.parse(
@@ -1309,7 +1071,6 @@ export function decodeHostOperation(
       recoveryId: operation.recoveryId as string,
       purpose: operation.purpose as HostOperationRecord["purpose"],
       resources,
-      ...(hasGit ? { git: Object.freeze(git) } : {}),
       createdAt: operation.createdAt,
       phase: operation.phase as HostOperationRecord["phase"],
       rootIdentity: root,
@@ -1403,7 +1164,7 @@ export function validateOperationIdentity(
   return (
     identity.schema === OPERATION_IDENTITY_SCHEMA &&
     typeof identity.consumer === "string" &&
-    ID.test(identity.consumer) &&
+    RESOURCE_ID.test(identity.consumer) &&
     identity.operationNonce === nonce &&
     identity.repositoryBinding === repositoryBinding &&
     isSha256Hex(identity.repositoryBinding) &&
@@ -1411,7 +1172,9 @@ export function validateOperationIdentity(
     /^OP-[0-9]{6,}$/u.test(String(identity.operationId ?? "")) &&
     inspectExecutionSelection(identity.executionSelection)?.provider ===
       identity.provider &&
-    (identity.taskAttempt === 0 || identity.taskAttempt === 1) &&
+    typeof identity.taskAttempt === "number" &&
+    Number.isSafeInteger(identity.taskAttempt) &&
+    identity.taskAttempt >= 0 &&
     [
       identity.stableLogicalHomeBindingHash,
       identity.providerHomeIdentityHash,
@@ -1442,7 +1205,7 @@ export function validateOperationIdentity(
       identity.workspaceProtected === true) &&
     (!hasCorrelation ||
       (typeof identity.recoveryCorrelationId === "string" &&
-        ID.test(identity.recoveryCorrelationId)))
+        RESOURCE_ID.test(identity.recoveryCorrelationId)))
   );
 }
 
@@ -1848,8 +1611,6 @@ export function areTaskResourcesSettled(
               operation.primaryFailure.responseObserved === false &&
               operation.primaryFailure.receiptRecorded === false &&
               operation.primaryFailure.commandObservation == null)) &&
-          operation.summarySha256 === null &&
-          operation.history === null &&
           isDockerRestartCheckpointSettled(operation.dockerRestart)))
     );
   if (book.checkpoints.every(resourceIsSettled)) return true;
@@ -1968,50 +1729,6 @@ export const repairReasons = new Set([
 ]);
 
 /**
- * 修復の終了要約へ進める共同条件を検査する。
- * @responsibility 保存値の終端条件をTask条件と分離する。
- * @trace ARCH-000008
- * @input operation: 復号済み修復。
- * @returns 成功終端または回収結果まで確定した失敗Snapshotだけtrue。
- * @precondition Identityとcheckpointは外側codecで確認する。
- * @postcondition 実行中・回収待ちを固定せず、失敗のunknown・判断待ちは維持する。
- * @effect N/A: 値の検査のみ。
- * @failure 共同条件の欠測・不一致はfalse。
- * @invariant trueは現在の実資源観測や引渡しの証明ではない。
- * @boundary 修復状態と非Authorityの終了要約。
- * @security 技術処置を許可しない。
- * @concurrency N/A: 同期処理。
- */
-export function repairCanSummarize(operation: RepairOperationRecord): boolean {
-  if (
-    operation.phase === "settling" &&
-    operation.disposition !== "pending_human_decision" &&
-    operation.checkpoint !== null &&
-    ["confirmed", "unknown"].includes(operation.checkpoint.cleanup) &&
-    (operation.outcome?.status === "blocked" ||
-      operation.outcome?.status === "cancelled")
-  )
-    return validRepairSummary(
-      JSON.parse(repairSummaryBytes(operation).toString("utf8")),
-    );
-  return (
-    operation.phase === "settling" &&
-    operation.outcome?.status === "recovered" &&
-    operation.outcome.cleanupConfirmed &&
-    operation.primaryFailure === null &&
-    operation.disposition !== "pending_human_decision" &&
-    (operation.disposition !== "discard" ||
-      (operation.disposal !== null &&
-        isRepairDisposalSettled(operation.disposal.checkpoint))) &&
-    operation.checkpoint?.engine === "ready" &&
-    operation.checkpoint.hostSafety === "safe" &&
-    operation.checkpoint.cleanup === "confirmed" &&
-    operation.checkpoint.cleanupFailure === null &&
-    isRepairCheckpointSettled(operation.checkpoint)
-  );
-}
-
-/**
  * Docker Task回復IDを技術的な相関成分へ解析する。
  * @responsibility 三成分の固定文法を検査し、解析結果から操作Authorityを発行しない。
  * @trace ARCH-000008
@@ -2074,6 +1791,10 @@ const ATTEMPT_START_FAILURE_STAGES = Object.freeze({
   docker_process_controller_home_lock_descriptor_close_unconfirmed: "home_lock",
 });
 
+export const WORK_DOCKER_NOT_ISSUED = "work_docker_recovery_not_issued";
+export const WORK_DOCKER_RESOURCES_RECOVERED =
+  "work_docker_resources_recovered";
+
 export const finalReasons = new Set<string>([
   ...dockerProcessControllerPublicCompletionReasons,
   ...Object.keys(ATTEMPT_START_FAILURE_STAGES),
@@ -2103,6 +1824,20 @@ export function resourceIsSettled(
     resource.submission === "none" ||
     resource.submission === "not_issued" ||
     (resource.receiptSource !== null && resource.observation === "absent")
+  );
+}
+
+/** 検査済みの資源記録から、発行の記録がなく未発行だけが確定しているか判定する。 @trace ARCH-000008 */
+export function hasOnlyUnissuedTaskResources(
+  book: OperationResources | null,
+): boolean {
+  return (
+    book === null ||
+    (book.checkpoints.some(({ submission }) => submission === "not_issued") &&
+      book.checkpoints.every(
+        ({ submission }) =>
+          submission === "none" || submission === "not_issued",
+      ))
   );
 }
 
@@ -2149,295 +1884,6 @@ export function authenticationClosureEvidence(
       }),
     )
     .digest("hex");
-}
-
-/**
- * 現在状態を使わず修復要約の閉集合を検査する。
- * @responsibility Taskと異なるID・結果・技術投影を単独で検証する。
- * @trace ARCH-000008
- * @input value: JSONから得た要約。
- * @returns 今回の有限な修復要約だけtrue。
- * @precondition 呼出し元がcanonical JSON境界を確認する。
- * @postcondition 成功へunknownを混ぜず、失敗の未知値は有限相関のまま保持する。
- * @effect N/A: 値検査のみ。
- * @failure 不正shape・相関はfalse。
- * @invariant 復号成功を実修復や保持物引渡しにしない。
- * @boundary 履歴の自己完結する投影契約。
- * @security Path・Owner・Scope・Task情報の混入を拒否する。
- * @concurrency N/A: 同期処理。
- */
-export function validRepairSummary(value: unknown): boolean {
-  const hasRetention =
-    value !== null &&
-    typeof value === "object" &&
-    Object.hasOwn(value, "retention");
-  const discard =
-    value !== null &&
-    typeof value === "object" &&
-    (value as { disposition?: unknown }).disposition === "discard";
-  if (
-    !hasExecutionStateRecordKeys(value, [
-      "schema",
-      "operationId",
-      "operationNonce",
-      "recoveryId",
-      "identitySha256",
-      "primaryFailure",
-      "outcome",
-      "disposition",
-      "technical",
-      ...(discard ? ["disposal"] : []),
-      ...(hasRetention ? ["retention"] : []),
-    ])
-  )
-    return false;
-  const summary = value as {
-    schema: unknown;
-    operationId: unknown;
-    operationNonce: unknown;
-    recoveryId: unknown;
-    identitySha256: unknown;
-    primaryFailure: unknown;
-    disposition: unknown;
-    retention?: unknown;
-    disposal?: {
-      decidedAt: unknown;
-      checkpoint: unknown;
-    };
-    outcome: { status: unknown; reason: unknown; cleanupConfirmed: unknown };
-    technical: {
-      actions: Record<
-        string,
-        { intent: unknown; request: unknown; result: unknown }
-      >;
-      engine: unknown;
-      stale: unknown;
-      hostSafety: unknown;
-      cleanup: unknown;
-      cleanupFailure: unknown;
-    };
-  };
-  if (
-    discard &&
-    (!hasExecutionStateRecordKeys(summary.disposal, [
-      "decidedAt",
-      "checkpoint",
-    ]) ||
-      typeof summary.disposal?.decidedAt !== "string" ||
-      !Number.isFinite(Date.parse(summary.disposal.decidedAt)) ||
-      new Date(summary.disposal.decidedAt).toISOString() !==
-        summary.disposal.decidedAt ||
-      !decodeEnvironmentRepairDisposalCheckpoint(summary.disposal.checkpoint) ||
-      !isRepairDisposalSettled(summary.disposal.checkpoint))
-  )
-    return false;
-  const technical = summary.technical;
-  if (
-    hasRetention &&
-    (!validRepairRetentionReceipt(summary.retention) ||
-      summary.disposition !== "retained_by_human_decision" ||
-      summary.outcome?.status !== "recovered" ||
-      summary.primaryFailure !== null)
-  )
-    return false;
-  const names = [
-    "stop_runtime",
-    "stop_backend",
-    "retain_runtime",
-    "start_runtime",
-    "stop_failed_runtime",
-    "retain_failed_runtime",
-    "retain_auxiliary_runtime",
-    "restart_runtime",
-  ];
-  if (
-    hasExecutionStateRecordKeys(summary.outcome, [
-      "status",
-      "reason",
-      "cleanupConfirmed",
-    ]) &&
-    (summary.outcome.status === "blocked" ||
-      summary.outcome.status === "cancelled")
-  ) {
-    const failure = summary.primaryFailure as {
-      stage: unknown;
-      reason: unknown;
-    } | null;
-    return (
-      summary.schema === "crdd-coordinator/repair-summary/v1" &&
-      typeof summary.operationId === "string" &&
-      /^OP-[0-9]{6,}$/u.test(summary.operationId) &&
-      isSha256Hex(summary.operationNonce) &&
-      isSha256Hex(summary.identitySha256) &&
-      summary.recoveryId ===
-        `docker-repair.${summary.operationNonce}.${summary.identitySha256}` &&
-      typeof summary.outcome.reason === "string" &&
-      repairReasons.has(summary.outcome.reason) &&
-      summary.outcome.reason !== "docker_repair_recovered" &&
-      (summary.outcome.status === "cancelled") ===
-        (summary.outcome.reason === "docker_repair_cancelled") &&
-      (failure === null ||
-        (hasExecutionStateRecordKeys(failure, ["stage", "reason"]) &&
-          ["preparation", "checkpoint", "repair", "delivery"].includes(
-            failure.stage as string,
-          ) &&
-          failure.reason === summary.outcome.reason)) &&
-      (summary.outcome.status !== "cancelled" || failure === null) &&
-      hasExecutionStateRecordKeys(technical, [
-        "actions",
-        "engine",
-        "stale",
-        "hostSafety",
-        "cleanup",
-        "cleanupFailure",
-      ]) &&
-      ["unobserved", "ready", "unavailable", "unknown"].includes(
-        technical.engine as string,
-      ) &&
-      ["safe", "manual_recovery_required", "unknown"].includes(
-        technical.hostSafety as string,
-      ) &&
-      ["confirmed", "unknown"].includes(technical.cleanup as string) &&
-      [
-        null,
-        "operation_cleanup_unknown",
-        "observation_cleanup_unknown",
-      ].includes(technical.cleanupFailure as string | null) &&
-      (technical.cleanupFailure !== "observation_cleanup_unknown" ||
-        technical.cleanup === "unknown") &&
-      summary.outcome.cleanupConfirmed ===
-        (technical.cleanup === "confirmed") &&
-      ((technical.stale === "retained" &&
-        summary.disposition === "retained_by_human_decision") ||
-        (["absent", "unknown"].includes(technical.stale as string) &&
-          summary.disposition === "not_applicable")) &&
-      hasExecutionStateRecordKeys(technical.actions, names) &&
-      names.every((name, index) => {
-        const action = technical.actions[name];
-        if (
-          !action ||
-          !hasExecutionStateRecordKeys(action, [
-            "intent",
-            "request",
-            "result",
-          ]) ||
-          !["not_saved", "saved"].includes(action.intent as string) ||
-          !["not_issued", "issued", "unknown"].includes(
-            action.request as string,
-          ) ||
-          !["unobserved", "not_required", "confirmed", "unknown"].includes(
-            action.result as string,
-          )
-        )
-          return false;
-        if (
-          action.intent === "not_saved" &&
-          (action.request !== "not_issued" ||
-            !["unobserved", "not_required"].includes(action.result as string))
-        )
-          return false;
-        if (
-          action.request === "unknown"
-            ? action.result !== "unknown"
-            : action.request === "not_issued"
-              ? !["unobserved", "not_required"].includes(
-                  action.result as string,
-                )
-              : action.intent !== "saved" || action.result === "not_required"
-        )
-          return false;
-        return (
-          action.intent !== "saved" ||
-          names
-            .slice(0, index)
-            .every((previous) =>
-              ["confirmed", "not_required"].includes(
-                technical.actions[previous]?.result as string,
-              ),
-            )
-        );
-      }) &&
-      (technical.stale !== "absent" ||
-        [
-          "retain_runtime",
-          "retain_failed_runtime",
-          "retain_auxiliary_runtime",
-        ].every((name) => technical.actions[name]?.result !== "confirmed"))
-    );
-  }
-  return (
-    summary.schema === "crdd-coordinator/repair-summary/v1" &&
-    typeof summary.operationId === "string" &&
-    /^OP-[0-9]{6,}$/u.test(summary.operationId) &&
-    isSha256Hex(summary.operationNonce) &&
-    isSha256Hex(summary.identitySha256) &&
-    summary.recoveryId ===
-      `docker-repair.${summary.operationNonce}.${summary.identitySha256}` &&
-    summary.primaryFailure === null &&
-    hasExecutionStateRecordKeys(summary.outcome, [
-      "status",
-      "reason",
-      "cleanupConfirmed",
-    ]) &&
-    summary.outcome.status === "recovered" &&
-    summary.outcome.reason === "docker_repair_recovered" &&
-    summary.outcome.cleanupConfirmed === true &&
-    hasExecutionStateRecordKeys(technical, [
-      "actions",
-      "engine",
-      "stale",
-      "hostSafety",
-      "cleanup",
-      "cleanupFailure",
-    ]) &&
-    technical.engine === "ready" &&
-    technical.hostSafety === "safe" &&
-    technical.cleanup === "confirmed" &&
-    technical.cleanupFailure === null &&
-    ((technical.stale === "absent" &&
-      summary.disposition === "not_applicable") ||
-      (technical.stale === "retained" &&
-        ["retained_by_human_decision", "discard"].includes(
-          summary.disposition as string,
-        ))) &&
-    hasExecutionStateRecordKeys(technical.actions, names) &&
-    names.every((name) => {
-      const action = technical.actions[name];
-      return (
-        action !== undefined &&
-        hasExecutionStateRecordKeys(action, ["intent", "request", "result"]) &&
-        ((action.result === "confirmed" &&
-          action.intent === "saved" &&
-          action.request === "issued") ||
-          (action.result === "not_required" &&
-            (action.intent === "not_saved" || action.intent === "saved") &&
-            action.request === "not_issued"))
-      );
-    }) &&
-    (!hasRetention ||
-      (["primary", "failed", "auxiliary"] as const).every((purpose) => {
-        const receipt = summary.retention as RepairRetentionReceipt;
-        const action =
-          technical.actions[
-            purpose === "primary"
-              ? "retain_runtime"
-              : purpose === "failed"
-                ? "retain_failed_runtime"
-                : "retain_auxiliary_runtime"
-          ];
-        return receipt.targets[purpose] === null
-          ? action?.request === "not_issued" && action.result === "not_required"
-          : action?.intent === "saved" &&
-              action.request === "issued" &&
-              action.result === "confirmed";
-      })) &&
-    (technical.stale !== "absent" ||
-      [
-        "retain_runtime",
-        "retain_failed_runtime",
-        "retain_auxiliary_runtime",
-      ].every((name) => technical.actions[name]?.result !== "confirmed"))
-  );
 }
 
 /**
@@ -2498,50 +1944,6 @@ export function canCloseUnknownAuthentication(
   } catch {
     return false;
   }
-}
-
-/**
- * Readerが確認した操作に同じ版の判定を添える。
- * @responsibility 既存検査を一正本のまま使用し、操作種別ごとの事実を混ぜない。
- * @trace ARCH-000008
- * @input operation: 正常Readerが取得した保存済み操作。
- * @returns 同じ操作参照と不変の判定値。
- * @precondition SnapshotのSchemaと本文はReaderが確認している。
- * @postcondition 保存本文・操作参照・実資源を変更しない。
- * @effect N/A: 同期の値投影だけ。
- * @failure 既存検査のfalseを成功へ補完しない。
- * @invariant 値上の判定を実体観測やAuthorityへ昇格しない。
- * @boundary 保存Readerから利用側への同版の観測。
- * @security 秘密値や別操作の情報を追加しない。
- * @concurrency 同じReaderの返却値と一緒にだけ使用する。
- */
-export function projectOperationState(
-  operation: OperationRecord,
-): OperationState {
-  if (operation.kind === "host_operation")
-    return Object.freeze({
-      kind: operation.kind,
-      operation,
-      cleanupSettled:
-        operation.phase === "terminal" && operation.cleanup === "confirmed",
-    });
-  return operation.kind === "docker_task"
-    ? Object.freeze({
-        kind: operation.kind,
-        operation,
-        resourcesSettled: areTaskResourcesSettled(operation),
-        restartSettled: isDockerRestartCheckpointSettled(
-          operation.dockerRestart,
-        ),
-        authenticationClosureAllowed: canCloseUnknownAuthentication(operation),
-      })
-    : Object.freeze({
-        kind: operation.kind,
-        operation,
-        disposalSettled: isRepairDisposalSettled(
-          operation.disposal?.checkpoint,
-        ),
-      });
 }
 
 /**

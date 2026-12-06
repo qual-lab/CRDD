@@ -2,19 +2,21 @@
  * 実行環境の観測を既存の技術Ownerで検証する。
  *
  * @packageDocumentation
- * @responsibility Repository Root、Provider Home、Lease ownerの実観測と拒否を確認する。
+ * @responsibility Repository Root、Provider Home、試行を所有するProcessの観測と拒否を確認する。
  * @trace PRL-UT-014
  * @level UT
  * @scope Coordinatorの実行環境観測。実AI・Docker・既存Provider Homeは対象外。
  * @boundary 検証済みRepositoryと、用途固定のNode.js観測。
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
 import { inspectWindowsProviderHomeCandidate } from "../../../src/lifecycle/environment.ts";
-import { observeLeaseOwner } from "../../../src/lifecycle/host.ts";
 
 /**
  * Rootは既存VCの操作で確定し、不正入力を別のRootへ補完しない。
@@ -77,29 +79,38 @@ test("非対応・欠測のOSと不正ProviderではHomeを観測しない", (t)
   assert.equal(realpath.mock.callCount(), 0);
 });
 
-/**
- * 実Processの生存観測が現在PIDと不存在を区別する。
- * @trace PRL-UT-014
- * @stimulus 現在PIDと通常利用されない高位PIDをSignal 0で読む。
- * @oracle 現在PIDはalive、不在PIDはabsent。
- * @cleanup 読取りのみ。Processは起動・停止しない。
- */
-test("実Processの生存観測で現在PIDと不存在を区別する", () => {
-  assert.equal(
-    observeLeaseOwner({
-      ownerProcessId: process.pid,
-      ownerGeneration: "owner-a",
-    }).status,
-    "alive",
+function observeWithWindowsProbe(
+  result: { stdout: string; stderr: string },
+  probe: (pid: number, signal: number) => unknown,
+  onExecute: () => void = () => {},
+) {
+  const source = fs.readFileSync(
+    new URL("../../../src/lifecycle/execution-process.ts", import.meta.url),
+    "utf8",
   );
-  assert.equal(
-    observeLeaseOwner({
-      ownerProcessId: 2_147_483_647,
-      ownerGeneration: "owner-a",
-    }).status,
-    "absent",
-  );
-});
+  const read = runInNewContext(
+    `${["machineGuid", "ticks", "readExecutionProcess"].map((name) => sourceDeclaration(source, name)).join("\n")}; readExecutionProcess`,
+    {
+      process: { platform: "win32", kill: probe },
+      readWindowsSystemDirectory: () => "C:\\Windows\\System32",
+      path: path.win32,
+      realpathSync: { native: (file: string) => file },
+      statSync: () => ({ isFile: () => true }),
+      execute: async () => {
+        onExecute();
+        return result;
+      },
+      createHash,
+      Error,
+    },
+  ) as (pid: unknown) => Promise<{ started: string | null } | null>;
+  return read;
+}
+
+const windowsMissing = {
+  stdout: "87654321-4321-4321-4321-876543218765\n100\nmissing\n",
+  stderr: "",
+};
 
 /**
  * 不正PIDはOS要求を発行しない。
@@ -112,23 +123,33 @@ test("実Processの生存観測で現在PIDと不存在を区別する", () => {
  * @cleanup Test mockを復元する。
  * @boundary PRL-UT-014=Direct Boundary: PID入力→Process API。
  */
-test("PID検査は不正値でOS観測0、正常値でSignal 0だけを発行する", (t) => {
-  const kill = t.mock.method(process, "kill", () => true);
-  for (const pid of [null, undefined, "1", 0, -1, 1.5, NaN, Infinity, {}])
-    assert.equal(
-      observeLeaseOwner({ ownerProcessId: pid, ownerGeneration: "owner-a" })
-        .status,
-      "unknown",
-    );
+test("PID検査は不正値で追加観測せず、OS上で見つからない正のPIDにSignal 0だけを出す", async (t) => {
+  const kill = t.mock.fn(() => true);
+  const execute = t.mock.fn(() => {});
+  const observe = observeWithWindowsProbe(windowsMissing, kill, execute);
+  for (const pid of [
+    null,
+    undefined,
+    "1",
+    0,
+    -1,
+    1.5,
+    NaN,
+    Infinity,
+    {},
+    0x80000000,
+  ])
+    assert.equal(await observe(pid), null);
   assert.equal(kill.mock.callCount(), 0);
-  assert.equal(
-    observeLeaseOwner({
-      ownerProcessId: process.pid,
-      ownerGeneration: "owner-a",
-    }).status,
-    "alive",
-  );
-  assert.deepEqual(kill.mock.calls[0]?.arguments, [process.pid, 0]);
+  assert.equal(execute.mock.callCount(), 0);
+  // OS一覧にないがSignal 0が成功すれば、不在の根拠にはできない。
+  assert.equal(await observe(process.pid), null);
+  assert.equal(execute.mock.callCount(), 1);
+  assert.equal(kill.mock.callCount(), 1);
+  assert.deepEqual(Array.from(kill.mock.calls[0]?.arguments ?? []), [
+    process.pid,
+    0,
+  ]);
 });
 
 /**
@@ -142,25 +163,24 @@ test("PID検査は不正値でOS観測0、正常値でSignal 0だけを発行す
  * @cleanup Test mockを復元する。
  * @boundary PRL-UT-014=Direct Boundary: OS失敗→観測結果。
  */
-test("ESRCHだけを不存在としEPERMと未知の失敗をunknownへ残す", (t) => {
+test("OS一覧で見つからずESRCHの場合だけ不存在とし、EPERMと未知の失敗を不明に残す", async () => {
   let failure: unknown;
-  t.mock.method(process, "kill", () => {
+  const observe = observeWithWindowsProbe(windowsMissing, () => {
     throw failure;
   });
   for (const [error, expected] of [
-    [{ code: "ESRCH" }, "absent"],
-    [{ code: "EPERM" }, "unknown"],
-    [{ code: "EACCES" }, "unknown"],
-    [new Error("synthetic"), "unknown"],
-    [null, "unknown"],
+    [Object.assign(new Error("missing"), { code: "ESRCH" }), true],
+    [Object.assign(new Error("permission"), { code: "EPERM" }), false],
+    [Object.assign(new Error("access"), { code: "EACCES" }), false],
+    [new Error("synthetic"), false],
+    [{ code: "ESRCH" }, false],
+    [null, false],
   ] as const) {
     failure = error;
-    assert.equal(
-      observeLeaseOwner({
-        ownerProcessId: process.pid,
-        ownerGeneration: "owner-a",
-      }).status,
-      expected,
-    );
+    const observed = await observe(process.pid);
+    if (expected) {
+      assert.ok(observed);
+      assert.equal(observed.started, null);
+    } else assert.equal(observed, null);
   }
 });

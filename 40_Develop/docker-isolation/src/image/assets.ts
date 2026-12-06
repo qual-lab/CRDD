@@ -27,8 +27,8 @@ const CODEX = Object.freeze({
     executablePath: "/opt/crdd/providers/codex/0.164.0/codex",
     exactVersion: "0.164.0",
     executorSeccompProfileSha256:
-      "01e577dd6fc81e04987af29b05389e9432dc0623a66aa435fd2f31f2b1070b95",
-    executorSeccompProfileBytes: 16703,
+      "72269c8e9f5ff07b88f2239dc864491d90560d39d49fecb18f3c36a33f1f3e45",
+    executorSeccompProfileBytes: 16667,
   },
   alternateIdentity: {
     exactVersion: "0.164.0",
@@ -45,12 +45,12 @@ const CODEX = Object.freeze({
 const CLAUDE = Object.freeze({
   proxy: PROXY,
   identity: {
-    executablePath: "/opt/crdd/providers/claude/2.1.310/claude",
-    exactVersion: "2.1.310",
+    executablePath: "/opt/crdd/providers/claude/2.1.332/claude",
+    exactVersion: "2.1.332",
   },
   fixedDigestImageRequired: true,
   fixedImageDigest:
-    "sha256:612433b71c4af3dfb135c00daad64f0ef897f86e0251b4da558715fdfde9c51f",
+    "sha256:c6cac085993bc874d7ff4f38d0952f723be11823b3b56e5a5cf03d244d3d5ee4",
   autoUpdateAllowed: false,
   runtimePullAllowed: false,
 } as const);
@@ -202,8 +202,7 @@ export function describeIsolationConfiguration(
       runtimeProfile: Object.freeze({
         backend: "docker_desktop_linux",
         endpoint: "local_named_pipe",
-        dockerCliTrust:
-          "fixed_path_valid_windows_authenticode_docker_inc_and_operation_snapshot",
+        dockerCliTrust: "fixed_path_and_operation_identity",
         imagePinnedByDigest: true,
         networkMode: "none",
       }),

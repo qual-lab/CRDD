@@ -201,6 +201,10 @@ const PLAN_CASES = Object.freeze([
   Object.freeze({ provider: "claude", role: "reviewer" }),
 ] as const);
 
+const splitAttemptLifecycle = Object.freeze({
+  file: "tests/integration/work-attempt-execution.contract.test.ts",
+  title: "Host Windows: 分割Taskの起動・取消・回収と終端保存を確認する",
+});
 const LIFECYCLE_CASES = Object.freeze([
   Object.freeze({
     id: "provider_start_sync_failure",
@@ -246,25 +250,27 @@ const LIFECYCLE_CASES = Object.freeze([
   }),
   Object.freeze({
     id: "executor_reported_paths_diagnostic",
-    file: "tests/integration/coordinator-task-execution.contract.test.ts",
-    title: "Executorの申告件数だけを通知し、通知故障では結果を変えない",
+    ...splitAttemptLifecycle,
+    modes: [
+      "review_phases",
+      "review_terminal_retry",
+      "review_provider_handoff",
+    ],
   }),
   Object.freeze({
     id: "operation_cleanup_unknown",
-    file: "tests/integration/coordinator-task-execution.contract.test.ts",
-    title: "Operation cleanup不明を成功にしない",
+    ...splitAttemptLifecycle,
+    modes: ["cancel_cleanup_unknown", "process_cleanup_unknown"],
   }),
   Object.freeze({
     id: "reviewer_projection_failure",
-    file: "tests/integration/coordinator-task-execution.contract.test.ts",
-    title:
-      "Candidate結合済みReviewer投影を作れなければReviewer Effect前に停止する",
+    ...splitAttemptLifecycle,
+    modes: ["review_secret_name", "rereview_secret_name"],
   }),
   Object.freeze({
-    id: "single_remediation",
-    file: "tests/integration/coordinator-task-execution.contract.test.ts",
-    title:
-      "Reviewer指摘を一回だけ同一Executorへ戻し、同一独立Reviewerの再承認へ接続する",
+    id: "review_remediation",
+    ...splitAttemptLifecycle,
+    modes: ["review_phases"],
   }),
   Object.freeze({
     id: "provider_process_and_resource_settlement",
@@ -272,19 +278,6 @@ const LIFECYCLE_CASES = Object.freeze([
     title: "固定command planを完了後に全resource不存在とlease解放へ閉じる",
   }),
 ]);
-
-const REAL_ROUTE_CASES = Object.freeze([
-  Object.freeze({
-    route: "forward",
-    executor: "claude",
-    reviewer: "codex",
-  }),
-  Object.freeze({
-    route: "reverse",
-    executor: "codex",
-    reviewer: "claude",
-  }),
-] as const);
 
 /**
  * Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで固定するを検証する。
@@ -380,7 +373,13 @@ test("Codex／ClaudeのExecutor・Reviewer計画を同じProvider境界Matrixで
       );
       assert.equal(
         argv[argv.indexOf("--tools") + 1],
-        reviewer ? "Read,Glob,Grep" : "Read,Glob,Grep,Edit,Write",
+        reviewer ? "Read,Glob,Grep" : "Read,Glob,Grep,Edit,Write,Bash",
+      );
+      // ExecutorのBashは事前許可せず、固定の隔離シェルを通す（D11）。
+      assert.equal(argv.includes("--allowedTools"), false);
+      assert.equal(
+        (plan.environment as Record<string, string>).CLAUDE_CODE_SHELL_PREFIX,
+        "/opt/crdd/sandbox/claude-shell",
       );
     }
   }
@@ -409,34 +408,15 @@ test("Provider境界の正常・拒否・異常・回収caseを実在試験へ�
       "utf8",
     );
     assert.match(source, new RegExp(`test\\(\\"${item.title}`));
+    if ("modes" in item) {
+      const modes = source.match(
+        /for \(const mode of \[([\s\S]*?)\] as const\) \{\s*await t\.test\(mode,/gu,
+      );
+      assert.ok(
+        modes?.some((list) =>
+          item.modes.every((mode) => list.includes(`"${mode}"`)),
+        ),
+      );
+    }
   }
-});
-
-/**
- * 実Provider結合はCodex／ClaudeをExecutorとReviewerの双方で一回ずつ通すを検証する。
- *
- * @responsibility 実Provider結合はCodex／ClaudeをExecutorとReviewerの双方で一回ずつ通すの合否判定を所有する。
- * @trace ERB-IT-004
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 実Provider結合はCodex／ClaudeをExecutorとReviewerの双方で一回ずつ通すの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary ERB-IT-004=Direct Boundary: coordinator Test Source→対象契約
- */
-test("実Provider結合はCodex／ClaudeをExecutorとReviewerの双方で一回ずつ通す", () => {
-  assert.deepEqual(REAL_ROUTE_CASES, [
-    { route: "forward", executor: "claude", reviewer: "codex" },
-    { route: "reverse", executor: "codex", reviewer: "claude" },
-  ]);
-  const source = fs.readFileSync(
-    path.join(
-      repositoryRoot,
-      "tests/system/manual/verify-reviewer-boundary.ts",
-    ),
-    "utf8",
-  );
-  assert.match(source, /"forward"/u);
-  assert.match(source, /"reverse"/u);
-  assert.match(source, /stop: "first_nonconforming_route"/u);
 });

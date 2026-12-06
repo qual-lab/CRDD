@@ -36,7 +36,7 @@
 
 | UX分析 | 利用者が得たい結果 | 対応するIA分析 | UIで成立させる対応 |
 |---|---|---|---|
-| [UX-000005](../../../04_UI/Analysis/UX-000005/ui_analysis.md) | 内部タスクを追わず統合済みの完成を判断できる | [IA-000002](../../../04_UI/Analysis/IA-000002/ui_analysis.md) | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質を見分ける。状態は「Task完了／Objective受入／Milestone受入を別にする」。導線は「Milestone→目的と受入条件→Task根拠→受入判断」 |
+| [UX-000005](../../../04_UI/Analysis/UX-000005/ui_analysis.md) | 内部タスクを追わず統合済みの完成を判断できる | [IA-000002](../../../04_UI/Analysis/IA-000002/ui_analysis.md) | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質を見分ける。状態は「Task完了とObjectiveの成果受入を区別する」。導線は「（割当があれば節目→）目的と受入条件→Taskの根拠→成果受入」 |
 | [UX-000009](../../../04_UI/Analysis/UX-000009/ui_analysis.md) | 物理構成を意識せずプロジェクトの現在地を理解し、欠測・制限・競合・古さと情報源へ戻れる | [IA-000006](../../../04_UI/Analysis/IA-000006/ui_analysis.md) | プロジェクト（Project）、プロジェクト項目、読取り投影（Projection）、情報源（Source）、改訂版（Revision）、観測時点（Observed At）、対象範囲（Coverage）、競合を見分ける。状態は「complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown）」。導線は「プロジェクト→現在投影→不足・競合→情報源→次の判断」 |
 | [UX-000015](../../../04_UI/Analysis/UX-000015/ui_analysis.md) | 重要差分から必要なプロジェクトだけを掘り下げられる | [IA-000006](../../../04_UI/Analysis/IA-000006/ui_analysis.md) | プロジェクト概要（Project Summary）、比較軸、対象範囲（Coverage）、観測時点（Observed At）、公開関係（Exposure）、情報源（Source）を見分ける。状態は「complete／partial／開示制限（restricted）／stale／競合あり（conflicting）」。導線は「Portfolio→差→対象範囲（Coverage）→Project→情報源（Source）」 |
 
@@ -51,17 +51,17 @@ Project・節目・Portfolioの状況把握
         ↓
 現在状態・不足・制限
         ↓
-Milestone→目的と受入条件→Task根拠→受入判断／プロジェクト→現在投影→不足・競合→情報源→次の判断／Portfolio→差→対象範囲（Coverage）→Project→情報源（Source）
+（割当があれば節目→）目的と受入条件→Taskの根拠→成果受入／プロジェクト→現在投影→不足・競合→情報源→次の判断／Portfolio→差→対象範囲（Coverage）→Project→情報源（Source）
 ```
 
 | IA分析 | 独立して見分ける対象 | 利用者にとっての意味 | 識別・関係 |
 |---|---|---|---|
 | IA-000002 | プロジェクト（Project） | 継続する活動の境界 | プロジェクト識別子（Project ID） |
-| IA-000002 | 節目（Milestone） | 人が委ね受入を判断する到達点 | Projectに属する安定ID |
-| IA-000002 | 目的（Objective） | Milestoneを成立させる目的 | Milestoneに属する安定ID |
-| IA-000002 | 作業（Task） | 実行可能な仕事単位 | Objectiveと作業識別子（Task Identity） |
+| IA-000002 | 節目（Milestone） | ロードマップ上の到達点 | 対象リポジトリのロードマップ上のラベル |
+| IA-000002 | 目的（Objective） | 成果の目的と完了条件を持つ単位 | リポジトリ内のObjective ID。節目との関連は任意 |
+| IA-000002 | 作業（Task） | 実行可能な仕事単位 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない |
 | IA-000002 | 決定権限 | 誰が何を決められるか | 対象・主体・時点へ結合 |
-| IA-000002 | 受入条件 | 上位成果を受け入れる条件 | Milestone／Objectiveへ結合 |
+| IA-000002 | 受入条件 | Objectiveの成果を受け入れる条件 | Objectiveへ結合 |
 | IA-000006 | プロジェクト（Project） | 論理的な案件・活動 | プロジェクト識別子（Project ID） |
 | IA-000006 | リポジトリ（Repository） | Projectの一部を所有する正本境界 | リポジトリ識別子（Repository ID） |
 | IA-000006 | 結合情報（Binding） | Repositoryと検証済みRootの結合 | 結合識別子（Binding ID） |
@@ -73,13 +73,13 @@ Milestone→目的と受入条件→Task根拠→受入判断／プロジェク�
 
 ### 操作とFeedback
 
-主要な操作・判断: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／Milestoneを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。
+主要な操作・判断: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。
 
-受入判断前には、対象Project、Milestone、Objective、Task根拠、統合状態、品質、判断主体および受入条件を同時に確認できるようにする。`Task完了`、`Objective受入`、`Milestone受入`を別状態として示し、下位完了から上位受入を推定しない。委任の提案・受付・拒否はUI-000002が所有し、このUIの受入判断へ混ぜない。
+受入判断前には、対象Objective、同じ調停のTask試行に結び付く根拠、判断主体および現在の受入条件を同時に確認できるようにする。Taskの完了とObjectiveの成果受入は別に示し、Taskの完了だけから受入を推定しない。Milestoneは割り当てられていれば計画上の区分として示す。委任の提案・受付・拒否はUI-000002が所有し、このUIの受入判断へ混ぜない。
 
 | UX分析 | 利用者が行う判断・行動 | 重要な場面 | 必要なFeedback | 避ける失敗 |
 |---|---|---|---|---|
-| UX-000005 | Task根拠を確認し、Objective／Milestoneを受け入れる・差し戻す・判断待ちにする | Task成功からObjective／Milestoneの受入へ進む直前 | Task根拠、統合、品質、受入条件、判断主体および三段階の受入状態を分けて示す | Task完了やObjective受入だけからMilestone受入を推定する |
+| UX-000005 | Task根拠を確認し、Objectiveの成果受入を判断する | Objectiveの調停終了後、成果受入へ進む直前 | Taskの根拠、受入条件と判断主体、Taskの完了とObjectiveの受入状態を分けて示す | Task完了だけからObjectiveの成果受入を推定する |
 | UX-000009 | プロジェクトの現在地を根拠と不完全性付きで理解する | 現在の表示を信じる直前 | 根拠、不完全性、観測時点を同時に示す | 欠測や古い値を完全な現在値と誤認する |
 | UX-000015 | 複数プロジェクトを根拠付きで比較する | 要約から優先判断へ進む直前 | 比較値から根拠・古さ・不足へ戻れる | 単一Scoreや欠測した集計で健全性を断定する |
 
@@ -89,13 +89,13 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 | UX／IAの対応 | 区別する状態 | 状態から進む導線 |
 |---|---|---|
-| UX-000005／IA-000002 | Task完了／Objective受入／Milestone受入を別にする | Milestone→目的と受入条件→Task根拠→受入判断 |
+| UX-000005／IA-000002 | Task完了とObjectiveの成果受入を区別する | （割当があれば節目→）目的と受入条件→Taskの根拠→成果受入 |
 | UX-000009／IA-000006 | complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown） | プロジェクト→現在投影→不足・競合→情報源→次の判断 |
 | UX-000015／IA-000006 | complete／partial／開示制限（restricted）／stale／競合あり（conflicting） | Portfolio→差→対象範囲（Coverage）→Project→情報源（Source） |
 
 上表にない処理中、取消、回復その他の状態を一律に追加しない。値なし、未観測、古い値、競合、開示制限または結果不明は、該当するIA定義が要求する場合にだけ別状態として示す。
 
-受入判断は、`Task未完了／Task完了`、`Objective判断待ち／受入済み／差戻し`、`Milestone判断待ち／受入済み／差戻し`を必要範囲で区別する。判断主体、根拠または受入条件が不足する場合は受入済みへ進めず、該当するObjectiveまたはMilestoneの判断へ戻る導線を示す。これらはSPECの状態遷移をUI側で再定義するものではなく、下位完了と上位受入を取り違えないための表示契約である。
+受入判断は、`Task未完了／Task完了`、`Objective判断待ち／受入済み／差戻し`を必要範囲で区別する。判断主体、根拠または受入条件が不足する場合は受入済みへ進めず、該当するObjectiveの判断へ戻る導線を示す。これらはSPECの状態遷移をUI側で再定義するものではなく、下位完了と上位受入を取り違えないための表示契約である。
 
 ### 視覚表現とアクセシビリティ
 
@@ -107,7 +107,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 ### 制約
 
 - UIだけに正本、決定権限、業務ロジックまたは独自状態Storeを作らない。
-- Objective／Milestoneの受入操作は、対象ごとの受入Authorityを持つProject運営者にだけ示す。UIまたはRuntimeがTask完了から上位受入を推定しない。
+- Objectiveの成果受入操作は、対象ごとの受入Authorityを持つProject運営者にだけ示す。UIまたはRuntimeがTask完了から上位受入を推定しない。
 - 表示の都合でUX成果、IAの独立軸、状態、根拠、対象範囲または開示境界を弱めない。
 - 視覚詳細はPrototypeで評価し、未評価の候補を完成表示しない。
 
@@ -117,7 +117,7 @@ UI部品や通信方式はここで固定しない。各UX行のFeedbackを、IA
 
 | UX | IA | UIで観測可能にすべき操作・Feedback | SPEC側で未確定の振る舞い |
 |---|---|---|---|
-| UX-000005 | IA-000002 | Task根拠と受入条件を確認し、Objective／Milestoneを受け入れる・差し戻す・判断待ちにする。Task完了、Objective受入、Milestone受入を分けて示す | IA-000002が示すTask／Objective／Milestoneの別々の完成条件を、判断主体、受入条件、根拠および各段階の受入結果へ接続し、下位完了から上位受入を推定しない結果を確定する。委任の提案・受付・拒否はUI-000002との対応で確定する |
+| UX-000005 | IA-000002 | Task根拠と受入条件を確認し、Objectiveの成果受入を判断する。Taskの完了とObjectiveの成果受入を分けて示す | IA-000002が示すTaskの完了とObjectiveの成果受入の区別を、判断主体、受入条件、根拠と判断結果へ接続し、下位完了から上位受入を推定しない結果を確定する。委任の提案・受付・拒否はUI-000002との対応で確定する |
 | UX-000009 | IA-000006 | プロジェクトの現在地を根拠と不完全性付きで理解する。根拠、不完全性、観測時点を同時に示す | IA-000006 が示す状態・関係を入力条件、成功・停止条件へ接続し、「欠測や古い値を完全な現在値と誤認する」を防ぐ観測可能な結果を確定する |
 | UX-000015 | IA-000006 | 複数プロジェクトを根拠付きで比較する。比較値から根拠・古さ・不足へ戻れる | IA-000006 が示す状態・関係を入力条件、成功・停止条件へ接続し、「単一Scoreや欠測した集計で健全性を断定する」を防ぐ観測可能な結果を確定する |
 
@@ -228,7 +228,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 
 | 責務候補 | 状態Owner | 決定権限 | Effect／非該当 | 主な失敗境界 |
 |---|---|---|---|---|
-| [Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md) | Project Management Projection／Objective・Milestone Acceptance Decision Record | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／Milestoneを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない。状態・導線: Task完了／Objective受入／Milestone受入を別にする / Milestone→目的と受入条件→Task根拠→受入判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown） / プロジェクト→現在投影→不足・競合→情報源→次の判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting） / Portfolio→差→対象範囲（Coverage）→Project→情報源（Source） /  | Task完了やObjective受入だけからMilestone受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する |
+| [Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md) | Project Management Projection／Objective Acceptance Decision Record | UI契約はAuthorityを発行しない。利用者操作: Projectを選ぶ／Task根拠と受入条件を確認する／Objectiveを受け入れる・差し戻す・判断待ちにする／根拠を見る／比較する。 | UI契約はEffectを定義しない。状態・導線: Task完了とObjectiveの成果受入を区別する / （割当があれば節目→）目的と受入条件→Taskの根拠→成果受入 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting）／不明（unknown） / プロジェクト→現在投影→不足・競合→情報源→次の判断 / ；complete／partial／開示制限（restricted）／stale／競合あり（conflicting） / Portfolio→差→対象範囲（Coverage）→Project→情報源（Source） /  | Task完了だけからObjectiveの成果受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する |
 
 ### 観点別評価
 
@@ -237,7 +237,7 @@ IA固有の追加人間判断はない。これは入力UXの未確認事項が�
 | Responsibility | 評価済み | [Project・Portfolio状態投影と受入判断記録のArchitecture定義](../../Definitions/ARCH-000005/architecture_definition.md)へ入力Contractを意味変更せず渡す。 |
 | Boundary／Component／Interface | 評価済み | 状態OwnerはProject Management Projection。公開境界は入力定義のAuthority・Effect・制約を越えない。 |
 | Data／State Ownership | 評価済み | Project Management ProjectionをOwner候補とし、UI表示またはSPEC結果と内部状態を同一視しない。 |
-| Failure／Recovery | 評価済み | Task完了やObjective受入だけからMilestone受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する。Recoveryは入力定義にある場合だけ保持する。 |
+| Failure／Recovery | 評価済み | Task完了だけからObjectiveの成果受入を推定する／欠測や古い値を完全な現在値と誤認する／単一Scoreや欠測した集計で健全性を断定する。Recoveryは入力定義にある場合だけ保持する。 |
 | Security／Trust | 評価済み | 入力定義のAuthority、開示、Effect 0および非推定条件を保持する。 |
 | Quality Constraint | 評価済み | 未観測・不明・制限・失敗を成功または不存在へ丸めない。 |
 | Human Input | 継承あり | REQ-000003: プロジェクト運営者／PMが「目的と受入条件で節目を委ねる」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000007: プロジェクト運営者／PMが「プロジェクトの現在地を根拠と不完全性付きで理解する」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000020: プロジェクト運営者／PMが「複数リポジトリを不完全性付きで一つのプロジェクトとして見る」を行う際の判断基準、許容負担、利用環境および失敗後の選択／REQ-000013: 経営・管理層が「複数プロジェクトを根拠付きで比較する」を行う際の判断基準、許容負担、利用環境および失敗後の選択。 |
@@ -250,7 +250,7 @@ Human Inputの判断者は「プロジェクト運営者／PMを代表する利�
 
 | Architecture定義候補 | 処置 | 判断理由 |
 |---|---|---|
-| [Project・Portfolio状態投影と受入判断記録](../../Definitions/ARCH-000005/architecture_definition.md) | New | Task完了、Objective受入、Milestone受入を分ける。固定Project Contextでは五つの観点、現在事実、共有分析、不完全性、期限状態およびOwner Relationを保持し、項目別観測時点やLive状態を追加しない。Portfolio比較でも不足を一つの健康度へ隠さない。 |
+| [Project・Portfolio状態投影と受入判断記録](../../Definitions/ARCH-000005/architecture_definition.md) | New | Taskの完了とObjectiveの成果受入を分ける。固定Project Contextでは五つの観点、現在事実、共有分析、不完全性、期限状態およびOwner Relationを保持し、項目別観測時点やLive状態を追加しない。Portfolio比較でも不足を一つの健康度へ隠さない。 |
 
 ## 5. SPEC観点との統合時に確認すること
 

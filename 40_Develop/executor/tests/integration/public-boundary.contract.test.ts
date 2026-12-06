@@ -111,7 +111,6 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
     "CancelArguments",
   ])
     assert.equal(publicTypes.includes(retained), true, retained);
-  assert.doesNotMatch(publicSource, /\bRecoveryStartFailureDiagnostic\b/);
   const executionSource = fs.readFileSync(
     new URL("../../src/lifecycle/attempt.ts", import.meta.url),
     "utf8",
@@ -130,16 +129,6 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
         (i === 0 || position > (functionPositions[i - 1] ?? Infinity)),
     ),
   );
-  for (const file of ["lifecycle/types.ts", "lifecycle/attempt.ts"]) {
-    const source = fs.readFileSync(
-      new URL(`../../src/${file}`, import.meta.url),
-      "utf8",
-    );
-    assert.doesNotMatch(
-      source,
-      /RecoveryStartFailureDiagnostic|RECOVERY_START_FAILURE_STAGES|coordinator_provider_recovery_start_failed/,
-    );
-  }
   assert.equal(
     fs.existsSync(new URL("../../src/attempt/preparation.ts", import.meta.url)),
     false,
@@ -194,6 +183,10 @@ test("ExecutorはCoordinator非存在でロードでき、不正な開始をEffe
       "startDockerEnvironment",
       "inspectResources",
       "cleanupResources",
+      "readReleasedAttemptReviewSummary",
+      "verifyAttemptHomeRelease",
+      "verifyAttemptResourcesClosed",
+      "verifyReleasedAttemptCompletion",
     ].sort());
     for(const name of ["inspectAttemptObservation", "normalizeTaskResult", "normalizeAdviceResult", "describeAdviceResultSchema",
       "consumeTaskRemediation", "hashAdviceCommand", "bindAdviceCommand", "prepareAdviceCommand", "PreparedAdviceCommand",

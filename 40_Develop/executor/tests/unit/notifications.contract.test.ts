@@ -12,28 +12,32 @@ import { readFileSync } from "node:fs";
 import test, { mock } from "node:test";
 import { runInNewContext } from "node:vm";
 import * as di from "@qual-lab/crdd-docker-isolation";
-import type { DockerResourceReceipts } from "../../../docker-isolation/tests/support/cleanup.ts";
-import { startDockerCommandSessionCandidate } from "../../../docker-isolation/tests/support/session.ts";
-import type { IsolationRuntime } from "../support/executor-test.ts";
-import {
-  bindLegacyTestIsolation,
-  createExecutorTestRuntime,
-} from "../support/executor-test.ts";
 import type {
   AttemptDiagnosticNotice,
   CompletionResult,
   ExecutorCallbacks,
 } from "../../src/index.ts";
+import { cancel, prepareAttempt, start } from "../../src/lifecycle/attempt.ts";
 import { createLifecycleControl } from "../../src/lifecycle/execute.ts";
-import { attemptPlan } from "../fixtures/attempt-plan.ts";
+import type {
+  AttemptState,
+  AttemptTerminalObservation,
+} from "../../src/lifecycle/types.ts";
+import { attemptPlan, attemptTarget } from "../fixtures/attempt-plan.ts";
+import { bindIsolationSteps } from "../support/isolation-steps.ts";
 import { sourceDeclaration } from "../support/source-declaration.ts";
+
+const paths = {
+  tmp: "C:/synthetic/tmp",
+  management: "C:/synthetic/management",
+};
 
 /**
  * 公開FactoryからPlanを往復せず、同じ一試行を実行・取消・回収する。
  * @responsibility Requestから作った内部構成と公開startの実接続を有限隔離だけで確認する。
  * @trace ERB-UT-023
  * @precondition AI AdapterとFactory／startは実装本体、隔離とHomeだけをメモリ代役へ置換する。
- * @stimulus 正常、開始通知待ちの取消、Home競合、同じExecutorへの再開始。
+ * @stimulus 正常、開始通知待ちの取消、未発行・偽造・失効した取消参照、Home競合、同じExecutorへの再開始。
  * @observation 準備中の要求零、元ID、同じ結果通知、回収・解放回数。
  * @oracle 完全Plan・prepareは公開せず、一回実行と元Controlの取消を維持する。
  * @cleanup 全PromiseをjoinしModule代役を復元する。外部AI・Dockerは呼ばない。
@@ -47,10 +51,6 @@ test("Requestを受ける公開Factoryは内部Planで一回実行し同じContr
     new URL("../../src/lifecycle/attempt.ts", import.meta.url),
     "utf8",
   );
-  let connection: Pick<
-    import("../../src/lifecycle/types.ts").AttemptState,
-    "prepareIsolation" | "executeIsolation"
-  >;
   const createExecutor = runInNewContext(
     `${sourceDeclaration(source, "createAttemptExecutor")}\ncreateAttemptExecutor`,
     {
@@ -74,19 +74,12 @@ test("Requestを受ける公開Factoryは内部Planで一回実行し同じContr
           "C:\\synthetic\\home",
         );
       },
-      prepareIsolation: (request: di.IsolationRequest) => {
-        connection = bindLegacyTestIsolation(
-          { ...current.plan, isolationRequest: request },
-          current.owner,
-          current.reference,
-          current.isolation,
-        );
-        return connection.prepareIsolation(request);
-      },
+      prepareIsolation: (request: di.IsolationRequest) =>
+        current.isolation.prepareIsolation(request),
       executeIsolation: (
         prepared: di.PreparedIsolation,
         callbacks: di.IsolationCallbacks,
-      ) => connection.executeIsolation(prepared, callbacks),
+      ) => current.isolation.executeIsolation(prepared, callbacks),
       createStartResult: (await import("../../src/lifecycle/attempt.ts"))
         .createStartResult,
       parseAttemptRecoveryReference: runInNewContext(
@@ -97,29 +90,10 @@ test("Requestを受ける公開Factoryは内部Planで一回実行し同じContr
   for (const mode of ["normal", "cancel", "busy"] as const) {
     current = fixture(mode === "busy");
     acquisitions = 0;
-    const request = {
-      kind: "attempt" as const,
-      purpose: "probe" as const,
-      selection: current.plan.executionSelection,
-      target: {
-        provider: current.plan.provider,
-        operationId: current.plan.operationId,
-        workspaceSourcePath: "C:/synthetic/work",
-        temporarySourcePath: "C:/synthetic/tmp",
-        providerHomeSourcePath: current.plan.providerHomeSourcePath,
-        providerHomeIdentityHash: current.plan.providerHomeIdentityHash,
-        stableLogicalHomeBindingHash: current.plan.stableLogicalHomeBindingHash,
-      },
-    };
     const executor = createExecutor(
-      request,
+      current.request,
       {
-        ...{
-          paths: {
-            tmp: "C:/synthetic/tmp",
-            management: "C:/synthetic/management",
-          },
-        },
+        paths,
         settings: Object.freeze({
           windowsDirectory: "C:\\Windows",
           userHomeDirectory: "C:\\Users\\test",
@@ -131,6 +105,14 @@ test("Requestを受ける公開Factoryは内部Planで一回実行し同じContr
     assert.equal("prepare" in executor, false);
     assert.equal("commands" in executor.recordProjection, false);
     assert.equal("providerInput" in executor.recordProjection, false);
+    const blocked = { status: "blocked", reason: "invalid" };
+    assert.deepEqual(
+      await executor.cancel({
+        controlCapability: {},
+        managementCapability: current.owner,
+      }),
+      blocked,
+    );
     assert.equal(acquisitions, 0);
     assert.equal(current.calls.length, 0);
     let release!: () => void;
@@ -156,39 +138,56 @@ test("Requestを受ける公開Factoryは内部Planで一回実行し同じContr
       assert.equal(current.calls.length, 0);
       continue;
     }
-    for (let turn = 0; turn < 100 && current.counts().cleanups === 0; turn++)
-      await Promise.resolve();
-    if (mode === "cancel") {
-      assert.equal(
-        executor.start({
-          managementCapability: current.owner,
-          reference: current.reference,
-        }).status,
-        "blocked",
-      );
-      assert.equal(
-        (
+    let result: CompletionResult<"attempt">;
+    try {
+      for (let turn = 0; turn < 100 && current.counts().cleanups === 0; turn++)
+        await Promise.resolve();
+      if (mode === "cancel") {
+        assert.equal(
+          executor.start({
+            managementCapability: current.owner,
+            reference: current.reference,
+          }).status,
+          "blocked",
+        );
+        assert.deepEqual(
+          await executor.cancel({
+            controlCapability: { ...started.controlCapability },
+            managementCapability: current.owner,
+          }),
+          blocked,
+        );
+        assert.deepEqual(
           await executor.cancel({
             controlCapability: started.controlCapability,
             managementCapability: {},
-          })
-        ).status,
-        "blocked",
-      );
-      assert.equal(
-        (
-          await executor.cancel({
-            controlCapability: started.controlCapability,
-            managementCapability: current.owner,
-          })
-        ).status,
-        "requested",
-      );
+          }),
+          blocked,
+        );
+        assert.equal(
+          (
+            await executor.cancel({
+              controlCapability: started.controlCapability,
+              managementCapability: current.owner,
+            })
+          ).status,
+          "requested",
+        );
+      }
+    } finally {
       release();
+      result = await started.completion;
     }
-    const result = await started.completion;
     assert.equal(result.status, mode === "cancel" ? "cancelled" : "completed");
     assert.strictEqual(result, notified);
+    assert.deepEqual(current.counts(), { cleanups: 1, releases: 1 });
+    assert.deepEqual(
+      await executor.cancel({
+        controlCapability: started.controlCapability,
+        managementCapability: current.owner,
+      }),
+      blocked,
+    );
     assert.deepEqual(current.counts(), { cleanups: 1, releases: 1 });
     assert.equal(
       executor.start({
@@ -257,7 +256,7 @@ test("開始通知を待つ間も技術清掃し、通知成功後だけProvider
       });
       const state = {
         controls: new WeakMap(),
-        ...bindLegacyTestIsolation(f.plan, f.owner, f.reference, f.isolation),
+        ...f.isolation,
         callbacks: { onStarted: () => pending },
       };
       const started = start(state, f.plan, f.owner, f.reference);
@@ -302,7 +301,7 @@ test("開始通知を待つ間も技術清掃し、通知成功後だけProvider
       const started = start(
         {
           controls: new WeakMap(),
-          ...bindLegacyTestIsolation(f.plan, f.owner, f.reference, f.isolation),
+          ...f.isolation,
           callbacks: { onStarted: () => (delayed ? pending : undefined) },
         },
         f.plan,
@@ -346,7 +345,19 @@ test("開始通知を待つ間も技術清掃し、通知成功後だけProvider
  * @boundary 実AI・Docker・Filesystem・保存の成立は主張しない。
  */
 function fixture(busy = false, providerOutput?: string) {
-  const plan = attemptPlan();
+  const fields = attemptPlan();
+  const request = {
+    kind: "attempt" as const,
+    purpose: "probe" as const,
+    selection: fields.executionSelection,
+    target: attemptTarget(fields, "C:/synthetic/work", paths.tmp),
+  };
+  const plan = prepareAttempt(
+    { randomBytes: (size) => Buffer.alloc(size, 1) },
+    request,
+    paths,
+  );
+  assert.ok(plan);
   const owner = {};
   const reference = {
     recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
@@ -355,8 +366,10 @@ function fixture(busy = false, providerOutput?: string) {
   const calls: string[] = [];
   let cleanups = 0,
     releases = 0;
-  let receipts: DockerResourceReceipts | null = null;
-  const isolation: IsolationRuntime = {
+  const isolation: Pick<
+    AttemptState,
+    "acquireHomeLease" | "prepareIsolation" | "executeIsolation"
+  > = {
     acquireHomeLease: () =>
       busy
         ? {
@@ -376,86 +389,69 @@ function fixture(busy = false, providerOutput?: string) {
               },
             },
           },
-    startExecution: (input, _reference, _owner, hooks) =>
-      startDockerCommandSessionCandidate(
-        input.isolationRequest.steps.map(
-          (step) =>
-            step.key as import("../../src/lifecycle/types.ts").AttemptCommandPurpose,
-        ),
-        {
-          startCommand: (purpose) => {
-            calls.push(purpose);
-            return {
-              started: async () => true,
-              terminateAndWait: async () => true,
-              wait: async () => ({
-                status: 0,
-                signal: null,
-                stderr: "",
-                outputExceeded: false,
-                stdout: purpose.startsWith("create_")
-                  ? "a".repeat(64)
-                  : purpose === "start_subscription_auth_probe_attached"
-                    ? JSON.stringify({
-                        loggedIn: true,
-                        authMethod: "claude.ai",
-                        apiProvider: "firstParty",
-                        forcedLoginMethod: "claudeai",
-                        subscriptionType: "max",
-                      })
-                    : purpose === "start_provider_attached"
-                      ? (providerOutput ??
-                        JSON.stringify({
-                          type: "result",
-                          subtype: "success",
-                          is_error: false,
-                          num_turns: 1,
-                          total_cost_usd: 0,
-                          structured_output: { status: true },
-                        }))
-                      : "",
-              }),
-            };
-          },
-          cleanup: async (observed) => {
-            receipts = observed;
-            cleanups++;
-            return {
-              confirmed: true,
-              processTreeTerminated: true,
-              containersAbsent: true,
-              networksAbsent: true,
-              resourceObservations: Object.entries(observed).map(
-                ([purpose, receipt]) => ({
-                  purpose: purpose as keyof DockerResourceReceipts,
-                  plannedResourceName: purpose,
-                  dockerId: receipt.dockerId,
-                  observation: receipt.submitted
-                    ? ("absent" as const)
-                    : ("not_requested" as const),
-                }),
-              ),
-            };
-          },
-          verifyCleanup: (result) => result.resourceObservations ?? null,
-        },
-        hooks,
-      ),
-    cleanupOwnedResources: async () => {
-      throw Error("unexpected_fallback");
-    },
-    verifyCleanupOutcome: () => null,
+    ...bindIsolationSteps({
+      start: (step) => {
+        calls.push(step.key);
+        const stdout =
+          step.action === "create"
+            ? "a".repeat(64)
+            : step.key === "start_subscription_auth_probe_attached"
+              ? JSON.stringify({
+                  loggedIn: true,
+                  authMethod: "claude.ai",
+                  apiProvider: "firstParty",
+                  forcedLoginMethod: "claudeai",
+                  subscriptionType: "max",
+                })
+              : step.key === "start_provider_attached"
+                ? (providerOutput ??
+                  JSON.stringify({
+                    type: "result",
+                    subtype: "success",
+                    is_error: false,
+                    num_turns: 1,
+                    total_cost_usd: 0,
+                    structured_output: { status: true },
+                  }))
+                : "";
+        return {
+          wait: async () => ({
+            status: 0,
+            signal: null,
+            stdout,
+            stderr: "",
+            outputExceeded: false,
+          }),
+        };
+      },
+      cleanup: (snapshot) => {
+        cleanups++;
+        return {
+          confirmed: true,
+          configCleanupConfirmed: true,
+          observations: snapshot.resources.map(({ key, request }) => ({
+            key,
+            observation: request === "issued" ? "absent" : "not_requested",
+          })),
+        };
+      },
+    }),
   };
-  const runtime = createExecutorTestRuntime(isolation);
+  const state: Pick<AttemptState, "controls"> = { controls: new WeakMap() };
+  const execution = {
+    start: (callbacks: ExecutorCallbacks<"attempt"> = {}) =>
+      start({ ...state, ...isolation, callbacks }, plan, owner, reference),
+    cancel: (control: unknown) => cancel(state, control, owner),
+  };
   return {
-    runtime,
+    execution,
     isolation,
     plan,
     owner,
     reference,
+    request,
     calls,
     counts: () => ({ cleanups, releases }),
-    receipts: () => receipts,
   };
 }
 
@@ -490,7 +486,7 @@ test("通知なしでも技術完了し、受動通知失敗は同じ結果を�
               return Promise.reject(Error("synthetic"));
             },
           };
-    const started = f.runtime.start(f.plan, f.owner, f.reference, callbacks);
+    const started = f.execution.start(callbacks);
     assert.equal(started.status, "started");
     if (started.status !== "started") continue;
     const result = await started.completion;
@@ -575,7 +571,11 @@ test("必要通知の例外・拒否は次のEffectを止め、元Receiptと解�
         if (asynchronous) return Promise.reject(Error("synthetic"));
         throw Error("synthetic");
       };
-      const started = f.runtime.start(f.plan, f.owner, f.reference, {
+      const closure: AttemptTerminalObservation[] = [];
+      const started = f.execution.start({
+        onResourcesClosed: (observation) => {
+          closure.push(observation);
+        },
         [name]: refuse,
       });
       assert.equal(started.status, "started");
@@ -593,11 +593,20 @@ test("必要通知の例外・拒否は次のEffectを止め、元Receiptと解�
             ? 1
             : 9,
       );
-      if (name === "onResourceCreated")
-        assert.equal(
-          f.receipts()?.create_subscription_auth_probe.dockerId,
-          "a".repeat(64),
-        );
+      if (name === "onResourceCreated") {
+        assert.equal(closure.length, 1);
+        assert.equal(closure[0]?.recoveryId, f.reference.recoveryId);
+        for (const snapshot of [
+          closure[0]?.resourceSnapshot,
+          result.resourceSnapshot,
+        ]) {
+          const resource = snapshot?.resources.find(
+            ({ key }) => key === "create_subscription_auth_probe",
+          );
+          assert.equal(resource?.request, "issued");
+          assert.equal(resource?.identity.dockerId, "a".repeat(64));
+        }
+      }
     }
 });
 
@@ -622,7 +631,7 @@ test("通知待機中の取消は未発行を通知し、Home競合は同IDの�
     });
   const f = fixture();
   let notIssued = 0;
-  const started = f.runtime.start(f.plan, f.owner, f.reference, {
+  const started = f.execution.start({
     onCommandSubmitting: async () => {
       enter();
       await release;
@@ -634,7 +643,7 @@ test("通知待機中の取消は未発行を通知し、Home競合は同IDの�
   assert.equal(started.status, "started");
   if (started.status !== "started") return;
   await entered;
-  await f.runtime.cancel(started.controlCapability, f.owner);
+  await f.execution.cancel(started.controlCapability);
   finish();
   const result = await started.completion;
   assert.equal(result.status, "cancelled");
@@ -642,12 +651,7 @@ test("通知待機中の取消は未発行を通知し、Home競合は同IDの�
   assert.equal(notIssued, 1);
   assert.deepEqual(f.counts(), { cleanups: 1, releases: 1 });
   const busy = fixture(true);
-  const rejected = busy.runtime.start(
-    busy.plan,
-    busy.owner,
-    busy.reference,
-    {},
-  );
+  const rejected = busy.execution.start();
   assert.equal(rejected.status, "blocked");
   assert.equal(rejected.recoveryId, busy.reference.recoveryId);
   if (rejected.status !== "blocked") return;

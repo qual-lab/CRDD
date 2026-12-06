@@ -29,6 +29,8 @@ type MutableChildProcess = {
 };
 type MutableFs = {
   openSync: (value: unknown, ...restArguments: unknown[]) => number;
+  readSync: (descriptor: number, ...restArguments: unknown[]) => number;
+  closeSync: (descriptor: number) => void;
   lstatSync: (value: unknown, ...restArguments: unknown[]) => StatLike;
   statSync: (value: unknown, ...restArguments: unknown[]) => StatLike;
   readdirSync: (value: unknown, ...restArguments: unknown[]) => unknown;
@@ -395,7 +397,7 @@ if (
 }
 
 if (fault === "baseline-head-failed" && target !== null) {
-  // 配置検証のO_NOFOLLOW付きopenは維持し、Revision本文観測のread-only openだけを失敗させる。
+  // 配置検証も同じHEADを読むが、ここでは改訂の観測だけを失敗させる。
   const marker = path.join(target, ".git");
   const markerStat = originalLstatSync(marker);
   const gitDirectory = markerStat.isDirectory()
@@ -407,17 +409,35 @@ if (fault === "baseline-head-failed" && target !== null) {
           .replace(/^gitdir:\s*/u, ""),
       );
   const head = path.resolve(gitDirectory, "HEAD");
+  const headDescriptors = new Set<number>();
+  const originalReadSync = fs.readSync;
+  const originalCloseSync = fs.closeSync;
   fs.openSync = function injectedBaselineHeadOpen(
     value: unknown,
     ...args: unknown[]
   ) {
-    if (path.resolve(String(value)) === head && args[0] === "r") {
+    const descriptor = originalOpenSync(value, ...args);
+    if (path.resolve(String(value)) === head) headDescriptors.add(descriptor);
+    return descriptor;
+  };
+  fs.readSync = function injectedBaselineHeadRead(
+    descriptor: number,
+    ...args: unknown[]
+  ) {
+    if (
+      headDescriptors.has(descriptor) &&
+      /\bat readRevision \(/u.test(new Error().stack ?? "")
+    ) {
       gitFaultInjections += 1;
       throw Object.assign(new Error("injected baseline HEAD access failure"), {
         code: "EACCES",
       });
     }
-    return originalOpenSync(value, ...args);
+    return originalReadSync(descriptor, ...args);
+  };
+  fs.closeSync = function closeInjectedBaselineHead(descriptor: number) {
+    headDescriptors.delete(descriptor);
+    return originalCloseSync(descriptor);
   };
 }
 

@@ -39,7 +39,10 @@ export {
 
 export { planExecution } from "./provider/plan.ts";
 
-export { parseProviderResult } from "./provider/result.ts";
+export {
+  parseProviderResult,
+  readProviderTaskReviewSummary,
+} from "./provider/result.ts";
 
 export { getAuthenticationDefinition } from "./authentication/plan.ts";
 

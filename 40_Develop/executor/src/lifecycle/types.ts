@@ -429,6 +429,12 @@ type ReviewerWorkspaceMask = Readonly<{
   kind: "file" | "directory";
 }>;
 
+/** 上位で確認した子作業ツリー。固定された親と管理領域からMount元を導く。 */
+export type WorkspaceSubmoduleMount = Readonly<{
+  relativePath: string;
+  gitKind: "file" | "directory";
+}>;
+
 /**
  * 上位が照合した単発実行の対象・選定・内容をまとめる。
  * @responsibility 技術Path・Home同一性と用途別本文を受け、GrantやTaskを管理しない。
@@ -442,6 +448,7 @@ export type AttemptRequest = Readonly<{
     provider: string;
     workspaceSourcePath: string;
     reviewerMasks?: readonly ReviewerWorkspaceMask[];
+    workspaceSubmodules?: readonly WorkspaceSubmoduleMount[];
     temporarySourcePath: string;
     workspaceProtection?: Readonly<{
       gitSourcePath: string;
@@ -490,6 +497,7 @@ export type AttemptPlan = AttemptRecordProjection &
     providerInput: string | null;
     workspaceSourcePath: string | null;
     reviewerMasks?: readonly ReviewerWorkspaceMask[];
+    workspaceSubmodules?: readonly WorkspaceSubmoduleMount[];
     workspaceProtection?: Readonly<{
       gitSourcePath: string;
       internalSourcePath: string;

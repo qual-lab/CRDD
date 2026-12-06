@@ -23,7 +23,7 @@ SPEC ID: `SPEC-000031`
 
 ## 両観点の統合判断
 
-Project判断に対応する検証済みRepositoryで、TreeとDiffを観測し、利用者が選んだ変更だけをStage／Unstageし、Commit後にRemote・Branch・送信Commitを確認して通常Pushする。要求発行、受理、Remote反映および終了後状態を区別する。
+Project判断に対応する検証済みRepositoryでTreeとDiffを観測し、利用者が選んだ変更だけをStage／Unstageする。Commit後の通常Pushは、単体では確認したRemote・Branch・Commit、共有では指定Commitと実行時点の登録済みHTTPS `origin`・上流ブランチを対象にする。要求発行、受理、Remote反映および終了後状態を区別する。
 
 ## 契機・事前条件・Authority
 
@@ -31,7 +31,7 @@ Project判断に対応する検証済みRepositoryで、TreeとDiffを観測し�
 |---|---|
 | 契機 | 利用者が作業差分を確認して共有を選ぶ時 |
 | 事前条件 | Repository Root、Branch、HEAD、Tree状態、Diff、Remote、Upstreamを観測できる |
-| Authority | Stage、Unstage、Commit、Pushは人間の選択に基づく。Pushは送信対象の明示確認を必要とする |
+| Authority | Stage、Unstage、Commit、Pushは許可された明示操作として行う。単体のPushは利用者が送信対象を確認する。共有は本人のGitホスト資格で登録済み宛先への書込み認可を確認する |
 | 判定不能 | Repository、Remote、Branch、送信CommitまたはAuthorityが不明なら外部Effect 0で停止する |
 
 ## 振る舞い・状態・結果
@@ -42,7 +42,7 @@ Project判断に対応する検証済みRepositoryで、TreeとDiffを観測し�
 [差分選択] ── Stage／Unstage ──▶ [変更集合]
    ↓
 [Commit作成]
-   ↓ Remote・Branch・Commit確認
+   ↓ 単体はRemote・Branch・Commit確認、共有は指定Commitと登録先の上流を照合
 [通常Push要求] ─▶ [受理／拒否／不明] ─▶ [終了後観測]
 ```
 
@@ -60,7 +60,7 @@ Project判断に対応する検証済みRepositoryで、TreeとDiffを観測し�
 
 | 観点 | 受入条件 |
 |---|---|
-| 正常 | 選択差分だけをCommitし、確認したRemote・Branch・Commitを通常Pushして終了後状態を返す |
+| 正常 | ステージ済みの差分だけをCommitする。単体では利用者が確認した対象、共有では指定Commitを登録済み `origin` の上流へ通常Pushし、終了後状態を返す |
 | 境界 | 空変更、Untracked、Conflict、Upstreamなし、Remote差分ありを区別する |
 | 失敗 | 誤対象を送らず、部分成立と結果不明を成功表示しない |
 | 観測不能 | Push結果を確認できなければ再送せず、既知状態と再観測先を返す |

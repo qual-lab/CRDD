@@ -7,13 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-
-import { runDynamicFakeProviderCancellationVerification } from "../../support/probe-verification.ts";
-import { createOwnedOperationDirectories } from "../../../src/lifecycle/host.ts";
 import {
   getRepositoryFromWorkingDirectory,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { createDoctorIsolationOperation } from "../../../src/lifecycle/environment.ts";
+import { runDynamicFakeProviderCancellationVerification } from "../../support/probe-verification.ts";
 
 /**
  * Dynamic Fake Provider Cancellationを検証する。
@@ -38,11 +37,7 @@ export async function verifyDynamicFakeProviderCancellation() {
   const repository = location.capability,
     root = resolveVerifiedRepositoryRoot(repository);
   if (!root) throw Error("repository_identity_unavailable");
-  const owned = createOwnedOperationDirectories({
-    root: repository,
-    purpose: "isolation_probe",
-    recordingCurrent: () => resolveVerifiedRepositoryRoot(repository) === root,
-  });
+  const owned = createDoctorIsolationOperation(repository);
   const result = await runDynamicFakeProviderCancellationVerification(owned);
   const isRootRemoved = !fs.existsSync(owned.root);
   if (

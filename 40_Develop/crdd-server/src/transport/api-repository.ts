@@ -15,21 +15,21 @@ import {
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
+  BrowserPrincipalRejected,
+  GitHostLinkRequired,
   resolveSharedDevelopmentAccess,
   type SharedAccessSession,
 } from "../service/access.ts";
-import { GIT_OBJECT_ID } from "../service/identity.ts";
-import { readProjectViewData } from "../service/project-context.ts";
+import { GIT_OBJECT_ID, UUID } from "../service/identity.ts";
 import {
-  checkRepositoryActionTarget,
-  executeRepositoryAction,
+  executePublicRepositoryAction,
   projectRepositoryActionResult,
-  type LocalRepositoryFilesTarget,
   type RepositoryActionRequest,
-  type RepositoryFilesRequest,
-  readRepositoryFiles,
-  withUnknownRepositoryObservation,
+  readSharedWorkspacePushAction,
+  readWorkspaceCommitAction,
+  readWorkspaceIndexAction,
 } from "../service/repository.ts";
+import { readLocalGitPrincipal } from "../service/repository-scope.ts";
 import {
   closeRejectedSharedBody,
   createApiError,
@@ -43,32 +43,17 @@ import {
   RequestBodyTooLarge,
   type ReserveSharedBody,
   readAdmittedJsonRequestBody,
-  readRouteMethod,
   requestFailureStatus,
   resourcePathPattern,
   SharedBodyAdmissionUnavailable,
 } from "./api-http.ts";
-import type { WorkbenchPresentationState } from "./api-types.ts";
 import { classifyRepositoryActionFailure } from "./api-outcome.ts";
-import {
-  repositoryFilesRoutes,
-  repositoryWriteRoutes,
-} from "./operation-catalog.ts";
-const repositoryTreePath = resourcePathPattern(repositoryFilesRoutes.tree);
-const repositoryDiffPath = resourcePathPattern(repositoryFilesRoutes.diff);
+import { repositoryWriteRoutes } from "./operation-catalog.ts";
 
-/** Git操作はHTTPのみ。操作の選択はメソッドとリソースに固定する。 */
+/** HTTPでのGit操作の選択はメソッドとリソースに固定する。 */
 const repositoryWritePaths = repositoryWriteRoutes.map((route) => ({
   ...route,
-  pattern:
-    route.operation === "push_commit"
-      ? resourcePathPattern(
-          route.path.replace(
-            ":commitId",
-            `(?<commitId>${GIT_OBJECT_ID.source.slice(1, -1)})`,
-          ),
-        )
-      : resourcePathPattern(route.path),
+  pattern: resourcePathPattern(route.path),
 }));
 
 function matchRepositoryWrite(method: string, path: string) {
@@ -79,7 +64,7 @@ function matchRepositoryWrite(method: string, path: string) {
       return {
         operation: route.operation,
         repositoryId: groups.repositoryId,
-        revision: groups.commitId,
+        workspaceId: groups.workspaceId,
       };
   }
   return null;
@@ -90,98 +75,31 @@ export function isRepositoryWritePath(method: string, path: string): boolean {
   return matchRepositoryWrite(method, path) !== null;
 }
 
-/** 作業ツリーのツリー又は差分の片方だけを認可済みの対象から取得する。 @trace ARCH-000012 */
-export function createRepositoryFilesHandler(input: {
-  getOrigin: () => URL | null;
-  repositoryRoot: string;
-  localTarget: LocalRepositoryFilesTarget | undefined;
-  accessRoot: FilesystemStoreRoot | undefined;
-  readSession?:
-    | ((incoming: IncomingMessage) => SharedAccessSession | null)
-    | undefined;
-}) {
-  return async (
-    incoming: IncomingMessage,
-    response: ServerResponse,
-    signal: AbortSignal,
-  ) => {
-    const reply = createJsonReply(response, {
-      signal,
-      head: incoming.method === "HEAD",
-    });
-    const origin = input.getOrigin();
-    if (signal.aborted) return;
-    if (
-      !origin ||
-      !matchesRequestHost(incoming, origin.host) ||
-      !matchesRequestOrigin(incoming, origin.origin, "optional")
-    )
-      return reply(403, createApiError("request_rejected"));
-    const url = new URL(incoming.url ?? "/", origin);
-    const tree = repositoryTreePath.exec(url.pathname);
-    const repositoryId = (tree ?? repositoryDiffPath.exec(url.pathname))?.groups
-      ?.repositoryId;
-    const allowed = tree ? ["directory", "cursor"] : ["path"];
-    const filePath = url.searchParams.get("path");
-    if (
-      !repositoryId ||
-      readRouteMethod(incoming.method) !== "GET" ||
-      [...url.searchParams.keys()].some(
-        (name) =>
-          !allowed.includes(name) || url.searchParams.getAll(name).length !== 1,
-      ) ||
-      (!tree && !filePath)
-    )
-      return reply(400, createApiError("invalid_request"));
-    const cursor = url.searchParams.get("cursor");
-    const request: RepositoryFilesRequest = tree
-      ? {
-          kind: "tree",
-          directory: url.searchParams.get("directory") ?? "",
-          ...(cursor !== null && { cursor }),
-        }
-      : { kind: "diff", path: filePath ?? "" };
-    try {
-      const session = input.accessRoot && input.readSession?.(incoming);
-      if (input.accessRoot && !session)
-        return reply(403, createApiError("request_rejected"));
-      const result = await readRepositoryFiles(
-        repositoryId,
-        request,
-        input.accessRoot && session
-          ? { scope: "shared", root: input.accessRoot, session }
-          : {
-              scope: "local",
-              repositoryRoot: input.repositoryRoot,
-              target: input.localTarget,
-            },
-        signal,
-      );
-      if (result === null)
-        return reply(404, createApiError("repository_files_unavailable"));
-      return reply(200, result);
-    } catch {
-      return reply(503, createApiError("repository_files_unavailable"));
-    }
-  };
-}
-
 /** JSON本体からは各リソース固有の値だけを取り、URLの操作・IDを上書きさせない。 */
 export function readRepositoryWrite(
   method: string,
   path: string,
   value: unknown,
+  shared = false,
 ): Readonly<{ repositoryId: string; request: RepositoryActionRequest }> {
   const matched = matchRepositoryWrite(method, path);
   if (!matched || !value || typeof value !== "object" || Array.isArray(value))
     throw new Error("repository_action_input_invalid");
-  const { operation, repositoryId, revision } = matched;
+  const { operation, repositoryId, workspaceId } = matched;
   const fields: readonly string[] =
     operation === "prepare" || operation === "unprepare"
       ? ["path"]
       : operation === "create_commit"
         ? ["message"]
-        : ["destination", "branch", "humanConfirmed"];
+        : shared
+          ? ["revisionIdentity"]
+          : [
+              "destination",
+              "destinationIdentity",
+              "branch",
+              "revisionIdentity",
+              "humanConfirmed",
+            ];
   const body = value as Record<string, unknown>;
   if (Object.keys(body).length !== fields.length)
     throw new Error("repository_action_input_invalid");
@@ -198,39 +116,33 @@ export function readRepositoryWrite(
   }
   let request: RepositoryActionRequest;
   if (operation === "prepare" || operation === "unprepare") {
-    const selectedPath = body.path;
-    if (
-      typeof selectedPath !== "string" ||
-      selectedPath.length === 0 ||
-      selectedPath.length > 4096 ||
-      selectedPath.startsWith("-") ||
-      selectedPath.startsWith("/") ||
-      selectedPath.includes("\\") ||
-      /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(selectedPath) ||
-      /[\u0000-\u001f\u007f]/u.test(selectedPath) ||
-      selectedPath
-        .split("/")
-        .some((part) => part === "" || part === "." || part === "..")
-    )
-      throw new Error("repository_action_input_invalid");
-    request = Object.freeze({
+    const selection = readWorkspaceIndexAction(
       operation,
-      paths: Object.freeze([selectedPath]),
-    });
+      workspaceId,
+      body.path,
+    );
+    if (!selection) throw new Error("repository_action_input_invalid");
+    request = selection;
   } else if (operation === "create_commit") {
-    const message = body.message;
-    if (
-      typeof message !== "string" ||
-      message.trim().length === 0 ||
-      message.length > 4096 ||
-      /[\u0000\u007f]/u.test(message)
-    )
-      throw new Error("repository_action_input_invalid");
-    request = Object.freeze({ operation, message });
+    const commit = readWorkspaceCommitAction(workspaceId, body.message);
+    if (!commit) throw new Error("repository_action_input_invalid");
+    request = commit;
+  } else if (shared) {
+    const push = readSharedWorkspacePushAction(
+      workspaceId,
+      body.revisionIdentity,
+    );
+    if (!push) throw new Error("repository_action_input_invalid");
+    request = push;
   } else {
-    const { destination, branch } = body;
+    const { destination, destinationIdentity, branch, revisionIdentity } = body;
     if (
-      !revision ||
+      typeof workspaceId !== "string" ||
+      (workspaceId !== "direct" && !UUID.test(workspaceId)) ||
+      typeof revisionIdentity !== "string" ||
+      !GIT_OBJECT_ID.test(revisionIdentity) ||
+      typeof destinationIdentity !== "string" ||
+      !/^[0-9a-f]{64}$/u.test(destinationIdentity) ||
       typeof destination !== "string" ||
       typeof branch !== "string" ||
       [destination, branch].some(
@@ -244,9 +156,11 @@ export function readRepositoryWrite(
       throw new Error("repository_action_input_invalid");
     request = Object.freeze({
       operation,
+      workspaceId,
       destination,
+      destinationIdentity,
       branch,
-      revisionIdentity: revision,
+      revisionIdentity,
       humanConfirmed: true,
     });
   }
@@ -261,13 +175,13 @@ export function readRepositoryWrite(
  * @input 当該HTTP要求、応答、Signal、検査済みURLとOrigin、既存Ownerと必要な表示状態。
  * @returns 応答と当該Owner処理の終了を待つPromise。
  * @precondition 公開Originと接続形態ごとの共通前段を実行済みであり、共有操作の現在認可は本処理で確認する。
- * @postcondition 既存の処置・表示更新・結果公開の順序と固定結果を維持する。
- * @effect Git処置を既存Version Controlへ一回配送し、必要な表示投影を更新する。
+ * @postcondition 処置の結果を返し、後続の表示用読取りの成否と混ぜない。
+ * @effect Git処置を既存Version Controlへ一回配送する。概要や作業ツリー資源の読取りは行わない。
  * @failure 共有は配送前400／配送後503、単体は既存400を維持する。
  * @invariant 通信失敗を未処置やrollbackへ変換せず、自動再送しない。
  * @boundary Browser HTTPから既存専門Ownerへの直接接続。
  * @security 現在認可を省略せず、内部例外・資格・Rootを応答へ追加しない。
- * @concurrency 同じ要求の取消と終了待機を維持し、表示状態は読取り時点に同じ参照から取得する。
+ * @concurrency 同じ要求の取消と終了待機を維持する。
  */
 export async function handleRepositoryAction({
   incoming,
@@ -279,9 +193,7 @@ export async function handleRepositoryAction({
   sharedAccessRoot,
   readSharedSession,
   localRepositoryId,
-  repositoryRoot,
   capability,
-  presentation,
   reserveSharedBody = createSharedBodyAdmission(),
 }: Readonly<{
   incoming: IncomingMessage;
@@ -295,15 +207,14 @@ export async function handleRepositoryAction({
     | ((request: IncomingMessage) => SharedAccessSession | null)
     | undefined;
   localRepositoryId: string | undefined;
-  repositoryRoot: string;
   capability: Repository;
-  presentation: Pick<WorkbenchPresentationState, "projectSurface">;
   reserveSharedBody?: ReserveSharedBody;
 }>): Promise<void> {
   const reply = createJsonReply(response, { signal: requestSignal });
   let input: ReturnType<typeof readRepositoryWrite>;
   let admitted: Awaited<ReturnType<typeof resolveSharedDevelopmentAccess>> =
     null;
+  let principalId: string | undefined;
   const replyResult = (
     operation: RepositoryActionRequest["operation"],
     result: ChangesResult,
@@ -311,7 +222,13 @@ export async function handleRepositoryAction({
     if (result.status === "completed")
       return reply(operation === "create_commit" ? 201 : 200, result);
     const failure = classifyRepositoryActionFailure(result);
-    return reply(failure.status, createApiError(failure.error, result));
+    return reply(
+      failure.status,
+      createApiError(
+        failure.error,
+        failure.includeDetails ? result : undefined,
+      ),
+    );
   };
   try {
     const method = incoming.method ?? "";
@@ -329,10 +246,7 @@ export async function handleRepositoryAction({
       return reply(415, createApiError("invalid_content_type"));
     const session = sharedAccessRoot ? readSharedSession?.(incoming) : null;
     if (sharedAccessRoot) {
-      if (
-        !route ||
-        (route.operation !== "prepare" && route.operation !== "unprepare")
-      ) {
+      if (!route) {
         closeRejectedSharedBody(incoming, response);
         return reply(403, createApiError("repository_action_rejected"));
       }
@@ -340,6 +254,7 @@ export async function handleRepositoryAction({
         closeRejectedSharedBody(incoming, response);
         return reply(401, createApiError("login_required"));
       }
+      principalId = session.principal.userId;
       try {
         admitted = await resolveSharedDevelopmentAccess(
           sharedAccessRoot,
@@ -347,10 +262,23 @@ export async function handleRepositoryAction({
           route.repositoryId,
           true,
           requestSignal,
+          {
+            reuseOriginConfiguration: true,
+            ...(route.operation === "push_commit" && {
+              admitPublication: true,
+            }),
+            ...(route.operation === "create_commit" && { admitCommit: true }),
+          },
         );
-        if (!admitted?.authorize())
-          throw new Error("workbench_repository_access_unavailable");
-      } catch {
+      } catch (error) {
+        closeRejectedSharedBody(incoming, response);
+        if (error instanceof GitHostLinkRequired)
+          return reply(403, createApiError(error.reason));
+        return error instanceof BrowserPrincipalRejected
+          ? reply(403, createApiError("repository_action_rejected"))
+          : reply(503, createApiError("workspace_unavailable"));
+      }
+      if (!admitted?.authorize()) {
         closeRejectedSharedBody(incoming, response);
         return reply(403, createApiError("repository_action_rejected"));
       }
@@ -375,6 +303,7 @@ export async function handleRepositoryAction({
           session?.principal.userId,
           reserveSharedBody,
         ),
+        sharedAccessRoot !== undefined,
       );
     }
     if (requestSignal.aborted || response.destroyed) return;
@@ -409,8 +338,20 @@ export async function handleRepositoryAction({
       dispatched = true;
       const result = projectRepositoryActionResult(
         input.request,
-        executeRepositoryAction(verification.capability, input.request),
+        await executePublicRepositoryAction(
+          verification.capability,
+          input.request,
+          () => !requestSignal.aborted && access.authorize(),
+          principalId,
+          access.publication,
+          access.commitIdentity,
+        ),
       );
+      if (
+        result.status === "blocked" &&
+        result.reason === "repository_action_not_authorized"
+      )
+        return replyResult(input.request.operation, result);
       await setTimeout(0);
       if (requestSignal.aborted || response.destroyed) return;
       if (
@@ -434,44 +375,27 @@ export async function handleRepositoryAction({
     }
     return;
   }
-  if (presentation.projectSurface === undefined)
-    throw new Error("workbench_repository_access_unavailable");
   let dispatched = false;
   try {
     if (input.repositoryId !== localRepositoryId)
       throw new Error("workbench_repository_access_unavailable");
     const { request } = input;
-    const target = checkRepositoryActionTarget(capability, request);
-    if (target === "unavailable")
-      return reply(
-        503,
-        createApiError("repository_action_outcome_unconfirmed"),
-      );
-    if (target === "rejected")
-      return reply(403, createApiError("repository_action_rejected"));
-    if (target === "revision_changed")
-      return reply(
-        409,
-        createApiError("publication_revision_changed", {
-          status: "blocked",
-          reason: "publication_revision_changed",
-          effectIssued: false,
-          effectConfirmed: false,
-          revisionIdentity: null,
-          automaticRetryIssued: false,
-          forcePublicationIssued: false,
-        }),
-      );
     if (requestSignal.aborted || response.destroyed) return;
     dispatched = true;
-    const rawResult = executeRepositoryAction(capability, request);
-    try {
-      presentation.projectSurface = await readProjectViewData(repositoryRoot);
-    } catch {
-      presentation.projectSurface = withUnknownRepositoryObservation(
-        presentation.projectSurface,
-      );
-    }
+    const rawResult = await executePublicRepositoryAction(
+      capability,
+      request,
+      () => !requestSignal.aborted,
+      request.workspaceId !== "direct"
+        ? (readLocalGitPrincipal(capability) ?? undefined)
+        : undefined,
+    );
+    if (
+      rawResult.status === "blocked" &&
+      (rawResult.reason === "coordinator_lease_unavailable" ||
+        rawResult.reason === "repository_action_not_authorized")
+    )
+      return replyResult(request.operation, rawResult);
     if (requestSignal.aborted || response.destroyed) return;
     const result = projectRepositoryActionResult(request, rawResult);
     replyResult(request.operation, result);

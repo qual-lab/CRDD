@@ -118,7 +118,11 @@ export function convertProviderError(
             ? "no_usable_json"
             : !claudeEnvelope
               ? "not_result"
-              : claudeEnvelope.subtype !== "error_during_execution"
+              : claudeEnvelope.subtype !== "error_during_execution" &&
+                  !(
+                    claudeEnvelope.subtype === "success" &&
+                    claudeEnvelope.is_error === true
+                  )
                 ? "unexpected_result_subtype"
                 : "invalid_execution_error";
   }
@@ -131,8 +135,16 @@ export function convertProviderError(
     provider === "claude"
       ? claudeErrorMessages(claudeEnvelope)
       : codexErrorMessages(execution.stdout);
-  const reason =
-    messages === null ? stderrReason : classifyDiagnostic(messages);
+  const isClaudeUnauthorizedResult =
+    provider === "claude" &&
+    claudeEnvelope?.subtype === "success" &&
+    messages !== null &&
+    /^\s*api error:\s*401\b/iu.test(messages);
+  const reason = isClaudeUnauthorizedResult
+    ? "provider_authentication_expired"
+    : messages === null
+      ? stderrReason
+      : classifyDiagnostic(messages);
   return Object.freeze({
     provider,
     reason,
@@ -158,7 +170,7 @@ export function convertProviderError(
  * @postcondition 生本文や未知fieldを公開結果・永続記録へ返さない。
  * @effect N/A: 同期の値検査だけ。
  * @failure 不正・欠測・未知subtypeはnull。
- * @invariant successのresult本文やmessageをエラー説明として使わない。
+ * @invariant 非0終了でis_errorがtrueの場合だけ、successラベルのresultを失敗説明として使う。
  * @boundary Claude JSONから既存の固定理由分類への変換。
  * @security 認証値・Session ID・任意本文を保存しない。
  * @concurrency 呼出し内の局所値だけを扱う。
@@ -166,9 +178,18 @@ export function convertProviderError(
 function claudeErrorMessages(
   envelope: Record<string, unknown> | null,
 ): string | null {
+  if (envelope?.is_error !== true) return null;
+  // 固定Claude CLIはAPI失敗をsuccessラベルでも表す。通常回答は上で除外済み。
+  if (envelope.subtype === "success") {
+    const message = envelope.result;
+    return typeof message === "string" &&
+      message.trim().length > 0 &&
+      !message.includes("\0")
+      ? message
+      : null;
+  }
   if (
-    envelope?.subtype !== "error_during_execution" ||
-    envelope.is_error !== true ||
+    envelope.subtype !== "error_during_execution" ||
     !Array.isArray(envelope.errors) ||
     envelope.errors.length === 0
   )

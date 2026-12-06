@@ -58,7 +58,6 @@ const ROLES = Object.freeze([
   "executor",
   "independent_reviewer",
   "result_integration",
-  "advice",
 ] as const);
 const WORK_TYPE_ID = /^[a-z0-9][a-z0-9._-]*$/u;
 
@@ -104,7 +103,7 @@ function snapshotEntries(
  * @trace ARCH-000004
  * @input candidate: 設定値、role: 検証済み役割。
  * @returns 対応する不変選択値又はnull。
- * @precondition roleは固定五役割の一つ。
+ * @precondition roleは固定四役割の一つ。
  * @postcondition Model・Effortを補完又は昇格しない。
  * @effect N/A: 純粋な技術検査だけ。
  * @failure 用途又はEffort不対応はnull。
@@ -123,6 +122,7 @@ function inspectChoice(
     new Set(["provider", "model", "effort"]),
   );
   if (!choice) return null;
+  // 調停と結果統合は技術カタログの advice を使う。相談として設定する役割はない。
   const purpose =
     role === "executor" || role === "independent_reviewer" ? "task" : "advice";
   const model = catalog.models.find(
@@ -144,7 +144,7 @@ function inspectChoice(
 
 /**
  * RepositoryのAI選択設定を検査し内容Identityへ固定する。
- * @responsibility 五役割・任意分類・上書きの参照と技術対応を一括検証する。
+ * @responsibility 四役割・任意分類・上書きの参照と技術対応を一括検証する。
  * @trace ARCH-000004
  * @input candidate: 新形式設定の未信頼値。
  * @returns validの不変設定又はblockedの固定理由。

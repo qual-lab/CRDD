@@ -1,10 +1,10 @@
 /**
  * 実保存からの活動投影と出所・継続位置を検証する。
  * @packageDocumentation
- * @responsibility 模擬Readerを使わず状態保存とEI履歴の読取りを反証する。
+ * @responsibility 模擬Readerを使わずEI履歴の読取りと旧状態保存への非依存を検証する。
  * @trace PPR-IT-012
  * @level IT
- * @scope Coordinator活動Owner、実Filesystem、Git、状態保存、EI
+ * @scope Coordinator活動Owner、実Filesystem、Git、EI
  * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
  */
 
@@ -15,32 +15,19 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import type { Execution } from "@qual-lab/crdd-execution-intelligence";
-import { acquireLock } from "@qual-lab/crdd-lock";
-import {
-  createQueue,
-  initializeExecutionStore,
-} from "@qual-lab/crdd-execution-model";
-import {
-  initialExecutionInput,
-  projectExecutionFixture,
-} from "../../../execution-model/tests/fixtures/execution-plan.ts";
 import { getRepository } from "@qual-lab/crdd-version-control";
+import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
+import { queryActivity } from "../../src/index.ts";
 import {
   ensureRepositoryExecutionDataArea,
+  prepareExecutionStorageIgnore,
   requireReadyRepositoryExecutionDataArea,
-  resolveExecutionStorageDirectory,
 } from "../../src/lifecycle/host.ts";
-import { queryActivity, queryState } from "../../src/index.ts";
 import { deriveCoordinatorRepositoryBindingId } from "../../src/lifecycle/validation.ts";
-import {
-  executionSelection,
-  taskExecutionSelections,
-} from "../fixtures/ai-selection.ts";
 import {
   activityId,
   storeFixtureExecution,
 } from "../fixtures/execution-intelligence.ts";
-import { canonicalJson } from "../support/contract-assertions.ts";
 
 const projectId = "project-a";
 
@@ -110,68 +97,6 @@ function repository(t: test.TestContext, repositoryId: string, commit = true) {
         }).trim()
       : null,
   };
-}
-
-/**
- * 実現在状態を保存する。
- * @responsibility 初回の実Queue受付と同時にProject状態を準備する。
- * @trace PPR-IT-012
- * @precondition 検証済みRepository内の自己生成Fixtureだけを使用する。
- * @stimulus 対象操作へ固定入力と境界反例を渡す。
- * @observation 状態・履歴・出所・継続位置と終了後条件を取得する。
- * @oracle 本文のassertionで不明・競合・不存在の区別を確認する。
- * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
- * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
- */
-function state(root: string, revision: string, queueId = "queue-a") {
-  const binding = `binding-${createHash("sha256").update(root).digest("hex").slice(0, 40)}`;
-  assert.equal(
-    initializeExecutionStore(resolveExecutionStorageDirectory(root), binding)
-      .status,
-    "completed",
-  );
-  const created = projectExecutionFixture({
-    taskExecutionSelections: taskExecutionSelections(),
-    projectId,
-    milestoneId: "milestone-a",
-    repositoryRevision: revision,
-    maximumConcurrency: 1,
-    milestoneAcceptanceCriteria: ["accepted"],
-    objectives: [{ id: "objective-a", acceptanceCriteria: ["accepted"] }],
-    tasks: [
-      {
-        id: "task-a",
-        objectiveId: "objective-a",
-        dependencies: [],
-        allowedPaths: ["result.txt"],
-        conflictKeys: [],
-      },
-    ],
-    ownerGeneration: "owner-a",
-  });
-  assert.ok(created.state);
-  assert.equal(
-    createQueue(resolveExecutionStorageDirectory(root), binding, {
-      kind: "scheduled",
-      input: [
-        {
-          queueId,
-          projectId,
-          milestoneId: "milestone-a",
-          requestHash: createHash("sha256")
-            .update(`activity-request:${queueId}`)
-            .digest("hex"),
-          originLane: "interactive",
-          repositoryRevision: revision,
-          scopeHash: createHash("sha256")
-            .update("activity-scope")
-            .digest("hex"),
-        },
-        initialExecutionInput(created.state),
-      ],
-    }).status,
-    "completed",
-  );
 }
 
 /**
@@ -323,303 +248,6 @@ test("AI成功後のTask清掃失敗を活動の成功へ読み替えない", as
   assert.equal(observed.events[0]?.manualRecoveryRequired, true);
 });
 
-/** @trace PPR-IT-012 同じ保存版の同Project・同MilestoneをQueue別に返す。 */
-test("実保存の同一Milestoneにある2つのGraphを活動照会で区別する", async (t) => {
-  const bound = repository(t, "repo-a");
-  assert.ok(bound.revision);
-  state(bound.root, bound.revision, "queue-a");
-  state(bound.root, bound.revision, "queue-b");
-  const storage = resolveExecutionStorageDirectory(bound.root);
-  const binding = deriveCoordinatorRepositoryBindingId(bound.root);
-  for (const [offset, queueId] of [
-    "queue-unknown",
-    "queue-retired",
-  ].entries()) {
-    const created: Readonly<{ status: string; reason: string }> = createQueue(
-      storage,
-      binding,
-      {
-        kind: "scheduled",
-        input: [
-          {
-            queueId,
-            projectId,
-            milestoneId: "milestone-a",
-            requestHash: String(3 + offset).repeat(64),
-            originLane: "scheduled",
-            repositoryRevision: bound.revision,
-            scopeHash: String(5 + offset).repeat(64),
-          },
-        ],
-      },
-    );
-    assert.equal(created.status, "completed", created.reason);
-  }
-  const single = createQueue(storage, binding, {
-    kind: "single",
-    input: [
-      {
-        historySettled: false,
-        queueId: "request-advice",
-        projectId,
-        milestoneId: null,
-        requestHash: "1".repeat(64),
-        originLane: "interactive",
-        repositoryRevision: bound.revision,
-        scopeHash: "2".repeat(64),
-        state: "queued",
-        generation: 1,
-        ownerGeneration: null,
-        resumeCondition: null,
-        resultReference: null,
-        workspaceId: null,
-        singleTask: {
-          principalId: "local-user",
-          mode: "read_only_advice",
-          executionSelection: executionSelection("advice"),
-          taskId: "task-advice",
-          attemptId: "attempt-advice",
-          operationId: "operation-advice",
-          phase: "accepted",
-          status: "pending",
-          reason: null,
-          cleanupConfirmed: false,
-          recoveryIds: [],
-        },
-      },
-    ],
-  });
-  assert.equal(single.status, "completed", single.reason);
-  const wsA = "11111111-1111-4111-8111-111111111111";
-  const wsB = "22222222-2222-4222-8222-222222222222";
-  const file = path.join(bound.root, ".crdd", "execution-model", "state.json");
-  const payload = JSON.parse(fs.readFileSync(file, "utf8"));
-  // Workspaceの登録と履歴退役後の行だけを合成し、活動は正規Readerで観測する。
-  fs.writeFileSync(
-    file,
-    `${canonicalJson({
-      ...payload,
-      workspaces: [wsA, wsB].map((workspaceId) => ({
-        workspaceId,
-        name: null,
-        generation: 1,
-        baseCommit: bound.revision,
-        head: bound.revision,
-        phase: "ready",
-        holdUntil: null,
-        pending: null,
-        lastResult: null,
-        primaryFailure: null,
-      })),
-      queueEntries: payload.queueEntries.map((entry: { queueId: string }) =>
-        entry.queueId === "queue-retired"
-          ? {
-              ...entry,
-              historySettled: true,
-              generation: 2,
-              state: "cancelled",
-            }
-          : {
-              ...entry,
-              workspaceId:
-                entry.queueId === "queue-a"
-                  ? wsA
-                  : entry.queueId === "queue-b"
-                    ? wsB
-                    : null,
-            },
-      ),
-    })}\n`,
-  );
-  const observed = await queryActivity({
-    projectId,
-    repositories: [bound.input],
-    limit: 20,
-  });
-  assert.equal(observed.state, "unknown", "旧単数投影では暗黙に選ばない");
-  assert.equal(observed.projection, null);
-  assert.equal(observed.eventState, "observed");
-  assert.deepEqual(
-    observed.graphs?.map((entry) => [
-      entry.queueId,
-      entry.milestoneId,
-      entry.workspaceId,
-      entry.progress?.milestoneState ?? null,
-    ]),
-    [
-      ["queue-a", "milestone-a", wsA, "planned"],
-      ["queue-b", "milestone-a", wsB, "planned"],
-      ["queue-unknown", "milestone-a", null, null],
-    ],
-  );
-  assert.ok(observed.graphs?.every((entry) => entry.repositoryId === "repo-a"));
-  assert.deepEqual(
-    observed.singleTasks?.map((entry) => entry.requestId),
-    ["request-advice"],
-  );
-  const after = JSON.parse(fs.readFileSync(file, "utf8"));
-  fs.writeFileSync(
-    file,
-    `${canonicalJson({
-      ...after,
-      queueEntries: after.queueEntries.map((entry: { queueId: string }) =>
-        entry.queueId === "queue-b"
-          ? {
-              ...entry,
-              historySettled: false,
-              generation: 2,
-              state: "cancelled",
-            }
-          : entry,
-      ),
-    })}\n`,
-  );
-  const remaining = await queryActivity({
-    projectId,
-    repositories: [bound.input],
-    limit: 20,
-  });
-  assert.equal(
-    remaining.state,
-    "observed",
-    "取消済み実行は履歴退役前でも現在Graphに含めない",
-  );
-  assert.equal(remaining.projection?.milestoneState, "planned");
-  assert.deepEqual(
-    remaining.graphs?.map((entry) => entry.queueId),
-    ["queue-a", "queue-unknown"],
-  );
-  const request = {
-    requestId: "state-observation",
-    projectId,
-    repositoryRevision: bound.revision,
-  };
-  const stateOf = (queueId: string, repositoryRevision = bound.revision) =>
-    queryState({ ...request, repositoryRevision, queueId }, bound.root, {
-      principalId: "local-user",
-    });
-  const cancelled = stateOf("queue-b");
-  assert.equal(cancelled.reason, "coordinator_state_queue_cancelled");
-  assert.ok("projection" in cancelled);
-  assert.equal(cancelled.status, "completed");
-  assert.equal(cancelled.observationState, "absent");
-  assert.equal(cancelled.projection, null);
-  execFileSync(
-    "git",
-    [
-      "-C",
-      bound.root,
-      "-c",
-      "user.name=Activity Fixture",
-      "-c",
-      "user.email=activity@example.invalid",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "advance main",
-    ],
-    { windowsHide: true },
-  );
-  const current = execFileSync("git", ["-C", bound.root, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-    windowsHide: true,
-  }).trim();
-  assert.notEqual(current, bound.revision);
-  const isolated = stateOf("queue-a");
-  assert.equal(isolated.reason, "coordinator_state_observed");
-  assert.ok("projection" in isolated);
-  assert.equal(isolated.projection?.queueId, "queue-a");
-  assert.equal(
-    stateOf("queue-a", current).reason,
-    "coordinator_state_revision_mismatch",
-  );
-  assert.equal(stateOf("queue-b").reason, "coordinator_state_queue_cancelled");
-  const blocker = acquireLock({
-    directory: path.join(bound.root, ".crdd", "lock"),
-    name: "execution-model.state.lock",
-    identity: "snapshot-read-conflict-fixture",
-  });
-  assert.equal(blocker.status, "acquired");
-  try {
-    const unobserved = stateOf("queue-a");
-    assert.equal(unobserved.reason, "coordinator_state_observation_unknown");
-    assert.ok("projection" in unobserved);
-    assert.equal(unobserved.projection, null);
-    assert.equal(unobserved.manualRecoveryRequired, false);
-  } finally {
-    assert.equal(blocker.lock.release(), true);
-  }
-  assert.equal(
-    stateOf("queue-unknown").reason,
-    "coordinator_state_revision_mismatch",
-  );
-  assert.equal(
-    queryState(request, bound.root, { principalId: "local-user" }).reason,
-    "coordinator_state_revision_mismatch",
-  );
-});
-
-test("実状態の不存在・単一Owner・複数競合を区別しHEAD変更後も状態を読む", async (t) => {
-  const a = repository(t, "repo-a"),
-    b = repository(t, "repo-b");
-  let result = await queryActivity({
-    projectId,
-    repositories: [b.input, a.input],
-    limit: 20,
-  });
-  assert.equal(result.state, "absent");
-  assert.equal(result.currentSourceRepositoryId, null);
-  assert.deepEqual(
-    result.sources.map((source) => source.repositoryId),
-    ["repo-a", "repo-b"],
-  );
-  assert.ok(a.revision);
-  state(a.root, a.revision);
-  result = await queryActivity({
-    projectId,
-    repositories: [a.input, b.input],
-    limit: 20,
-  });
-  assert.equal(result.state, "observed");
-  assert.equal(result.currentSourceRepositoryId, "repo-a");
-  assert.equal(result.projection?.projectId, projectId);
-  assert.ok(b.revision);
-  state(b.root, b.revision);
-  result = await queryActivity({
-    projectId,
-    repositories: [a.input, b.input],
-    limit: 20,
-  });
-  assert.equal(result.state, "unknown");
-  assert.equal(result.projection, null);
-  execFileSync(
-    "git",
-    [
-      "-C",
-      a.root,
-      "-c",
-      "user.name=Activity Fixture",
-      "-c",
-      "user.email=activity@example.invalid",
-      "commit",
-      "--allow-empty",
-      "--quiet",
-      "-m",
-      "next",
-    ],
-    { windowsHide: true },
-  );
-  result = await queryActivity({
-    projectId,
-    repositories: [a.input],
-    limit: 20,
-  });
-  assert.equal(result.state, "observed");
-  assert.equal(result.sources[0]?.revision, a.revision);
-  assert.equal(result.eventState, "observed");
-});
-
 /**
  * 全Source履歴を合成してからページ上限を適用する。
  * @responsibility 出所・時刻順・異Project非透過・Cursor相関を確認する。
@@ -720,7 +348,7 @@ test("実履歴は集合変更を拒否しHEAD変更後も全体ページング�
  * @cleanup 登録済みhookで今回Fixtureを削除し不存在を確認する。
  * @boundary PPR-IT-012=Adjacent 1 Block: 実Store Reader→活動投影。
  */
-test("履歴一件不明・出所重複と状態pendingを独立判定する", async (t) => {
+test("履歴の重複と破損を観測不能として扱う", async (t) => {
   const a = repository(t, "repo-a"),
     b = repository(t, "repo-b");
   event(a.root, "task-same", "2026-10-12T00:00:01.000Z");
@@ -730,7 +358,6 @@ test("履歴一件不明・出所重複と状態pendingを独立判定する", a
     repositories: [a.input, b.input],
     limit: 20,
   });
-  assert.equal(result.state, "absent");
   assert.equal(result.eventState, "unknown");
   assert.equal(result.events.length, 0);
   fs.writeFileSync(
@@ -744,20 +371,34 @@ test("履歴一件不明・出所重複と状態pendingを独立判定する", a
   });
   assert.equal(result.eventState, "unknown");
   assert.equal(result.events.length, 0);
-  assert.ok(a.revision);
-  state(a.root, a.revision);
-  fs.writeFileSync(
-    path.join(a.root, ".crdd", "execution-model", "state.pending.json"),
-    "broken",
+});
+
+test("分割保存の整備中でも履歴は独立して観測できる", async (t) => {
+  const a = repository(t, "repo-split-activity");
+  assert.deepEqual(
+    prepareFixtureWorkStorage(
+      {
+        root: { directory: a.root },
+        principalId: "principal-a",
+        revalidate: () => true,
+      },
+      () => prepareExecutionStorageIgnore(a.input.root),
+    ),
+    { status: "ready" },
   );
-  result = await queryActivity({
-    projectId,
-    repositories: [a.input],
-    limit: 20,
-  });
-  assert.equal(result.state, "unknown");
-  assert.equal(result.eventState, "observed");
-  assert.equal(result.events.length, 1);
+  event(a.root, "task-1", "2026-10-12T00:00:01.000Z");
+  const request = { projectId, repositories: [a.input], limit: 20 };
+  const confirmed = await queryActivity(request);
+  assert.equal(confirmed.eventState, "observed");
+  assert.deepEqual(
+    confirmed.events.map(({ taskId }) => taskId),
+    ["task-1"],
+  );
+  const direct = path.join(a.root, ".crdd", "workspaces", "direct");
+  fs.renameSync(direct, `${direct}.pending`);
+  const pending = await queryActivity(request);
+  assert.equal(pending.eventState, "observed");
+  assert.deepEqual(pending.events, confirmed.events);
 });
 
 /**
@@ -777,8 +418,7 @@ test("HEADがなくても履歴をページ送りする", async (t) => {
   event(a.root, "task-2", "2026-10-12T00:00:02.000Z");
   const request = { projectId, repositories: [a.input], limit: 1 };
   const result = await queryActivity(request);
-  assert.equal(result.sources[0]?.revision, null);
-  assert.equal(result.state, "absent");
+  assert.deepEqual(result.sources, [{ repositoryId: a.input.repositoryId }]);
   assert.equal(result.eventState, "observed");
   assert.equal(result.events.length, 1);
   assert.ok(result.eventContinuation);
@@ -833,7 +473,6 @@ test("入力境界と開始前取消は内容読取りへ進まない", async (t
     ...request,
     repositories: [{ ...a.input, root: { contract: a.input.root.contract } }],
   });
-  assert.equal(fake.state, "unknown");
   assert.equal(fake.eventState, "unknown");
   assert.equal(fake.events.length, 0);
   const controller = new AbortController();
@@ -874,8 +513,6 @@ test("入力境界と開始前取消は内容読取りへ進まない", async (t
 test("公開活動結果はProject・Source・Event・Cursor相関を閉じる", async (t) => {
   const a = repository(t, "repo-a"),
     b = repository(t, "repo-b");
-  assert.ok(a.revision);
-  state(a.root, a.revision);
   event(a.root, "task-1", "2026-10-12T00:00:01.000Z");
   event(a.root, "task-2", "2026-10-12T00:00:02.000Z");
   const result = await queryActivity({
@@ -883,8 +520,6 @@ test("公開活動結果はProject・Source・Event・Cursor相関を閉じる",
     repositories: [a.input, b.input],
     limit: 20,
   });
-  assert.equal(result.state, "observed");
-  assert.ok(result.projection);
   assert.equal(result.projectId, projectId);
   assert.ok(parseExecutionActivityObservation(result));
   const first = result.events[0],
@@ -907,20 +542,10 @@ test("公開活動結果はProject・Source・Event・Cursor相関を閉じる",
     parseExecutionActivityObservation({ ...result, eventContinuation: cursor }),
   );
   const invalid: unknown[] = [
-    { ...result, projectId: "foreign-project" },
-    {
-      ...result,
-      projection: { ...result.projection, projectId: "foreign-project" },
-    },
+    { ...result, projectId: "foreign-project", eventContinuation: cursor },
     { ...result, projectId: undefined },
     { ...result, sources: [...result.sources, result.sources[0]] },
     { ...result, sources: [...result.sources].reverse() },
-    { ...result, currentSourceRepositoryId: "outside" },
-    { ...result, currentSourceRepositoryId: null },
-    {
-      ...result,
-      sources: result.sources.map((source) => ({ ...source, revision: null })),
-    },
     { ...result, events: [{ ...first, repositoryId: "outside" }] },
     { ...result, events: [first, first] },
     { ...result, events: [...result.events].reverse() },
@@ -937,14 +562,6 @@ test("公開活動結果はProject・Source・Event・Cursor相関を閉じる",
       eventContinuation: cursor,
     },
     { ...result, events: [], eventContinuation: cursor },
-    { ...result, projection: null },
-    {
-      ...result,
-      state: "absent",
-      reason: "runtime_activity_state_absent",
-      currentSourceRepositoryId: null,
-    },
-    { ...result, reason: "wrong_reason" },
     { ...result, eventReason: "wrong_reason" },
     { ...result, events: [{ ...first, reason: "a".repeat(513) }] },
     {
@@ -975,11 +592,11 @@ test("公開活動結果はProject・Source・Event・Cursor相関を閉じる",
       `反例${index}`,
     );
   let reads = 0;
-  const accessor = Object.defineProperty({ ...result }, "reason", {
+  const accessor = Object.defineProperty({ ...result }, "eventReason", {
     enumerable: true,
     get: () => {
       reads++;
-      return result.reason;
+      return result.eventReason;
     },
   });
   assert.equal(parseExecutionActivityObservation(accessor), null);
@@ -1064,6 +681,65 @@ test("offset日時も実時刻順で並び同じ境界から継続する", async
   );
   assert.equal(all.events[2]?.eventId, activityId(older.executionId));
   assert.ok(parseExecutionActivityObservation(all));
+});
+
+/**
+ * 取得済み活動観測を量だけで欠測へ変えない。
+ * @trace PPR-IT-012
+ * @precondition 10001出所と単発記録、51履歴eventの合成値を使う。
+ * @stimulus 完全集合と重複・不明参照・閉Schema違反を渡す。
+ * @observation 保持された件数と不正時のnull。
+ * @oracle 観測済み内容の量とSchema・Identity相関を区別する。
+ * @cleanup N/A: 純粋値だけ。
+ */
+test("活動結果は10001出所と51件の履歴を保持する", () => {
+  const sources = Array.from({ length: 10001 }, (_, index) => ({
+    repositoryId: `repo-${index.toString().padStart(5, "0")}`,
+  }));
+  const events = Array.from({ length: 51 }, (_, index) => ({
+    repositoryId: sources[0]?.repositoryId,
+    eventId: `execution-${(50 - index).toString(16).padStart(64, "0")}`,
+    occurredAt: "2026-11-12T00:00:00.000Z",
+    objectiveId: "objective-a",
+    taskId: "task-a",
+    attemptId: "attempt-a",
+    status: "unknown",
+    reason: "unknown",
+    cleanupConfirmed: false,
+    manualRecoveryRequired: true,
+  }));
+  const raw = {
+    projectId: "project-a",
+    sources,
+    eventState: "observed",
+    eventReason: "runtime_activity_events_observed",
+    events,
+    eventContinuation: null,
+  };
+  const observed = parseExecutionActivityObservation(raw);
+  assert.equal(observed?.sources.length, 10001);
+  assert.equal(observed?.events.length, 51);
+  assert.equal(
+    parseExecutionActivityObservation({
+      ...raw,
+      sources: [...sources, sources[0]],
+    }),
+    null,
+  );
+  assert.equal(
+    parseExecutionActivityObservation({
+      ...raw,
+      events: [...events, events[0]],
+    }),
+    null,
+  );
+  assert.equal(
+    parseExecutionActivityObservation({
+      ...raw,
+      events: [{ ...events[0], repositoryId: "missing" }],
+    }),
+    null,
+  );
 });
 
 import { parseExecutionActivityObservation } from "../../src/lifecycle/query.ts";

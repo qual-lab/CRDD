@@ -4,12 +4,9 @@
  * @trace ARCH-000012
  * @boundary ドメイン結果とRESTの状態コード・本文。
  */
-import type { ExecutionWriteReason } from "../service/execution.ts";
+
 import type { ManagementOperationOutcome } from "@qual-lab/crdd-access-management";
-import type { AiRequestStartResult } from "../service/ai-request.ts";
 import type { RecordOperations } from "../service/records.ts";
-import type { WorkspaceWriteReason } from "../service/workspace.ts";
-import type { WorkspaceObservationReason } from "../service/workspace-request.ts";
 import type { ApiErrorResponse } from "./api-types.ts";
 
 type FailureReply = Readonly<{
@@ -17,89 +14,6 @@ type FailureReply = Readonly<{
   error: ApiErrorResponse["error"];
   includeDetails: boolean;
 }>;
-
-const workspaceReadStatuses = {
-  coordinator_workspace_git_unavailable: 503,
-  coordinator_workspace_state_unavailable: 503,
-  coordinator_workspace_not_found: 404,
-  workspace_cursor_invalid: 400,
-  workspace_cursor_stale: 409,
-  coordinator_workspace_target_unconfirmed: 503,
-  coordinator_workspace_target_mismatch: 409,
-  coordinator_workspace_target_changed: 409,
-} as const satisfies Record<WorkspaceObservationReason, FailureReply["status"]>;
-
-/** Workspaceの読取り結果のうちHTTP固有の分類だけを扱う。 */
-export function classifyWorkspaceObservationFailure(
-  reason: WorkspaceObservationReason,
-): FailureReply {
-  const status = workspaceReadStatuses[reason];
-  return {
-    status,
-    error:
-      status === 409
-        ? "workspace_conflict"
-        : status === 400
-          ? "invalid_request"
-          : "workspace_unavailable",
-    includeDetails: false,
-  };
-}
-
-const definitionBlocked = {
-  input_invalid: {
-    status: 400,
-    error: "execution_definition_unavailable",
-    includeDetails: false,
-  },
-  not_authorized: {
-    status: 403,
-    error: "execution_definition_unavailable",
-    includeDetails: false,
-  },
-  target_missing: {
-    status: 404,
-    error: "execution_definition_unavailable",
-    includeDetails: false,
-  },
-  target_exists: {
-    status: 409,
-    error: "execution_definition_conflict",
-    includeDetails: true,
-  },
-  target_referenced: {
-    status: 409,
-    error: "execution_definition_conflict",
-    includeDetails: true,
-  },
-} as const satisfies Record<string, FailureReply>;
-
-/** 実行定義の状態と固定理由を、既存のHTTP契約へ対応付ける。 */
-export function classifyDefinitionFailure(
-  status: unknown,
-  reason: unknown,
-): FailureReply | undefined {
-  if (status === "conflict")
-    return {
-      status: 409,
-      error: "execution_definition_conflict",
-      includeDetails: true,
-    };
-  if (status === "unknown")
-    return {
-      status: 503,
-      error: "execution_definition_unavailable",
-      includeDetails: true,
-    };
-  if (status === "blocked")
-    return knownFailure(definitionBlocked, reason)
-      ? definitionBlocked[reason]
-      : {
-          status: 503,
-          error: "execution_definition_unavailable",
-          includeDetails: false,
-        };
-}
 
 const aiSelectionUnavailable = {
   status: 503,
@@ -152,25 +66,6 @@ export function classifyAiSelectionFailure(
     return aiSelectionReadBlocked[reason];
 }
 
-/** 受付側で確定した拒否だけを、元の相関IDを確認して公開する。 */
-export function classifyAiRequestStartFailure(
-  result: AiRequestStartResult,
-  requestedId: string,
-): FailureReply {
-  if (
-    result.status === "blocked" &&
-    (result.requestId === null || result.requestId === requestedId) &&
-    typeof result.reason === "string" &&
-    result.reason.length > 0
-  )
-    return { status: 409, error: "ai_request_rejected", includeDetails: true };
-  return {
-    status: 503,
-    error: "ai_request_outcome_unconfirmed",
-    includeDetails: false,
-  };
-}
-
 const managementFailures = {
   management_request_rejected: {
     status: 403,
@@ -202,10 +97,41 @@ export function classifyRepositoryActionFailure(
 ): FailureReply {
   if (result.status === "blocked")
     switch (result.reason) {
-      case "publication_revision_changed":
+      case "workspace_missing":
+        return {
+          status: 404,
+          error: "resource_not_found",
+          includeDetails: false,
+        };
+      case "coordinator_lease_unavailable":
         return {
           status: 409,
-          error: "publication_revision_changed",
+          error: "workspace_conflict",
+          includeDetails: true,
+        };
+      case "repository_action_not_authorized":
+        return {
+          status: 403,
+          error: "repository_action_rejected",
+          includeDetails: false,
+        };
+      case "git_commit_identity_unavailable":
+        return {
+          status: 403,
+          error: result.reason,
+          includeDetails: false,
+        };
+      case "publication_revision_changed":
+      case "publication_target_unavailable":
+        return {
+          status: 409,
+          error: result.reason,
+          includeDetails: true,
+        };
+      case "prepare_secret_detected":
+        return {
+          status: 422,
+          error: "prepare_secret_detected",
           includeDetails: true,
         };
       case "prepare_rejected":
@@ -268,324 +194,10 @@ export function classifyRecordWriteFailure(
   };
 }
 
-const workspaceReplies = {
-  invalid: { status: 400, error: "invalid_request", includeDetails: true },
-  forbidden: {
-    status: 403,
-    error: "workspace_operation_rejected",
-    includeDetails: true,
-  },
-  absent: {
-    status: 404,
-    error: "workspace_unavailable",
-    includeDetails: false,
-  },
-  conflict: { status: 409, error: "workspace_conflict", includeDetails: true },
-  generationConflict: {
-    status: 409,
-    error: "coordinator_workspace_generation_conflict",
-    includeDetails: true,
-  },
-  unavailable: {
-    status: 503,
-    error: "workspace_outcome_unconfirmed",
-    includeDetails: true,
-  },
-} as const satisfies Record<string, FailureReply>;
-
-const workspaceReasons = {
-  commit_merge_input_invalid: "invalid",
-  coordinator_snapshot_input_invalid: "invalid",
-  coordinator_workspace_input_invalid: "invalid",
-
-  coordinator_workspace_not_authorized: "forbidden",
-  coordinator_lease_binding_invalid: "forbidden",
-  coordinator_lease_identity_invalid: "forbidden",
-  worktree_main_not_removable: "forbidden",
-  worktree_owner_invalid: "forbidden",
-
-  coordinator_workspace_not_found: "absent",
-
-  commit_merge_base_not_integrated: "conflict",
-  commit_merge_already_integrated: "conflict",
-  commit_merge_conflict: "conflict",
-  commit_merge_driver_unsupported: "conflict",
-  commit_merge_in_progress: "conflict",
-  commit_merge_source_base_mismatch: "conflict",
-  commit_merge_source_changed: "conflict",
-  commit_merge_target_changed: "conflict",
-  commit_merge_target_mismatch: "conflict",
-  coordinator_workspace_merge_identity_mismatch: "conflict",
-  coordinator_lease_unavailable: "conflict",
-  coordinator_workspace_already_recorded: "conflict",
-  coordinator_workspace_held: "conflict",
-  coordinator_workspace_materials_retained: "conflict",
-  coordinator_workspace_not_ready: "conflict",
-  coordinator_workspace_target_changed: "conflict",
-  coordinator_workspace_target_mismatch: "conflict",
-  workspace_creation_branch_head_changed: "conflict",
-  workspace_creation_confirmation_required: "conflict",
-  workspace_operation_lock_present: "conflict",
-  worktree_branch_in_use: "conflict",
-  worktree_branch_not_direct: "conflict",
-  worktree_changes_not_discarded: "conflict",
-  worktree_head_changed: "conflict",
-  worktree_locked: "conflict",
-  worktree_target_changed: "conflict",
-  worktree_target_exists: "conflict",
-  worktree_target_mismatch: "conflict",
-
-  coordinator_workspace_generation_conflict: "generationConflict",
-
-  commit_merge_ancestry_unavailable: "unavailable",
-  commit_merge_failed: "unavailable",
-  commit_merge_outcome_unknown: "unavailable",
-  commit_merge_state_unavailable: "unavailable",
-  commit_merge_source_unavailable: "unavailable",
-  commit_merge_target_unavailable: "unavailable",
-  commit_merge_unconfirmed: "unavailable",
-  coordinator_workspace_merge_record_unconfirmed: "unavailable",
-  coordinator_snapshot_binding_invalid: "unavailable",
-  coordinator_snapshot_invalid_or_unconfirmed: "unavailable",
-  coordinator_snapshot_lock_contended: "unavailable",
-  coordinator_snapshot_lock_owner_invalid: "unavailable",
-  coordinator_snapshot_lock_release_unconfirmed: "unavailable",
-  coordinator_snapshot_lock_unavailable: "unavailable",
-  coordinator_workspace_creation_unconfirmed: "unavailable",
-  coordinator_workspace_git_unavailable: "unavailable",
-  coordinator_workspace_lease_release_unconfirmed: "unavailable",
-  coordinator_workspace_operation_unconfirmed: "unavailable",
-  coordinator_workspace_record_invalid: "unavailable",
-  coordinator_workspace_state_unavailable: "unavailable",
-  coordinator_workspace_target_observation_unconfirmed: "unavailable",
-  coordinator_workspace_target_unconfirmed: "unavailable",
-  workspace_directory_boundary_invalid: "unavailable",
-  workspace_operation_lock_requires_manual_review: "unavailable",
-  worktree_branch_remove_failed: "unavailable",
-  worktree_branch_remove_unconfirmed: "unavailable",
-  worktree_create_failed: "unavailable",
-  worktree_create_unconfirmed: "unavailable",
-  worktree_deadline_exceeded: "unavailable",
-  worktree_git_outcome_unknown: "unavailable",
-  worktree_observation_or_effect_failed: "unavailable",
-  worktree_parent_cleanup_unconfirmed: "unavailable",
-  worktree_ref_unavailable: "unavailable",
-  worktree_remove_failed: "unavailable",
-  worktree_remove_unconfirmed: "unavailable",
-  worktree_repository_invalid: "unavailable",
-  worktree_status_unavailable: "unavailable",
-  working_tree_status_unavailable: "unavailable",
-} as const satisfies Record<
-  WorkspaceWriteReason,
-  keyof typeof workspaceReplies
->;
-
-const executionReplies = {
-  invalid: {
-    status: 400,
-    error: "execution_input_invalid",
-    includeDetails: false,
-  },
-  forbidden: {
-    status: 403,
-    error: "execution_access_unavailable",
-    includeDetails: false,
-  },
-  absent: { status: 404, error: "resource_not_found", includeDetails: false },
-  conflict: { status: 409, error: "execution_conflict", includeDetails: true },
-  unavailable: {
-    status: 503,
-    error: "execution_result_unconfirmed",
-    includeDetails: true,
-  },
-} as const satisfies Record<string, FailureReply>;
-
-const executionReasons = {
-  ai_selection_request_invalid: "invalid",
-  coordinator_acceptance_decision_request_invalid: "invalid",
-  coordinator_decision_input_invalid: "invalid",
-  coordinator_execution_input_invalid: "invalid",
-  coordinator_objective_request_invalid: "invalid",
-  coordinator_queue_input_invalid: "invalid",
-  coordinator_snapshot_input_invalid: "invalid",
-  coordinator_state_query_invalid: "invalid",
-  coordinator_task_request_invalid: "invalid",
-  decision_answer_invalid: "invalid",
-  decision_closure_invalid: "invalid",
-  decision_identity_invalid: "invalid",
-  decision_input_invalid: "invalid",
-  decision_request_invalid: "invalid",
-
-  coordinator_authenticated_principal_not_verified: "forbidden",
-  coordinator_binding_not_verified: "forbidden",
-  coordinator_decision_target_or_principal_mismatch: "forbidden",
-  coordinator_repository_root_not_verified: "forbidden",
-  mcp_execution_access_unavailable: "forbidden",
-
-  coordinator_objective_request_not_found: "absent",
-  coordinator_workspace_not_found: "absent",
-
-  ai_selection_choice_unsupported: "conflict",
-  ai_selection_config_invalid: "conflict",
-  ai_selection_file_invalid: "conflict",
-  ai_selection_not_configured: "conflict",
-  coordinator_acceptance_decision_duplicate: "conflict",
-  coordinator_acceptance_decision_not_applied: "conflict",
-  coordinator_cancelled_before_task_effect: "conflict",
-  coordinator_decision_not_observed: "conflict",
-  coordinator_decision_revision_mismatch: "conflict",
-  coordinator_execution_identity_mismatch: "conflict",
-  coordinator_existing_state_identity_mismatch: "conflict",
-  coordinator_objective_already_cancelled: "conflict",
-  coordinator_objective_already_running: "conflict",
-  coordinator_objective_cancelled_before_start: "conflict",
-  coordinator_objective_human_decision_required: "conflict",
-  coordinator_snapshot_absent: "conflict",
-  coordinator_objective_leased: "conflict",
-  coordinator_objective_preparation_blocked: "conflict",
-  coordinator_objective_queued_waiting_foreground: "conflict",
-  coordinator_objective_replan_required: "conflict",
-  coordinator_objective_request_identity_conflict: "conflict",
-  coordinator_objective_request_reused: "conflict",
-  coordinator_objective_running: "conflict",
-  coordinator_objective_selection_mismatch: "conflict",
-  coordinator_objective_waiting_foreground: "conflict",
-  coordinator_operation_cancelled: "conflict",
-  coordinator_quality_acceptance_required: "conflict",
-  coordinator_queue_identity_conflict: "conflict",
-  coordinator_queue_generation_conflict: "conflict",
-  coordinator_queue_owner_mismatch: "conflict",
-  coordinator_replan_required: "conflict",
-  coordinator_state_generation_conflict: "conflict",
-  coordinator_task_execution_set_invalid: "conflict",
-  coordinator_tasks_already_integration_pending: "conflict",
-  coordinator_tasks_completed_integration_pending: "conflict",
-  coordinator_workspace_target_changed: "conflict",
-  coordinator_workspace_target_mismatch: "conflict",
-  decision_answer_conflict: "conflict",
-  decision_answered_unapplied: "conflict",
-  decision_application_conditions_unmet: "conflict",
-  decision_application_invalid: "conflict",
-  decision_application_not_evaluated: "conflict",
-  decision_blocker_reproposal_invalid: "conflict",
-  decision_blocker_retired: "conflict",
-  decision_closure_conflict: "conflict",
-  decision_identity_conflict: "conflict",
-  decision_identity_retired: "conflict",
-  decision_not_answered: "conflict",
-  decision_not_observed: "conflict",
-  decision_not_pending: "conflict",
-  decision_proposal_not_current: "conflict",
-  decision_queue_changed: "conflict",
-  decision_records_retired: "conflict",
-  decision_replay_state_changed: "conflict",
-  decision_scope_approval_pending: "conflict",
-  decision_target_changed: "conflict",
-  decision_target_changed_before_save: "conflict",
-  decision_target_mismatch: "conflict",
-
-  ai_selection_observation_failed: "unavailable",
-  ai_selection_boundary_unconfirmed: "unavailable",
-  ai_selection_read_unconfirmed: "unavailable",
-  coordinator_acceptance_boundary_unknown: "unavailable",
-  coordinator_acceptance_state_saved_history_unconfirmed: "unavailable",
-  coordinator_decision_observation_unknown: "unavailable",
-  coordinator_decision_result_unconfirmed: "unavailable",
-  coordinator_decision_state_saved_history_unconfirmed: "unavailable",
-  coordinator_execution_observation_unknown: "unavailable",
-  coordinator_external_recovery_required: "unavailable",
-  coordinator_lease_unavailable: "unavailable",
-  coordinator_objective_recovery_required: "unavailable",
-  coordinator_owner_loss_recovery_unresolved: "unavailable",
-  coordinator_queue_observation_unknown: "unavailable",
-  coordinator_queue_release_not_settled: "unavailable",
-  coordinator_queue_release_settlement_unconfirmed: "unavailable",
-  coordinator_queue_settlement_unconfirmed: "unavailable",
-  coordinator_recovery_result_unresolved: "unavailable",
-  coordinator_snapshot_lock_contended: "unavailable",
-  coordinator_snapshot_binding_invalid: "unavailable",
-  coordinator_snapshot_invalid_or_unconfirmed: "unavailable",
-  coordinator_snapshot_lock_owner_invalid: "unavailable",
-  coordinator_snapshot_lock_release_unconfirmed: "unavailable",
-  coordinator_snapshot_lock_unavailable: "unavailable",
-  coordinator_snapshot_schema_invalid: "unavailable",
-  coordinator_state_observation_unknown: "unavailable",
-  coordinator_task_recovery_batch_invalid: "conflict",
-  coordinator_task_recovery_batch_mismatch: "conflict",
-  coordinator_task_recovery_not_settled: "unavailable",
-  coordinator_task_recovery_required: "unavailable",
-  coordinator_terminal_replay_mismatch: "unavailable",
-  coordinator_workspace_git_unavailable: "unavailable",
-  coordinator_workspace_preparation_failed: "unavailable",
-  coordinator_workspace_state_unavailable: "unavailable",
-  coordinator_workspace_target_observation_unconfirmed: "unavailable",
-  coordinator_workspace_target_unconfirmed: "unavailable",
-  decision_history_observation_unknown: "unavailable",
-  decision_history_recovery_required: "unavailable",
-  decision_history_unconfirmed: "unavailable",
-  decision_observation_time_invalid: "unavailable",
-  decision_result_invalid: "unavailable",
-  decision_state_saved_history_unconfirmed: "unavailable",
-} as const satisfies Record<
-  ExecutionWriteReason,
-  keyof typeof executionReplies
->;
-
 /** 既知のコードだけを引き、未登録コードは契約不明として処置する。 */
 function knownFailure<K extends string>(
   table: Readonly<Record<K, unknown>>,
   reason: unknown,
 ): reason is K {
   return typeof reason === "string" && Object.hasOwn(table, reason);
-}
-
-/** 未確定の処置は、理由の一致より優先し回復判断に必要な結果を保つ。 */
-export function classifyWorkspaceWriteFailure(
-  result: Readonly<{
-    status: unknown;
-    reason?: unknown;
-    gitEffectIssued?: unknown;
-    manualRecoveryRequired?: unknown;
-    releaseFailure?: unknown;
-  }>,
-): FailureReply {
-  // Gitが競合を確定し、途中状態を意図どおり残した。処置不明の503とは区別する。
-  if (
-    result.status === "blocked" &&
-    result.reason === "commit_merge_conflict" &&
-    result.gitEffectIssued === true &&
-    result.manualRecoveryRequired !== true &&
-    typeof result.releaseFailure !== "string"
-  )
-    return workspaceReplies.conflict;
-  if (
-    result.status === "unknown" ||
-    result.gitEffectIssued === true ||
-    result.manualRecoveryRequired === true ||
-    typeof result.releaseFailure === "string"
-  )
-    return workspaceReplies.unavailable;
-  return knownFailure(workspaceReasons, result.reason)
-    ? workspaceReplies[workspaceReasons[result.reason]]
-    : { ...workspaceReplies.unavailable, includeDetails: false };
-}
-
-/** 実行結果の認証・相関・受付の確認後、失敗をRESTへ写す。 */
-export function classifyExecutionWriteFailure(
-  result: Readonly<{
-    status?: unknown;
-    reason?: unknown;
-    effectState?: unknown;
-    manualRecoveryRequired?: unknown;
-  }>,
-): FailureReply {
-  if (
-    result.status === "unknown" ||
-    result.effectState === "unknown" ||
-    result.manualRecoveryRequired === true
-  )
-    return executionReplies.unavailable;
-  return knownFailure(executionReasons, result.reason)
-    ? executionReplies[executionReasons[result.reason]]
-    : { ...executionReplies.unavailable, includeDetails: false };
 }

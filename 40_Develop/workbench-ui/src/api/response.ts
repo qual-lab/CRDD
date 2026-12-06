@@ -10,29 +10,500 @@
 
 import type {
   AiSelectionReadResult,
+  AiSelectionSaveResult,
   AiSelectionSnapshot,
 } from "@qual-lab/crdd-configuration-model";
-import type { FederatedProjectProjection } from "@qual-lab/crdd-document-model";
-import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type {
+  FederatedProjectProjection,
+  RepositoryMilestone,
+  RepositoryProjectContext,
+  RepositoryReleaseProjection,
   TopicMeetingListQuery,
   TopicMeetingPage,
 } from "@qual-lab/crdd-document-model";
-import type { AiSelectionSaveResult } from "@qual-lab/crdd-configuration-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
 import type {
-  AiRequestSnapshot,
+  AiSelectionResourceResponse,
+  AiSelectionView,
   ExecutionActivityObservation,
   ManagementResult,
   ManagementView,
+  OwnerArtifactCatalog,
   ProjectPageResponse,
-  AiSelectionView,
+  RegisteredWorkspaceChanges,
+  RegisteredWorkspaceDiff,
   ViewResponse as ServerViewResponse,
+  WorkAttemptReviewDetails,
+  WorkObjectivePage,
+  WorkObjectiveProgress,
+  WorkspaceGitStatus,
+  WorkTaskPage,
 } from "@qual-lab/crdd-server";
-import { RESOURCE_ID, UUID_V4 } from "./path.ts";
+import {
+  GIT_OBJECT_ID,
+  isWorkWorkspaceId,
+  RESOURCE_ID,
+  UUID_V4,
+} from "./path.ts";
+
+const workCoordinationStates = new Set([
+  "idle",
+  "waiting",
+  "running",
+  "paused",
+  "ended",
+]);
+
+const isMilestoneId = (id: unknown): id is string =>
+  typeof id === "string" &&
+  RESOURCE_ID.test(id) &&
+  id !== "current" &&
+  id !== "none";
+
+function isWorkObjectiveSummary(
+  id: unknown,
+  state: unknown,
+  workspaceId: unknown,
+) {
+  return (
+    typeof id === "string" &&
+    RESOURCE_ID.test(id) &&
+    typeof state === "string" &&
+    workCoordinationStates.has(state) &&
+    (state === "idle" ? workspaceId === null : isWorkWorkspaceId(workspaceId))
+  );
+}
+
+type WorkWorkspaceEntry = Readonly<{ workspaceId: string; name: string }>;
+
+function isWorkWorkspaceEntry(entry: unknown): entry is WorkWorkspaceEntry {
+  return (
+    isRecord(entry) &&
+    Object.keys(entry).sort().join(",") === "name,workspaceId" &&
+    isWorkWorkspaceId(entry.workspaceId) &&
+    typeof entry.name === "string" &&
+    entry.name.length > 0 &&
+    [...entry.name].length <= 128
+  );
+}
+
+export function validateWorkWorkspacePage(value: unknown, cursor: string) {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.workspaces) ||
+    value.workspaces.length > 50 ||
+    Object.keys(value).sort().join(",") !== "continuation,workspaces" ||
+    !value.workspaces.every(isWorkWorkspaceEntry)
+  )
+    throw new Error("workbench_workspace_page_invalid");
+  let previous = cursor;
+  for (const { workspaceId } of value.workspaces) {
+    if (workspaceId <= previous)
+      throw new Error("workbench_workspace_page_invalid");
+    previous = workspaceId;
+  }
+  const continuation = value.continuation;
+  if (
+    continuation !== null &&
+    (value.workspaces.length === 0 || continuation !== previous)
+  )
+    throw new Error("workbench_workspace_page_invalid");
+  return { workspaces: value.workspaces, continuation };
+}
+
+function isWorkspaceChangePath(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value
+      .split("/")
+      .every(
+        (part) =>
+          !!part &&
+          part.trim() === part &&
+          !/[. ]$/u.test(part) &&
+          !/^\.(?:git|crdd)$/iu.test(part) &&
+          !/[\\:\x00-\x1f\x7f*?[\]]/u.test(part),
+      )
+  );
+}
+
+export function validateRegisteredWorkspaceChanges(
+  value: unknown,
+  workspaceId: string,
+): RegisteredWorkspaceChanges {
+  if (
+    !isRecord(value) ||
+    value.kind !== "changes" ||
+    value.workspaceId !== workspaceId ||
+    Object.keys(value).sort().join(",") !==
+      "baseCommit,committedPaths,head,kind,primaryHead,stagedPaths,untrackedPaths,workingPaths,workspaceId" ||
+    ![value.baseCommit, value.head, value.primaryHead].every(
+      (oid) => typeof oid === "string" && GIT_OBJECT_ID.test(oid),
+    ) ||
+    ![
+      value.committedPaths,
+      value.stagedPaths,
+      value.untrackedPaths,
+      value.workingPaths,
+    ].every(
+      (paths) => Array.isArray(paths) && paths.every(isWorkspaceChangePath),
+    )
+  )
+    throw new Error("workbench_registered_workspace_changes_invalid");
+  return value as RegisteredWorkspaceChanges;
+}
+
+export function validateRegisteredWorkspaceDiff(
+  value: unknown,
+  observed: Pick<
+    RegisteredWorkspaceChanges,
+    "workspaceId" | "head" | "baseCommit"
+  >,
+  comparison: RegisteredWorkspaceDiff["comparison"],
+  path: string,
+): RegisteredWorkspaceDiff {
+  if (
+    !isRecord(value) ||
+    value.kind !== "diff" ||
+    value.workspaceId !== observed.workspaceId ||
+    Object.keys(value).sort().join(",") !==
+      "baseCommit,binary,comparison,head,kind,patch,path,workspaceId" ||
+    value.head !== observed.head ||
+    value.baseCommit !==
+      (comparison === "committed" ? observed.baseCommit : observed.head) ||
+    value.path !== path ||
+    value.comparison !== comparison ||
+    typeof value.binary !== "boolean" ||
+    typeof value.patch !== "string"
+  )
+    throw new Error("workbench_registered_workspace_diff_invalid");
+  return value as RegisteredWorkspaceDiff;
+}
+
+export function validateWorkObjectivePage(
+  value: unknown,
+  cursor: string,
+): WorkObjectivePage {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.objectives) ||
+    value.objectives.length > 50 ||
+    Object.keys(value).sort().join(",") !== "continuation,objectives"
+  )
+    throw new Error("workbench_objective_page_invalid");
+  let previous = cursor;
+  for (const objective of value.objectives) {
+    if (
+      !isRecord(objective) ||
+      typeof objective.objectiveId !== "string" ||
+      objective.objectiveId <= previous
+    )
+      throw new Error("workbench_objective_page_invalid");
+    const keys = Object.keys(objective).sort().join(",");
+    if ("deleting" in objective) {
+      if (
+        keys !== "deleting,objectiveId" ||
+        !RESOURCE_ID.test(objective.objectiveId) ||
+        objective.deleting !== true
+      )
+        throw new Error("workbench_objective_page_invalid");
+    } else if (
+      (keys !== "coordinationState,objectiveId,workspaceId" &&
+        (keys !== "coordinationState,milestoneId,objectiveId,workspaceId" ||
+          !isMilestoneId(objective.milestoneId))) ||
+      !isWorkObjectiveSummary(
+        objective.objectiveId,
+        objective.coordinationState,
+        objective.workspaceId,
+      )
+    )
+      throw new Error("workbench_objective_page_invalid");
+    previous = objective.objectiveId;
+  }
+  if (
+    value.continuation !== null &&
+    (value.objectives.length === 0 || value.continuation !== previous)
+  )
+    throw new Error("workbench_objective_page_invalid");
+  return value as WorkObjectivePage;
+}
+
+/** 許可された同じリポジトリの版一覧だけを表示の照合に使う。 */
+export function validateMilestoneIds(
+  value: unknown,
+  repositoryId: string,
+): ReadonlySet<string> {
+  if (
+    !isRecord(value) ||
+    value.repositoryId !== repositoryId ||
+    !Array.isArray(value.milestones)
+  )
+    throw new Error("workbench_milestone_list_invalid");
+  const ids = new Set<string>();
+  for (const entry of value.milestones) {
+    if (
+      !isRecord(entry) ||
+      !isMilestoneId(entry.milestoneId) ||
+      ids.has(entry.milestoneId)
+    )
+      throw new Error("workbench_milestone_list_invalid");
+    ids.add(entry.milestoneId);
+  }
+  return ids;
+}
+
+export function validateWorkTaskPage(
+  value: unknown,
+  cursor: string,
+): WorkTaskPage {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).sort().join(",") !== "continuation,tasks" ||
+    !Array.isArray(value.tasks) ||
+    value.tasks.length > 50
+  )
+    throw Error("workbench_task_page_invalid");
+  let previous = cursor;
+  for (const task of value.tasks) {
+    if (
+      !isRecord(task) ||
+      Object.keys(task).sort().join(",") !== "objectiveId,taskId" ||
+      typeof task.taskId !== "string" ||
+      !RESOURCE_ID.test(task.taskId) ||
+      task.taskId <= previous ||
+      !(
+        task.objectiveId === null ||
+        (typeof task.objectiveId === "string" &&
+          RESOURCE_ID.test(task.objectiveId))
+      )
+    )
+      throw Error("workbench_task_page_invalid");
+    previous = task.taskId;
+  }
+  if (
+    value.continuation !== null &&
+    (!value.tasks.length || value.continuation !== previous)
+  )
+    throw Error("workbench_task_page_invalid");
+  return value as WorkTaskPage;
+}
+
+type TaskAttemptSummary = NonNullable<
+  WorkObjectiveProgress["tasks"][number]["attempt"]
+>;
+
+const reviewFindingSeverities = {
+  critical: true,
+  high: true,
+  medium: true,
+  low: true,
+  info: true,
+} satisfies Record<
+  WorkAttemptReviewDetails["findings"][number]["severity"],
+  true
+>;
+const reviewFindingCategories = {
+  acceptance_criterion_not_met: true,
+  implementation_defect: true,
+  verification_defect: true,
+  security_or_authority_defect: true,
+} satisfies Record<
+  WorkAttemptReviewDetails["findings"][number]["category"],
+  true
+>;
+
+function isInterruptedWorkAttempt(value: Record<string, unknown>) {
+  return (
+    value.state === "dispatching" &&
+    value.executionObservation === "interrupted"
+  );
+}
+
+function isTerminalWorkAttempt(
+  value: Record<string, unknown>,
+  expectedKeys: string,
+) {
+  const keys = Object.keys(value)
+    .filter((key) => key !== "review" && key !== "reason")
+    .sort()
+    .join(",");
+  if (
+    keys !== expectedKeys ||
+    !["completed", "failed", "cancelled", "interrupted"].some(
+      (outcome) => outcome === value.outcome,
+    )
+  )
+    return false;
+  const hasReason = Object.hasOwn(value, "reason");
+  if (
+    hasReason &&
+    (value.reason !== "independent_review_not_approved" ||
+      value.outcome !== "failed")
+  )
+    return false;
+  if (!Object.hasOwn(value, "review")) return !hasReason;
+  const review = value.review;
+  return (
+    isRecord(review) &&
+    Object.keys(review).length === 3 &&
+    typeof review.findingCount === "number" &&
+    Number.isSafeInteger(review.findingCount) &&
+    review.findingCount >= 0 &&
+    typeof review.roundCount === "number" &&
+    Number.isSafeInteger(review.roundCount) &&
+    review.roundCount >= 0 &&
+    (!hasReason ||
+      (review.decision === "changes_requested" && review.findingCount > 0)) &&
+    (review.decision === "approved"
+      ? review.findingCount === 0
+      : review.decision === "changes_requested" &&
+        value.outcome !== "completed")
+  );
+}
+
+/** 終端の個別照会でだけ、検査済み最終レビューの本文を受理する。 */
+function isWorkAttemptReviewDetails(value: unknown, findingCount: unknown) {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === 2 &&
+    typeof value.summary === "string" &&
+    value.summary.trim() !== "" &&
+    Array.isArray(value.findings) &&
+    value.findings.length === findingCount &&
+    value.findings.every(
+      (finding) =>
+        isRecord(finding) &&
+        Object.keys(finding).length === 5 &&
+        typeof finding.severity === "string" &&
+        Object.hasOwn(reviewFindingSeverities, finding.severity) &&
+        typeof finding.path === "string" &&
+        finding.path !== "" &&
+        typeof finding.category === "string" &&
+        Object.hasOwn(reviewFindingCategories, finding.category) &&
+        typeof finding.criterionNumber === "number" &&
+        Number.isSafeInteger(finding.criterionNumber) &&
+        finding.criterionNumber >= 1 &&
+        typeof finding.message === "string" &&
+        finding.message.trim() !== "",
+    )
+  );
+}
+
+export function validateWorkTaskAttempt(value: unknown, taskId: string) {
+  if (
+    !isRecord(value) ||
+    value.taskId !== taskId ||
+    typeof value.attemptId !== "string" ||
+    !RESOURCE_ID.test(value.attemptId) ||
+    !isWorkWorkspaceId(value.workspaceId) ||
+    !Array.isArray(value.availableActions) ||
+    new Set(value.availableActions).size !== value.availableActions.length ||
+    (value.state === "terminal" && value.availableActions.length !== 0) ||
+    value.availableActions.some(
+      (action) =>
+        action !== "cancel" &&
+        (action !== "start" || value.state !== "accepted"),
+    ) ||
+    (value.state === "terminal"
+      ? !isTerminalWorkAttempt(
+          value,
+          Object.hasOwn(value, "reviewDetails")
+            ? "attemptId,availableActions,outcome,reviewDetails,state,taskId,workspaceId"
+            : "attemptId,availableActions,outcome,state,taskId,workspaceId",
+        ) ||
+        (Object.hasOwn(value, "reviewDetails") &&
+          (!isRecord(value.review) ||
+            !isWorkAttemptReviewDetails(
+              value.reviewDetails,
+              value.review.findingCount,
+            )))
+      : Object.hasOwn(value, "executionObservation")
+        ? !isInterruptedWorkAttempt(value) ||
+          value.availableActions.length !== 0 ||
+          Object.keys(value).sort().join(",") !==
+            "attemptId,availableActions,executionObservation,state,taskId,workspaceId"
+        : Object.keys(value).sort().join(",") !==
+            "attemptId,availableActions,state,taskId,workspaceId" ||
+          !["accepted", "dispatching", "paused"].some(
+            (state) => state === value.state,
+          ))
+  )
+    throw Error("workbench_task_attempt_invalid");
+  return value as TaskAttemptSummary & {
+    taskId: string;
+    workspaceId: string;
+    availableActions: readonly ("cancel" | "start")[];
+    reviewDetails?: WorkAttemptReviewDetails;
+  };
+}
+
+export function validateWorkObjectiveProgress(
+  value: unknown,
+  objectiveId: string,
+): WorkObjectiveProgress {
+  if (
+    !isRecord(value) ||
+    value.objectiveId !== objectiveId ||
+    !Array.isArray(value.tasks) ||
+    !Array.isArray(value.availableActions) ||
+    new Set(value.availableActions).size !== value.availableActions.length ||
+    value.availableActions.some(
+      (action) => action !== "pause" && action !== "end" && action !== "resume",
+    ) ||
+    Object.keys(value).sort().join(",") !==
+      "availableActions,coordinationState,objectiveId,tasks,workspaceId" ||
+    !isWorkObjectiveSummary(
+      value.objectiveId,
+      value.coordinationState,
+      value.workspaceId,
+    )
+  )
+    throw new Error("workbench_objective_progress_invalid");
+  const taskIds = new Set<string>();
+  for (const task of value.tasks) {
+    if (
+      !isRecord(task) ||
+      Object.keys(task).sort().join(",") !== "attempt,taskId" ||
+      typeof task.taskId !== "string" ||
+      !RESOURCE_ID.test(task.taskId) ||
+      taskIds.has(task.taskId)
+    )
+      throw new Error("workbench_objective_progress_invalid");
+    taskIds.add(task.taskId);
+    const attempt = task.attempt;
+    if (attempt === null) continue;
+    if (
+      !isRecord(attempt) ||
+      typeof attempt.attemptId !== "string" ||
+      !RESOURCE_ID.test(attempt.attemptId) ||
+      (attempt.state === "terminal"
+        ? !isTerminalWorkAttempt(attempt, "attemptId,outcome,state")
+        : Object.hasOwn(attempt, "executionObservation")
+          ? !isInterruptedWorkAttempt(attempt) ||
+            Object.keys(attempt).sort().join(",") !==
+              "attemptId,executionObservation,state"
+          : (Object.hasOwn(attempt, "availableActions")
+              ? Object.keys(attempt).sort().join(",") !==
+                  "attemptId,availableActions,state" ||
+                (attempt.state !== "dispatching" &&
+                  attempt.state !== "paused") ||
+                !Array.isArray(attempt.availableActions) ||
+                attempt.availableActions.length !== 1 ||
+                attempt.availableActions[0] !== "cancel"
+              : Object.keys(attempt).sort().join(",") !== "attemptId,state") ||
+            !["accepted", "dispatching", "paused"].some(
+              (state) => state === attempt.state,
+            ))
+    )
+      throw new Error("workbench_objective_progress_invalid");
+  }
+  return value as WorkObjectiveProgress;
+}
 
 /** HTTPエラーの詳細と、成功時の操作結果を同じ検査へ渡す。 */
 export async function readOperationResponse(
   response: Response,
+  fixedRejection?: (error: string) => unknown,
 ): Promise<unknown> {
   const payload: unknown = await response.json();
   if (response.ok) return payload;
@@ -43,50 +514,109 @@ export async function readOperationResponse(
     /^[a-z][a-z0-9_]*$/u.test(payload.error)
   )
     return payload.details;
+  if (
+    fixedRejection &&
+    isRecord(payload) &&
+    Object.keys(payload).join(",") === "error" &&
+    typeof payload.error === "string"
+  )
+    return fixedRejection(payload.error);
   throw new Error("workbench_operation_result_unavailable");
 }
 
+/** 他の403や汎用エラーを本人の未連携へ読み替えない。 */
+export async function isGitHostLinkRequired(
+  response: Response,
+): Promise<boolean> {
+  if (response.status !== 403) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    return isGitHostLinkRequiredBody(response.status, body);
+  } catch {
+    return false;
+  }
+}
+
+/** 既にJSONを読んだ操作でも、処置前に確定した未連携だけを区別する。 */
+export function isGitHostLinkRequiredBody(
+  status: number,
+  body: unknown,
+): boolean {
+  return (
+    status === 403 &&
+    isRecord(body) &&
+    Object.keys(body).join(",") === "error" &&
+    body.error === "git_host_link_required"
+  );
+}
+
 export type {
-  AiRequestMode,
-  AiRequestSnapshot,
-  AiResultItem,
   AiSelectionView,
   ManagementResult,
   ManagementView,
   OwnerArtifactCatalog,
-  ProjectPlanObservation,
-  ProjectQualityObservation,
 } from "@qual-lab/crdd-server";
 
-type OverviewResponse = Extract<ServerViewResponse, { view: "main" }>;
+type MainViewContext = Readonly<{
+  contract: "crdd/workbench/view/v1";
+  view: "main";
+  actionToken: string;
+  projectData: Readonly<{ context: RepositoryProjectContext }>;
+  portfolioAvailable: boolean;
+  connection: Readonly<{ state: "repository" | "portfolio_available" }>;
+  selectedRepositoryId: string | null;
+  recordActionsConfigured: boolean;
+  repositoryActions: readonly (
+    | "prepare"
+    | "unprepare"
+    | "create_commit"
+    | "push_commit"
+  )[];
+  workspaceAccess?: "read" | "write" | "unavailable";
+}>;
 type RecordCollectionState = Readonly<{
   state: "available" | "not_configured" | "unknown";
   items: TopicMeetingPage["records"];
   reason: "record_invalid" | "observation_failed" | null;
 }>;
 
-/** ブラウザー内で概要と専用資源から組み立てる主画面。 */
-export type MainViewResponse = Omit<
-  OverviewResponse,
-  "projectData" | "aiSelectionCatalog" | "aiSelectionManagement"
-> & {
-  projectData: OverviewResponse["projectData"] & {
+/** 現在のマイルストーンと、同じID向けの補足リリース計画。 @trace ARCH-000012 */
+export type CurrentMilestoneObservation =
+  | Readonly<{
+      state: "available";
+      milestone: RepositoryMilestone;
+      releasePlan: RepositoryReleaseProjection | null;
+    }>
+  | Readonly<{ state: "not_configured" | "unknown" }>;
+
+/** ブラウザー内でセッションと専用資源から組み立てる主画面。 */
+export type MainViewResponse = Omit<MainViewContext, "projectData"> & {
+  projectData: MainViewContext["projectData"] & {
     topics: RecordCollectionState;
     meetings: RecordCollectionState;
+    ownerArtifacts: OwnerArtifactCatalog;
+    currentMilestone: CurrentMilestoneObservation;
+    repository:
+      | WorkspaceGitStatus
+      | Readonly<{
+          state: "unknown";
+          reason: "observation_failed";
+          changeSet: null;
+          publicationTarget: null;
+        }>;
   };
   topicPage: TopicMeetingPage;
   meetingPage: TopicMeetingPage;
   topicQuery: TopicMeetingListQuery;
   meetingQuery: TopicMeetingListQuery;
   aiSelection: AiSelectionView | null;
-  aiSelectionManagement: OverviewResponse["aiSelectionManagement"] & {
+  aiSelectionManagement: {
+    allowed: boolean;
     snapshot: NonNullable<AiSelectionView["selection"]["snapshot"]> | null;
     result: AiSelectionSaveResult | null;
   };
 };
-export type ViewResponse =
-  | Exclude<ServerViewResponse, OverviewResponse>
-  | MainViewResponse;
+export type ViewResponse = ServerViewResponse | MainViewResponse;
 
 // 各画面の型は公開された応答から取り出し、別の通信仕様を定義しない。
 export type AccessViewResponse = Extract<ViewResponse, { view: "access" }>;
@@ -155,73 +685,180 @@ export type RecordActionView = Readonly<{
   relationPaths: readonly string[];
   recordKind: "topic" | "meeting" | null;
 }>;
-
-const aiResultItemsAreValid = (candidate: unknown): boolean =>
-  Array.isArray(candidate) &&
-  candidate.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.text === "string" &&
-      isStringArray(item.references),
-  );
-const aiSnapshotIsValid = (candidate: unknown): boolean =>
-  candidate === null ||
-  (isRecord(candidate) &&
-    typeof candidate.requestId === "string" &&
-    (candidate.mode === null ||
-      ["read_only_advice", "workspace_edit"].includes(
-        String(candidate.mode),
-      )) &&
-    (candidate.executionSelection === null ||
-      (isRecord(candidate.executionSelection) &&
-        typeof candidate.executionSelection.modelIdentifier === "string" &&
-        ["codex", "claude"].includes(
-          String(candidate.executionSelection.provider),
-        ))) &&
-    [
-      "accepted",
-      "running",
-      "completed",
-      "blocked",
-      "cancelled",
-      "unknown",
-    ].includes(String(candidate.status)) &&
-    isNullableString(candidate.reason) &&
-    aiResultItemsAreValid(candidate.facts) &&
-    typeof candidate.resultAvailable === "boolean" &&
-    aiResultItemsAreValid(candidate.sharedAnalysis) &&
-    aiResultItemsAreValid(candidate.additionalInferences) &&
-    aiResultItemsAreValid(candidate.nextOptions) &&
-    (candidate.workspaceResult === undefined ||
-      candidate.workspaceResult === null ||
-      (isRecord(candidate.workspaceResult) &&
-        Object.keys(candidate.workspaceResult).sort().join(",") ===
-          "canonicalRepositoryChanged,changeAttribution,changedPaths,workspaceDeletionIssued,workspaceId" &&
-        isNullableString(candidate.workspaceResult.workspaceId) &&
-        (candidate.workspaceResult.changedPaths === null ||
-          isStringArray(candidate.workspaceResult.changedPaths)) &&
-        (candidate.workspaceResult.canonicalRepositoryChanged === null ||
-          typeof candidate.workspaceResult.canonicalRepositoryChanged ===
-            "boolean") &&
-        candidate.workspaceResult.changeAttribution === "unattributed" &&
-        candidate.workspaceResult.workspaceDeletionIssued === false)) &&
-    (candidate.cleanupConfirmed === undefined ||
-      typeof candidate.cleanupConfirmed === "boolean") &&
-    (candidate.recoveryIds === undefined ||
-      isStringArray(candidate.recoveryIds)) &&
-    (candidate.secondaryFailures === undefined ||
-      isStringArray(candidate.secondaryFailures)));
-
-/**
- * 進行照会のJSONを既存のAI依頼の結果契約で検査する。
- * @trace ARCH-000015
- * @boundary HTTP応答からBrowserの現在依頼表示。
- */
-export function validateAiRequestSnapshot(value: unknown): AiRequestSnapshot {
-  if (value === null || !aiSnapshotIsValid(value))
-    throw new Error("workbench_ai_request_observation_invalid");
-  return value as AiRequestSnapshot;
+/** 作業ツリー状態を、選択したリポジトリの応答だけに結び付ける。 @trace ARCH-000012 */
+export function validateWorkspaceGitStatus(
+  value: unknown,
+  repositoryId: string,
+  workspaceId: string,
+): WorkspaceGitStatus {
+  if (
+    !isRecord(value) ||
+    value.repositoryId !== repositoryId ||
+    value.workspaceId !== workspaceId ||
+    value.kind !== "status" ||
+    !isRecord(value.worktree) ||
+    value.worktree.state !== "available" ||
+    !isRepositoryWorktreeObservation(value.worktree)
+  )
+    throw new Error("workbench_repository_observation_unavailable");
+  return value.worktree as WorkspaceGitStatus;
 }
+
+function isOwnerArtifactCatalog(value: unknown): value is OwnerArtifactCatalog {
+  if (!isRecord(value) || !Array.isArray(value.artifacts)) return false;
+  if (value.state === "unknown")
+    return (
+      value.reason === "owner_artifact_observation_failed" &&
+      value.artifacts.length === 0
+    );
+  return (
+    value.state === "available" &&
+    value.reason === null &&
+    value.artifacts.every(
+      (artifact) =>
+        isRecord(artifact) &&
+        typeof artifact.relativePath === "string" &&
+        typeof artifact.title === "string" &&
+        ["release_projection", "project_plan", "quality", "relation"].includes(
+          String(artifact.category),
+        ) &&
+        ["fixed", "project_context"].includes(String(artifact.origin)) &&
+        isNullableString(artifact.sourceSection),
+    )
+  );
+}
+
+/** 一覧の出所と内容を確認し、別リポジトリの成果物を採用しない。 @trace ARCH-000016 */
+export function validateOwnerArtifactCatalog(
+  value: unknown,
+  repositoryId: string,
+): OwnerArtifactCatalog {
+  if (
+    !isRecord(value) ||
+    value.repositoryId !== repositoryId ||
+    !isOwnerArtifactCatalog(value.catalog)
+  )
+    throw new Error("workbench_artifact_catalog_unavailable");
+  return value.catalog;
+}
+
+/** 選択したリポジトリの現行マイルストーンを検査する。 @trace ARCH-000012 */
+export function validateCurrentMilestone(
+  value: unknown,
+  repositoryId: string,
+): CurrentMilestoneObservation {
+  if (
+    !isRecord(value) ||
+    value.repositoryId !== repositoryId ||
+    value.state !== "current" ||
+    !isRepositoryMilestone(value.milestone)
+  )
+    throw new Error("workbench_current_milestone_unavailable");
+  const { milestone, plan } = value;
+  if (plan === null)
+    return { state: "available", milestone, releasePlan: null };
+  if (
+    !isRecord(plan) ||
+    plan.state !== "available" ||
+    plan.reason !== null ||
+    !isReleaseProjection(plan.projection) ||
+    plan.projection.targetVersion !== milestone.milestoneId
+  )
+    throw new Error("workbench_current_milestone_unavailable");
+  return { state: "available", milestone, releasePlan: plan.projection };
+}
+
+function isRepositoryMilestone(value: unknown): value is RepositoryMilestone {
+  return (
+    isRecord(value) &&
+    isMilestoneId(value.milestoneId) &&
+    typeof value.outcome === "string" &&
+    typeof value.foundations === "string" &&
+    typeof value.outOfScope === "string"
+  );
+}
+
+function isReleaseProjection(
+  value: unknown,
+): value is RepositoryReleaseProjection {
+  return (
+    isRecord(value) &&
+    typeof value.publishedBaseline === "string" &&
+    typeof value.targetVersion === "string" &&
+    isNullableString(value.targetReleaseDate) &&
+    typeof value.workState === "string" &&
+    typeof value.releaseDecision === "string" &&
+    typeof value.scheduleRisk === "string" &&
+    Array.isArray(value.scope) &&
+    value.scope.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.stage === "string" &&
+        typeof item.scope === "string" &&
+        typeof item.state === "string" &&
+        typeof item.owner === "string",
+    ) &&
+    Array.isArray(value.dependencies) &&
+    value.dependencies.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.item === "string" &&
+        typeof item.state === "string" &&
+        typeof item.next === "string",
+    )
+  );
+}
+
+function isCurrentMilestoneObservation(
+  value: unknown,
+): value is CurrentMilestoneObservation {
+  return (
+    isRecord(value) &&
+    (value.state === "available"
+      ? isRepositoryMilestone(value.milestone) &&
+        (value.releasePlan === null ||
+          (isReleaseProjection(value.releasePlan) &&
+            value.releasePlan.targetVersion === value.milestone.milestoneId))
+      : value.state === "not_configured" || value.state === "unknown")
+  );
+}
+
+function isRepositoryWorktreeObservation(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { changeSet, publicationTarget, reason } = value;
+  if (value.state === "unknown")
+    return (
+      reason === "observation_failed" &&
+      changeSet === null &&
+      publicationTarget === null
+    );
+  return (
+    value.state === "available" &&
+    reason === null &&
+    isRecord(changeSet) &&
+    changeSet.contract === "crdd-version-control/local-change-set/v1" &&
+    changeSet.contractRevision === 1 &&
+    isStringArray(changeSet.revisionChanges) &&
+    isStringArray(changeSet.preparedChanges) &&
+    isStringArray(changeSet.workingChanges) &&
+    isStringArray(changeSet.unregisteredPaths) &&
+    changeSet.observationComplete === true &&
+    changeSet.repositoryPathReported === false &&
+    isRecord(publicationTarget) &&
+    ["available", "not_configured", "unknown"].includes(
+      String(publicationTarget.status),
+    ) &&
+    typeof publicationTarget.reason === "string" &&
+    isNullableString(publicationTarget.destination) &&
+    (publicationTarget.destinationIdentity === null ||
+      (typeof publicationTarget.destinationIdentity === "string" &&
+        /^[0-9a-f]{64}$/u.test(publicationTarget.destinationIdentity))) &&
+    isNullableString(publicationTarget.branch) &&
+    isNullableString(publicationTarget.localBranch) &&
+    isNullableString(publicationTarget.revisionIdentity)
+  );
+}
+
 /**
  * JSON境界の未知値がWorkbench Client Modelの必須外形を満たすか検査する。
  *
@@ -392,28 +1029,71 @@ export function validateRecordResource(
   });
 }
 
-/** 共通入口の狭い応答から、起動先または共有の接続画面を受け取る。 @trace ARCH-000012 */
-export function validateWorkbenchContext(
-  value: unknown,
+/** セッション応答の確認済み状態だけを起動先または共有の接続画面へ投影する。 @trace ARCH-000012 */
+export function validateWorkbenchSession(
+  response: unknown,
+  status: 200 | 401,
 ):
-  | { mode: "single"; repositoryId: string }
+  | {
+      mode: "single";
+      repositoryId: string;
+      actionToken: string;
+      recordActionsConfigured: boolean;
+      repositoryActions: MainViewContext["repositoryActions"];
+    }
   | { mode: "shared"; access: AccessViewResponse } {
-  if (!isRecord(value) || value.contract !== "crdd/workbench/context/v1")
-    throw new Error("workbench_context_invalid");
+  if (!isRecord(response)) throw new Error("workbench_session_invalid");
+  if (status === 401 && response.error !== "login_required")
+    throw new Error("workbench_session_invalid");
+  const value = status === 401 ? response.details : response;
+  if (!isRecord(value)) throw new Error("workbench_session_invalid");
   if (
+    status === 200 &&
     value.mode === "single" &&
-    Object.keys(value).sort().join(",") === "contract,mode,repositoryId" &&
+    Object.keys(value).sort().join(",") ===
+      "actionToken,mode,recordActionsConfigured,repositoryActions,repositoryId" &&
     typeof value.repositoryId === "string" &&
-    RESOURCE_ID.test(value.repositoryId)
+    RESOURCE_ID.test(value.repositoryId) &&
+    typeof value.actionToken === "string" &&
+    /^[A-Za-z0-9_-]{43}$/u.test(value.actionToken) &&
+    typeof value.recordActionsConfigured === "boolean" &&
+    Array.isArray(value.repositoryActions) &&
+    value.repositoryActions.every((operation) =>
+      ["prepare", "unprepare", "create_commit", "push_commit"].includes(
+        operation,
+      ),
+    ) &&
+    new Set(value.repositoryActions).size === value.repositoryActions.length
   )
-    return { mode: "single", repositoryId: value.repositoryId };
+    return {
+      mode: "single",
+      repositoryId: value.repositoryId,
+      actionToken: value.actionToken,
+      recordActionsConfigured: value.recordActionsConfigured,
+      repositoryActions: value.repositoryActions,
+    };
   if (
     value.mode !== "shared" ||
-    Object.keys(value).sort().join(",") !== "access,contract,mode"
+    Object.keys(value).sort().join(",") !==
+      (status === 200
+        ? "actionToken,loginProviders,management,mode,role,username"
+        : "actionToken,loginProviders,mode") ||
+    (status === 200 &&
+      (typeof value.username !== "string" ||
+        !["administrator", "manager", "developer"].includes(
+          String(value.role),
+        ) ||
+        !isRecord(value.management)))
   )
-    throw new Error("workbench_context_invalid");
-  const access = validateViewResponse(value.access);
-  if (access.view !== "access") throw new Error("workbench_context_invalid");
+    throw new Error("workbench_session_invalid");
+  const access = validateViewResponse({
+    contract: "crdd/workbench/view/v1",
+    view: "access",
+    actionToken: value.actionToken,
+    loginProviders: value.loginProviders,
+    authenticated: status === 200,
+  });
+  if (access.view !== "access") throw new Error("workbench_session_invalid");
   return { mode: "shared", access };
 }
 
@@ -516,38 +1196,6 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-/** 表示する実行の識別と、状態が不明な行を区別する。 @trace ARCH-000012 */
-function activityGraphsAreValid(value: unknown): boolean {
-  if (value === undefined) return true;
-  if (!Array.isArray(value)) return false;
-  const ids = new Set<string>();
-  return value.every((row: unknown) => {
-    if (
-      !isRecord(row) ||
-      typeof row.repositoryId !== "string" ||
-      typeof row.queueId !== "string" ||
-      typeof row.milestoneId !== "string" ||
-      !isNullableString(row.workspaceId) ||
-      ![
-        row.repositoryId,
-        row.queueId,
-        row.milestoneId,
-        ...(row.workspaceId === null ? [] : [row.workspaceId]),
-      ].every((id) => RESOURCE_ID.test(id)) ||
-      (row.progress !== null &&
-        (!isRecord(row.progress) ||
-          typeof row.progress.milestoneState !== "string" ||
-          typeof row.progress.workProgress !== "string" ||
-          typeof row.progress.nextAction !== "string"))
-    )
-      return false;
-    const id = `${row.repositoryId}\0${row.queueId}`;
-    if (ids.has(id)) return false;
-    ids.add(id);
-    return true;
-  });
-}
-
 /** 専用APIの読取り結果を、選択したProjectとRepositoryに照合する。 */
 export function validateExecutionActivity(
   value: unknown,
@@ -563,10 +1211,6 @@ export function validateExecutionActivity(
   if (
     !isRecord(value) ||
     value.projectId !== projectId ||
-    (value.state !== "observed" &&
-      value.state !== "absent" &&
-      value.state !== "unknown") ||
-    value.reason !== `runtime_activity_state_${value.state}` ||
     (value.eventState !== "observed" && value.eventState !== "unknown") ||
     value.eventReason !== `runtime_activity_events_${value.eventState}` ||
     !isNullableString(value.eventContinuation) ||
@@ -575,29 +1219,7 @@ export function validateExecutionActivity(
     value.sources.length !== 1 ||
     !Array.isArray(value.events) ||
     !ownsRows(value.events) ||
-    value.events.length > 20 ||
-    !activityGraphsAreValid(value.graphs) ||
-    (value.graphs !== undefined && !ownsRows(value.graphs)) ||
-    (value.singleTasks !== undefined && !ownsRows(value.singleTasks))
-  )
-    throw invalid();
-  if (value.state === "observed") {
-    const projection = value.projection;
-    if (
-      value.currentSourceRepositoryId !== repositoryId ||
-      !isRecord(projection) ||
-      projection.projectId !== projectId ||
-      ![
-        projection.milestoneId,
-        projection.milestoneState,
-        projection.workProgress,
-        projection.nextAction,
-      ].every((item) => typeof item === "string")
-    )
-      throw invalid();
-  } else if (
-    value.projection !== null ||
-    value.currentSourceRepositoryId !== null
+    value.events.length > 20
   )
     throw invalid();
   if (
@@ -612,20 +1234,9 @@ export function validateExecutionActivity(
           event.status,
         ) &&
         typeof event.reason === "string" &&
-        typeof event.objectiveId === "string" &&
+        (event.objectiveId === null || typeof event.objectiveId === "string") &&
         typeof event.taskId === "string",
-    ) ||
-    (Array.isArray(value.singleTasks) &&
-      !value.singleTasks.every(
-        (task) =>
-          typeof task.requestId === "string" &&
-          (task.mode === "read_only_advice" ||
-            task.mode === "workspace_edit") &&
-          typeof task.phase === "string" &&
-          typeof task.status === "string" &&
-          typeof task.cleanupConfirmed === "boolean" &&
-          typeof task.recoveryRequired === "boolean",
-      ))
+    )
   )
     throw invalid();
   return value as ExecutionActivityObservation;
@@ -758,37 +1369,7 @@ const mainViewFields = new Set<string>([
   "workspaceAccess",
   "aiSelection",
   "aiSelectionManagement",
-  "aiRequest",
 ] satisfies readonly (keyof MainViewResponse)[]);
-
-const overviewFields = new Set<string>([
-  "contract",
-  "view",
-  "actionToken",
-  "projectData",
-  "portfolioAvailable",
-  "connection",
-  "selectedRepositoryId",
-  "recordActionsConfigured",
-  "repositoryActions",
-  "workspaceAccess",
-  "aiSelectionCatalog",
-  "aiSelectionManagement",
-  "aiRequest",
-] satisfies readonly (keyof OverviewResponse)[]);
-
-/** 専用資源を要求する前に概要の対象・応答形を検査する。 */
-export function validateOverviewResponse(value: unknown): OverviewResponse {
-  if (
-    !isRecord(value) ||
-    value.contract !== "crdd/workbench/view/v1" ||
-    value.view !== "main" ||
-    typeof value.actionToken !== "string" ||
-    !isMainViewResponse(value, true)
-  )
-    throw new Error("workbench_client_model_invalid");
-  return value as OverviewResponse;
-}
 
 /** 専用の記録一覧だけを、種別とページの外形へ照合する。 */
 export function validateRecordPage(
@@ -831,16 +1412,10 @@ function isRecordPage(
  * @security Authorityや秘密値を生成せず、受信形状だけを検査する。
  * @concurrency N/A: 同期純粋処理である。
  */
-function isMainViewResponse(
-  value: Record<string, unknown>,
-  overview = false,
-): boolean {
-  const fields = overview ? overviewFields : mainViewFields;
-  if (Object.keys(value).some((field) => !fields.has(field))) return false;
+function isMainViewResponse(value: Record<string, unknown>): boolean {
+  if (Object.keys(value).some((field) => !mainViewFields.has(field)))
+    return false;
   const projectData = value.projectData;
-  const ownerArtifacts = isRecord(projectData)
-    ? projectData.ownerArtifacts
-    : null;
   const collectionIsValid = (
     candidate: unknown,
     kind: "topic" | "meeting",
@@ -885,152 +1460,16 @@ function isMainViewResponse(
   const snapshot = isRecord(aiAdministration)
     ? aiAdministration.snapshot
     : null;
-  const planStateIsValid =
-    isRecord(projectData) &&
-    isRecord(projectData.plan) &&
-    ((projectData.plan.state === "available" &&
-      projectData.plan.projection !== null &&
-      projectData.plan.reason === null) ||
-      (projectData.plan.state === "not_configured" &&
-        projectData.plan.projection === null &&
-        projectData.plan.reason === null) ||
-      (projectData.plan.state === "unknown" &&
-        projectData.plan.projection === null &&
-        ["release_projection_invalid", "observation_failed"].includes(
-          String(projectData.plan.reason),
-        )));
-  const qualityStateIsValid =
-    isRecord(projectData) &&
-    isRecord(projectData.quality) &&
-    ((projectData.quality.state === "available" &&
-      projectData.quality.projection !== null &&
-      projectData.quality.reason === null) ||
-      (projectData.quality.state === "not_configured" &&
-        projectData.quality.projection === null &&
-        projectData.quality.reason === null) ||
-      (projectData.quality.state === "unknown" &&
-        projectData.quality.projection === null &&
-        ["quality_projection_invalid", "observation_failed"].includes(
-          String(projectData.quality.reason),
-        )));
   return (
     isRecord(projectData) &&
     isProjectContext(projectData.context) &&
-    (overview
-      ? Object.keys(projectData).sort().join(",") ===
-        "context,ownerArtifacts,plan,quality,repository"
-      : collectionIsValid(projectData.topics, "topic") &&
-        collectionIsValid(projectData.meetings, "meeting")) &&
-    isRecord(projectData.plan) &&
-    planStateIsValid &&
-    ["available", "not_configured", "unknown"].includes(
-      String(projectData.plan.state),
-    ) &&
-    (projectData.plan.projection === null ||
-      (isRecord(projectData.plan.projection) &&
-        typeof projectData.plan.projection.publishedBaseline === "string" &&
-        typeof projectData.plan.projection.targetVersion === "string" &&
-        isNullableString(projectData.plan.projection.targetReleaseDate) &&
-        typeof projectData.plan.projection.workState === "string" &&
-        typeof projectData.plan.projection.releaseDecision === "string" &&
-        typeof projectData.plan.projection.scheduleRisk === "string" &&
-        Array.isArray(projectData.plan.projection.scope) &&
-        projectData.plan.projection.scope.every(
-          (item) =>
-            isRecord(item) &&
-            typeof item.stage === "string" &&
-            typeof item.scope === "string" &&
-            typeof item.state === "string" &&
-            typeof item.owner === "string",
-        ) &&
-        Array.isArray(projectData.plan.projection.dependencies) &&
-        projectData.plan.projection.dependencies.every(
-          (item) =>
-            isRecord(item) &&
-            typeof item.item === "string" &&
-            typeof item.state === "string" &&
-            typeof item.next === "string",
-        ))) &&
-    isRecord(projectData.quality) &&
-    qualityStateIsValid &&
-    ["available", "not_configured", "unknown"].includes(
-      String(projectData.quality.state),
-    ) &&
-    (projectData.quality.projection === null ||
-      (isRecord(projectData.quality.projection) &&
-        typeof projectData.quality.projection.overallState === "string" &&
-        typeof projectData.quality.projection.target === "string" &&
-        typeof projectData.quality.projection.observed === "string" &&
-        typeof projectData.quality.projection.unobserved === "string" &&
-        typeof projectData.quality.projection.knownGap === "string" &&
-        typeof projectData.quality.projection.nextGate === "string" &&
-        typeof projectData.quality.projection.humanDecision === "string" &&
-        isRecord(projectData.quality.projection.rationale) &&
-        Object.values(projectData.quality.projection.rationale).every(
-          (item) => typeof item === "string",
-        ))) &&
-    isRecord(ownerArtifacts) &&
-    ["available", "unknown"].includes(String(ownerArtifacts.state)) &&
-    ((ownerArtifacts.state === "available" && ownerArtifacts.reason === null) ||
-      (ownerArtifacts.state === "unknown" &&
-        ownerArtifacts.reason === "owner_artifact_observation_failed" &&
-        Array.isArray(ownerArtifacts.artifacts) &&
-        ownerArtifacts.artifacts.length === 0)) &&
-    Array.isArray(ownerArtifacts.artifacts) &&
-    ownerArtifacts.artifacts.every(
-      (artifact) =>
-        isRecord(artifact) &&
-        typeof artifact.relativePath === "string" &&
-        typeof artifact.title === "string" &&
-        ["release_projection", "project_plan", "quality", "relation"].includes(
-          String(artifact.category),
-        ) &&
-        ["fixed", "project_context"].includes(String(artifact.origin)) &&
-        isNullableString(artifact.sourceSection),
-    ) &&
-    isRecord(projectData.repository) &&
-    ["available", "unknown"].includes(String(projectData.repository.state)) &&
-    ((projectData.repository.state === "available" &&
-      projectData.repository.reason === null &&
-      projectData.repository.changeSet !== null &&
-      projectData.repository.publicationTarget !== null) ||
-      (projectData.repository.state === "unknown" &&
-        ["repository_root_invalid", "observation_failed"].includes(
-          String(projectData.repository.reason),
-        ) &&
-        projectData.repository.changeSet === null &&
-        projectData.repository.publicationTarget === null)) &&
-    (projectData.repository.changeSet === null ||
-      (isRecord(projectData.repository.changeSet) &&
-        projectData.repository.changeSet.contract ===
-          "crdd-version-control/local-change-set/v1" &&
-        projectData.repository.changeSet.contractRevision === 1 &&
-        isStringArray(projectData.repository.changeSet.revisionChanges) &&
-        isStringArray(projectData.repository.changeSet.preparedChanges) &&
-        isStringArray(projectData.repository.changeSet.workingChanges) &&
-        isStringArray(projectData.repository.changeSet.unregisteredPaths) &&
-        projectData.repository.changeSet.observationComplete === true &&
-        projectData.repository.changeSet.repositoryPathReported === false)) &&
-    (projectData.repository.publicationTarget === null ||
-      (isRecord(projectData.repository.publicationTarget) &&
-        ["available", "not_configured", "unknown"].includes(
-          String(projectData.repository.publicationTarget.status),
-        ) &&
-        typeof projectData.repository.publicationTarget.reason === "string" &&
-        isNullableString(
-          projectData.repository.publicationTarget.destination,
-        ) &&
-        isNullableString(projectData.repository.publicationTarget.branch) &&
-        isNullableString(
-          projectData.repository.publicationTarget.localBranch,
-        ) &&
-        isNullableString(
-          projectData.repository.publicationTarget.revisionIdentity,
-        ))) &&
-    isNullableString(projectData.repository.reason) &&
-    (overview ||
-      (recordPageIsValid(value.topicPage, value.topicQuery, "topic") &&
-        recordPageIsValid(value.meetingPage, value.meetingQuery, "meeting"))) &&
+    collectionIsValid(projectData.topics, "topic") &&
+    collectionIsValid(projectData.meetings, "meeting") &&
+    isCurrentMilestoneObservation(projectData.currentMilestone) &&
+    isOwnerArtifactCatalog(projectData.ownerArtifacts) &&
+    isRepositoryWorktreeObservation(projectData.repository) &&
+    recordPageIsValid(value.topicPage, value.topicQuery, "topic") &&
+    recordPageIsValid(value.meetingPage, value.meetingQuery, "meeting") &&
     isNullableString(value.selectedRepositoryId) &&
     typeof value.recordActionsConfigured === "boolean" &&
     Array.isArray(value.repositoryActions) &&
@@ -1041,11 +1480,8 @@ function isMainViewResponse(
     ) &&
     new Set(value.repositoryActions).size === value.repositoryActions.length &&
     (value.workspaceAccess === undefined ||
-      ((value.workspaceAccess === "write"
-        ? value.repositoryActions.every(
-            (operation) => operation === "prepare" || operation === "unprepare",
-          )
-        : value.repositoryActions.length === 0) &&
+      ((value.workspaceAccess === "write" ||
+        value.repositoryActions.length === 0) &&
         isRecord(value.connection) &&
         value.connection.state === "portfolio_available" &&
         typeof value.selectedRepositoryId === "string" &&
@@ -1060,32 +1496,16 @@ function isMainViewResponse(
     ["repository", "portfolio_available"].includes(
       String(value.connection.state),
     ) &&
-    (overview
-      ? value.aiSelectionCatalog === null ||
-        isWorkbenchModelCatalog(value.aiSelectionCatalog)
-      : value.aiSelection === null ||
-        isWorkbenchSelectionSurface(value.aiSelection)) &&
+    (value.aiSelection === null ||
+      isWorkbenchSelectionSurface(value.aiSelection)) &&
     isRecord(aiAdministration) &&
     typeof aiAdministration.allowed === "boolean" &&
-    (overview
-      ? Object.keys(aiAdministration).join(",") === "allowed" &&
-        (!aiAdministration.allowed || value.aiSelectionCatalog !== null)
-      : (snapshot === null || isWorkbenchSelectionSnapshot(snapshot)) &&
-        (aiAdministration.result === null ||
-          (isRecord(aiAdministration.result) &&
-            ["saved", "conflict", "blocked", "unknown"].includes(
-              String(aiAdministration.result.status),
-            )))) &&
-    isRecord(value.aiRequest) &&
-    typeof value.aiRequest.configured === "boolean" &&
-    (value.aiRequest.additionalHosts === null ||
-      (Array.isArray(value.aiRequest.additionalHosts) &&
-        value.aiRequest.additionalHosts.length <= 32 &&
-        value.aiRequest.additionalHosts.every(
-          (host: unknown) => typeof host === "string" && host.length <= 253,
-        ))) &&
-    aiSnapshotIsValid(value.aiRequest.snapshot) &&
-    isNullableString(value.aiRequest.notice)
+    (snapshot === null || isWorkbenchSelectionSnapshot(snapshot)) &&
+    (aiAdministration.result === null ||
+      (isRecord(aiAdministration.result) &&
+        ["saved", "conflict", "blocked", "unknown"].includes(
+          String(aiAdministration.result.status),
+        )))
   );
 }
 
@@ -1116,7 +1536,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @input JSON由来の未知値。
  * @returns 設定Snapshot又は固定例外。
  * @precondition HTTP成功をCallerが確認済み。
- * @postcondition 五役割・分類辞書の描画が可能。
+ * @postcondition 四役割・分類辞書の描画が可能。
  * @effect N/A: メモリ値だけ。
  * @failure 不正外形を未設定へ変えない。
  * @invariant Serverの技術Catalog照合・認可を代替しない。
@@ -1132,7 +1552,6 @@ export function validateAiSelectionSnapshot(
     "executor",
     "independent_reviewer",
     "result_integration",
-    "advice",
   ];
   const choice = (v: unknown) =>
     isRecord(v) &&
@@ -1213,6 +1632,40 @@ export function validateAiSelectionResponse(
   )
     throw new Error("workbench_selection_response_invalid");
   return value as AiSelectionReadResult;
+}
+
+function isAdditionalHostList(
+  value: unknown,
+): value is readonly string[] | null {
+  return (
+    value === null ||
+    (Array.isArray(value) &&
+      value.length <= 32 &&
+      value.every(
+        (host: unknown) => typeof host === "string" && host.length <= 253,
+      ))
+  );
+}
+
+/** 設定と通信先を、認可済みのリポジトリ別GETから受け取る。 @trace ARCH-000012 */
+export function validateAiSelectionResource(
+  value: unknown,
+): AiSelectionResourceResponse {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).sort().join(",") !==
+      "additionalHosts,canSave,catalog,selection" ||
+    typeof value.canSave !== "boolean" ||
+    !isWorkbenchModelCatalog(value.catalog) ||
+    !isAdditionalHostList(value.additionalHosts)
+  )
+    throw new Error("workbench_selection_response_invalid");
+  return {
+    catalog: value.catalog as AiSelectionResourceResponse["catalog"],
+    selection: validateAiSelectionResponse(value.selection),
+    additionalHosts: value.additionalHosts,
+    canSave: value.canSave,
+  };
 }
 
 /**

@@ -17,10 +17,16 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import {
+  getRepository,
+  resolveVerifiedRepositoryRootFromWorkingDirectory,
+} from "@qual-lab/crdd-version-control";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { startWorkbench } from "../../src/app.ts";
-import { readRepositoryFiles } from "../../src/service/repository.ts";
+import {
+  bindLocalRepositoryFilesTarget,
+  readLocalDirectWorkspaceFiles,
+} from "../../src/service/repository.ts";
 
 /** 読取り中の実体置換では、同じManifestやContextの本文を公開しない。 @trace RFD-IT-014 */
 test("作業ツリー一覧・差分は読取り後に元と同じRepository実体だけを公開する", async (t) => {
@@ -89,33 +95,40 @@ test("作業ツリー一覧・差分は読取り後に元と同じRepository実�
     const root = path.join(parent, "initial");
     const alternate = path.join(parent, "replacement");
     const parked = path.join(parent, "parked");
-    const session = {
-      scope: "local" as const,
-      repositoryRoot: root,
-      target: {
-        repositoryId: "repository.fixture",
-        projectId: "project.fixture",
-        allowMissingManifest: !manifest,
-      },
-    };
-    for (const request of [
-      { kind: "tree" as const, directory: "" },
-      { kind: "diff" as const, path: "change.txt" },
-    ]) {
-      const read = () =>
-        readRepositoryFiles(
-          "repository.fixture",
-          request,
-          session,
-          new AbortController().signal,
-        );
+    const repository = getRepository(root);
+    assert.equal(repository.status, "completed");
+    if (repository.status !== "completed")
+      throw new Error("fixture_repository_invalid");
+    const startupTarget = bindLocalRepositoryFilesTarget(root, {
+      repositoryId: "repository.fixture",
+      projectId: "project.fixture",
+      allowMissingManifest: !manifest,
+    });
+    const read = (
+      request: Exclude<
+        Parameters<typeof readLocalDirectWorkspaceFiles>[3],
+        { kind: "file" }
+      >,
+    ) =>
+      readLocalDirectWorkspaceFiles(
+        repository.capability,
+        startupTarget,
+        "repository.fixture",
+        request,
+        new AbortController().signal,
+      );
+    const tree = { kind: "tree", directory: "", cursor: undefined } as const;
+    for (const [request, kind] of [
+      [tree, "tree"],
+      [{ kind: "staging", path: "change.txt" }, "diff"],
+    ] as const) {
       assert.equal(
-        (await read())?.kind,
-        request.kind,
+        (await read(request))?.kind,
+        kind,
         manifest ? "Manifest" : "Project Context",
       );
       // 同期読取り完了から公開のための非同期再確認までの間に置換する。
-      const pending = read();
+      const pending = read(request);
       fs.renameSync(root, parked);
       fs.renameSync(alternate, root);
       try {
@@ -126,21 +139,23 @@ test("作業ツリー一覧・差分は読取り後に元と同じRepository実�
         fs.renameSync(root, alternate);
         fs.renameSync(parked, root);
       }
+      fs.renameSync(root, parked);
+      fs.renameSync(alternate, root);
+      try {
+        assert.equal(await read(request), null);
+      } finally {
+        fs.renameSync(root, alternate);
+        fs.renameSync(parked, root);
+      }
     }
     if (manifest) {
       fs.writeFileSync(
         path.join(root, ".crdd", "config", "repository-manifest.json"),
         "{",
       );
-      await assert.rejects(
-        readRepositoryFiles(
-          "repository.fixture",
-          { kind: "tree", directory: "" },
-          session,
-          new AbortController().signal,
-        ),
-        { message: "repository_files_unavailable" },
-      );
+      await assert.rejects(read(tree), {
+        message: "repository_files_unavailable",
+      });
     }
   }
 });
@@ -356,6 +371,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
   closeServer = handle.close;
   let mutationCalls = 0,
     injectProcessFailure = false;
+  let replaceDestinationAtPush: string | null = null;
   let submittingMarker: string | null = null;
   const spy = t.mock.method(
     childProcess,
@@ -388,6 +404,24 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
         ["add", "reset", "commit", "push"].includes(args[commandIndex] ?? "") &&
         roots.includes(String(options.cwd));
       if (mutation) mutationCalls++;
+      if (
+        mutation &&
+        args[commandIndex] === "push" &&
+        replaceDestinationAtPush
+      ) {
+        const replacement = replaceDestinationAtPush;
+        replaceDestinationAtPush = null;
+        assert.ok(
+          options.env?.GIT_CONFIG_VALUE_0?.startsWith("crdd-confirmed://"),
+        );
+        run(b, ["remote", "set-url", "origin", replacement]);
+        run(b, [
+          "config",
+          `url.${replacement}.pushInsteadOf`,
+          "crdd-confirmed://",
+        ]);
+        run(b, ["config", `url.${replacement}.insteadOf`, remote]);
+      }
       if (mutation && args[commandIndex] === "commit" && submittingMarker) {
         // 試験専用の配送観測点。Process開始・Effect成立を意味しない。
         fs.writeFileSync(submittingMarker, "submitting");
@@ -409,7 +443,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
   syncBuiltinESMExports();
   try {
     const model = (await (
-      await fetch(`${handle.baseUrl}/api/workbench/overview`)
+      await fetch(`${handle.baseUrl}/api/session`)
     ).json()) as { actionToken: string };
     assert.equal(typeof model.actionToken, "string");
     /**
@@ -450,14 +484,13 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       const base = `${handle.baseUrl}/api/repositories/${body.get("repositoryId")}`;
       const url =
         operation === "create_commit"
-          ? `${base}/commits`
+          ? `${base}/workspaces/direct/commits`
           : operation === "push_commit"
-            ? `${base}/commits/${body.get("revisionIdentity")}/push`
+            ? `${base}/workspaces/direct/push`
             : operation === "unprepare"
-              ? `${base}/staging?${new URLSearchParams({ path: body.get("path") ?? "" })}`
-              : `${base}/staging`;
+              ? `${base}/workspaces/direct/staging?${new URLSearchParams({ path: body.get("path") ?? "" })}`
+              : `${base}/workspaces/direct/staging`;
       const metadata = new Set(["operation", "actionToken", "repositoryId"]);
-      if (operation === "push_commit") metadata.add("revisionIdentity");
       const fields = [...body]
         .filter(([name]) => !metadata.has(name))
         .map(
@@ -538,21 +571,29 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(run(a, ["rev-parse", "HEAD"]), originalHeadA);
     assert.notEqual(committed.revisionIdentity, oldHeadB);
     const beforePush = mutationCalls;
+    const status = await fetch(
+      `${handle.baseUrl}/api/repositories/repo.1/workspaces/direct/status`,
+    );
+    const { destinationIdentity } = (await status.json()).worktree
+      .publicationTarget;
     for (const fields of [
       {
         destination: "origin",
+        destinationIdentity,
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
         humanConfirmed: "false",
       },
       {
         destination: "origin",
+        destinationIdentity,
         branch: "main",
         revisionIdentity: oldHeadB,
         humanConfirmed: "true",
       },
       {
         destination: remote,
+        destinationIdentity,
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
         humanConfirmed: "true",
@@ -571,6 +612,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     response = await send(
       form("push_commit", {
         destination: "origin",
+        destinationIdentity,
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
         humanConfirmed: "true",
@@ -579,9 +621,13 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     assert.equal(response.status, 403);
     assert.equal(mutationCalls, beforePush);
     run(b, ["config", "branch.main.merge", "refs/heads/main"]);
+    const replacementRemote = path.join(fixture, "not-confirmed.git");
+    run(fixture, ["init", "--bare", "--quiet", replacementRemote]);
+    replaceDestinationAtPush = replacementRemote;
     response = await send(
       form("push_commit", {
         destination: "origin",
+        destinationIdentity,
         branch: "main",
         revisionIdentity: committed.revisionIdentity,
         humanConfirmed: "true",
@@ -589,6 +635,17 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
     );
     assert.equal(response.status, 200);
     assert.equal((await response.json()).reason, "publication_confirmed");
+    assert.equal(
+      run(replacementRemote, [
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads",
+      ]),
+      "",
+    );
+    run(b, ["remote", "set-url", "origin", remote]);
+    run(b, ["config", "--unset", `url.${replacementRemote}.pushInsteadOf`]);
+    run(b, ["config", "--unset", `url.${replacementRemote}.insteadOf`]);
     assert.equal(
       run(remote, ["rev-parse", "refs/heads/main"]),
       committed.revisionIdentity,
@@ -685,7 +742,7 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       {
         eval: true,
         workerData: {
-          url: `${handle.baseUrl}/api/repositories/repo.1/commits`,
+          url: `${handle.baseUrl}/api/repositories/repo.1/workspaces/direct/commits`,
           marker,
           body: JSON.stringify({ message: "closed-client-commit" }),
           headers: {

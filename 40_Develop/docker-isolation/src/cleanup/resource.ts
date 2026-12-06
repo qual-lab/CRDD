@@ -4,13 +4,17 @@
  * @responsibility 元実IDの識別照合と、ID欠測時の二経路発見と識別再照合を区別して処置する。
  * @trace ARCH-000008
  */
+
+import type {
+  DockerResourceExpectation,
+  ResourceIdentity,
+  ResourceSnapshot,
+} from "./types.ts";
 import {
   dockerResourceConfigurationMatches,
   dockerResourceExpectationIsValid,
   dockerResourceLocatorIsValid,
 } from "./validation.ts";
-import type { DockerResourceExpectation } from "./types.ts";
-import type { ResourceIdentity, ResourceSnapshot } from "./types.ts";
 
 /** 固定inspectの正規の不存在応答だけを肯定する。失敗一般を不存在にしない。 */
 export function explicitDockerResourceAbsence(
@@ -235,10 +239,10 @@ export type DockerRecoveryCommandResult = Readonly<{
 }>;
 
 /**
- * 実IDの単一inspect応答を共通の有界経路で取り出す。
- * @responsibility 失敗・Signal・容量超過・不正JSONを実体へ変換しない。
+ * 固定コマンドが回収した実IDの単一inspect応答を取り出す。
+ * @responsibility 実行失敗・Signal・不正JSONを実体へ変換しない。回収後に独自の容量拒否は行わない。
  * @trace ARCH-000008
- * @input runDocker: 内部の固定実行、kind: 資源種別、id: 実ID、maxBytes: 既存用途の上限。
+ * @input runDocker: 内部の固定実行、kind: 資源種別、id: 実ID。
  * @returns 単一実体又はnull。
  * @effect 固定inspect一回。
  * @failure 不明はnull。
@@ -248,7 +252,6 @@ export function inspectObservedDockerResource(
   runDocker: (argv: readonly string[]) => DockerRecoveryCommandResult,
   kind: "container" | "network",
   id: string,
-  maxBytes = 1_048_576,
 ): unknown {
   if (!/^[a-f0-9]{64}$/u.test(id)) return null;
   const observed = runDocker([kind, "inspect", id]);
@@ -256,8 +259,7 @@ export function inspectObservedDockerResource(
     observed.status !== 0 ||
     observed.signal ||
     observed.error ||
-    observed.stderr.length ||
-    Buffer.byteLength(observed.stdout, "utf8") > maxBytes
+    observed.stderr.length
   )
     return null;
   try {

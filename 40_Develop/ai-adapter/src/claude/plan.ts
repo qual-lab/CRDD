@@ -27,6 +27,25 @@ type ClaudePlanRejection<R extends string> = Readonly<{
   operationCapabilityIssued: false;
 }>;
 
+/** Claude本体が読む組織管理設定。TaskではBashは常に隔離シェル内で実行され、固定hookは許可判定を補助する（Probe・認証ではBashを与えない）。 */
+export type ClaudeManagedSettings = Readonly<{
+  forceLoginMethod: "claudeai";
+  autoUpdates: false;
+  feedbackSurveyRate: 0;
+  skipWebFetchPreflight: true;
+  allowManagedHooksOnly: true;
+  hooks: Readonly<{
+    PreToolUse: readonly Readonly<{
+      matcher: "Bash";
+      hooks: readonly Readonly<{
+        type: "command";
+        command: string;
+        timeout: number;
+      }>[];
+    }>[];
+  }>;
+}>;
+
 /** Provider固有の明示契約。実装の返却値を型検査する。 */
 export type ClaudeTaskBudgetResult =
   | Readonly<{
@@ -93,12 +112,7 @@ export type ClaudeProbePlanResult =
         CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1";
         CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1";
       }>;
-      managedSettings: Readonly<{
-        forceLoginMethod: "claudeai";
-        autoUpdates: false;
-        feedbackSurveyRate: 0;
-        skipWebFetchPreflight: true;
-      }>;
+      managedSettings: ClaudeManagedSettings;
       managedSettingsPath: string;
       bareModeAllowed: false;
       safeModeRequired: true;
@@ -158,6 +172,8 @@ export type ClaudeTaskPlanResult =
         DISABLE_FEEDBACK_COMMAND: "1";
         CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1";
         CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1";
+        CLAUDE_CODE_SHELL_PREFIX: "/opt/crdd/sandbox/claude-shell";
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1";
       }>;
       environmentMode: "replace_required";
       parentEnvironmentInherited: false;
@@ -168,7 +184,9 @@ export type ClaudeTaskPlanResult =
         | "claude_json_envelope_result_validated_by_crdd"
         | "claude_structured_output";
       taskPromptInArgvAllowed: false;
-      shellAllowed: false;
+      shellAllowed: boolean;
+      shellExecution: "crdd_isolation_shell_required" | "not_allowed";
+      unsandboxedShellAllowed: false;
       commandNetworkAccessAllowed: false;
       webToolsAllowed: false;
       mcpAllowed: false;
@@ -195,7 +213,7 @@ export type ClaudeTaskPlanResult =
 /** Provider固有の明示契約。実装の返却値を型検査する。 */
 export type ClaudeExecutionDefinition = Readonly<{
   contract: "crdd-coordinator/claude-execution-plan";
-  contractRevision: 18;
+  contractRevision: 19;
   provider: "claude";
   authentication: Readonly<{
     loginPolicy: "existing_subscription_oauth";
@@ -233,12 +251,7 @@ export type ClaudeExecutionDefinition = Readonly<{
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1";
       CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1";
     }>;
-    managedSettings: Readonly<{
-      forceLoginMethod: "claudeai";
-      autoUpdates: false;
-      feedbackSurveyRate: 0;
-      skipWebFetchPreflight: true;
-    }>;
+    managedSettings: ClaudeManagedSettings;
     environmentMode: "replace_required";
     parentEnvironmentInherited: false;
     safeModeRequired: true;
@@ -250,8 +263,9 @@ export type ClaudeExecutionDefinition = Readonly<{
   }>;
   isolatedTask: Readonly<{
     roles: readonly string[];
-    shellAllowed: false;
-    tools: "role_bounded_built_in_filesystem_tools_only";
+    shellAllowed: "executor_crdd_isolation_shell_only";
+    unsandboxedShellAllowed: false;
+    tools: "role_bounded_built_in_tools_executor_isolated_bash";
     providerHomeBuiltInToolAccessAllowed: false;
     commandNetworkAccessAllowed: false;
     webToolsAllowed: false;
@@ -276,7 +290,7 @@ export type ClaudeExecutionDefinition = Readonly<{
 export const CLAUDE_EXECUTION_PLAN_CONTRACT =
   "crdd-coordinator/claude-execution-plan";
 
-export const CLAUDE_EXECUTION_PLAN_CONTRACT_REVISION = 18;
+export const CLAUDE_EXECUTION_PLAN_CONTRACT_REVISION = 19;
 
 export const CLAUDE_FORBIDDEN_ENVIRONMENT_NAMES = Object.freeze([
   "ANTHROPIC_API_KEY",
@@ -368,12 +382,42 @@ const FIXED_ENVIRONMENT = Object.freeze({
   CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1",
 });
 
-const FIXED_MANAGED_SETTINGS = Object.freeze({
+// Taskでは、Claudeが起動するすべてのシェル実行（Bashツールと組織管理hook）を
+// 固定の隔離シェル経由にする。hookが失敗して通常の権限判定へ戻っても隔離外では動かない。
+// Claude自身のサンドボックスは作業領域へ空Fileを残すため使わない。
+// 背景実行は無効にする。有効なままだとBashのTimeoutで止めずに背景へ移し、
+// 次のツール呼出しと並行して作業領域を変え得るうえ、終了まで残る。
+const TASK_ENVIRONMENT = Object.freeze({
+  ...FIXED_ENVIRONMENT,
+  CLAUDE_CODE_SHELL_PREFIX: "/opt/crdd/sandbox/claude-shell",
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+} as const);
+
+// 固定hookはBash入力を検査して許可・拒否を返す。hookが失敗した場合はClaude Codeの通常の権限判定に戻るが、実行は隔離シェル内に限られる。
+const BASH_ISOLATION_HOOK_COMMAND =
+  "/usr/local/bin/python3 -I /etc/crdd/claude-bash-isolation-hook.py";
+
+const FIXED_MANAGED_SETTINGS: ClaudeManagedSettings = Object.freeze({
   forceLoginMethod: "claudeai",
   autoUpdates: false,
   feedbackSurveyRate: 0,
   skipWebFetchPreflight: true,
-});
+  allowManagedHooksOnly: true,
+  hooks: Object.freeze({
+    PreToolUse: Object.freeze([
+      Object.freeze({
+        matcher: "Bash",
+        hooks: Object.freeze([
+          Object.freeze({
+            type: "command",
+            command: BASH_ISOLATION_HOOK_COMMAND,
+            timeout: 10,
+          }),
+        ]),
+      }),
+    ]),
+  }),
+} as const);
 
 const REQUIRED_ENVIRONMENT_SLOTS = Object.freeze([
   "HOME",
@@ -447,7 +491,8 @@ export function planClaudeTaskTurnBudget(
   if (!workload || (taskRole !== "executor" && taskRole !== "reviewer"))
     return blocked("claude_task_workload_invalid");
   for (const [key, minimum] of [
-    ["readPathCount", 1],
+    // レビューは固定の読取り専用作業領域を使い、個別指定の追加読取り先はなくてもよい。
+    ["readPathCount", 0],
     ["allowedPathCount", 1],
     ["acceptanceCriterionCount", 1],
     ["remediationFindingCount", 0],
@@ -629,10 +674,22 @@ export function planClaudeIsolatedTask(
   const turnBudget = planClaudeTaskTurnBudget(taskRole, value.taskWorkload);
   if (turnBudget.status !== "candidate") return turnBudget;
   const maximumTurns = turnBudget.maximumTurns;
+  // 実行役だけにBashを渡すが事前許可はしない。固定hookが検査して許可した場合と、
+  // Claude Codeが自ら許可する一部のコマンドだけが実行され、いずれも隔離シェル内で動く。
   const toolArguments =
     taskRole === "executor"
-      ? ["--tools", "Read,Glob,Grep,Edit,Write"]
-      : ["--tools", "Read,Glob,Grep"];
+      ? [
+          "--tools",
+          "Read,Glob,Grep,Edit,Write,Bash",
+          "--disallowedTools",
+          "WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
+        ]
+      : [
+          "--tools",
+          "Read,Glob,Grep",
+          "--disallowedTools",
+          "Bash,WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
+        ];
   return Object.freeze({
     status: "candidate" as const,
     reason: "provider_activation_gates_required",
@@ -670,13 +727,11 @@ export function planClaudeIsolatedTask(
       "--permission-mode",
       taskRole === "executor" ? "acceptEdits" : "dontAsk",
       ...toolArguments,
-      "--disallowedTools",
-      "Bash,WebFetch,WebSearch,Task,NotebookEdit,mcp__*",
       "--disable-slash-commands",
       "--prompt-suggestions",
       "false",
     ]),
-    environment: FIXED_ENVIRONMENT,
+    environment: TASK_ENVIRONMENT,
     environmentMode: "replace_required" as const,
     parentEnvironmentInherited: false,
     reviewerFilesystemOrShellToolAllowed: taskRole === "reviewer",
@@ -687,7 +742,12 @@ export function planClaudeIsolatedTask(
         ? ("claude_structured_output" as const)
         : ("claude_json_envelope_result_validated_by_crdd" as const),
     taskPromptInArgvAllowed: false,
-    shellAllowed: false,
+    shellAllowed: taskRole === "executor",
+    shellExecution:
+      taskRole === "executor"
+        ? ("crdd_isolation_shell_required" as const)
+        : ("not_allowed" as const),
+    unsandboxedShellAllowed: false,
     commandNetworkAccessAllowed: false,
     webToolsAllowed: false,
     mcpAllowed: false,
@@ -774,8 +834,9 @@ export function describeClaudeExecutionPlanContract(): ClaudeExecutionDefinition
     }),
     isolatedTask: Object.freeze({
       roles: Object.freeze(["executor", "reviewer"]),
-      shellAllowed: false,
-      tools: "role_bounded_built_in_filesystem_tools_only",
+      shellAllowed: "executor_crdd_isolation_shell_only",
+      unsandboxedShellAllowed: false,
+      tools: "role_bounded_built_in_tools_executor_isolated_bash",
       providerHomeBuiltInToolAccessAllowed: false,
       commandNetworkAccessAllowed: false,
       webToolsAllowed: false,

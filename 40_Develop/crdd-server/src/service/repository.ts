@@ -10,55 +10,40 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
-import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
+import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
+import {
+  observeAuthorizedWorkspaceRegistration,
+  runAuthorizedWorkWorkspaceMutation,
+} from "@qual-lab/crdd-execution-model";
 import {
   type ChangesResult,
   commitChanges,
-  type FileDiff,
-  getRepository,
+  pushAuthorizedWorkspaceRevision,
   pushRepositoryRevision,
+  type RemoteTarget,
   type Repository,
-  readFileDiff,
   readRemoteTarget,
+  readRepositoryLocation,
+  readRepositoryRevision,
   readTree,
   readWorkingChanges,
+  readWorkspaceStagingDiff,
   resolveVerifiedRepositoryRoot,
   stagePaths,
-  type TreePage,
   unstagePaths,
+  type WorkingChanges,
 } from "@qual-lab/crdd-version-control";
-import {
-  resolveSharedDevelopmentAccess,
-  type SharedAccessSession,
-} from "./access.ts";
-import type { ProjectViewData } from "./project-context.ts";
+import type { SharedPublicationCredential } from "./access.ts";
+import type { GitHostCommitIdentity } from "./git-host.ts";
+import { GIT_OBJECT_ID, UUID } from "./identity.ts";
 import { readLocalManifestBinding } from "./repository-scope.ts";
+import type {
+  RegisteredWorkspaceTree,
+  WorkspaceStagingDiffResponse,
+  WorkspaceFileResult,
+} from "./workspace.ts";
 
-/**
- * 公開要求が現在の送信先・Branch・Revisionを指していることを確認する。
- * @responsibility 古い公開確認をGit処置の発行前に拒否する。
- * @trace ARCH-000009
- * @trace ARCH-000012
- * @boundary 現在認可済みRepositoryの観測。Pushは発行しない。
- */
-export function checkRepositoryActionTarget(
-  repository: Repository,
-  request: RepositoryActionRequest,
-): "current" | "rejected" | "unavailable" | "revision_changed" {
-  if (request.operation !== "push_commit") return "current";
-  const target = readRemoteTarget(repository);
-  if (target.status === "unknown") return "unavailable";
-  if (
-    target.status !== "available" ||
-    target.destination !== request.destination ||
-    target.branch !== request.branch
-  )
-    return "rejected";
-  return target.revisionIdentity === request.revisionIdentity
-    ? "current"
-    : "revision_changed";
-}
 /**
  * Workbenchの確定済み操作をGitの完成操作へ対応付ける。
  * @responsibility UI操作名を技術要求へ変換し、認可・搬送・保存は呼出し側に残す。
@@ -78,52 +63,148 @@ export function checkRepositoryActionTarget(
 export function executeRepositoryAction(
   repository: Repository,
   request: RepositoryActionRequest,
+  authorized: () => boolean,
+  principalId?: string,
+  stageSecretPolicy?: (bytes: Uint8Array) => boolean,
+  publication?: SharedPublicationCredential | null,
+  commitIdentity?: GitHostCommitIdentity | null,
 ): ChangesResult {
-  if (request.operation === "prepare")
-    return stagePaths(repository, { paths: request.paths });
-  if (request.operation === "unprepare")
-    return unstagePaths(repository, { paths: request.paths });
-  if (request.operation === "create_commit")
-    return commitChanges(repository, { message: request.message });
-  return pushRepositoryRevision(repository, {
-    destination: request.destination,
-    branch: request.branch,
-    revisionIdentity: request.revisionIdentity,
-    humanConfirmed: request.humanConfirmed,
-  });
+  const directory = resolveVerifiedRepositoryRoot(repository);
+  if (!directory) throw Error("repository_action_outcome_unconfirmed");
+  const { workspaceId } = request;
+  const result = runAuthorizedWorkWorkspaceMutation(
+    directory,
+    workspaceId,
+    authorized,
+    (current) => {
+      const isolated = workspaceId !== "direct";
+      if (isolated) {
+        if (!principalId)
+          return repositoryActionBlocked("repository_action_not_authorized");
+        const registration = observeAuthorizedWorkspaceRegistration(
+          { root: { directory }, principalId, revalidate: current },
+          workspaceId,
+        );
+        if (registration.status === "missing")
+          return repositoryActionBlocked("workspace_missing");
+        if (registration.status !== "available")
+          return repositoryActionBlocked(
+            registration.reason === "not_authorized" && !authorized()
+              ? "repository_action_not_authorized"
+              : "workspace_unavailable",
+          );
+      }
+      const target = isolated ? { workspaceId } : {};
+      if (request.operation === "push_commit") {
+        if ("destination" in request)
+          return pushRepositoryRevision(repository, request);
+        return publication
+          ? pushAuthorizedWorkspaceRevision(repository, request, {
+              address: publication.address,
+              readAccessToken: () =>
+                current() ? publication.readAccessToken() : null,
+            })
+          : repositoryActionBlocked("repository_action_not_authorized");
+      }
+      if (request.operation === "create_commit")
+        return commitIdentity === null
+          ? repositoryActionBlocked("git_commit_identity_unavailable")
+          : commitChanges(repository, {
+              message: request.message,
+              ...target,
+              ...(commitIdentity && { identity: commitIdentity }),
+            });
+      const selected = { paths: request.paths, ...target };
+      return request.operation === "prepare"
+        ? stagePaths(
+            repository,
+            selected,
+            stageSecretPolicy && {
+              authorize: current,
+              containsSecret: stageSecretPolicy,
+            },
+          )
+        : unstagePaths(repository, selected);
+    },
+  );
+  if (result.status === "completed") return result.value;
+  if (result.status === "blocked")
+    return repositoryActionBlocked(
+      result.reason === "workspace_busy"
+        ? "coordinator_lease_unavailable"
+        : "repository_action_not_authorized",
+    );
+  throw Error("repository_action_outcome_unconfirmed", { cause: result });
 }
 
-/**
- * Workbench向けに現在のLocal Change Setを観測する。
- *
- * @responsibility 検証済みRepository RootだけをVersion Control Adapterへ渡し、観測不能をCleanへ畳まない。
- * @trace ARCH-000002
- * @input repositoryRootにWorkbench起動時に解決したRepository Rootを受け取る。
- * @returns 作業ツリーの観測状態、Local Change Setおよび理由を返す。
- * @precondition repositoryRootはAbsolute Path候補である。
- * @postcondition availableではVersion Control公開契約を通過した完全なLocal Change Setを返す。
- * @effect Git Processを読取り専用引数で実行する。
- * @failure Root不正またはGit観測失敗を理由付きunknownとして返す。
- * @invariant 観測不能を変更0件またはCleanと表示しない。
- * @boundary Workbench Application AdapterとVersion Control Adapterの直接境界。
- * @security Repository Pathを結果へ含めず、任意のGit引数を受け付けない。
- * @concurrency 起動時の単一Snapshotとして同期観測する。
- */
-export function readRepositoryChangeSet(
-  repositoryRoot: string,
-): ProjectViewData["repository"] {
-  const verification = getRepository(repositoryRoot);
-  if (verification.status !== "completed")
-    return Object.freeze({
-      state: "unknown",
-      changeSet: null,
-      publicationTarget: null,
-      reason: "repository_root_invalid",
-    });
-  try {
-    const changes = readWorkingChanges(verification.capability, "HEAD");
-    return Object.freeze({
-      state: "available",
+/** 公開のステージだけで既存の機密判定を使う。Git書込みの実行枠内で検査を行う。 @trace ARCH-000009, ARCH-000012 */
+export async function executePublicRepositoryAction(
+  repository: Repository,
+  request: RepositoryActionRequest,
+  authorized: () => boolean,
+  principalId?: string,
+  publication?: SharedPublicationCredential | null,
+  commitIdentity?: GitHostCommitIdentity | null,
+) {
+  if (request.operation !== "prepare")
+    return executeRepositoryAction(
+      repository,
+      request,
+      authorized,
+      principalId,
+      undefined,
+      publication,
+      commitIdentity,
+    );
+  const { containsRecognizedSecretText } = await import(
+    "@qual-lab/crdd-coordinator"
+  );
+  const { rejectedPath, ...result } = executeRepositoryAction(
+    repository,
+    request,
+    authorized,
+    principalId,
+    containsRecognizedSecretText,
+  );
+  return rejectedPath !== undefined &&
+    !containsRecognizedSecretText(rejectedPath)
+    ? { ...result, rejectedPath }
+    : result;
+}
+
+function repositoryActionBlocked(reason: string): ChangesResult {
+  return {
+    status: "blocked",
+    reason,
+    effectIssued: false,
+    effectConfirmed: false,
+    revisionIdentity: null,
+    automaticRetryIssued: false,
+    forcePublicationIssued: false,
+  };
+}
+
+/** 現在のGit変更と公開先を表す、作業ツリー資源の成功結果。 @trace ARCH-000012 */
+export type WorkspaceGitStatus = Readonly<{
+  state: "available";
+  changeSet: Omit<WorkingChanges, "changedPaths">;
+  publicationTarget: RemoteTarget;
+  reason: null;
+}>;
+
+/** 照合済み作業領域の変更一覧と公開先。ファイル差分や外部照会は行わない。 */
+export function readWorkspaceGitStatus(
+  repository: Repository,
+  repositoryId: string,
+  workspaceId: string,
+): WorkspaceGitStatusResponse {
+  const changes = readWorkingChanges(repository, "HEAD");
+  return Object.freeze({
+    kind: "status",
+    repositoryId,
+    workspaceId,
+    worktree: {
+      state: "available" as const,
       changeSet: Object.freeze({
         contract: changes.contract,
         contractRevision: changes.contractRevision,
@@ -134,51 +215,67 @@ export function readRepositoryChangeSet(
         observationComplete: changes.observationComplete,
         repositoryPathReported: changes.repositoryPathReported,
       }),
-      publicationTarget: readRemoteTarget(verification.capability),
+      publicationTarget: readRemoteTarget(repository),
       reason: null,
-    });
-  } catch {
-    return Object.freeze({
-      state: "unknown",
-      changeSet: null,
-      publicationTarget: null,
-      reason: "observation_failed",
-    });
-  }
+    },
+  });
 }
 
-export type RepositoryFilesRequest =
-  | Readonly<{ kind: "tree"; directory: string; cursor?: string }>
-  | Readonly<{ kind: "diff"; path: string }>;
-
-export type RepositoryFilesResponse = Readonly<{ repositoryId: string }> &
-  (
-    | Readonly<{ kind: "tree"; tree: TreePage }>
-    | Readonly<{ kind: "diff"; diff: FileDiff }>
-  );
+type WorkspaceGitStatusResponse = Readonly<{
+  repositoryId: string;
+  workspaceId: string;
+  kind: "status";
+  worktree: WorkspaceGitStatus;
+}>;
 
 export type LocalRepositoryFilesTarget = Readonly<{
   repositoryId: string;
   projectId: string;
   allowMissingManifest: boolean;
+  isStartupRepository: () => boolean;
 }>;
+
+/** 起動時の作業ツリーとGit管理領域を固定し、同じパスの置換を区別する。 */
+export function bindLocalRepositoryFilesTarget(
+  root: string,
+  target: Omit<LocalRepositoryFilesTarget, "isStartupRepository">,
+): LocalRepositoryFilesTarget {
+  const initial = readRepositoryLocation(root, "placement");
+  if (!initial || initial.directory !== root)
+    throw Error("repository_files_unavailable");
+  return {
+    ...target,
+    isStartupRepository: () => {
+      const current = readRepositoryLocation(root, "placement");
+      return (
+        current?.directory === root &&
+        current.instanceIdentity === initial.instanceIdentity &&
+        current.commonIdentity === initial.commonIdentity &&
+        current.gitDirectoryIdentity === initial.gitDirectoryIdentity
+      );
+    },
+  };
+}
 
 function bindLocalRepositoryFiles(
   root: string,
   target: LocalRepositoryFilesTarget,
 ): (() => boolean) | null {
+  if (!target.isStartupRepository()) return null;
   const manifest = readLocalManifestBinding(
     root,
     target.repositoryId,
     target.projectId,
   );
-  if (manifest.status === "ready") return manifest.isCurrent;
+  if (manifest.status === "ready")
+    return () => target.isStartupRepository() && manifest.isCurrent();
   if (manifest.status === "blocked")
     throw new Error("repository_files_unavailable");
   if (manifest.status !== "missing" || !target.allowMissingManifest)
     return null;
   // Manifestなしで起動した単体だけ、現在のProject Contextから同じ対象を解決する。
   const isCurrent = () =>
+    target.isStartupRepository() &&
     manifest.isCurrent() &&
     matchesLocalProjectContext(root, target) &&
     manifest.isCurrent();
@@ -208,116 +305,116 @@ function matchesLocalProjectContext(
   );
 }
 
-/** 対象を認可してから、要求された作業ツリー資源だけを観測する。 @trace ARCH-000012 */
-export async function readRepositoryFiles(
+type LocalDirectWorkspaceRead =
+  | {
+      kind: "tree";
+      directory: string;
+      cursor: string | undefined;
+      ignored?: boolean;
+    }
+  | { kind: "staging"; path: string }
+  | { kind: "file"; path: string }
+  | { kind: "status" };
+
+type LocalDirectWorkspaceProjection =
+  | RegisteredWorkspaceTree
+  | WorkspaceStagingDiffResponse
+  | WorkspaceGitStatusResponse;
+
+/** 単体起動で確認したDirectだけを読み、Workの保存領域を作らない。 */
+export function readLocalDirectWorkspaceFiles<
+  R extends LocalDirectWorkspaceRead,
+>(
+  repository: Repository,
+  startupTarget: LocalRepositoryFilesTarget | undefined,
   repositoryId: string,
-  request: RepositoryFilesRequest,
-  input:
-    | {
-        scope: "local";
-        repositoryRoot: string;
-        target: LocalRepositoryFilesTarget | undefined;
-      }
-    | {
-        scope: "shared";
-        root: FilesystemStoreRoot;
-        session: SharedAccessSession;
-      },
+  request: R,
   signal: AbortSignal,
-): Promise<RepositoryFilesResponse | null> {
-  if (signal.aborted) return null;
-  const selected =
-    input.scope === "shared"
-      ? await resolveSharedDevelopmentAccess(
-          input.root,
-          input.session,
-          repositoryId,
-          false,
-          signal,
-        )
-      : input.target?.repositoryId === repositoryId
-        ? {
-            ownerRoot: input.repositoryRoot,
-            authorize: null,
-            target: input.target,
-          }
-        : null;
-  if (!selected || signal.aborted) return null;
-  const target = getRepository(selected.ownerRoot);
-  if (target.status !== "completed" || signal.aborted)
-    throw new Error("repository_files_unavailable");
-  const localBinding =
-    "target" in selected
-      ? bindLocalRepositoryFiles(selected.ownerRoot, selected.target)
-      : undefined;
-  if (
-    localBinding === null ||
-    selected.authorize?.() === false ||
-    signal.aborted
-  )
+): Promise<
+  | (R extends { kind: "file" }
+      ? WorkspaceFileResult
+      : LocalDirectWorkspaceProjection)
+  | null
+>;
+export async function readLocalDirectWorkspaceFiles(
+  repository: Repository,
+  startupTarget: LocalRepositoryFilesTarget | undefined,
+  repositoryId: string,
+  request: LocalDirectWorkspaceRead,
+  signal: AbortSignal,
+): Promise<LocalDirectWorkspaceProjection | WorkspaceFileResult | null> {
+  if (signal.aborted || startupTarget?.repositoryId !== repositoryId)
     return null;
-  const repository = target.capability;
-  const changes = readWorkingChanges(repository, "HEAD");
-  const result: RepositoryFilesResponse =
-    request.kind === "tree"
-      ? {
-          repositoryId,
-          kind: "tree",
-          tree: readTree(
-            repository,
-            changes,
-            request.directory,
-            request.cursor,
-            50,
-          ),
-        }
-      : {
-          repositoryId,
-          kind: "diff",
-          diff: readFileDiff(repository, changes, request.path),
-        };
-  // 同期観測中に届いた切断通知を処理する機会を置く。
+  const root = resolveVerifiedRepositoryRoot(repository);
+  if (!root) throw new Error("repository_files_unavailable");
+  const current = bindLocalRepositoryFiles(root, startupTarget);
+  if (!current) return null;
+  const head =
+    request.kind === "staging"
+      ? readRepositoryRevision(repository)?.revisionIdentity
+      : undefined;
+  let result: LocalDirectWorkspaceProjection | WorkspaceFileResult | null;
+  try {
+    if (request.kind === "file") {
+      const { readWorkspaceFileContents } = await import("./workspace.ts");
+      result = readWorkspaceFileContents(repository, "direct", request.path);
+    } else if (request.kind === "tree") {
+      const changes = request.ignored
+        ? null
+        : readWorkingChanges(repository, "HEAD");
+      result = {
+        kind: "tree",
+        workspaceId: "direct",
+        tree: readTree(
+          repository,
+          changes,
+          request.directory,
+          request.cursor,
+          50,
+        ),
+      };
+    } else if (request.kind === "status") {
+      result = readWorkspaceGitStatus(repository, repositoryId, "direct");
+    } else if (head) {
+      const diff = readWorkspaceStagingDiff(repository, request.path);
+      const { projectWorkspaceStagingDiff } = await import("./workspace.ts");
+      result = projectWorkspaceStagingDiff(repositoryId, "direct", head, diff);
+    } else throw Error("repository_files_unavailable");
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      (error.message !== "repository_worktree_directory_not_found" &&
+        error.message !== "repository_file_not_found")
+    )
+      throw error;
+    result = null;
+  }
   await setTimeout(0);
   if (
     signal.aborted ||
-    resolveVerifiedRepositoryRoot(repository) !== selected.ownerRoot ||
-    (localBinding !== undefined
-      ? !localBinding()
-      : selected.authorize?.() !== true) ||
-    signal.aborted
+    (head !== undefined &&
+      readRepositoryRevision(repository)?.revisionIdentity !== head) ||
+    !current()
   )
     throw new Error("repository_files_unavailable");
   return result;
 }
 
-/**
- * 操作後の再観測失敗を、完了済みEffectの失敗へ書き換えず表示用Snapshotへ反映する。
- *
- * @responsibility 直前SnapshotのProject Contextを保持し、Repository部分だけを観測不能へ落とす。
- * @trace ARCH-000012
- * @input surfaceに操作前の最後の完全なWorkbench Snapshotを受け取る。
- * @returns Repository観測だけをunknownにしたSnapshotを返す。
- * @precondition Change Publication結果は別途確定済みである。
- * @postcondition Project Context、TopicおよびMeetingを変更せず、RepositoryをCleanと表示しない。
- * @effect N/A: 不変View Modelを新しく構築するだけである。
- * @failure N/A: 固定fieldの変換だけを行う。
- * @invariant 完了済みEffectのstatusとreasonを変更しない。
- * @boundary Repository Effect結果と操作後Read Model再観測の境界。
- * @security 失敗したPathまたは内部Errorを表示Modelへ含めない。
- * @concurrency 最後に確定したSnapshotだけを基礎にする。
- */
-export function withUnknownRepositoryObservation(
-  surface: ProjectViewData,
-): ProjectViewData {
-  return Object.freeze({
-    ...surface,
-    repository: Object.freeze({
-      state: "unknown",
-      changeSet: null,
-      publicationTarget: null,
-      reason: "observation_failed",
-    }),
-  });
+/** 起動時の同じリポジトリの文脈から、Direct読取りの許可対象を捕捉する。 */
+export function captureLocalRepositoryFilesTarget(
+  root: string,
+  context:
+    | Pick<LocalRepositoryFilesTarget, "repositoryId" | "projectId">
+    | null
+    | undefined,
+) {
+  return context
+    ? bindLocalRepositoryFilesTarget(root, {
+        repositoryId: context.repositoryId,
+        projectId: context.projectId,
+        allowMissingManifest: readRepositoryManifest(root).status === "missing",
+      })
+    : undefined;
 }
 
 /**
@@ -327,17 +424,108 @@ export function withUnknownRepositoryObservation(
  * @trace ARCH-000012
  * @boundary 既存Form／JSONの形状を維持する。新しい実行許可を発行しない。
  */
+type WorkspaceIndexAction = Readonly<{
+  operation: "prepare" | "unprepare";
+  workspaceId: string;
+  paths: readonly string[];
+}>;
+
+/** Gitに一つの安全なリポジトリ相対Pathを渡す。 */
+export const workspaceIndexPathSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 4096,
+  pattern:
+    /^(?![-/]|[A-Za-z][A-Za-z0-9+.-]*:)(?![\s\S]*(?:^|\/)\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$(?![\s\S])/u
+      .source,
+} as const;
+const workspaceIndexPath = new RegExp(workspaceIndexPathSchema.pattern, "u");
+
+export function isWorkspaceFilePath(path: unknown): path is string {
+  return (
+    typeof path === "string" &&
+    path.length <= workspaceIndexPathSchema.maxLength &&
+    workspaceIndexPath.test(path)
+  );
+}
+
+/** 通信方式によらず、選択されたWorkspaceとリポジトリ相対Pathだけを受け付ける。 */
+export function readWorkspaceIndexAction(
+  operation: WorkspaceIndexAction["operation"],
+  workspaceId: unknown,
+  selectedPath: unknown,
+): WorkspaceIndexAction | null {
+  if (
+    typeof workspaceId !== "string" ||
+    (workspaceId !== "direct" && !UUID.test(workspaceId)) ||
+    !isWorkspaceFilePath(selectedPath)
+  )
+    return null;
+  return { operation, workspaceId, paths: [selectedPath] };
+}
+
+type SharedWorkspacePushAction = Readonly<{
+  operation: "push_commit";
+  workspaceId: string;
+  revisionIdentity: string;
+}>;
+
 export type RepositoryActionRequest =
-  | Readonly<{ operation: "prepare"; paths: readonly string[] }>
-  | Readonly<{ operation: "unprepare"; paths: readonly string[] }>
-  | Readonly<{ operation: "create_commit"; message: string }>
+  | SharedWorkspacePushAction
+  | WorkspaceIndexAction
+  | WorkspaceCommitAction
   | Readonly<{
       operation: "push_commit";
+      workspaceId: string;
       destination: string;
+      destinationIdentity: string;
       branch: string;
       revisionIdentity: string;
       humanConfirmed: true;
     }>;
+
+type WorkspaceCommitAction = Readonly<{
+  operation: "create_commit";
+  workspaceId: string;
+  message: string;
+}>;
+
+/** HTTPとMCPがIndexを指定するコミット入力を共有する。 */
+export const workspaceCommitMessageSchema = {
+  type: "string",
+  maxLength: 4096,
+  pattern: /^(?=[\s\S]*\S)[^\u0000\u007f]+$(?![\s\S])/u.source,
+} as const;
+const workspaceCommitMessage = new RegExp(
+  workspaceCommitMessageSchema.pattern,
+  "u",
+);
+
+export function readWorkspaceCommitAction(
+  workspaceId: unknown,
+  message: unknown,
+): WorkspaceCommitAction | null {
+  return typeof workspaceId === "string" &&
+    (workspaceId === "direct" || UUID.test(workspaceId)) &&
+    typeof message === "string" &&
+    message.length <= workspaceCommitMessageSchema.maxLength &&
+    workspaceCommitMessage.test(message)
+    ? { operation: "create_commit", workspaceId, message }
+    : null;
+}
+
+/** 共有の送信先は対象の上流設定と登録済みoriginから決める。 */
+export function readSharedWorkspacePushAction(
+  workspaceId: unknown,
+  revisionIdentity: unknown,
+): SharedWorkspacePushAction | null {
+  return typeof workspaceId === "string" &&
+    (workspaceId === "direct" || UUID.test(workspaceId)) &&
+    typeof revisionIdentity === "string" &&
+    GIT_OBJECT_ID.test(revisionIdentity)
+    ? { operation: "push_commit", workspaceId, revisionIdentity }
+    : null;
+}
 
 /** Gitが保証した結果から公開項目を取り出し、push先に渡したコミットと相関する。 @trace ARCH-000009 */
 export function projectRepositoryActionResult(
@@ -353,6 +541,9 @@ export function projectRepositoryActionResult(
   return {
     status: result.status,
     reason: result.reason,
+    ...(result.rejectedPath !== undefined && {
+      rejectedPath: result.rejectedPath,
+    }),
     effectIssued: result.effectIssued,
     effectConfirmed: result.effectConfirmed,
     revisionIdentity: result.revisionIdentity,

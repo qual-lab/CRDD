@@ -7,45 +7,33 @@
  * @security Reactのtext escapingと既存の資格非永続化を維持する。
  */
 import {
-  type FormEvent,
   Fragment,
   type ReactElement,
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { useLocation } from "react-router";
-import { requestAiRequestAction } from "../api/mutations.ts";
-import type {
-  AiRequestSnapshot,
-  MainViewResponse,
-  RecordActionView,
-} from "../api/response.ts";
+import type { MainViewResponse, RecordActionView } from "../api/response.ts";
 import {
   composeWorkbenchRecordDisplay,
-  readCurrentAiRequest,
   readViewResponse,
   readWorkbenchDisplayQuery,
 } from "../api/view.ts";
 import { RepositoryExecutionActivity } from "../components/activity-panel.tsx";
-import { renderWorkbenchAiRequest } from "../components/ai-request-panel.tsx";
 import { AiSelection } from "../components/ai-selection.tsx";
 import { AiSelectionManagementPanel } from "../components/ai-selection-management-panel.tsx";
 import { Connection, GitHostConnections } from "../components/connection.tsx";
 import { WorkbenchPanel } from "../components/elements.ts";
 import { Portfolio } from "../components/portfolio-panel.tsx";
 import { ProjectScene } from "../components/project-context.tsx";
-import {
-  renderWorkbenchProjectPlan,
-  renderWorkbenchQuality,
-} from "../components/projection-panels.tsx";
+import { CurrentMilestonePanel } from "../components/current-milestone-panel.tsx";
 import { RecordOperationPanel } from "../components/record-operation-panel.tsx";
 import { OwnerArtifacts, RecordCollection } from "../components/records.tsx";
 import { RepositoryOperationPanel } from "../components/repository-operation-panel.tsx";
 import { Repository } from "../components/repository-panel.tsx";
 import { WorkbenchShell } from "../components/shell.ts";
-import { WorkspacePanel } from "../components/workspace-panel.tsx";
+import { WorkspaceRegistrationPanel } from "../components/workspace-panel.tsx";
 
 /**
  * Main View Modelを既存15画面のReact Treeへ変換する。
@@ -71,13 +59,9 @@ export function MainWorkbench({
 }): ReactElement {
   const [model, setModel] = useState(initialModel);
   const [overviewRefresh, setOverviewRefresh] = useState(0);
+  const [workspaceRefresh, setWorkspaceRefresh] = useState(0);
   const [deletedRecord, setDeletedRecord] = useState(initialDeletedRecord);
   const displayQuery = readWorkbenchDisplayQuery(useLocation().search);
-  const [aiActionNotice, setAiActionNotice] = useState("");
-  const aiActionPending = useRef(false);
-  const aiActionGeneration = useRef(0);
-  const aiAction = useRef<AbortController | null>(null);
-  useEffect(() => () => aiAction.current?.abort(), []);
   /**
    * 管理更新後に画面全体の現在Read Modelを取り直す。
    * @responsibility 鍵管理を含む過去の投影を新しい管理改訂へ更新する。
@@ -94,14 +78,7 @@ export function MainWorkbench({
    * @concurrency 完全main Modelを取得した場合だけ置換する。
    */
   const refreshReadModel = useCallback(
-    async (
-      signal: AbortSignal,
-      progress?: {
-        requestId: string;
-        snapshot: AiRequestSnapshot;
-        generation: number;
-      },
-    ): Promise<void> => {
+    async (signal: AbortSignal): Promise<void> => {
       const selectedId = model.selectedRepositoryId;
       const currentUrl = window.location.href;
       const next = await readViewResponse(new URL(currentUrl), signal);
@@ -114,31 +91,9 @@ export function MainWorkbench({
         window.location.href !== currentUrl
       )
         throw new Error("workbench_view_unavailable");
-      if (progress === undefined) {
-        setDeletedRecord(null);
-        setModel(next);
-        setOverviewRefresh((generation) => generation + 1);
-        return;
-      }
-      if (next.aiRequest.snapshot === null)
-        throw new Error("workbench_view_selection_changed");
-      setModel((current) =>
-        !signal.aborted &&
-        window.location.href === currentUrl &&
-        !aiActionPending.current &&
-        aiActionGeneration.current === progress.generation &&
-        current.selectedRepositoryId === selectedId &&
-        current.aiRequest.snapshot?.requestId === progress.requestId &&
-        ["accepted", "running"].includes(current.aiRequest.snapshot.status)
-          ? progress.snapshot.requestId === progress.requestId &&
-            next.aiRequest.snapshot?.requestId === progress.requestId
-            ? {
-                ...next,
-                aiRequest: { ...next.aiRequest, snapshot: progress.snapshot },
-              }
-            : next
-          : current,
-      );
+      setDeletedRecord(null);
+      setModel(next);
+      setOverviewRefresh((generation) => generation + 1);
     },
     [model.projectData.context.repositoryId, model.selectedRepositoryId],
   );
@@ -156,81 +111,6 @@ export function MainWorkbench({
   const topics = composeWorkbenchRecordDisplay(model, "topic");
   const meetings = composeWorkbenchRecordDisplay(model, "meeting");
   const browserSession = model.workspaceAccess !== undefined;
-  useEffect(() => {
-    const requestId = model.aiRequest.snapshot?.requestId;
-    const repositoryId = model.selectedRepositoryId;
-    const targetId =
-      repositoryId ??
-      (model.connection.state === "repository" ? context.repositoryId : null);
-    if (
-      !requestId ||
-      !targetId ||
-      !["accepted", "running"].includes(model.aiRequest.snapshot?.status ?? "")
-    )
-      return;
-    const controller = new AbortController();
-    let reading = false;
-    const timer = window.setInterval(() => {
-      if (reading || aiActionPending.current) return;
-      reading = true;
-      const requestedLocation = window.location.href;
-      const generation = aiActionGeneration.current;
-      void readCurrentAiRequest(targetId, controller.signal, browserSession)
-        .then(async (snapshot) => {
-          if (
-            controller.signal.aborted ||
-            aiActionPending.current ||
-            aiActionGeneration.current !== generation ||
-            window.location.href !== requestedLocation
-          )
-            return;
-          if (
-            snapshot.requestId !== requestId ||
-            ["completed", "blocked", "cancelled"].includes(snapshot.status)
-          ) {
-            // 終了結果や別タブで始まった依頼は現在の画面データと同期する。
-            try {
-              await refreshReadModel(controller.signal, {
-                snapshot,
-                generation,
-                requestId,
-              });
-              return;
-            } catch {
-              // 画面の再観測失敗で、取得済みの依頼結果を捨てない。
-              if (snapshot.requestId !== requestId) return;
-            }
-          }
-          setModel((current) =>
-            !controller.signal.aborted &&
-            !aiActionPending.current &&
-            aiActionGeneration.current === generation &&
-            window.location.href === requestedLocation &&
-            current.selectedRepositoryId === repositoryId &&
-            current.aiRequest.snapshot?.requestId === requestId &&
-            ["accepted", "running"].includes(current.aiRequest.snapshot.status)
-              ? { ...current, aiRequest: { ...current.aiRequest, snapshot } }
-              : current,
-          );
-        })
-        .catch(() => {})
-        .finally(() => {
-          reading = false;
-        });
-    }, 1500);
-    return () => {
-      window.clearInterval(timer);
-      controller.abort();
-    };
-  }, [
-    model.aiRequest.snapshot?.requestId,
-    model.aiRequest.snapshot?.status,
-    model.selectedRepositoryId,
-    model.connection.state,
-    browserSession,
-    context.repositoryId,
-    refreshReadModel,
-  ]);
   const capabilityLabel = (
     state: "available" | "not_configured" | "unknown",
     count: number,
@@ -313,35 +193,34 @@ export function MainWorkbench({
               />
             </Fragment>
           )}
-          {renderWorkbenchProjectPlan(
-            model.projectData.plan,
-            model.projectData.ownerArtifacts,
-          )}
-          {renderWorkbenchQuality(
-            model.projectData.quality,
-            model.projectData.ownerArtifacts,
-          )}
+          <CurrentMilestonePanel
+            observation={model.projectData.currentMilestone}
+            ownerArtifacts={model.projectData.ownerArtifacts}
+            selectedRepositoryId={model.selectedRepositoryId}
+          />
           <OwnerArtifacts model={model} query={displayQuery.document} />
           <RepositoryExecutionActivity
             key={`${context.projectId}:${context.repositoryId}`}
             projectId={context.projectId}
             repositoryId={context.repositoryId}
             browserSession={browserSession}
+            canWrite={
+              model.connection.state === "repository" ||
+              model.workspaceAccess === "write"
+            }
             cursor={displayQuery.activityCursor}
-            refresh={JSON.stringify([
-              overviewRefresh,
-              model.aiRequest.snapshot?.requestId,
-              model.aiRequest.snapshot?.status,
-            ])}
+            refresh={String(overviewRefresh)}
+            workspaceRefresh={workspaceRefresh}
+            historyRefresh={String(overviewRefresh)}
           />
           {model.workspaceAccess === "unavailable" ? null : (
-            <WorkspacePanel
-              key={`workspace:${model.selectedRepositoryId}:${model.actionToken}:${model.workspaceAccess}`}
-              repositoryId={
-                model.selectedRepositoryId ??
-                model.projectData.context.repositoryId
-              }
-              projectId={model.projectData.context.projectId}
+            <WorkspaceRegistrationPanel
+              key={`workspace-registration:${context.repositoryId}:${model.actionToken}:${model.workspaceAccess}`}
+              repositoryId={context.repositoryId}
+              actionToken={model.actionToken}
+              canCommit={model.repositoryActions.includes("create_commit")}
+              canPush={model.repositoryActions.includes("push_commit")}
+              refreshRepository={refreshReadModel}
               initialHead={
                 model.projectData.repository.publicationTarget
                   ?.revisionIdentity ?? ""
@@ -350,8 +229,14 @@ export function MainWorkbench({
                 model.projectData.repository.publicationTarget?.localBranch ??
                 ""
               }
-              readOnly={model.workspaceAccess === "read"}
-              browserSession={model.workspaceAccess !== undefined}
+              readOnly={
+                model.connection.state !== "repository" &&
+                model.workspaceAccess !== "write"
+              }
+              browserSession={browserSession}
+              onRegistryChanged={() =>
+                setWorkspaceRefresh((value) => value + 1)
+              }
             />
           )}
           {model.connection.state === "repository" ||
@@ -401,79 +286,6 @@ export function MainWorkbench({
             initialResult={model.aiSelectionManagement.result}
             refreshReadModel={refreshReadModel}
           />
-          <div
-            key={`ai-request:${model.selectedRepositoryId}:${model.actionToken}`}
-            onSubmit={(event: FormEvent<HTMLDivElement>) => {
-              if (
-                !(event.target instanceof HTMLFormElement) ||
-                !event.target.hasAttribute("data-ai-request-action")
-              )
-                return;
-              event.preventDefault();
-              const repositoryId =
-                model.selectedRepositoryId ??
-                (model.connection.state === "repository"
-                  ? context.repositoryId
-                  : null);
-              if (
-                aiActionPending.current ||
-                !repositoryId ||
-                !model.aiRequest.configured
-              )
-                return;
-              const form = new FormData(event.target);
-              const owned = new AbortController();
-              aiAction.current = owned;
-              const selectedUrl = window.location.href;
-              const generation = ++aiActionGeneration.current;
-              aiActionPending.current = true;
-              void (async () => {
-                const current = () =>
-                  !owned.signal.aborted &&
-                  aiActionGeneration.current === generation &&
-                  window.location.href === selectedUrl;
-                let confirmed = false;
-                try {
-                  const outcome = await requestAiRequestAction(
-                    repositoryId,
-                    form,
-                    owned.signal,
-                    browserSession,
-                  );
-                  if (!current()) return;
-                  confirmed = true;
-                  setAiActionNotice(
-                    outcome === "blocked"
-                      ? "依頼は開始されませんでした。現在状態を確認します。"
-                      : "操作結果を取得しました。現在状態を確認します。",
-                  );
-                  await refreshReadModel(owned.signal);
-                } catch {
-                  if (current())
-                    setAiActionNotice(
-                      confirmed
-                        ? "操作の応答は取得済みですが、現在状態を確認できません。再送していません。"
-                        : "操作結果を確認できません。自動再送せず、現在状態を確認してください。",
-                    );
-                } finally {
-                  if (aiAction.current === owned) {
-                    aiAction.current = null;
-                    aiActionPending.current = false;
-                  }
-                }
-              })();
-            }}
-          >
-            {aiActionNotice ? <p role="status">{aiActionNotice}</p> : null}
-            {renderWorkbenchAiRequest(
-              model.actionToken,
-              model.aiSelection,
-              model.aiRequest.configured,
-              model.aiRequest.snapshot,
-              model.aiRequest.notice,
-              model.aiRequest.additionalHosts,
-            )}
-          </div>
         </Fragment>
       }
     />

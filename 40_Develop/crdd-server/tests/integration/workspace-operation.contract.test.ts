@@ -13,47 +13,2824 @@
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { deflateSync } from "node:zlib";
-import type { RepositoryWorktreeResult } from "@qual-lab/crdd-execution-model";
 import {
-  createWorktree,
+  admitAuthorizedWorkAttempt,
+  answerAuthorizedWorkDecision,
+  applyAuthorizedWorkContinuationDecision,
+  closeAuthorizedWorkDecision,
+  createAuthorizedWorkDefinition,
+  listAuthorizedWorkspaces,
+  observeWorkWorkspaceMutationUncertainty,
+  readAuthorizedWorkAttempt,
+  readWorkWriteRecovery,
+  redeliverAuthorizedWorkAttempt,
+  registerAuthorizedWorkDecision,
+  runAuthorizedWorkWorkspaceMutation,
+} from "@qual-lab/crdd-execution-model";
+import { acquireLock } from "@qual-lab/crdd-lock";
+import {
   getRepository,
-  readRepositoryEntries,
   readFile,
+  readRepositoryEntries,
+  workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
 import {
-  closeVerificationWorkspace,
-  prepareVerificationWorkspace,
-  readVerificationWorkspaceOutput,
-} from "../../../coordinator/tests/support/workspace-task-fixture.ts";
-import { runTestSingleTaskAttempt } from "../../../coordinator/tests/support/task-requests.ts";
-import {
-  bindRepositoryOperation,
-  cleanupOwnedOperationDirectories,
-  createOwnedMountCapability,
-  createOwnedOperationContextCapability,
-  createOwnedOperationDirectories,
-  createOwnedOperationManagementCapability,
+  bindWorkExternalSendPolicySource,
   inspectBorrowedExecutionTarget,
   isExecutionRelativePath,
-  bindExecutionWorkspace as materializeReceivedTarget,
-  projectBorrowedExecutionResult,
+  prepareExecutionStorageIgnore,
   prepareReviewerWorkspace,
+  prepareWorkExecutionMount,
   readBorrowedExecutionBinding,
   readExecutionFile,
   readOwnedReviewerWorkspace,
   verifyOwnedOperationManagementMountBinding,
 } from "../../../coordinator/src/lifecycle/host.ts";
 import { verifyProviderOperationMount } from "../../../coordinator/src/lifecycle/selection.ts";
+import { prepareWorkspaceWorkAttempt } from "../../../coordinator/src/lifecycle/workspace.ts";
 import {
-  workspaceWorktreeResult,
-  workspaceWorktreeTarget,
+  openFixtureTaskHost,
+  startFixtureTaskHost,
+} from "../../../coordinator/tests/support/task-host-fixture.ts";
+import {
+  closeVerificationWorkspace,
+  prepareVerificationWorkspace,
+  readVerificationWorkspaceOutput,
+} from "../../../coordinator/tests/support/workspace-task-fixture.ts";
+import {
+  createRepositoryTestDirectory,
+  prepareFixtureRecovery,
+} from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
+import {
+  createDefinitionStorageTarget,
+  executeWorkAttemptOperation,
+} from "../../src/service/execution-definition.ts";
+import { executeRepositoryAction } from "../../src/service/repository.ts";
+import {
+  createWorkspace,
+  deleteWorkspace,
+  executeWorkspaceRegistrationMutation,
+  observeWorkspaceRegistrationUncertainty,
 } from "../../src/service/workspace.ts";
+import { classifyRepositoryActionFailure } from "../../src/transport/api-outcome.ts";
+import { handleRepositoryAction } from "../../src/transport/api-repository.ts";
+
+/** 現行マージが未検証値を文字列化せず、認可やGit操作の前に拒否する。 @trace PRL-IT-013 */
+test("登録済みWorkspaceのマージは入力を文字列化しない", () => {
+  const convert = () => assert.fail("source commit must not be coerced");
+  for (const sourceCommit of [
+    { toString: convert, valueOf: convert, [Symbol.toPrimitive]: convert },
+    new Proxy({}, { get: convert }),
+  ]) {
+    assert.deepEqual(
+      executeWorkspaceRegistrationMutation(
+        {
+          root: { directory: "" },
+          principalId: "fixture",
+          authorizeWorkWrite: () => assert.fail("invalid input reached access"),
+        },
+        "00000000-0000-4000-8000-000000000001",
+        { kind: "merge", sourceCommit: sourceCommit as unknown as string },
+      ),
+      { status: "blocked", reason: "invalid_input" },
+    );
+  }
+});
+
+function splitWorkspaceFixture(
+  t: TestContext,
+  prefix: string,
+  prepareStorage = true,
+) {
+  const directory = createRepositoryTestDirectory(prefix);
+  t.after(directory.cleanup);
+  const root = directory.path;
+  const git = (...args: string[]) => fixtureGit(root, args);
+  git("init", "--quiet", "--template=");
+  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "# fixture\n");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "base",
+  );
+  const repository = getRepository(root);
+  assert.equal(repository.status, "completed");
+  const authority = {
+    root: { directory: root },
+    principalId: "principal-a",
+    revalidate: () => true,
+  };
+  if (prepareStorage)
+    assert.equal(
+      prepareFixtureWorkStorage(authority, () =>
+        prepareExecutionStorageIgnore(repository.capability),
+      ).status,
+      "ready",
+    );
+  const input = {
+    name: "調査用の作業領域",
+    baseCommit: git("rev-parse", "HEAD"),
+    baseBranch: git("symbolic-ref", "--short", "HEAD"),
+  };
+  return { root, git, authority, input };
+}
+
+/** 作業領域の排他と共有Git登録の排他を、実Gitの書込み直前で確認する。 @trace PRL-IT-013 */
+test("作成・破棄は対象だけを占有し、別の作業領域は共有Git登録だけで競合する", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-registration-scope-",
+  );
+  const [workspaceId, peer, waiting] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ];
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkWrite: authority.revalidate,
+  };
+  const create = (id: string) =>
+    executeWorkspaceRegistrationMutation(access, id, {
+      kind: "create",
+      fields: input,
+    });
+  const rename = (id: string, name: string) =>
+    executeWorkspaceRegistrationMutation(access, id, {
+      kind: "update",
+      fields: { name },
+    });
+  const discard = (id: string) =>
+    executeWorkspaceRegistrationMutation(access, id, {
+      kind: "delete",
+      fields: {},
+    });
+  const lockDirectory = path.join(root, ".crdd", "lock");
+  const targetDirectory = (id: string) =>
+    path.join(root, path.dirname(workspaceWorktreeTarget(id).relativePath));
+  const lockNames = () => fs.readdirSync(lockDirectory).sort();
+  assert.deepEqual(create(peer), { status: "created", workspaceId: peer });
+  const peerQueue = path.join(targetDirectory(peer), "queue.json");
+  const queueBytes = fs.readFileSync(peerQueue);
+  const before = lockNames();
+  const stages: string[] = [];
+  const spawn = childProcess.spawnSync;
+  const probe = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      if (Array.isArray(argv) && argv.includes("worktree")) {
+        const step = argv.includes("add")
+          ? "add"
+          : argv.includes("remove")
+            ? "remove"
+            : null;
+        if (step) {
+          assert.ok(
+            argv.includes(path.join(targetDirectory(workspaceId), "worktree")),
+          );
+          stages.push(step);
+          const during = lockNames();
+          assert.equal(
+            during.filter((name) =>
+              name.startsWith("execution-model.dispatch."),
+            ).length,
+            1,
+          );
+          assert.equal(
+            during.filter((name) =>
+              name.startsWith("execution-model.workspace-registration."),
+            ).length,
+            1,
+          );
+          assert.equal(
+            during.some(
+              (name) =>
+                name === "execution-model.state.lock" ||
+                name.startsWith("coordinator.lease."),
+            ),
+            false,
+          );
+          assert.deepEqual(rename(workspaceId, "同一対象"), {
+            status: "blocked",
+            reason: "workspace_busy",
+          });
+          const name =
+            step === "add" ? "別の作業領域：作成中" : "別の作業領域：破棄中";
+          assert.deepEqual(rename(peer, name), {
+            status: "renamed",
+            workspace: { workspaceId: peer, name },
+          });
+          assert.deepEqual(create(waiting), {
+            status: "blocked",
+            reason: "lock_contended",
+          });
+          assert.equal(fs.existsSync(targetDirectory(waiting)), false);
+          assert.deepEqual(lockNames(), during);
+        }
+      }
+      return spawn(...args);
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(create(workspaceId), { status: "created", workspaceId });
+    assert.deepEqual(lockNames(), before);
+    assert.deepEqual(discard(workspaceId), {
+      status: "discarded",
+      workspaceId,
+    });
+    assert.deepEqual(lockNames(), before);
+  } finally {
+    probe.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(stages, ["add", "remove"]);
+  assert.equal(fs.existsSync(targetDirectory(workspaceId)), false);
+  assert.deepEqual(fs.readFileSync(peerQueue), queueBytes);
+  assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+  assert.equal(
+    git("rev-parse", `refs/heads/${workspaceWorktreeTarget(peer).branch}`),
+    input.baseCommit,
+  );
+  assert.deepEqual(create(waiting), {
+    status: "created",
+    workspaceId: waiting,
+  });
+});
+
+/** 選択したブランチの確定版だけを作業領域へ展開する。 @trace PRL-IT-013 */
+test("作業領域の登録は選択したブランチだけを使い、正本のステージと未コミット変更を保つ", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-create-selected-",
+  );
+  const source = path.join(root, "source.txt");
+  const untracked = path.join(root, "untracked.txt");
+  const commit = (title: string) =>
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "commit",
+      "-qm",
+      title,
+    );
+  fs.writeFileSync(source, "base\n");
+  git("add", "--", "source.txt");
+  commit("base content");
+  const direct = git("rev-parse", "HEAD");
+  git("switch", "-qc", "other");
+  fs.writeFileSync(source, "selected\n");
+  git("add", "--", "source.txt");
+  commit("selected content");
+  const selected = git("rev-parse", "HEAD");
+  git("switch", "-q", input.baseBranch);
+  fs.writeFileSync(source, "staged\n");
+  git("add", "--", "source.txt");
+  fs.writeFileSync(source, "unstaged\n");
+  fs.writeFileSync(untracked, "untracked\n");
+  const index = path.join(root, ".git", "index");
+  const previousIndex = fs.readFileSync(index);
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkWrite: authority.revalidate,
+  };
+  const create = (fields: {
+    baseCommit: string;
+    acceptUncommittedChangesExcluded?: boolean;
+  }) =>
+    executeWorkspaceRegistrationMutation(access, workspaceId, {
+      kind: "create",
+      fields: { name: input.name, baseBranch: "other", ...fields },
+    });
+  const tree = path.join(root, target.relativePath);
+  assert.deepEqual(
+    executeWorkspaceRegistrationMutation(access, "../invalid", {
+      kind: "create",
+      fields: input,
+    }),
+    { status: "blocked", reason: "invalid_input" },
+  );
+  assert.deepEqual(create({ baseCommit: direct }), {
+    status: "blocked",
+    reason: "workspace_creation_branch_head_changed",
+  });
+  assert.deepEqual(create({ baseCommit: selected }), {
+    status: "blocked",
+    reason: "workspace_creation_confirmation_required",
+  });
+  const accepted = {
+    baseCommit: selected,
+    acceptUncommittedChangesExcluded: true,
+  };
+  git("branch", "selected-source", selected);
+  git("symbolic-ref", "refs/heads/other", "refs/heads/selected-source");
+  assert.deepEqual(create(accepted), {
+    status: "blocked",
+    reason: "workspace_creation_branch_head_changed",
+  });
+  git("update-ref", "--no-deref", "refs/heads/other", selected);
+
+  const spawn = childProcess.spawnSync;
+  let warningObserved = false;
+  const statusFailure = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      const result = spawn(...args);
+      if (Array.isArray(argv) && argv.includes("--untracked-files=normal")) {
+        warningObserved = true;
+        return {
+          ...result,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.from("warning: unavailable fixture directory\n"),
+        };
+      }
+      return result;
+    },
+  );
+  syncBuiltinESMExports();
+  const unavailable = {
+    status: "unconfirmed",
+    reason: "workspace_unavailable",
+    workspaceId,
+  };
+  try {
+    assert.deepEqual(create(accepted), unavailable);
+    assert.equal(warningObserved, true);
+  } finally {
+    statusFailure.mock.restore();
+    syncBuiltinESMExports();
+  }
+  git("config", "filter.fixture.smudge", "unused-fixture-filter");
+  try {
+    assert.deepEqual(create(accepted), unavailable);
+  } finally {
+    git("config", "--unset", "filter.fixture.smudge");
+  }
+  assert.equal(fs.existsSync(path.dirname(tree)), false);
+  assert.throws(() =>
+    git("show-ref", "--verify", "--quiet", `refs/heads/${target.branch}`),
+  );
+  assert.deepEqual(create(accepted), {
+    status: "created",
+    workspaceId,
+  });
+  assert.equal(git("rev-parse", "HEAD"), direct);
+  assert.equal(fixtureGit(tree, ["rev-parse", "HEAD"]), selected);
+  assert.equal(
+    fs.readFileSync(path.join(tree, "source.txt"), "utf8").trim(),
+    "selected",
+  );
+  assert.equal(fs.existsSync(path.join(tree, "untracked.txt")), false);
+  assert.deepEqual(fs.readFileSync(index), previousIndex);
+  assert.equal(fs.readFileSync(source, "utf8"), "unstaged\n");
+  assert.equal(fs.readFileSync(untracked, "utf8"), "untracked\n");
+});
+
+/** 認可が失効すれば破棄中の印を公開せず、元のGit資源にも処置を発行しない。 @trace PRL-IT-013 */
+test("分割保存のWorkspace破棄はGit観測中に認可を失うと変更しない", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-discard-revoked-",
+  );
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const tree = path.join(root, target.relativePath);
+  const parent = path.dirname(tree);
+  assert.equal(
+    createWorkspace(root, { ...input, workspaceId }, authority.revalidate)
+      .status,
+    "completed",
+  );
+  const files = ["workspace.json", "queue.json"].map((name) =>
+    path.join(parent, name),
+  );
+  const original = files.map((file) => fs.readFileSync(file));
+  const originalLocks = fs.readdirSync(path.join(root, ".crdd", "lock")).sort();
+  const head = git("rev-parse", "HEAD");
+  let authorized = true;
+  let observed = false;
+  const spawn = childProcess.spawnSync;
+  const revoke = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      if (Array.isArray(argv)) {
+        assert.equal(
+          argv.includes("remove") || argv.includes("update-ref"),
+          false,
+        );
+        if (argv.includes("worktree") && argv.includes("list")) {
+          const result = spawn(...args);
+          observed = true;
+          authorized = false;
+          return result;
+        }
+      }
+      return spawn(...args);
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(
+      executeWorkspaceRegistrationMutation(
+        {
+          root: authority.root,
+          principalId: authority.principalId,
+          authorizeWorkWrite: () => authorized,
+        },
+        workspaceId,
+        { kind: "delete", fields: {} },
+      ),
+      {
+        status: "unconfirmed",
+        reason: "workspace_unavailable",
+      },
+    );
+  } finally {
+    revoke.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(observed, true);
+  assert.deepEqual(
+    files.map((file) => fs.readFileSync(file)),
+    original,
+  );
+  assert.deepEqual(fs.readdirSync(parent).sort(), [
+    "queue.json",
+    "workspace.json",
+    "worktree",
+  ]);
+  assert.deepEqual(
+    fs.readdirSync(path.join(root, ".crdd", "lock")).sort(),
+    originalLocks,
+  );
+  assert.equal(fixtureGit(tree, ["rev-parse", "HEAD"]), input.baseCommit);
+  assert.equal(
+    git("rev-parse", `refs/heads/${target.branch}`),
+    input.baseCommit,
+  );
+  assert.equal(git("rev-parse", "HEAD"), head);
+});
+
+/** 複数の排他を解放できなくても、正式登録せず元の両世代を保持する。 @trace PRL-IT-013 */
+test("Workspace作成後にGit登録と実行枠の解放がともに不明なら両方の回復参照を保つ", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-create-release-",
+  );
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const tree = path.join(root, target.relativePath);
+  const lockDirectory = path.join(root, ".crdd", "lock");
+  const failed = new Map<string, string>();
+  const remove = fs.rmSync;
+  const releaseFault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (
+        typeof args[0] === "string" &&
+        path.dirname(args[0]) === lockDirectory &&
+        fs.existsSync(tree)
+      ) {
+        const scope =
+          /^(?:execution-model\.)(workspace-registration|dispatch)\./u.exec(
+            path.basename(args[0]),
+          )?.[1];
+        if (scope) {
+          assert.equal(failed.has(scope), false);
+          failed.set(scope, args[0]);
+          throw Error("fixture_workspace_release_failed");
+        }
+      }
+      return remove(...args);
+    },
+  );
+  const result = (() => {
+    try {
+      return executeWorkspaceRegistrationMutation(
+        {
+          root: authority.root,
+          principalId: authority.principalId,
+          authorizeWorkWrite: authority.revalidate,
+        },
+        workspaceId,
+        { kind: "create", fields: input },
+      );
+    } finally {
+      releaseFault.mock.restore();
+    }
+  })();
+  assert.deepEqual(result, {
+    status: "unconfirmed",
+    reason: "workspace_unavailable",
+    workspaceId,
+  });
+  assert.deepEqual([...failed.keys()], ["workspace-registration", "dispatch"]);
+  const generation = (name: string) => {
+    const file = failed.get(name);
+    assert.ok(file);
+    const { generation } = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(typeof generation, "string");
+    return generation;
+  };
+  const evidence = observeWorkspaceRegistrationUncertainty(
+    prepareFixtureRecovery(root),
+    result,
+  );
+  assert.equal(evidence?.reference?.generation, generation("dispatch"));
+  assert.deepEqual(
+    evidence?.relatedReferences?.map(({ generation }) => generation),
+    [generation("workspace-registration")],
+  );
+  assert.equal(
+    observeWorkspaceRegistrationUncertainty(
+      prepareFixtureRecovery(root, () => false),
+      result,
+    ),
+    null,
+  );
+  assert.equal(
+    git("rev-parse", `refs/heads/${target.branch}`),
+    input.baseCommit,
+  );
+  const queue = path.join(path.dirname(tree), "queue.json");
+  const registration = listAuthorizedWorkspaces(authority, { limit: 20 });
+  assert.equal(registration.status, "available");
+  assert.deepEqual(registration.value, {
+    workspaces: [{ workspaceId: "direct", name: "Direct" }],
+    continuation: null,
+  });
+  assert.equal(fs.existsSync(queue), false);
+});
+
+/** Git観測中に既存の作成排他を失っても、Worktree作成を発行しない。 @trace PRL-IT-013 */
+test("Workspaceの名前確定後に登録ロックを失うとGit作成とQueue公開を行わない", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-create-lock-loss-",
+  );
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const tree = path.join(root, target.relativePath);
+  const metadata = path.join(path.dirname(tree), "workspace.json");
+  const locks = path.join(root, ".crdd", "lock");
+  let generation: string | undefined;
+  let gitWrites = 0;
+  const spawn = childProcess.spawnSync;
+  const lose = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      if (
+        Array.isArray(argv) &&
+        argv.includes("worktree") &&
+        argv.includes("add")
+      )
+        gitWrites++;
+      const result = spawn(...args);
+      if (
+        generation === undefined &&
+        Array.isArray(argv) &&
+        argv.includes("worktree") &&
+        argv.includes("list") &&
+        fs.existsSync(metadata)
+      ) {
+        const name = fs
+          .readdirSync(locks)
+          .find((file) =>
+            file.startsWith("execution-model.workspace-registration."),
+          );
+        assert.ok(name);
+        const lock = path.join(locks, name);
+        generation = JSON.parse(fs.readFileSync(lock, "utf8")).generation;
+        assert.ok(generation);
+        fs.unlinkSync(lock);
+      }
+      return result;
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    const result = executeWorkspaceRegistrationMutation(
+      {
+        root: authority.root,
+        principalId: authority.principalId,
+        authorizeWorkWrite: authority.revalidate,
+      },
+      workspaceId,
+      { kind: "create", fields: input },
+    );
+    assert.equal(result.status, "unconfirmed");
+    assert.equal(result.reason, "workspace_unavailable");
+    assert.ok(generation, "registration loss did not reach the Git read");
+    const evidence = observeWorkspaceRegistrationUncertainty(
+      prepareFixtureRecovery(root),
+      result,
+    );
+    assert.equal(evidence?.reference?.generation, generation);
+  } finally {
+    lose.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(gitWrites, 0);
+  assert.deepEqual(fs.readdirSync(path.dirname(tree)), ["workspace.json"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(metadata, "utf8")), {
+    name: input.name,
+  });
+  assert.throws(() =>
+    git("show-ref", "--verify", "--quiet", `refs/heads/${target.branch}`),
+  );
+});
+
+/** 初回の保存を準備できても短期ロックの解放が不明ならIsolationを発行しない。 @trace PRL-IT-013 */
+test("初回準備のロック解放が不明ならWorkspaceのGit作成を発行しない", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-create-first-release-",
+    false,
+  );
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const tree = path.join(root, target.relativePath);
+  const initLock = path.join(
+    root,
+    ".crdd",
+    "lock",
+    "execution-model.state.lock",
+  );
+  let failedReleases = 0;
+  let gitWrites = 0;
+  const remove = fs.rmSync;
+  const spawn = childProcess.spawnSync;
+  const releaseFault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (args[0] === initLock) {
+        failedReleases++;
+        throw Error("fixture_initialization_lock_release_unconfirmed");
+      }
+      return remove(...args);
+    },
+  );
+  const gitCommands = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      if (
+        Array.isArray(argv) &&
+        argv.includes("worktree") &&
+        argv.includes("add")
+      )
+        gitWrites++;
+      return spawn(...args);
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    const result = executeWorkspaceRegistrationMutation(
+      {
+        root: authority.root,
+        principalId: authority.principalId,
+        authorizeWorkWrite: authority.revalidate,
+      },
+      workspaceId,
+      { kind: "create", fields: input },
+    );
+    assert.equal(result.status, "unconfirmed");
+    assert.equal(result.reason, "workspace_unavailable");
+    assert.ok("recoveryId" in result && typeof result.recoveryId === "string");
+    assert.equal(
+      readWorkWriteRecovery(prepareFixtureRecovery(root), result.recoveryId)
+        .status,
+      "recorded",
+    );
+  } finally {
+    releaseFault.mock.restore();
+    gitCommands.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(failedReleases, 1);
+  assert.equal(gitWrites, 0);
+  assert.equal(fs.existsSync(initLock), true);
+  assert.equal(fs.existsSync(path.dirname(tree)), false);
+  assert.throws(() =>
+    git("show-ref", "--verify", "--quiet", `refs/heads/${target.branch}`),
+  );
+});
+
+/** 作業ツリーと専用ブランチの各書込みは同じ排他の所有が続く場合だけ発行する。 @trace PRL-IT-013 */
+test("Workspace破棄のGit書込み直前に登録ロックを失うと残った対象を保全する", async (t) => {
+  for (const point of ["before-remove", "after-remove"] as const)
+    await t.test(point, (t) => {
+      const { root, git, authority, input } = splitWorkspaceFixture(
+        t,
+        "work-discard-lock-loss-",
+      );
+      const workspaceId = randomUUID();
+      const target = workspaceWorktreeTarget(workspaceId);
+      const tree = path.join(root, target.relativePath);
+      const parent = path.dirname(tree);
+      const metadata = path.join(parent, "workspace.json");
+      const locks = path.join(root, ".crdd", "lock");
+      assert.equal(
+        createWorkspace(root, { ...input, workspaceId }, authority.revalidate)
+          .status,
+        "completed",
+      );
+      const queue = fs.readFileSync(path.join(parent, "queue.json"));
+      const access = {
+        root: authority.root,
+        principalId: authority.principalId,
+        authorizeWorkWrite: authority.revalidate,
+      };
+      const discard = () =>
+        executeWorkspaceRegistrationMutation(access, workspaceId, {
+          kind: "delete",
+          fields: {},
+        });
+      const spawn = childProcess.spawnSync;
+      let generation: string | undefined;
+      let removeCalls = 0;
+      let branchDeletionCalls = 0;
+      const lose = t.mock.method(
+        childProcess,
+        "spawnSync",
+        (...args: Parameters<typeof spawn>) => {
+          const argv = args[1];
+          const command = Array.isArray(argv) && argv.includes("worktree");
+          const removing = command && argv.includes("remove");
+          if (removing) removeCalls++;
+          if (
+            Array.isArray(argv) &&
+            argv.includes("update-ref") &&
+            argv.includes("-d")
+          )
+            branchDeletionCalls++;
+          const result = spawn(...args);
+          if (
+            generation === undefined &&
+            command &&
+            (point === "after-remove"
+              ? removing && result.status === 0
+              : argv.includes("list") &&
+                JSON.parse(fs.readFileSync(metadata, "utf8")).deleting === true)
+          ) {
+            const file = fs
+              .readdirSync(locks)
+              .find((name) =>
+                name.startsWith("execution-model.workspace-registration."),
+              );
+            assert.ok(file);
+            const lock = path.join(locks, file);
+            generation = JSON.parse(fs.readFileSync(lock, "utf8")).generation;
+            assert.ok(generation);
+            fs.unlinkSync(lock);
+          }
+          return result;
+        },
+      );
+      syncBuiltinESMExports();
+      try {
+        const result = discard();
+        assert.equal(result.status, "unconfirmed");
+        assert.equal(result.reason, "workspace_unavailable");
+        assert.ok(
+          generation,
+          "registration loss did not reach the requested Git boundary",
+        );
+        assert.equal(
+          observeWorkspaceRegistrationUncertainty(
+            prepareFixtureRecovery(root),
+            result,
+          )?.reference?.generation,
+          generation,
+        );
+      } finally {
+        lose.mock.restore();
+        syncBuiltinESMExports();
+      }
+      assert.equal(removeCalls, point === "after-remove" ? 1 : 0);
+      assert.equal(branchDeletionCalls, 0);
+      assert.equal(fs.existsSync(tree), point === "before-remove");
+      assert.deepEqual(JSON.parse(fs.readFileSync(metadata, "utf8")), {
+        name: input.name,
+        deleting: true,
+      });
+      assert.deepEqual(fs.readFileSync(path.join(parent, "queue.json")), queue);
+      assert.equal(
+        git("rev-parse", `refs/heads/${target.branch}`),
+        input.baseCommit,
+      );
+      assert.deepEqual(discard(), { status: "discarded", workspaceId });
+      assert.equal(fs.existsSync(parent), false);
+      assert.throws(() =>
+        git("show-ref", "--verify", "--quiet", `refs/heads/${target.branch}`),
+      );
+      assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+    });
+});
+
+/** 表示名・Git登録・Queue公開の確定順と、発行しなかった場合の処置。 @trace RFD-IT-013 */
+test("独立作業領域は名前を確定してからGitを作り、途中の名前だけなら同じ破棄で片付ける", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-name-before-git-",
+  );
+  for (const mode of [
+    "open",
+    "rename",
+    "revoked",
+    "ready",
+    "ref_exists",
+  ] as const) {
+    const id = randomUUID();
+    const target = workspaceWorktreeTarget(id);
+    const directory = path.join(root, path.dirname(target.relativePath));
+    const nameFile = path.join(directory, "workspace.json");
+    const queueFile = path.join(directory, "queue.json");
+    const ref = `refs/heads/${target.branch}`;
+    if (mode === "ref_exists") git("update-ref", ref, input.baseCommit);
+    let allowed = true;
+    let gitAdds = 0;
+    const spawn = childProcess.spawnSync;
+    const observeGit = t.mock.method(
+      childProcess,
+      "spawnSync",
+      (...args: Parameters<typeof spawn>) => {
+        const argv = args[1];
+        if (Array.isArray(argv)) {
+          const worktree = argv.indexOf("worktree");
+          if (worktree !== -1 && argv[worktree + 1] === "add") {
+            gitAdds++;
+            assert.deepEqual(JSON.parse(fs.readFileSync(nameFile, "utf8")), {
+              name: input.name,
+            });
+            assert.equal(fs.existsSync(queueFile), false);
+          }
+        }
+        return spawn(...args);
+      },
+    );
+    syncBuiltinESMExports();
+    const open = fs.openSync;
+    const rename = fs.renameSync;
+    const nameOpen = t.mock.method(
+      fs,
+      "openSync",
+      (...args: Parameters<typeof open>) => {
+        if (
+          mode === "open" &&
+          String(args[0]) === `${nameFile}.pending` &&
+          args[1] === "wx"
+        )
+          throw Error("fixture_name_open_failed");
+        return open(...args);
+      },
+    );
+    const nameRename = t.mock.method(
+      fs,
+      "renameSync",
+      (...args: Parameters<typeof rename>) => {
+        if (
+          String(args[0]) !== `${nameFile}.pending` ||
+          String(args[1]) !== nameFile
+        )
+          return rename(...args);
+        if (mode === "rename") throw Error("fixture_name_rename_failed");
+        rename(...args);
+        if (mode === "revoked") allowed = false;
+      },
+    );
+    const result = (() => {
+      try {
+        return createWorkspace(
+          root,
+          { ...input, workspaceId: id },
+          () => allowed,
+        );
+      } finally {
+        nameRename.mock.restore();
+        nameOpen.mock.restore();
+        observeGit.mock.restore();
+        syncBuiltinESMExports();
+      }
+    })();
+    assert.equal(gitAdds, mode === "ready" ? 1 : 0, mode);
+    if (mode === "ready") {
+      assert.equal(result.status, "completed");
+      assert.equal(result.value.status, "observed");
+      assert.equal(result.value.git.status, "completed");
+      assert.deepEqual(JSON.parse(fs.readFileSync(queueFile, "utf8")), []);
+    } else if (mode === "ref_exists") {
+      assert.equal(result.status, "completed");
+      assert.equal(result.value.status, "observed");
+      assert.equal(result.value.git.status, "blocked");
+      assert.equal(result.value.git.effectIssued, false);
+      assert.equal(fs.existsSync(directory), false);
+      assert.equal(git("rev-parse", ref), input.baseCommit);
+      git("update-ref", "-d", ref);
+      continue;
+    } else {
+      assert.equal(result.status, "unconfirmed", mode);
+      assert.equal(fs.existsSync(nameFile), mode === "revoked");
+      assert.equal(fs.existsSync(`${nameFile}.pending`), mode === "rename");
+      assert.equal(fs.existsSync(queueFile), false);
+      assert.equal(fs.existsSync(path.join(root, target.relativePath)), false);
+      if (mode === "revoked") {
+        const original = fs.readFileSync(nameFile);
+        const moved = path.join(root, `verification-original-${id}.json`);
+        const spawn = childProcess.spawnSync;
+        let reads = 0;
+        const sameNameReplacement = t.mock.method(
+          childProcess,
+          "spawnSync",
+          (...args: Parameters<typeof spawn>) => {
+            const observed = spawn(...args);
+            const argv = args[1];
+            if (
+              Array.isArray(argv) &&
+              argv.includes("symbolic-ref") &&
+              argv.includes(ref) &&
+              ++reads === 2
+            ) {
+              fs.renameSync(nameFile, moved);
+              fs.writeFileSync(nameFile, original, { flag: "wx" });
+            }
+            return observed;
+          },
+        );
+        syncBuiltinESMExports();
+        try {
+          assert.equal(
+            deleteWorkspace(root, id, authority.revalidate).status,
+            "unconfirmed",
+          );
+        } finally {
+          sameNameReplacement.mock.restore();
+          syncBuiltinESMExports();
+        }
+        assert.equal(reads, 2);
+        assert.deepEqual(fs.readFileSync(nameFile), original);
+        assert.deepEqual(fs.readFileSync(moved), original);
+        fs.unlinkSync(nameFile);
+        fs.renameSync(moved, nameFile);
+      } else if (mode === "rename") {
+        const pending = fs.readFileSync(`${nameFile}.pending`);
+        git("update-ref", ref, input.baseCommit);
+        assert.deepEqual(deleteWorkspace(root, id, authority.revalidate), {
+          status: "completed",
+          value: { status: "blocked", reason: "worktree_target_mismatch" },
+        });
+        assert.equal(git("rev-parse", ref), input.baseCommit);
+        assert.deepEqual(fs.readFileSync(`${nameFile}.pending`), pending);
+        git("update-ref", "-d", ref);
+      }
+    }
+    const discarded = deleteWorkspace(root, id, authority.revalidate);
+    assert.equal(discarded.status, "completed", mode);
+    assert.equal(discarded.value.status, "observed");
+    assert.equal(discarded.value.git.status, "completed");
+    assert.equal(fs.existsSync(directory), false);
+  }
+  assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+});
+
+/** Queue公開前に止まった登録は、元のIDへの破棄で処置する。 @trace RFD-IT-013 */
+test("作成途中の独立作業領域は対象を確認できた場合だけ別プロセスから破棄する", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-discard-incomplete-",
+  );
+  const workspaceModule = new URL(
+    "../../src/service/workspace.ts",
+    import.meta.url,
+  );
+  for (const [suffix, failedStep] of [
+    ["002", "open"],
+    ["019", "rename"],
+  ] as const) {
+    const broken = `12345678-0000-4000-8000-000000000${suffix}`;
+    const brokenTarget = workspaceWorktreeTarget(broken);
+    const brokenParent = path.join(
+      root,
+      path.dirname(brokenTarget.relativePath),
+    );
+    const brokenQueue = path.join(brokenParent, "queue.json");
+    const open = fs.openSync;
+    const renameRecord = fs.renameSync;
+    const fault =
+      failedStep === "open"
+        ? t.mock.method(fs, "openSync", (...args: Parameters<typeof open>) => {
+            if (
+              String(args[0]) === `${brokenQueue}.pending` &&
+              args[1] === "wx"
+            )
+              throw Error("fixture_queue_publication_failed");
+            return open(...args);
+          })
+        : t.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof renameRecord>) => {
+              if (
+                String(args[0]) === `${brokenQueue}.pending` &&
+                String(args[1]) === brokenQueue
+              )
+                throw Error("fixture_queue_publication_failed");
+              return renameRecord(...args);
+            },
+          );
+    try {
+      assert.deepEqual(
+        createWorkspace(
+          root,
+          { ...input, workspaceId: broken },
+          authority.revalidate,
+        ),
+        { status: "unconfirmed", started: true },
+      );
+    } finally {
+      fault.mock.restore();
+    }
+    assert.equal(
+      git("rev-parse", `refs/heads/${brokenTarget.branch}`),
+      input.baseCommit,
+    );
+    assert.equal(fs.existsSync(brokenQueue), false);
+    assert.equal(
+      fs.existsSync(`${brokenQueue}.pending`),
+      failedStep === "rename",
+    );
+    assert.deepEqual(
+      createWorkspace(
+        root,
+        { ...input, workspaceId: broken },
+        authority.revalidate,
+      ),
+      {
+        status: "completed",
+        value: { status: "blocked", reason: "workspace_exists" },
+      },
+    );
+    const blockedByOtherMaterial = path.join(brokenParent, "not-owned.txt");
+    fs.writeFileSync(blockedByOtherMaterial, "retained\n", { flag: "wx" });
+    assert.deepEqual(deleteWorkspace(root, broken, authority.revalidate), {
+      status: "completed",
+      value: { status: "blocked", reason: "workspace_materials_retained" },
+    });
+    assert.equal(fs.readFileSync(blockedByOtherMaterial, "utf8"), "retained\n");
+    assert.equal(
+      git("rev-parse", `refs/heads/${brokenTarget.branch}`),
+      input.baseCommit,
+    );
+    fs.unlinkSync(blockedByOtherMaterial);
+    if (failedStep === "rename") {
+      const spawn = childProcess.spawnSync;
+      let newQueuePublished = false;
+      let removals = 0;
+      const publishDuringObservation = t.mock.method(
+        childProcess,
+        "spawnSync",
+        (...args: Parameters<typeof spawn>) => {
+          const argv = args[1];
+          if (Array.isArray(argv)) {
+            const worktree = argv.indexOf("worktree");
+            if (
+              (worktree !== -1 && argv[worktree + 1] === "remove") ||
+              (argv.includes("update-ref") && argv.includes("-d"))
+            )
+              removals++;
+            if (
+              !newQueuePublished &&
+              worktree !== -1 &&
+              argv[worktree + 1] === "list"
+            ) {
+              fs.writeFileSync(brokenQueue, "[]\n", { flag: "wx" });
+              newQueuePublished = true;
+            }
+          }
+          return spawn(...args);
+        },
+      );
+      syncBuiltinESMExports();
+      try {
+        assert.equal(
+          deleteWorkspace(root, broken, authority.revalidate).status,
+          "unconfirmed",
+        );
+      } finally {
+        publishDuringObservation.mock.restore();
+        syncBuiltinESMExports();
+      }
+      assert.equal(newQueuePublished, true);
+      assert.equal(removals, 0);
+      assert.equal(fs.readFileSync(brokenQueue, "utf8"), "[]\n");
+      assert.deepEqual(
+        JSON.parse(
+          fs.readFileSync(path.join(brokenParent, "workspace.json"), "utf8"),
+        ),
+        { name: input.name },
+      );
+      fs.unlinkSync(brokenQueue);
+      const brokenTree = path.join(root, brokenTarget.relativePath);
+      git("worktree", "remove", "--force", brokenTree);
+      assert.deepEqual(deleteWorkspace(root, broken, authority.revalidate), {
+        status: "completed",
+        value: { status: "blocked", reason: "worktree_target_mismatch" },
+      });
+      assert.equal(
+        git("rev-parse", `refs/heads/${brokenTarget.branch}`),
+        input.baseCommit,
+      );
+      git("worktree", "add", brokenTree, brokenTarget.branch);
+    } else {
+      const tree = path.join(root, brokenTarget.relativePath);
+      const ref = `refs/heads/${brokenTarget.branch}`;
+      const nameFile = path.join(brokenParent, "workspace.json");
+      git("worktree", "remove", "--force", tree);
+      for (const revoke of [false, true]) {
+        git("update-ref", "-d", ref);
+        const spawn = childProcess.spawnSync;
+        let replacementAppeared = false;
+        const changeAfterObservation = t.mock.method(
+          childProcess,
+          "spawnSync",
+          (...args: Parameters<typeof spawn>) => {
+            const observed = spawn(...args);
+            const argv = args[1];
+            if (
+              !replacementAppeared &&
+              Array.isArray(argv) &&
+              argv.includes("symbolic-ref") &&
+              argv.includes(ref)
+            ) {
+              replacementAppeared = true;
+              git("update-ref", ref, input.baseCommit);
+            }
+            return observed;
+          },
+        );
+        syncBuiltinESMExports();
+        try {
+          const changed = deleteWorkspace(
+            root,
+            broken,
+            () => !revoke || !replacementAppeared,
+          );
+          if (revoke) assert.equal(changed.status, "unconfirmed");
+          else {
+            assert.equal(changed.status, "completed");
+            assert.equal(changed.value.status, "observed");
+            assert.equal(changed.value.git.status, "blocked");
+            assert.equal(changed.value.git.reason, "worktree_target_mismatch");
+            assert.equal(changed.value.git.effectIssued, false);
+          }
+        } finally {
+          changeAfterObservation.mock.restore();
+          syncBuiltinESMExports();
+        }
+        assert.equal(replacementAppeared, true);
+        assert.deepEqual(JSON.parse(fs.readFileSync(nameFile, "utf8")), {
+          name: input.name,
+        });
+        assert.deepEqual(deleteWorkspace(root, broken, authority.revalidate), {
+          status: "completed",
+          value: { status: "blocked", reason: "worktree_target_mismatch" },
+        });
+        assert.equal(git("rev-parse", ref), input.baseCommit);
+        assert.equal(fs.existsSync(tree), false);
+      }
+      git("worktree", "add", tree, brokenTarget.branch);
+    }
+    const child = execFileSync(
+      process.execPath,
+      [
+        "-e",
+        `import(${JSON.stringify(workspaceModule.href)}).then(({executeWorkspaceRegistrationMutation})=>process.stdout.write(JSON.stringify(executeWorkspaceRegistrationMutation({root:{directory:process.argv[1]},principalId:'workspace-reentry-fixture',authorizeWorkWrite:()=>true}, process.argv[2], {kind:'delete',fields:{}}))));`,
+        root,
+        broken,
+      ],
+      { cwd: root, encoding: "utf8", timeout: 30_000 },
+    );
+    assert.deepEqual(JSON.parse(child), {
+      status: "discarded",
+      workspaceId: broken,
+    });
+    assert.equal(fs.existsSync(brokenParent), false);
+    const ref = childProcess.spawnSync(
+      "git",
+      ["show-ref", "--exists", `refs/heads/${brokenTarget.branch}`],
+      { cwd: root, windowsHide: true },
+    );
+    assert.equal(ref.status, 2);
+    assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+  }
+});
+
+test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開する", async (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-create-isolation-",
+  );
+  const open = fs.openSync;
+  const id = "12345678-0000-4000-8000-000000000001";
+  const target = workspaceWorktreeTarget(id);
+  const queue = path.join(
+    root,
+    path.dirname(target.relativePath),
+    "queue.json",
+  );
+  let permissionChecks = 0;
+  assert.deepEqual(
+    executeWorkspaceRegistrationMutation(
+      {
+        root: { directory: root },
+        principalId: "operator",
+        authorizeWorkWrite: () => ++permissionChecks < 3,
+      },
+      id,
+      { kind: "create", fields: input },
+    ),
+    { status: "blocked", reason: "not_authorized" },
+  );
+  assert.equal(fs.existsSync(path.dirname(queue)), false);
+  assert.throws(() =>
+    git("rev-parse", "--verify", `refs/heads/${target.branch}`),
+  );
+  const created = createWorkspace(
+    root,
+    { ...input, workspaceId: id },
+    authority.revalidate,
+  );
+  assert.equal(created.status, "completed");
+  assert.equal(created.value.status, "observed");
+  assert.equal(created.value.git.status, "completed");
+  assert.deepEqual(
+    JSON.parse(
+      fs.readFileSync(path.join(path.dirname(queue), "workspace.json"), "utf8"),
+    ),
+    { name: input.name },
+  );
+  assert.equal(
+    git("rev-parse", `refs/heads/${target.branch}`),
+    input.baseCommit,
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      authority,
+      {
+        kind: "task",
+        id: "created-workspace-task",
+        objectiveId: null,
+        definition: {
+          instruction: "有限の試験",
+          acceptanceCriteria: ["完了"],
+          allowedPaths: ["example.txt"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
+  );
+  const admittedInput = {
+    kind: "task",
+    taskId: "created-workspace-task",
+    workspaceId: id,
+  } as const;
+  const rename = fs.renameSync;
+  let racingDiscard: ReturnType<typeof deleteWorkspace> | undefined;
+  const beforeQueue = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      if (String(args[1]) !== queue) return rename(...args);
+      racingDiscard = deleteWorkspace(root, id, authority.revalidate);
+      throw Error("fixture_admission_queue_unconfirmed");
+    },
+  );
+  const accepted = (() => {
+    try {
+      return admitAuthorizedWorkAttempt(authority, admittedInput);
+    } finally {
+      beforeQueue.mock.restore();
+    }
+  })();
+  assert.equal(accepted.status, "unconfirmed");
+  assert.deepEqual(racingDiscard, {
+    status: "completed",
+    value: { status: "blocked", reason: "lock_contended" },
+  });
+  assert.equal(fs.existsSync(path.join(root, target.relativePath)), true);
+  assert.ok("attemptId" in accepted);
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+  fs.unlinkSync(`${queue}.pending`);
+  assert.deepEqual(deleteWorkspace(root, id, authority.revalidate), {
+    status: "completed",
+    value: { status: "blocked", reason: "workspace_busy" },
+  });
+  assert.equal(
+    redeliverAuthorizedWorkAttempt(authority, {
+      ...admittedInput,
+      attemptId: accepted.attemptId,
+    }).status,
+    "queued",
+  );
+  const recoveryEntries = path.join(root, ".crdd", "recovery");
+  const queueBeforeRecoveryLoss = fs.readFileSync(queue, "utf8");
+  fs.renameSync(recoveryEntries, `${recoveryEntries}.retained`);
+  try {
+    assert.notEqual(
+      redeliverAuthorizedWorkAttempt(authority, {
+        ...admittedInput,
+        attemptId: accepted.attemptId,
+      }).status,
+      "queued",
+    );
+    assert.notEqual(
+      (await prepareWorkspaceWorkAttempt(authority, id)).status,
+      "prepared",
+    );
+    assert.equal(fs.readFileSync(queue, "utf8"), queueBeforeRecoveryLoss);
+    assert.equal(fs.existsSync(path.join(root, target.relativePath)), true);
+  } finally {
+    fs.renameSync(`${recoveryEntries}.retained`, recoveryEntries);
+  }
+  const handoff = await prepareWorkspaceWorkAttempt(authority, id);
+  assert.equal(handoff.status, "prepared");
+  assert.equal(
+    handoff.observeExecutionTarget()?.executionTree,
+    path.join(root, target.relativePath),
+  );
+  assert.deepEqual(deleteWorkspace(root, id, authority.revalidate), {
+    status: "blocked",
+    reason: "workspace_busy",
+  });
+  assert.equal(
+    (await handoff.settle({ cleanup: "confirmed", outcome: "paused" })).status,
+    "settled",
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+  assert.deepEqual(deleteWorkspace(root, id, authority.revalidate), {
+    status: "completed",
+    value: { status: "blocked", reason: "workspace_busy" },
+  });
+  const continuation = registerAuthorizedWorkDecision(authority, {
+    kind: "continuation",
+    target: { kind: "task", id: admittedInput.taskId },
+    basis: { taskId: admittedInput.taskId, attemptId: accepted.attemptId },
+    question: "停止した試行を再開しますか",
+  });
+  assert.equal(continuation.status, "created");
+  const decisionId = continuation.decision.id;
+  assert.equal(
+    answerAuthorizedWorkDecision(authority, decisionId, {
+      selectedOption: "resume",
+      comment: null,
+    }).status,
+    "saved",
+  );
+  assert.equal(
+    applyAuthorizedWorkContinuationDecision(authority, decisionId).status,
+    "applied",
+  );
+  assert.equal(
+    closeAuthorizedWorkDecision(authority, decisionId, "適用を確認").status,
+    "saved",
+  );
+  const resumed = await prepareWorkspaceWorkAttempt(authority, id);
+  assert.equal(resumed.status, "prepared");
+  assert.equal(
+    (await resumed.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  assert.deepEqual(
+    createWorkspace(root, { ...input, workspaceId: id }, authority.revalidate),
+    {
+      status: "completed",
+      value: { status: "blocked", reason: "workspace_exists" },
+    },
+  );
+  fs.writeFileSync(
+    path.join(root, target.relativePath, "example.txt"),
+    "未コミット\n",
+  );
+  const discarded = deleteWorkspace(root, id, authority.revalidate);
+  assert.equal(discarded.status, "completed");
+  assert.equal(discarded.value.status, "observed");
+  assert.equal(discarded.value.git.status, "completed");
+  assert.equal(fs.existsSync(path.dirname(queue)), false);
+  assert.throws(() =>
+    git("show-ref", "--verify", "--quiet", `refs/heads/${target.branch}`),
+  );
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, admittedInput).status,
+    "blocked",
+  );
+  const held = "12345678-0000-4000-8000-000000000003";
+  const heldTarget = workspaceWorktreeTarget(held);
+  let lockFile: string | undefined;
+  const rm = fs.rmSync;
+  const releaseFault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof rm>) => {
+      if (
+        typeof args[0] === "string" &&
+        path
+          .basename(args[0])
+          .startsWith("execution-model.workspace-registration.")
+      ) {
+        lockFile = args[0];
+        throw Error("fixture_registration_release_failed");
+      }
+      return rm(...args);
+    },
+  );
+  const unconfirmed = (() => {
+    try {
+      return executeWorkspaceRegistrationMutation(
+        {
+          root: authority.root,
+          principalId: authority.principalId,
+          authorizeWorkWrite: authority.revalidate,
+        },
+        held,
+        { kind: "create", fields: input },
+      );
+    } finally {
+      releaseFault.mock.restore();
+    }
+  })();
+  assert.deepEqual(unconfirmed, {
+    status: "unconfirmed",
+    reason: "workspace_unavailable",
+    workspaceId: held,
+  });
+  assert.ok(lockFile);
+  const evidence = observeWorkspaceRegistrationUncertainty(
+    prepareFixtureRecovery(root),
+    unconfirmed,
+  );
+  assert.equal(
+    evidence?.reference?.generation,
+    JSON.parse(fs.readFileSync(lockFile, "utf8")).generation,
+  );
+  assert.equal(
+    observeWorkspaceRegistrationUncertainty(
+      prepareFixtureRecovery(root, () => false),
+      unconfirmed,
+    ),
+    null,
+  );
+  assert.equal(
+    git("rev-parse", `refs/heads/${heldTarget.branch}`),
+    input.baseCommit,
+  );
+  assert.equal(
+    fs.existsSync(
+      path.join(root, path.dirname(heldTarget.relativePath), "queue.json"),
+    ),
+    false,
+  );
+  rm(lockFile);
+  const swapped = "12345678-0000-4000-8000-000000000004";
+  const swappedTarget = workspaceWorktreeTarget(swapped);
+  const swappedParent = path.join(
+    root,
+    path.dirname(swappedTarget.relativePath),
+  );
+  const moveParent = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof rm>) => {
+      rm(...args);
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("execution-model.dispatch.")
+      ) {
+        fs.renameSync(swappedParent, `${swappedParent}-original`);
+        fs.mkdirSync(swappedParent);
+      }
+    },
+  );
+  try {
+    assert.deepEqual(
+      createWorkspace(
+        root,
+        { ...input, workspaceId: swapped },
+        authority.revalidate,
+      ),
+      { status: "unconfirmed", started: true },
+    );
+  } finally {
+    moveParent.mock.restore();
+  }
+  assert.equal(
+    fs.existsSync(path.join(`${swappedParent}-original`, "queue.json")),
+    true,
+  );
+  assert.equal(fs.existsSync(path.join(swappedParent, "queue.json")), false);
+  const corrupted = "12345678-0000-4000-8000-000000000005";
+  const corruptedTarget = workspaceWorktreeTarget(corrupted);
+  const corruptedQueue = path.join(
+    root,
+    path.dirname(corruptedTarget.relativePath),
+    "queue.json",
+  );
+  const replaceQueue = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof rm>) => {
+      rm(...args);
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("execution-model.dispatch.")
+      ) {
+        fs.renameSync(corruptedQueue, `${corruptedQueue}.original`);
+        fs.mkdirSync(corruptedQueue);
+      }
+    },
+  );
+  try {
+    assert.deepEqual(
+      createWorkspace(
+        root,
+        { ...input, workspaceId: corrupted },
+        authority.revalidate,
+      ),
+      { status: "unconfirmed", started: true },
+    );
+  } finally {
+    replaceQueue.mock.restore();
+  }
+  assert.equal(fs.lstatSync(corruptedQueue).isDirectory(), true);
+  assert.equal(
+    git("rev-parse", `refs/heads/${corruptedTarget.branch}`),
+    input.baseCommit,
+  );
+  const changedName = "12345678-0000-4000-8000-00000000000a";
+  const changedParent = path.join(
+    root,
+    path.dirname(workspaceWorktreeTarget(changedName).relativePath),
+  );
+  const changedQueue = path.join(changedParent, "queue.json");
+  const replaceName = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (args[0] === `${changedQueue}.pending` && args[1] === "wx")
+        fs.writeFileSync(
+          path.join(changedParent, "workspace.json"),
+          JSON.stringify({ name: "外部で差し替えた名前" }),
+        );
+      return open(...args);
+    },
+  );
+  try {
+    assert.deepEqual(
+      createWorkspace(
+        root,
+        { ...input, workspaceId: changedName },
+        authority.revalidate,
+      ),
+      { status: "unconfirmed", started: true },
+    );
+    assert.equal(fs.existsSync(changedQueue), false);
+  } finally {
+    replaceName.mock.restore();
+  }
+  const registrationsAfterInterruptedCreate = git(
+    "worktree",
+    "list",
+    "--porcelain",
+  );
+  assert.deepEqual(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: changedName },
+      authority.revalidate,
+    ),
+    { status: "unconfirmed", started: true },
+  );
+  assert.equal(
+    git("worktree", "list", "--porcelain"),
+    registrationsAfterInterruptedCreate,
+  );
+  assert.equal(fs.existsSync(changedQueue), false);
+  const retiring = "12345678-0000-4000-8000-000000000006";
+  const retiringTarget = workspaceWorktreeTarget(retiring);
+  const retiringParent = path.join(
+    root,
+    path.dirname(retiringTarget.relativePath),
+  );
+  assert.equal(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: retiring },
+      authority.revalidate,
+    ).status,
+    "completed",
+  );
+  const retiringQueue = path.join(retiringParent, "queue.json");
+  const retiringMetadata = path.join(retiringParent, "workspace.json");
+  const unlink = fs.unlinkSync;
+  const retireFault = t.mock.method(
+    fs,
+    "unlinkSync",
+    (...args: Parameters<typeof unlink>) => {
+      if (String(args[0]) === retiringQueue)
+        throw Error("fixture_queue_removal_failed");
+      return unlink(...args);
+    },
+  );
+  const retired = (() => {
+    try {
+      return deleteWorkspace(root, retiring, authority.revalidate);
+    } finally {
+      retireFault.mock.restore();
+    }
+  })();
+  assert.equal(retired.status, "unconfirmed");
+  assert.equal(
+    fs.existsSync(path.join(root, retiringTarget.relativePath)),
+    false,
+  );
+  assert.throws(() =>
+    git(
+      "show-ref",
+      "--verify",
+      "--quiet",
+      `refs/heads/${retiringTarget.branch}`,
+    ),
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(retiringMetadata, "utf8")), {
+    name: input.name,
+    deleting: true,
+  });
+  assert.equal(fs.existsSync(path.join(retiringParent, "queue.json")), true);
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, {
+      ...admittedInput,
+      workspaceId: retiring,
+    }).status,
+    "blocked",
+  );
+  const unfinished = "12345678-0000-4000-8000-000000000008";
+  const unfinishedTarget = workspaceWorktreeTarget(unfinished);
+  const unfinishedParent = path.join(
+    root,
+    path.dirname(unfinishedTarget.relativePath),
+  );
+  assert.equal(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: unfinished },
+      authority.revalidate,
+    ).status,
+    "completed",
+  );
+  const rmdir = fs.rmdirSync;
+  const parentRemoval = t.mock.method(
+    fs,
+    "rmdirSync",
+    (...args: Parameters<typeof rmdir>) => {
+      if (String(args[0]) === unfinishedParent)
+        throw Error("fixture_parent_removal_failed");
+      return rmdir(...args);
+    },
+  );
+  try {
+    assert.equal(
+      deleteWorkspace(root, unfinished, authority.revalidate).status,
+      "unconfirmed",
+    );
+  } finally {
+    parentRemoval.mock.restore();
+  }
+  assert.deepEqual(fs.readdirSync(unfinishedParent), []);
+  assert.throws(() =>
+    git(
+      "show-ref",
+      "--verify",
+      "--quiet",
+      `refs/heads/${unfinishedTarget.branch}`,
+    ),
+  );
+  const retriedTail = deleteWorkspace(root, unfinished, authority.revalidate);
+  assert.equal(retriedTail.status, "completed");
+  assert.equal(retriedTail.value.status, "observed");
+  assert.equal(retriedTail.value.git.status, "completed");
+  assert.equal(fs.existsSync(unfinishedParent), false);
+  const coordinating = "12345678-0000-4000-8000-000000000009";
+  const coordinatingTarget = workspaceWorktreeTarget(coordinating);
+  assert.equal(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: coordinating },
+      authority.revalidate,
+    ).status,
+    "completed",
+  );
+  const objectiveId = "workspace-objective";
+  const firstTaskId = "workspace-objective-task";
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      authority,
+      {
+        kind: "objective",
+        id: objectiveId,
+        definition: {
+          purpose: "Workspaceを調停する",
+          acceptanceCriteria: ["完了"],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
+  );
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      authority,
+      {
+        kind: "task",
+        id: firstTaskId,
+        objectiveId,
+        definition: {
+          instruction: "確認する",
+          acceptanceCriteria: ["完了"],
+          allowedPaths: ["example.txt"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
+  );
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, {
+      kind: "objective",
+      objectiveId,
+      workspaceId: coordinating,
+    }).status,
+    "queued",
+  );
+  const lastAttempt = await prepareWorkspaceWorkAttempt(
+    authority,
+    coordinating,
+  );
+  assert.equal(lastAttempt.status, "prepared");
+  assert.equal(
+    (await lastAttempt.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  assert.deepEqual(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(
+          root,
+          path.dirname(coordinatingTarget.relativePath),
+          "queue.json",
+        ),
+        "utf8",
+      ),
+    ),
+    [],
+  );
+  assert.deepEqual(deleteWorkspace(root, coordinating, authority.revalidate), {
+    status: "completed",
+    value: { status: "blocked", reason: "workspace_busy" },
+  });
+  assert.equal(
+    fs.existsSync(path.join(root, coordinatingTarget.relativePath)),
+    true,
+  );
+  assert.equal(
+    git("rev-parse", `refs/heads/${coordinatingTarget.branch}`),
+    input.baseCommit,
+  );
+
+  // GitがWorktreeを破棄した後でRefの削除だけが失敗する場合も、同じ操作で復旧する。
+  const refOnly = "12345678-0000-4000-8000-00000000000b";
+  const refOnlyTarget = workspaceWorktreeTarget(refOnly);
+  const refOnlyName = `refs/heads/${refOnlyTarget.branch}`;
+  const refOnlyParent = path.join(
+    root,
+    path.dirname(refOnlyTarget.relativePath),
+  );
+  assert.equal(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: refOnly },
+      authority.revalidate,
+    ).status,
+    "completed",
+  );
+  const spawn = childProcess.spawnSync;
+  let deniedRefRemoval = 0;
+  const refRemoval = t.mock.method(
+    childProcess,
+    "spawnSync",
+    (...args: Parameters<typeof spawn>) => {
+      const argv = args[1];
+      if (
+        Array.isArray(argv) &&
+        argv.includes("update-ref") &&
+        argv.includes("-d") &&
+        argv.includes(refOnlyName)
+      ) {
+        deniedRefRemoval++;
+        return {
+          pid: 0,
+          status: 1,
+          signal: null,
+          stdout: Buffer.alloc(0),
+          stderr: Buffer.alloc(0),
+          output: [],
+        };
+      }
+      return spawn(...args);
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    const interrupted = deleteWorkspace(root, refOnly, authority.revalidate);
+    assert.equal(interrupted.status, "completed");
+    assert.equal(interrupted.value.status, "observed");
+    assert.equal(interrupted.value.git.status, "blocked");
+    assert.equal(interrupted.value.git.reason, "worktree_branch_remove_failed");
+    assert.equal(interrupted.value.git.effectIssued, true);
+    assert.equal(interrupted.value.git.worktreeRemoved, true);
+  } finally {
+    refRemoval.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(deniedRefRemoval, 1);
+  assert.equal(
+    fs.existsSync(path.join(root, refOnlyTarget.relativePath)),
+    false,
+  );
+  assert.equal(git("rev-parse", refOnlyName), input.baseCommit);
+  assert.deepEqual(
+    JSON.parse(
+      fs.readFileSync(path.join(refOnlyParent, "workspace.json"), "utf8"),
+    ),
+    { name: input.name, deleting: true },
+  );
+  const workspaceModule = new URL(
+    "../../src/service/workspace.ts",
+    import.meta.url,
+  );
+  const child = execFileSync(
+    process.execPath,
+    [
+      "-e",
+      `import(${JSON.stringify(workspaceModule.href)}).then(({deleteWorkspace})=>process.stdout.write(JSON.stringify(deleteWorkspace(process.argv[1], process.argv[2], ()=>true))));`,
+      root,
+      refOnly,
+    ],
+    { cwd: root, encoding: "utf8", timeout: 30_000 },
+  );
+  const reentered = JSON.parse(child);
+  assert.equal(reentered.status, "completed");
+  assert.equal(reentered.value.status, "observed");
+  assert.equal(reentered.value.git.status, "completed");
+  assert.equal(fs.existsSync(refOnlyParent), false);
+  assert.equal(
+    childProcess.spawnSync("git", ["show-ref", "--exists", refOnlyName], {
+      cwd: root,
+      windowsHide: true,
+    }).status,
+    2,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, coordinatingTarget.relativePath)),
+    true,
+  );
+  assert.equal(
+    git("rev-parse", `refs/heads/${coordinatingTarget.branch}`),
+    input.baseCommit,
+  );
+
+  // Gitが消えた後に残ったファイルは、同じ破棄操作で片付ける。
+  const retried = deleteWorkspace(root, retiring, authority.revalidate);
+  assert.equal(retried.status, "completed");
+  assert.equal(retried.value.status, "observed");
+  assert.equal(retried.value.git.status, "completed");
+  assert.equal(fs.existsSync(retiringParent), false);
+  assert.equal(
+    createWorkspace(
+      root,
+      { ...input, workspaceId: retiring },
+      authority.revalidate,
+    ).status,
+    "completed",
+  );
+  let retirementAuthorized = true;
+  const revoke = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      rename(...args);
+      if (String(args[1]) === retiringMetadata) retirementAuthorized = false;
+    },
+  );
+  const hidden = (() => {
+    try {
+      return deleteWorkspace(
+        root,
+        retiring,
+        () => retirementAuthorized && authority.revalidate(),
+      );
+    } finally {
+      revoke.mock.restore();
+    }
+  })();
+  assert.deepEqual(hidden, { status: "unconfirmed", started: true });
+  assert.equal(
+    observeWorkWorkspaceMutationUncertainty(
+      prepareFixtureRecovery(root, () => false),
+      hidden,
+    ),
+    null,
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(retiringMetadata, "utf8")), {
+    name: input.name,
+    deleting: true,
+  });
+  assert.equal(
+    git("rev-parse", `refs/heads/${retiringTarget.branch}`),
+    input.baseCommit,
+  );
+  assert.equal(
+    fs.existsSync(path.join(root, retiringTarget.relativePath)),
+    true,
+  );
+});
+
+test("受付中にマージ競合が始まってもObjectiveは動かず、通常の単発Taskで対処できる", async (t) => {
+  const directory = createRepositoryTestDirectory("work-merge-conflict-");
+  t.after(directory.cleanup);
+  const root = directory.path;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, {
+      cwd,
+      windowsHide: true,
+      encoding: "utf8",
+    }).trim();
+  git(root, "init", "--quiet", "--template=");
+  git(root, "config", "user.name", "Fixture");
+  git(root, "config", "user.email", "fixture@example.test");
+  git(root, "config", "core.autocrlf", "false");
+  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
+  const file = "example.txt";
+  const commit = (cwd: string, body: string) => {
+    fs.writeFileSync(path.join(cwd, file), `${body}\n`);
+    git(cwd, "add", "--", file);
+    git(cwd, "-c", "core.autocrlf=false", "commit", "-qm", body);
+    return git(cwd, "rev-parse", "HEAD");
+  };
+  const baseCommit = commit(root, "base");
+  const baseBranch = git(root, "symbolic-ref", "--short", "HEAD");
+  const repo = getRepository(root);
+  assert.equal(repo.status, "completed");
+  const allowed = () => true;
+  const access = {
+    ...createDefinitionStorageTarget(repo.capability, root, "fixture"),
+    root: { directory: root },
+    revalidate: allowed,
+    projectId: "fixture",
+    authorizeWorkRead: allowed,
+    authorizeWorkWrite: allowed,
+    canOfferWorkActions: allowed,
+  };
+  assert.equal(
+    prepareFixtureWorkStorage(access, access.prepareDirectory).status,
+    "ready",
+  );
+  const source = randomUUID();
+  const independent = randomUUID();
+  for (const workspaceId of [source, independent]) {
+    assert.deepEqual(
+      executeWorkspaceRegistrationMutation(
+        {
+          root: { directory: root },
+          principalId: "operator",
+          authorizeWorkWrite: allowed,
+        },
+        workspaceId,
+        {
+          kind: "create",
+          fields: { name: "調査用の作業領域", baseCommit, baseBranch },
+        },
+      ),
+      {
+        status: "created",
+        workspaceId,
+      },
+    );
+  }
+  const sourceCommit = commit(
+    path.join(root, workspaceWorktreeTarget(source).relativePath),
+    "isolation",
+  );
+  const primaryHead = commit(root, "primary");
+  const registerTask = (taskId: string, objectiveId: string | null = null) => {
+    assert.equal(
+      createAuthorizedWorkDefinition(
+        access,
+        {
+          kind: "task",
+          id: taskId,
+          objectiveId,
+          definition: {
+            instruction: "有限の試験",
+            acceptanceCriteria: ["完了"],
+            allowedPaths: [file],
+            readPaths: [],
+          },
+        },
+        allowed,
+      ).status,
+      "created",
+    );
+  };
+  const queue = (taskId: string, workspaceId: string) => {
+    registerTask(taskId);
+    const admitted = admitAuthorizedWorkAttempt(access, {
+      kind: "task",
+      taskId,
+      workspaceId,
+    });
+    assert.equal(admitted.status, "queued");
+    return admitted.attemptId;
+  };
+  const pausedId = queue("paused-direct", "direct");
+  const active = await prepareWorkspaceWorkAttempt(access, "direct");
+  assert.equal(active.status, "prepared");
+  assert.equal(active.item.attemptId, pausedId);
+  assert.equal(
+    (await active.settle({ cleanup: "confirmed", outcome: "paused" })).status,
+    "settled",
+  );
+  const directId = queue("direct-task", "direct");
+  const independentId = queue("independent-task", independent);
+  const objectiveId = "merge-objective";
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      access,
+      {
+        kind: "objective",
+        id: objectiveId,
+        definition: { purpose: "調停を開始する", acceptanceCriteria: ["完了"] },
+      },
+      allowed,
+    ).status,
+    "created",
+  );
+  const member = "merge-objective-task";
+  registerTask(member, objectiveId);
+  const startObjective = (authorizeWorkWrite: () => boolean) =>
+    executeWorkAttemptOperation(
+      { ...access, authorizeWorkWrite },
+      {
+        kind: "admit",
+        input: { kind: "objective", objectiveId, workspaceId: "direct" },
+      },
+    );
+  const directQueue = path.join(
+    root,
+    ".crdd",
+    "workspaces",
+    "direct",
+    "queue.json",
+  );
+  const definitions = [
+    path.join(root, ".crdd", "works", "objectives", `${objectiveId}.json`),
+    path.join(root, ".crdd", "works", "tasks", `${member}.json`),
+    directQueue,
+  ];
+  const saved = definitions.map((file) => fs.readFileSync(file));
+  for (const changeOn of [2, 4]) {
+    let writeChecks = 0;
+    assert.deepEqual(
+      await startObjective(() => {
+        // 初回観測の直後と、最初の受付再確認を過ぎた位置の両方で競合を起こす。
+        if (++writeChecks === changeOn) {
+          assert.throws(() => git(root, "merge", "--no-edit", sourceCommit), {
+            status: 1,
+          });
+        }
+        return true;
+      }),
+      { status: "blocked", reason: "workspace_unavailable" },
+    );
+    assert.ok(writeChecks >= changeOn);
+    assert.deepEqual(
+      definitions.map((file) => fs.readFileSync(file)),
+      saved,
+    );
+    assert.equal(
+      definitions.some((file) => fs.existsSync(`${file}.pending`)),
+      false,
+    );
+    if (changeOn === 2) git(root, "merge", "--abort");
+  }
+  assert.deepEqual(await startObjective(allowed), {
+    status: "blocked",
+    reason: "workspace_unavailable",
+  });
+  const before = readAuthorizedWorkAttempt(access, "direct-task", directId);
+  assert.equal(before.status, "available");
+  registerTask("new-direct");
+  registerTask("new-isolation");
+  const admit = (taskId: string, workspaceId: string) =>
+    executeWorkAttemptOperation(access, {
+      kind: "admit",
+      input: { kind: "task", taskId, workspaceId },
+    });
+  const beforeResume = readAuthorizedWorkAttempt(
+    access,
+    "paused-direct",
+    pausedId,
+  );
+  const beforeResumeQueue = fs.readFileSync(directQueue);
+  assert.deepEqual(await admit("paused-direct", "direct"), {
+    status: "blocked",
+    reason: "task_in_use",
+  });
+  assert.deepEqual(
+    readAuthorizedWorkAttempt(access, "paused-direct", pausedId),
+    beforeResume,
+  );
+  assert.deepEqual(fs.readFileSync(directQueue), beforeResumeQueue);
+  const next = await admit("new-direct", "direct");
+  assert.equal(next.status, "queued");
+  assert.equal((await admit("new-isolation", independent)).status, "queued");
+  assert.deepEqual(await prepareWorkspaceWorkAttempt(access, "direct"), {
+    status: "blocked",
+    reason: "workspace_unavailable",
+  });
+  assert.deepEqual(
+    readAuthorizedWorkAttempt(access, "direct-task", directId),
+    before,
+  );
+  assert.equal(git(root, "rev-parse", "HEAD"), primaryHead);
+  assert.equal(git(root, "rev-parse", "MERGE_HEAD"), sourceCommit);
+  const other = await prepareWorkspaceWorkAttempt(access, independent);
+  assert.equal(other.status, "prepared");
+  assert.equal(other.item.attemptId, independentId);
+  assert.equal(
+    (await other.settle({ cleanup: "confirmed", outcome: "completed" })).status,
+    "settled",
+  );
+  const direct = await prepareWorkspaceWorkAttempt(
+    access,
+    "direct",
+    { taskId: "direct-task", attemptId: directId },
+    "standalone",
+  );
+  assert.equal(direct.status, "prepared");
+  assert.equal(direct.item.attemptId, directId);
+  assert.equal(
+    (await direct.settle({ cleanup: "confirmed", outcome: "completed" }))
+      .status,
+    "settled",
+  );
+  assert.equal(git(root, "rev-parse", "MERGE_HEAD"), sourceCommit);
+  assert.equal(git(root, "rev-parse", "HEAD"), primaryHead);
+  git(root, "merge", "--abort");
+});
+
+for (const action of ["admit", "resumeObjective"] as const) {
+  test(`D9 記録の最初の書込み前とfsync後を区別する: ${action}`, async (t) => {
+    for (const boundary of ["before_write", "after_fsync"] as const) {
+      await t.test(boundary, async (t) => {
+        const { root, git, authority, input } = splitWorkspaceFixture(
+          t,
+          "work-merge-publication-",
+        );
+        git("config", "user.name", "Fixture");
+        git("config", "user.email", "fixture@example.test");
+        const file = "conflict.txt";
+        const commit = (text: string) => {
+          fs.writeFileSync(path.join(root, file), `${text}\n`);
+          git("add", "--", file);
+          git("commit", "-qm", text);
+          return git("rev-parse", "HEAD");
+        };
+        commit("base");
+        git("branch", "merge-source");
+        const primary = commit("primary");
+        git("switch", "-q", "merge-source");
+        const mergeSource = commit("source");
+        git("switch", "-q", input.baseBranch);
+        const repo = getRepository(root);
+        assert.equal(repo.status, "completed");
+        const allowed = authority.revalidate;
+        const access = {
+          ...createDefinitionStorageTarget(repo.capability, root, "fixture"),
+          ...authority,
+          projectId: "fixture",
+          authorizeWorkRead: allowed,
+          authorizeWorkWrite: allowed,
+          canOfferWorkActions: allowed,
+        };
+        const objectiveId = "merge-boundary-objective";
+        const taskId = "merge-boundary-task";
+        assert.equal(
+          createAuthorizedWorkDefinition(
+            access,
+            {
+              kind: "objective",
+              id: objectiveId,
+              definition: {
+                purpose: "調停を確認する",
+                acceptanceCriteria: ["完了"],
+              },
+            },
+            allowed,
+          ).status,
+          "created",
+        );
+        assert.equal(
+          createAuthorizedWorkDefinition(
+            access,
+            {
+              kind: "task",
+              id: taskId,
+              objectiveId,
+              definition: {
+                instruction: "作業を確認する",
+                acceptanceCriteria: ["完了"],
+                allowedPaths: [file],
+                readPaths: [],
+              },
+            },
+            allowed,
+          ).status,
+          "created",
+        );
+        const admission = {
+          kind: "admit",
+          input: { kind: "objective", objectiveId, workspaceId: "direct" },
+        } as const;
+        const publishedState = action === "admit" ? "waiting" : "running";
+        if (action === "resumeObjective") {
+          assert.equal(
+            (await executeWorkAttemptOperation(access, admission)).status,
+            "queued",
+          );
+          const existing = await prepareWorkspaceWorkAttempt(access, "direct");
+          assert.equal(existing.status, "prepared");
+          assert.equal(
+            (
+              await existing.settle({
+                cleanup: "confirmed",
+                outcome: "completed",
+              })
+            ).status,
+            "settled",
+          );
+          assert.equal(
+            (
+              await executeWorkAttemptOperation(access, {
+                kind: "pauseObjective",
+                objectiveId,
+              })
+            ).status,
+            "saved",
+          );
+        }
+        const area = path.join(root, ".crdd");
+        const recovery = path.join(area, "recovery");
+        const objectiveFile = path.join(
+          area,
+          "works",
+          "objectives",
+          `${objectiveId}.json`,
+        );
+        const pending = `${objectiveFile}.pending`;
+        const savedFiles = [
+          objectiveFile,
+          path.join(area, "works", "tasks", `${taskId}.json`),
+          path.join(area, "workspaces", "direct", "queue.json"),
+        ];
+        const original = savedFiles.map((name) => fs.readFileSync(name));
+        assert.equal(
+          JSON.parse(original[0]?.toString("utf8") ?? "null").state,
+          action === "admit" ? "idle" : "paused",
+        );
+        const recoveryBefore = fs.readdirSync(recovery).sort();
+        let fired = false;
+        let pendingFd: number | undefined;
+        let writes = 0;
+        let generation: string | undefined;
+        const merge = () => {
+          assert.equal(fired, false);
+          fired = true;
+          assert.throws(() => git("merge", "--no-edit", mergeSource), {
+            status: 1,
+          });
+        };
+        const open = fs.openSync;
+        const observe = t.mock.method(
+          fs,
+          "openSync",
+          (...args: Parameters<typeof open>) => {
+            const openingPending =
+              String(args[0]) === pending && args[1] === "wx";
+            if (openingPending) writes++;
+            const fd = open(...args);
+            if (openingPending) pendingFd = fd;
+            return fd;
+          },
+        );
+        const stringify = JSON.stringify;
+        const sync = fs.fsyncSync;
+        const fault =
+          boundary === "before_write"
+            ? t.mock.method(
+                JSON,
+                "stringify",
+                (...args: Parameters<typeof stringify>) => {
+                  const bytes = stringify(...args);
+                  const [candidate, replacer, indent] = args;
+                  // decode時の確定旧版ではなく、publishが検査前に符号化する次のObjectiveだけ。
+                  if (
+                    !fired &&
+                    replacer === null &&
+                    indent === 2 &&
+                    candidate &&
+                    typeof candidate === "object" &&
+                    "id" in candidate &&
+                    candidate.id === objectiveId &&
+                    "state" in candidate &&
+                    candidate.state === publishedState
+                  )
+                    merge();
+                  return bytes;
+                },
+              )
+            : t.mock.method(fs, "fsyncSync", (fd: number) => {
+                sync(fd);
+                if (!fired && fd === pendingFd) {
+                  const key = createHash("sha256")
+                    .update(objectiveId)
+                    .digest("hex");
+                  const lock = path.join(
+                    area,
+                    "lock",
+                    `execution-model.objective.${key}.lock`,
+                  );
+                  generation = JSON.parse(
+                    fs.readFileSync(lock, "utf8"),
+                  ).generation;
+                  assert.equal(typeof generation, "string");
+                  merge();
+                }
+              });
+        const result = await (async () => {
+          try {
+            return await executeWorkAttemptOperation(
+              access,
+              action === "admit"
+                ? admission
+                : { kind: "resumeObjective", objectiveId },
+            );
+          } finally {
+            fault.mock.restore();
+            observe.mock.restore();
+          }
+        })();
+        assert.equal(fired, true);
+        assert.equal(git("rev-parse", "HEAD"), primary);
+        assert.equal(git("rev-parse", "MERGE_HEAD"), mergeSource);
+        assert.deepEqual(
+          savedFiles.map((name) => fs.readFileSync(name)),
+          original,
+        );
+        assert.ok(
+          savedFiles
+            .slice(1)
+            .every((name) => !fs.existsSync(`${name}.pending`)),
+        );
+        if (boundary === "before_write") {
+          assert.equal(writes, 0);
+          assert.equal(fs.existsSync(pending), false);
+          assert.deepEqual(fs.readdirSync(recovery).sort(), recoveryBefore);
+          assert.deepEqual(result, {
+            status: "blocked",
+            reason: "workspace_unavailable",
+          });
+        } else {
+          assert.equal(writes, 1);
+          const candidate = JSON.parse(fs.readFileSync(pending, "utf8"));
+          assert.equal(candidate.state, publishedState);
+          assert.equal(candidate.workspaceId, "direct");
+          assert.equal(candidate.first.taskId, taskId);
+          assert.equal(result.status, "unconfirmed");
+          assert.ok("recoveryId" in result && result.recoveryId);
+          if (action === "admit") {
+            assert.ok("taskId" in result && "attemptId" in result);
+            assert.deepEqual(
+              { taskId: result.taskId, attemptId: result.attemptId },
+              candidate.first,
+            );
+          } else {
+            assert.equal(Object.hasOwn(result, "attemptId"), false);
+          }
+          const id = result.recoveryId;
+          assert.deepEqual(
+            fs.readdirSync(recovery).sort(),
+            [...recoveryBefore, `${id}.json`].sort(),
+          );
+          const reader = {
+            root: access.root,
+            purpose: "recovery",
+            revalidate: allowed,
+          } as const;
+          const expected =
+            action === "admit"
+              ? {
+                  attempt: {
+                    kind: "attempt",
+                    ...candidate.first,
+                    workspaceId: "direct",
+                  },
+                }
+              : {
+                  objectiveControl: {
+                    kind: "objective-control",
+                    objectiveId,
+                    publication: {
+                      workspaceId: "direct",
+                      first: candidate.first,
+                      state: "running",
+                      generation,
+                      outerWorkspaceLocks: true,
+                    },
+                  },
+                };
+          assert.deepEqual(readWorkWriteRecovery(reader, id), {
+            status: "recorded",
+            lockCount: 0,
+            gitIgnoreRecoveryRequired: false,
+            ...expected,
+          });
+          assert.deepEqual(
+            readWorkWriteRecovery({ ...reader, revalidate: () => false }, id),
+            {
+              status: "unconfirmed",
+            },
+          );
+        }
+      });
+    }
+  });
+}
+
+test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に拒否する", async (t) => {
+  const directory = createRepositoryTestDirectory("workspace-git-gate-");
+  t.after(directory.cleanup);
+  const root = directory.path;
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
+      cwd: root,
+      windowsHide: true,
+      encoding: "utf8",
+    }).trim();
+  git("init", "--quiet", "--template=");
+  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "# fixture\n");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "base",
+  );
+  const repo = getRepository(root);
+  assert.equal(repo.status, "completed");
+  const authority = {
+    root: { directory: root },
+    principalId: "principal-a",
+    revalidate: () => true,
+  };
+  assert.equal(
+    prepareFixtureWorkStorage(authority, () =>
+      prepareExecutionStorageIgnore(repo.capability),
+    ).status,
+    "ready",
+  );
+  assert.equal(
+    createAuthorizedWorkDefinition(
+      authority,
+      {
+        kind: "task",
+        id: "task-a",
+        objectiveId: null,
+        definition: {
+          instruction: "有限の試験",
+          acceptanceCriteria: ["完了"],
+          allowedPaths: ["example.txt"],
+          readPaths: [],
+        },
+      },
+      () => true,
+    ).status,
+    "created",
+  );
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, {
+      kind: "task",
+      taskId: "task-a",
+      workspaceId: "direct",
+    }).status,
+    "queued",
+  );
+  const request = {
+    operation: "prepare",
+    workspaceId: "direct",
+    paths: ["example.txt"],
+  } as const;
+  fs.writeFileSync(path.join(root, "example.txt"), "work\n");
+  const run = await prepareWorkspaceWorkAttempt(authority, "direct");
+  assert.equal(run.status, "prepared");
+  const denied = executeRepositoryAction(
+    repo.capability,
+    request,
+    authority.revalidate,
+  );
+  assert.equal(denied.effectIssued, false);
+  assert.equal(classifyRepositoryActionFailure(denied).status, 409);
+  const authorizationDenied = executeRepositoryAction(
+    repo.capability,
+    request,
+    () => false,
+  );
+  assert.equal(authorizationDenied.effectIssued, false);
+  assert.equal(
+    classifyRepositoryActionFailure(authorizationDenied).status,
+    403,
+  );
+  let workAuthorizationChecks = 0;
+  const expired = executeRepositoryAction(
+    repo.capability,
+    request,
+    () => ++workAuthorizationChecks === 1,
+  );
+  assert.equal(expired.effectIssued, false);
+  assert.equal(classifyRepositoryActionFailure(expired).status, 403);
+  let active = true;
+  const open = fs.openSync;
+  const denyOnBusy = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (
+        args[1] === "wx+" &&
+        path.basename(String(args[0])).startsWith("execution-model.dispatch.")
+      )
+        active = false;
+      return open(...args);
+    },
+  );
+  try {
+    const blocked = executeRepositoryAction(
+      repo.capability,
+      request,
+      () => active,
+    );
+    assert.equal(active, false);
+    assert.equal(blocked.effectIssued, false);
+    assert.equal(classifyRepositoryActionFailure(blocked).status, 403);
+  } finally {
+    denyOnBusy.mock.restore();
+  }
+  let origin = "";
+  const server = createServer((incoming, response) => {
+    void handleRepositoryAction({
+      incoming,
+      response,
+      requestSignal: new AbortController().signal,
+      requestUrl: new URL(incoming.url ?? "/", origin),
+      origin,
+      actionToken: "workspace-test-token",
+      sharedAccessRoot: undefined,
+      readSharedSession: undefined,
+      localRepositoryId: "repo-a",
+      capability: repo.capability,
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const bound = server.address();
+    assert.ok(bound && typeof bound === "object");
+    origin = `http://127.0.0.1:${bound.port}`;
+    for (const [method, suffix, body] of [
+      ["POST", "/workspaces/direct/staging", { path: "example.txt" }],
+      ["DELETE", "/workspaces/direct/staging?path=example.txt", undefined],
+      ["POST", "/workspaces/direct/commits", { message: "試験" }],
+    ] as const) {
+      const response = await fetch(
+        `${origin}/api/repositories/repo-a${suffix}`,
+        {
+          method,
+          headers: {
+            origin,
+            "x-crdd-action-token": "workspace-test-token",
+            "content-type": "application/json",
+          },
+          ...(body && { body: JSON.stringify(body) }),
+        },
+      );
+      assert.equal(response.status, 409);
+      const payload = await response.json();
+      assert.equal(payload.error, "workspace_conflict");
+      assert.equal(payload.details.effectIssued, false);
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+  assert.equal(git("diff", "--cached", "--name-only"), "");
+  assert.equal(
+    (await run.settle({ cleanup: "confirmed", outcome: "completed" })).status,
+    "settled",
+  );
+  assert.equal(
+    admitAuthorizedWorkAttempt(authority, {
+      kind: "task",
+      taskId: "task-a",
+      workspaceId: "direct",
+    }).status,
+    "queued",
+  );
+  // Git書込みと同じ枠を、Coordinatorの非同期プロセス観測を通過するまで実際に保持する。
+  const { directory: lockDirectory, name, identity } = run.launch.reference;
+  const held = acquireLock({ directory: lockDirectory, name, identity });
+  assert.equal(held.status, "acquired");
+  try {
+    assert.deepEqual(await prepareWorkspaceWorkAttempt(authority, "direct"), {
+      status: "blocked",
+      reason: "workspace_busy",
+    });
+    assert.equal(held.lock.assertLive(), true);
+  } finally {
+    assert.equal(held.lock.release(), true);
+  }
+  assert.equal(
+    runAuthorizedWorkWorkspaceMutation(
+      root,
+      "12345678-0000-4000-8000-000000000001",
+      authority.revalidate,
+      () => {
+        return executeRepositoryAction(
+          repo.capability,
+          request,
+          authority.revalidate,
+        ).status;
+      },
+    ).status,
+    "completed",
+  );
+  assert.equal(git("diff", "--cached", "--name-only"), "example.txt");
+  const originalRemove = fs.rmSync;
+  let failedPath: string | undefined;
+  const fault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof originalRemove>) => {
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("execution-model.dispatch.")
+      ) {
+        failedPath = args[0];
+        throw Error("test_workspace_release_failed");
+      }
+      return originalRemove(...args);
+    },
+  );
+  let failure: unknown;
+  try {
+    executeRepositoryAction(
+      repo.capability,
+      { ...request, operation: "unprepare" },
+      authority.revalidate,
+    );
+  } catch (error) {
+    failure = error;
+  } finally {
+    fault.mock.restore();
+  }
+  assert.ok(
+    failure instanceof Error &&
+      failure.cause &&
+      typeof failure.cause === "object",
+  );
+  assert.deepEqual(failure.cause, { status: "unconfirmed", started: true });
+  assert.ok(failedPath);
+  const recovery = prepareFixtureRecovery(root);
+  const evidence = observeWorkWorkspaceMutationUncertainty(
+    recovery,
+    failure.cause,
+  );
+  assert.equal(evidence?.mutation, "returned");
+  assert.equal(
+    evidence?.reference?.generation,
+    JSON.parse(fs.readFileSync(failedPath, "utf8")).generation,
+  );
+  assert.equal(
+    observeWorkWorkspaceMutationUncertainty(recovery, { ...failure.cause }),
+    null,
+  );
+  assert.equal(
+    observeWorkWorkspaceMutationUncertainty(
+      prepareFixtureRecovery(root, () => false),
+      failure.cause,
+    ),
+    null,
+  );
+  originalRemove(failedPath);
+  assert.equal(git("diff", "--cached", "--name-only"), "");
+  assert.equal(
+    executeRepositoryAction(repo.capability, request, authority.revalidate)
+      .status,
+    "completed",
+  );
+  const area = path.join(root, ".crdd");
+  const displaced = path.join(root, ".crdd-displaced");
+  const swap = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof originalRemove>) => {
+      originalRemove(...args);
+      if (
+        typeof args[0] === "string" &&
+        path.basename(args[0]).startsWith("execution-model.dispatch.")
+      ) {
+        fs.renameSync(area, displaced);
+        fs.mkdirSync(area);
+      }
+    },
+  );
+  try {
+    assert.deepEqual(
+      runAuthorizedWorkWorkspaceMutation(
+        root,
+        "direct",
+        authority.revalidate,
+        () => true,
+      ),
+      { status: "unconfirmed", started: true },
+    );
+  } finally {
+    swap.mock.restore();
+    if (fs.existsSync(displaced)) {
+      fs.rmdirSync(area);
+      fs.renameSync(displaced, area);
+    }
+  }
+  assert.equal(git("diff", "--cached", "--name-only"), "example.txt");
+});
 
 /**
  * 検証Toolが作成・成果確認・終了を所有し、Coordinatorへ管理を渡さない。
@@ -298,9 +3075,14 @@ test("検証ToolのWorktreeは実Byteを読み取消終了不明では保持し�
  * @boundary 実Git／FS。Provider・Docker・Bundle保存は使わない。
  */
 test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す", async (t) => {
-  const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  const root = fs.mkdtempSync(path.join(parent, "borrowed-workspace-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { path: root, cleanup } = createRepositoryTestDirectory(
+    "borrowed-workspace-",
+  );
+  const cleanupOperations: (() => void)[] = [];
+  t.after(() => {
+    for (const finish of cleanupOperations.reverse()) finish();
+    cleanup();
+  });
   /**
    * 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
    * @responsibility 自己生成Workspace試験だけへ中立環境のGit要求を発行する。
@@ -348,17 +3130,7 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
   git(["add", "."]);
   git(["commit", "-m", "base"]);
   const base = git(["rev-parse", "HEAD"]);
-  const verified = getRepository(root);
-  assert.equal(verified.status, "completed");
-  if (verified.status !== "completed") return;
-  const uuid = randomUUID();
-  assert.equal(
-    createWorktree(verified.capability, {
-      ...workspaceWorktreeTarget(uuid),
-      baseCommit: base,
-    }).status,
-    "completed",
-  );
+  const uuid = registerFixtureWorkspace(root, base, cleanupOperations);
   fs.writeFileSync(path.join(root, "source.txt"), "shared dirty\n");
   for (const workspaceId of [null, uuid]) {
     const tree = workspaceId
@@ -373,7 +3145,10 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
       baseCommit: workspaceId ? base : null,
       head: workspaceId ? base : null,
     };
-    assert.ok(inspectBorrowedExecutionTarget(root, target));
+    const observedTarget = inspectBorrowedExecutionTarget(root, target);
+    assert.deepEqual(observedTarget, target);
+    assert.notEqual(observedTarget, target);
+    assert.ok(Object.isFrozen(observedTarget));
     assert.ok(
       inspectBorrowedExecutionTarget(root, {
         ...target,
@@ -415,51 +3190,6 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
         fs.writeFileSync(ownerRef, ownerHead);
       }
     }
-    let receivedTarget: unknown;
-    const adapted = await runTestSingleTaskAttempt(
-      {
-        startTask: (_request, owner, _id, _observer, _consumer, selected) => {
-          assert.equal(owner, root);
-          receivedTarget = selected;
-          return {
-            status: "started",
-            controlCapability: {},
-            completion: Promise.resolve({
-              status: "completed",
-              reason: "coordinator_task_workspace_review_completed",
-              cleanupConfirmed: true,
-              manualRecoveryRequired: false,
-              processRestartRequired: false,
-              hostRecoveryId: null,
-              dockerRecoveryIds: [],
-              canonicalRepositoryChanged: workspaceId === null ? null : false,
-              workspaceResult: {
-                workspaceId,
-                changedPaths: null,
-                canonicalRepositoryChanged: workspaceId === null ? null : false,
-                changeAttribution: "unattributed",
-                workspaceDeletionIssued: false,
-              },
-            }),
-          };
-        },
-        cancelTask: () => ({}),
-      },
-      {
-        attemptId: "attempt-workspace",
-        operationId: "operation-workspace",
-        authorityBindingId: "authority-workspace",
-        repositoryRevision: base,
-        taskRequest: {},
-        repositoryRoot: root,
-        workspaceTarget: target,
-        cancellationSignal: new AbortController().signal,
-      },
-    );
-    assert.equal(adapted.status, "completed");
-    assert.deepEqual(receivedTarget, target);
-    assert.notEqual(receivedTarget, target);
-    assert.ok(Object.isFrozen(receivedTarget));
     const internal = path.join(tree, ".crdd");
     fs.mkdirSync(internal, { recursive: true });
     fs.writeFileSync(path.join(internal, "state.json"), "not an input\n");
@@ -468,89 +3198,22 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
       ? path.join(tree, ".git")
       : path.join(tree, ".git", "HEAD");
     const beforeGit = fs.readFileSync(gitFile);
+    const canonicalSource = path.join(root, "source.txt");
+    const beforeCanonicalSource = fs.readFileSync(canonicalSource);
     for (let turn = 0; turn < 2; turn++) {
-      const current = operation(root, false);
+      const current = await startFixtureTaskHost(
+        root,
+        `borrowed-${workspaceId ?? "direct"}-${turn}`,
+        cleanupOperations,
+        {
+          instruction: "元の作業ツリーだけを編集する",
+          acceptanceCriteria: ["元の作業領域を試行後も保つ"],
+          allowedPaths: ["source.txt"],
+          readPaths: ["source.txt"],
+        },
+        workspaceId ?? "direct",
+      );
       try {
-        const borrowed = bindExecutionSnapshot(
-          current.bound.repositoryBindingCapability,
-          current.managementCapability,
-          current.mountCapability,
-          ["source.txt"],
-          target,
-        );
-        assert.ok(borrowed?.status === "materialized");
-        if (borrowed?.status !== "materialized") return;
-        const deliver = async (
-          observation: ReturnType<typeof projectBorrowedExecutionResult>,
-          failed = false,
-        ) => {
-          const delivered = await runTestSingleTaskAttempt(
-            {
-              startTask: () => ({
-                status: "started",
-                controlCapability: {},
-                completion: Promise.resolve({
-                  status: failed ? "blocked" : "completed",
-                  reason: failed
-                    ? "coordinator_task_candidate_verification_failed"
-                    : "coordinator_task_workspace_review_completed",
-                  cleanupConfirmed: !failed,
-                  manualRecoveryRequired: failed,
-                  processRestartRequired: failed,
-                  hostRecoveryId: null,
-                  dockerRecoveryIds: failed
-                    ? [
-                        "docker-task." +
-                          "1".repeat(64) +
-                          "." +
-                          "2".repeat(64) +
-                          "." +
-                          "3".repeat(64),
-                      ]
-                    : [],
-                  canonicalRepositoryChanged:
-                    observation.canonicalRepositoryChanged,
-                  workspaceResult: observation,
-                }),
-              }),
-              cancelTask: () => ({}),
-            },
-            {
-              attemptId: "attempt-observation",
-              operationId: "operation-observation",
-              authorityBindingId: "authority-observation",
-              repositoryRevision: base,
-              taskRequest: {},
-              repositoryRoot: root,
-              workspaceTarget: target,
-              cancellationSignal: new AbortController().signal,
-            },
-          );
-          assert.equal(delivered.status, failed ? "blocked" : "completed");
-          if (failed) {
-            assert.equal(
-              delivered.reason,
-              "coordinator_task_candidate_verification_failed",
-            );
-            assert.equal(delivered.cleanupConfirmed, false);
-            assert.equal(delivered.manualRecoveryRequired, true);
-            assert.equal(delivered.processRestartRequired, true);
-            assert.deepEqual(delivered.recoveryIds, [
-              "docker-task." +
-                "1".repeat(64) +
-                "." +
-                "2".repeat(64) +
-                "." +
-                "3".repeat(64),
-            ]);
-          }
-          assert.deepEqual(delivered.workspaceResult, observation);
-          return observation;
-        };
-        assert.equal(
-          (await deliver(projectBorrowedExecutionResult(target))).changedPaths,
-          null,
-        );
         assert.equal(
           readBorrowedExecutionBinding(current.managementCapability)?.target
             .executionTree,
@@ -562,25 +3225,32 @@ test("借用Workspaceは開始時dirtyを保持し二Task後も同Treeを残す"
         );
         assert.equal(providerBinding.mounts.workspace, tree);
         assert.ok("workspaceProtection" in providerBinding);
+        assert.equal(
+          fs.readFileSync(
+            path.join(providerBinding.mounts.workspace, "source.txt"),
+            "utf8",
+          ),
+          turn === 1
+            ? "turn-0\n"
+            : workspaceId
+              ? "prior task\n"
+              : "shared dirty\n",
+        );
         fs.writeFileSync(path.join(tree, "source.txt"), `turn-${turn}\n`);
         fs.writeFileSync(path.join(internal, "state.json"), `state-${turn}\n`);
-        const observation = projectBorrowedExecutionResult(target);
-        const delivered = await deliver(observation);
-        assert.equal(delivered.changedPaths, null);
-        assert.equal(
-          delivered.canonicalRepositoryChanged,
-          workspaceId === null ? null : false,
-        );
-        if (workspaceId === null && turn === 0)
-          assert.equal((await deliver(observation, true)).changedPaths, null);
       } finally {
-        cleanupOwnedOperationDirectories(current.owned);
+        current.finish();
       }
       assert.equal(
         fs.readFileSync(path.join(tree, "source.txt"), "utf8"),
         `turn-${turn}\n`,
       );
       assert.deepEqual(fs.readFileSync(gitFile), beforeGit);
+      if (workspaceId)
+        assert.deepEqual(
+          fs.readFileSync(canonicalSource),
+          beforeCanonicalSource,
+        );
     }
     if (workspaceId)
       assert.equal(
@@ -769,17 +3439,9 @@ function snapshotRepositoryFiles(root: string) {
 }
 
 /** 借用済みTreeのReviewer準備にはGit一覧を要求しない。 @trace RFD-IT-013 */
-test("Reviewerの準備はGitを起動せず借用済みWorkspaceだけを使う", (t) => {
-  const runtime = operation(repository(t));
-  const binding = runtime.bound.repositoryBindingCapability;
-  assert.equal(
-    bindExecutionSnapshot(
-      binding,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    )?.status,
-    "materialized",
-  );
+test("Reviewerの準備はGitを起動せず借用済みWorkspaceだけを使う", async (t) => {
+  const runtime = await startReviewerFixture(repository(t));
+  const binding = runtime.policySource;
   const original = childProcess.spawnSync;
   const calls: string[] = [];
   const git = t.mock.method(
@@ -806,133 +3468,248 @@ test("Reviewerの準備はGitを起動せず借用済みWorkspaceだけを使う
   }
 });
 
-const fixtureTargets = new WeakMap<
-  object,
-  NonNullable<ReturnType<typeof inspectBorrowedExecutionTarget>>
->();
+/** 実マージの競合をレビュー準備・Host回収で変更しない。 @trace RFD-IT-013 */
+test("競合中のDirectとIsolationはレビュー準備と回収でGitの状態を変えない", async (t) => {
+  for (const mode of ["direct", "isolation"] as const) {
+    await t.test(mode, async (t) => {
+      const { root, commitId, cleanupOperations } = repository(t);
+      const git = (directory: string, ...args: string[]) =>
+        fixtureGit(directory, args);
+      git(root, "read-tree", "HEAD");
+      git(root, "checkout-index", "--all");
+      const file = "README.md";
+      const commit = (directory: string, value: string) => {
+        fs.writeFileSync(path.join(directory, file), `${value}\n`);
+        git(directory, "add", "--", file);
+        git(directory, "commit", "--quiet", "-m", value);
+        return git(directory, "rev-parse", "HEAD");
+      };
+      git(root, "switch", "-qc", "incoming");
+      const incoming = commit(root, "incoming");
+      git(root, "switch", "--quiet", "main");
 
-/**
- * 上位役の試験fixtureが解決した対象を実行境界へ渡す。
- * @responsibility 旧複製を復活させず、読取り範囲・拒否例を同じ実Treeで検査する。
- * @trace RFD-IT-013
- * @precondition 自己生成の実Git Worktreeをfixtureが所有する。
- * @stimulus 対象と読取りPathを本番の借用入口へ渡す。
- * @observation 借用結果又は拒否。
- * @oracle 呼出し元が変更範囲・安全境界を照合する。
- * @cleanup Worktreeを含む自己生成Rootを試験終了時に回収する。
- * @boundary 上位fixtureとCoordinator。製品にWorkspace解決を追加しない。
- */
-function bindExecutionSnapshot(
-  binding: unknown,
-  management: unknown,
-  mount: unknown,
-  readPaths?: unknown,
-  target?: unknown,
+      const located = getRepository(root);
+      assert.equal(located.status, "completed");
+      const allowed = () => true;
+      const access = {
+        ...createDefinitionStorageTarget(located.capability, root, "fixture"),
+        root: { directory: root },
+        revalidate: allowed,
+        projectId: "fixture",
+        authorizeWorkRead: allowed,
+        authorizeWorkWrite: allowed,
+        canOfferWorkActions: allowed,
+      };
+      assert.equal(
+        prepareFixtureWorkStorage(access, access.prepareDirectory).status,
+        "ready",
+      );
+      const workspaceId =
+        mode === "direct"
+          ? "direct"
+          : registerFixtureWorkspace(root, commitId, cleanupOperations);
+      const tree =
+        mode === "direct"
+          ? root
+          : path.join(root, workspaceWorktreeTarget(workspaceId).relativePath);
+      const head = commit(tree, "workspace");
+      assert.throws(() => git(tree, "merge", "--no-edit", incoming), {
+        status: 1,
+      });
+      const gitFile = (name: string) =>
+        git(tree, "rev-parse", "--path-format=absolute", "--git-path", name);
+      const gitPaths = [
+        gitFile("index"),
+        gitFile("MERGE_HEAD"),
+        path.join(tree, file),
+      ];
+      const before = gitPaths.map((name) => fs.readFileSync(name));
+      assert.equal(before[1]?.toString("utf8").trim(), incoming);
+      assert.match(before[2]?.toString("utf8") ?? "", /^<<<<<<< /mu);
+      const unmerged = git(tree, "ls-files", "--unmerged");
+      assert.equal(unmerged.split("\n").length, 3);
+      assert.ok(unmerged.split("\n").every((row) => row.endsWith(`\t${file}`)));
+      const beforeRefs = git(
+        root,
+        "for-each-ref",
+        "--format=%(refname) %(objectname)",
+      );
+      const verifyUnchanged = () => {
+        assert.deepEqual(
+          gitPaths.map((name) => fs.readFileSync(name)),
+          before,
+        );
+        assert.equal(git(tree, "rev-parse", "HEAD"), head);
+        assert.equal(git(tree, "ls-files", "--unmerged"), unmerged);
+        assert.equal(
+          git(root, "for-each-ref", "--format=%(refname) %(objectname)"),
+          beforeRefs,
+        );
+      };
+
+      const taskId = "merge-review";
+      assert.equal(
+        createAuthorizedWorkDefinition(
+          access,
+          {
+            kind: "task",
+            id: taskId,
+            objectiveId: null,
+            definition: {
+              instruction: "競合を解消する",
+              acceptanceCriteria: ["競合を確認した"],
+              allowedPaths: [file],
+              readPaths: [],
+            },
+          },
+          allowed,
+        ).status,
+        "created",
+      );
+      let settled = false;
+      cleanupOperations.push(() =>
+        assert.ok(settled, "終端とGitの保全が未確認のため試験領域を保持する"),
+      );
+      const admitted = await executeWorkAttemptOperation(access, {
+        kind: "admit",
+        input: { kind: "task", taskId, workspaceId },
+      });
+      assert.equal(admitted.status, "queued");
+      const prepared = await prepareWorkspaceWorkAttempt(
+        access,
+        workspaceId,
+        {
+          taskId,
+          attemptId: admitted.attemptId,
+        },
+        "standalone",
+      );
+      assert.equal(prepared.status, "prepared");
+      const signal = new AbortController().signal;
+      let hostPath: string | undefined;
+      try {
+        const opened = prepared.openHost(signal);
+        assert.equal(opened.status, "opened");
+        assert.ok(opened.recoveryId);
+        assert.match(opened.recoveryId, /^host-operation\.OP-[0-9]+$/u);
+        hostPath = path.join(
+          root,
+          ".crdd",
+          "coordinator",
+          opened.recoveryId.slice("host-operation.".length),
+        );
+        assert.ok(fs.lstatSync(hostPath).isDirectory());
+        assert.equal(prepared.observeHostRecoveryId(), opened.recoveryId);
+        const mount = prepared.prepareExecutionMount();
+        assert.equal(mount.status, "prepared");
+        const source = bindWorkExternalSendPolicySource(
+          mount.managementCapability,
+        );
+        assert.ok(source);
+        const projection = prepareReviewerWorkspace(
+          source,
+          mount.managementCapability,
+          mount.mountCapability,
+        );
+        assert.equal(projection?.workspaceReview, true);
+        const borrowed = readOwnedReviewerWorkspace(
+          mount.managementCapability,
+          projection.candidateSnapshotId,
+        );
+        assert.equal(borrowed?.directory, tree);
+        verifyUnchanged();
+      } finally {
+        const ended = await prepared.settle({
+          cleanup: "confirmed",
+          outcome: "cancelled",
+        });
+        assert.equal(ended.status, "settled");
+        const { directory, name } = prepared.launch.reference;
+        assert.throws(() => fs.lstatSync(path.join(directory, name)), {
+          code: "ENOENT",
+        });
+      }
+      assert.ok(hostPath);
+      const removedHost = hostPath;
+      assert.throws(() => fs.lstatSync(removedHost), { code: "ENOENT" });
+      verifyUnchanged();
+      settled = true;
+    });
+  }
+});
+
+/** 検証用のIsolationを、製品のWorkspace登録で作る。 @trace RFD-IT-013 */
+function registerFixtureWorkspace(
+  root: string,
+  baseCommit: string,
+  onExit: (() => void)[],
 ) {
-  return materializeReceivedTarget(
-    binding,
-    management,
-    mount,
-    readPaths,
-    target ??
-      (binding && typeof binding === "object"
-        ? fixtureTargets.get(binding)
-        : undefined),
+  const workspaceId = randomUUID();
+  let confirmed = false;
+  onExit.push(() =>
+    assert.ok(
+      confirmed,
+      `fixture_workspace_creation_unconfirmed: ${workspaceId}`,
+    ),
   );
+  const created = createWorkspace(
+    root,
+    {
+      workspaceId,
+      name: "試験用の作業領域",
+      baseBranch: "main",
+      baseCommit,
+      acceptUncommittedChangesExcluded: true,
+    },
+    () => true,
+    "test-owner",
+  );
+  assert.equal(created.status, "completed", JSON.stringify(created, null, 2));
+  assert.equal(created.value.status, "observed");
+  assert.equal(created.value.git.status, "completed");
+  confirmed = true;
+  return workspaceId;
 }
 
-/**
- * operationのTest準備責務を実行する。
- *
- * @responsibility operationがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
- * @trace RFD-IT-013
- * @precondition 呼出し元Test Caseが必要な入力を渡す。
- * @stimulus operationを呼び出す。
- * @observation 返却値、生成fixtureまたは観測値を取得する。
- * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
- * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
- * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
- */
-function operation(
-  fixture: string | ReturnType<typeof repository>,
-  automaticCleanup = true,
+/** 現行のTask受付とHost準備から、選択済みの借用Treeを渡す。 @trace RFD-IT-013 */
+async function startReviewerFixture(
+  fixture: ReturnType<typeof repository>,
+  definition?: Parameters<typeof startFixtureTaskHost>[3],
 ) {
-  const repositoryRoot = typeof fixture === "string" ? fixture : fixture.root;
-  const verified = getRepository(repositoryRoot);
-  assert.equal(verified.status, "completed");
-  assert.ok(verified.capability);
-  const owned = createOwnedOperationDirectories({
-    root: verified.capability,
-    purpose: "task",
-    recordingCurrent: () => true,
-  });
-  if (automaticCleanup) {
-    assert.notEqual(typeof fixture, "string");
-    if (typeof fixture !== "string")
-      fixture.cleanupOperations.push(() => {
-        cleanupOwnedOperationDirectories(owned);
-        assert.throws(() => fs.lstatSync(owned.root), { code: "ENOENT" });
-      });
-  }
-  const contextCapability = createOwnedOperationContextCapability(owned);
-  const mountCapability = createOwnedMountCapability(owned);
-  const managementCapability = createOwnedOperationManagementCapability(
-    contextCapability,
-    mountCapability,
+  const { root, commitId, cleanupOperations } = fixture;
+  const workspaceId = registerFixtureWorkspace(
+    root,
+    commitId,
+    cleanupOperations,
   );
-  const bound = bindRepositoryOperation(managementCapability, repositoryRoot);
-  assert.ok(bound);
-  let workspace = verifyOwnedOperationManagementMountBinding(
-    managementCapability,
-    mountCapability,
-  ).mounts.workspace;
-  if (automaticCleanup) {
-    const root = getRepository(repositoryRoot);
-    assert.equal(root.status, "completed");
-    if (root.status !== "completed") throw new Error("fixture_root_missing");
-    const workspaceId = randomUUID();
-    const base = fs
-      .readFileSync(path.join(repositoryRoot, ".git/refs/heads/main"), "utf8")
-      .trim();
-    const created = createWorktree(root.capability, {
-      ...workspaceWorktreeTarget(workspaceId),
-      baseCommit: base,
-    });
-    assert.equal(created.status, "completed", JSON.stringify(created));
-    workspace = path.join(
-      repositoryRoot,
-      ".crdd/workspaces",
-      workspaceId,
-      "worktree",
-    );
-    fixtureTargets.set(bound.repositoryBindingCapability, {
-      workspaceId,
-      ownerRepositoryRoot: repositoryRoot,
-      executionTree: workspace,
-      baseCommit: base,
-      head: base,
-    });
-  }
-  return Object.freeze({
-    owned,
-    mountCapability,
-    managementCapability,
-    bound,
+  const beforeBorrowing = snapshotRepositoryFiles(root);
+  const host = await startFixtureTaskHost(
+    root,
+    "review-fixture",
+    cleanupOperations,
+    definition,
+    workspaceId,
+  );
+  const policySource = bindWorkExternalSendPolicySource(
+    host.managementCapability,
+  );
+  assert.ok(policySource);
+  const borrowed = readBorrowedExecutionBinding(host.managementCapability);
+  assert.ok(borrowed);
+  const workspace = borrowed.target.executionTree;
+  assert.equal(
     workspace,
-  });
+    path.join(root, workspaceWorktreeTarget(workspaceId).relativePath),
+  );
+  assert.deepEqual(snapshotRepositoryFiles(root), beforeBorrowing);
+  return { ...host, policySource, workspace };
 }
 
 /** 大きいファイルがある借用Treeを本文コピーなしで引き渡す。 @trace RFD-IT-013 */
-test("1MiB超のFileも本文を複製せず借用済みWorkspaceでレビューする", (t) => {
+test("1MiB超のFileも本文を複製せず借用済みWorkspaceでレビューする", async (t) => {
   const source = repository(t);
-  const runtime = operation(source);
+  const runtime = await startReviewerFixture(source);
   const beforeFiles = snapshotRepositoryFiles(source.root);
-  const materialized = bindExecutionSnapshot(
-    runtime.bound.repositoryBindingCapability,
-    runtime.managementCapability,
-    runtime.mountCapability,
-  );
-  assert.equal(materialized?.status, "materialized");
   const relative = "src/large.txt";
   const content = "a".repeat(1024 * 1024 + 1);
   fs.writeFileSync(path.join(runtime.workspace, relative), content);
@@ -943,7 +3720,7 @@ test("1MiB超のFileも本文を複製せず借用済みWorkspaceでレビュー
     ).mounts;
   const projectionBefore = fs.readdirSync(projectionDirectory).sort();
   const projection = prepareReviewerWorkspace(
-    runtime.bound.repositoryBindingCapability,
+    runtime.policySource,
     runtime.managementCapability,
     runtime.mountCapability,
   );
@@ -967,20 +3744,16 @@ test("1MiB超のFileも本文を複製せず借用済みWorkspaceでレビュー
 });
 
 /** 実行の個別入力にない通常ファイルも選択済みTree内のレビュー対象になる。 @trace RFD-IT-013 */
-test("Reviewerの対象は実行の個別入力ではなく選択済みWorkspace全体", (t) => {
+test("Reviewerの対象は実行の個別入力ではなく選択済みWorkspace全体", async (t) => {
   const source = repository(t);
-  const runtime = operation(source);
-  const binding = runtime.bound.repositoryBindingCapability;
+  const runtime = await startReviewerFixture(source, {
+    instruction: "対象のソースを確認する",
+    acceptanceCriteria: ["作業領域のソースを確認した"],
+    readPaths: ["src/index.ts"],
+    allowedPaths: ["src/index.ts"],
+  });
+  const binding = runtime.policySource;
   const before = snapshotRepositoryFiles(source.root);
-  assert.equal(
-    bindExecutionSnapshot(
-      binding,
-      runtime.managementCapability,
-      runtime.mountCapability,
-      ["src/"],
-    )?.status,
-    "materialized",
-  );
   fs.writeFileSync(path.join(runtime.workspace, "notes.txt"), "review context");
   fs.writeFileSync(path.join(runtime.workspace, "src", "index.ts"), "inside");
   const projection = prepareReviewerWorkspace(
@@ -1022,20 +3795,14 @@ for (const [scenario, label] of [
    * @cleanup Test本文または登録済みhookが作成資源を清掃する。
    * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
    */
-  test(`実行後workspaceの${label}は構造条件だけで判定し元Repositoryを保持する`, (t) => {
+  test(`実行後workspaceの${label}は構造条件だけで判定し元Repositoryを保持する`, async (t) => {
     if (scenario === "junction" && process.platform !== "win32") {
       t.skip("Windows junction boundary only");
       return;
     }
     const source = repository(t);
-    const runtime = operation(source);
+    const runtime = await startReviewerFixture(source);
     const beforeFiles = snapshotRepositoryFiles(source.root);
-    const materialized = bindExecutionSnapshot(
-      runtime.bound.repositoryBindingCapability,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    );
-    assert.equal(materialized?.status, "materialized");
     const workspaceIdentity = fs.lstatSync(runtime.workspace, { bigint: true });
     const linkPath = path.join(runtime.workspace, "src", "linked");
     let linkCreated = false;
@@ -1078,7 +3845,7 @@ for (const [scenario, label] of [
         assert.equal(fs.lstatSync(linkPath).isSymbolicLink(), true);
       }
       const captured = prepareReviewerWorkspace(
-        runtime.bound.repositoryBindingCapability,
+        runtime.policySource,
         runtime.managementCapability,
         runtime.mountCapability,
       );
@@ -1101,72 +3868,119 @@ for (const [scenario, label] of [
 }
 
 /**
- * 偽Capabilityと動的allowed pathをFilesystem Effectへ昇格しないを検証する。
+ * 偽の権限、別の作業領域、動的な読取りパスを、現行の試行に結び付けない。
  *
- * @responsibility 偽Capabilityと動的allowed pathをFilesystem Effectへ昇格しないの合否判定を所有する。
+ * @responsibility Task定義の入力検査と、未結合Hostの借用先検査を区別する。
  * @trace RFD-IT-013
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 偽Capabilityと動的allowed pathをFilesystem Effectへ昇格しないの対象操作を実行する。
+ * @stimulus 不正入力を個別に拒否し、本物のHostと対象で成功する対照を取る。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary RFD-IT-013=Direct Boundary: coordinator Test Source→対象契約
  */
-test("偽Capabilityと動的allowed pathをFilesystem Effectへ昇格しない", (t) => {
+test("偽Capability・別Workspace・動的readPathsをFilesystem Effectへ昇格しない", async (t) => {
   const source = repository(t);
-  const runtime = operation(source);
-  const ownedWorkspace = verifyOwnedOperationManagementMountBinding(
-    runtime.managementCapability,
-    runtime.mountCapability,
-  ).mounts.workspace;
-  const before = fs.readdirSync(ownedWorkspace);
-  for (const target of [undefined, {}]) {
-    assert.equal(
-      materializeReceivedTarget(
-        runtime.bound.repositoryBindingCapability,
-        runtime.managementCapability,
-        runtime.mountCapability,
-        undefined,
-        target,
-      ),
-      null,
-    );
-    assert.deepEqual(fs.readdirSync(ownedWorkspace), before);
-  }
-  assert.equal(
-    bindExecutionSnapshot(
-      {},
-      runtime.managementCapability,
-      runtime.mountCapability,
-    ),
-    null,
+  const { root, commitId, cleanupOperations } = source;
+  const workspaceId = registerFixtureWorkspace(
+    root,
+    commitId,
+    cleanupOperations,
   );
-  const materialized = bindExecutionSnapshot(
-    runtime.bound.repositoryBindingCapability,
-    runtime.managementCapability,
-    runtime.mountCapability,
-  );
-  if (materialized?.status !== "materialized") {
-    assert.fail("workspace must materialize");
-  }
-  const dynamicAllowedPaths = new Proxy([], {
-    getOwnPropertyDescriptor() {
-      throw new Error("must not execute");
-    },
+  const definition = {
+    instruction: "許可されたソースだけを参照する",
+    acceptanceCriteria: ["別の作業領域を使わない"],
+    allowedPaths: ["src/index.ts"],
+    readPaths: ["src/index.ts"],
+  };
+  let trapCalls = 0;
+  const rejectProxyTrap = () => {
+    trapCalls++;
+    throw Error("must not run any Proxy trap");
+  };
+  const readPaths = new Proxy(definition.readPaths, {
+    get: rejectProxyTrap,
+    getOwnPropertyDescriptor: rejectProxyTrap,
+    ownKeys: rejectProxyTrap,
   });
-  assert.equal(
-    bindExecutionSnapshot(
-      runtime.bound.repositoryBindingCapability,
-      runtime.managementCapability,
-      runtime.mountCapability,
-      dynamicAllowedPaths,
+  const storage = path.join(root, ".crdd");
+  const beforeDefinition = fs.readdirSync(storage, { recursive: true }).sort();
+  assert.deepEqual(
+    createAuthorizedWorkDefinition(
+      {
+        root: { directory: root },
+        principalId: "test-owner",
+        revalidate: () => true,
+      },
+      {
+        kind: "task",
+        id: "rejected-dynamic-paths",
+        objectiveId: null,
+        definition: { ...definition, readPaths },
+      },
+      () => assert.fail("invalid Task reached authorization"),
+      () => assert.fail("invalid Task reached storage preparation"),
     ),
+    { status: "blocked", reason: "invalid_input" },
+  );
+  assert.equal(trapCalls, 0);
+  assert.deepEqual(
+    fs.readdirSync(storage, { recursive: true }).sort(),
+    beforeDefinition,
+  );
+  const { owned, head } = await openFixtureTaskHost(
+    root,
+    "protective-mount",
+    cleanupOperations,
+    definition,
+    workspaceId,
+  );
+  const target = {
+    workspaceId,
+    ownerRepositoryRoot: root,
+    executionTree: path.join(
+      root,
+      workspaceWorktreeTarget(workspaceId).relativePath,
+    ),
+    baseCommit: head,
+    head,
+  };
+  const projection = path.join(owned.root, "projection");
+  const beforeProjection = fs.readdirSync(projection);
+  const beforeTree = snapshotRepositoryFiles(target.executionTree);
+  let fakeRevalidations = 0;
+  assert.equal(
+    prepareWorkExecutionMount({ ...owned }, target, () => {
+      fakeRevalidations++;
+      return target;
+    }),
     null,
+  );
+  assert.equal(fakeRevalidations, 0);
+  const other = { ...target, workspaceId: "direct", executionTree: root };
+  assert.equal(
+    prepareWorkExecutionMount(owned, other, () => other),
+    null,
+  );
+  assert.equal(
+    prepareWorkExecutionMount(owned, target, () => ({
+      ...target,
+      head: "f".repeat(40),
+    })),
+    null,
+  );
+  assert.deepEqual(fs.readdirSync(projection), beforeProjection);
+  assert.deepEqual(snapshotRepositoryFiles(target.executionTree), beforeTree);
+  const mounted = prepareWorkExecutionMount(owned, target, () => target);
+  assert.ok(mounted);
+  assert.deepEqual(
+    readBorrowedExecutionBinding(mounted.managementCapability)?.target,
+    target,
   );
 });
 
 /** 借用Treeの機密はコピーせずパスを遮蔽し、機密を含む名前は拒否する。 @trace RFD-IT-013 */
-test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を含む名前は拒否する", (t) => {
+test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を含む名前は拒否する", async (t) => {
   for (const scenario of [
     "path",
     "directory",
@@ -1174,13 +3988,7 @@ test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を
     "content",
   ] as const) {
     const source = repository(t);
-    const runtime = operation(source);
-    const materialized = bindExecutionSnapshot(
-      runtime.bound.repositoryBindingCapability,
-      runtime.managementCapability,
-      runtime.mountCapability,
-    );
-    assert.equal(materialized?.status, "materialized");
+    const runtime = await startReviewerFixture(source);
     const relativePath =
       scenario === "path"
         ? ".env"
@@ -1202,7 +4010,7 @@ test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を
       );
     }
     const projection = prepareReviewerWorkspace(
-      runtime.bound.repositoryBindingCapability,
+      runtime.policySource,
       runtime.managementCapability,
       runtime.mountCapability,
     );
@@ -1211,10 +4019,7 @@ test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を
     } else {
       assert.ok(projection?.workspaceReview);
       assert.deepEqual(projection.files, []);
-      assert.equal(
-        projection.withheldFileCount,
-        scenario === "content" ? 1 : 0,
-      );
+      assert.equal(projection.withheldFileCount, 1, scenario);
       const owned = readOwnedReviewerWorkspace(
         runtime.managementCapability,
         projection.candidateSnapshotId,
@@ -1233,21 +4038,14 @@ test("Reviewerは機密ファイル・ディレクトリを覆い、機密値を
 });
 
 /** 遮蔽と作業ツリーの相関を確認し、再準備後に旧根拠で開かない。 @trace RFD-IT-013 */
-test("ReviewerのWorkspaceは候補に結び付き再準備後に旧候補では開けない", (t) => {
+test("ReviewerのWorkspaceは候補に結び付き再準備後に旧候補では開けない", async (t) => {
   const source = repository(t);
-  const runtime = operation(source);
-  const materialized = bindExecutionSnapshot(
-    runtime.bound.repositoryBindingCapability,
-    runtime.managementCapability,
-    runtime.mountCapability,
-    ["README.md"],
-  );
-  assert.equal(materialized?.status, "materialized");
+  const runtime = await startReviewerFixture(source);
   const target = path.join(runtime.workspace, "README.md");
   fs.writeFileSync(target, "candidate\n");
   const prepare = () =>
     prepareReviewerWorkspace(
-      runtime.bound.repositoryBindingCapability,
+      runtime.policySource,
       runtime.managementCapability,
       runtime.mountCapability,
     );
@@ -1281,66 +4079,87 @@ test("ReviewerのWorkspaceは候補に結び付き再準備後に旧候補では
  * 親削除後の読取り失敗を存在確認済みへ補完しない。
  * @responsibility 技術回収成立と上位親Directoryの観測不明を分離する。
  * @trace RFD-IT-013
- * @precondition 今回作成した空のWorkspace親。
+ * @precondition 分割保存を使う、今回作成した独立作業領域。
  * @stimulus 実rmdir後の親lstatだけEIO。
- * @observation 回収段階・保存投影・実体不存在。
- * @oracle WorktreeとBranchの成立を維持し親だけnull、全体blocked。
+ * @observation 公開結果と、観測を復元した後の専用資源の不存在。
+ * @oracle 不明を成功とせず、同じIDの再処置は対象なし。正本は変更しない。
  * @cleanup 差替え解除後、今回Rootだけ回収する。
- * @boundary 非AIの局所Filesystem試験。
+ * @boundary 分割保存・実Git。実AI・実Dockerなし。
  */
 test("Workspace親の削除後観測不明は未確認のまま保存へ返す", (t) => {
-  const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-  const root = fs.mkdtempSync(
-    path.join(parent, "workspace-parent-observation-"),
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "workspace-parent-observation-",
   );
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fixtureGit(root, ["init", "--initial-branch=main", "--template="]);
   const id = randomUUID();
   const target = workspaceWorktreeTarget(id);
-  const directory = path.join(root, ".crdd", "workspaces", id);
-  fs.mkdirSync(directory, { recursive: true });
-  const original = fs.lstatSync;
-  Reflect.set(fs, "lstatSync", ((file, ...args) => {
-    if (String(file) === directory && !fs.existsSync(directory))
-      throw Object.assign(new Error("synthetic"), { code: "EIO" });
-    return Reflect.apply(original, fs, [file, ...args]);
-  }) as typeof fs.lstatSync);
-  let result: RepositoryWorktreeResult;
-  try {
-    result = workspaceWorktreeResult(
-      root,
-      id,
+  const directory = path.join(root, path.dirname(target.relativePath));
+  const created = createWorkspace(
+    root,
+    { ...input, workspaceId: id },
+    authority.revalidate,
+  );
+  assert.equal(created.status, "completed");
+  assert.equal(created.value.status, "observed");
+  assert.equal(created.value.git.status, "completed");
+  const discard = () =>
+    executeWorkspaceRegistrationMutation(
       {
-        status: "completed",
-        reason: "worktree_operation_completed",
-        relativePath: target.relativePath,
-        branch: target.branch,
-        expectedCommit: "a".repeat(40),
-        effectIssued: true,
-        worktreeRemoved: true,
-        branchRemoved: true,
-        parentDirectoryRetained: true,
-        observation: {
-          registered: false,
-          directoryPresent: false,
-          branchHead: null,
-          head: null,
-          locked: false,
-          prunable: false,
-          dirty: null,
-        },
+        root: authority.root,
+        principalId: authority.principalId,
+        authorizeWorkWrite: authority.revalidate,
       },
-      true,
+      id,
+      { kind: "delete", fields: {} },
     );
+  const lstat = fs.lstatSync;
+  const rmdir = fs.rmdirSync;
+  let removed = false;
+  let observationFailed = false;
+  const watchRemoval = t.mock.method(
+    fs,
+    "rmdirSync",
+    (...args: Parameters<typeof rmdir>) => {
+      rmdir(...args);
+      if (String(args[0]) === directory) removed = true;
+    },
+  );
+  const failObservation = t.mock.method(
+    fs,
+    "lstatSync",
+    (...args: Parameters<typeof lstat>) => {
+      if (String(args[0]) === directory && removed) {
+        observationFailed = true;
+        throw Object.assign(new Error("synthetic"), { code: "EIO" });
+      }
+      return lstat(...args);
+    },
+  );
+  try {
+    assert.deepEqual(discard(), {
+      status: "unconfirmed",
+      reason: "workspace_unavailable",
+      workspaceId: id,
+    });
   } finally {
-    Reflect.set(fs, "lstatSync", original);
+    failObservation.mock.restore();
+    watchRemoval.mock.restore();
   }
-  assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "worktree_parent_cleanup_unconfirmed");
-  assert.equal(result.workspaceDirectoryRetained, null);
-  assert.equal(result.worktreeRemoved, true);
-  assert.equal(result.branchRemoved, true);
+  assert.equal(observationFailed, true);
   assert.throws(() => fs.lstatSync(directory), { code: "ENOENT" });
+  assert.equal(
+    childProcess.spawnSync(
+      "git",
+      ["show-ref", "--exists", `refs/heads/${target.branch}`],
+      { cwd: root, windowsHide: true },
+    ).status,
+    2,
+  );
+  assert.equal(git("rev-parse", "HEAD"), input.baseCommit);
+  assert.deepEqual(discard(), {
+    status: "blocked",
+    reason: "workspace_missing",
+  });
 });
 
 /**
@@ -1354,7 +4173,7 @@ test("Workspace親の削除後観測不明は未確認のまま保存へ返す",
  * @cleanup fixture終了時にまとめて回収。
  * @boundary 実Git、外部通信なし。
  */
-function fixtureGit(root: string, args: string[], hooks = false) {
+function fixtureGit(root: string, args: string[]) {
   const empty = process.platform === "win32" ? "NUL" : os.devNull;
   return execFileSync(
     "git",
@@ -1363,7 +4182,8 @@ function fixtureGit(root: string, args: string[], hooks = false) {
       root,
       "-c",
       "commit.gpgSign=false",
-      ...(!hooks ? ["-c", `core.hooksPath=${empty}`] : []),
+      "-c",
+      `core.hooksPath=${empty}`,
       ...args,
     ],
     {

@@ -11,11 +11,12 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import type { TaskResult } from "../../../ai-adapter/src/provider/task-result.ts";
-import { createExecutorTestCandidate } from "../support/executor-test.ts";
-import type { ExecutorTestDependencies } from "../support/executor-test.ts";
-import { attemptPlan, attemptTarget } from "../fixtures/attempt-plan.ts";
 import { prepareAttempt } from "../../src/lifecycle/attempt.ts";
 import type { AttemptRequest } from "../../src/lifecycle/types.ts";
+import { attemptPlan, attemptTarget } from "../fixtures/attempt-plan.ts";
+import type { ExecutorTestDependencies } from "../support/executor-test.ts";
+import { createExecutorTestCandidate } from "../support/executor-test.ts";
+import { bindIsolationSteps } from "../support/isolation-steps.ts";
 
 /** 全体読取りはReviewer限定で、既存の空ソースを実行コンテナにだけ渡す。 @trace ERB-UT-023 */
 test("全体Reviewerだけに読取り専用のファイル・ディレクトリ保護を接続する", () => {
@@ -116,22 +117,37 @@ test("レビュー所見は清掃後の同一完了結果で返し、Executorは
   ] as const) {
     const management = {},
       recovery = {};
-    const plan = {
-      ...attemptPlan(),
-      operationMode: "isolated_task" as const,
-      taskRole: "reviewer" as const,
-      taskAttempt: mode === "rereview" ? (1 as const) : (0 as const),
-      taskPacketRef: `TASKPKT-${"A".repeat(32)}`,
-      taskPacketHash: "a".repeat(64),
-      providerInput: "synthetic",
-      taskWorkload: {
-        readPathCount: 1,
-        allowedPathCount: 1,
-        acceptanceCriterionCount: 1,
-        remediationFindingCount: 0,
+    const base = attemptPlan();
+    const prepared = prepareAttempt(
+      { randomBytes: (size) => Buffer.alloc(size, 1) },
+      {
+        kind: "attempt",
+        purpose: "task",
+        taskRole: "reviewer",
+        input: "synthetic",
+        additionalHosts: [],
+        selection: base.executionSelection,
+        target: {
+          ...attemptTarget(base, "C:/synthetic/work", "C:/synthetic/tmp"),
+          workspaceProtection: {
+            gitSourcePath: "C:/synthetic/git",
+            internalSourcePath: "C:/synthetic/internal",
+          },
+          reviewerMasks: [],
+        },
+        taskWorkload: {
+          readPathCount: 1,
+          allowedPathCount: 1,
+          acceptanceCriterionCount: 1,
+          remediationFindingCount: 0,
+        },
       },
-      workspaceSourcePath: "C:/synthetic/work",
-      workspaceMountMode: "read_only" as const,
+      { tmp: "C:/synthetic/tmp", management: "C:/synthetic/management" },
+    );
+    assert.ok(prepared);
+    const plan = {
+      ...prepared,
+      taskAttempt: mode === "rereview" ? (1 as const) : (0 as const),
     };
     const recoveryId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
     const events: string[] = [];
@@ -155,7 +171,6 @@ test("レビュー所見は清掃後の同一完了結果で返し、Executorは
     let callbackCalls = 0;
     let recoveryStarts = 0;
     const dependencies: ExecutorTestDependencies = {
-      effectExecutorAvailable: true,
       verifyRevision: (m, p) =>
         m === management && p.operationId === plan.operationId,
       beginRecovery: () => {
@@ -163,55 +178,48 @@ test("レビュー所見は清掃後の同一完了結果で返し、Executorは
         return { status: "ready", recoveryId, recoveryCapability: recovery };
       },
       verifyRecoveryBinding: () => true,
-      startCommand: (command) => ({
-        started: async () => true,
-        terminateAndWait: async () => true,
-        wait: async () => ({
-          status: 0,
-          signal: null,
-          stderr: "",
-          outputExceeded: false,
-          stdout:
-            command.purpose === "start_subscription_auth_probe_attached"
-              ? JSON.stringify({
-                  loggedIn: true,
-                  authMethod: "claude.ai",
-                  apiProvider: "firstParty",
-                  forcedLoginMethod: "claudeai",
-                  subscriptionType: "max",
-                })
-              : command.purpose === "start_provider_attached"
+      isolation: bindIsolationSteps({
+        start: (step) => ({
+          wait: async () => ({
+            status: 0,
+            signal: null,
+            stderr: "",
+            outputExceeded: false,
+            stdout:
+              step.key === "start_subscription_auth_probe_attached"
                 ? JSON.stringify({
-                    type: "result",
-                    subtype: "success",
-                    is_error: false,
-                    num_turns: 1,
-                    total_cost_usd: 0,
-                    result: JSON.stringify(review),
+                    loggedIn: true,
+                    authMethod: "claude.ai",
+                    apiProvider: "firstParty",
+                    forcedLoginMethod: "claudeai",
+                    subscriptionType: "max",
                   })
-                : command.purpose.startsWith("create_")
-                  ? "a".repeat(64)
-                  : "",
+                : step.key === "start_provider_attached"
+                  ? JSON.stringify({
+                      type: "result",
+                      subtype: "success",
+                      is_error: false,
+                      num_turns: 1,
+                      total_cost_usd: 0,
+                      result: JSON.stringify(review),
+                    })
+                  : step.action === "create"
+                    ? "a".repeat(64)
+                    : "",
+          }),
         }),
+        cleanup: (snapshot) => {
+          events.push("cleanup");
+          return {
+            confirmed: true,
+            configCleanupConfirmed: true,
+            observations: snapshot.resources.map(({ key, request }) => ({
+              key,
+              observation: request === "issued" ? "absent" : "not_requested",
+            })),
+          };
+        },
       }),
-      cleanupOwnedResources: async () => {
-        events.push("cleanup");
-        return {
-          confirmed: true,
-          processTreeTerminated: true,
-          containersAbsent: true,
-          networksAbsent: true,
-          resourceObservations: plan.isolationRequest.resources.map(
-            (resource) => ({
-              purpose:
-                resource.key as keyof import("../../../docker-isolation/tests/support/cleanup.ts").DockerResourceReceipts,
-              plannedResourceName: resource.name,
-              dockerId: "a".repeat(64),
-              observation: "absent" as const,
-            }),
-          ),
-        };
-      },
       recordDockerAbsence: () =>
         (mode === "absence_promise"
           ? Promise.reject(Error("synthetic_absence"))

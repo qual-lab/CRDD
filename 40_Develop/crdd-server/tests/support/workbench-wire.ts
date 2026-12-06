@@ -11,36 +11,6 @@ import type {
   ManagementResult,
   ManagementView,
 } from "../../src/service/access.ts";
-import type { ViewResponse } from "../../src/transport/api-types.ts";
-
-const fieldsByView = {
-  access: ["actionToken", "authenticated"],
-  artifact: ["repositoryId", "selectedRepositoryId", "artifact"],
-  "project-detail": ["project"],
-  "record-detail": [
-    "repositoryId",
-    "operationRepositoryId",
-    "record",
-    "recordActionsConfigured",
-  ],
-  main: [
-    "actionToken",
-    "projectData",
-    "portfolioAvailable",
-    "connection",
-    "selectedRepositoryId",
-    "recordActionsConfigured",
-    "repositoryActions",
-    "aiSelectionCatalog",
-    "aiSelectionManagement",
-    "aiRequest",
-  ],
-} as const satisfies {
-  [View in ViewResponse["view"]]: readonly Exclude<
-    keyof Extract<ViewResponse, { view: View }>,
-    "contract" | "view"
-  >[];
-};
 
 /** 管理Wireの公開Identityを、操作で指定した値又は固定文法と照合する。 @trace ERB-IT-021 */
 function assertManagementId(value: unknown, kind: "repository" | "uuid"): void {
@@ -85,41 +55,6 @@ function assertManagementRows(
     }
     if (view !== "users") assertManagementId(item.repositoryId, "repository");
   }
-}
-
-/** 返却された画面の共通契約と判別子を取得する。個々の値は利用する試験が確かめる。 @trace ERB-IT-021 */
-export function assertViewResponse(value: unknown): ViewResponse {
-  assert.ok(value && typeof value === "object" && !Array.isArray(value));
-  assert.ok("contract" in value && value.contract === "crdd/workbench/view/v1");
-  assert.ok("view" in value && typeof value.view === "string");
-  assert.ok(Object.hasOwn(fieldsByView, value.view));
-  const fields = fieldsByView[value.view as keyof typeof fieldsByView];
-  const optional = [];
-  if (value.view === "main" && "workspaceAccess" in value) {
-    assert.ok(
-      value.workspaceAccess === "read" ||
-        value.workspaceAccess === "write" ||
-        value.workspaceAccess === "unavailable",
-    );
-    optional.push("workspaceAccess");
-  }
-  if (value.view === "access" && "loginProviders" in value) {
-    assert.ok(
-      Array.isArray(value.loginProviders) && value.loginProviders.length > 0,
-    );
-    for (const provider of value.loginProviders) {
-      assert.ok(provider && typeof provider === "object");
-      assert.deepEqual(Object.keys(provider).sort(), ["displayName", "id"]);
-      assert.equal(typeof provider.displayName, "string");
-      assert.equal(typeof provider.id, "string");
-    }
-    optional.push("loginProviders");
-  }
-  assert.deepEqual(
-    Object.keys(value).sort(),
-    ["contract", "view", ...fields, ...optional].sort(),
-  );
-  return value as ViewResponse;
 }
 
 /** 管理操作の公開項目と改訂の相関を比較する。 @trace ERB-IT-021 */

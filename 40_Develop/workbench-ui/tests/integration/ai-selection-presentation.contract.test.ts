@@ -50,7 +50,6 @@ function selectionConfig() {
       executor: task,
       independent_reviewer: reviewer,
       result_integration: advice,
-      advice,
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},
@@ -59,7 +58,7 @@ function selectionConfig() {
 
 /**
  * 設定Snapshotと不正外形を分離する。
- * @responsibility 五役割・分類・Identityの描画対象を反証する。
+ * @responsibility 四役割・分類・Identityの描画対象を反証する。
  * @trace RCM-IT-005
  * @trace EST-IT-002
  * @precondition 純粋な合成設定。
@@ -184,6 +183,16 @@ test("AI設定GETは未設定・設定不正を扱い、観測不能を成功に
     requestAiSelection("repo.a", new AbortController().signal, false);
   let status = 200;
   let body: unknown;
+  const catalog = {
+    identity: "fixture",
+    catalog: { contract: "crdd/ai-model-catalog", models: [] },
+  };
+  const resource = (selection: unknown) => ({
+    selection,
+    catalog,
+    additionalHosts: null,
+    canSave: true,
+  });
   t.mock.method(globalThis, "fetch", (url: URL) => {
     assert.equal(url.pathname, "/api/repositories/repo.a/ai-selection");
     return Response.json(body, { status });
@@ -193,9 +202,18 @@ test("AI設定GETは未設定・設定不正を扱い、観測不能を成功に
     ["blocked", "ai_selection_file_invalid"],
     ["blocked", "ai_selection_config_invalid"],
   ] as const) {
-    body = { status: state, reason, snapshot: null };
+    body = resource({ status: state, reason, snapshot: null });
     assert.deepEqual(await read(), body);
   }
+  const missing = resource({
+    status: "missing",
+    reason: "ai_selection_not_configured",
+    snapshot: null,
+  });
+  body = { ...missing, canSave: false };
+  assert.equal((await read()).canSave, false);
+  body = { ...missing, canSave: "true" };
+  await assert.rejects(read, /workbench_selection_response_invalid/u);
   const details = {
     status: "blocked",
     reason: "ai_selection_read_unconfirmed",
@@ -205,7 +223,7 @@ test("AI設定GETは未設定・設定不正を扱い、観測不能を成功に
   body = { error: "ai_selection_unavailable", details };
   await assert.rejects(read, /ai_selection_unavailable/u);
   status = 200;
-  body = details;
+  body = resource(details);
   await assert.rejects(read, /ai_selection_unavailable/u);
 });
 

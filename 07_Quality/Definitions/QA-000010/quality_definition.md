@@ -64,7 +64,9 @@ Home Node観測の内側契約改訂10では、成功候補と入力拒否の両
 | `AIT-ST-004` | 境界 | ST | Execution／Result Correlation | 既存Coordinatorの実行経路・Reviewer結果 | System/E2E | 既存route／reviewerの正常・拒否・不明結果 | 既存の経路・結果搬送試験を実行する | 経路、入力と結果相関、拒否と未確認 | 正しい既存経路へ限定し、結果や不明状態を変換で失わない。独立Trust評価の成立根拠にしない | 固定した対象・入力、観測結果と未確認範囲を記録する。秘密値や不要な絶対Pathは保存しない | 追加Authority・暗黙再試行0、試験物回収 | Automated |
 | `AIT-UT-005` | 境界 | UT | Owner-local Validation | 既存OwnerのProvider Home・権限・隔離・Secret・egress・診断・Identity文法 | N/A | 各既存試験の正常・不正・境界値 | 既存Ownerの局所規則を反証する | 既存の判定・拒否理由・機密非開示 | 元の具体的検査を維持し、全体Trustや実行許可の判定器へ集約しない | 固定した対象・入力、観測結果と未確認範囲を記録する。秘密値や不要な絶対Pathは保存しない | 局所試験のEffect 0。既存assertを削らない | Automated |
 | `AIT-UAT-006` | 境界 | UAT | Human Judgment／Document Review | 公開根拠・既存確認結果→人間の導入判断 | User Acceptance | 公式／非公式表示と根拠の確認済み・未確認 | 導入責任者が既存文書と結果を読む | 区別できた根拠、判断理由、不足と未判断範囲 | 署名・公式表示・内容同一性だけで品質や実行許可を推定しない。Policy設定操作を要求しない | 固定した対象・入力、観測結果と未確認範囲を記録する。秘密値や不要な絶対Pathは保存しない | 専用Policy保存・評価API呼出し0。未実施をPassにしない | Manual |
-| `AIT-IT-008` | 正常 | IT | Reviewer／Task Contract | 既存Task設計・Reviewer実境界 | Direct Boundary | 既存のTaskとReviewer結果の入力 | 既存の契約試験で搬送と結果を照合する | 対象相関、結果と拒否・失敗 | Task／Reviewerの元の検証義務を維持する。旧鍵Capability／Signerの検証とは区別する | 固定した対象・入力、観測結果と未確認範囲を記録する。秘密値や不要な絶対Pathは保存しない | 実AIは別許可・非AIの結果で代替しない。試験物回収 | Automated |
+| `AIT-IT-008` | 正常 | IT | Reviewer／Task Contract | 分割試行とReviewerの実境界 | Direct Boundary | 承認された合成Task、作業領域、実行役と独立レビュー役 | 人間の明示承認後、手順書の作業領域検証を組合せごとに実行する | 同じ試行の編集・読取り専用レビュー・終了後の資源と回復参照 | 合成試行の識別子と実Providerの役割を照合する。途中失敗を正常に読み替えない | 固定した対象・入力、観測結果と未確認範囲を記録する。秘密値や不要な絶対パスは保存しない | 実AIを代役で代替しない。回収未確認なら試験物と元の回復参照を保持する | Manual |
+
+`AIT-ST-004`の経路・結果搬送は、現行の作業領域検証の合成試験と分割試行の公開HTTP試験で確認する。`AIT-IT-008`の実Providerの確認は[手順書](../../../19_Workflows/01_Coordinator_Runtime.md#workspace-task-verification)に従い、合成試験の成功から実環境の合否を推定しない。
 
 ## 5. 評価とEvidence
 

@@ -87,9 +87,6 @@ function probeFixture(
   const probeId = "probe-123";
   const recoveryId = "host-operation.OP-123456";
   const owner = {},
-    mount = {},
-    context = {},
-    management = {},
     cli = {};
   const yes = Object.freeze({ id, probeId });
   const mounts = Object.freeze({
@@ -118,32 +115,31 @@ function probeFixture(
     assert.deepEqual(JSON.parse(JSON.stringify(identity)), yes);
     assert.equal(actualMounts, mounts);
   };
-  const run = runInNewContext(helpers + "\n" + body + "\n" + entry, {
+  const run = runInNewContext(`${helpers}\n${body}\n${entry}`, {
     Error,
     randomUUID: () => probeId,
     getOwnedHostRecoveryId: (value: unknown) => {
       assert.equal(value, owner);
       return recoveryId;
     },
-    createOwnedMountCapability: (value: unknown) => {
+    bindOwnedIsolationProbe: (value: unknown) => {
       assert.equal(value, owner);
-      return mount;
-    },
-    createOwnedOperationContextCapability: (value: unknown) => {
-      assert.equal(value, owner);
-      return context;
-    },
-    createOwnedOperationManagementCapability: (
-      actualContext: unknown,
-      actualMount: unknown,
-    ) => {
-      assert.equal(actualContext, context);
-      assert.equal(actualMount, mount);
-      return management;
-    },
-    verifyOwnedMountCapability: (value: unknown) => {
-      assert.equal(value, mount);
-      return mounts;
+      return {
+        read: () => ({
+          mounts,
+          record: {
+            resources:
+              cleaned && scenario === "wrong-absence-id"
+                ? { snapshot: snapshot(otherId) }
+                : book,
+          },
+          payloadSha256: "state-hash",
+        }),
+        record: (next: NonNullable<typeof book>) => {
+          book = next;
+          calls.push("persist");
+        },
+      };
     },
     createDockerProbeRuntimeBinding: (dir: unknown, actual: unknown) => {
       assert.equal(dir, mounts.management);
@@ -176,18 +172,6 @@ function probeFixture(
       notices.onCreated(id, target(id));
       return { status: "confirmed", id };
     },
-    readOwnedHostOperation: (value: unknown) => {
-      assert.equal(value, management);
-      return {
-        record: {
-          resources:
-            cleaned && scenario === "wrong-absence-id"
-              ? { snapshot: snapshot(otherId) }
-              : book,
-        },
-        payloadSha256: "state-hash",
-      };
-    },
     applyResourceEvent: (
       actual: unknown,
       event: {
@@ -211,14 +195,6 @@ function probeFixture(
         if (scenario === "save-id-failed") return null;
       }
       return { snapshot: event.snapshot };
-    },
-    recordOwnedHostResources: (
-      value: unknown,
-      next: NonNullable<typeof book>,
-    ) => {
-      assert.equal(value, management);
-      book = next;
-      calls.push("persist");
     },
     applyResourceCleanup: (
       value: unknown,

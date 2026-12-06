@@ -29,7 +29,7 @@
 
 ## EIの正式項目登録と現在の設計集合 — 2026-11-11
 
-判断State／History統合のPRL-UT-015／PRL-IT-014をQA-000003へ追加し、同定義は16項目、全13定義は205項目となった。新規2項目はDomain内部の値契約と直接保存境界を対象とし、Coordinator公開入口の成立を意味しない。EIのGroup保持・検索集計・Coordinator計測接続をQA-000012の正式項目ERP-IT-006／007／008へ登録した。全13定義の正式検証項目を重複なく再計数した現在値は205項目（QA-000003は16項目、QA-000012は10項目）。以下の199／198等の日付付き件数は当時の集合であり、現在値として加算・転用しない。設計項目登録はPass数・実行数ではなく、上位ST／UAT・全体品質の未評価を維持する。[登録範囲と結果](../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md#ei-qa-link-closure)を参照する。
+判断State／History統合のPRL-UT-015／PRL-IT-014をQA-000003へ追加し、同定義は16項目、全13定義は205項目となった。新規2項目はDomain内部の値契約と直接保存境界を対象とし、Coordinator公開入口の成立を意味しない。EIのGroup保持・検索集計・Coordinator計測接続をQA-000012の正式項目ERP-IT-006／007／008へ登録した。2026-11-11時点に全13定義の正式検証項目を重複なく再計数した結果は205項目（QA-000003は16項目、QA-000012は10項目）。以下の199／198等の日付付き件数も各時点の集合であり、現在値として加算・転用しない。設計項目登録はPass数・実行数ではなく、上位ST／UAT・全体品質の未評価を維持する。[登録範囲と結果](../99_Roadmap/Changes/CHG-000082/runtime-responsibility-realignment-plan.md#ei-qa-link-closure)を参照する。
 
 人間承認により通常回復Namespaceを既存Node初期化へ統合し、専用Native保護・Protocolを撤去した。専用TEMP保護は運用前提であり、厳密SID／DACL・祖先Handleの同等性は主張しない。Provider Homeの保護と、実行モデルによるリポジトリ内の保存排他は維持する。AppDataの旧共有ロックの撤去とは区別する。[今回の限定確認](04_Quality_Integration.md#namespaceのnode統合--2026-11-07)を参照する。過去保持物は不変更で、今回対象の限定独立レビューは完了した。Host限定fixture是正と今回試験物の回収は残件である。
 
@@ -196,14 +196,14 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 
 ## 集計の履歴と現在への適用
 
-現行Quality設計は13定義・197 Local Itemである。2026-10-17にERB-UT-039追加後の各Definitionの検証項目表からIDを抽出し、重複排除して再集計した。2026-10-16のERB-UT-038追加後の13定義・196件再集計は当時の履歴として保持する。設計件数は実行／Pass件数ではない。旧190件、移管母集団13／46観測済み・33／46未観測、旧投影119件観測済み・57件未観測は、それぞれ当時の対象版と集計範囲に限る。Gateway撤去後の現行AM／Workbench／MCPの成立数として使用しない。v0.21の固定Baseline108／130と22未観測は履歴として維持する。**現行対象のRelation別Evidence適用と全体成立数は再照合中（OPEN）**であり、履歴件数の加算で現在の成立を表示しない。[算定Owner](05_Current_Implementation_Reality_Audit.md#12-relation是正結果)と正式評価へ接続する。
+2026-10-17の設計集合は13定義・197 Local Itemであり、ERB-UT-039追加後の各定義から再集計した当時の値である。2026-10-16のERB-UT-038追加後の13定義・196件再集計も履歴として保持する。設計件数は実行／Pass件数ではない。旧190件、移管母集団13／46観測済み・33／46未観測、旧投影119件観測済み・57件未観測は、それぞれ当時の対象版と集計範囲に限る。Gateway撤去後の現行AM／Workbench／MCPの成立数として使用しない。v0.21の固定Baseline108／130と22未観測は履歴として維持する。**現行対象のRelation別Evidence適用と全体成立数は再照合中（OPEN）**であり、履歴件数の加算で現在の成立を表示しない。[算定Owner](05_Current_Implementation_Reality_Audit.md#12-relation是正結果)と正式評価へ接続する。
 
 | 対象 | 現在状態 | 根拠・次の処置 |
 |---|---|---|
 | Canonical入力 | REQ 41、UX 35、IA 23、UI 20、SPEC 30、ARCH 18を全件Mapping済み | [Quality Integration](04_Quality_Integration.md) |
 | UI／SPEC Detail | Covered: 20 SCR、20 PRT、32 Interaction、30 BHVを全数処置し、Source Definition由来の既存検証目標へ具体的観測条件として統合した | [UI／SPEC DetailのQuality分析](Analysis/Detail/quality_analysis.md) |
 | Quality Analysis | 前判断の7分析の限定レビュー済み結果は履歴。今回の登録解除・鍵受け渡し判断は12文書へ伝播済み・契約／品質限定独立レビュー済み・残指摘0 | Reality Auditではこの設計集合を変更せず、現行実装との対応を照合する |
-| Quality Definitions | 13定義・197 Local Itemを設計済み。局所接続・試験成功と正式義務評価を区別し、現行対象の全体成立数は再照合中 | 旧移管母集団13／46・33／46は履歴。初回実入口と人間確認は後続E2Eへ保持し、設計件数・Relation件数・履歴結果を現在Passへ変換しない |
+| Quality Definitions | 現行13定義・202 Local Item。局所接続・試験成功と正式義務評価を区別し、現行対象の全体成立数は再照合中 | 旧移管母集団13／46・33／46は履歴。初回実入口と人間確認は後続E2Eへ保持し、設計件数・Relation件数・履歴結果を現在Passへ変換しない |
 | Architecture詳細設計 | 18領域を適用判定済み | 実装OwnerのないCapability、現実との不一致およびTest未接続をReality Auditで処置する |
 | Checker | 参照Evidenceの固定候補に対する履歴 | 参照Evidenceの採取当時の固定Treeでは、差分由来のFinding 0、Warning 0だった。Error 1件は、v0.22作業HEADが公開済みv0.21.0 tagと一致しないFeature Branch上の既知状態であり、v0.22のRelease候補固定時に再評価する。実行ごとに変わるファイル、Markdown、LinkおよびAnchorの件数はこの現在投影へ複製せず、[Phase 5 純粋CSR Runtime閉包検証](../99_Roadmap/Changes/CHG-000082/Evidence/260928-2354_phase5-pure-csr-runtime-closure.md)が示す固定Treeから再現する。Verification RunnerはWorkbenchを含むOwner、実行Profileおよび結合経路を全数照合し、当時40 Pass・失敗0・条件付きSkip 1だった。現在への全体適用は再照合中である |
 | Reality Audit | v0.21限定結果の履歴 — 現在全体への適用は再照合中 | skipのEvidence誤算入と実境界未観測を是正し、v0.21に残るHybrid 12件とManual 10件を未観測のまま固定した。最終署名E2Eは`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続し、残る義務を一括してPassへ変更していない。移管母集団46件の現在処置は算定Ownerへ接続する |

@@ -7,10 +7,10 @@
  */
 
 /**
- * v0.22の固定した五つの作業上の役割。
+ * v0.22の固定した四つの作業上の役割。
  * @responsibility アクセス管理のロールとは異なるAIの担当を表す。
  * @trace ARCH-000004
- * @shape 五つのliteralの和。
+ * @shape 四つのliteralの和。
  * @invariant ユーザー定義の作業分類を役割へ昇格しない。
  * @boundary Repository設定とTask計画。
  * @security 権限・認証・Tool許可ではない。
@@ -20,8 +20,7 @@ export type AiSelectionRole =
   | "coordinator"
   | "executor"
   | "independent_reviewer"
-  | "result_integration"
-  | "advice";
+  | "result_integration";
 
 /**
  * Repositoryが希望する一つのModelとEffort。
@@ -40,7 +39,7 @@ export type AiSelectionChoice = Readonly<{
 }>;
 
 /**
- * 五役割の既定値と任意分類・分類別上書きを保持する。
+ * 四役割の既定値と任意分類・分類別上書きを保持する。
  * @responsibility Repositoryごとの希望を一つの設定正本へまとめる。
  * @trace ARCH-000004
  * @shape 固定契約、役割既定値、分類辞書、部分上書き辞書。

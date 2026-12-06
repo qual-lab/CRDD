@@ -11,21 +11,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { observeExecutionCompletion } from "../../../src/lifecycle/environment.ts";
-
+import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
+import { renderDoctorCommandFailure } from "../../../src/cli/command.ts";
 import {
   CHECK_STATUS,
   type DiagnosticCheck,
   discoverCommand,
   evaluateReadiness,
   isSupportedNodeRuntime,
+  observeExecutionCompletion,
   REQUIRED_CHECK_IDS,
   runDoctor,
 } from "../../../src/lifecycle/environment.ts";
-import { renderDoctorCommandFailure } from "../../../src/cli/command.ts";
 
 /**
  * 同じProbeのReceipt・終了・回収・Host終端を共同成立条件として確認する。
@@ -96,11 +95,11 @@ test("Probeは同じReceiptと終了・回収・Host保存が揃うまで成功�
         previouslyAbsent: [], unreceiptedAbsence: "retain" });
       const randomUUID = () => "probe-id";
       const getOwnedHostRecoveryId = () => recoveryId;
-      const createOwnedMountCapability = () => ({});
-      const createOwnedOperationContextCapability = () => ({});
-      const createOwnedOperationManagementCapability = () => ({});
-      const verifyOwnedMountCapability = () => ({ management: "management", workspace: "workspace", providerHome: "home", tmp: "tmp" });
-      const readOwnedHostOperation = () => ({ record: { resources: saved }, payloadSha256: "b".repeat(64) });
+      const canDiscloseWorkProbeRecovery = () => true;
+      const bindOwnedIsolationProbe = () => ({
+        read: () => ({ record: { resources: saved }, payloadSha256: "b".repeat(64), mounts: { management: "management", workspace: "workspace", providerHome: "home", tmp: "tmp" } }),
+        record: next => { saved = next; calls.push("save"); },
+      });
       const applyResourceEvent = (previous, event) => {
         calls.push(event.event);
         if (scenario === "receipt_save_failure" && event.event === "receipt") return null;
@@ -108,7 +107,6 @@ test("Probeは同じReceiptと終了・回収・Host保存が揃うまで成功�
           checkpoints: [{ submission: event.event === "not_issued" ? "not_issued" : "intent_saved",
             observation: "unobserved", receiptSource: event.event === "receipt" ? "docker_create_result" : null }] };
       };
-      const recordOwnedHostResources = (_management, next) => { saved = next; calls.push("save"); };
       const applyResourceCleanup = (previous, next) => {
         calls.push("absence");
         assert.equal(previous.checkpoints[0].receiptSource, "docker_create_result");
@@ -234,8 +232,8 @@ test("Probe回復は削除後再入場を閉じ、不明と解放失敗を成功
         checkpoints: [{ key: "probe", submission: "intent_saved",
           receiptSource: scenario === "receipt_unknown" ? null : "docker_create_result",
           observation: scenario.startsWith("settled_") || scenario === "release_unknown" ? "absent" : "unobserved" }] };
-      const acquireHostOperationRecoveryGeneration = () => { calls.push("acquire"); return generation; };
-      const readHostRecoveryOperation = actual => {
+      const acquireWorkHostRecoveryGeneration = () => { calls.push("acquire"); return generation; };
+      const readIsolationProbeRecoveryOperation = actual => {
         assert.equal(actual, generation);
         return { record: { purpose: "isolation_probe", resources }, payloadSha256: "b".repeat(64) };
       };
@@ -270,8 +268,9 @@ test("Probe回復は削除後再入場を閉じ、不明と解放失敗を成功
       };
       const releaseHostOperationRecoveryGeneration = () => { calls.push("release"); return scenario !== "release_unknown"; };
       const normalizeFailure = error => error.message;
+      const carryWorkHostFailure = () => {};
       const run = ${body};
-      const result = await run(id, {}, () => true, new AbortController().signal);
+      const result = await run(id, { root: {}, revalidate: () => true }, new AbortController().signal);
       return JSON.stringify({ result, calls });
     }
     exercise;
@@ -466,6 +465,10 @@ test("Doctorは受動の成功・失敗でHost資源を作らず明示隔離だ�
     "utf8",
   );
   const body = sourceDeclaration(source, "runDoctor");
+  const isolationStart = sourceDeclaration(
+    source,
+    "createDoctorIsolationOperation",
+  );
   for (const scenario of [
     "default",
     "passive",
@@ -473,75 +476,101 @@ test("Doctorは受動の成功・失敗でHost資源を作らず明示隔離だ�
     "active",
     "active_retained",
     "active_cancelled",
+    "storage_binding_unavailable",
     "creation_failure",
   ] as const) {
     const calls: string[] = [];
+    let bindings = 0;
     const failure = new Error(scenario);
     const controller = new AbortController();
     if (scenario === "active_cancelled") controller.abort();
     const signal = controller.signal;
     const owned = { root: "private-root", directories: {} };
-    const execute = runInNewContext(`(${body})`, {
-      process,
-      normalizeDoctorOptions: (
-        options: { activeIsolation?: boolean } = {},
-      ) => ({
-        activeIsolation: options.activeIsolation ?? false,
-        cwd: "fixture",
-      }),
-      getRepositoryFromWorkingDirectory: () => ({
-        status: "completed",
-        capability: {},
-      }),
-      resolveVerifiedRepositoryRoot: () => "fixture-root",
-      createCoordinatorOperation: () => {
-        calls.push("create");
-        if (scenario === "creation_failure") throw failure;
-        return { owned };
+    const repositoryCapability = {};
+    const execute = runInNewContext(
+      `(() => { ${isolationStart}; return (${body}); })()`,
+      {
+        process,
+        normalizeDoctorOptions: (
+          options: { activeIsolation?: boolean } = {},
+        ) => ({
+          activeIsolation: options.activeIsolation ?? false,
+          cwd: "fixture",
+        }),
+        getRepositoryFromWorkingDirectory: () => ({
+          status: "completed",
+          capability: repositoryCapability,
+        }),
+        resolveVerifiedRepositoryRoot: (capability: unknown) => {
+          assert.equal(capability, repositoryCapability);
+          return "fixture-root";
+        },
+        borrowCoordinatorRecoveryRepository: () => ({ revalidate: () => true }),
+        recoveryStorageInput: (repository: unknown) => repository,
+        observeWorkMaintenanceStorage: () => "work",
+        bindRepositoryExecutionDataDirectory: (root: string) => {
+          assert.equal(root, "fixture-root");
+          bindings++;
+          return scenario === "storage_binding_unavailable" ? null : () => true;
+        },
+        createOwnedOperationDirectories: (input: {
+          root: unknown;
+          purpose: string;
+          recordingCurrent: () => boolean;
+          signal: AbortSignal;
+        }) => {
+          assert.equal(input.root, repositoryCapability);
+          assert.equal(input.purpose, "isolation_probe");
+          assert.equal(input.recordingCurrent(), true);
+          assert.equal(input.signal, signal);
+          calls.push("create");
+          if (scenario === "creation_failure") throw failure;
+          return owned;
+        },
+        projectDoctorOperationCreationFailure: (error: unknown) => {
+          throw error;
+        },
+        cleanupOwnedOperationDirectories: () => {
+          calls.push("cleanup");
+        },
+        credentialEnvironmentNamesPresent: () => [],
+        probeGitRepository: () => {
+          if (scenario === "observation_failure") throw failure;
+          return { gitAvailable: true, identityAvailable: true };
+        },
+        discoverCommand: () => ({ located: false }),
+        runDockerIsolationProbe: async (
+          actualOwned: unknown,
+          actualSignal: unknown,
+        ) => {
+          assert.equal(actualOwned, owned);
+          assert.equal(actualSignal, signal);
+          calls.push("probe");
+          const retained = scenario === "active_retained";
+          return {
+            status: retained ? "blocked" : "confirmed",
+            reason: "fixture",
+            hostCleanupCompleted: !retained,
+            recoveryId: retained ? "fixture-exact-recovery" : null,
+            manualRecoveryRequired: retained,
+          };
+        },
+        isSupportedNodeRuntime: () => true,
+        check: (id: string, status: string, reason: string | null) => ({
+          id,
+          status,
+          reason,
+        }),
+        providerChecks: () => [],
+        evaluateReadiness: (checks: readonly DiagnosticCheck[]) =>
+          evaluateReadiness(Array.from(checks)),
+        describeFilesystemPolicy: () => ({}),
+        reportableFilesystemPolicy: () => ({ fixture: true }),
+        describeProviderLifecycleContract: () => ({}),
+        describeIsolationConfiguration: () => ({ proxy: {} }),
+        DOCKER_ISOLATION_PROFILE: "fixture",
       },
-      projectDoctorOperationCreationFailure: (error: unknown) => {
-        throw error;
-      },
-      cleanupOwnedOperationDirectories: () => {
-        calls.push("cleanup");
-      },
-      credentialEnvironmentNamesPresent: () => [],
-      probeGitRepository: () => {
-        if (scenario === "observation_failure") throw failure;
-        return { gitAvailable: true, identityAvailable: true };
-      },
-      discoverCommand: () => ({ located: false }),
-      runDockerIsolationProbe: async (
-        actualOwned: unknown,
-        actualSignal: unknown,
-      ) => {
-        assert.equal(actualOwned, owned);
-        assert.equal(actualSignal, signal);
-        calls.push("probe");
-        const retained = scenario === "active_retained";
-        return {
-          status: retained ? "blocked" : "confirmed",
-          reason: "fixture",
-          hostCleanupCompleted: !retained,
-          recoveryId: retained ? "fixture-exact-recovery" : null,
-          manualRecoveryRequired: retained,
-        };
-      },
-      isSupportedNodeRuntime: () => true,
-      check: (id: string, status: string, reason: string | null) => ({
-        id,
-        status,
-        reason,
-      }),
-      providerChecks: () => [],
-      evaluateReadiness: (checks: readonly DiagnosticCheck[]) =>
-        evaluateReadiness(Array.from(checks)),
-      describeFilesystemPolicy: () => ({}),
-      reportableFilesystemPolicy: () => ({ fixture: true }),
-      describeProviderLifecycleContract: () => ({}),
-      describeIsolationConfiguration: () => ({ proxy: {} }),
-      DOCKER_ISOLATION_PROFILE: "fixture",
-    }) as (
+    ) as (
       options: unknown,
       signal: AbortSignal,
     ) => Promise<{
@@ -562,9 +591,23 @@ test("Doctorは受動の成功・失敗でHost資源を作らず明示隔離だ�
               scenario === "active" ||
               scenario === "active_retained" ||
               scenario === "active_cancelled" ||
+              scenario === "storage_binding_unavailable" ||
               scenario === "creation_failure",
           };
-    if (scenario === "observation_failure" || scenario === "creation_failure") {
+    if (scenario === "active_cancelled") {
+      await assert.rejects(() => execute(options, signal), {
+        name: "AbortError",
+      });
+      assert.deepEqual(calls, []);
+    } else if (scenario === "storage_binding_unavailable") {
+      await assert.rejects(() => execute(options, signal), {
+        message: "docker_probe_storage_unavailable",
+      });
+      assert.deepEqual(calls, []);
+    } else if (
+      scenario === "observation_failure" ||
+      scenario === "creation_failure"
+    ) {
       await assert.rejects(
         () => execute(options, signal),
         (error) => error === failure,
@@ -577,11 +620,7 @@ test("Doctorは受動の成功・失敗でHost資源を作らず明示隔離だ�
       const result = await execute(options, signal);
       assert.equal(result.reportVersion, 17);
       assert.equal(result.recovery.required, scenario === "active_retained");
-      if (
-        scenario === "active" ||
-        scenario === "active_retained" ||
-        scenario === "active_cancelled"
-      ) {
+      if (scenario === "active" || scenario === "active_retained") {
         assert.deepEqual(calls, ["create", "probe"]);
         assert.notEqual(result.filesystem.policy, null);
         if (scenario === "active_retained") {
@@ -597,6 +636,10 @@ test("Doctorは受動の成功・失敗でHost資源を作らず明示隔離だ�
         });
       }
     }
+    assert.equal(
+      bindings,
+      options?.activeIsolation && scenario !== "active_cancelled" ? 1 : 0,
+    );
   }
 });
 
@@ -673,7 +716,7 @@ const recoveryId = "host-operation.OP-123456";
  * @cleanup 子Process終了で局所値を破棄する。
  * @boundary PRL-UT-014=Direct Boundary: 診断とCLI結果投影の有限代役。
  */
-const classifyOwnedCoordinatorOperationCreationFailure = error => error === original
+const classifyOwnedOperationDirectoryCreationFailure = error => error === original
   ? { cleanupConfirmed: false, hostRecoveryId: recoveryId } : null;
 ${declarations}
 const actualDiagnostics = await import(${JSON.stringify(diagnostics)});
@@ -684,7 +727,7 @@ mock.module(${JSON.stringify(diagnostics)}, { namedExports: {
 } });
 const report = await import(${JSON.stringify(report)});
 let projected;
-try { projectDoctorOperationCreationFailure(original); }
+try { projectDoctorOperationCreationFailure(original, true); }
 catch (error) { projected = error; }
 assert.ok(projected instanceof Error);
 const rendered = report.renderDoctorCommandFailure(projected);
@@ -693,6 +736,14 @@ assert.deepEqual(JSON.parse(rendered.json), { status: "blocked",
   manualRecoveryRequired: true, hostRecoveryId: recoveryId });
 assert.ok(rendered.human.includes(recoveryId));
 assert.equal(rendered.json.includes(original.message), false);
+try { projectDoctorOperationCreationFailure(original, false); }
+catch (error) {
+  const hidden = report.renderDoctorCommandFailure(error);
+  assert.deepEqual(JSON.parse(hidden.json), { status: "blocked",
+    reason: "doctor_operation_initialization_cleanup_unknown",
+    manualRecoveryRequired: true, hostRecoveryId: null });
+  assert.equal(hidden.human.includes(recoveryId), false);
+}
 const copy = report.renderDoctorCommandFailure(new Error(projected.message));
 assert.equal(Object.hasOwn(JSON.parse(copy.json), "hostRecoveryId"), false);
 `,

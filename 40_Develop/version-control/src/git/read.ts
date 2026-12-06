@@ -141,34 +141,35 @@ export const checkedBranchConfiguration = ObservedBranchCommit.configuration;
  * @responsibility 固定Root、非対話、外部変換なしの同期子Processを所有する。
  * @trace ARCH-000002
  * @trace ARCH-000009
- * @input repositoryRoot: 検証済みRoot、args: 固定diff／ls-files引数、maxBuffer: 利用側の既存上限。
+ * @input repositoryRoot: 検証済みRoot、args: 固定diff／ls-files・祖先照会の引数。
  * @returns 元子Processのstatus・error・stdout等。意味上の結果は利用側が分類する。
  * @precondition 呼出し元がRootと選択Path・比較Revisionを検証する。
  * @postcondition 親GIT_*を継承せず、指定した作業Treeで読取りを完了または失敗する。
  * @effect ローカルGit読取り。diffでは検証済みの単純な設定を前後照合し、なければ従来どおりGitで設定を確認する。Lock・履歴・状態は保存しない。
- * @failure 不正commandは拒否し、起動失敗・期限・出力超過は元結果へ保持する。
- * @invariant 利用側ごとの出力上限とエラー分類を変えない。
- * @boundary Git CLIのdiff／ls-filesと固定OID間の祖先確認に限定する。
+ * @failure 不正commandは拒否し、起動失敗・期限・I/O失敗は元結果へ保持する。
+ * @invariant 独自の出力容量上限を設けず、失敗を正常な空出力へ補わない。
+ * @boundary Git CLIのdiff／ls-filesと固定OID間の祖先確認・共通祖先観測に限定する。
  * @security 外部Diff・textconv・fsmonitor・pager・遅延fetch・任意index更新を抑止する。
  * @concurrency 同期子の終了まで待ち、共有Stateを所有しない。
  */
 export function runGitReadCommand(
   repositoryRoot: string,
   args: readonly string[],
-  maxBuffer: number,
   plainConfig?: EntitySnapshot,
+  gitDirectory?: string,
 ) {
   const ancestry =
     args.length === 4 &&
     args[0] === "merge-base" &&
-    args[1] === "--is-ancestor" &&
+    (args[1] === "--is-ancestor" || args[1] === "--all") &&
     args.slice(2).every((id) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(id));
   if (args[0] !== "diff" && args[0] !== "ls-files" && !ancestry)
     throw new Error("git_read_command_unsupported");
+  const placement = gitDirectory === undefined ? {} : { gitDirectory };
   const started = performance.now();
   if (args[0] === "diff" && plainConfig) verifySnapshot(plainConfig);
   if (args[0] === "diff" && !plainConfig) {
-    const filters = inspectGitExternalFilters(repositoryRoot, { maxBuffer });
+    const filters = inspectGitExternalFilters(repositoryRoot, placement);
     if (
       filters.error ||
       filters.signal ||
@@ -196,7 +197,10 @@ export function runGitReadCommand(
         code: "ETIMEDOUT",
       }),
     };
-  const result = executeGit(repositoryRoot, args, { maxBuffer, timeout });
+  const result = executeGit(repositoryRoot, args, {
+    timeout,
+    ...placement,
+  });
   if (args[0] === "diff" && plainConfig) verifySnapshot(plainConfig);
   return result;
 }

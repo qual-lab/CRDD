@@ -7,14 +7,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createIsolationProbe } from "../../../../executor/src/lifecycle/probe.ts";
-
-import { createOwnedOperationDirectories } from "../../../src/lifecycle/host.ts";
-import { runDockerIsolationProbe } from "../../../src/lifecycle/environment.ts";
 import {
   getRepositoryFromWorkingDirectory,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { createIsolationProbe } from "../../../../executor/src/lifecycle/probe.ts";
+import {
+  createDoctorIsolationOperation,
+  runDockerIsolationProbe,
+} from "../../../src/lifecycle/environment.ts";
 
 /**
  * 開発用の固定故障シナリオと期待する診断結果。
@@ -62,12 +63,7 @@ export async function verifyDynamicFakeProviderFailures() {
     scenario,
     expectedReason,
   ] of DYNAMIC_FAKE_PROVIDER_FAILURE_SCENARIOS) {
-    const owned = createOwnedOperationDirectories({
-      root: repository,
-      purpose: "isolation_probe",
-      recordingCurrent: () =>
-        resolveVerifiedRepositoryRoot(repository) === root,
-    });
+    const owned = createDoctorIsolationOperation(repository);
     const result = await runDockerIsolationProbe(
       owned,
       undefined,

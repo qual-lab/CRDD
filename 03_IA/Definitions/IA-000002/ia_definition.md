@@ -15,7 +15,7 @@ IA ID: `IA-000002`
 |---|---|---|---|---|
 | [UX-000002](../../Analysis/UX-000002/ia_analysis.md) | プロジェクト運営者／PM／複数AIへ仕事を委ねる時 | 目的、対象範囲、担い手、決定権限、入力、候補、取消、回復 | 準備中／許可待ち／実行中／停止。権限発行前後を分ける | 目的→範囲と担い手→許可→実行 |
 | [UX-000003](../../Analysis/UX-000003/ia_analysis.md) | プロジェクト運営者／PM／委任した仕事の応答を待つ時 | 作業（Task）、実行主体、現在状態、判断、入力、次の行動 | 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed） | Task→現在状態→判断要否→待機・入力・取消・回復 |
-| [UX-000005](../../Analysis/UX-000005/ia_analysis.md) | プロジェクト運営者／PM／プロジェクトの成果をまとめて任せる時 | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質 | Task完了／Objective受入／Milestone受入を別にする | Milestone→目的と受入条件→Task根拠→受入判断 |
+| [UX-000005](../../Analysis/UX-000005/ia_analysis.md) | プロジェクト運営者／PM／プロジェクトの成果をまとめて任せる時 | プロジェクト（Project）、節目（Milestone）、目的（Objective）、作業（Task）、受入条件、統合状態、品質 | Task完了とObjectiveの成果受入を区別する | （割当があれば節目→）目的と受入条件→Taskの根拠→成果受入 |
 
 この表は入力UXごとの意味保持先である。共有定義へ統合しても、各行の対象・状態・導線を共通語だけへ丸めない。
 
@@ -34,7 +34,7 @@ IA ID: `IA-000002`
 | UX-000005: プロジェクト | プロジェクト | Same | 同じ目的と受入を共有する仕事のまとまりを保持する |
 | UX-000005: 目的 | 目的 | Same | 委任範囲と節目の目的を保持する |
 | UX-000005: 受入条件 | 受入条件 | Same | 候補を受け入れる判定条件を保持する |
-| UX-000005: 節目 | 節目 | Same | 節目を独立した判断点として保持する |
+| UX-000005: 節目 | 節目 | Same | 節目を独立した計画上の区分として保持する |
 | UX-000005: 作業 | 作業 | Same | 状態を持つ実行対象を保持する |
 
 `Same`は意味を維持した名称統一、`Rename`は意味を変えないCanonical表示、`Merge`は同一の利用者成果を支える情報の統合、`Split`は一つの分析候補に含まれていた別Identityの分離を表す。正式入力から導けない`New`はここで追加せず、該当IA分析を再開する。
@@ -44,33 +44,34 @@ IA ID: `IA-000002`
 | Source Analysis Object | AnalysisのIdentity／Relation | Canonical Object | CanonicalのIdentity／Relation | 処置と理由 |
 |---|---|---|---|---|
 | UX-000002: プロジェクト | Project IDで識別する | プロジェクト | Project IDで識別する | Same。同じ目的と受入を共有する仕事のまとまりを保持する |
-| UX-000002: 目的 | Milestoneに属する安定ID | 目的 | Milestoneに属する安定ID | Same。委任範囲と節目の目的を保持する |
+| UX-000002: 目的 | リポジトリ内のObjective ID。節目との関連は任意 | 目的 | リポジトリ内のObjective ID。節目との関連は任意 | Same。委任範囲と、節目との任意の関連を保持する |
 | UX-000002: 決定権限 | 対象・主体・時点へ結合 | 決定権限 | 対象・主体・時点へ結合 | Same。委任時と実行中の判断主体を保持する |
-| UX-000002: 受入条件 | プロジェクトと目的へ結ぶ安定ID | 受入条件 | プロジェクトと目的へ結ぶ安定IDを保持し、Milestone／ObjectiveとのRelationを追加する | Same。候補を受け入れる判定条件を保持する |
-| UX-000003: 作業 | Objectiveと作業識別子（Task Identity） | 作業 | Objectiveと作業識別子（Task Identity） | Same。状態を持つ実行対象を保持する |
+| UX-000002: 受入条件 | プロジェクトと目的へ結ぶ安定ID | 受入条件 | プロジェクトと目的へ結ぶ安定IDを保持し、Objectiveとの関係を追加する | Same。成果を受け入れる判定条件を保持する |
+| UX-000003: 作業 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない | 作業 | リポジトリ内のTask ID。所属Objectiveは任意 | Same。状態を持つ実行対象を保持する |
 | UX-000003: 決定権限 | 対象・主体・有効時点へ結ぶ | 決定権限 | 対象・主体・時点へ結合 | Same。委任時と実行中の判断主体を保持する |
 | UX-000005: プロジェクト | Project IDで識別する | プロジェクト | Project IDで識別する | Same。同じ目的と受入を共有する仕事のまとまりを保持する |
-| UX-000005: 目的 | Milestoneに属する安定ID | 目的 | Milestoneに属する安定ID | Same。委任範囲と節目の目的を保持する |
-| UX-000005: 受入条件 | Milestone／Objectiveへ結合 | 受入条件 | Milestone／Objectiveへ結合 | Same。候補を受け入れる判定条件を保持する |
-| UX-000005: 節目 | Projectに属する安定ID | 節目 | Projectに属する安定ID | Same。節目を独立した判断点として保持する |
-| UX-000005: 作業 | Objectiveと作業識別子（Task Identity） | 作業 | Objectiveと作業識別子（Task Identity） | Same。状態を持つ実行対象を保持する |
+| UX-000005: 目的 | リポジトリ内のObjective ID。節目との関連は任意 | 目的 | リポジトリ内のObjective ID。節目との関連は任意 | Same。委任範囲と、節目との任意の関連を保持する |
+| UX-000005: 受入条件 | Objectiveへ結合 | 受入条件 | Objectiveへ結合 | Same。成果を受け入れる判定条件を保持する |
+| UX-000005: 節目 | 対象リポジトリのロードマップ上のラベル | 節目 | 対象リポジトリのロードマップ上のラベル | Same。節目を独立した計画上の区分として保持する |
+| UX-000005: 作業 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない | 作業 | リポジトリ内のTask ID。所属Objectiveは任意 | Same。状態を持つ実行対象を保持する |
 
 Object名だけでなく、同じものと別のものを区別するIdentity、およびObject間のRelationがAnalysisからどう変換されたかを明示する。CanonicalなIdentityまたはRelationを利用側で再解釈しない。
 
 | 対象 | 利用者にとっての意味 | 識別・関係 |
 |---|---|---|
 | プロジェクト（Project） | 継続する活動の境界 | プロジェクト識別子（Project ID） |
-| 節目（Milestone） | 人が委ね受入を判断する到達点 | Projectに属する安定ID |
-| 目的（Objective） | Milestoneを成立させる目的 | Milestoneに属する安定ID |
-| 作業（Task） | 実行可能な仕事単位 | Objectiveと作業識別子（Task Identity） |
+| 節目（Milestone） | ロードマップ上の到達点 | 対象リポジトリのロードマップ上のラベル |
+| 目的（Objective） | 成果の目的と完了条件を持つ単位 | リポジトリ内のObjective ID。節目との関連は任意 |
+| 作業（Task） | 実行可能な仕事単位 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない |
 | 決定権限 | 誰が何を決められるか | 対象・主体・時点へ結合 |
-| 受入条件 | 上位成果を受け入れる条件 | Milestone／Objectiveへ結合 |
+| 受入条件 | Objectiveの成果を受け入れる条件 | Objectiveへ結合 |
 
 ```text
 [O: プロジェクト（Project）] --含む--> [O: 節目（Milestone）]
-[O: 節目（Milestone）] --含む--> [O: 目的（Objective）]
-[O: 目的（Objective）] --含む--> [O: 作業（Task）]
-[O: 節目（Milestone）] --受入条件を持つ--> [O: 受入条件]
+[O: プロジェクト（Project）] --含む--> [O: 目的（Objective）]
+[O: 目的（Objective）] --任意に関連付く--> [O: 節目（Milestone）]
+[O: 目的（Objective）] --所属作業を持つ（単発作業は所属しない）--> [O: 作業（Task）]
+[O: 目的（Objective）] --受入条件を持つ--> [O: 受入条件]
 [O: 作業（Task）] --制約される--> [O: 決定権限]
 ```
 
@@ -82,7 +83,7 @@ Object名だけでなく、同じものと別のものを区別するIdentity、
 
 - `UX-000002`: 準備中／許可待ち／実行中／停止。権限発行前後を分ける
 - `UX-000003`: 開始可能（ready）／実行中（running）／入力・判断待ち（waiting）／停止（blocked）／完了（completed）／失敗（failed）
-- `UX-000005`: Task完了／Objective受入／Milestone受入を別にする
+- `UX-000005`: Task完了とObjectiveの成果受入を区別する
 
 重要な状態、不足、判断要否は次の行動と同じ文脈で示す。観測不能を不存在や正常へ丸めない。
 

@@ -1,12 +1,11 @@
 /**
- * 現在状態・回復記録・実行履歴の読取り専用照会を所有する。
+ * 回復記録と実行活動の読取り専用照会を所有する。
  *
- * @responsibility 確認済みの対象を既存State／履歴Readerへ接続し、同じ実行断面を共通の照会結果へ投影する。
+ * @responsibility 認可を確認した対象を回復記録または独立した履歴の読取りへ接続する。
  * @trace ARCH-000004
  * @trace ARCH-000005
  * @trace ARCH-000008
  */
-import { isResourceId } from "@qual-lab/crdd-execution-model";
 
 import { createHash } from "node:crypto";
 import { types } from "node:util";
@@ -15,52 +14,33 @@ import {
   listExecutions,
 } from "@qual-lab/crdd-execution-intelligence";
 import {
-  ExecutionStorageBlockedError,
-  isPrincipalId,
-  type OperationRecord,
+  isResourceId,
+  observeWorkMaintenanceStorage,
+  observeWorkRecoveryReadLocks,
   parseDockerTaskRecoveryId,
-  type ProjectExecutionState,
-  type ProjectQueueEntry,
-  readState,
-  readExecutionState,
+  readWorkDockerRecovery,
+  readWorkDockerRepairRecovery,
+  readWorkHostRecovery,
+  readWorkWriteRecovery,
 } from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  readRepositorySnapshot,
-  resolveVerifiedRepositoryRoot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "@qual-lab/crdd-version-control";
+import { resolveVerifiedRepositoryRoot } from "@qual-lab/crdd-version-control";
 import {
   borrowCoordinatorRecoveryRepository,
-  coordinatorDataBoundaryBlocked,
   getExecutionIntelligenceStore,
   recoveryStorageInput,
-  RepositoryDataBlockedError,
-  resolveExecutionStorageDirectory,
 } from "./host.ts";
-import {
-  COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-  COORDINATOR_STATE_QUERY_CONTRACT,
-  deriveCoordinatorRepositoryBindingId,
-  inspectCoordinatorProjection,
-  inspectCoordinatorStateQuery,
-  inspectTaskStartCandidates,
-  projectCoordinatorState,
-  readExecutionCancellation,
-  snapshotPlainArray,
-  snapshotPlainRecord,
-  validIdentity,
-} from "./validation.ts";
 import type {
   ActivityRepository,
   ActivitySource,
-  CoordinatorStateQuery,
-  CoordinatorStateQueryResult,
   ExecutionActivityEvent,
   ExecutionActivityObservation,
   ExecutionActivityRequest,
 } from "./types.ts";
-import { matchesWorkspaceIntegrationRevision } from "./workspace.ts";
+import {
+  readExecutionCancellation,
+  snapshotPlainArray,
+  snapshotPlainRecord,
+} from "./validation.ts";
 
 /**
  * 現在の回復記録を非秘密の保存観測へ投影する。
@@ -71,17 +51,68 @@ import { matchesWorkspaceIntegrationRevision } from "./workspace.ts";
  * @effect 外部Effectなし。
  * @security 資源ID、Mount、環境値、内部Hashを公開しない。
  */
-function projectRecoveryRecord(
-  operation: OperationRecord,
-  operations: readonly OperationRecord[],
+type DockerTaskObservation = Extract<
+  ReturnType<typeof readWorkDockerRecovery>,
+  { status: "recorded" }
+>;
+type DockerRepairObservation = Extract<
+  ReturnType<typeof readWorkDockerRepairRecovery>,
+  { status: "recorded" }
+>["record"];
+type HostObservation = Extract<
+  ReturnType<typeof readWorkHostRecovery>,
+  { status: "recorded" }
+>["record"];
+
+const workRecoveryReadFailures = new WeakMap<object, object>();
+
+/** 回復の結果に元の短期読取り不明を結び付け、公開結果には含めない。 */
+export function retainWorkRecoveryReadFailure<T extends object>(
+  result: T,
+  observation: object,
 ) {
+  workRecoveryReadFailures.set(result, observation);
+  return result;
+}
+
+/** 照会結果を知る同じRepositoryの回復側へ、照会自身の元ロックを返す。 @trace ARCH-000008 */
+export function observeRecordedRecoveryReadFailure(
+  root: unknown,
+  result: object,
+) {
+  const observation = workRecoveryReadFailures.get(result);
+  if (!observation) return null;
+  const repository = borrowCoordinatorRecoveryRepository(root);
+  return observeWorkRecoveryReadLocks(
+    recoveryStorageInput(repository),
+    observation,
+  );
+}
+
+function projectRecoveryRecord(
+  operation:
+    | HostObservation
+    | DockerTaskObservation["record"]
+    | DockerRepairObservation,
+  hostCleanup?: DockerTaskObservation["hostCleanup"],
+  workAttempt?: Readonly<{
+    taskId: string;
+    attemptId: string;
+    workspaceId: string;
+  }>,
+) {
+  const attempt = workAttempt && {
+    taskId: workAttempt.taskId,
+    attemptId: workAttempt.attemptId,
+    workspaceId: workAttempt.workspaceId,
+  };
   if (operation.kind === "host_operation")
     return Object.freeze({
       kind: operation.kind,
       phase: operation.phase,
       hostCleanup: operation.cleanup,
       outcome: null,
-      historyConfirmed: null,
+      ...(attempt && { attempt }),
       resources:
         operation.resources === null
           ? null
@@ -104,7 +135,6 @@ function projectRecoveryRecord(
             status: operation.outcome.status,
             cleanupConfirmed: operation.outcome.cleanupConfirmed,
           }),
-    historyConfirmed: operation.history?.confirmed ?? null,
   };
   if (operation.kind === "docker_repair")
     return Object.freeze({
@@ -117,12 +147,8 @@ function projectRecoveryRecord(
     ...common,
     kind: operation.kind,
     lease: operation.lease,
-    hostCleanup:
-      operations.find(
-        (r): r is Extract<OperationRecord, { kind: "host_operation" }> =>
-          r.kind === "host_operation" &&
-          r.operationId === JSON.parse(operation.identityJson).operationId,
-      )?.cleanup ?? "unknown",
+    ...(attempt && { attempt }),
+    hostCleanup: hostCleanup ?? "unknown",
     resources:
       operation.resources === null
         ? null
@@ -163,10 +189,43 @@ export function readRecordedRecovery(
     observationState: "recorded" | "not_recorded" | "unknown",
     reason: string,
     lockReleased: boolean,
-    record: ReturnType<typeof projectRecoveryRecord> | null = null,
+    record:
+      | ReturnType<typeof projectRecoveryRecord>
+      | Readonly<{
+          kind: "work_write";
+          lockCount: number;
+          gitIgnoreRecoveryRequired: boolean;
+          definition?: Readonly<{
+            kind: "definition";
+            definitionKind: "task" | "objective";
+            id: string;
+          }>;
+          attempt?: Readonly<{
+            kind: "attempt";
+            taskId: string;
+            attemptId: string;
+            workspaceId: string;
+          }>;
+          objectiveAdmission?: Readonly<{
+            objectiveId: string;
+            workspaceId: string;
+          }>;
+          workspaceAdmission?: Readonly<{
+            kind: "workspace-admission";
+            taskId: string;
+            workspaceId: string;
+          }>;
+          objectiveControl?: Readonly<{
+            objectiveId: string;
+            workspaceId?: string;
+            intendedState?: "paused" | "running" | "ended";
+          }>;
+        }>
+      | null = null,
+    dispatch?: DockerTaskObservation["dispatch"],
   ) =>
     Object.freeze({
-      contract: "crdd-coordinator/recovery-observation/v1" as const,
+      contract: "crdd-coordinator/recovery-observation/v2" as const,
       status:
         observationState === "unknown"
           ? ("blocked" as const)
@@ -175,6 +234,7 @@ export function readRecordedRecovery(
       recoveryId,
       observationState,
       record,
+      ...(dispatch && { dispatch }),
       dockerResourcesObserved: false as const,
       lockReleased,
     });
@@ -187,6 +247,64 @@ export function readRecordedRecovery(
         : "coordinator_recovery_signal_invalid",
       true,
     );
+  if (/^work-write\.[a-f0-9]{64}$/u.test(recoveryId)) {
+    try {
+      const repository = borrowCoordinatorRecoveryRepository(
+        rootCapability,
+        confirmedDirectory,
+      );
+      const observed = readWorkWriteRecovery(
+        recoveryStorageInput(repository),
+        recoveryId,
+      );
+      if (readExecutionCancellation(signal) !== false)
+        return result(
+          "unknown",
+          "coordinator_recovery_observation_cancelled",
+          true,
+        );
+      if (observed.status === "recorded")
+        return result("recorded", "coordinator_recovery_recorded", true, {
+          kind: "work_write",
+          lockCount: observed.lockCount,
+          gitIgnoreRecoveryRequired: observed.gitIgnoreRecoveryRequired,
+          ...("definition" in observed &&
+            observed.definition && { definition: observed.definition }),
+          ...("attempt" in observed &&
+            observed.attempt && { attempt: observed.attempt }),
+          ...(observed.workspaceAdmission && {
+            workspaceAdmission: observed.workspaceAdmission,
+          }),
+          ...(observed.objectiveAdmission && {
+            objectiveAdmission: {
+              objectiveId: observed.objectiveAdmission.objectiveId,
+              workspaceId: observed.objectiveAdmission.workspaceId,
+            },
+          }),
+          ...(observed.objectiveControl && {
+            objectiveControl: {
+              objectiveId: observed.objectiveControl.objectiveId,
+              ...(observed.objectiveControl.workspaceId && {
+                workspaceId: observed.objectiveControl.workspaceId,
+              }),
+              ...(observed.objectiveControl.publication && {
+                workspaceId: observed.objectiveControl.publication.workspaceId,
+                intendedState: observed.objectiveControl.publication.state,
+              }),
+            },
+          }),
+        });
+      if (observed.status === "missing")
+        return result(
+          "not_recorded",
+          "coordinator_recovery_not_recorded",
+          true,
+        );
+    } catch {
+      // 保存実体の観測不能を不存在にしない。
+    }
+    return result("unknown", "coordinator_recovery_observation_unknown", true);
+  }
   try {
     if (recoveryId.startsWith("docker-task.")) {
       if (!parseDockerTaskRecoveryId(recoveryId)) throw Error();
@@ -205,311 +323,71 @@ export function readRecordedRecovery(
       rootCapability,
       confirmedDirectory,
     );
-    const observed = readState(recoveryStorageInput(repository), {
-      scope: "recovery",
-    });
-    lockReleased = observed.lockReleased;
+    const storage = recoveryStorageInput(repository);
+    const workRecord = recoveryId.startsWith("host-operation.")
+      ? readWorkHostRecovery(storage, recoveryId, true)
+      : recoveryId.startsWith("docker-task.")
+        ? readWorkDockerRecovery(storage, recoveryId, true)
+        : recoveryId.startsWith("docker-repair.")
+          ? readWorkDockerRepairRecovery(storage, recoveryId)
+          : null;
+    if (workRecord && workRecord.status !== "not_work_storage") {
+      lockReleased =
+        workRecord.status !== "unconfirmed" || workRecord.lockReleased;
+      if (readExecutionCancellation(signal) !== false)
+        return retainWorkRecoveryReadFailure(
+          result(
+            "unknown",
+            "coordinator_recovery_observation_cancelled",
+            lockReleased,
+          ),
+          workRecord,
+        );
+      if (workRecord.status === "recorded")
+        return result(
+          "recorded",
+          "coordinator_recovery_recorded",
+          true,
+          projectRecoveryRecord(
+            workRecord.record,
+            "hostCleanup" in workRecord ? workRecord.hostCleanup : undefined,
+            "attempt" in workRecord ? workRecord.attempt : undefined,
+          ),
+          "dispatch" in workRecord ? workRecord.dispatch : undefined,
+        );
+      if (workRecord.status === "missing")
+        return result(
+          "not_recorded",
+          "coordinator_recovery_not_recorded",
+          true,
+        );
+      return retainWorkRecoveryReadFailure(
+        result(
+          "unknown",
+          "coordinator_recovery_observation_unknown",
+          lockReleased,
+        ),
+        workRecord,
+      );
+    }
+    // 現行の途中準備や孤立記録を、真正な未初期化と区別する。
+    const layout = observeWorkMaintenanceStorage(storage);
+    lockReleased = true;
     if (readExecutionCancellation(signal) !== false)
       return result(
         "unknown",
         "coordinator_recovery_observation_cancelled",
         lockReleased,
       );
-    if (
-      observed.status !== "completed" ||
-      !lockReleased ||
-      observed.value === null
-    )
-      return result(
-        "unknown",
-        "coordinator_recovery_observation_unknown",
-        lockReleased,
-      );
-    const matches = observed.value.snapshot.operations.filter(
-      (operation) => operation.recoveryId === recoveryId,
-    );
-    if (matches.length === 0)
+    if (layout === "empty")
       return result("not_recorded", "coordinator_recovery_not_recorded", true);
-    if (matches.length !== 1 || !matches[0])
-      return result(
-        "unknown",
-        "coordinator_recovery_observation_unknown",
-        true,
-      );
-    const operation = matches[0];
-    if (readExecutionCancellation(signal) !== false)
-      return result(
-        "unknown",
-        "coordinator_recovery_observation_cancelled",
-        true,
-      );
-    return result(
-      "recorded",
-      "coordinator_recovery_recorded",
-      true,
-      projectRecoveryRecord(operation, observed.value.snapshot.operations),
-    );
+    return result("unknown", "coordinator_recovery_observation_unknown", true);
   } catch {
     return result(
       "unknown",
       "coordinator_recovery_observation_unknown",
       lockReleased,
     );
-  }
-}
-
-/**
- * 取得済みの実行データから指定Projectの状態を表示する。
- * @responsibility 同じ保存断面のProjectと開始候補を選び、照会結果を構築する。
- * @trace ARCH-000005
- * @input current: 読取り成功済みの保存断面、request: CoordinatorStateQuery。
- * @returns observed、absent又はunknownの照会結果。
- * @failure 候補欠測・複数一致・投影不能又は改訂不一致はunknown。
- * @effect N/A: 読取り・保存・権限発行を行わない。
- */
-export function queryCoordinatorState(
-  current: Readonly<{
-    projects: readonly ProjectExecutionState[];
-    taskStartCandidates: unknown;
-    queueEntries?: readonly ProjectQueueEntry[];
-  }>,
-  request: CoordinatorStateQuery,
-): CoordinatorStateQueryResult {
-  const matching = current.projects.filter(
-    (item) =>
-      item.projectId === request.projectId &&
-      (request.queueId === undefined || item.queueId === request.queueId),
-  );
-  const state = matching.length === 1 ? (matching[0] ?? null) : null;
-  const queueId = request.queueId ?? state?.queueId;
-  const cancelled =
-    queueId === undefined
-      ? undefined
-      : current.queueEntries?.find(
-          (queue) =>
-            queue.queueId === queueId &&
-            queue.projectId === request.projectId &&
-            queue.repositoryRevision === request.repositoryRevision &&
-            queue.state === "cancelled" &&
-            !queue.singleTask,
-        );
-  let projection: CoordinatorStateQueryResult["projection"] = null;
-  if (state !== null && !cancelled) {
-    try {
-      const records = snapshotPlainArray(
-        current.taskStartCandidates,
-        Number.MAX_SAFE_INTEGER,
-      );
-      const matches =
-        records.status === "ok"
-          ? records.value
-              .map((item) => inspectTaskStartCandidates(state, item))
-              .filter((item) => item !== null)
-          : [];
-      if (matches.length === 1) {
-        projection = projectCoordinatorState(state, matches[0] ?? null);
-        if (request.queueId === undefined && projection.queueId !== undefined) {
-          const { queueId: _queueId, ...project } = projection;
-          projection = Object.freeze(project);
-        }
-      }
-    } catch {
-      // 不正・欠測の候補を空の開始候補へ補完しない。
-    }
-  }
-  const reason =
-    matching.length > 1
-      ? "coordinator_state_observation_unknown"
-      : cancelled
-        ? cancelled.ownerGeneration === null
-          ? "coordinator_state_queue_cancelled"
-          : "coordinator_state_queue_release_unconfirmed"
-        : state === null
-          ? "coordinator_state_absent"
-          : projection === null
-            ? "coordinator_state_observation_unknown"
-            : state.repositoryRevision !== request.repositoryRevision
-              ? "coordinator_state_revision_mismatch"
-              : "coordinator_state_observed";
-  const observationState =
-    reason === "coordinator_state_absent" ||
-    reason === "coordinator_state_queue_cancelled"
-      ? "absent"
-      : reason === "coordinator_state_observed"
-        ? "observed"
-        : "unknown";
-  return Object.freeze({
-    contract: COORDINATOR_STATE_QUERY_CONTRACT,
-    status: observationState === "unknown" ? "blocked" : "completed",
-    reason,
-    requestId: request.requestId,
-    projectId: request.projectId,
-    repositoryRevision: request.repositoryRevision,
-    ...(request.queueId === undefined ? {} : { queueId: request.queueId }),
-    observationState,
-    projection: observationState === "observed" ? projection : null,
-    cleanupConfirmed: true,
-    manualRecoveryRequired: false,
-    effectState: "no_effect",
-  });
-}
-
-/**
- * 認証済みの利用側へ同じ保存断面の状態を返す。
- *
- * @responsibility Coordinator Public 状態 Queryの実行条件、Effect範囲、終了結果の境界を所有する。
- * @trace ARCH-000004
- * @input rawRequest: unknown、workingDirectory、authenticationContext: 入口が認証・認可したPrincipal。
- * @returns queryStateの公開照会結果。
- * @precondition 入口が現在の認証・認可を確認する。Decision Storeの所在や可用性を本人確認へ使わない。
- * @postcondition 確認済みの対象について観測結果だけを返す。
- * @effect Repositoryと保存済みSnapshotを観測する。Task実行や状態変更は行わない。
- * @failure 既知の保存境界例外は元の確認・回復情報を保持して結果へ返し、他の例外は伝播する。
- * @invariant 読取りのみを行い、欠測・観測不能を正常な状態へ補完しない。
- * @boundary 公開照会入力→Repository・認証済み主体・保存済み状態の読取り境界を接続する。
- * @security 認証済み主体とRepository相関を確認し、認可した照会結果だけを返す。
- * @concurrency 返却される読取り処理の完了・失敗を呼出し側へ搬送する。
- */
-export function queryState(
-  rawRequest: unknown,
-  workingDirectory = process.cwd(),
-  authenticationContext?: Readonly<{ principalId: string }>,
-) {
-  try {
-    const request = inspectCoordinatorStateQuery(rawRequest);
-    if (!request)
-      return Object.freeze({
-        contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-        status: "blocked" as const,
-        reason: "coordinator_state_query_invalid",
-        cleanupConfirmed: true,
-        manualRecoveryRequired: false,
-        effectState: "no_effect" as const,
-      });
-    if (
-      authenticationContext === undefined ||
-      !isPrincipalId(authenticationContext.principalId)
-    )
-      return Object.freeze({
-        contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-        status: "blocked" as const,
-        reason: "coordinator_authenticated_principal_not_verified",
-        cleanupConfirmed: true,
-        manualRecoveryRequired: false,
-        effectState: "no_effect" as const,
-      });
-    let repositoryRoot: string;
-    try {
-      repositoryRoot =
-        resolveVerifiedRepositoryRootFromWorkingDirectory(workingDirectory);
-    } catch {
-      return Object.freeze({
-        contract: COORDINATOR_PUBLIC_RUNTIME_CONTRACT,
-        status: "blocked" as const,
-        reason: "coordinator_repository_root_not_verified",
-        cleanupConfirmed: true,
-        manualRecoveryRequired: false,
-        effectState: "no_effect" as const,
-      });
-    }
-    const identity = readRepositorySnapshot(
-      getRepository(repositoryRoot).capability,
-    );
-    const storage = resolveExecutionStorageDirectory(repositoryRoot);
-    const binding = deriveCoordinatorRepositoryBindingId(repositoryRoot);
-    const revised =
-      identity && identity.revisionIdentity !== request.repositoryRevision;
-    const observed = revised ? readExecutionState(storage, binding) : null;
-    const observationBlocked = observed?.status === "blocked";
-    const isolatedQueue =
-      request.queueId !== undefined &&
-      observed?.value?.queueEntries.some(
-        (queue) =>
-          queue.queueId === request.queueId &&
-          queue.projectId === request.projectId &&
-          queue.workspaceId != null &&
-          !queue.singleTask &&
-          queue.repositoryRevision === request.repositoryRevision,
-      );
-    const adoptedPlans =
-      revised && !isolatedQueue
-        ? observed?.value?.projects.filter(
-            (plan) =>
-              plan.projectId === request.projectId &&
-              plan.repositoryRevision === request.repositoryRevision &&
-              (request.queueId === undefined ||
-                plan.queueId === request.queueId),
-          )
-        : undefined;
-    const adoptedPlan = adoptedPlans?.length === 1 ? adoptedPlans[0] : null;
-    if (
-      !identity ||
-      (revised &&
-        !isolatedQueue &&
-        !observationBlocked &&
-        (!adoptedPlan ||
-          !matchesWorkspaceIntegrationRevision(
-            repositoryRoot,
-            binding,
-            request.projectId,
-            adoptedPlan.milestoneId,
-            request.repositoryRevision,
-            identity.revisionIdentity,
-            adoptedPlan.queueId,
-          )))
-    )
-      return Object.freeze({
-        contract: COORDINATOR_STATE_QUERY_CONTRACT,
-        status: "blocked" as const,
-        reason: identity
-          ? "coordinator_state_revision_mismatch"
-          : "coordinator_state_observation_unknown",
-        requestId: request.requestId,
-        projectId: request.projectId,
-        repositoryRevision: request.repositoryRevision,
-        ...(request.queueId === undefined ? {} : { queueId: request.queueId }),
-        observationState: "unknown" as const,
-        projection: null,
-        cleanupConfirmed: true as const,
-        manualRecoveryRequired: false,
-        effectState: "no_effect" as const,
-      });
-    // 分離Queueは同じ保存断面で照合する。別読取りを伴う既存の採用確認後はfreshな状態を読む。
-    const snapshot =
-      (isolatedQueue || observationBlocked) && observed
-        ? observed
-        : readExecutionState(storage, binding);
-    if (
-      snapshot.status !== "completed" ||
-      snapshot.value === null ||
-      snapshot.value.schemaRevision !== 9
-    )
-      return Object.freeze({
-        contract: COORDINATOR_STATE_QUERY_CONTRACT,
-        status: "blocked" as const,
-        reason:
-          snapshot.status === "completed" && snapshot.value === null
-            ? "coordinator_snapshot_not_initialized"
-            : "coordinator_state_observation_unknown",
-        requestId: request.requestId,
-        projectId: request.projectId,
-        repositoryRevision: request.repositoryRevision,
-        ...(request.queueId === undefined ? {} : { queueId: request.queueId }),
-        observationState: "unknown" as const,
-        projection: null,
-        cleanupConfirmed: true as const,
-        manualRecoveryRequired:
-          snapshot.status === "blocked" && snapshot.manualRecoveryRequired,
-        effectState: "no_effect" as const,
-      });
-    return queryCoordinatorState(snapshot.value, request);
-  } catch (error) {
-    if (
-      error instanceof ExecutionStorageBlockedError ||
-      error instanceof RepositoryDataBlockedError
-    )
-      return coordinatorDataBoundaryBlocked(error);
-    throw error;
   }
 }
 
@@ -620,7 +498,10 @@ function projectActivityEvent(
   const metadata = event.metadata;
   if (
     !metadata ||
-    ["objectiveId", "taskId", "attemptId"].some(
+    (metadata.objectiveId !== null &&
+      (typeof metadata.objectiveId !== "string" ||
+        !isResourceId(metadata.objectiveId))) ||
+    ["taskId", "attemptId"].some(
       (k) =>
         typeof metadata[k] !== "string" || !isResourceId(metadata[k] as string),
     )
@@ -647,7 +528,7 @@ function projectActivityEvent(
     repositoryId,
     eventId: `execution-${createHash("sha256").update(event.executionId).digest("hex")}`,
     occurredAt: completion?.endedAt ?? event.startedAt,
-    objectiveId: metadata.objectiveId as string,
+    objectiveId: metadata.objectiveId,
     taskId: metadata.taskId as string,
     attemptId: metadata.attemptId as string,
     status:
@@ -667,15 +548,39 @@ function projectActivityEvent(
   });
 }
 
+/** 履歴はSnapshotとは別の正本から読む。旧状態や現在HEADの版を条件にしない。 */
+function readActivityEvents(
+  repository: ActivityRepository,
+  projectId: string,
+): readonly ExecutionActivityEvent[] | null {
+  try {
+    const store = getExecutionIntelligenceStore(repository.root, false);
+    if (!store) return [];
+    const history = listExecutions(store, {
+      application: "CRDD",
+      operation: "task_attempt",
+      metadata: { projectId },
+      limit: 10_000,
+    });
+    return history.status === "completed"
+      ? history.value.executions.map((event) =>
+          projectActivityEvent(event, repository.repositoryId),
+        )
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 認可済みRepositoryの活動を実保存から読む。
- * @responsibility 同一Snapshotの状態と既存EI履歴を読み全対象の結果を合成する。
+ * @responsibility 既存EI履歴を全対象から読み、現在の試行状態は専用照会に委ねる。
  * @trace ARCH-000004
  * @input 内容認可済み短命要求と任意の取消Signal。
  * @returns 閉じた活動観測。
  * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
  * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
- * @effect Root・Git・状態・履歴の読取りと既存状態Readerの短期排他。保存・初期化なし。
+ * @effect Root・配置・履歴の読取り。旧状態の読取りや保存・初期化なし。
  * @failure 開始前取消・入力・Cursor不正は例外。観測不能・競合は独立したunknown。
  * @invariant 初期化・Task実行・回復・認可発行を行わない。
  * @boundary 実保存Ownerと活動読取りConsumer。
@@ -700,141 +605,17 @@ export async function queryActivity(
   );
   const cursor = decodeActivityCursor(request.cursor, sourceHash);
   const sources: ActivitySource[] = [];
-  let stateUnknown = false,
-    snapshotsUnknown = false,
-    eventUnknown = false;
-  const observed: {
-    repositoryId: string;
-    projection: NonNullable<ExecutionActivityObservation["projection"]>;
-  }[] = [];
+  let eventUnknown = false;
   const events: ExecutionActivityEvent[] = [];
-  const singleTasks: NonNullable<
-    ExecutionActivityObservation["singleTasks"]
-  >[number][] = [];
-  const graphs: NonNullable<ExecutionActivityObservation["graphs"]>[number][] =
-    [];
   for (const { repository, root } of targets) {
-    const source = {
-      repositoryId: repository.repositoryId,
-      revision: null as string | null,
-    };
-    sources.push(source);
+    sources.push({ repositoryId: repository.repositoryId });
     if (root === null) {
-      stateUnknown = true;
-      snapshotsUnknown = true;
       eventUnknown = true;
       continue;
     }
-    const snapshot = readExecutionState(
-      { directory: root },
-      deriveCoordinatorRepositoryBindingId(root),
-    );
-    if (snapshot.status !== "completed") {
-      stateUnknown = true;
-      snapshotsUnknown = true;
-    } else if (snapshot.value !== null) {
-      const value = snapshot.value;
-      const inactive = new Set(
-        value.queueEntries
-          .filter(
-            (entry) => entry.historySettled || entry.state === "cancelled",
-          )
-          .map((entry) => entry.queueId),
-      );
-      const projects = value.projects.filter(
-        (entry) =>
-          entry.projectId === request.projectId &&
-          (entry.queueId === undefined || !inactive.has(entry.queueId)),
-      );
-      const soleProject = projects.length === 1 ? projects[0] : undefined;
-      let soleProjection: ExecutionActivityObservation["projection"] = null;
-      const byQueue = new Map(
-        projects.map((project) => [project.queueId, project]),
-      );
-      const candidates = new Map(
-        value.taskStartCandidates.map((candidate) => [
-          candidate.queueId,
-          candidate,
-        ]),
-      );
-      for (const queue of value.queueEntries) {
-        if (queue.projectId !== request.projectId) continue;
-        const record = queue.singleTask;
-        if (record) {
-          singleTasks.push({
-            repositoryId: repository.repositoryId,
-            requestId: queue.queueId,
-            mode: record.mode,
-            phase: record.phase,
-            status: record.status,
-            cleanupConfirmed: record.cleanupConfirmed,
-            recoveryRequired: queue.state === "recovery_required",
-          });
-          continue;
-        }
-        if (queue.milestoneId === null || inactive.has(queue.queueId)) continue;
-        const project = byQueue.get(queue.queueId);
-        let progress: (typeof graphs)[number]["progress"] = null;
-        if (project?.milestoneId === queue.milestoneId) {
-          const candidate = inspectTaskStartCandidates(
-            project,
-            candidates.get(queue.queueId),
-          );
-          if (candidate) {
-            try {
-              const { queueId: _queueId, ...projection } =
-                projectCoordinatorState(project, candidate);
-              const { milestoneState, workProgress, nextAction } = projection;
-              progress = { milestoneState, workProgress, nextAction };
-              if (project === soleProject) soleProjection = projection;
-            } catch {
-              // 対象の投影不能を他のGraphや履歴へ波及させない。
-            }
-          }
-        }
-        graphs.push({
-          repositoryId: repository.repositoryId,
-          queueId: queue.queueId,
-          workspaceId: queue.workspaceId ?? null,
-          milestoneId: queue.milestoneId,
-          progress,
-        });
-      }
-      if (projects.length > 1) stateUnknown = true;
-      if (soleProject) {
-        source.revision = soleProject.repositoryRevision;
-        if (soleProject.queueId === undefined) {
-          soleProjection = queryCoordinatorState(value, {
-            requestId: "runtime-activity-observation",
-            projectId: request.projectId,
-            repositoryRevision: soleProject.repositoryRevision,
-          }).projection;
-        }
-        if (soleProjection === null) stateUnknown = true;
-        else
-          observed.push({
-            repositoryId: repository.repositoryId,
-            projection: soleProjection,
-          });
-      }
-    }
-    try {
-      const store = getExecutionIntelligenceStore(repository.root, false);
-      if (store) {
-        const history = listExecutions(store, {
-          application: "CRDD",
-          operation: "task_attempt",
-          metadata: { projectId: request.projectId },
-          limit: 10_000,
-        });
-        if (history.status !== "completed") eventUnknown = true;
-        else
-          for (const event of history.value.executions)
-            events.push(projectActivityEvent(event, repository.repositoryId));
-      }
-    } catch {
-      eventUnknown = true;
-    }
+    const history = readActivityEvents(repository, request.projectId);
+    if (history === null) eventUnknown = true;
+    else for (const event of history) events.push(event);
   }
   if (new Set(events.map((event) => event.eventId)).size !== events.length)
     eventUnknown = true;
@@ -851,26 +632,8 @@ export async function queryActivity(
         );
   const page = eventUnknown ? [] : after.slice(0, request.limit);
   const last = page.at(-1);
-  const state =
-    stateUnknown || observed.length > 1
-      ? "unknown"
-      : observed.length === 1
-        ? "observed"
-        : "absent";
   const result = parseExecutionActivityObservation({
     projectId: request.projectId,
-    singleTasks: snapshotsUnknown ? [] : singleTasks,
-    graphs,
-    state,
-    reason:
-      state === "unknown"
-        ? "runtime_activity_state_unknown"
-        : state === "observed"
-          ? "runtime_activity_state_observed"
-          : "runtime_activity_state_absent",
-    projection: state === "observed" ? (observed[0]?.projection ?? null) : null,
-    currentSourceRepositoryId:
-      state === "observed" ? (observed[0]?.repositoryId ?? null) : null,
     sources,
     eventState: eventUnknown ? "unknown" : "observed",
     eventReason: eventUnknown
@@ -1031,148 +794,32 @@ export function compareActivityEventPositions(
 export function parseExecutionActivityObservation(
   value: unknown,
 ): ExecutionActivityObservation | null {
-  const keys = new Set([
-    "projectId",
-    "state",
-    "reason",
-    "projection",
-    "eventState",
-    "eventReason",
-    "events",
-    "eventContinuation",
-    "sources",
-    "currentSourceRepositoryId",
-  ]);
-  const record =
-    snapshotPlainRecord(value, keys, "graphs") ??
-    snapshotPlainRecord(value, new Set([...keys, "singleTasks"]), "graphs");
-  if (!record) return null;
+  const record = snapshotPlainRecord(
+    value,
+    new Set([
+      "projectId",
+      "eventState",
+      "eventReason",
+      "events",
+      "eventContinuation",
+      "sources",
+    ]),
+  );
   if (
+    !record ||
     typeof record.projectId !== "string" ||
     !isResourceId(record.projectId) ||
-    typeof record.state !== "string" ||
-    !["observed", "absent", "unknown"].includes(record.state) ||
-    typeof record.reason !== "string" ||
-    record.reason !== `runtime_activity_state_${record.state}` ||
-    typeof record.eventState !== "string" ||
-    !["observed", "unknown"].includes(record.eventState) ||
-    typeof record.eventReason !== "string" ||
+    (record.eventState !== "observed" && record.eventState !== "unknown") ||
     record.eventReason !== `runtime_activity_events_${record.eventState}` ||
-    (record.eventContinuation !== null &&
-      typeof record.eventContinuation !== "string")
-  )
-    return null;
-  if (record.projection !== null) {
-    if (
-      typeof record.projection !== "object" ||
-      types.isProxy(record.projection)
-    )
-      return null;
-    for (const key of [
-      "milestoneState",
-      "workProgress",
-      "qualityState",
-      "nextAction",
-    ]) {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        record.projection,
-        key,
-      );
-      if (
-        !descriptor ||
-        !Object.hasOwn(descriptor, "value") ||
-        typeof descriptor.value !== "string"
-      )
-        return null;
-    }
-  }
-  const sources = parseActivitySources(record.sources);
-  if (sources === null) return null;
-  const sourceIds = new Set(sources.map((source) => source.repositoryId));
-  const graphs =
-    "graphs" in record
-      ? parseActivityGraphs(record.graphs, sourceIds)
-      : undefined;
-  if (graphs === null) return null;
-  const singleTasks: NonNullable<
-    ExecutionActivityObservation["singleTasks"]
-  >[number][] = [];
-  if (Object.hasOwn(record, "singleTasks")) {
-    const items = snapshotPlainArray(
-      record.singleTasks,
-      Number.MAX_SAFE_INTEGER,
-    );
-    if (items.status !== "ok") return null;
-    const requestsByRepository = new Map<string, Set<string>>();
-    for (const item of items.value) {
-      const task = snapshotPlainRecord(
-        item,
-        new Set([
-          "repositoryId",
-          "requestId",
-          "mode",
-          "phase",
-          "status",
-          "cleanupConfirmed",
-          "recoveryRequired",
-        ]),
-      );
-      if (
-        !task ||
-        typeof task.repositoryId !== "string" ||
-        !sourceIds.has(task.repositoryId) ||
-        typeof task.requestId !== "string" ||
-        !isResourceId(task.requestId) ||
-        typeof task.mode !== "string" ||
-        !["read_only_advice", "workspace_edit"].includes(task.mode) ||
-        typeof task.phase !== "string" ||
-        !["accepted", "starting", "running", "settled"].includes(task.phase) ||
-        typeof task.status !== "string" ||
-        !["pending", "completed", "blocked", "cancelled", "unknown"].includes(
-          task.status,
-        ) ||
-        typeof task.cleanupConfirmed !== "boolean" ||
-        typeof task.recoveryRequired !== "boolean"
-      )
-        return null;
-      const requests = requestsByRepository.get(task.repositoryId);
-      if (requests?.has(task.requestId)) return null;
-      if (requests) requests.add(task.requestId);
-      else
-        requestsByRepository.set(task.repositoryId, new Set([task.requestId]));
-      singleTasks.push(
-        Object.freeze(task) as NonNullable<
-          ExecutionActivityObservation["singleTasks"]
-        >[number],
-      );
-    }
-  }
-  if (
-    record.currentSourceRepositoryId !== null &&
-    (typeof record.currentSourceRepositoryId !== "string" ||
-      !sourceIds.has(record.currentSourceRepositoryId))
-  )
-    return null;
-  const projection = inspectCoordinatorProjection(record.projection);
-  if (
-    record.state === "observed"
-      ? projection === null || projection.projectId !== record.projectId
-      : record.projection !== null
-  )
-    return null;
-  if (
-    (record.state === "observed"
-      ? record.currentSourceRepositoryId === null ||
-        sources.find(
-          (source) => source.repositoryId === record.currentSourceRepositoryId,
-        )?.revision === null
-      : record.currentSourceRepositoryId !== null) ||
     (record.eventContinuation !== null &&
       (typeof record.eventContinuation !== "string" ||
         !/^[A-Za-z0-9_-]{1,1024}$/u.test(record.eventContinuation))) ||
     (record.eventState === "unknown" && record.eventContinuation !== null)
   )
     return null;
+  const sources = parseActivitySources(record.sources);
+  if (sources === null) return null;
+  const sourceIds = new Set(sources.map((source) => source.repositoryId));
   const rawEvents = snapshotPlainArray(record.events, Number.MAX_SAFE_INTEGER);
   if (rawEvents.status !== "ok") return null;
   if (record.eventState === "unknown" && rawEvents.value.length !== 0)
@@ -1218,91 +865,12 @@ export function parseExecutionActivityObservation(
   }
   return Object.freeze({
     projectId: record.projectId,
-    singleTasks: Object.freeze(singleTasks),
-    ...(graphs === undefined ? {} : { graphs }),
-    state: record.state as ExecutionActivityObservation["state"],
-    reason: record.reason,
-    projection,
     sources,
-    currentSourceRepositoryId: record.currentSourceRepositoryId as
-      | string
-      | null,
-    eventState: record.eventState as ExecutionActivityObservation["eventState"],
+    eventState: record.eventState,
     eventReason: record.eventReason,
     events: Object.freeze(events),
     eventContinuation: record.eventContinuation,
   });
-}
-
-/** 認可済みの出所とQueueを分離せず、状態不明はnullとして保持する。 @trace ARCH-000004 */
-function parseActivityGraphs(raw: unknown, sources: ReadonlySet<string>) {
-  const items = snapshotPlainArray(raw, Number.MAX_SAFE_INTEGER);
-  if (items.status !== "ok") return null;
-  const seen = new Set<string>();
-  const graphs: NonNullable<ExecutionActivityObservation["graphs"]>[number][] =
-    [];
-  const keys = new Set([
-    "repositoryId",
-    "queueId",
-    "workspaceId",
-    "milestoneId",
-    "progress",
-  ]);
-  const progressKeys = new Set([
-    "milestoneState",
-    "workProgress",
-    "nextAction",
-  ]);
-  for (const item of items.value) {
-    const graph = snapshotPlainRecord(item, keys);
-    if (
-      !graph ||
-      !validIdentity(graph.repositoryId) ||
-      !sources.has(graph.repositoryId) ||
-      !validIdentity(graph.queueId) ||
-      !validIdentity(graph.milestoneId) ||
-      (graph.workspaceId !== null && !validIdentity(graph.workspaceId))
-    )
-      return null;
-    const id = `${graph.repositoryId}\0${graph.queueId}`;
-    if (seen.has(id)) return null;
-    seen.add(id);
-    const progress =
-      graph.progress === null
-        ? null
-        : snapshotPlainRecord(graph.progress, progressKeys);
-    if (
-      graph.progress !== null &&
-      (!progress ||
-        ![
-          "planned",
-          "executing",
-          "integrating",
-          "human_decision_required",
-          "recovery_required",
-          "accepted",
-          "returned",
-          "cancelled",
-        ].some((state) => state === progress.milestoneState) ||
-        !["not_started", "in_progress", "tasks_complete"].some(
-          (state) => state === progress.workProgress,
-        ) ||
-        ![
-          "schedule_task",
-          "wait_for_task",
-          "verify_objective_integration",
-          "verify_milestone_integration",
-          "human_decision",
-          "recover",
-          "complete",
-        ].some((state) => state === progress.nextAction))
-    )
-      return null;
-    graphs.push(
-      Object.freeze({ ...graph, progress }) as (typeof graphs)[number],
-    );
-  }
-  return Object.freeze(graphs);
 }
 
 /**
@@ -1348,7 +916,10 @@ function parseExecutionEvent(value: unknown): ExecutionActivityEvent | null {
     record.occurredAt.length > 0 &&
     record.occurredAt.length <= 64 &&
     Number.isFinite(Date.parse(record.occurredAt)) &&
-    ["objectiveId", "taskId", "attemptId"].every(
+    (record.objectiveId === null ||
+      (typeof record.objectiveId === "string" &&
+        isResourceId(record.objectiveId))) &&
+    ["taskId", "attemptId"].every(
       (key) =>
         typeof record[key] === "string" && isResourceId(record[key] as string),
     ) &&
@@ -1387,26 +958,15 @@ function parseActivitySources(
   const sources: ActivitySource[] = [];
   for (const entry of raw.value) {
     const previous = sources.at(-1);
-    const source = snapshotPlainRecord(
-      entry,
-      new Set(["repositoryId", "revision"]),
-    );
+    const source = snapshotPlainRecord(entry, new Set(["repositoryId"]));
     if (
       !source ||
       typeof source.repositoryId !== "string" ||
       !isResourceId(source.repositoryId) ||
-      (source.revision !== null &&
-        (typeof source.revision !== "string" ||
-          !/^[0-9a-f]{40,64}$/u.test(source.revision))) ||
       (previous !== undefined && previous.repositoryId >= source.repositoryId)
     )
       return null;
-    sources.push(
-      Object.freeze({
-        repositoryId: source.repositoryId,
-        revision: source.revision as string | null,
-      }),
-    );
+    sources.push(Object.freeze({ repositoryId: source.repositoryId }));
   }
   return Object.freeze(sources);
 }

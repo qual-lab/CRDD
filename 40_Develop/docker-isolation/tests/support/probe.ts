@@ -90,7 +90,7 @@ export function createDockerProbeRuntimeBinding(
     throw new Error("docker_backend_platform_unsupported");
   let snapshot: ReturnType<typeof observeTrustedDockerCli>;
   try {
-    snapshot = observeTrustedDockerCli(ISOLATION_SETTINGS);
+    snapshot = observeTrustedDockerCli();
   } catch {
     throw new Error("docker_cli_untrusted");
   }

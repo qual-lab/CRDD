@@ -10,11 +10,53 @@ Repository Role: `crdd-standard`
 
 ## 1. 今どうなっているか
 
-共有CLIのセッション上限設定が起動を妨げる不具合を修正した。通常回帰は15パッケージを一巡し、初回成功分と失敗ケースの再試験を合わせて3,862件成功、既定対象外9件。実ブラウザーのGit操作とWorkspaceマージも確認した。[是正と検証範囲](99_Roadmap/Changes/CHG-000082/change.md#共有起動と現行契約の回帰是正)を参照する。実行再開の入力とTask定義は変更していない。
+Task・Workspaceごとに保存を分ける実装では、認可と実Worktreeを確認する内部取出し、Isolationの内部作成・破棄、および分割Dockerの終結保存を接続した。実行先は引渡し時の同じHEAD・Git実体に結び付け、元のAttemptと実行枠でHostを準備・回収する。DirectへのGit書込みは取出しと同じ排他を使う。内部破棄は同一Workspaceの受付と排他し、未搬送・一時停止も確認する。[現在の接続範囲](06_Architecture/Details/coordinator/01_Architecture.md)を参照する。
 
-Workspaceマージ切替後の15パッケージ通常回帰は、実行モデル全件とServerの失敗項目を是正・再実行した結果で3,896件成功、失敗0件、既定対象外9件。[是正と確認範囲](99_Roadmap/Changes/CHG-000082/change.md#マージ切替後の残件是正と再計測)を参照する。
+登録済みIsolationは、REST・MCP・Workbenchから指定のコミットを正本へ通常マージできる。競合は正本の作業ツリーに残し、専用記録や順番待ちは作らない。Workbenchの作業領域管理は登録画面に一本化した。現在の登録・マージ・破棄と通常の手動検証は分割保存を使う。[変更の範囲](99_Roadmap/Changes/CHG-000082/change.md#登録済み作業領域のマージ)を参照する。
 
-Workspaceの通常コミットは、コミットIDだけを指定して正本へ明示マージする。HTTP・MCPはマージの競合時に待機や自動再送をしない。通常のGitマージを一度発行し、内容競合は作業ツリーに残す。結果の回復はGitに委ね、Gitの確定結果だけを保存する。品質受入はTaskの結果と根拠に基づく別操作であり、現在HEADやマージ結果を条件にしない。旧候補の公開操作・保存互換・専用整理を撤去し、Task結果にも旧候補IDを残さない。Workspace応答は改訂2とし、実行結果の保存は通常マージの確定結果に限定する。旧候補の配置とAI応答・Executor診断の空項目も撤去した。物理保存は `state/v12` とし、旧 `state/v11` 以前の読込み・自動移行・上書きは行わない。[限定回帰と同時要求の再計測](99_Roadmap/Changes/CHG-000082/change.md#マージ切替後の残件是正と再計測)を参照。単体の合成リポジトリでの結果であり、本変更後の全体回帰・共有運用の性能評価ではない。
+ステージ・解除はREST・MCP・Workbenchで指定した作業領域のインデックスだけを変更する。ファイル差分も作業領域単位とし、ステージ済みと未ステージは指定ファイルだけを読んで分けて表示する。旧リポジトリ単位のステージと差分の経路は撤去した。公開契約は[Workbench Server設計書](06_Architecture/Details/workbench-server/01_Architecture.md)を参照する。
+
+分割保存の内部引渡しは、元Hostに対するDocker開始記録と、Executorの資源発行・回収通知を同じ操作へ保存する。時点の異なるHome解放通知と元のExecutor完了結果を結び付け、Host・Dockerを回収してからAttemptを終端する。Direct・Isolationの保護付きマウントと、保存済みTaskおよび正本の送信方針から編集段の実行計画を組み立てる。起動時は正規のProvider Homeと現在の開始記録を確認する。分割保存の回復照会は旧スナップショットを読まない。
+
+別プロセスの回復では、Taskの確定済み結果の反映、Docker開始記録がないHost単独の回収、Dockerの技術回収を扱う。どちらの技術回収でも、回収に使った元の記録と起動を照合し、中断と同じWorkspaceの実行枠を確認できた場合だけ、同じ試行を中断確定にできる。Queueの書換え、Taskの再実行、残存ロックの強制解除は行わない。旧単一保存と専用回復処理は撤去済み。確認は実保存と代役によるもので、実Docker・実AIの成立を示すものではない。[回復手順](19_Workflows/01_Coordinator_Runtime.md)を参照する。
+
+Docker修復の開始・再開・保持は分割保存に一本化した。現行の保存は旧領域を探さず、未作成なら初回として扱う。既存の回復を依頼された場合は現行の記録がなければ処置を発行しない。切替前の構造移行は[版を更新するフロントAIの作業](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)とする。修復の完了に履歴を使わず、技術処置と試行の回復は区別する。旧修復専用の候補生成・書込み・保存再開・履歴発行は撤去した。
+
+Task IDとAttempt IDを指定した内部引渡しでは、Workspace内の待ち順とObjective所有条件で決まった最初の実行可能項目と両IDを照合する。別の試行を引き渡さず、今回の処置でWorkspaceロックの解放が不明な場合は、元の回復参照を認可付きで保持する。
+
+v0.22では保存配置を変える案を採らず、現行の分割保存を維持したまま内部設計を統一する。ロック名・取得・競合判定を共通化し、書込み前の競合と、確定したTaskのQueue未反映を区別する。分割試行はRESTとMCPで同じ対象解決、結果分類、公開直前の現在認可を使う。Workbenchの起動入口は単体・共有とも `GET /api/session`。内蔵の相談入口とCoordinatorの相談専用処理・設定は撤去した。相談の会話はMCPクライアント、作業領域の編集はTask試行、AI選定は専用APIに分ける。下層の読取り専用実行は維持する。
+
+Objectiveは所属・依存を入力せず、空の状態で作成する。Taskを既存Objectiveへ追加する際に依存を指定でき、Serverは所属索引と依存を先に保存する。索引だけが残ったTaskは表示・調停に出さない。[統一方針](99_Roadmap/Changes/CHG-000082/change.md)を参照する。
+
+元のTask・AttemptからWorkspaceを解決する。Queueへの受付が確定するまでは通信の取消を受け、受付後はServerが実行を引き継ぐ。接続の切断では止めず、明示取消と共有権限の失効を監視する。
+
+旧スナップショットに依存するRunの公開RESTとMCPは撤去し、Objectiveの調停とTask試行の経路へ切り替えた。判断はリポジトリ直下で扱い、Coordinatorの旧判断・成果受入APIも公開から撤去した（能力一覧は改訂13）。活動照会は履歴とその出所だけを返す。Serverの旧起動と子プロセス、Coordinatorの旧Host保存接続、実行モデルの旧単一保存本体と専用試験は撤去した。現行の保存・回復・排他を確認し、旧形式の存在や不読だけを個別に検査しない。検証の現在値は[回帰と独立確認](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認)を参照する。
+
+単体・共有のTask試行はRESTとMCPから同じCoordinator起動へ接続する。登録後はServerが試行を引き継ぎ、通信の取消をTaskの取消にしない。単体の `run task` は同じ分割保存に単発Taskを登録して一件の試行を自ら実行し、先客がいる場合は並ばない。Objectiveの開始CLIと一括計画からTask要求を組み立てる旧処理、単一保存向け定義の公開CRUD・専用書込み、旧Queueの作成・照会と旧保存の初期化の公開入口は撤去済み。旧判断、試行・技術回復とその試験用の準備処理、旧パッケージAPIは撤去した。
+
+Doctorの新規診断と保存の準備表示は分割保存へ切り替えた。表示だけでは試行の受付・回復の完了・資源の不存在を保証しない。作業領域の手動検証と専用の直接診断も分割保存を使う。直接診断は同じ試行の保存とExecutorの終了通知を照合し、明示承認済みの端末だけに説明文を表示する。公開の明示回復は現行の記録だけを対象にし、旧保存へ戻らない。旧回復と専用試験は、現行の回復処理を確認する試験と分離して撤去した。実Provider・実Dockerにおける動作は別途承認を得て確認する。[検証の範囲](19_Workflows/01_Coordinator_Runtime.md#作業領域の検証で確認できる範囲)と[分割保存への切替手順](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)を参照する。
+
+Taskの旧実行本体・検証台帳・旧形式の期待値を撤去した。取消・認可・回収・段階診断は、現行の分割試行と実保存を使う試験で観測する。Taskの個別照会では、REST・MCP・Workbenchで新規試行の開始案内を共通に扱う。案内は受付の予約ではなく、操作時にその時点の状態・認可・作業領域を確認する。[現行の検証範囲](07_Quality/05_Current_Implementation_Reality_Audit.md)と[公開契約](06_Architecture/Details/workbench-server/01_Architecture.md)を参照する。
+
+分割保存の単発TaskとObjective配下のTaskは、編集・独立レビュー・是正を同じ試行で行う。是正と再レビューは既定3周で、上限では元のTaskの継続判断へ進む。「もう一度回す」では同じ試行で是正を続ける。終端の `review` は判定・指摘件数・周回数を返し、機密検査を通った最終所見だけを認可済みの個別照会に返す。[設計と検証範囲](06_Architecture/Details/coordinator/03_Task_Architecture.md#work-attempt-independent-review)を参照する。代役での段階接続と実環境での確認、全体回帰の結果は区別する。
+
+単発Taskの未引渡し試行は、同じ作業領域を指定した明示的な開始で、その試行IDのまま元の待機行列に戻る。受付では `resumed: true` を返す。個別試行の専用再開はREST・MCP・Workbenchから外し、Objectiveの継続は維持した。待機試行の自動取り出しは次版の設計対象。Serverの見回りは起動直後と各巡回の終了から1分後に行い、終了が確定して14日を経過した分割の技術記録を整理する。同じ起動世代の独立レビューを含む試行も対象とし、世代をまたぐ記録は保全する。Windowsの中断観測も同じ見回りで照会に使うが、資源回収や試行の終了にはしない。[変更記録](99_Roadmap/Changes/CHG-000082/change.md)を参照する。
+
+最初のObjective・単発Task作成または独立作業領域の登録は、入力と現在の書込み権限を確認してから分割保存を準備する。専用のREST・MCP初期化は撤去した。保存方式がまだ作られていないと確認できる場合、作業領域一覧は準備せず空を返す。旧保存やDirectの途中材料は自動で移行・削除しない。Direct初期化の途中状態は、正本の標準形式の空Queueに限り、別プロセスの明示CLIで引き継げる。他のWorktreeに回復領域を作らず、不確かな候補・既存ロックは変更しない。実行に引き渡した試行、実行枠、独立作業領域の破棄の別プロセス回復とは区別する。
+
+独立作業領域の破棄は、`workspace.json` の `deleting: true` を記録し、中断後は同じHTTPのDELETEまたはMCPの破棄操作で残りを片付ける。専用のCLI回復は撤去した。ロックの強制回収や削除済みIDの記録は行わない。同じIDで登録し直した後に削除を呼ぶと、その時点の対象に対する削除になる。[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md)を参照する。
+
+分割Objectiveの開始・進捗照会・一時停止・継続をRESTとMCPへ接続した。先頭の待機行列登録後はServerが調停を引き継ぎ、元Taskの正常終端と実行枠の解放後に同じWorkspaceの後続を起動する。同じProvider Homeは回収確定後に限り再利用し、過去の送信・書込みの不明は書き換えない。一時停止は引渡し済みの試行を取り消さず、継続は保存された調停と末尾から進める。Workbenchの現在表示はObjective一覧・進捗へ切り替え、履歴は独立させた。単発Taskの未引渡し試行は「試行の開始」で同じIDを再受付し、個別試行の再開・再試行専用入口は提供しない。Workspaceの一覧・個別取得・改名・破棄は登録済み作業領域の入口を使う。
+
+分割保存の判断は、RESTと通常のMCPから同じ本人の記録を照会・要求・回答・適用・閉鎖する。継続判断は停止した試行のTask（Objective配下も同じ）、成果受入はObjectiveだけを対象とする。初回の適用で再開を受け付けた場合だけ元の停止世代の試行を実行へ引き渡す。Objective・Taskはリポジトリ直下のRESTと分割定義のMCPから削除する。Objectiveの削除には全所属Taskを含め、Workbenchで確認する。Objective自身に削除中の印を置き、現在書込み可能な利用者は一覧から同じ削除操作で続行できる。削除済みIDは保存せず、再登録後は現在の対象に作用する。[現在の回帰・独立確認の範囲](99_Roadmap/Changes/CHG-000082/change.md)を参照する。
+
+内部の分割Attemptでは、既発行資源の回収と元のExecutorに基づく終端保存を、起動・公開の認可から分けた。認可失効と取消を受けても同じ実行枠で回収・確定できること、失効した呼出元へ結果・回復参照を返さないことを模擬Docker応答で確認した。Objective配下の実行中Attemptも個別に取り消せる。取消確定後は後続を起動せず、Objectiveの論理所有権は保持する。調停の末尾が失敗・取消・中断で終端確定した場合は、REST・MCPのObjective継続から同じTaskに新しい試行を作れる。回収未確認の中断観測はこの条件に含まない。また、今回の試行がすべて終端済みの場合に限り、REST・MCP・Workbenchの明示終了で作業領域の所有権を解放できる。作業領域の破棄が中断した場合、Workbenchは利用者の操作で同じDELETEを再試行する。それ以外の技術回復は、画面に接続していない。
+
+共有CLIのセッション上限設定が起動を妨げる不具合を修正した。当時の通常回帰は15パッケージを一巡し、初回成功分と失敗ケースの再試験を合わせて3,862件成功、既定対象外9件。実ブラウザーのGit操作とWorkspaceマージも確認した。[是正と検証範囲](99_Roadmap/Changes/CHG-000082/change.md#共有起動と現行契約の回帰是正)を参照する。実行再開の入力とTask定義は変更していない。
+
+Workspaceマージ切替時点の15パッケージ通常回帰は、実行モデル全件とServerの失敗項目を是正・再実行した結果で3,896件成功、失敗0件、既定対象外9件。[是正と確認範囲](99_Roadmap/Changes/CHG-000082/change.md#マージ切替後の残件是正と再計測)を参照する。
+
+現行のマージと成果受入は別操作である。マージは取込元のコミットを指定し、競合はGitの作業ツリーに残す。成果受入はObjectiveに対する判断であり、Gitマージや現在のHEADを条件にしない。[マージ切替時の計測](99_Roadmap/Changes/CHG-000082/change.md#マージ切替後の残件是正と再計測)は当時の合成リポジトリでの結果であり、分割保存に切り替えた後の性能や共有運用の性能を示さない。
 
 外部送信Policyは改訂3とし、旧候補の保存・保持・削除設定を廃止した。このリポジトリの設定も、既存の有効化・送信先・利用条件を変えずに改訂3へ更新した。旧改訂2の自動移行はなく、切替手順は[手順書](19_Workflows/01_Coordinator_Runtime.md#現行の実行準備と保存形式)を参照する。候補専用の選択コミット、Refの新規発行、固定内容の展開は行わない。記録済みのGit資源は同一実体と期待OIDを確認できる場合だけ回収する。
 
@@ -22,11 +64,11 @@ v0.22の共有アクセス・MCP・Workbench APIは、通常回帰の全パッ�
 
 共有の実行定義では認可の期限・保存前後の再照合を維持し、同じGit設定の照会を減らした。合成の共有HTTP試験では初期化成功と、Originを読むGit起動が1回であることを観測した。単体HTTPとMCP stdioを比較する[開発計測](19_Workflows/04_MCP_Server.md#http-apiとmcp-stdioの性能計測)も追加した。単体の値は共有OAuthの性能値ではない。
 
-D-45改により、RESTの状態コードは要求の成否を表し、取得済みの対象の状態は本文で示す。書込みの理由は明示表で分類し、未分類を既知の拒否にはしない。拒否と結果未確定を分け、認可済みの回復情報は型付き `details` に保持する。共有の接続案内とリポジトリの概要を分け、記録一覧・AI選定は専用APIから取得する。実行定義・活動・AI依頼の処理も分離した。実装と限定検証は[変更記録](99_Roadmap/Changes/CHG-000082/change.md#d-45の限定確認)を参照する。
+D-45改により、RESTの状態コードは要求の成否を表し、取得済みの対象の状態は本文で示す。書込みの理由は明示表で分類し、未分類を既知の拒否にはしない。拒否と結果未確定を分け、認可済みの回復情報は型付き `details` に保持する。共有の接続案内とリポジトリの概要を分け、記録一覧・AI選定は専用APIから取得する。実装と限定検証は[変更記録](99_Roadmap/Changes/CHG-000082/change.md#d-45の限定確認)を参照する。
 
-D-51でRESTの旧経路を廃止した。監視は `/health`、リポジトリの文脈取得は `/context`、実行定義はリポジトリの `/milestones/{milestoneId}` 配下とする。HTTPのProjectはManifestから決め、MCPの入力契約は維持する。MCPの開始・再開・取消は `start_run`・`resume_run`・`cancel_run` に切り替える。対応する新旧経路は[変更履歴](CHANGELOG.md#未リリース)を参照する。
+現行のRESTは、監視に `/health`、リポジトリの文脈に `/context` を使う。リポジトリ配下の `/milestones` はロードマップの参照専用で、実行定義は同じリポジトリ直下の `/objectives` と `/tasks` で扱う。Objectiveの調停とTaskの試行は別の操作で、対応するMCPツールは `crdd.start_objective`、`crdd.resume_objective`、`crdd.start_work_attempt`、`crdd.cancel_work_attempt` など。内蔵のAI相談は廃止し、会話にはMCPクライアントを使う。[公開契約](06_Architecture/Details/workbench-server/01_Architecture.md)と[変更履歴](CHANGELOG.md#未リリース)を参照する。
 
-D-51後の是正では、実行の開始・再開とAI依頼の受付を202で表す。実行の確定結果の再取得は200、処置未確定は503とし、管理・Gitの拒否と観測不能を区別する。共有HTTP／MCPの本文受信枠と通常マージの実ブラウザー確認は[変更記録](99_Roadmap/Changes/CHG-000082/change.md#d-51後の横断是正2026-11-30)を参照する。
+Task試行の受付は202であり、実行の完了ではない。確定した結果は試行の照会で取得する。共有HTTP／MCPの本文受信枠と通常マージの実ブラウザー確認の経緯は[変更記録](99_Roadmap/Changes/CHG-000082/change.md#d-51後の横断是正2026-11-30)を参照する。
 
 共有アクセス管理の保存形式を改訂5とし、保存・認可の両方でRepository登録の `repositoryBindingId` とアカウント紐付けの `accountBindingId` を区別する。改訂4は読み込まず、変換も上書きもしない。単体のManifest確認は、内容と実ディレクトリを再照合する。D-48は現行文書・試作と参照の改名に適用し、過去の記録の意味・未完了の品質義務は維持する。[変更記録](99_Roadmap/Changes/CHG-000082/change.md#serverの責務分離と明示した失敗分類)に経緯を記録した。
 
@@ -67,7 +109,7 @@ EMの局所検査と全State候補を分離し、History退役候補は完成CRU
 
 4保存操作の意味OwnerをAttempt／Historyへ移し、単一物理Writerと3私有Map・初期化・pending再入場をStorageへ一体化した。認証終了と取得済みOwnerによるTask／定義保存も追従し、旧所在地の転送入口はない。公開100項目・保存形式・Lock／CASは維持する。限定回帰・型検査と独立レビューが完了し、必須残指摘はない。初回の旧試験参照不整合は利用側だけを追従し、Hardlink権限制限は限定1試験を通常権限で再確認した。一連のEM差分は未Commit。全体回帰・実AI・Docker・過去保持物は対象外。[今回の範囲と検証](99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)§14.60を参照する。
 
-修復記録の公開名を`saveRepairRecord`／`resumeRepairRecordSave`へ統一した。宣言・Root・利用側・試験・現在設計を一括追従し、旧名の互換入口はない。公開100項目・保存形式・処理は維持し、選択した公開／Writer／実pending再開／Coordinator接続・型検査と独立レビューが完了、必須残指摘なし。この改名段階の後、上段の四操作移管へ進んだ。EM差分は未Commit。[改名範囲と限定結果](99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)§14.59を参照する。
+旧単一保存の修復入口の改名・配置変更は当時の段階として[変更計画](99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)§14.59に記録する。現在の修復は分割保存を使用し、その旧公開入口は提供しない。
 
 EMのCheckpoint保存をAttemptへ実体移管し、Snapshotの同一alias二つを撤去して、公開済み`ExecutionStateSnapshot`を19field明示の保存正本、他二型を投影へ整理した。公開100項目・保存JSON・単一CASは不変。限定84項目、型適合と負例、代表保存Readerが成功し、独立レビューの必須残指摘なし。この先行段階では三私有Mapと四完成操作を単純移管対象から除外し、後続でWriterとの一体移管へ進んだ。全面移管や全循環解消の完了とは扱わない。EM差分は未Commit。[範囲・残置理由と結果](99_Roadmap/Changes/CHG-000082/domain-model-three-package-plan.md)§14.57を参照する。
 
@@ -121,7 +163,7 @@ EIを汎用Execution／ExecutionGroupと明示Storeの9操作へ再構成した�
 
 PAの残存機能を整理し、製品Source・Rust crate・固定配布exe・専用Build／計測入口を撤去した。開発実行はNative HashなしでSource／Gitの前後照合、観測根拠、Session期限・取消・実行回数を維持する。共有LCOV解析だけは既存利用Toolへ残し、固定Source scopeはv3へ更新。台帳はPA Ownerを退役して410件valid。選択した限定回帰と独立完成レビューを確認した。全体回帰・実AI・実Docker・過去保持物は操作していない。[現状](06_Architecture/Details/platform-access/01_Architecture.md)を参照。以下のNative残存記述は先行段階の状態であり、この現在値を優先する。
 
-Provider HomeをNodeの所在・物理実体確認へ切り替え、共有wx排他を維持した。旧保護／OS主体HashはOperation Identity v4から削除し、旧Lock・別key認証記録は保全停止する。Executor単独検証スクリプトも追従し、旧PA Home API／Nativeと専用Protocolを撤去した。限定回帰・独立確認の結果は[現在の境界](06_Architecture/Details/platform-access/01_Architecture.md)を参照。PAにはWindows所在・子環境・Artifactの残存があり、PA全廃とはしない。全体回帰・実AI・実Docker・過去保持物は操作していない。
+当時の単一保存では、Provider HomeをNodeの所在・物理実体確認へ切り替え、共有wx排他を維持した。旧保護／OS主体HashはOperation Identity v4から削除し、旧Lock・別key認証記録は保全停止する。Executor単独検証スクリプトも追従し、旧PA Home API／Nativeと専用Protocolを撤去した。限定回帰・独立確認の結果は[現在の境界](06_Architecture/Details/platform-access/01_Architecture.md)を参照。PAにはWindows所在・子環境・Artifactの残存があり、PA全廃とはしない。全体回帰・実AI・実Docker・過去保持物は操作していない。
 
 退避Directoryは保存済みRoot実体・親・現在source・廃棄許可を照合してNode標準で全体削除する方式へ整理した。子のSocket種別・個別実体照合・独自上限を撤去し、PA単一entryのNative API／実装／専用試験・診断も削除した。開始後取消は削除処理の完了を待ち、部分失敗・後観測不明を保持する。新品treeと外側Link先保全を限定確認し、特殊Socket実物・実Dockerでの新方式成立は未実施。Provider Home・Windows所在のNativeは残る。全体回帰・実AI・実Docker・過去保持物操作は行わない。[実装範囲・保証差・検証状態](99_Roadmap/Changes/CHG-000082/platform-access-source-structure.md#退避root全体の標準削除と単一entry-native退役--2026-11-11)を参照する。
 
@@ -214,7 +256,13 @@ IPC是正後のClaude Opus 5.5／medium読取りを同一合成Contextで承認�
 
 検証Toolのexact `/workspace/action` 全操作だけ60秒／親65秒へ是正し、AI受付・取消とAI状態観測を含むWorkbench viewは15秒／親20秒を維持した。型・静的確認、対象十八件回帰、新品合成Repositoryの非AI Direct／Isolated事前確認が成功した。固定・二親Merge・Candidate終了・Worktree／Ref回収まで成立し、当該adopt応答は約27秒。製品Source・Lock機構は変更していない。先行のLock失敗はinline起動引数のWorker継承によるもので、診断・回収は通常File起動とする。当該非AI事前確認では実AI0回、再送・Docker再起動なし。今回の成功を旧試験の成功・回収へ遡及しない。[原因・限定是正・確認結果](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#new-model-ai-e2e-approval-20261025)を参照する。
 
-Repository Manifestの旧Capability宣言を統合先の`coordinator`、現名称の`mcp-server`／`domain-model`へ追従した。公式Codex CLI 0.164.0とClaude Code 2.1.310の新Image・技術Catalogを固定し、`.crdd/config/ai-selection.json`はCodex `gpt-6.1-sol`／medium、独立ReviewerだけClaude `claude-opus-5-5`／mediumを指定する。公開Readerと五役割の選定、非AIの起動・合成隔離・試験物回収と対象回帰は確認済み。現在は両新Modelの読取りTask／実行completedを各一回観測したが、Claude検証全体は状態観測Timeoutで不合格。Host RPC・編集E2Eは未確認。旧Modelへの暗黙fallbackはない。[設定とImage更新の結果・限界](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#provider-image-update-20261025)を参照する。
+Repository Manifestの旧Capability宣言を統合先の`coordinator`、現名称の`mcp-server`／`domain-model`へ追従した。`.crdd/config/ai-selection.json`はCodex `gpt-6.1-sol`／medium、独立ReviewerだけClaude `claude-opus-5-5`／mediumを指定する。先行検証では、公式Codex CLI 0.164.0とClaude Code 2.1.310で、公開Readerと五役割の選定、非AIの起動・合成隔離・試験物回収と対象回帰を確認した。読取りTaskは両Modelで実行completedを各一回観測したが、Claude検証全体は状態観測Timeoutで不合格だった。旧Modelへの暗黙fallbackはない。[先行結果と限界](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#provider-image-update-20261025)を参照する。
+
+現行のClaude Codeは公式安定版2.1.332。Claudeの実行役のBashは、固定の隔離シェルを通してCRDDの隔離の中でだけ実行される（D11）。hookが失敗しても隔離外では実行されない。Claude自身のサンドボックスは作業領域へ空Fileを残すため使わない。背景実行は無効にした。Bashの作業Directoryは、`/work` 配下の実体パスに限り次の呼出しへ持ち越す。作業領域にFIFO・デバイスFileは作れない（Codexと共有のseccomp）。symlinkは許し、残存リスクとして扱う。
+
+2026-12-04付の[先行記録](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md)では、本番Imageと代役APIで隔離・停止後の回収を、合成作業領域の実Claudeでは書込みと作業Directoryの持ち越しを確認した。変更後のseccompを使うCodexの隔離は実Dockerのみで確認した。
+
+2026-12-06の[再確認](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-recheck-2026-12-06)では、全パッケージの通常回帰と許可されたWindows実行ゲートを通過し、D11の外部通信なしの実Docker・合成16ケースを確認した。別途依頼された[最新の実Claude診断](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-api-classification-2026-12-06)は終了値1、終端 `is_error: true`、報告1ターン、Bash呼出し・完了0件だった。原因の内訳と引継ぎは未確認で、試験資源は残っていない。実リポジトリ・長い作業・取消とFIFOを使う道具への影響を確認したものではない。
 
 先行の旧Model条件で承認されたDirect／Isolated編集E2Eは、実AI前の正式非AI事前確認で停止した。Directの合成変更・既存Dirty／Stage／未追跡保全は成功したが、IsolatedのWorkspace準備でHTTP応答未観測の15秒Timeoutとなった。作成自体は同UUIDの状態・Gitで成立を確認し、当該試験での再試行・AI送信は行っていない。先行試験のWorktree・専用Branchは既存公開discardで回収済み。終了要約一件の履歴確定は保存Owner取得不成立で止まったため、先行試験の合成Rootは2026-11-01まで保全する。編集E2Eは未実施のままである。[先行試験の失敗と回収状態](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#workspace-edit-preflight-timeout-result)を参照する。
 
@@ -258,7 +306,7 @@ ClaudeのJSONエラー説明の取りこぼしは、既存AI Adapterの変換内
 
 再承認後、通常ファイル入口でCodex／Claudeの認証状態と回収を確認した。新品合成Contextだけを使う実AI読取り試験はCodex成功、Claudeは起動後の終了値1でblocked。両方のProcess終了・Container／Network終了後不存在・Tree不変を確認した。AI起動計二回、再送なし。停止条件に従いDirect／Isolated編集二試験は未実施。Claudeの非0原因は未特定で、認証切れ・通信故障とは断定しない。Docker再起動・本体設定移行・保持②の操作は行っていない。[観測結果と停止範囲](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#再承認後の合成実ai確認--2026-10-24)を参照する。
 
-Repository別AI選択をTask・Objective・Grant・Packet・Operation Identityへ接続し、Home利用権限からModel選定を分離した。現在State／Project Snapshotはv5、Operation Identityはv2で、新形式だけを扱う。旧AI Profile／Store・MCP四Tool・Host Catalog起動依存を撤去し、Workbenchは選択Repositoryの設定Reader／CAS Writerと作業分類・明示選択へ接続した。Objective六Sourceと本番`public-*.ts`の整理、正式API・対象→操作のCLI・本番Consumer接続も完了した。
+Repository別AI選択をTask・Objective・Grant・Packet・Operation Identityへ接続し、Home利用権限からModel選定を分離した。当時の単一保存はState／Project Snapshot v5とOperation Identity v2を用いていた。旧AI Profile／Store・MCP四Tool・Host Catalog起動依存を撤去し、Workbenchは選択Repositoryの設定Reader／CAS Writerと作業分類・明示選択へ接続した。Objective六Sourceと本番`public-*.ts`の整理、正式API・対象→操作のCLI・本番Consumer接続も完了した。
 
 固定版`9db97f00a`の通常全体回帰は1,845件中1,788成功・52失敗・5skipで完走し、不合格として保持する。失敗は検証Tool・旧fixture・Owner参照・依存検査の追従漏れへ全数対応付け、通常実装と安全条件を変えず是正した。関連17 Suiteは217件全成功。実保存・Workspace・回復の影響四Suiteは102成功／1失敗で完走後、最後の試験側Owner搬送を是正し、当該Caseと公開境界の3件成功まで確認した。型・整形・lint・Trace・Header全数・台帳383件の検査と限定独立レビューは成功／残指摘0。一〜五の実装・本番接続・非AI検証は限定完了で、未解消の今回回帰失敗はない。実AI・実認証・人間確認・本体設定の実移行、全体QA・Releaseは未完了であり、全体完成とはしない。②のAI再試行と保持物の内容・Runtime状態・資源実体の操作は行わない。一度のDirectory metadata一覧観測は[最終確認の範囲と限界](99_Roadmap/Changes/CHG-000082/coordinator-interface-redesign-plan.md#final-normal-regression)へ記録した。
 
@@ -279,7 +327,7 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 | 対象 | 現在の状態 | Owner Relation |
 |---|---|---|
 | 統合前の追加構造整理 | 旧Coordinatorの六単位と判断入口に続き、活動Reader四Fileと保存Bindingを状態照会へ移管し、C前の小Folder整理を限定完了（現Source82／70）。Orchestrator通常129件・利用側74件成功、Storage七Fileは不変、独立レビュー指摘0。残す型契約等は用途又は保存凍結の理由を記録。次はCの入口・Package統合、保存の最終評価は別単位。既存OPEN・横断検査3失敗とWorkbench既存lint二件・全体QA未完了を維持する。②の再試行・保持物操作は行わない | [活動照会とBindingの移管結果](99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#27-活動照会と保存bindingの配置整理) |
-| Cの統合・名称切替と保存再編 | Task／ObjectiveとExecutionをCoordinatorへ統合し、通信・構成・診断名と設計配置を切り替えた。保存統合Bの単一Writer・共通Owner・原子受領・履歴接続、旧ACK専用枝撤去と試験移行を完了。固定通常回帰1,862成功・失敗0・5skip、共通公開入口一件・Windows保存影響三十件も成功。C全体・実境界E2E・全体QAの完成とは区別し、過去CHGの文書不合格と②の保持物は維持する | [Bの確認結果と限界](99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#375-保存統合bの最終確認)、[単一保存Lifecycle](06_Architecture/Details/coordinator/04_Task_Detailed_Design.md#unified-storage-lifecycle) |
+| Cの統合・名称切替と保存再編（当時） | Task／ObjectiveとExecutionをCoordinatorへ統合し、通信・構成・診断名と設計配置を切り替えた。保存統合Bの単一Writer・共通Owner・原子受領・履歴接続、旧ACK専用枝撤去と試験移行を完了。固定通常回帰1,862成功・失敗0・5skip、共通公開入口一件・Windows保存影響三十件も成功。C全体・実境界E2E・全体QAの完成とは区別し、過去CHGの文書不合格と②の保持物は維持する | [Bの確認結果と限界](99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#375-保存統合bの最終確認)、[現行の分割保存](06_Architecture/Details/execution-model/03_Repository_Storage.md#分割保存) |
 | C前のCLI責務整理 | CLIを受付・引数・回復表示・取消の四Fileへ限定し、診断・版判定・同意端末を既存責務へ移管。通常全回帰1,717成功・失敗0・5 skip、局所120件・端末18件・直接利用側の試験と静的検査は成功、独立レビュー残指摘0で限定完了。関連Dynamic Fake coverageの連続二回出力不一致と既存命名検査3件は別件として維持し、全体QAのPassとはしない。C統合・②再試行・保持物操作は未実施 | [CLI整理の結果と計測課題](99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#231-cli整理の確認結果と残る計測課題) |
 | 残る実行系の再編 | 元観測の照合、Task入力と助言を分離し、Source83 File・公開API・利用側のC前対応表を確定。残す三Fileの循環と二Stateの保証単位を明確化。局所221件・Windows正常Owner結合1件成功、Source／文書の独立レビュー残指摘0。失敗合成試験Rootは清掃済み。Orchestrator回帰129件成功。Coordinator全回帰は1,714成功・追従漏れ1失敗・5 skipで完走し、責務分類二行の是正後に該当4件成功。C前を限定完了として直前で停止。C本体・D・実境界・全体QAは未実施で、②の再試行・保持物操作なし | [C前の処置と検証結果](99_Roadmap/Changes/CHG-000082/coordinator-consolidation-plan.md#22-c直前までの残存整理) |
 | Docker Isolationの構造・追加通信先 | 配置・設定・同意・Workbench・Proxy接続と旧定義整理、限定実通信・回帰・独立レビューを確認。DNS上限不足を是正した固定Imageでnpm／pip取得、未許可・直接通信拒否、取得後待機取消・今回資源回収が成功。広回帰の追従漏れ1件は是正後再確認済み。製品全体E2E・Releaseとは区別し、既存②と先行2Rootのunknownは別に保持する | [対応表・集約結果・保持参照](99_Roadmap/Changes/CHG-000082/docker-isolation-source-structure.md) |
@@ -302,18 +350,18 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 | 残件 | 影響・処置 | Owner Relation |
 |---|---|---|
-| 回帰 | 3 Suite分類・Test Header・現行文書の限定是正、型・静的・関連回帰と独立確認は完了。Checkerの既存Source命名・責務Header未達、Browser元失敗・原因未確定、未実施Host境界・正式198項目評価・合成7領域清掃は分離して保持する | [現在の確認と残件](99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#verification-tool-document-closure) |
-| 文書・工程の全体検査 | 最新Repository Checkerは現行0・歴史CHG旧参照3,353診断で全体Exit 1。現行43診断を是正したが、正式QA・実境界・全体完成の代替ではない。歴史Evidenceの一括改名やPass化は行わない | [検査の範囲と限界](99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#verification-tool-document-closure) |
-| 整理後の実境界接続 | 上位接続の限定整理は確認済み。自動破棄保存前の中断から明示保持し、同じstateで新Taskへ接続する限定Caseと同File全16件が成功。新しい共有State・Registry・Lock・Recovery Frameworkは追加しない | [隔離設計](06_Architecture/Details/docker-isolation/01_Architecture.md)、[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md) |
+| 回帰 | 2026-12-06の通常回帰は全15パッケージで成功した。Windows実行ゲートも通過し、実Dockerを使う通常回帰の2入口は対象外。先行のBrowser失敗や原因未確定の結果は、当時の記録として区別する | [現在の回帰と独立確認](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
+| 文書・工程の全体検査 | リポジトリCheckerのエラー・警告は0件。文書・台帳の整合の結果であり、正式QAや実境界の成立とは区別する | [現在の検査結果](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
+| 整理後の実境界接続 | 先行の限定確認では、上位接続の整理を確認した。自動破棄保存前の中断から明示保持し、同じstateで新Taskへ接続する限定Caseと同File全16件が成功。新しい共有State・Registry・Lock・Recovery Frameworkは追加しない | [隔離設計](06_Architecture/Details/docker-isolation/01_Architecture.md)、[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md) |
 | 実境界 | 実Docker五資源・未起動認証構成・fresh回収・認証create不明の限定終了・公式Imageの版／三Hash／隔離を確認。009はWSL保守後に同ID正式終了。030は実Ctrl+Cとreviewer準備中の親喪失を元IDの回収・待ち0まで確認。Windows自動削除・汎用WSL fallback・executor実行中の親喪失・実Provider全E2Eは主張しない | [検証計画](99_Roadmap/Changes/CHG-000082/second-stage-plan.md)、[実行手順](19_Workflows/01_Coordinator_Runtime.md) |
 | 限定終了の実試験 | 診断付き新品一回が成功。Docker再起動1回、認証create結果不明の限定Classで不存在2回・終了保存・正式回収・履歴・操作除去・専用Root不存在を確認。以前の起動未確認Failと原因未確定は保持し、汎用unknown終了やDI全体完成へ換算しない | [実測と清掃記録](99_Roadmap/Changes/CHG-000082/second-stage-plan.md) |
-| 全体評価・収束 | DIの基準範囲完成照合は保持。補助Unit追加後の現在199項目の正式再評価・全体Checker不合格・後続E2Eは残る。未実施・不明・部分成立をPassへ畳まない | [Quality Center](07_Quality/01_Quality_Center.md)、[Reality Audit](07_Quality/05_Current_Implementation_Reality_Audit.md) |
+| 全体評価・収束 | 正式品質の再評価と未確認の実境界は、通常回帰やCheckerの成功に含めない。D11の実Claudeの再確認は未確定で、実Docker・代役の成功や先行の実Claude成功とは分ける | [Quality Center](07_Quality/01_Quality_Center.md)、[D11の再確認](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-recheck-2026-12-06) |
 
 ## 3. 今、人間が決めることは何か
 
-Checker整理では、利用者が未使用の汎用Outcome Adapter・専用結果型・旧ITの撤去と、QAの本番接続への具体化を承認した。Domain四状態の直接検査と、本番の診断・拒否・公開終了値を区別して確認する。現在追加の人間判断は必要ない。旧ITの結果を新しい本番保証へ流用しない。[採用と確認範囲](99_Roadmap/Changes/CHG-000082/second-stage-plan.md#検査検証packageの縮小--2026-10-19の途中見直し)を参照する。
+Checker整理では、利用者が未使用の汎用Outcome Adapter・専用結果型・旧ITの撤去と、QAの本番接続への具体化を承認した。Domain四状態の直接検査と、本番の診断・拒否・公開終了値を区別して確認する。このChecker整理の採否に追加の人間判断は必要ない。旧ITの結果を新しい本番保証へ流用しない。[採用と確認範囲](99_Roadmap/Changes/CHG-000082/second-stage-plan.md#検査検証packageの縮小--2026-10-19の途中見直し)を参照する。
 
-今回の退避物はWSL限定保守と同ID正式終了まで確認済み。公開Taskの実Ctrl+C、reviewer準備中のCLI親喪失とも、元IDで資源回収・履歴・正式Readerの待ち0まで確認した。親喪失をexecutor実行中の成立へ拡張しない。再認証の技術構築・旧Docker環境profile・試験結合漏れを是正し、DIの完成条件へ現在の回帰・実測・独立レビューを照合した。一般Recovery拡張・追加再起動・記録手編集はしない。承認済みのClaude単独一回は終了・回収まで成功し、その実境界確認について追加の人間判断は必要ない。
+先行の限定確認では、退避物はWSL限定保守と同ID正式終了まで確認済み。公開Taskの実Ctrl+C、reviewer準備中のCLI親喪失とも、元IDで資源回収・履歴・正式Readerの待ち0まで確認した。親喪失をexecutor実行中の成立へ拡張しない。再認証の技術構築・旧Docker環境profile・試験結合漏れを是正し、DIの完成条件へ現在の回帰・実測・独立レビューを照合した。一般Recovery拡張・追加再起動・記録手編集はしない。その際のClaude単独一回は終了・回収まで成功した。2026-12-06の実ClaudeではBash操作の成立を確認できず、追加実行には人間の承認が必要である。[再確認の範囲](99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-recheck-2026-12-06)を参照する。
 
 | 対象 | 現在の判断・許可境界 |
 |---|---|

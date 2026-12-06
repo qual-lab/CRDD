@@ -68,7 +68,7 @@ export function acquireDesktopOperations(
     return unavailable;
   let cli: ReturnType<typeof observeTrustedDesktopCli>;
   try {
-    cli = observeTrustedDesktopCli(settings);
+    cli = observeTrustedDesktopCli();
   } catch {
     return unavailable;
   }
@@ -147,8 +147,6 @@ export function acquireDesktopOperations(
         null,
         {
           workingDirectory: path.win32.dirname(cli.executablePath),
-          stdoutLimitBytes: 16_384,
-          stderrLimitBytes: 16_384,
         },
       );
       if (signal.aborted) stopChild();

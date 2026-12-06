@@ -161,8 +161,8 @@ Local Personal Profileは、永続的な`activate`／`disable`／`provision` Lif
 - `40_Develop/coordinator/tests/enrollment-certificate-renewal.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/external-send-policy-runtime.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/fixtures/release-manifest-validity-vectors.txt`（削除または旧Path）
-- [`40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts>)
-- [`40_Develop/coordinator/tests/fixtures/signed-route-poison-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/signed-route-poison-probe.ts>)
+- [旧参照][`40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts`](<../../../40_Develop/coordinator/tests/fixtures/signed-general-poison-probe.ts>)
+- `40_Develop/coordinator/tests/fixtures/signed-route-poison-probe.ts`（削除）
 - [旧参照][`40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts`](<../../../40_Develop/coordinator/tests/fixtures/windows-native-helper-environment-unavailable.ts>)
 - `40_Develop/coordinator/tests/git-local-exclude.contract.test.ts`（削除または旧Path）
 - `40_Develop/coordinator/tests/git-object-reader.contract.test.ts`（削除または旧Path）

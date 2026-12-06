@@ -34,7 +34,6 @@ export type {
   CurrentAccessOutcome,
   ManagementOperationOutcome,
   ManagementPermission,
-  ManagementReadKind,
   ManagementReadOutcome,
 } from "./permission/types.ts";
 export {
@@ -44,6 +43,7 @@ export {
 } from "./repository/register.ts";
 export {
   observeSharedExecutionBinding,
+  readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
   resolveSharedAccessCollection,
   resolveSharedAccessDirectories,

@@ -49,14 +49,12 @@ const navigation = Object.freeze([
   ["topics", "Topics"],
   ["meetings", "Meetings"],
   ["decision", "Decisions"],
-  ["project-plan", "Plan"],
-  ["quality", "Quality"],
+  ["project-plan", "Milestone"],
   ["documentation", "Docs"],
   ["runtime-activity", "Runtime"],
   ["repository", "Repository"],
   ["connection", "Connection"],
   ["ai-selection", "AI Settings"],
-  ["ai-request", "AI Request"],
 ] as const);
 
 /**

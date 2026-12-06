@@ -115,47 +115,40 @@ function normalize(relativePath: string): string {
 const allModules = discoverCoordinatorModules();
 // Folder名ではなく現行ArchitectureのFile責務を全数固定する。
 const SOURCE_ROLES = {
-  pure: ["lifecycle/validation.ts", "lifecycle/types.ts"],
-  workflow: [
-    "lifecycle/query.ts",
-    "lifecycle/decision.ts",
-
-    "lifecycle/execution.ts",
+  pure: [
+    "lifecycle/validation.ts",
+    "lifecycle/types.ts",
+    "lifecycle/work-review.ts",
   ],
+  workflow: ["lifecycle/query.ts", "lifecycle/external-send-policy.ts"],
   adapter: ["lifecycle/workspace.ts", "lifecycle/selection.ts"],
   technicalExecution: [
     "lifecycle/authentication.ts",
     "lifecycle/environment.ts",
+    "lifecycle/execution-process.ts",
     "lifecycle/host.ts",
   ],
-  runtimeCli: ["cli/command.ts"],
-  entry: ["index.ts", "api.ts", "objective-child.ts"],
+  runtimeCli: ["cli/command.ts", "cli/task.ts"],
+  entry: ["index.ts", "api.ts"],
 } as const;
 const SOURCE_PREFIX = "40_Develop/coordinator/src/";
 const coreModules = SOURCE_ROLES.pure.map((file) => `${SOURCE_PREFIX}${file}`);
 
 /**
- * 共有型と固定語彙を純粋な所有者に保つ。
+ * 共有型を純粋な所有者に保つ。
  * @responsibility 技術実装への型依存、値ロードとWorkspace結果型の借用を拒否する。
  * @trace PRL-IT-012
  * @precondition Task共有型の現行Sourceを使用する。
  * @stimulus 外部技術Moduleへの型import、値import、Workspace結果型の借用。
- * @observation 依存検査結果と固定語彙の宣言元。
- * @oracle 語彙は型の所有者へ置き、技術Moduleへ依存しない。
+ * @observation 依存検査結果と共有型の宣言元。
+ * @oracle 共有型は技術Moduleへ依存しない。
  * @cleanup N/A: 同期の値検査のみ。
  * @boundary Task共有の純粋契約。
  */
-test("Task共有型はWorkspace結果と固定語彙を所有し技術Moduleへ依存しない", () => {
+test("Task共有型は現行の実行依頼を所有し技術Moduleへ依存しない", () => {
   const module = `${SOURCE_PREFIX}lifecycle/types.ts`;
   const source = readRuntimeSource(module);
-  assert.match(source, /export type WorkspaceResult = Readonly</u);
-  for (const name of [
-    "COORDINATOR_EXECUTION_CONTRACT",
-    "COORDINATOR_SINGLE_TASK_ADAPTER_CONTRACT",
-    "RECOVERY_START_FAILURE_STAGES",
-  ]) {
-    assert.match(source, new RegExp(`export const ${name}\\s*=`, "u"));
-  }
+  assert.match(source, /export type TaskRunRequest = Readonly</u);
   assert.doesNotThrow(() =>
     assertPureImportEdges(module, { isConsistent: true, edges: [] }),
   );
@@ -163,7 +156,7 @@ test("Task共有型はWorkspace結果と固定語彙を所有し技術Moduleへ�
     {
       specifier: "../execution/result.ts",
       typeOnly: true,
-      names: ["COORDINATOR_EXECUTION_CONTRACT"],
+      names: ["UnapprovedResultVocabulary"],
     },
     {
       specifier: "../execution/../execution/result.ts",
@@ -178,7 +171,7 @@ test("Task共有型はWorkspace結果と固定語彙を所有し技術Moduleへ�
     {
       specifier: "../execution/recovery.ts",
       typeOnly: true,
-      names: ["ProviderExecutionRecording"],
+      names: ["UnapprovedRecoveryType"],
     },
     {
       specifier: "./selection.ts",
@@ -186,19 +179,19 @@ test("Task共有型はWorkspace結果と固定語彙を所有し技術Moduleへ�
       names: ["resolveTaskExecutionSelections"],
     },
     {
-      specifier: "./execution.ts",
+      specifier: "./workspace.ts",
       typeOnly: true,
       names: ["UnapprovedContract"],
     },
     {
       specifier: "./validation.ts",
       typeOnly: true,
-      names: ["WorkspaceResult"],
+      names: ["TaskRunRequest"],
     },
     {
       specifier: "../../../execution-model/src/index.ts",
       typeOnly: true,
-      names: ["WorkspaceResult"],
+      names: ["TaskRunRequest"],
     },
     { specifier: "./validation.ts", typeOnly: false, names: ["validIdentity"] },
   ])
@@ -215,7 +208,7 @@ test("Task共有型はWorkspace結果と固定語彙を所有し技術Moduleへ�
           {
             specifier: "../execution/result.ts",
             typeOnly: true,
-            names: ["COORDINATOR_EXECUTION_CONTRACT"],
+            names: ["UnapprovedResultVocabulary"],
           },
         ],
       }),
@@ -274,7 +267,7 @@ function assertPureImportEdges(
   if (module === `${SOURCE_PREFIX}lifecycle/types.ts`) {
     assert.ok(
       scan.edges.every(
-        (edge) => edge.typeOnly && !edge.names.includes("WorkspaceResult"),
+        (edge) => edge.typeOnly && !edge.names.includes("TaskRunRequest"),
       ),
       "private type dependency",
     );
@@ -330,13 +323,8 @@ function assertPureImportEdges(
         const allowed: Readonly<Record<string, readonly string[]>> = {
           "lifecycle/validation.ts": [
             "dockerProcessControllerPublicCompletionReasons",
-            "inspectExecutionPlan",
             "isResourceId",
-            "leaseAcquisitionRecoveryId",
-            "PROJECT_STATE_CONTRACT",
-            "OBJECTIVE_STATES",
             "parseDockerTaskRecoveryId",
-            "TASK_STATES",
           ],
         };
         return (
@@ -529,31 +517,27 @@ test("Coordinator CoreのimportはPlatform非依存の閉集合に一致する",
       }),
     );
   }
-  const snapshotEdge = {
+  const executionModelEdge = {
     specifier: "@qual-lab/crdd-execution-model",
     typeOnly: false,
-    names: [
-      "inspectExecutionPlan",
-      "isResourceId",
-      "leaseAcquisitionRecoveryId",
-    ],
+    names: ["isResourceId", "parseDockerTaskRecoveryId"],
   };
   assert.doesNotThrow(() =>
     assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {
       isConsistent: true,
-      edges: [snapshotEdge],
+      edges: [executionModelEdge],
     }),
   );
   for (const names of [
     [],
-    ["writeState"],
-    [...snapshotEdge.names, "writeState"],
+    ["admitAuthorizedWorkAttempt"],
+    [...executionModelEdge.names, "admitAuthorizedWorkAttempt"],
   ])
     assert.throws(
       () =>
         assertPureImportEdges(`${SOURCE_PREFIX}lifecycle/validation.ts`, {
           isConsistent: true,
-          edges: [{ ...snapshotEdge, names }],
+          edges: [{ ...executionModelEdge, names }],
         }),
       /outside pure runtime closure/u,
     );
@@ -639,25 +623,8 @@ test("Coordinator CoreのimportはPlatform非依存の閉集合に一致する",
       const modulePaths = new Set(
         allModules.map((file) => normalize(path.resolve(repositoryRoot, file))),
       );
-      const retiredSymbols =
-        /\b(?:startDevelopmentObjectiveTask|cancelDevelopmentObjectiveTask|developmentObjectiveCancellations|uniqueStrings|isSupportedAuthorityRootAbsolutePath|verifyOwnedOperationContextCapability|describeCoordinatorObjectiveIntakeContract|poisonExecutionProcessAfterInteractiveCleanupUnknown|isExecutionProcessEffectDraining|beginExecutionProcessEffectDrain|endExecutionProcessEffectDrain|isExecutionProcessEffectBlocked|planProviderLifecycle|syntheticFakeObservationInternal|evaluateSyntheticFakeProviderObservationCandidate|localAuthorityCanonicalJson|bindTaskCliCancellationSignalsForTesting|startDevelopmentCoordinatorTask|DevelopmentOperationContext|createDevelopmentExecutionTiming|createDevelopmentMeasurementConstraints|projectDevelopmentTaskResultAfterOuterCleanup|coordinator_task_development_[A-Za-z0-9_]+)\b/u;
-      for (const reason of [
-        "coordinator_task_development_invocation_not_authorized",
-        "coordinator_task_development_invocation_settlement_invalid",
-        "coordinator_task_development_permission_expired",
-        "coordinator_task_development_permission_required",
-      ]) {
-        assert.throws(() =>
-          assert.doesNotMatch(
-            `export const reason = "${reason}";`,
-            retiredSymbols,
-          ),
-        );
-      }
       for (const file of allModules) {
         const absolute = normalize(path.resolve(repositoryRoot, file));
-        const body = fs.readFileSync(absolute, "utf8");
-        assert.doesNotMatch(body, retiredSymbols, file);
         const source = project.program.getSourceFile(absolute);
         assert.ok(source);
         const scan = importSpecifierScan(source);
@@ -672,14 +639,14 @@ test("Coordinator CoreのimportはPlatform非依存の閉集合に一致する",
             .filter((target) => modulePaths.has(target)),
         );
       }
-      const lifecycle = normalize(
-        path.join(repositoryRoot, SOURCE_PREFIX, "lifecycle/execution.ts"),
+      const workspace = normalize(
+        path.join(repositoryRoot, SOURCE_PREFIX, "lifecycle/workspace.ts"),
       );
       const recovery = normalize(
         path.join(repositoryRoot, SOURCE_PREFIX, "lifecycle/environment.ts"),
       );
-      assert.ok(graph.get(lifecycle)?.includes(recovery));
-      assert.equal(graph.get(recovery)?.includes(lifecycle), false);
+      assert.ok(graph.get(workspace)?.includes(recovery));
+      assert.equal(graph.get(recovery)?.includes(workspace), false);
       /** 型専用辺を除いた既存Source間の循環を拒否し、同じ走査を合成反例でも確認する。 */
       const assertAcyclic = (edges: ReadonlyMap<string, readonly string[]>) => {
         const visited = new Set<string>();
@@ -786,8 +753,8 @@ test("import走査は解釈できない取り込み構文をFail Closedで検出
     'import { getRepository } from "@qual-lab/crdd-version-control";',
     'import { randomUUID as random } from "node:crypto";',
     'import { readCurrentCoordinatorState } from "../storage/state.ts";',
-    'import { queryCoordinatorState } from "./query.ts";',
-    'import type { WorkspaceResult } from "./types.ts";',
+    'import { queryActivity } from "./query.ts";',
+    'import type { TaskRunRequest } from "./types.ts";',
     'import type { T } from "../storage/state.ts";',
     'import type { Stats } from "node:fs";',
     'import type { T } from "../index.ts";',
@@ -904,7 +871,8 @@ test("import走査は解釈できない取り込み構文をFail Closedで検出
 test("OS観測の実処理は純粋なCoreの外にあり退役PAを参照しない", () => {
   const environment = `${SOURCE_PREFIX}lifecycle/environment.ts`;
   const host = `${SOURCE_PREFIX}lifecycle/host.ts`;
-  for (const owner of [environment, host]) {
+  const executionProcess = `${SOURCE_PREFIX}lifecycle/execution-process.ts`;
+  for (const owner of [environment, host, executionProcess]) {
     assert.equal(coreModules.includes(owner), false);
     assert.doesNotMatch(readRuntimeSource(owner), /platform-access\/src\//u);
   }
@@ -913,16 +881,11 @@ test("OS観測の実処理は純粋なCoreの外にあり退役PAを参照しな
       readRuntimeSource(file),
       /windows-platform-(?:adapter|observation)/u,
     );
-  assert.equal(
-    /process\.platform/u.test(
-      readRuntimeSource("40_Develop/coordinator/src/lifecycle/execution.ts"),
-    ),
-    false,
+  assert.doesNotMatch(
+    readRuntimeSource(`${SOURCE_PREFIX}lifecycle/workspace.ts`),
+    /process\.platform/u,
   );
-  assert.match(
-    readRuntimeSource("40_Develop/coordinator/src/lifecycle/host.ts"),
-    /process\.kill\(ownerProcessId, 0\)/u,
-  );
+  assert.match(readRuntimeSource(executionProcess), /process\.kill\(pid, 0\)/u);
   assert.match(
     readRuntimeSource("40_Develop/coordinator/src/lifecycle/host.ts"),
     /process\.platform === "win32"/u,

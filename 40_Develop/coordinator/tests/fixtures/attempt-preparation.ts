@@ -27,7 +27,6 @@ import {
 } from "../../src/lifecycle/selection.ts";
 import { readOwnedReviewerWorkspace } from "../../src/lifecycle/host.ts";
 import type {
-  AdvicePacket,
   AttemptBinding,
   ConsumedTaskPacket,
   PreparationInput,
@@ -49,7 +48,6 @@ type PreparationFixture<P extends Provider> = {
     use: unknown,
     management: unknown,
   ) => ConsumedTaskPacket<P> | null;
-  consumeAdvicePacket?: (use: unknown, owner: unknown) => AdvicePacket | null;
   diagnoseTaskPlanning?: typeof planExecution;
   randomBytes: (size: number) => Buffer;
 };
@@ -60,7 +58,6 @@ const compilePreparation = compileFunction(
     "createPreparationFailure",
     "verifyProviderOperationMount",
     "consumeProviderTaskPacket",
-    "consumeAttemptAdvicePacket",
     "planExecution",
     "readOwnedReviewerWorkspace",
     "createExecutor",
@@ -107,6 +104,10 @@ export function createAttemptPreparation<P extends Provider>(
   readReviewerWorkspace = readOwnedReviewerWorkspace,
 ): AttemptPreparation<P> {
   const plans = new WeakMap<Executor<"attempt">, TestAttemptPlan>();
+  const settings = Object.freeze({
+    windowsDirectory: "C:\\Windows",
+    userHomeDirectory: "C:\\Users\\test",
+  });
   const create = (
     request: ExecutorRequest<"attempt">,
     _options: unknown,
@@ -138,10 +139,7 @@ export function createAttemptPreparation<P extends Provider>(
     const executor = createExecutor(
       request,
       {
-        settings: Object.freeze({
-          windowsDirectory: "C:\\Windows",
-          userHomeDirectory: "C:\\Users\\test",
-        }),
+        settings,
         paths: {
           tmp: request.target.temporarySourcePath,
           management: "synthetic-management",
@@ -156,12 +154,11 @@ export function createAttemptPreparation<P extends Provider>(
     createPreparationFailure,
     dependencies.verifyOperationMount,
     dependencies.consumeTaskPacket ?? (() => null),
-    dependencies.consumeAdvicePacket ?? (() => null),
     dependencies.diagnoseTaskPlanning ?? planExecution,
     readReviewerWorkspace,
     create,
     () => undefined,
-    () => undefined,
+    () => settings,
     dependencies.randomBytes,
     isResourceId,
   ) as (provider: P, input: PreparationInput) => PreparationResult<P>;

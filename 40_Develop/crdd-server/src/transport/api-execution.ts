@@ -7,26 +7,29 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import type { Repository } from "@qual-lab/crdd-version-control";
+import type { SharedAccessSession } from "../service/access.ts";
+import { GitHostLinkRequired } from "../service/access.ts";
 import {
-  resolveSharedRepositories,
-  type SharedAccessSession,
-  type SharedRepositoryAccess,
-} from "../service/access.ts";
-import {
-  type CoordinatorExecutionConfiguration,
-  type CoordinatorExecutionOperation,
-  executeCoordinatorOperation,
-  type ObjectiveRuns,
-} from "../service/execution.ts";
-import {
-  canPublishDefinitionResult,
-  executeDefinitionOperation,
   type ResolvedDefinitionAccess,
-  observeLocalDefinitionAccess,
-  resolveSharedDefinitionAccess,
-  validateExecutionDefinitionCommand,
+  resolveDefinitionRequestAccess,
 } from "../service/execution-definition.ts";
-import { readLocalManifestBinding } from "../service/repository-scope.ts";
+import { RESOURCE_ID, UUID, UUID_V4 } from "../service/identity.ts";
+import {
+  isWorkspaceFilePath,
+  type LocalRepositoryFilesTarget,
+  readLocalDirectWorkspaceFiles,
+} from "../service/repository.ts";
+import {
+  executeServerWorkDecision,
+  prepareWorkAttemptReply,
+  prepareWorkDefinitionReply,
+  type WorkAttemptRuns,
+} from "../service/work-attempt-execution.ts";
+import type { WorkspaceFileResult } from "../service/workspace.ts";
+import {
+  isWorkspaceDiffComparison,
+  isWorkspaceDiffPath,
+} from "../service/workspace-request.ts";
 import {
   closeRejectedSharedBody,
   createApiError,
@@ -43,42 +46,52 @@ import {
   resourcePathPattern,
 } from "./api-http.ts";
 import {
-  classifyDefinitionFailure,
-  classifyExecutionWriteFailure,
-} from "./api-outcome.ts";
-import type { ApiErrorResponse } from "./api-types.ts";
-import {
-  executionDefinitionResources,
-  executionStateRoute,
-  executionWriteRoutes,
+  readWorkDecisionCommand,
+  readWorkDecisionListQuery,
+  workDecisionListFields,
+  workDefinitionResources,
 } from "./operation-catalog.ts";
+import {
+  projectWorkAttemptOutcome,
+  projectWorkDecisionOutcome,
+  projectWorkDefinitionOutcome,
+  workContentionOutcome,
+} from "./work-outcome.ts";
 
-const executionStatePath = resourcePathPattern(executionStateRoute);
-const executionWritePaths = executionWriteRoutes.map((route) => ({
+// HTTP受信上限は内部State容量と分離する。
+const maximumSharedExecutionBytes = 4 * 1024 * 1024;
+const maximumWorkspaceRegistrationBytes = 16 * 1024;
+
+function replyWorkFailure(
+  response: ServerResponse,
+  reply: ReturnType<typeof createJsonReply>,
+  http: {
+    readonly status: number;
+    readonly error: Parameters<typeof createApiError>[0];
+    readonly details?: object;
+    readonly retryAfterSeconds?: number;
+  },
+) {
+  if (http.retryAfterSeconds !== undefined)
+    response.setHeader("Retry-After", String(http.retryAfterSeconds));
+  return reply(http.status, createApiError(http.error, http.details));
+}
+
+function replyWorkspaceFile(
+  reply: ReturnType<typeof createJsonReply>,
+  result: WorkspaceFileResult,
+) {
+  if (result.status === "available") return reply(200, result.value);
+  if (result.status === "missing")
+    return reply(404, createApiError("resource_not_found"));
+  if (result.reason === "workspace_file_secret_detected")
+    return reply(403, createApiError(result.reason));
+  return reply(503, createApiError("workspace_unavailable"));
+}
+
+const definitionPatterns = workDefinitionResources.map((route) => ({
   ...route,
   pattern: resourcePathPattern(route.path),
-}));
-
-/** 画面要求と実行状態照会を区別する。 @trace ARCH-000012 */
-export function isExecutionStatePath(path: string): boolean {
-  return executionStatePath.test(path);
-}
-
-/** 実行の書込みを通常の画面操作と区別する。 @trace ARCH-000012 */
-export function isExecutionWritePath(path: string): boolean {
-  return executionWritePaths.some(({ pattern }) => pattern.test(path));
-}
-
-// HTTP受信上限は内部State容量と分離し、共有だけ厳しくする。
-const MAXIMUM_EXECUTION_REQUEST_BYTES = 3 * 16 * 1024 * 1024 + 16384;
-const maximumSharedExecutionBytes = 4 * 1024 * 1024;
-
-const executionDefinitionPatterns = Object.entries(
-  executionDefinitionResources,
-).map(([operation, { method, path }]) => ({
-  operation,
-  method,
-  pattern: resourcePathPattern(path),
 }));
 
 /**
@@ -102,11 +115,17 @@ export function createExecutionDefinitionHandler({
   accessRoot,
   readSharedSession,
   reserveSharedBody = createSharedBodyAdmission(),
+  workAttemptRuns,
+  actionToken,
+  localFilesTarget,
 }: Readonly<{
   getOrigin: () => URL | null;
   capability: Repository;
   accessRoot: FilesystemStoreRoot | undefined;
   reserveSharedBody?: ReturnType<typeof createSharedBodyAdmission>;
+  workAttemptRuns?: WorkAttemptRuns;
+  actionToken?: string;
+  localFilesTarget?: LocalRepositoryFilesTarget | undefined;
   readSharedSession:
     | ((request: IncomingMessage) => SharedAccessSession | null)
     | undefined;
@@ -136,24 +155,41 @@ export function createExecutionDefinitionHandler({
     )
       return reply(403, createApiError("request_rejected"));
     const url = new URL(incoming.url ?? "/", origin);
-    const route = executionDefinitionPatterns.find(
+    const route = definitionPatterns.find(
       ({ method, pattern }) =>
         readRouteMethod(incoming.method)?.toLowerCase() === method &&
         pattern.test(url.pathname),
     );
     const ids = route?.pattern.exec(url.pathname)?.groups;
-    if (!route || !ids?.repositoryId || !ids.milestoneId)
+    if (!route || !ids?.repositoryId)
       return reply(400, createApiError("invalid_request"));
-    const { repositoryId, ...target } = ids;
+    const { repositoryId } = ids;
     const write = route.method !== "get";
-    const bodyless = route.method === "delete";
+    const bodyless =
+      route.method === "delete" && route.operation !== "removeWorkspaceIgnore";
     const hosted = accessRoot ? readSharedSession?.(incoming) : null;
     if (accessRoot && !hosted)
       return reply(401, createApiError("login_required"));
+    const scope =
+      accessRoot && hosted
+        ? ({ kind: "shared", root: accessRoot, session: hosted } as const)
+        : ({ kind: "local", repository: capability } as const);
+    const activeAttempt =
+      route.operation === "cancel" && ids.taskId && ids.attemptId
+        ? workAttemptRuns?.capture(repositoryId, {
+            taskId: ids.taskId,
+            attemptId: ids.attemptId,
+          })
+        : null;
     let access: ResolvedDefinitionAccess | null = null;
     let input: Record<string, unknown>;
     if (write) {
       if (!matchesRequestOrigin(incoming, origin.origin))
+        return reply(403, createApiError("request_rejected"));
+      if (
+        route.resource === "decision" &&
+        (!actionToken || !matchesActionToken(incoming, actionToken))
+      )
         return reply(403, createApiError("request_rejected"));
       if (url.search) return reply(400, createApiError("invalid_request"));
       if (!bodyless && !hasContentType(incoming, "application/json"))
@@ -168,40 +204,30 @@ export function createExecutionDefinitionHandler({
       }
       try {
         try {
-          if (accessRoot && hosted)
-            access = await resolveSharedDefinitionAccess(
-              accessRoot,
-              hosted,
-              repositoryId,
-              true,
-              signal,
-            );
-          else {
-            const observed = observeLocalDefinitionAccess(
-              capability,
-              repositoryId,
-              signal,
-            );
-            if (observed.status === "unavailable")
-              return reply(
-                503,
-                createApiError("execution_definition_unavailable"),
-              );
-            if (observed.status === "ready") access = observed.access;
-          }
+          const observed = await resolveDefinitionRequestAccess(
+            scope,
+            repositoryId,
+            true,
+            signal,
+          );
           if (!alive()) return;
-          if (
-            !access?.revalidate("definition.write", {
-              projectId: access.projectId,
-              milestoneId: ids.milestoneId,
-            })
-          )
+          if (observed.status === "unavailable")
+            return reply(
+              503,
+              createApiError("execution_definition_unavailable"),
+            );
+          if (observed.status === "ready") access = observed.access;
+          if (!access?.authorizeWorkWrite())
             return reply(
               403,
               createApiError("execution_definition_unavailable"),
             );
-        } catch {
+        } catch (error) {
           if (!alive()) return;
+          if (error instanceof GitHostLinkRequired) {
+            closeRejectedSharedBody(incoming, response);
+            return reply(403, createApiError(error.reason));
+          }
           return reply(503, createApiError("execution_definition_unavailable"));
         }
         if (bodyless) {
@@ -213,9 +239,12 @@ export function createExecutionDefinitionHandler({
         } else {
           const body = await readJsonRequestBody(
             incoming,
-            accessRoot
-              ? maximumSharedExecutionBytes
-              : MAXIMUM_EXECUTION_REQUEST_BYTES,
+            route.operation === "createWorkspace" ||
+              route.operation === "updateWorkspace" ||
+              route.operation === "addWorkspaceIgnore" ||
+              route.operation === "removeWorkspaceIgnore"
+              ? maximumWorkspaceRegistrationBytes
+              : maximumSharedExecutionBytes,
           );
           if (!body || typeof body !== "object" || Array.isArray(body))
             return reply(400, createApiError("invalid_request"));
@@ -237,41 +266,98 @@ export function createExecutionDefinitionHandler({
       if (
         [...url.searchParams.keys()].some(
           (name) =>
-            route.operation !== "tasks" ||
-            name !== "queueId" ||
-            url.searchParams.getAll(name).length !== 1,
+            (route.operation === "list"
+              ? name !== "limit" &&
+                name !== "cursor" &&
+                (name !== "milestoneId" || route.resource === "workspace")
+              : route.operation === "listDecisions"
+                ? !Object.hasOwn(workDecisionListFields, name)
+                : route.operation === "registeredWorkspaceDiff"
+                  ? name !== "path" && name !== "comparison"
+                  : route.operation === "registeredWorkspaceFile" ||
+                      route.operation === "checkWorkspaceIgnore"
+                    ? name !== "path"
+                    : route.operation === "registeredWorkspaceTree"
+                      ? name !== "directory" &&
+                        name !== "cursor" &&
+                        name !== "ignored"
+                      : true) || url.searchParams.getAll(name).length !== 1,
         )
       )
         return reply(400, createApiError("invalid_request"));
       input = Object.fromEntries(url.searchParams);
     }
-    if (
-      [
-        "operation",
-        "repositoryId",
-        "projectId",
-        "milestoneId",
-        "objectiveId",
-        "taskId",
-      ].some((name) => Object.hasOwn(input, name))
-    )
-      return reply(400, createApiError("invalid_request"));
     let dispatched = false;
     try {
-      if (accessRoot) {
-        if (hosted && !write) {
-          access = await resolveSharedDefinitionAccess(
-            accessRoot,
-            hosted,
-            repositoryId,
-            write,
-            signal,
-          );
-        }
-      } else if (!write) {
-        const observed = observeLocalDefinitionAccess(
+      const requestedDiff =
+        route.operation === "registeredWorkspaceDiff" &&
+        isWorkspaceDiffComparison(input.comparison) &&
+        isWorkspaceDiffPath(input.path, input.comparison)
+          ? ({
+              kind: "diff",
+              comparison: input.comparison,
+              path: input.path,
+            } as const)
+          : null;
+      if (route.operation === "registeredWorkspaceDiff" && !requestedDiff)
+        return reply(400, createApiError("invalid_request"));
+      const requestedFile =
+        route.operation === "registeredWorkspaceFile" &&
+        isWorkspaceFilePath(input.path)
+          ? ({ kind: "file", path: input.path } as const)
+          : null;
+      if (route.operation === "registeredWorkspaceFile" && !requestedFile)
+        return reply(400, createApiError("invalid_request"));
+      if (
+        route.operation === "registeredWorkspaceTree" &&
+        input.ignored !== undefined &&
+        input.ignored !== "true" &&
+        input.ignored !== "false"
+      )
+        return reply(400, createApiError("invalid_request"));
+      const localDirectRead =
+        route.operation === "workspaceGitStatus"
+          ? ({ kind: "status" } as const)
+          : route.operation === "registeredWorkspaceTree"
+            ? ({
+                kind: "tree",
+                ignored: input.ignored === "true",
+                directory:
+                  typeof input.directory === "string" ? input.directory : "",
+                cursor:
+                  typeof input.cursor === "string" ? input.cursor : undefined,
+              } as const)
+            : (requestedFile ??
+              (requestedDiff?.comparison === "staging"
+                ? ({ kind: "staging", path: requestedDiff.path } as const)
+                : null));
+      if (
+        scope.kind === "local" &&
+        localDirectRead &&
+        ids.workspaceId === "direct" &&
+        localFilesTarget
+      ) {
+        dispatched = true;
+        const result = await readLocalDirectWorkspaceFiles(
           capability,
+          localFilesTarget,
           repositoryId,
+          localDirectRead,
+          signal,
+        );
+        if (!alive()) return;
+        if (result && "status" in result)
+          return replyWorkspaceFile(reply, result);
+        return result
+          ? reply(200, result)
+          : reply(404, createApiError("resource_not_found"));
+      }
+      if (!write) {
+        dispatched = scope.kind === "shared";
+        const observed = await resolveDefinitionRequestAccess(
+          scope,
+          repositoryId,
+          false,
           signal,
         );
         if (observed.status === "unavailable")
@@ -281,335 +367,472 @@ export function createExecutionDefinitionHandler({
       if (!alive()) return;
       if (!access)
         return reply(403, createApiError("execution_definition_unavailable"));
-      const command = validateExecutionDefinitionCommand(
-        {
-          ...input,
-          ...target,
-          projectId: access.projectId,
-          operation: route.operation,
-        },
-        write ? "write" : "read",
-      );
-      if (!command) return reply(400, createApiError("invalid_request"));
-      dispatched = true;
-      const result = executeDefinitionOperation(access, command);
-      if (!alive()) return;
-      if (!canPublishDefinitionResult(access, command))
-        return reply(503, createApiError("execution_definition_unavailable"));
-      if (typeof result === "object" && result !== null && "status" in result) {
-        const failure = classifyDefinitionFailure(
-          result.status,
-          "reason" in result ? result.reason : undefined,
-        );
-        if (failure)
-          return reply(
-            failure.status,
-            createApiError(
-              failure.error,
-              failure.includeDetails ? result : undefined,
-            ),
+      {
+        const id = route.resource === "task" ? ids.taskId : ids.objectiveId;
+        if (
+          (route.operation === "update" &&
+            (Object.keys(input).length !== 1 ||
+              !Object.hasOwn(input, "definition"))) ||
+          (route.operation === "create" && Object.hasOwn(input, "kind"))
+        )
+          return reply(400, createApiError("invalid_request"));
+        const authorized = write
+          ? access.authorizeWorkWrite
+          : access.authorizeWorkRead;
+        if (
+          route.resource !== "attempt" &&
+          route.operation !== "list" &&
+          !authorized()
+        )
+          return reply(403, createApiError("request_rejected"));
+        if (
+          route.operation === "listWorkspaceIgnores" ||
+          route.operation === "checkWorkspaceIgnore" ||
+          route.operation === "addWorkspaceIgnore" ||
+          route.operation === "removeWorkspaceIgnore"
+        ) {
+          const request =
+            route.operation === "listWorkspaceIgnores"
+              ? ({ kind: "list" } as const)
+              : route.operation === "checkWorkspaceIgnore"
+                ? typeof input.path === "string"
+                  ? ({ kind: "check", path: input.path } as const)
+                  : null
+                : Object.keys(input).length === 1 &&
+                    typeof input.pattern === "string"
+                  ? ({
+                      kind:
+                        route.operation === "addWorkspaceIgnore"
+                          ? "add"
+                          : "remove",
+                      pattern: input.pattern,
+                    } as const)
+                  : null;
+          if (!ids.workspaceId || !request)
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const { executeRegisteredWorkspaceIgnore } = await import(
+            "../service/workspace.ts"
           );
-        if (result.status === "saved" && route.method === "post")
-          return reply(201, result);
+          if (!alive()) return;
+          const result = executeRegisteredWorkspaceIgnore(
+            access,
+            ids.workspaceId,
+            request,
+          );
+          if (!alive()) return;
+          if (result.status === "available" || result.status === "completed")
+            return reply(200, result);
+          if (result.status === "missing")
+            return reply(404, createApiError("resource_not_found"));
+          if (result.reason === "lock_contended")
+            return replyWorkFailure(
+              response,
+              reply,
+              workContentionOutcome.http,
+            );
+          if (result.reason === "workspace_busy")
+            return reply(409, createApiError("workspace_conflict", result));
+          const status =
+            result.reason === "workspace_ignore_invalid_input"
+              ? 400
+              : result.reason === "workspace_ignore_protected_path" ||
+                  result.reason === "workspace_ignore_secret_detected" ||
+                  result.reason === "workspace_ignore_not_authorized"
+                ? 403
+                : result.reason === "workspace_ignore_unmanaged"
+                  ? 409
+                  : 503;
+          return reply(status, createApiError(result.reason, result));
+        }
+        if (route.resource === "decision") {
+          const rawLimit = input.limit;
+          if (
+            rawLimit !== undefined &&
+            (typeof rawLimit !== "string" || !/^\d{1,2}$/u.test(rawLimit))
+          )
+            return reply(400, createApiError("invalid_request"));
+          const operation =
+            route.operation === "listDecisions"
+              ? (() => {
+                  const query = readWorkDecisionListQuery({
+                    ...input,
+                    limit:
+                      rawLimit === undefined ? undefined : Number(rawLimit),
+                  });
+                  return query ? ({ kind: "list", query } as const) : null;
+                })()
+              : route.operation === "readDecision"
+                ? ids.decisionId && UUID_V4.test(ids.decisionId)
+                  ? ({ kind: "read", id: ids.decisionId } as const)
+                  : null
+                : readWorkDecisionCommand(
+                    route.operation,
+                    ids.decisionId,
+                    input,
+                  );
+          if (!operation) return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const result = await executeServerWorkDecision(
+            scope,
+            workAttemptRuns,
+            repositoryId,
+            access,
+            operation,
+          );
+          if (!alive()) return;
+          if (!authorized())
+            return write
+              ? reply(503, createApiError("execution_definition_unavailable"))
+              : reply(403, createApiError("request_rejected"));
+          const outcome = projectWorkDecisionOutcome(result, write);
+          if (outcome.kind === "decision" && outcome.http.status === 201)
+            response.setHeader(
+              "Location",
+              `/api/repositories/${encodeURIComponent(repositoryId)}/decisions/${outcome.value.id}`,
+            );
+          return outcome.kind === "failure"
+            ? replyWorkFailure(response, reply, outcome.http)
+            : reply(outcome.http.status, outcome.value);
+        }
+        if (route.operation === "mergeRegisteredWorkspace") {
+          if (
+            !ids.workspaceId ||
+            Object.keys(input).length !== 1 ||
+            typeof input.sourceCommit !== "string"
+          )
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const {
+            executeWorkspaceRegistrationMutation,
+            canPublishWorkspaceRegistrationResult,
+          } = await import("../service/workspace.ts");
+          if (!alive()) return;
+          const result = executeWorkspaceRegistrationMutation(
+            access,
+            ids.workspaceId,
+            { kind: "merge", sourceCommit: input.sourceCommit },
+          );
+          if (!alive()) return;
+          if (!canPublishWorkspaceRegistrationResult(access, "write", result))
+            return reply(503, createApiError("workspace_outcome_unconfirmed"));
+          if (result.status === "blocked" && result.reason === "not_authorized")
+            return reply(403, createApiError("request_rejected"));
+          if (result.status === "unconfirmed")
+            return reply(503, createApiError("workspace_outcome_unconfirmed"));
+          if (result.status === "blocked") {
+            if (
+              result.reason === "invalid_input" ||
+              result.reason === "commit_merge_input_invalid"
+            )
+              return reply(400, createApiError("invalid_request"));
+            if (result.reason === "workspace_missing")
+              return reply(404, createApiError("resource_not_found"));
+            return reply(409, createApiError("workspace_conflict", result));
+          }
+          return reply(200, result);
+        }
+        if (
+          route.operation === "workspaceDetails" ||
+          route.operation === "registeredWorkspaceChanges" ||
+          route.operation === "workspaceGitStatus" ||
+          route.operation === "registeredWorkspaceTree" ||
+          route.operation === "registeredWorkspaceFile" ||
+          route.operation === "registeredWorkspaceDiff"
+        ) {
+          const workspaceId = ids.workspaceId;
+          const request =
+            route.operation === "workspaceDetails"
+              ? ({ kind: "details" } as const)
+              : route.operation === "registeredWorkspaceChanges"
+                ? ({ kind: "changes" } as const)
+                : route.operation === "workspaceGitStatus"
+                  ? ({ kind: "status" } as const)
+                  : route.operation === "registeredWorkspaceTree"
+                    ? ({
+                        kind: "tree",
+                        ignored: input.ignored === "true",
+                        directory:
+                          typeof input.directory === "string"
+                            ? input.directory
+                            : "",
+                        cursor:
+                          typeof input.cursor === "string"
+                            ? input.cursor
+                            : undefined,
+                      } as const)
+                    : (requestedFile ?? requestedDiff);
+          if (!workspaceId || !request)
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const {
+            readRegisteredWorkspace,
+            canPublishWorkspaceRegistrationResult,
+          } = await import("../service/workspace.ts");
+          if (!alive()) return;
+          const result = readRegisteredWorkspace(
+            access,
+            repositoryId,
+            workspaceId,
+            request,
+          );
+          if (!alive()) return;
+          if (!canPublishWorkspaceRegistrationResult(access, "read", result))
+            return reply(503, createApiError("workspace_unavailable"));
+          if (result.status === "available") return reply(200, result.value);
+          if (result.status === "missing")
+            return reply(404, createApiError("resource_not_found"));
+          if (result.reason === "invalid_input")
+            return reply(400, createApiError("invalid_request"));
+          if (result.reason === "not_authorized")
+            return reply(403, createApiError("request_rejected"));
+          if (result.reason === "workspace_file_secret_detected")
+            return replyWorkspaceFile(reply, result);
+          return reply(503, createApiError("workspace_unavailable", result));
+        }
+        if (
+          route.operation === "createWorkspace" ||
+          route.operation === "updateWorkspace" ||
+          route.operation === "deleteWorkspace"
+        ) {
+          const create = route.operation === "createWorkspace";
+          const workspaceId = create ? input.workspaceId : ids.workspaceId;
+          if (typeof workspaceId !== "string")
+            return reply(400, createApiError("invalid_request"));
+          const fields = { ...input };
+          if (create) delete fields.workspaceId;
+          dispatched = true;
+          const {
+            executeWorkspaceRegistrationMutation,
+            canPublishWorkspaceRegistrationResult,
+          } = await import("../service/workspace.ts");
+          if (!alive()) return;
+          const result = executeWorkspaceRegistrationMutation(
+            access,
+            workspaceId,
+            {
+              kind: create
+                ? "create"
+                : route.operation === "updateWorkspace"
+                  ? "update"
+                  : "delete",
+              fields,
+            },
+          );
+          if (!alive()) return;
+          if (!canPublishWorkspaceRegistrationResult(access, "write", result))
+            return reply(503, createApiError("workspace_outcome_unconfirmed"));
+          if (result.status === "blocked" && result.reason === "not_authorized")
+            return reply(403, createApiError("request_rejected"));
+          if (result.status === "created") return reply(201, result);
+          if (result.status === "renamed" || result.status === "discarded")
+            return reply(200, result);
+          if (result.status === "unconfirmed")
+            return reply(
+              503,
+              createApiError(
+                "workspace_outcome_unconfirmed",
+                result.workspaceId ? result : undefined,
+              ),
+            );
+          if (result.status === "blocked") {
+            switch (result.reason) {
+              case "invalid_input":
+                return reply(400, createApiError("invalid_request"));
+              case "workspace_missing":
+                return reply(404, createApiError("resource_not_found"));
+              case "lock_contended":
+                return replyWorkFailure(
+                  response,
+                  reply,
+                  workContentionOutcome.http,
+                );
+              default:
+                return reply(409, createApiError("workspace_conflict", result));
+            }
+          }
+          return reply(503, createApiError("workspace_outcome_unconfirmed"));
+        }
+        if (route.operation === "list") {
+          const limit = input.limit ?? "20";
+          const cursor = input.cursor;
+          const milestoneId = input.milestoneId;
+          if (
+            typeof limit !== "string" ||
+            !/^[1-9][0-9]?$/u.test(limit) ||
+            Number(limit) > 50 ||
+            (cursor !== undefined &&
+              (typeof cursor !== "string" ||
+                (route.resource === "workspace"
+                  ? cursor !== "direct" && !UUID.test(cursor)
+                  : !RESOURCE_ID.test(cursor))))
+          )
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const publish = await prepareWorkDefinitionReply(
+            access,
+            {
+              kind:
+                route.resource === "workspace"
+                  ? "listWorkspaces"
+                  : route.resource === "task"
+                    ? "listTasks"
+                    : "list",
+              limit: Number(limit),
+              ...(typeof cursor === "string" && { cursor }),
+              ...(typeof milestoneId === "string" && { milestoneId }),
+            },
+            repositoryId,
+            workAttemptRuns,
+          );
+          if (!alive()) return;
+          if (!authorized())
+            return reply(
+              503,
+              createApiError("execution_definition_unavailable"),
+            );
+          const outcome = projectWorkDefinitionOutcome(publish());
+          return outcome.kind === "failure"
+            ? replyWorkFailure(response, reply, outcome.http)
+            : reply(outcome.http.status, outcome.value);
+        }
+        if (route.resource === "attempt") {
+          const start = route.operation === "start";
+          const latest = route.operation === "latest";
+          const objective = "objective" in route;
+          const taskId = ids.taskId ?? "";
+          if (
+            (objective ? !ids.objectiveId : !taskId) ||
+            (!objective && !start && !latest && !ids.attemptId)
+          )
+            return reply(400, createApiError("invalid_request"));
+          const workspace =
+            typeof input.workspaceId === "string" ? input.workspaceId : null;
+          if (
+            start
+              ? Object.keys(input).length !== 1 ||
+                workspace === null ||
+                (workspace !== "direct" && !UUID.test(workspace))
+              : Object.keys(input).length !== 0
+          )
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const publish = await prepareWorkAttemptReply(
+            scope,
+            workAttemptRuns,
+            repositoryId,
+            access,
+            route.operation === "progress" ||
+              route.operation === "pauseObjective" ||
+              route.operation === "endObjective" ||
+              route.operation === "resumeObjective"
+              ? { kind: route.operation, objectiveId: ids.objectiveId ?? "" }
+              : route.operation === "start"
+                ? {
+                    kind: "admit",
+                    input: objective
+                      ? {
+                          kind: "objective",
+                          objectiveId: ids.objectiveId ?? "",
+                          workspaceId: workspace ?? "",
+                        }
+                      : { kind: "task", taskId, workspaceId: workspace ?? "" },
+                  }
+                : route.operation === "latest"
+                  ? { kind: "latest", taskId }
+                  : {
+                      kind: route.operation,
+                      taskId,
+                      attemptId: ids.attemptId ?? "",
+                    },
+            signal,
+            activeAttempt,
+          );
+          if (!alive()) return;
+          const result = publish();
+          if (result.kind === "cancelled") return;
+          if (result.kind === "withheld")
+            return reply(
+              503,
+              createApiError("execution_definition_unavailable"),
+            );
+          const outcome = projectWorkAttemptOutcome(
+            result.value,
+            objective
+              ? "objective"
+              : route.operation === "cancel"
+                ? "cancel"
+                : "task",
+          );
+          if (outcome.kind === "objective_accepted") {
+            response.setHeader(
+              "Location",
+              `/api/repositories/${encodeURIComponent(repositoryId)}/objectives/${encodeURIComponent(ids.objectiveId ?? "")}/progress`,
+            );
+          } else if (outcome.kind === "attempt_accepted") {
+            const { taskId, attemptId } = outcome.value;
+            response.setHeader(
+              "Location",
+              `/api/repositories/${encodeURIComponent(repositoryId)}/tasks/${encodeURIComponent(taskId)}/attempts/${encodeURIComponent(attemptId)}`,
+            );
+          }
+          if (outcome.kind === "failure")
+            return replyWorkFailure(response, reply, outcome.http);
+          return reply(outcome.http.status, outcome.value);
+        }
+        const operation =
+          route.operation === "create"
+            ? ({
+                kind: "create",
+                definition: { ...input, kind: route.resource },
+              } as const)
+            : id
+              ? route.operation === "update"
+                ? ({
+                    kind: "update",
+                    resource: route.resource,
+                    id,
+                    definition: input.definition,
+                  } as const)
+                : ({
+                    kind: route.operation === "delete" ? "delete" : "read",
+                    resource: route.resource,
+                    id,
+                  } as const)
+              : null;
+        if (!operation) return reply(400, createApiError("invalid_request"));
+        dispatched = true;
+        const publish = await prepareWorkDefinitionReply(
+          access,
+          operation,
+          repositoryId,
+          workAttemptRuns,
+        );
+        if (!alive()) return;
+        if (!authorized())
+          return reply(503, createApiError("execution_definition_unavailable"));
+        const outcome = projectWorkDefinitionOutcome(publish());
+        if (outcome.kind === "failure")
+          return replyWorkFailure(response, reply, outcome.http);
+        if (outcome.kind === "created")
+          response.setHeader(
+            "Location",
+            `${url.pathname}/${encodeURIComponent(outcome.value.id)}`,
+          );
+        return reply(outcome.http.status, outcome.value);
       }
-      return reply(200, result);
-    } catch {
+    } catch (error) {
+      if (alive() && error instanceof GitHostLinkRequired)
+        return reply(403, createApiError(error.reason));
       if (alive())
         return reply(
           dispatched ? 503 : 403,
-          createApiError("execution_definition_unavailable"),
+          createApiError(
+            route.operation === "registeredWorkspaceDiff" && dispatched
+              ? "workspace_unavailable"
+              : "execution_definition_unavailable",
+          ),
         );
     }
   };
-}
-
-/**
- * 実行・判断・状態照会をHTTPから共通操作へ渡す。
- * @responsibility 既存HTTPの受付条件と結果のHTTP変換だけを所有する。
- * @trace ARCH-000012
- * @trace ARCH-000013
- * @boundary HTTPの同一Origin・操作トークンと共通Coordinator操作。
- * @effect 要求が許可された場合だけ既存操作を一回呼ぶ。再送は行わない。
- * @security 共有では当該要求の資格のみを使い、拒否理由に内部対象を含めない。
- */
-export async function handleExecution({
-  incoming,
-  response,
-  requestSignal,
-  requestUrl,
-  origin,
-  actionToken,
-  repositoryRoot,
-  sharedAccessRoot,
-  readSharedSession,
-  objectiveRuns,
-  reserveSharedBody,
-}: Readonly<{
-  incoming: IncomingMessage;
-  response: ServerResponse;
-  requestSignal: AbortSignal;
-  requestUrl: URL;
-  origin: string | null;
-  actionToken: string;
-  repositoryRoot: string;
-  sharedAccessRoot: FilesystemStoreRoot | undefined;
-  objectiveRuns?: ObjectiveRuns;
-  reserveSharedBody: ReturnType<typeof createSharedBodyAdmission>;
-  readSharedSession?:
-    | ((request: IncomingMessage) => SharedAccessSession | null)
-    | undefined;
-}>): Promise<void> {
-  const shared = sharedAccessRoot !== undefined;
-  const write =
-    incoming.method === "POST"
-      ? executionWritePaths.find(({ pattern }) =>
-          pattern.test(requestUrl.pathname),
-        )
-      : undefined;
-  const operation: CoordinatorExecutionOperation = write?.operation ?? "state";
-  let repositoryId: string;
-  let args: Readonly<Record<string, unknown>>;
-  let admittedRepository: SharedRepositoryAccess | undefined;
-  let admittedManifest: Extract<
-    CoordinatorExecutionConfiguration,
-    { scope: "local" }
-  >["admittedManifest"];
-  let releaseBody: (() => void) | undefined;
-  const reply = createJsonReply(response, {
-    head: incoming.method === "HEAD",
-    signal: requestSignal,
-  });
-  const fail = (
-    status: number,
-    error: ApiErrorResponse["error"],
-    details?: object,
-  ) => {
-    if (requestSignal.aborted || response.destroyed) return;
-    if (shared && write) closeRejectedSharedBody(incoming, response);
-    reply(status, createApiError(error, details));
-  };
-  if (
-    !origin ||
-    !matchesRequestHost(incoming, new URL(origin).host) ||
-    !matchesRequestOrigin(
-      incoming,
-      origin,
-      incoming.method === "POST" ? "required" : "optional",
-    )
-  ) {
-    fail(403, "execution_access_unavailable");
-    return;
-  }
-  const hosted = shared ? readSharedSession?.(incoming) : undefined;
-  if (shared && !hosted) {
-    fail(401, "login_required");
-    return;
-  }
-  const resolveProjectId = async (selectedRepository: string) => {
-    if (sharedAccessRoot && hosted) {
-      const access = await resolveSharedRepositories(
-        sharedAccessRoot,
-        hosted,
-        requestSignal,
-        selectedRepository,
-        write ? "write" : "read",
-        write?.operation === "objective"
-          ? { allowUnrelatedRevision: true }
-          : undefined,
-      );
-      const selected = access?.repositories[0];
-      if (
-        !access ||
-        selected?.repositoryId !== selectedRepository ||
-        (write && !access.canWrite(selectedRepository))
-      )
-        return null;
-      if (write) access.assertCurrent([selected]);
-      admittedRepository = access;
-      return selected.manifest.projectId;
-    }
-    const binding = readLocalManifestBinding(
-      repositoryRoot,
-      selectedRepository,
-    );
-    if (binding.status !== "ready") return null;
-    const { projectId } = binding.manifest;
-    admittedManifest = { projectId, isCurrent: binding.isCurrent };
-    return projectId;
-  };
-  try {
-    if (write) {
-      const target = write.pattern.exec(requestUrl.pathname)?.groups;
-      if (
-        !target?.repositoryId ||
-        incoming.method !== "POST" ||
-        requestUrl.search
-      )
-        throw new Error("execution_input_invalid");
-      if (!matchesActionToken(incoming, actionToken)) {
-        fail(403, "execution_access_unavailable");
-        return;
-      }
-      if (!hasContentType(incoming, "application/json")) {
-        fail(415, "execution_input_invalid");
-        return;
-      }
-      if (sharedAccessRoot && hosted) {
-        releaseBody = reserveSharedBody(hosted.principal.userId);
-        if (!releaseBody) {
-          response.setHeader("Connection", "close");
-          return fail(503, "execution_owner_unavailable");
-        }
-      }
-      const projectId = await resolveProjectId(target.repositoryId).catch(
-        () => null,
-      );
-      if (requestSignal.aborted || response.destroyed) return;
-      if (projectId === null) return fail(403, "execution_access_unavailable");
-      const body = await readJsonRequestBody(
-        incoming,
-        shared ? maximumSharedExecutionBytes : MAXIMUM_EXECUTION_REQUEST_BYTES,
-      );
-      if (
-        !body ||
-        typeof body !== "object" ||
-        Array.isArray(body) ||
-        ["operation", "projectId", ...Object.keys(target)].some((key) =>
-          Object.hasOwn(body, key),
-        )
-      )
-        throw new Error("execution_input_invalid");
-      const { repositoryId: targetRepository, ...fields } = target;
-      repositoryId = targetRepository;
-      args = { ...body, ...fields, projectId };
-    } else {
-      const query = requestUrl.searchParams;
-      const target = executionStatePath.exec(requestUrl.pathname)?.groups;
-      if (
-        readRouteMethod(incoming.method) !== "GET" ||
-        !target?.repositoryId ||
-        !target.requestId ||
-        [...query.keys()].some(
-          (key) => key !== "queueId" && key !== "repositoryRevision",
-        ) ||
-        query.getAll("repositoryRevision").length !== 1 ||
-        query.getAll("queueId").length > 1
-      )
-        throw new Error("execution_input_invalid");
-      repositoryId = target.repositoryId;
-      const projectId = await resolveProjectId(repositoryId).catch(() => null);
-      if (requestSignal.aborted || response.destroyed) return;
-      if (projectId === null) return fail(403, "execution_access_unavailable");
-      args = {
-        requestId: target.requestId,
-        projectId,
-        repositoryRevision: query.get("repositoryRevision"),
-      };
-      const queueId = query.get("queueId");
-      if (queueId !== null) args = { ...args, queueId };
-    }
-  } catch (error) {
-    if (requestSignal.aborted || response.destroyed) return;
-    if (error instanceof RequestBodyTooLarge) {
-      response.setHeader("Connection", "close");
-      fail(413, "request_body_too_large");
-    } else fail(400, "execution_input_invalid");
-    return;
-  } finally {
-    releaseBody?.();
-  }
-  const outcome = await executeCoordinatorOperation(
-    operation,
-    shared ? { ...args, repositoryId } : args,
-    sharedAccessRoot && hosted
-      ? {
-          scope: "shared",
-          ...(objectiveRuns && { objectiveRuns }),
-          credentials: {
-            root: sharedAccessRoot,
-            hosted,
-            ...(admittedRepository && { admittedRepository }),
-          },
-        }
-      : {
-          scope: "local",
-          ...(objectiveRuns && { objectiveRuns }),
-          repositoryRoot,
-          repositoryId,
-          ...(admittedManifest && { admittedManifest }),
-        },
-    requestSignal,
-    write?.action,
-  );
-  if (
-    requestSignal.aborted ||
-    response.destroyed ||
-    outcome.kind === "cancelled"
-  )
-    return;
-  if (outcome.kind === "cancellation_requested") {
-    reply(202, { status: "cancellation_requested" });
-  } else if (outcome.kind === "result") {
-    const result = outcome.value;
-    if (
-      write &&
-      (result.manualRecoveryRequired === true ||
-        result.effectState === "unknown")
-    ) {
-      const failure = classifyExecutionWriteFailure(result);
-      return fail(failure.status, failure.error, result);
-    }
-    if (
-      (write?.action === "start" || write?.action === "resume") &&
-      result.manualRecoveryRequired === false &&
-      "runAccepted" in outcome &&
-      outcome.runAccepted
-    ) {
-      const { requestId, repositoryRevision } = args;
-      if (
-        typeof requestId !== "string" ||
-        typeof repositoryRevision !== "string"
-      )
-        return fail(503, "execution_result_unconfirmed");
-      const query = new URLSearchParams({ repositoryRevision });
-      if ("queueId" in result && typeof result.queueId === "string")
-        query.set("queueId", result.queueId);
-      const pathname = executionStateRoute
-        .replace(":repositoryId", encodeURIComponent(repositoryId))
-        .replace(":requestId", encodeURIComponent(requestId));
-      response.setHeader("Location", `${pathname}?${query}`);
-      return reply(202, result);
-    }
-    if (result.status !== "completed") {
-      const reason: unknown = "reason" in result ? result.reason : undefined;
-      if (!write) {
-        switch (reason) {
-          case "coordinator_snapshot_not_initialized":
-            return fail(404, "resource_not_found", result);
-          case "coordinator_state_revision_mismatch":
-            return fail(409, "execution_conflict", result);
-          case "coordinator_authenticated_principal_not_verified":
-          case "coordinator_repository_root_not_verified":
-            return fail(403, "execution_access_unavailable");
-          case "coordinator_state_query_invalid":
-            return fail(400, "execution_input_invalid");
-          default:
-            return fail(503, "execution_state_unavailable", result);
-        }
-      }
-      const failure = classifyExecutionWriteFailure(result);
-      return fail(
-        failure.status,
-        failure.error,
-        failure.includeDetails ? result : undefined,
-      );
-    }
-    const created = write?.action === "request" || write?.action === "answer";
-    reply(created ? 201 : 200, result);
-  } else if (outcome.kind === "invalid") fail(400, "execution_input_invalid");
-  else if (outcome.kind === "access_denied")
-    fail(403, "execution_access_unavailable");
-  else if (outcome.kind === "unavailable")
-    fail(503, "execution_owner_unavailable");
-  else fail(503, "execution_result_unconfirmed");
 }

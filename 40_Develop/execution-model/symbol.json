@@ -4,200 +4,233 @@
   "subsystem": "execution-model",
   "symbols": [
     {
-      "symbolId": "domain-model.decision.types",
+      "symbolId": "execution-model.source.src.selection",
       "kind": "file",
-      "path": "src/decision/types.ts",
+      "path": "src/selection.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.unit.work-selection",
+      "kind": "test-suite",
+      "path": "tests/unit/work/selection.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-UT-006"],
+      "verifies": ["execution-model.source.src.selection"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.seal",
+      "kind": "file",
+      "path": "src/work/seal.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.unit.work-seal",
+      "kind": "test-suite",
+      "path": "tests/unit/work/seal.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-UT-007"],
+      "verifies": ["execution-model.source.src.work.seal"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.identity",
+      "kind": "file",
+      "path": "src/work/identity.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.unit.work-identity",
+      "kind": "test-suite",
+      "path": "tests/unit/work/identity.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-UT-007"],
+      "verifies": ["execution-model.source.src.work.identity"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.graph",
+      "kind": "file",
+      "path": "src/work/graph.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.unit.work-graph",
+      "kind": "test-suite",
+      "path": "tests/unit/work/graph.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-UT-007"],
+      "verifies": ["execution-model.source.src.work.graph"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.codec",
+      "kind": "file",
+      "path": "src/work/codec.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.docker-home",
+      "kind": "file",
+      "path": "src/work/docker-home.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.docker-repair",
+      "kind": "file",
+      "path": "src/work/docker-repair.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.docker-restart-admission",
+      "kind": "file",
+      "path": "src/work/docker-restart-admission.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.integration.docker-home",
+      "kind": "test-suite",
+      "path": "tests/integration/docker-home.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-013"],
+      "verifies": [
+        "execution-model.source.src.work.docker-home",
+        "execution-model.source.src.work.docker-repair",
+        "execution-model.source.src.work.docker-restart-admission",
+        "execution-model.source.src.work.host-record",
+        "execution-model.source.src.work.storage",
+        "execution-model.source.src.work.technical-retention"
+      ]
+    },
+    {
+      "symbolId": "execution-model.test.integration.split-repair-completion",
+      "kind": "test-suite",
+      "path": "tests/integration/split-repair-completion.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-013"],
+      "verifies": [
+        "execution-model.source.src.work.docker-repair",
+        "execution-model.source.src.work.docker-home"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.host-record",
+      "kind": "file",
+      "path": "src/work/host-record.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.integration.split-host-record",
+      "kind": "test-suite",
+      "path": "tests/integration/split-host-record.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-013"],
+      "verifies": [
+        "execution-model.source.src.work.host-record",
+        "execution-model.source.src.work.storage"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.objective",
+      "kind": "file",
+      "path": "src/work/objective.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.lifecycle",
+      "kind": "file",
+      "path": "src/work/lifecycle.ts",
+      "archIds": ["ARCH-000004", "ARCH-000008"],
+      "implements": ["orchestrator.queue-lease-lifecycle"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.technical-retention",
+      "kind": "file",
+      "path": "src/work/technical-retention.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.storage",
+      "kind": "file",
+      "path": "src/work/storage.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.lock",
+      "kind": "file",
+      "path": "src/work/lock.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.handoff",
+      "kind": "file",
+      "path": "src/work/handoff.ts",
+      "archIds": ["ARCH-000004", "ARCH-000008"],
+      "implements": ["orchestrator.queue-lease-lifecycle"]
+    },
+    {
+      "symbolId": "execution-model.test.integration.work-handoff",
+      "kind": "test-suite",
+      "path": "tests/integration/work-handoff.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-011", "PRL-IT-013"],
+      "verifies": [
+        "execution-model.source.src.work.handoff",
+        "execution-model.source.src.work.codec",
+        "execution-model.source.src.work.objective",
+        "execution-model.source.src.work.lifecycle",
+        "execution-model.source.src.work.storage",
+        "execution-model.source.src.work.lock",
+        "execution-model.source.src.work.admission",
+        "execution-model.source.src.work.technical-retention"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.admission",
+      "kind": "file",
+      "path": "src/work/admission.ts",
+      "archIds": ["ARCH-000004", "ARCH-000008"],
+      "implements": ["orchestrator.task-authority-narrowing"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.definition",
+      "kind": "file",
+      "path": "src/work/definition.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.objective-deletion",
+      "kind": "file",
+      "path": "src/work/objective-deletion.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.decision",
+      "kind": "file",
+      "path": "src/work/decision.ts",
       "archIds": [
-        "ARCH-000004",
         "ARCH-000005",
         "ARCH-000008"
+      ],
+      "implements": [
+        "orchestrator.acceptance-decision-authority"
       ]
     },
     {
-      "symbolId": "domain-model.identity.validation",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.workspace-technical-contract",
+      "symbolId": "execution-model.test.integration.work-admission",
       "kind": "test-suite",
-      "path": "tests/unit/workspace-technical-contract.contract.test.ts",
+      "path": "tests/integration/work-admission.contract.test.ts",
       "qaIds": [
         "QA-000003"
       ],
       "localTestIds": [
-        "PRL-UT-007"
+        "PRL-IT-013",
+        "PRL-IT-014",
+        "PRL-IT-008"
       ],
       "verifies": [
-        "domain-model.workspace.types",
-        "domain-model.workspace.validation"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.history-candidates",
-      "kind": "test-suite",
-      "path": "tests/unit/state/history-candidates.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.state.history",
-        "execution-model.source.src.history.operations",
-        "coordinator.source.src.security.orchestrator.history"
-      ]
-    },
-    {
-      "symbolId": "domain-model.attempt.lease",
-      "kind": "file",
-      "path": "src/lease/crud.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.lease-candidates",
-      "kind": "test-suite",
-      "path": "tests/unit/attempt/lease-candidates.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.attempt.lease",
-        "execution-model.source.src.lease.types",
-        "coordinator.state-storage.coordinator-state-runtime",
-        "execution-model.source.src.task.crud",
-        "execution-model.source.src.state.value",
-        "domain-model.state.types"
-      ]
-    },
-    {
-      "symbolId": "domain-model.task.queue",
-      "kind": "file",
-      "path": "src/task/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.queue-execution-candidates",
-      "kind": "test-suite",
-      "path": "tests/unit/task/queue-execution-candidates.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.task.queue",
-        "execution-model.source.src.task.transition",
-        "domain-model.task.crud"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.task-queue",
-      "kind": "test-suite",
-      "path": "tests/unit/task/queue.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-007"
-      ],
-      "verifies": [
-        "domain-model.task.queue",
-        "domain-model.state.crud",
-        "domain-model.task.crud"
-      ]
-    },
-    {
-      "symbolId": "domain-model.workspace.crud",
-      "kind": "file",
-      "path": "src/workspace/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.workspace-crud",
-      "kind": "test-suite",
-      "path": "tests/unit/workspace/crud.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-007"
-      ],
-      "verifies": [
-        "domain-model.workspace.crud",
-        "domain-model.state.crud"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.decision-crud",
-      "kind": "test-suite",
-      "path": "tests/unit/decision/crud.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-007",
-        "PRL-UT-015"
-      ],
-      "verifies": [
-        "domain-model.decision.crud",
-        "domain-model.decision.operations",
-        "domain-model.state.history"
-      ]
-    },
-    {
-      "symbolId": "domain-model.decision.operations",
-      "kind": "file",
-      "path": "src/decision/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000005",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.decision.crud",
-      "kind": "file",
-      "path": "src/decision/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000005",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.state.settlement",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.state.transition",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
+        "execution-model.source.src.work.definition",
+        "execution-model.source.src.work.objective-deletion",
+        "execution-model.source.src.work.decision",
+        "execution-model.source.src.work.admission",
+        "execution-model.source.src.work.lock",
+        "execution-model.source.src.work.storage"
       ]
     },
     {
@@ -206,21 +239,6 @@
       "path": "src/attempt/validation.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.history-summary",
-      "kind": "test-suite",
-      "path": "tests/unit/state/history-summary.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.state.crud",
-        "execution-model.source.src.history.types"
       ]
     },
     {
@@ -235,9 +253,15 @@
       ],
       "verifies": [
         "coordinator.state-storage.restart-checkpoint",
-        "docker-isolation.cleanup.recovery-identity",
-        "domain-model.src.attempt.crud",
-        "coordinator.state-storage.coordinator-state-runtime"
+        "docker-isolation.cleanup.recovery-identity"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.repair",
+      "kind": "file",
+      "path": "src/attempt/repair.ts",
+      "archIds": [
+        "ARCH-000008"
       ]
     },
     {
@@ -252,70 +276,7 @@
       ],
       "verifies": [
         "domain-model.attempt.repair-validation",
-        "domain-model.attempt.settlement"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.crud",
-      "kind": "file",
-      "path": "src/composition/crud.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.history",
-      "kind": "file",
-      "path": "src/history/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.task.crud",
-      "kind": "file",
-      "path": "src/task/crud.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.transition",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.codec",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.types",
-      "kind": "file",
-      "path": "src/composition/types.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.validation",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
+        "execution-model.source.src.attempt.repair"
       ]
     },
     {
@@ -335,43 +296,11 @@
       ]
     },
     {
-      "symbolId": "domain-model.task.types",
-      "kind": "file",
-      "path": "src/task/types.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "domain-model.workspace.types",
-      "kind": "file",
-      "path": "src/workspace/types.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "domain-model.workspace.validation",
-      "kind": "file",
-      "path": "src/workspace/validation.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
       "symbolId": "docker-isolation.cleanup.recovery-identity",
       "kind": "file",
       "path": "src/attempt/validation.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.task.single-task-record",
-      "kind": "file",
-      "path": "src/task/validation.ts",
-      "archIds": [
-        "ARCH-000004"
       ]
     },
     {
@@ -381,66 +310,6 @@
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.unit.state-storage.snapshot-reentry",
-      "kind": "test-suite",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "path": "tests/unit/storage/state-reentry.contract.test.ts",
-      "verifies": [
-        "domain-model.storage.state-io"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.decision.acceptance-decision-record",
-      "kind": "file",
-      "path": "src/decision/types.ts",
-      "archIds": [
-        "ARCH-000005"
-      ]
-    },
-    {
-      "symbolId": "domain-model.storage.state-io",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.integration.state-io",
-      "kind": "test-suite",
-      "path": "tests/integration/state-io.integration.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-IT-013"
-      ],
-      "verifies": [
-        "domain-model.storage.state-io"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.bounded.file.snapshot",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000014"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.plain.data.snapshot",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000014"
       ]
     },
     {
@@ -459,6 +328,42 @@
       ]
     },
     {
+      "symbolId": "execution-model.source.src.identity",
+      "kind": "file",
+      "path": "src/identity/validation.ts",
+      "archIds": [
+        "ARCH-000004",
+        "ARCH-000008"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.record-values",
+      "kind": "file",
+      "path": "src/record/values.ts",
+      "archIds": [
+        "ARCH-000004",
+        "ARCH-000008",
+        "ARCH-000014"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.record-types",
+      "kind": "file",
+      "path": "src/record/types.ts",
+      "archIds": [
+        "ARCH-000008",
+        "ARCH-000014"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.src.storage-blocked-error",
+      "kind": "file",
+      "path": "src/storage/blocked-error.ts",
+      "archIds": [
+        "ARCH-000011"
+      ]
+    },
+    {
       "symbolId": "execution-model.test.integration.package-boundary",
       "kind": "test-suite",
       "path": "tests/integration/package-boundary.integration.test.ts",
@@ -472,38 +377,11 @@
       ],
       "verifies": [
         "execution-model.public-api",
-        "execution-model.source.src.attempt.operations",
-        "execution-model.source.src.state.value",
-        "execution-model.source.src.history.operations",
-        "domain-model.task.queue",
-        "execution-model.source.src.objective.operations",
-        "domain-model.src.objective.validation",
-        "domain-model.workspace.validation",
-        "domain-model.state.types"
-      ]
-    },
-    {
-      "symbolId": "domain-model.runtime-data-path-reader",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000011"
-      ]
-    },
-    {
-      "symbolId": "domain-model.runtime-data-area-writer",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000011"
-      ]
-    },
-    {
-      "symbolId": "domain-model.runtime-area-result",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000011"
+        "execution-model.source.src.identity",
+        "execution-model.source.src.record-values",
+        "execution-model.source.src.storage-blocked-error",
+        "domain-model.src.repository.path",
+        "execution-model.source.src.attempt.operations"
       ]
     },
     {
@@ -516,65 +394,9 @@
       ]
     },
     {
-      "symbolId": "coordinator.state-storage.coordinator-state-runtime",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.state-storage.coordinator-state-model",
-      "kind": "file",
-      "path": "src/composition/crud.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.orchestrator.durable.foundation",
-      "kind": "file",
-      "path": "src/composition/crud.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000005",
-        "ARCH-000008"
-      ],
-      "implements": [
-        "orchestrator.project-state-projection",
-        "orchestrator.queue-lease-lifecycle",
-        "orchestrator.acceptance-decision-authority"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.security.orchestrator.history",
-      "kind": "file",
-      "path": "src/history/crud.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.storage.result-record",
-      "kind": "file",
-      "path": "src/composition/crud.ts",
-      "archIds": [
-        "ARCH-000005"
-      ]
-    },
-    {
       "symbolId": "domain-model.storage.runtime-kernel-lock",
       "kind": "file",
       "path": "src/storage/lock.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.storage.runtime-result",
-      "kind": "file",
-      "path": "src/storage/store.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -590,32 +412,6 @@
       ]
     },
     {
-      "symbolId": "domain-model.attempt.settlement",
-      "kind": "file",
-      "path": "src/attempt/crud.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.objective.crud",
-      "kind": "file",
-      "path": "src/objective/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test-support.runtime-storage-source",
-      "kind": "file",
-      "path": "tests/support/storage-source.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "domain-model.test.integration.runtime-repository",
       "kind": "test-suite",
       "path": "tests/integration/storage-repository.contract.test.ts",
@@ -627,53 +423,7 @@
       ],
       "verifies": [
         "domain-model.storage.runtime-repository",
-        "coordinator.state-storage.coordinator-state-runtime",
-        "domain-model.objective.crud"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.integration.runtime-core-crud",
-      "kind": "test-suite",
-      "path": "tests/integration/core-crud.contract.test.ts",
-      "qaIds": [
-        "QA-000003",
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "PRL-IT-012",
-        "ERB-IT-003",
-        "ERB-IT-014"
-      ],
-      "verifies": [
-        "domain-model.src.attempt.crud",
-        "domain-model.attempt.lease",
-        "domain-model.storage.runtime-repository",
-        "coordinator.state-storage.coordinator-state-runtime",
-        "domain-model.objective.crud",
-        "execution-model.source.src.objective.crud",
-        "execution-model.source.src.task.crud",
-        "execution-model.source.src.workspace.crud",
-        "domain-model.state.transition",
-        "execution-model.source.src.objective.operations",
-        "domain-model.test-support.runtime-storage-source"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.integration.orchestrator-history",
-      "kind": "test-suite",
-      "path": "tests/integration/operation-history.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-IT-005",
-        "PRL-IT-012"
-      ],
-      "verifies": [
-        "coordinator.source.src.security.orchestrator.history",
-        "coordinator.source.src.security.orchestrator.durable.foundation",
-        "execution-model.source.src.history.operations",
-        "execution-model.source.src.history.types"
+        "execution-model.source.src.work.host-record"
       ]
     },
     {
@@ -691,20 +441,6 @@
       ]
     },
     {
-      "symbolId": "domain-model.test.integration.runtime-snapshot-lock",
-      "kind": "test-suite",
-      "path": "tests/integration/snapshot-lock.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-IT-005"
-      ],
-      "verifies": [
-        "coordinator.source.src.storage.lock"
-      ]
-    },
-    {
       "symbolId": "domain-model.test-fixture.runtime-kernel-owner",
       "kind": "file",
       "path": "tests/fixtures/state-lock-owner.ts",
@@ -713,96 +449,9 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.integration.current-state-publication-reentry",
+      "symbolId": "execution-model.test.integration.docker-repair-validation",
       "kind": "test-suite",
-      "path": "tests/integration/publication-reentry.contract.test.ts",
-      "qaIds": [
-        "QA-000003",
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-014",
-        "PRL-IT-011"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-runtime"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test-fixture.task-snapshot-lock-owner",
-      "kind": "file",
-      "path": "tests/fixtures/task-snapshot-lock-owner.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.integration.runtime-snapshot-io",
-      "kind": "test-suite",
-      "path": "tests/integration/snapshot-io.contract.test.ts",
-      "qaIds": [
-        "QA-000003",
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "PRL-IT-005",
-        "PRL-IT-012",
-        "PRL-IT-013",
-        "PRL-IT-014",
-        "ERB-IT-003",
-        "ERB-IT-004",
-        "ERB-IT-014"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-runtime",
-        "coordinator.source.src.storage.lock",
-        "coordinator.source.src.security.orchestrator.history",
-        "domain-model.decision.crud",
-        "domain-model.decision.operations",
-        "domain-model.state.history",
-        "execution-model.source.src.decision.crud"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.runtime-codec",
-      "kind": "test-suite",
-      "path": "tests/unit/storage/state-codec.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-model",
-        "domain-model.attempt.repair-validation",
-        "domain-model.state.history",
-        "execution-model.source.src.state.value",
-        "execution-model.source.src.history.operations"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.integration.runtime-settlement",
-      "kind": "test-suite",
-      "path": "tests/integration/operation-settlement.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-IT-003",
-        "ERB-IT-014"
-      ],
-      "verifies": [
-        "domain-model.attempt.settlement",
-        "coordinator.state-storage.coordinator-state-runtime",
-        "execution-model.source.src.history.operations",
-        "execution-model.source.src.history.types"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.integration.runtime-repair-storage",
-      "kind": "test-suite",
-      "path": "tests/integration/docker-repair-storage.contract.test.ts",
+      "path": "tests/integration/docker-repair-validation.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
@@ -810,138 +459,7 @@
         "ERB-IT-014"
       ],
       "verifies": [
-        "domain-model.attempt.repair-validation",
-        "execution-model.source.src.history.operations",
-        "execution-model.source.src.history.types"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.unit.coordinator-state-model",
-      "kind": "test-suite",
-      "path": "tests/unit/storage/state-transitions.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-model",
-        "domain-model.attempt.settlement",
-        "execution-model.source.src.attempt.operations",
-        "execution-model.source.src.state.value"
-      ]
-    },
-    {
-      "symbolId": "coordinator.test.unit.repair-state-model",
-      "kind": "test-suite",
-      "path": "tests/unit/attempt/repair-model.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-036"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-model",
-        "execution-model.source.src.history.operations",
-        "execution-model.source.src.history.types"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.task-validation",
-      "kind": "test-suite",
-      "path": "tests/unit/task/validation.contract.test.ts",
-      "qaIds": [
-        "QA-000003",
-        "QA-000001"
-      ],
-      "localTestIds": [
-        "PRL-UT-006",
-        "RCM-UT-001"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-model",
-        "orchestrator.task.single-task-record",
-        "domain-model.task.queue"
-      ]
-    },
-    {
-      "symbolId": "orchestrator.source.src.public.contract.objective.request",
-      "kind": "file",
-      "path": "src/objective/validation.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "coordinator.state.request",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "domain-model.decision.request",
-      "kind": "file",
-      "path": "src/decision/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.activity",
-      "kind": "file",
-      "path": "src/history/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.projection-types",
-      "kind": "file",
-      "path": "src/composition/types.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.state.projection",
-      "kind": "file",
-      "path": "src/composition/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.workspace.command",
-      "kind": "file",
-      "path": "src/workspace/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.workspace.result",
-      "kind": "file",
-      "path": "src/workspace/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "domain-model.src.attempt.crud",
-      "kind": "file",
-      "path": "src/attempt/crud.ts",
-      "archIds": [
-        "ARCH-000008"
+        "domain-model.attempt.repair-validation"
       ]
     },
     {
@@ -957,43 +475,17 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "domain-model.src.attempt.crud",
         "coordinator.state-storage.restart-checkpoint",
         "execution-model.source.src.attempt.operations",
-        "execution-model.source.src.state.value"
-      ]
-    },
-    {
-      "symbolId": "domain-model.src.objective.validation",
-      "kind": "file",
-      "path": "src/objective/validation.ts",
-      "archIds": [
-        "ARCH-000004"
+        "execution-model.source.src.record-values"
       ]
     },
     {
       "symbolId": "domain-model.src.repository.path",
       "kind": "file",
-      "path": "src/composition/validation.ts",
+      "path": "src/repository/path.ts",
       "archIds": [
         "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "domain-model.test.unit.objective.validation",
-      "kind": "test-suite",
-      "path": "tests/unit/objective/validation.contract.test.ts",
-      "qaIds": [
-        "QA-000004"
-      ],
-      "localTestIds": [
-        "PPR-UT-006"
-      ],
-      "verifies": [
-        "domain-model.src.objective.validation",
-        "domain-model.src.repository.path",
-        "domain-model.state.validation",
-        "execution-model.source.src.objective.operations"
       ]
     },
     {
@@ -1005,43 +497,19 @@
       ]
     },
     {
-      "symbolId": "execution-model.source.src.objective.types",
-      "kind": "file",
-      "path": "src/objective/types.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.repository.types",
-      "kind": "file",
-      "path": "src/storage/store.ts",
-      "archIds": [
-        "ARCH-000011"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.tests.fixtures.execution-plan",
-      "kind": "file",
-      "path": "tests/fixtures/execution-plan.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.tests.fixtures.stored-execution",
-      "kind": "file",
-      "path": "tests/fixtures/stored-execution.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
       "symbolId": "execution-model.source.tests.support.repository-test-directory",
       "kind": "file",
       "path": "tests/support/repository-test-directory.ts",
       "archIds": [
         "ARCH-000004"
+      ]
+    },
+    {
+      "symbolId": "execution-model.source.tests.support.work-storage-fixture",
+      "kind": "file",
+      "path": "tests/support/work-storage-fixture.ts",
+      "archIds": [
+        "ARCH-000008"
       ]
     },
     {
@@ -1053,12 +521,10 @@
       ]
     },
     {
-      "symbolId": "execution-model.source.tests.support.runtime-state",
+      "symbolId": "execution-model.tests.support.work-trial-closure",
       "kind": "file",
-      "path": "tests/support/state-fixture.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
+      "path": "tests/support/work-trial-closure.ts",
+      "archIds": ["ARCH-000008", "ARCH-000015"]
     },
     {
       "symbolId": "execution-model.source.tests.support.source-declaration",
@@ -1069,118 +535,11 @@
       ]
     },
     {
-      "symbolId": "execution-model.test.unit.storage.history-retention-boundary",
-      "kind": "test-suite",
-      "path": "tests/unit/storage/history-retention-boundary.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.storage.runtime-repository",
-        "execution-model.source.tests.support.source-declaration"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.decision.crud",
-      "kind": "file",
-      "path": "src/decision/crud.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.history.types",
-      "kind": "file",
-      "path": "src/history/types.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.objective.crud",
-      "kind": "file",
-      "path": "src/objective/crud.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.task.crud",
-      "kind": "file",
-      "path": "src/task/crud.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.task.transition",
-      "kind": "file",
-      "path": "src/task/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.lease.types",
-      "kind": "file",
-      "path": "src/lease/types.ts",
-      "archIds": [
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.workspace.crud",
-      "kind": "file",
-      "path": "src/workspace/crud.ts",
-      "archIds": [
-        "ARCH-000004"
-      ]
-    },
-    {
       "symbolId": "execution-model.source.src.attempt.operations",
       "kind": "file",
       "path": "src/attempt/transition.ts",
       "archIds": [
         "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.state.value",
-      "kind": "file",
-      "path": "src/composition/validation.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.history.operations",
-      "kind": "file",
-      "path": "src/history/records.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
-      ]
-    },
-    {
-      "symbolId": "execution-model.test.unit.history-operations",
-      "kind": "test-suite",
-      "path": "tests/unit/history/operations.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "HST-UT-001"
-      ],
-      "verifies": [
-        "execution-model.source.src.history.operations",
-        "domain-model.state.history",
-        "execution-model.source.src.history.types",
-        "domain-model.state.activity"
       ]
     },
     {
@@ -1196,49 +555,9 @@
         "ERB-UT-023"
       ],
       "verifies": [
-        "domain-model.src.attempt.crud",
+        "execution-model.source.src.attempt.operations",
         "domain-model.attempt.repair-types",
         "domain-model.attempt.repair-validation"
-      ]
-    },
-    {
-      "symbolId": "execution-model.test.unit.snapshot-types",
-      "kind": "test-suite",
-      "path": "tests/unit/state/snapshot-types.contract.test.ts",
-      "qaIds": [
-        "QA-000003"
-      ],
-      "localTestIds": [
-        "PRL-UT-006"
-      ],
-      "verifies": [
-        "domain-model.state.types",
-        "domain-model.state.codec",
-        "domain-model.task.crud",
-        "domain-model.task.queue"
-      ]
-    },
-    {
-      "symbolId": "execution-model.test.unit.storage-publication",
-      "kind": "test-suite",
-      "path": "tests/unit/storage/publication.contract.test.ts",
-      "qaIds": [
-        "QA-000006"
-      ],
-      "localTestIds": [
-        "ERB-UT-024"
-      ],
-      "verifies": [
-        "coordinator.state-storage.coordinator-state-runtime"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.src.objective.operations",
-      "kind": "file",
-      "path": "src/objective/transition.ts",
-      "archIds": [
-        "ARCH-000004",
-        "ARCH-000008"
       ]
     }
   ]

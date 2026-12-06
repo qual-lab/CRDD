@@ -10,16 +10,16 @@
  */
 
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { withCallerPlan } from "../../../execution-model/tests/fixtures/execution-plan.ts";
-import { objectiveRunTools } from "../../src/transport/mcp-types.ts";
-import { runCoordinatorStdioFixture } from "../fixtures/sdk-request.ts";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 
 /**
@@ -67,8 +67,21 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
     assert.equal(client.getServerVersion()?.name, "crdd-mcp");
     const listing = await client.listTools();
     assert.ok(listing.tools.some((tool) => tool.name === "crdd.list_projects"));
+    const instructions = client.getInstructions();
+    assert.ok(instructions);
+    assert.match(instructions, /送信はWorkbenchで本人が行います/u);
+    assert.doesNotMatch(instructions, /登録済みの送信先へ送ります/u);
+    const advisedTools: readonly string[] =
+      instructions.match(/crdd\.[a-z_]+/gu) ?? [];
+    assert.ok(advisedTools.includes("crdd.start_work_attempt"));
+    assert.ok(advisedTools.includes("crdd.merge_workspace"));
+    for (const name of advisedTools)
+      assert.ok(
+        listing.tools.some((tool) => tool.name === name),
+        name,
+      );
     assert.ok(
-      listing.tools.some((tool) => tool.name === objectiveRunTools.cancel),
+      listing.tools.some((tool) => tool.name === "crdd.cancel_work_attempt"),
     );
     const address = await Promise.race([
       announced,
@@ -95,24 +108,12 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
     );
     const httpOnly = [
       "get_server_health",
-      "get_workbench_overview",
-      "get_workbench_context",
       "get_project",
       "get_change_document",
       "get_owner_artifact",
-      "read_repository_tree",
-      "read_repository_file_diff",
       "read_ai_selection",
       "save_ai_selection",
-      "read_current_ai_request",
-      "get_ai_request",
-      "start_ai_request",
-      "select_ai_request",
-      "cancel_ai_request",
-      "stage_repository_path",
-      "unstage_repository_path",
-      "create_commit",
-      "push_commit",
+      "get_workspace_status",
     ];
     // HEADの操作IDはGETのHTTP用補助であり、独立したMCP Toolにはしない。
     for (const operation of httpOnly)
@@ -120,10 +121,15 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
         operations.includes(operation),
         `HTTP-only operation: ${operation}`,
       );
+    // 現在版のHTTP固定経路は get_milestone(milestoneId="current") と同じ操作。
+    const currentMilestoneAlias = "get_current_milestone";
+    assert.ok(operations.includes(currentMilestoneAlias));
     assert.deepEqual(
       listing.tools.map(({ name }) => name).sort(),
       operations
-        .filter((name) => !httpOnly.includes(name))
+        .filter(
+          (name) => !httpOnly.includes(name) && name !== currentMilestoneAlias,
+        )
         .map((name) => `crdd.${name}`)
         .sort(),
     );
@@ -133,10 +139,383 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
     });
     assert.notEqual(result.isError, true);
     assert.ok(result.structuredContent);
+    const session = await (await fetch(`${address}/api/session`)).json();
+    const { repositoryId } = session;
+    assert.equal(typeof repositoryId, "string");
+    const milestones = `${address}/api/repositories/${repositoryId}/milestones`;
+    for (const [suffix, tool, args] of [
+      ["", "crdd.list_milestones", {}],
+      ["/current", "crdd.get_milestone", { milestoneId: "current" }],
+      ["/v0.22.0", "crdd.get_milestone", { milestoneId: "v0.22.0" }],
+    ] as const) {
+      const http = await fetch(`${milestones}${suffix}`);
+      assert.equal(http.status, 200, tool);
+      const mcp = await client.callTool({
+        name: tool,
+        arguments: { repositoryId, ...args },
+      });
+      assert.equal(mcp.isError, false, tool);
+      assert.equal(
+        listing.tools.find(({ name }) => name === tool)?.annotations
+          ?.readOnlyHint,
+        true,
+      );
+      assert.deepEqual(mcp.structuredContent, await http.json(), tool);
+    }
+    const missing = await fetch(`${milestones}/v999.0.0`);
+    assert.equal(missing.status, 404);
+    await missing.body?.cancel();
+    const missingTool = await client.callTool({
+      name: "crdd.get_milestone",
+      arguments: { repositoryId, milestoneId: "v999.0.0" },
+    });
+    assert.equal(missingTool.isError, true);
+    assert.deepEqual(missingTool.structuredContent, {
+      status: "missing",
+      reason: "milestone_not_found",
+    });
   } finally {
     clearTimeout(startupDeadline);
     await client.close();
   }
+});
+
+/**
+ * 分割保存の試行を、別の公開stdio Processから同じ二つのIDで扱う。
+ * @trace EST-ST-012
+ * @boundary 公式SDK Client→配布Launcher→現在認可→実TaskとWorkspace Queue。
+ */
+test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会・制御できる", {
+  timeout: 60_000,
+}, async (t) => {
+  const fixture = createRepositoryTestDirectory("stdio-work-attempt-");
+  let childExitUnconfirmed = false;
+  t.after(() => {
+    if (!childExitUnconfirmed) fixture.cleanup();
+  });
+  const root = fixture.path;
+  const emptyGitConfig = path.join(root, ".fixture-gitconfig");
+  fs.writeFileSync(emptyGitConfig, "");
+  const gitEnvironment = {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: emptyGitConfig,
+  };
+  const fixtureEnvironment = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
+    ),
+    ...gitEnvironment,
+  };
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.name", "CRDD Test"],
+    ["config", "user.email", "test@example.invalid"],
+    ["commit", "--allow-empty", "--no-gpg-sign", "--quiet", "-m", "test"],
+  ])
+    execFileSync("git", args, {
+      cwd: root,
+      env: fixtureEnvironment,
+      stdio: "pipe",
+      windowsHide: true,
+    });
+  const exclude = path.join(root, ".git", "info", "exclude");
+  fs.mkdirSync(path.dirname(exclude), { recursive: true });
+  fs.writeFileSync(exclude, "# fixture only\n");
+  const area = path.join(root, ".crdd");
+  const config = path.join(area, "config");
+  fs.mkdirSync(config, { recursive: true });
+  const repositoryId = "repository.fixture";
+  fs.writeFileSync(
+    path.join(root, "PROJECT_CONTEXT.md"),
+    "# Project Context\n\nProject ID: project.fixture\nRepository ID: repository.fixture\nRepository Role: development\n" +
+      [
+        "今どうなっているか",
+        "何が危ない、または止まっているか",
+        "今、人間が決めることは何か",
+        "なぜこの状態・判断になったか",
+        "次に何をすべきか",
+      ]
+        .map(
+          (name, index) =>
+            `\n## ${index + 1}. ${name}\n\n### 結論\n\n合成試験。\n\n| 項目 | 内容 |\n|---|---|\n| 試験 | 固定 |\n`,
+        )
+        .join(""),
+  );
+  fs.writeFileSync(
+    path.join(config, "repository-manifest.json"),
+    JSON.stringify({
+      schema: "crdd/repository-manifest/v2",
+      projectId: "project.fixture",
+      repositoryId,
+      displayName: "Test repository",
+      repositoryRole: "development",
+      capabilities: ["domain-model", "mcp-server"],
+      contextSurfaces: ["crdd-context"],
+      externalSendPolicy: null,
+    }),
+  );
+  // AI選定は用意しない。受付と永続照会だけを検証し、Providerは起動しない。
+  const entry = fileURLToPath(
+    new URL("../../../../template/tools/crdd-server.ts", import.meta.url),
+  );
+  const withClient = async <T>(operate: (client: Client) => Promise<T>) => {
+    const client = new Client(
+      { name: "crdd-synthetic-test", version: "1" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [entry, "--mcp-stdio", "--docs"],
+      cwd: root,
+      env: gitEnvironment,
+      stderr: "pipe",
+    });
+    const childClosed = stdioBarrier();
+    transport.onclose = childClosed.resolve;
+    let diagnostic = "";
+    let connected = false;
+    transport.stderr?.on("data", (chunk: Buffer) => {
+      diagnostic += chunk.toString("utf8");
+    });
+    childExitUnconfirmed = true;
+    try {
+      await client.connect(transport);
+      connected = true;
+      return await operate(client);
+    } catch (error) {
+      if (diagnostic) t.diagnostic(diagnostic);
+      throw error;
+    } finally {
+      const joinChild = connected || transport.pid !== null;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await client.close();
+        if (joinChild)
+          await Promise.race([
+            childClosed.promise,
+            new Promise<never>((_, reject) => {
+              deadline = setTimeout(
+                () =>
+                  reject(
+                    new Error("公開stdioの子プロセスの終了を確認できない"),
+                  ),
+                5000,
+              );
+            }),
+          ]);
+        childExitUnconfirmed = false;
+      } finally {
+        clearTimeout(deadline);
+      }
+    }
+  };
+  const call = async (
+    client: Client,
+    name: string,
+    args: Record<string, unknown> = {},
+  ) => {
+    const response = await client.callTool({
+      name,
+      arguments: { repositoryId, ...args },
+    });
+    assert.notEqual(response.isError, true, JSON.stringify(response));
+    assert.ok(
+      response.structuredContent &&
+        typeof response.structuredContent === "object",
+    );
+    return response.structuredContent as Record<string, unknown>;
+  };
+  const taskId = "stdio-task";
+  const attemptId = await withClient(async (client) => {
+    const task = await call(client, "crdd.create_task", {
+      id: taskId,
+      objectiveId: null,
+      definition: {
+        instruction: "合成試験",
+        acceptanceCriteria: ["受付が保存される"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    });
+    assert.deepEqual(task, { id: taskId });
+    assert.deepEqual(
+      await call(client, "crdd.get_workspace", { workspaceId: "direct" }),
+      {
+        workspaceId: "direct",
+        name: "Direct",
+      },
+    );
+    assert.deepEqual(
+      await call(client, "crdd.update_workspace", {
+        workspaceId: "direct",
+        name: "stdioの作業領域",
+      }),
+      {
+        status: "renamed",
+        workspace: { workspaceId: "direct", name: "stdioの作業領域" },
+      },
+    );
+    const queued = await call(client, "crdd.start_work_attempt", {
+      taskId,
+      workspaceId: "direct",
+    });
+    assert.equal(queued.status, "queued");
+    assert.equal(queued.taskId, taskId);
+    assert.ok(typeof queued.attemptId === "string");
+    assert.equal(Object.hasOwn(queued, "requestId"), false);
+    assert.equal(Object.hasOwn(queued, "queueId"), false);
+    return queued.attemptId;
+  });
+  const target = { taskId, attemptId };
+  const queue = path.join(area, "workspaces", "direct", "queue.json");
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [target]);
+  await withClient(async (client) => {
+    assert.deepEqual(
+      await call(client, "crdd.get_workspace", { workspaceId: "direct" }),
+      {
+        workspaceId: "direct",
+        name: "stdioの作業領域",
+      },
+    );
+    const unrelated = await client.callTool({
+      name: "crdd.cancel_work_attempt",
+      arguments: { repositoryId, taskId, attemptId: "different-attempt" },
+    });
+    assert.equal(unrelated.isError, true);
+    assert.deepEqual(unrelated.structuredContent, { status: "missing" });
+    assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [target]);
+    const saved = await call(client, "crdd.get_work_attempt", target);
+    assert.equal(saved.attemptId, attemptId);
+    assert.equal(saved.state, "accepted");
+    assert.deepEqual(saved.availableActions, ["cancel", "start"]);
+    assert.deepEqual(
+      await call(client, "crdd.start_work_attempt", {
+        taskId,
+        workspaceId: "direct",
+      }),
+      { status: "queued", ...target, resumed: true },
+    );
+    assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [target]);
+    const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
+    const accepted = fs.readFileSync(taskFile);
+    const queued = fs.readFileSync(queue);
+    const task = JSON.parse(accepted.toString());
+    const launch = task.attempts[0];
+    try {
+      const dispatched = `${JSON.stringify(
+        {
+          ...task,
+          attempts: [
+            { ...launch, state: "dispatching", launchGeneration: "synthetic" },
+          ],
+        },
+        null,
+        2,
+      )}\n`;
+      fs.writeFileSync(taskFile, dispatched);
+      fs.writeFileSync(queue, "[]\n");
+      const blocked = await client.callTool({
+        name: "crdd.start_work_attempt",
+        arguments: { repositoryId, taskId, workspaceId: "direct" },
+      });
+      assert.equal(blocked.isError, true);
+      assert.deepEqual(blocked.structuredContent, {
+        status: "blocked",
+        reason: "task_in_use",
+      });
+      assert.equal(fs.readFileSync(taskFile, "utf8"), dispatched);
+      assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+    } finally {
+      fs.writeFileSync(taskFile, accepted);
+      fs.writeFileSync(queue, queued);
+    }
+    const cancelled = await call(client, "crdd.cancel_work_attempt", target);
+    assert.equal(cancelled.status, "cancelled");
+    const settled = await call(client, "crdd.get_work_attempt", target);
+    assert.equal(settled.attemptId, attemptId);
+    assert.equal(settled.state, "terminal");
+    assert.equal(settled.outcome, "cancelled");
+    assert.deepEqual(settled.availableActions, []);
+  });
+  const owner = JSON.parse(
+    fs.readFileSync(
+      path.join(area, "works", "tasks", `${taskId}.json`),
+      "utf8",
+    ),
+  );
+  assert.equal(owner.attempts.length, 1);
+  assert.equal(owner.attempts[0]?.id, attemptId);
+  assert.equal(owner.attempts[0]?.outcome, "cancelled");
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+
+  const objectiveId = "stdio-objective";
+  const objectiveTaskId = "stdio-objective-task";
+  const objectiveStart = { objectiveId, workspaceId: "direct" };
+  const objectiveAttempt = await withClient(async (client) => {
+    assert.deepEqual(
+      await call(client, "crdd.create_objective", {
+        id: objectiveId,
+        definition: {
+          purpose: "合成試験",
+          acceptanceCriteria: ["最初の試行が保存される"],
+        },
+      }),
+      { id: objectiveId },
+    );
+    await call(client, "crdd.create_task", {
+      id: objectiveTaskId,
+      objectiveId,
+      definition: {
+        instruction: "登録済みTaskを処理する",
+        acceptanceCriteria: ["同じ試行を取得できる"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    });
+    const queued = await call(client, "crdd.start_objective", objectiveStart);
+    assert.equal(queued.status, "queued");
+    assert.equal(queued.taskId, objectiveTaskId);
+    assert.ok(typeof queued.attemptId === "string");
+    return { taskId: objectiveTaskId, attemptId: queued.attemptId };
+  });
+  const objectiveFiles = [
+    path.join(area, "works", "objectives", `${objectiveId}.json`),
+    path.join(area, "works", "tasks", `${objectiveTaskId}.json`),
+  ];
+  const beforeReplay = objectiveFiles.map((file) => fs.readFileSync(file));
+  await withClient(async (client) => {
+    assert.deepEqual(
+      await call(client, "crdd.get_objective_progress", { objectiveId }),
+      {
+        objectiveId,
+        coordinationState: "waiting",
+        availableActions: [],
+        workspaceId: "direct",
+        tasks: [
+          {
+            taskId: objectiveTaskId,
+            attempt: {
+              attemptId: objectiveAttempt.attemptId,
+              state: "accepted",
+            },
+          },
+        ],
+      },
+    );
+    assert.deepEqual(
+      await call(client, "crdd.start_objective", objectiveStart),
+      { status: "queued", ...objectiveAttempt },
+    );
+  });
+  assert.deepEqual(
+    objectiveFiles.map((file) => fs.readFileSync(file)),
+    beforeReplay,
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [
+    objectiveAttempt,
+  ]);
+  assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
+  assert.deepEqual(fs.readdirSync(path.join(area, "recovery")), []);
 });
 
 /**
@@ -171,200 +550,69 @@ function stdioBarrier() {
   return { promise, resolve };
 }
 
-test("stdioの状態照会と明示取消だけが実行中の要求に割り込む", {
-  timeout: 10_000,
-}, async (t) => {
-  const input = new PassThrough();
-  t.after(() => {
-    input.destroy();
-  });
-  const launched = stdioBarrier();
-  const cancelled = stdioBarrier();
-  const final = stdioBarrier();
-  const events: string[] = [];
-  const sink = output(() => {
-    if (sink.read().trim().split("\n").length === 4) final.resolve();
-  });
-  const send = (id: string, name: string) =>
-    input.write(
-      `${JSON.stringify({
-        jsonrpc: "2.0",
-        id,
-        method: "tools/call",
-        params: {
-          name,
-          arguments: {},
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-          },
-        },
-      })}\n`,
-    );
-  const running = runMcpStdioFixture(
-    async (raw, signal) => {
-      const {
-        id,
-        params: { name },
-      } = raw as { id: string; params: { name: string } };
-      events.push(id);
-      if (name === objectiveRunTools.start) {
-        launched.resolve();
-        await Promise.race([
-          cancelled.promise,
-          new Promise<void>((resolve) =>
-            signal.addEventListener("abort", () => resolve(), { once: true }),
-          ),
-        ]);
-      }
-      if (name === objectiveRunTools.cancel) cancelled.resolve();
-      return { jsonrpc: "2.0", id, result: { content: [] } };
-    },
-    input,
-    sink.stream,
-  );
-  send("start", objectiveRunTools.start);
-  await launched.promise;
-  send("ordinary", "crdd.list_projects");
-  send("state", objectiveRunTools.state);
-  send("cancel", objectiveRunTools.cancel);
-  await final.promise;
-  input.end();
-  assert.equal((await running).status, "completed");
-  assert.deepEqual(events, ["start", "state", "cancel", "ordinary"]);
-  assert.deepEqual(
-    sink
-      .read()
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line).id),
-    ["state", "cancel", "start", "ordinary"],
-  );
-  assert.equal(input.listenerCount("data"), 0);
-  assert.equal(sink.stream.listenerCount("error"), 0);
-});
-
-test("stdioのObjective実行中は同一要求IDを別の取消に割り当てない", {
-  timeout: 10_000,
-}, async (t) => {
-  const input = new PassThrough();
-  t.after(() => {
-    input.destroy();
-  });
-  const launched = stdioBarrier();
-  const sink = output();
-  let deliveries = 0;
-  const send = (name: string) =>
-    input.write(
-      `${JSON.stringify({
-        jsonrpc: "2.0",
-        id: "same",
-        method: "tools/call",
-        params: {
-          name,
-          arguments: {},
-          _meta: {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-          },
-        },
-      })}\n`,
-    );
-  const running = runMcpStdioFixture(
-    async (_raw, signal) => {
-      deliveries++;
-      await new Promise<void>((resolve) => {
-        signal.addEventListener("abort", () => resolve(), { once: true });
-        launched.resolve();
-      });
-      return { jsonrpc: "2.0", id: "same", result: { content: [] } };
-    },
-    input,
-    sink.stream,
-  );
-  send(objectiveRunTools.start);
-  await launched.promise;
-  send(objectiveRunTools.cancel);
-  assert.equal((await running).status, "blocked");
-  assert.equal(deliveries, 1);
-  assert.equal(input.listenerCount("data"), 0);
-});
-
-test("stdioのEOFと重複IDは実行と状態照会の両方を取消し終了を待つ", {
+test("stdioはEOFまたは重複IDで現行Toolを取り消し、終了を待つ", {
   timeout: 10_000,
 }, async (t) => {
   for (const duplicate of [false, true])
-    await t.test(
-      duplicate ? "状態照会のIDを再利用した取消を配送しない" : "EOF",
-      async (scenario) => {
-        const input = new PassThrough();
-        scenario.after(() => {
-          input.destroy();
-        });
-        const start = stdioBarrier();
-        const state = stdioBarrier();
-        const cancellation = stdioBarrier();
-        const release = stdioBarrier();
-        const observed = new Set<string>();
-        const deliveries: string[] = [];
-        const sink = output();
-        const send = (id: string, name: string) =>
-          input.write(
-            `${JSON.stringify({
-              jsonrpc: "2.0",
-              id,
-              method: "tools/call",
-              params: {
-                name,
-                arguments: {},
-                _meta: {
-                  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                  "io.modelcontextprotocol/clientCapabilities": {},
-                },
+    await t.test(duplicate ? "重複ID" : "EOF", async (scenario) => {
+      const input = new PassThrough();
+      scenario.after(() => input.destroy());
+      const started = stdioBarrier();
+      const cancelled = stdioBarrier();
+      const release = stdioBarrier();
+      const sink = output();
+      const send = (name: string) =>
+        input.write(
+          `${JSON.stringify({
+            jsonrpc: "2.0",
+            id: "same",
+            method: "tools/call",
+            params: {
+              name,
+              arguments: {},
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
               },
-            })}\n`,
-          );
-        let closed = false;
-        const running = runMcpStdioFixture(
-          async (raw, signal) => {
-            const { id } = raw as { id: string };
-            deliveries.push(id);
-            await new Promise<void>((resolve) => {
-              signal.addEventListener("abort", () => resolve(), { once: true });
-              (id === "start" ? start : state).resolve();
-            });
-            observed.add(id);
-            if (observed.size === 2) cancellation.resolve();
-            await release.promise;
-            return { jsonrpc: "2.0", id, result: { content: [] } };
-          },
-          input,
-          sink.stream,
-        ).finally(() => {
-          closed = true;
-        });
-        send("start", objectiveRunTools.start);
-        await start.promise;
-        send("state", objectiveRunTools.state);
-        await state.promise;
-        if (duplicate) send("state", objectiveRunTools.cancel);
-        else input.end();
-        try {
-          await cancellation.promise;
-          assert.equal(closed, false);
-          assert.deepEqual([...observed].sort(), ["start", "state"]);
-        } finally {
-          release.resolve();
-          assert.equal(
-            (await running).status,
-            duplicate ? "blocked" : "completed",
-          );
-        }
-        assert.deepEqual(deliveries, ["start", "state"]);
-        assert.equal(input.listenerCount("data"), 0);
-        assert.equal(sink.stream.listenerCount("error"), 0);
-      },
-    );
+            },
+          })}\n`,
+        );
+      let deliveries = 0;
+      let closed = false;
+      const running = runMcpStdioFixture(
+        async (_raw, signal) => {
+          deliveries++;
+          await new Promise<void>((resolve) => {
+            signal.addEventListener("abort", () => resolve(), { once: true });
+            started.resolve();
+          });
+          cancelled.resolve();
+          await release.promise;
+          return { jsonrpc: "2.0", id: "same", result: { content: [] } };
+        },
+        input,
+        sink.stream,
+      ).finally(() => {
+        closed = true;
+      });
+      send("crdd.list_projects");
+      await started.promise;
+      if (duplicate) send("crdd.get_work_attempt");
+      else input.end();
+      try {
+        await cancelled.promise;
+        assert.equal(closed, false);
+        assert.equal(deliveries, 1);
+      } finally {
+        release.resolve();
+        assert.equal(
+          (await running).status,
+          duplicate ? "blocked" : "completed",
+        );
+      }
+      assert.equal(input.listenerCount("data"), 0);
+      assert.equal(sink.stream.listenerCount("error"), 0);
+    });
 });
 
 /**
@@ -393,12 +641,8 @@ test("stdio process transports one bounded MCP request and closes on parent EOF"
       },
     },
   };
-  const pending = runCoordinatorStdioFixture(
-    {
-      resolvePrincipalId: () => "principal-a",
-      runObjective: async () => assert.fail("objective not expected"),
-      getProjectState: async () => assert.fail("state query not expected"),
-    },
+  const pending = runMcpStdioFixture(
+    createMcpServerFactory({}),
     input,
     sink.stream,
   );
@@ -451,7 +695,10 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
     title?: string;
     annotations: { readOnlyHint: boolean };
     inputSchema: unknown;
+    outputSchema?: { type: string; oneOf: unknown[] };
   }[];
+  assert.equal(tools.length, 60);
+  assert.equal(new Set(tools.map(({ name }) => name)).size, tools.length);
   assert.equal(
     tools.some(({ name }) => name === "crdd.manage_workspace"),
     false,
@@ -459,51 +706,72 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   for (const { name, annotations } of tools) {
     assert.equal(typeof annotations?.readOnlyHint, "boolean", name);
   }
+  const individualOutput = tools.find(
+    ({ name }) => name === "crdd.get_work_attempt",
+  )?.outputSchema;
+  const latestOutput = tools.find(
+    ({ name }) => name === "crdd.get_latest_work_attempt",
+  )?.outputSchema;
+  assert.equal(individualOutput?.type, "object");
+  assert.deepEqual(individualOutput, latestOutput);
+  assert.match(JSON.stringify(individualOutput), /"reviewDetails"/u);
+  const progressOutput = tools.find(
+    ({ name }) => name === "crdd.get_objective_progress",
+  )?.outputSchema;
+  assert.doesNotMatch(JSON.stringify(progressOutput ?? {}), /"reviewDetails"/u);
   for (const [name, title, readOnly] of [
-    ["crdd.get_execution_plan", "実行計画の取得", true],
-    ["crdd.list_objectives", "目標の一覧", true],
-    ["crdd.list_tasks", "タスクの一覧", true],
-    ["crdd.initialize_execution_definition", "実行定義の初期化", false],
-    ["crdd.save_execution_plan", "実行計画の保存", false],
-    ["crdd.create_objective", "目標の作成", false],
-    ["crdd.update_objective", "目標の更新", false],
-    ["crdd.delete_objective", "目標の削除", false],
-    ["crdd.create_task", "タスクの作成", false],
-    ["crdd.update_task", "タスクの更新", false],
-    ["crdd.delete_task", "タスクの削除", false],
+    ["crdd.list_objectives", "登録済みObjectiveの一覧を取得", true],
+    ["crdd.list_tasks", "登録済みTaskの一覧を取得", true],
+    ["crdd.list_decisions", "判断の一覧を取得", true],
+    ["crdd.get_decision", "判断を取得", true],
+    ["crdd.create_objective", "Objectiveの定義を登録", false],
+    ["crdd.update_objective", "Objectiveの定義を部分更新", false],
+    ["crdd.delete_objective", "Objectiveの定義を削除", false],
+    ["crdd.create_task", "Taskの定義を登録", false],
+    ["crdd.update_task", "Taskの定義を部分更新", false],
+    ["crdd.delete_task", "Taskの定義を削除", false],
+    ["crdd.start_work_attempt", "Taskの実行試行を受け付ける", false],
+    ["crdd.start_objective", "Objectiveの調停開始を受け付ける", false],
+    ["crdd.pause_objective", "Objectiveの調停を一時停止", false],
+    ["crdd.resume_objective", "Objectiveの調停を継続", false],
+    ["crdd.end_objective", "Objectiveの調停を終了", false],
+    ["crdd.get_objective_progress", "Objectiveの調停と試行の進捗を取得", true],
+    ["crdd.get_work_attempt", "実行試行を取得", true],
+    ["crdd.list_workspaces", "作業領域の一覧を取得", true],
+    ["crdd.get_workspace", "作業領域の表示名を取得", true],
+    ["crdd.update_workspace", "作業領域を改名", false],
+    ["crdd.create_workspace", "独立作業領域を作成", false],
+    ["crdd.delete_workspace", "独立作業領域を削除", false],
+    ["crdd.list_workspace_changes", "登録済み作業領域の変更を一覧", true],
+    ["crdd.get_workspace_tree", "作業領域のファイルツリーを取得", true],
+    ["crdd.get_workspace_file", "作業領域のファイル本文を取得", true],
+    ["crdd.list_workspace_ignores", "利用者の除外パターンを一覧", true],
+    ["crdd.add_workspace_ignore", "利用者の除外パターンを追加", false],
+    ["crdd.remove_workspace_ignore", "利用者の除外パターンを削除", false],
+    ["crdd.check_workspace_ignore", "パスの除外理由を取得", true],
+    ["crdd.stage_workspace_files", "作業領域のファイルをステージ", false],
+    [
+      "crdd.unstage_workspace_files",
+      "作業領域のファイルのステージを解除",
+      false,
+    ],
+    ["crdd.get_workspace_diff", "登録済み作業領域のファイル差分を取得", true],
+    ["crdd.get_latest_work_attempt", "最新の実行試行を取得", true],
+    ["crdd.list_tasks", "登録済みTaskの一覧を取得", true],
+    ["crdd.list_objectives", "登録済みObjectiveの一覧を取得", true],
+    ["crdd.update_objective", "Objectiveの定義を部分更新", false],
+    ["crdd.update_task", "Taskの定義を部分更新", false],
+    ["crdd.create_objective", "Objectiveの定義を登録", false],
+    ["crdd.create_task", "Taskの定義を登録", false],
+    ["crdd.get_objective", "Objectiveの定義を取得", true],
+    ["crdd.get_task", "Taskの定義を取得", true],
+    ["crdd.merge_workspace", "登録済み作業領域のコミットをマージ", false],
+    ["crdd.cancel_work_attempt", "実行試行の取消を要求", false],
   ] as const) {
     const tool = tools.find((tool) => tool.name === name);
     assert.ok(tool, name);
     assert.equal(tool.title, title);
     assert.equal(tool.annotations.readOnlyHint, readOnly, name);
-  }
-  for (const name of [
-    "crdd.list_workspaces",
-    "crdd.get_workspace",
-    "crdd.inspect_workspace",
-    "crdd.create_workspace",
-    "crdd.select_workspace",
-    "crdd.rename_workspace",
-    "crdd.hold_workspace",
-    "crdd.merge_workspace",
-    "crdd.discard_workspace",
-  ]) {
-    const tool = tools.find((tool) => tool.name === name);
-    assert.ok(tool);
-    assert.match(tool.title ?? "", /作業領域/u);
-    assert.equal(
-      tool.annotations.readOnlyHint,
-      [
-        "crdd.list_workspaces",
-        "crdd.get_workspace",
-        "crdd.inspect_workspace",
-      ].includes(name),
-      name,
-    );
-    assert.doesNotMatch(
-      JSON.stringify(tool.inputSchema),
-      /ownerRoot|authorize|referencesReleased|"operation"|"command"/u,
-    );
   }
 });
 
@@ -521,22 +789,19 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
  */
 test("stdio process rejects trailing and oversized frames without semantic effects", async () => {
   let effects = 0;
-  const dependencies = {
-    resolvePrincipalId: () => "principal-a",
-    runObjective: async () => {
+  const source = {
+    async createServer() {
       effects += 1;
-    },
-    getProjectState: async () => {
-      effects += 1;
+      assert.fail("不正な搬送をSDK Factoryへ渡してはいけない");
     },
   };
-  const trailing = await runCoordinatorStdioFixture(
-    dependencies,
+  const trailing = await runMcpStdioFixture(
+    source,
     Readable.from(["{}"]),
     output().stream,
   );
-  const oversized = await runCoordinatorStdioFixture(
-    dependencies,
+  const oversized = await runMcpStdioFixture(
+    source,
     Readable.from(["x".repeat(128 * 1024 + 1)]),
     output().stream,
   );
@@ -676,9 +941,9 @@ test("template toolsの公開入口はRepository Project Contextを取得する"
     stderr,
   )?.[1];
   assert.ok(address, "stdio mode announces the HTTP address to stderr");
-  const view = await fetch(`${address}/api/workbench/overview`);
-  assert.equal(view.status, 200);
-  assert.equal((await view.json()).contract, "crdd/workbench/view/v1");
+  const session = await fetch(`${address}/api/session`);
+  assert.equal(session.status, 200);
+  assert.equal((await session.json()).mode, "single");
   const docs = await fetch(`${address}/openapi.json`);
   assert.equal(docs.status, 200);
   await docs.body?.cancel();
@@ -733,99 +998,48 @@ test("MCP公開Launcherは未知の起動形式を意味処理前に拒否する
   assert.equal(result.stdout, "");
 });
 
-/**
- * parent EOF aborts and joins an active semantic request before stdio closesを検証する。
- *
- * @responsibility parent EOF aborts and joins an active semantic request before stdio closesの合否判定を所有する。
- * @trace EST-ST-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus parent EOF aborts and joins an active semantic request before stdio closesの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-012=Direct Boundary: mcp Test Source→対象契約
- */
-test("parent EOF aborts and joins an active semantic request before stdio closes", async () => {
+/** 最後のフレームをEOFと同時に受けても、その要求の取消結果を返す。 @trace EST-ST-012 */
+test("stdioは最後のフレームとEOFを同時に受けても取消結果を搬送する", {
+  timeout: 10_000,
+}, async () => {
   const input = new PassThrough();
   const sink = output();
-  let isCancellationObserved = false;
-  const running = runCoordinatorStdioFixture(
-    {
-      resolvePrincipalId: () => "principal-a",
-      runObjective: async (_request, signal) =>
-        new Promise((resolve) => {
-          /**
-           * cancelのTest準備責務を実行する。
-           *
-           * @responsibility cancelがTest Caseへ渡す前提状態または観測値を決定論的に構築する。
-           * @trace EST-ST-012
-           * @precondition 呼出し元Test Caseが必要な入力を渡す。
-           * @stimulus cancelを呼び出す。
-           * @observation 返却値、生成fixtureまたは観測値を取得する。
-           * @oracle 呼出し元Test Caseが期待条件を判定できる形で結果を返す。
-           * @cleanup 呼出し元Test Caseまたは登録済みhookが作成資源を清掃する。
-           * @boundary EST-ST-012=Direct Boundary: mcp Test Source→対象契約
-           */
-          const cancel = () => {
-            isCancellationObserved = true;
-            resolve({
-              contract: "crdd-coordinator/objective-intake/v4",
-              status: "cancelled",
-              reason: "coordinator_parent_lost",
-              requestId: "request-parent-loss",
-              projectId: "project-a",
-              milestoneId: "milestone-a",
-              queueId: null,
-              projection: null,
-              cleanupConfirmed: true,
-              manualRecoveryRequired: false,
-              processRestartRequired: false,
-              recoveryIds: [],
-              recoveryObligations: [],
-              effectState: "settled",
-            });
-          };
-          if (signal.aborted) cancel();
-          else signal.addEventListener("abort", cancel, { once: true });
-        }),
-      getProjectState: async () => assert.fail("state query not expected"),
-    },
-    input,
-    sink.stream,
-  );
-  const objectiveRequest = {
+  const request = {
     jsonrpc: "2.0",
-    id: "objective-parent-loss",
+    id: "final-frame",
     method: "tools/call",
     params: {
       _meta: {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
       },
-      name: "crdd.start_run",
-      arguments: withCallerPlan({
-        requestId: "request-parent-loss",
-        projectId: "project-a",
-        milestoneId: "milestone-a",
-        repositoryRevision: "a".repeat(40),
-        objective: "Run until the parent disconnects.",
-        acceptanceCriteria: ["Cancellation is observed."],
-        allowedPaths: ["result.txt"],
-        readPaths: ["README.md"],
-        maximumConcurrency: 1,
-        maximumReplans: 0,
-        originLane: "interactive",
-      }),
+      name: "fixture.pending",
+      arguments: {},
     },
   };
-  input.end(`${JSON.stringify(objectiveRequest)}\n`);
-  const result = await running;
-  assert.equal(result.status, "completed");
-  assert.equal(isCancellationObserved, true);
-  assert.equal(
-    JSON.parse(sink.read()).result.structuredContent.status,
-    "cancelled",
+  let delivered = false;
+  const running = runMcpStdioFixture(
+    async (_request, signal) => {
+      delivered = true;
+      if (!signal.aborted)
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      return {
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { content: [], structuredContent: { status: "cancelled" } },
+      };
+    },
+    input,
+    sink.stream,
   );
+  input.end(`${JSON.stringify(request)}\n`);
+  assert.equal((await running).status, "completed");
+  assert.equal(delivered, true);
+  const response = JSON.parse(sink.read());
+  assert.equal(response.id, request.id);
+  assert.equal(response.result.structuredContent.status, "cancelled");
 });
 
 /**
@@ -843,7 +1057,7 @@ test("parent EOF aborts and joins an active semantic request before stdio closes
 test("stdio preserves semantic cleanup uncertainty after transport cleanup", async () => {
   const input = new PassThrough();
   const sink = output(() => input.end());
-  const objectiveRequest = {
+  const request = {
     jsonrpc: "2.0",
     id: "objective-recovery",
     method: "tools/call",
@@ -852,39 +1066,26 @@ test("stdio preserves semantic cleanup uncertainty after transport cleanup", asy
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
       },
-      name: "crdd.start_run",
-      arguments: withCallerPlan({
-        requestId: "request-recovery",
-        projectId: "project-a",
-        milestoneId: "milestone-a",
-        repositoryRevision: "a".repeat(40),
-        objective: "Observe cleanup uncertainty.",
-        acceptanceCriteria: ["Recovery remains visible."],
-        allowedPaths: ["result.txt"],
-        readPaths: ["README.md"],
-        maximumConcurrency: 1,
-        maximumReplans: 0,
-        originLane: "interactive",
-      }),
+      name: "fixture.cleanup_status",
+      arguments: {},
     },
   };
-  const pending = runCoordinatorStdioFixture(
-    {
-      resolvePrincipalId: () => "principal-a",
-      runObjective: async () => ({
-        contract: "crdd-coordinator/public-runtime/v2",
-        status: "blocked",
-        reason: "coordinator_task_recovery_required",
-        cleanupConfirmed: false,
-        manualRecoveryRequired: true,
-        effectState: "unknown",
-      }),
-      getProjectState: async () => assert.fail("state query not expected"),
-    },
+  const pending = runMcpStdioFixture(
+    async () => ({
+      jsonrpc: "2.0",
+      id: request.id,
+      result: {
+        content: [],
+        structuredContent: {
+          cleanupConfirmed: false,
+          manualRecoveryRequired: true,
+        },
+      },
+    }),
     input,
     sink.stream,
   );
-  input.write(`${JSON.stringify(objectiveRequest)}\n`);
+  input.write(`${JSON.stringify(request)}\n`);
   const result = await pending;
   assert.equal(result.status, "completed");
   assert.equal(result.transportCleanupConfirmed, true);

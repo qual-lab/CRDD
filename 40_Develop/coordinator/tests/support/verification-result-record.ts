@@ -23,16 +23,12 @@ import {
 import { isSupportedNodeRuntime } from "../../src/lifecycle/environment.ts";
 import { coordinatorTaskPublicReasons } from "../../src/lifecycle/validation.ts";
 import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
-import {
-  SIGNED_GENERAL_TASK_PUBLIC_REASONS,
-  SIGNED_ROUTE_MATRIX_REASONS,
-} from "./verification-result-reasons.ts";
+import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "./verification-result-reasons.ts";
 import { isCanonicalVerificationRecoveryId } from "./verification-safety.ts";
 
 const CONTRACT = "crdd-coordinator/local-verification-record";
 const CONTRACT_REVISION = 6;
 const reasons = new Set([
-  ...Object.values(SIGNED_ROUTE_MATRIX_REASONS),
   ...SIGNED_GENERAL_TASK_PUBLIC_REASONS,
   ...coordinatorTaskPublicReasons,
   "signed_recovery_matrix_verified",
@@ -475,9 +471,9 @@ function writeNewRecord(
  *
  * @responsibility Recorded Verificationの実行条件、Effect範囲、終了結果の境界を所有する。
  * @trace ARCH-000003
- * @input kind: "routes" | "recovery" | "reviewer-boundary"、workingDirectory: string、executeVerification: () => Promise<T>、onException: () => E
+ * @input kind: "recovery" | "reviewer-boundary"、workingDirectory: string、executeVerification: () => Promise<T>、onException: () => E
  * @returns runRecordedVerificationの計算結果を返す。
- * @precondition 「kind: "routes" | "recovery" | "reviewer-boundary"、workingDirectory: string、executeVerification: () => Promise<T>、onException: () => E」がrunRecordedVerificationの入力契約を満たす。
+ * @precondition 「kind: "recovery" | "reviewer-boundary"、workingDirectory: string、executeVerification: () => Promise<T>、onException: () => E」がrunRecordedVerificationの入力契約を満たす。
  * @postcondition runRecordedVerificationの責務を完了した結果だけを返す。
  * @effect runRecordedVerificationはFilesystemの読取りまたは書込みを実行する。
  * @failure runRecordedVerificationは入力不正または下位処理の失敗を呼出し側へ返す。
@@ -487,7 +483,7 @@ function writeNewRecord(
  * @concurrency runRecordedVerificationは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
 export async function runRecordedVerification<T, E>(
-  kind: "routes" | "recovery" | "reviewer-boundary",
+  kind: "recovery" | "reviewer-boundary",
   workingDirectory: string,
   executeVerification: () => Promise<T>,
   onException: () => E,
@@ -498,7 +494,7 @@ export async function runRecordedVerification<T, E>(
   try {
     if (
       !isSupportedNodeRuntime(process.versions.node) ||
-      (kind !== "routes" && kind !== "recovery" && kind !== "reviewer-boundary")
+      (kind !== "recovery" && kind !== "reviewer-boundary")
     )
       throw new Error("verification_record_input_invalid");
     const root =

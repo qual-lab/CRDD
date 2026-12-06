@@ -6,12 +6,12 @@
  * @boundary 非秘密の表示ModelとBrowser DOM。
  * @security Reactのtext escapingと既存の資格非永続化を維持する。
  */
-import type { RepositoryFilesResponse } from "@qual-lab/crdd-server";
 import { type ReactElement, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import {
   readRepositoryFileSelection,
   readRepositoryFiles,
+  type RepositoryPanelFiles,
   repositoryFilesLocation,
 } from "../api/repository.ts";
 import type { MainViewResponse } from "../api/response.ts";
@@ -129,13 +129,28 @@ export function Repository({
         "push_commit",
       ) ? null : target?.status === "available" &&
         target.destination !== null &&
+        target.destinationIdentity !== null &&
         target.branch !== null &&
         target.revisionIdentity !== null ? (
-        <form method="post" data-repository-action>
+        <form
+          key={JSON.stringify([
+            target.destination,
+            target.destinationIdentity,
+            target.branch,
+            target.revisionIdentity,
+          ])}
+          method="post"
+          data-repository-action
+        >
           <ActionTokenInput value={model.actionToken} />
           <input type="hidden" name="repositoryId" value={repositoryId} />
           <input type="hidden" name="operation" value="push_commit" />
           <input type="hidden" name="destination" value={target.destination} />
+          <input
+            type="hidden"
+            name="destinationIdentity"
+            value={target.destinationIdentity}
+          />
           <input type="hidden" name="branch" value={target.branch} />
           <input
             type="hidden"
@@ -158,15 +173,19 @@ export function Repository({
               </dd>
             </div>
           </dl>
-          <label className="confirm">
-            <input
-              required
-              type="checkbox"
-              name="humanConfirmed"
-              value="true"
-            />
-            表示したRemote・Branch・Commitを確認しました
-          </label>
+          {model.workspaceAccess === undefined ? (
+            <label className="confirm">
+              <input
+                required
+                type="checkbox"
+                name="humanConfirmed"
+                value="true"
+              />
+              表示したRemote・Branch・Commitを確認しました
+            </label>
+          ) : (
+            <p>登録済みoriginの実行時点の上流ブランチへ送信します。</p>
+          )}
           <button type="submit">Normal push</button>
         </form>
       ) : (
@@ -217,7 +236,7 @@ function RepositoryFiles({
     refresh,
   );
   const tree = treeResult?.tree;
-  const diff = diffResult?.diff;
+  const diff = diffResult;
   const location = (directory: string, cursor = "", file = "") =>
     repositoryFilesLocation(search, directory, cursor, file);
   return (
@@ -300,15 +319,15 @@ function RepositoryFiles({
           <h4>
             <code>{diff.path}</code>
           </h4>
-          {diff.unregistered && (
+          {diff.untracked && (
             <EmptyState>
               未追跡ファイルの本文は表示しません。ステージしてから差分を確認してください。
             </EmptyState>
           )}
           <h5>Prepared</h5>
-          <pre>{diff.preparedPatch || "差分なし"}</pre>
+          <pre>{diff.stagedPatch || "差分なし"}</pre>
           <h5>Working</h5>
-          <pre>{diff.workingPatch || "差分なし"}</pre>
+          <pre>{diff.unstagedPatch || "差分なし"}</pre>
         </section>
       ) : (
         <EmptyState>
@@ -321,7 +340,7 @@ function RepositoryFiles({
   );
 }
 
-function useRepositoryFiles<K extends RepositoryFilesResponse["kind"]>(
+function useRepositoryFiles<K extends RepositoryPanelFiles["kind"]>(
   kind: K,
   repositoryId: string,
   target: string,
@@ -329,7 +348,7 @@ function useRepositoryFiles<K extends RepositoryFilesResponse["kind"]>(
   browserSession: boolean,
   refresh: number,
 ) {
-  type Result = Extract<RepositoryFilesResponse, { kind: K }>;
+  type Result = Extract<RepositoryPanelFiles, { kind: K }>;
   const scope = JSON.stringify([
     kind,
     repositoryId,

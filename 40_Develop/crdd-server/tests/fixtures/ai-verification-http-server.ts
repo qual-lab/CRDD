@@ -8,7 +8,7 @@
 import { createServer } from "node:http";
 
 const server = createServer((request, response) => {
-  if (request.url !== "/api/workbench/overview") {
+  if (request.url !== "/api/session") {
     response.writeHead(404).end();
     return;
   }

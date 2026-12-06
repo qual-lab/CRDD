@@ -122,7 +122,14 @@ export {
   restartDockerEnvironment,
   startDockerEnvironment,
 } from "@qual-lab/crdd-docker-isolation";
-export { cleanupResources, inspectResources } from "./lifecycle/cleanup.ts";
+export {
+  cleanupResources,
+  inspectResources,
+  readReleasedAttemptReviewSummary,
+  verifyAttemptHomeRelease,
+  verifyAttemptResourcesClosed,
+  verifyReleasedAttemptCompletion,
+} from "./lifecycle/cleanup.ts";
 export type {
   AttemptCancelInput,
   AttemptDiagnosticNotice,
@@ -144,4 +151,5 @@ export type {
   ResourceCleanupCallbacks,
   StartInput,
   StartResult,
+  WorkspaceSubmoduleMount,
 } from "./lifecycle/types.ts";

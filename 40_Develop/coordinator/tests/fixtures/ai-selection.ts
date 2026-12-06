@@ -9,10 +9,7 @@ import {
   resolveCheckedExecutionSelection,
   resolveTaskExecutionSelections,
 } from "../../src/lifecycle/selection.ts";
-import type {
-  AiSelectionRole,
-  AiSelectionChoice,
-} from "@qual-lab/crdd-configuration-model";
+import type { AiSelectionChoice } from "@qual-lab/crdd-configuration-model";
 import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import { validateAiSelectionConfig } from "@qual-lab/crdd-configuration-model";
@@ -52,7 +49,7 @@ export function attemptSelection(value: ExecutionSelection) {
 }
 
 /**
- * 五役割と分類の試験専用設定を返す。
+ * 四役割と分類の試験専用設定を返す。
  * @responsibility 既存Profile IDからの互換変換を作らない。
  * @trace RCM-UT-001
  * @precondition 本体設定へ保存しない。
@@ -63,7 +60,7 @@ export function attemptSelection(value: ExecutionSelection) {
  * @boundary 合成設定。
  */
 export function selectionConfig() {
-  const advice = {
+  const integration = {
     provider: "codex",
     model: "gpt-5.6-sol",
     effort: "medium",
@@ -82,11 +79,10 @@ export function selectionConfig() {
     contract: "crdd/ai-selection",
     revision: 1,
     roleDefaults: {
-      coordinator: advice,
+      coordinator: integration,
       executor,
       independent_reviewer: reviewer,
-      result_integration: advice,
-      advice,
+      result_integration: integration,
     },
     workTypes: { coding: { label: "コード" } },
     overrides: {},
@@ -105,16 +101,19 @@ export function selectionConfig() {
  * @boundary 合成選定と試験入力。
  */
 export function executionSelection(
-  role: AiSelectionRole = "executor",
+  role: ExecutionSelection["role"] = "executor",
   choice?: AiSelectionChoice,
 ) {
   const result = resolveFixtureExecutionSelection(selectionConfig(), {
-    role,
+    role: role === "advice" ? "result_integration" : role,
     workType: null,
     ...(choice ? { choice } : {}),
   });
   if (!result.value) throw Error("fixture_execution_selection_invalid");
-  return result.value;
+  // 廃止前の保存・回復を扱うfixtureだけで旧役割を合成する。設定の入力には使わない。
+  return role === "advice"
+    ? Object.freeze({ ...result.value, role })
+    : result.value;
 }
 
 /**

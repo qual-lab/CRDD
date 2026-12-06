@@ -7,14 +7,22 @@
 
 import { runGitReadCommand } from "../git/read.ts";
 import { isCommitId, isCommitPath } from "./commit.ts";
-import { readRepositoryPaths, validateRelativePath } from "./files.ts";
-import type { EntitySnapshot } from "./layout.ts";
+import { validateRelativePath } from "./files.ts";
+import {
+  type EntitySnapshot,
+  verifyEntitySnapshot,
+  verifySnapshot,
+} from "./layout.ts";
 import {
   observeVerifiedRepositoryLayout,
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "./location.ts";
-import type { CommitDiff, CommitDiffRequest, FileDiff } from "./types.ts";
+import type {
+  CommitDiff,
+  CommitDiffRequest,
+  WorkspaceStagingDiff,
+} from "./types.ts";
 
 /**
  * Git Commandを固定Repository Rootで実行する。
@@ -36,15 +44,15 @@ import type { CommitDiff, CommitDiffRequest, FileDiff } from "./types.ts";
 function readPatchBytes(
   repositoryRoot: string,
   gitArguments: readonly string[],
-  maxBytes = 2 * 1_024 * 1_024,
   plainConfig?: EntitySnapshot,
+  gitDirectory?: string,
 ) {
   try {
     const result = runGitReadCommand(
       repositoryRoot,
       gitArguments,
-      maxBytes,
       plainConfig,
+      gitDirectory,
     );
     if (result.error === undefined && result.status === 0) return result.stdout;
   } catch {
@@ -74,14 +82,48 @@ function patchText(bytes: Buffer): string {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
+/** Gitのraw recordから対象Pathを取り、同じ起動のpatchを分離する。 */
+function readDiffWithPaths(
+  root: string,
+  args: readonly string[],
+  plainConfig?: EntitySnapshot,
+  gitDirectory?: string,
+) {
+  const combined = readPatchBytes(
+    root,
+    ["diff", "--raw", "--patch", "-z", ...args],
+    plainConfig,
+    gitDirectory,
+  );
+  if (combined.length === 0) return { paths: [], patch: combined };
+  const separator = combined.indexOf("\0\0");
+  if (separator < 0) throw Error("repository_worktree_observation_failed");
+  const raw = new TextDecoder("utf-8", { fatal: true })
+    .decode(combined.subarray(0, separator))
+    .split("\0");
+  if (
+    raw.length % 2 !== 0 ||
+    raw.some(
+      (field, index) =>
+        index % 2 === 0 &&
+        !/^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [ADMT]$/u.test(field),
+    )
+  )
+    throw Error("repository_worktree_observation_failed");
+  return {
+    paths: raw.filter((_, index) => index % 2 === 1),
+    patch: combined.subarray(separator + 2),
+  };
+}
+
 /**
  * 選択FileのPrepared／Working差分を観測する。
  *
  * @responsibility Treeで選択した一Fileの差分区分と取得した差分全体を公開する。
  * @trace ARCH-000009
- * @input capability、変更Path集合、選択Pathを受け取る。
- * @returns Prepared／Working Patchと未追跡状態を返す。
- * @precondition Pathは現在のGit Path一覧に存在するFileである。
+ * @input 対象Worktreeのcapabilityと選択Pathを受け取る。
+ * @returns ステージ済み・未ステージの差分と未追跡状態を返す。
+ * @precondition Pathは現在の選択File、またはステージ済み削除の対象である。
  * @postcondition PathとPatch以外のRepository Identityを公開しない。
  * @effect RepositoryとVersion Control Metadataを読取る。
  * @failure 不正・不存在・Directory Pathまたは観測失敗を例外で拒否する。
@@ -90,51 +132,113 @@ function patchText(bytes: Buffer): string {
  * @security `--`でPath optionを分離し、絶対Pathを結果へ含めない。
  * @concurrency Patchは当該Git読取りの観測時点に限る。
  */
-export function readFileDiff(
+export function readWorkspaceStagingDiff(
   capability: Repository,
-  changes: Readonly<{
-    unregisteredPaths: readonly string[];
-  }>,
   pathValue: unknown,
-): FileDiff {
-  const root = resolveVerifiedRepositoryRoot(capability);
-  if (root === null) throw new Error("verified_repository_root_required");
+): WorkspaceStagingDiff {
+  const observed = observeVerifiedRepositoryLayout(capability);
+  if (!observed) throw new Error("verified_repository_root_required");
+  const { root, layout } = observed;
+  const gitDirectory = layout.gitDirectory.realPath;
   const selectedPath = validateRelativePath(pathValue, false);
-  const paths = readRepositoryPaths(root);
-  if (!paths.includes(selectedPath))
-    throw new Error("repository_worktree_file_not_found");
-  const prepared = patchText(
-    readPatchBytes(root, [
-      "diff",
-      "--cached",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-      "--unified=3",
-      "--",
-      selectedPath,
-    ]),
-  );
-  const working = patchText(
-    readPatchBytes(root, [
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-      "--unified=3",
-      "--",
-      selectedPath,
-    ]),
-  );
-  const patch = {
-    preparedPatch: prepared,
-    workingPatch: working,
-  };
+  const entries = patchText(
+    readPatchBytes(
+      root,
+      [
+        "ls-files",
+        "-t",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        selectedPath,
+      ],
+      undefined,
+      gitDirectory,
+    ),
+  )
+    .split("\0")
+    .filter((entry) => entry.slice(2) === selectedPath);
+  const plainConfig =
+    layout.kind === "normal_worktree" &&
+    layout.gitDirectory === layout.commonDirectory &&
+    layout.plainConfig
+      ? layout.configSnapshot
+      : undefined;
+  const argumentsFor = (options: readonly string[]) => [
+    ...options,
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--unified=3",
+    "--",
+    selectedPath,
+  ];
+  const compare = (options: readonly string[]) =>
+    patchText(
+      readPatchBytes(
+        root,
+        ["diff", ...argumentsFor(options)],
+        plainConfig,
+        gitDirectory,
+      ),
+    );
+  let stagedPatch: string;
+  if (entries.length) stagedPatch = compare(["--cached"]);
+  else {
+    // Indexから消えた既存ファイルは、選択Pathの削除だけをGitのraw出力で確認する。
+    const { paths, patch } = readDiffWithPaths(
+      root,
+      argumentsFor(["--cached", "--diff-filter=D"]),
+      plainConfig,
+      gitDirectory,
+    );
+    if (!paths.includes(selectedPath)) throw Error("repository_file_not_found");
+    if (paths.length !== 1)
+      throw Error("repository_worktree_observation_failed");
+    stagedPatch = patchText(patch);
+  }
+  const unstagedPatch = entries.some((entry) => !entry.startsWith("? "))
+    ? compare([])
+    : "";
+  try {
+    for (const entity of layout.structuralGraph) {
+      if (entity.identity.type === "directory") verifyEntitySnapshot(entity);
+      else verifySnapshot(entity);
+    }
+  } catch {
+    throw Error("repository_worktree_observation_failed");
+  }
   return Object.freeze({
     path: selectedPath,
-    ...patch,
-    unregistered: changes.unregisteredPaths.includes(selectedPath),
+    stagedPatch,
+    unstagedPatch,
+    untracked: entries.some((entry) => entry.startsWith("? ")),
   });
+}
+
+/** 固定した二つのコミットの共通祖先を、Gitが一つに確定できる場合だけ返す。 @trace ARCH-000002 */
+export function readCommitMergeBase(
+  repository: Repository,
+  left: string,
+  right: string,
+): string {
+  if (!isCommitId(left) || !isCommitId(right) || left.length !== right.length)
+    throw Error("commit_diff_input_invalid");
+  const root = resolveVerifiedRepositoryRoot(repository);
+  if (root === null) throw Error("verified_repository_root_required");
+  const result = runGitReadCommand(root, ["merge-base", "--all", left, right]);
+  const base = result.stdout.toString("utf8").trim();
+  if (
+    result.error ||
+    result.signal ||
+    result.status !== 0 ||
+    !isCommitId(base) ||
+    base.length !== left.length
+  )
+    throw Error("repository_worktree_observation_failed");
+  return base;
 }
 
 /** 現在FileやIndexを混ぜず、二つの固定Commit間の差分と変更Pathを読む。 */
@@ -160,16 +264,12 @@ export function readCommitDiff(
       ? layout.configSnapshot
       : undefined;
   if (request.expectedAncestor !== undefined) {
-    const ancestor = runGitReadCommand(
-      root,
-      [
-        "merge-base",
-        "--is-ancestor",
-        request.expectedAncestor,
-        request.commitId,
-      ],
-      1024,
-    );
+    const ancestor = runGitReadCommand(root, [
+      "merge-base",
+      "--is-ancestor",
+      request.expectedAncestor,
+      request.commitId,
+    ]);
     if (ancestor.error !== undefined || ancestor.status !== 0)
       throw Error(
         ancestor.status === 1 && ancestor.error === undefined
@@ -178,7 +278,6 @@ export function readCommitDiff(
       );
   }
   const paths = request.path === undefined ? [] : [request.path];
-  const maxBytes = 2 * 1_024 * 1_024;
   const diffArgs = [
     "--no-ext-diff",
     "--no-textconv",
@@ -195,7 +294,6 @@ export function readCommitDiff(
         readPatchBytes(
           root,
           ["diff", "--name-only", "-z", ...diffArgs],
-          maxBytes,
           plainConfig,
         ),
       )
@@ -207,36 +305,11 @@ export function readCommitDiff(
     changedPaths = readPaths();
   } else if (request.path === undefined) {
     changedPaths = readPaths();
-    bytes = readPatchBytes(root, ["diff", ...diffArgs], maxBytes, plainConfig);
+    bytes = readPatchBytes(root, ["diff", ...diffArgs], plainConfig);
   } else {
-    // GitのNUL区切りraw recordから対象Pathを取り、同じ起動のpatchを分離する。
-    const combined = readPatchBytes(
-      root,
-      ["diff", "--raw", "--patch", "-z", ...diffArgs],
-      2 * maxBytes + 2,
-      plainConfig,
-    );
-    if (combined.length !== 0) {
-      const separator = combined.indexOf("\0\0");
-      if (
-        separator < 0 ||
-        separator > maxBytes ||
-        combined.length - separator - 2 > maxBytes
-      )
-        throw new Error("repository_worktree_observation_failed");
-      const raw = decode.decode(combined.subarray(0, separator)).split("\0");
-      if (
-        raw.length % 2 !== 0 ||
-        raw.some(
-          (field, index) =>
-            index % 2 === 0 &&
-            !/^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [ADMT]$/u.test(field),
-        )
-      )
-        throw new Error("repository_worktree_observation_failed");
-      changedPaths = raw.filter((_, index) => index % 2 === 1);
-      bytes = combined.subarray(separator + 2);
-    }
+    const observed = readDiffWithPaths(root, diffArgs, plainConfig);
+    changedPaths = observed.paths;
+    bytes = observed.patch;
   }
   if (changedPaths.some((value) => !isCommitPath(value)))
     throw Error("commit_diff_path_invalid");

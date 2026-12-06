@@ -21,11 +21,11 @@ const childMode = "--benchmark-child";
 const timeoutMs = 30_000;
 const benchmarkProtocolVersion = "2026-07-28";
 const repositoryId = "repository.benchmark";
-const target = { projectId: "project.benchmark", milestoneId: "milestone" };
+const projectId = "project.benchmark";
 
 type Transport = "api" | "mcp";
 type Sample = { elapsedMs: number; git: number; origin: number };
-type Run = { startupMs: number; initialize: Sample; read: Sample };
+type Run = { startupMs: number; firstCreate: Sample; read: Sample };
 
 class CleanupUnconfirmed extends Error {}
 
@@ -100,7 +100,7 @@ function prepareFixture(directory: string) {
   fs.writeFileSync(
     path.join(directory, "PROJECT_CONTEXT.md"),
     [
-      `# Project Context\n\nProject ID: ${target.projectId}\nRepository ID: ${repositoryId}\nRepository Role: development\n`,
+      `# Project Context\n\nProject ID: ${projectId}\nRepository ID: ${repositoryId}\nRepository Role: development\n`,
       ...[
         "今どうなっているか",
         "何が危ない、または止まっているか",
@@ -127,7 +127,7 @@ function prepareFixture(directory: string) {
     JSON.stringify({
       schema: "crdd/repository-manifest/v2",
       repositoryId,
-      projectId: target.projectId,
+      projectId,
       displayName: "計測用",
       repositoryRole: "development",
       capabilities: ["domain-model", "mcp-server"],
@@ -212,15 +212,22 @@ async function runSample(
     );
     const startupMs = performance.now() - started;
     let id = 0;
-    const call = async (operation: "initialize" | "read") => {
-      const write = operation === "initialize";
+    const objective = {
+      id: "benchmark-objective",
+      definition: {
+        purpose: "合成の計測",
+        acceptanceCriteria: ["定義が保存される"],
+      },
+    };
+    const call = async (operation: "firstCreate" | "read") => {
+      const write = operation === "firstCreate";
       if (transport === "api") {
-        const route = `/api/repositories/${repositoryId}/milestones/${target.milestoneId}/${write ? "definition" : "plan"}`;
+        const route = `/api/repositories/${repositoryId}/objectives${write ? "" : "?limit=1"}`;
         const response = await fetch(new URL(route, base), {
           ...((write && {
             method: "POST",
             headers: { origin: base, "content-type": "application/json" },
-            body: "{}",
+            body: JSON.stringify(objective),
           }) ||
             {}),
           signal: AbortSignal.timeout(timeoutMs),
@@ -228,6 +235,11 @@ async function runSample(
         const data = await response.json();
         if (response.status !== (write ? 201 : 200))
           throw new Error(`API ${operation}: HTTP ${response.status}`);
+        if (
+          write &&
+          response.headers.get("Location") !== `${route}/${objective.id}`
+        )
+          throw new Error("APIの作成先を確認できません");
         return data;
       }
       const callId = ++id;
@@ -238,12 +250,10 @@ async function runSample(
           id: callId,
           method: "tools/call",
           params: {
-            name: write
-              ? "crdd.initialize_execution_definition"
-              : "crdd.get_execution_plan",
+            name: write ? "crdd.create_objective" : "crdd.list_objectives",
             arguments: {
               repositoryId,
-              ...target,
+              ...(write ? objective : { limit: 1 }),
             },
             _meta: {
               "io.modelcontextprotocol/protocolVersion":
@@ -271,7 +281,6 @@ async function runSample(
         throw new Error("Git起動回数を確認できません");
       return counters as Pick<Sample, "git" | "origin">;
     };
-    let savedVersion: { revision: number; payloadSha256: string } | undefined;
     const measure = async (
       operation: Parameters<typeof call>[0],
     ): Promise<Sample> => {
@@ -280,34 +289,26 @@ async function runSample(
       const response = await call(operation);
       const elapsedMs = performance.now() - start;
       const after = await readCounters();
-      const expected = operation === "initialize" ? "saved" : "absent";
-      if (response?.status !== expected)
+      const valid =
+        operation === "firstCreate"
+          ? response?.id === objective.id
+          : Array.isArray(response?.objectives) &&
+            response.objectives.length === 1 &&
+            response.objectives[0]?.objectiveId === objective.id &&
+            response.continuation === null;
+      if (!valid)
         throw new Error(
           `${transport} ${operation}: 期待した定義結果を観測できません`,
         );
-      const version = response.version;
-      if (
-        !Number.isSafeInteger(version?.revision) ||
-        typeof version?.payloadSha256 !== "string"
-      )
-        throw new Error(
-          `${transport} ${operation}: 保存の改訂を確認できません`,
-        );
-      if (operation === "initialize") savedVersion = version;
-      else if (
-        savedVersion?.revision !== version.revision ||
-        savedVersion?.payloadSha256 !== version.payloadSha256
-      )
-        throw new Error(`${transport}: 初期保存と照会の改訂が一致しません`);
       return {
         elapsedMs,
         git: after.git - before.git,
         origin: after.origin - before.origin,
       };
     };
-    const initialize = await measure("initialize");
+    const firstCreate = await measure("firstCreate");
     const read = await measure("read");
-    result = { startupMs, initialize, read };
+    result = { startupMs, firstCreate, read };
   } catch (error) {
     sampleError = error;
   }
@@ -387,14 +388,14 @@ async function main() {
     }
   }
   const summarize = (runs: Run[]) => {
-    const operation = (key: "initialize" | "read") => ({
+    const operation = (key: "firstCreate" | "read") => ({
       milliseconds: summary(runs.map((run) => run[key].elapsedMs)),
       gitProcesses: runs.map((run) => run[key].git),
       gitOriginReads: runs.map((run) => run[key].origin),
     });
     return {
       startupMilliseconds: summary(runs.map((run) => run.startupMs)),
-      initialize: operation("initialize"),
+      firstCreate: operation("firstCreate"),
       read: operation("read"),
     };
   };

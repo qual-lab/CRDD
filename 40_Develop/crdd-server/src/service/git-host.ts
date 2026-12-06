@@ -12,10 +12,13 @@ import { gitHostConfigurationFailure } from "./git-host-configuration-error.ts";
 import { gitHubProvider } from "./git-host-github.ts";
 
 /** ブラウザーのセッション所有者が使う、Gitホストへの本人連携。 */
+export type GitHostCommitIdentity = Readonly<{ name: string; email: string }>;
+
 export type ApprovedGitHostConnection = Readonly<{
   accountId: string;
   accessToken: string;
   expiresAt: number;
+  commitIdentity?: GitHostCommitIdentity;
 }>;
 
 export type GitHostLinkFlow = Readonly<{
@@ -296,7 +299,7 @@ export type ReadGitHost = (host: string) => GitHostRuntime | undefined;
 export interface GitHostConnections {
   readonly save: (
     binding: AccountBinding,
-    linked: { accountId: string; accessToken: string; expiresAt: number },
+    linked: ApprovedGitHostConnection,
     collectBrowserReferences?: () => ReadonlySet<string>,
   ) => string | null;
   readonly read: (reference: string, binding: AccountBinding) => string | null;
@@ -304,6 +307,10 @@ export interface GitHostConnections {
     reference: string,
     binding: AccountBinding,
   ) => string | null;
+  readonly readCommitIdentity: (
+    reference: string,
+    binding: AccountBinding,
+  ) => GitHostCommitIdentity | null;
   readonly open: (
     reference: string,
     binding: AccountBinding,
@@ -344,6 +351,7 @@ export function createGitHostConnections(
   type Link = AccountBinding & {
     accountId: string;
     accessToken: string | null;
+    commitIdentity: GitHostCommitIdentity | null;
     expiresAt: number;
     timer: NodeJS.Timeout | undefined;
     observers: number;
@@ -392,7 +400,7 @@ export function createGitHostConnections(
   return Object.freeze({
     save(
       binding: AccountBinding,
-      linked: { accountId: string; accessToken: string; expiresAt: number },
+      linked: ApprovedGitHostConnection,
       collectBrowserReferences: () => ReadonlySet<string> = () => new Set(),
     ) {
       const { accountId, accessToken, expiresAt } = linked;
@@ -434,6 +442,7 @@ export function createGitHostConnections(
         ...binding,
         accountId,
         accessToken: null,
+        commitIdentity: null,
         expiresAt,
         timer: undefined,
         observers: 0,
@@ -441,6 +450,7 @@ export function createGitHostConnections(
       };
       clearCredential(link);
       link.accessToken = accessToken;
+      link.commitIdentity = linked.commitIdentity ?? null;
       link.expiresAt = expiresAt;
       link.timer = setTimeout(() => clearCredential(link), remaining).unref();
       // 容量を超えたときだけ、更新の古い未参照記録から整理する。
@@ -453,6 +463,9 @@ export function createGitHostConnections(
     },
     readAccountId(reference: string, binding: AccountBinding) {
       return lookup(reference, binding)?.accountId ?? null;
+    },
+    readCommitIdentity(reference: string, binding: AccountBinding) {
+      return lookup(reference, binding)?.commitIdentity ?? null;
     },
     open(reference: string, binding: AccountBinding) {
       const link = lookup(reference, binding);

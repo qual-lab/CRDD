@@ -8,26 +8,291 @@
  */
 
 import {
+  answerAuthorizedWorkDecision,
+  applyAuthorizedWorkAcceptanceDecision,
+  applyAuthorizedWorkContinuationDecision,
+  closeAuthorizedWorkDecision,
+  createAuthorizedWorkDefinition,
+  deleteAuthorizedWorkDefinition,
+  listAuthorizedWorkDecisions,
+  readAuthorizedWorkDecision,
+  readAuthorizedWorkDefinition,
+  readAuthorizedWorkObjectiveDetail,
+  recoverDirectWorkInitialization,
+  registerAuthorizedWorkDecision,
+  updateAuthorizedWorkDefinition,
+  type WorkDecision,
+  type WorkDecisionListQuery,
+  type WorkDecisionResume,
+  type WorkDefinitionContent,
+} from "@qual-lab/crdd-execution-model";
+import {
+  getRepository,
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import type { AuthenticationRequest } from "./lifecycle/authentication.ts";
 import { runProviderAuthenticationRequest } from "./lifecycle/authentication.ts";
 import {
-  projectDockerRepairObservation,
   executeDockerRepair,
-  runDoctor,
   executeDockerRestartForRecovery,
-  inspectDockerTaskAdmission,
+  inspectWorkStorageAdmission,
+  projectDockerRepairObservation,
+  resumeWorkRecovery,
+  runDoctor,
 } from "./lifecycle/environment.ts";
-import { resumeExecution } from "./lifecycle/execution.ts";
+import {
+  borrowCoordinatorRecoveryRepository,
+  recoveryStorageInput,
+} from "./lifecycle/host.ts";
 import { readRecordedRecovery } from "./lifecycle/query.ts";
 import {
+  containsRecognizedSecretScope,
+  containsRecognizedSecretText,
   readExecutionCancellation,
   snapshotPlainRecord,
 } from "./lifecycle/validation.ts";
 
 export type { AuthenticationRequest } from "./lifecycle/authentication.ts";
+
+/** 現在認可されたWork定義を、既存の機密検査に通してから保存する。 @trace ARCH-000008 */
+function permitsWorkDefinition(work: WorkDefinitionContent) {
+  if (containsRecognizedSecretText(work.id)) return false;
+  if (work.kind === "task") {
+    const { instruction, acceptanceCriteria, allowedPaths, readPaths } =
+      work.definition;
+    return (
+      !(work.objectiveId && containsRecognizedSecretText(work.objectiveId)) &&
+      !work.requires?.some(containsRecognizedSecretText) &&
+      !containsRecognizedSecretScope(
+        instruction,
+        acceptanceCriteria,
+        allowedPaths,
+        readPaths,
+      )
+    );
+  }
+  const { purpose, acceptanceCriteria } = work.definition;
+  return (
+    !containsRecognizedSecretScope(purpose, acceptanceCriteria, [], []) &&
+    !work.taskIds.some(containsRecognizedSecretText) &&
+    !work.dependencies.some(
+      ({ taskId, requires }) =>
+        containsRecognizedSecretText(taskId) ||
+        containsRecognizedSecretText(requires),
+    )
+  );
+}
+
+export function createRepositoryWorkDefinition(
+  access: unknown,
+  input: unknown,
+  prepareDirectory?: () => boolean,
+) {
+  return createAuthorizedWorkDefinition(
+    access,
+    input,
+    permitsWorkDefinition,
+    prepareDirectory,
+  );
+}
+
+/** 部分更新した定義にも作成と同じ機密検査を使う。 @trace ARCH-000008 */
+export function updateRepositoryWorkDefinition(
+  access: unknown,
+  kind: "task" | "objective",
+  id: unknown,
+  definition: unknown,
+) {
+  return updateAuthorizedWorkDefinition(
+    access,
+    kind,
+    id,
+    definition,
+    permitsWorkDefinition,
+  );
+}
+
+/** 分割保存の対象定義だけを既存の削除条件で処置する。 @trace ARCH-000008 */
+export function deleteRepositoryWorkDefinition(
+  access: unknown,
+  kind: "task" | "objective",
+  id: unknown,
+) {
+  return deleteAuthorizedWorkDefinition(access, kind, id);
+}
+
+/** 保存済み定義の読取りにも同じ機密検査を適用する。 @trace ARCH-000008 */
+export function getRepositoryWorkDefinition(
+  access: unknown,
+  kind: "task" | "objective",
+  id: unknown,
+  canOfferTaskStart?: () => boolean,
+) {
+  return readAuthorizedWorkDefinition(
+    access,
+    kind,
+    id,
+    permitsWorkDefinition,
+    canOfferTaskStart,
+  );
+}
+
+/** Objective個別取得でも定義の機密検査を維持する。 @trace ARCH-000008 */
+export function getRepositoryWorkObjectiveDetail(
+  access: unknown,
+  id: string,
+  canOfferActions: () => boolean,
+  hasExecutionOwner: boolean,
+) {
+  return readAuthorizedWorkObjectiveDetail(
+    access,
+    id,
+    permitsWorkDefinition,
+    canOfferActions,
+    hasExecutionOwner,
+  );
+}
+
+export type WorkDecisionOperation =
+  | Readonly<{ kind: "list"; query: WorkDecisionListQuery }>
+  | Readonly<{ kind: "read" | "apply"; id: string }>
+  | Readonly<{ kind: "request"; input: unknown }>
+  | Readonly<{ kind: "answer"; id: string; input: unknown }>
+  | Readonly<{ kind: "close"; id: string; reason: unknown }>;
+
+const decisionContentNotPermitted = {
+  status: "blocked",
+  reason: "decision_content_not_permitted",
+} as const;
+
+function permitDecisionText(text: string) {
+  return !containsRecognizedSecretText(text);
+}
+
+function projectRepositoryDecision(decision: WorkDecision) {
+  if (!permitDecisionContent(decision)) return null;
+  return {
+    id: decision.id,
+    kind: decision.kind,
+    target: decision.target,
+    basis: decision.basis,
+    question: decision.question,
+    status: decision.status,
+    requestedAt: decision.requestedAt,
+    ...("answer" in decision && { answer: decision.answer }),
+    ...("appliedAt" in decision &&
+      decision.appliedAt && { appliedAt: decision.appliedAt }),
+    ...(decision.status === "closed" && {
+      closedAt: decision.closedAt,
+      closeReason: decision.closeReason,
+    }),
+  };
+}
+
+function permitDecisionContent(decision: WorkDecision) {
+  const answer = "answer" in decision ? decision.answer : null;
+  return [
+    decision.question,
+    decision.target.id,
+    decision.basis.taskId,
+    decision.basis.attemptId,
+    ...(answer?.comment ? [answer.comment] : []),
+    ...(answer?.evidence?.flatMap(({ evidenceId, taskId, attemptId }) => [
+      evidenceId,
+      taskId,
+      attemptId,
+    ]) ?? []),
+    ...(decision.status === "closed" ? [decision.closeReason] : []),
+  ].every(permitDecisionText);
+}
+
+/** RESTとMCPへ同じ判断・公開射影・機密検査を供する。 @trace ARCH-000008 */
+export function executeRepositoryWorkDecision(
+  access: unknown,
+  operation: WorkDecisionOperation,
+  resumeOwner?: Readonly<{
+    canQueue: boolean;
+    onQueued: (receipt: WorkDecisionResume) => void;
+  }>,
+) {
+  const outcome = (() => {
+    switch (operation.kind) {
+      case "list":
+        return listAuthorizedWorkDecisions(access, operation.query);
+      case "read":
+        return readAuthorizedWorkDecision(access, operation.id, "display");
+      case "request":
+        return registerAuthorizedWorkDecision(
+          access,
+          operation.input,
+          permitDecisionText,
+        );
+      case "answer":
+        return answerAuthorizedWorkDecision(
+          access,
+          operation.id,
+          operation.input,
+          permitDecisionText,
+          permitDecisionContent,
+        );
+      case "close":
+        return closeAuthorizedWorkDecision(
+          access,
+          operation.id,
+          operation.reason,
+          permitDecisionText,
+          permitDecisionContent,
+        );
+      case "apply": {
+        const current = readAuthorizedWorkDecision(
+          access,
+          operation.id,
+          "application",
+        );
+        if (current.status !== "available") return current;
+        return current.decision.kind === "acceptance"
+          ? applyAuthorizedWorkAcceptanceDecision(
+              access,
+              operation.id,
+              permitDecisionContent,
+            )
+          : applyAuthorizedWorkContinuationDecision(
+              access,
+              operation.id,
+              permitDecisionContent,
+              resumeOwner,
+            );
+      }
+    }
+  })();
+  if (outcome.status === "unconfirmed")
+    return {
+      status: "unconfirmed",
+      ...("decisionId" in outcome && typeof outcome.decisionId === "string"
+        ? { decisionId: outcome.decisionId }
+        : {}),
+      ...("recoveryId" in outcome && typeof outcome.recoveryId === "string"
+        ? { recoveryId: outcome.recoveryId }
+        : {}),
+    } as const;
+  if ("decision" in outcome) {
+    const decision = projectRepositoryDecision(outcome.decision);
+    return decision
+      ? { status: outcome.status, decision }
+      : decisionContentNotPermitted;
+  }
+  if ("value" in outcome) {
+    const decisions = outcome.value.decisions.map(projectRepositoryDecision);
+    if (!decisions.every((decision) => decision !== null))
+      return decisionContentNotPermitted;
+    return {
+      status: "available",
+      value: { decisions, continuation: outcome.value.continuation },
+    } as const;
+  }
+  return outcome;
+}
 
 /**
  * Providerの現在認証状態を隔離環境で確認する。
@@ -74,25 +339,17 @@ export function authenticateProvider(
 }
 
 export type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
+export { observeExecutionProcess } from "./lifecycle/execution-process.ts";
+export { readRepositoryNetworkHosts } from "./lifecycle/external-send-policy.ts";
+export { queryActivity } from "./lifecycle/query.ts";
 export {
-  acceptResult,
-  inspectCoordinatorDecisionRequest,
-  readRepositoryNetworkHosts,
-  submitDecision,
-} from "./lifecycle/decision.ts";
-export { queryActivity, queryState } from "./lifecycle/query.ts";
-export { runObjective } from "./lifecycle/execution.ts";
-export type { SingleTaskCommand } from "./lifecycle/types.ts";
-export { inspectSingleTaskCommand } from "./lifecycle/validation.ts";
-export type {
-  TaskRunResult,
-  TaskSession,
-  TaskSessionContext,
-} from "./lifecycle/execution.ts";
-export {
-  openTaskSession,
-  runTask,
-} from "./lifecycle/execution.ts";
+  continueWorkspaceObjective,
+  coordinateWorkspaceObjective,
+  type ObserveObjectiveAttempt,
+  startWorkspaceWorkAttempt,
+  type WorkAttemptStartResult,
+  type WorkAttemptTarget,
+} from "./lifecycle/workspace.ts";
 
 /**
  * 信頼したHost入口が渡す実行対象。
@@ -234,11 +491,11 @@ function executionSignal(signal: AbortSignal): AbortSignal {
 }
 
 /**
- * 現在Rootの診断と回復受付状況を既存Ownerで観測する。
- * @responsibility 診断とTask受付の現在観測を同じRootへ結合する。
+ * 現在Rootの診断と分割保存の準備状態を観測する。
+ * @responsibility 診断と分割保存の観測を同じRootへ結合する。
  * @trace ARCH-000004
  * @input request: 隔離確認の明示指定、context: 検証済みRoot。
- * @returns 既存診断とTask回復受付の報告。
+ * @returns 既存診断と分割保存の準備状態。個別Taskの受付・資源の不存在は保証しない。
  * @precondition activeIsolationは別途許可された場合だけtrueにする。
  * @postcondition 診断だけで修復・再起動・Provider依頼を発行しない。
  * @effect 一時Operation領域とCommand／Git観測。隔離指定時だけ既存の限定試験。
@@ -264,6 +521,10 @@ export async function diagnoseEnvironment(
     throw new Error("doctor_options_invalid");
   const root = executionRoot(context);
   if (signal !== undefined) executionSignal(signal);
+  const repository = borrowCoordinatorRecoveryRepository(
+    context.rootCapability,
+    root,
+  );
   return Object.freeze({
     ...(await runDoctor(
       {
@@ -272,7 +533,7 @@ export async function diagnoseEnvironment(
       },
       signal,
     )),
-    dockerTaskRecovery: inspectDockerTaskAdmission(root),
+    dockerTaskRecovery: inspectWorkStorageAdmission(repository),
   });
 }
 
@@ -299,12 +560,50 @@ export function recoverExecution(
   const id = recoveryReference(request);
   const { rootCapability } = context;
   const directory = executionRoot({ rootCapability });
-  return resumeExecution(
+  return resumeWorkRecovery(
     id,
     rootCapability,
     executionSignal(signal),
     directory,
   );
+}
+
+/** 直接作業領域の途中初期化だけを、現在のローカル回復先で処置する。 @trace ARCH-000004 */
+export function finishDirectInitialization(
+  context: ExecutionContext,
+  signal: AbortSignal,
+) {
+  const { rootCapability } = context;
+  const directory = executionRoot({ rootCapability });
+  const placement = getRepository(directory, "placement");
+  const input =
+    placement.status === "completed" &&
+    placement.placement.directory === directory &&
+    !placement.placement.linked &&
+    recoveryStorageInput(
+      borrowCoordinatorRecoveryRepository(rootCapability, directory),
+    );
+  const recovered = recoverDirectWorkInitialization(
+    input && {
+      ...input,
+      revalidate: () =>
+        readExecutionCancellation(signal) === false && input.revalidate(),
+    },
+  );
+  return {
+    contract: "crdd-coordinator/direct-initialization-recovery/v1",
+    status: recovered.status === "ready" ? "recovered" : recovered.status,
+    ...(recovered.status === "unconfirmed" &&
+      recovered.reference && {
+        lockGeneration: recovered.reference.generation,
+      }),
+    reason:
+      recovered.status === "ready"
+        ? "direct_initialization_recovered"
+        : recovered.status === "blocked"
+          ? "direct_initialization_not_recoverable"
+          : "direct_initialization_unconfirmed",
+  } as const;
 }
 
 /**
@@ -408,30 +707,18 @@ export async function retainRepair(
   );
 }
 
-export type { CoordinatorDecisionRequest } from "./lifecycle/decision.ts";
 export { PROVIDER_AUTHENTICATION_INPUT_NOTICE } from "./lifecycle/authentication.ts";
 export {
   getCapabilities,
   isSupportedNodeRuntime,
 } from "./lifecycle/environment.ts";
 export { parseExecutionActivityObservation } from "./lifecycle/query.ts";
-export {
-  inspectCoordinatorObjectiveRequest,
-  inspectCoordinatorObjectiveResult,
-  inspectCoordinatorStateQuery,
-  inspectCoordinatorStateQueryResult,
-} from "./lifecycle/validation.ts";
 export type {
   ActivityRepository,
   ActivitySource,
-  CoordinatorObjectiveRequest,
-  CoordinatorProjection,
-  CoordinatorStateQuery,
-  CoordinatorStateQueryResult,
   ExecutionActivityEvent,
   ExecutionActivityObservation,
   ExecutionActivityRequest,
-  WorkspaceResult,
 } from "./lifecycle/types.ts";
 
 /**

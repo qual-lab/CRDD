@@ -6,11 +6,11 @@
 
 ## Core APIの境界 — 2026-10-27
 
-[API入出力正本](Details/execution-model/05_Runtime_Domain.md#runtime-domain-api)に従い、検証済みRootと現在の内容認可を区別する。定義編集は全体CASと対象定義Hashを照合し、技術実行状態・Authority・cleanup・受領は入力不可とする。Contextは信頼したHost構成からだけ渡し、HTTP／MCPのJSONから再構成しない。Core状態照会でDocker／Providerを起動せず、Coreと任意実行を同じ公開成功にまとめない。
+[実行モデルの公開境界](Details/execution-model/01_Architecture.md#public-api)では、検証済みの保存先と現在の操作認可を区別する。定義の編集に、実行状態・技術処置の権限・回収済みの証拠を入力として受け取らない。保存の排他と現在版の照合はServer内部の責務であり、利用者に改訂番号や定義ハッシュを要求しない。信頼されたHostの情報をHTTP／MCPの入力から再構成せず、定義や状態の照会だけではDocker／Providerを起動しない。
 
-Workspace新方式の情報境界は[DI共通隔離方針](Details/docker-isolation/01_Architecture.md#workspace-isolation-policy)へ接続する。開発用`.env`の読取りリスクを受容し、本番Secretは通常開発環境へ置かない。Direct／Candidateで同じ安全原則を使うが、用途別RW・Git／内部状態書込み禁止・認証保護・外部送信同意を維持する。全秘密fileの隠蔽や独自Secret管理は要求しない。
+作業領域の情報境界は[DI共通隔離方針](Details/docker-isolation/01_Architecture.md#workspace-isolation-policy)に従う。開発用`.env`の読取りリスクを受容し、本番の秘密は通常開発環境へ置かない。DirectとIsolationで同じ安全原則を使い、用途別の書込み範囲、Git・内部状態・認証の保護、外部送信の許可を維持する。
 
-Workspace再編では[対象と権限の契約](Details/coordinator/05_Workspace.md#2-方式識別所有境界)を適用する。RepositoryとWorkspaceを相関し、既存の内容領域workspaceId(s)はcontentAreaId(s)へ意味を維持して改名する。閲覧許可をWorkspace操作許可へ転用しない。Workbench／MCPは専門APIへ直接接続する対等な入口で、通常AI実行はCoordinator内Task／Objectiveへ搬送する。具体API・保存Schemaは未決であり、既存通信の変更は未実施。
+作業領域には[対象と権限の契約](Details/coordinator/05_Workspace.md#2-方式識別所有境界)を適用する。リポジトリと作業領域を照合し、内容領域とは区別する。閲覧許可は書込み・実行の許可へ転用しない。WorkbenchとMCPはServerの同じ操作を使用する。公開APIは[Server設計](Details/workbench-server/01_Architecture.md)、保存は[分割保存](Details/execution-model/03_Repository_Storage.md#分割保存)を参照する。
 
 Status: Candidate (v0.22 responsibility reorganization)
 Owner: Qual-Lab
@@ -36,7 +36,7 @@ Component間、外部System、Platform、Repository、Trust境界と、境界を
 | 利用者・ロール・リポジトリ登録管理 | 現在の管理権限 | アクセス管理 | 予定ロール、対象ID、変更前後のロール、登録・解除 | 管理による内容権限の付与や一般ID管理 | 対象・現在認可・期待改訂が不明なら書き込まない |
 | Project Execution | Application Contract | Coordinator内Task／Objective | Objective、Task操作、Human Input、取消 | Provider選択、OS操作 | 同じTaskを保持して停止 |
 | Project Projection | 許可されたProject Source | Project Management Projection Port | Source、Currentness、Coverage、状態 | 正本変更Authority、受入判断Authority | unknown／partialのまま返す |
-| Acceptance Decision | Project運営者の明示判断 | Objective／Milestone Acceptance Decision Port | 対象Identity、受入／差戻し／判断待ち | Task作成、Provider Effect、下位完了からの上位受入推定 | Effect 0で判断待ちを保持 |
+| Acceptance Decision | Project運営者の明示判断 | Objective Acceptance Decision Port | 対象Identity、受入／差戻し／判断待ち | Task作成、Provider Effect、下位完了からの上位受入推定 | Effect 0で判断待ちを保持 |
 | Execution Port | Coordinator内Task／Objective | Coordinator内Execution Adapter | exact Task、Capability、取消要求、結果 | Project状態の所有権 | Effect不明ならRecovery |
 | Repository Binding | Runtime／Tool | Version Control Port | 開始Path、検証済みRoot、Repository Identity | commit必須性、別Root Authority | Effect 0 |
 | Runtime Data | 各Runtime Component | Runtime Data Contract | Owner、用途、耐久性、Retention、Cleanup条件 | 任意Path、由来不明削除 | 保持して人間判断 |
@@ -136,7 +136,7 @@ Serverの管理者CLIが外部本人確認を行い、アクセス管理には�
 | 情報 | Canonical Owner | Writer | Reader | 所有禁止 |
 |---|---|---|---|---|
 | Project／Task状態 | Coordinator内Task／Objective | Coordinator内Task／Objective | Projection、Transport | Adapterによる状態生成 |
-| Objective／Milestone受入判断 | Objective／Milestone Acceptance Decision Record | Acceptance Decision Port | Coordinator内Task／Objective、Projection | Projectionからの書込み、Task作成、Provider Effect、下位完了からの推定 |
+| Objective受入判断 | Objective Acceptance Decision Record | Acceptance Decision Port | Coordinator内Task／Objective、Projection | Projectionからの書込み、Task作成、Provider Effect、下位完了からの推定 |
 | Public Result | Public Application Contract | Coordinator内Task／Objectiveの結果変換 | Transport、Client | Transport固有意味の追加 |
 | 利用者・ロール・リポジトリ登録 | アクセス管理 | 現在認可された管理主体 | 管理操作と内容認可を独立に判定 | 登録からの公開、管理からの内容取得、解除による本体削除 |
 | 要求毎の認可済みRepository集合 | Access Managementの認可Query | 非該当（現在状態から要求毎に解決） | Domain Model | 永続Grant化、旧権限固定、DomainによるCredential／Grant解釈と権限再生成 |

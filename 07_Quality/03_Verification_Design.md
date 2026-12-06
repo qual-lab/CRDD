@@ -12,7 +12,7 @@
 
 `verify-workspace-ai.ts`はRepository-local testsの実体確認とDocker一覧読取り後に、`mkdtempSync`で新品の`workspace-ai-*`を一件確保する。固定日付Rootを再利用せず、追加設定・Registry・互換読取りは持たない。作成後の実体確認・子Directory作成失敗では、exact Rootと固定理由をconsoleへ返して保持し、未確認Rootへ結果Fileを書いたり削除したりしない。正常・親領域拒否・realpath差・Root link・mkdir拒否を有限代役で確認する。
 
-`--preflight`は編集を合成File更新で代替し、公開HTTP・本番保存・通常コミットの二親マージ・既存dirty／stage保全・Worktree／Branch回収を確認する。AI Client生成・Provider送信は行わず、Dockerは既存一覧比較のみ。実AI編集・レビューの成立や全体QA合格とは区別する。AI受付／観測十五秒・Workspace操作六十秒は変更しない。
+`--preflight` は編集を合成ファイルの更新で代替し、HTTPを経由せず、分割保存の作業領域登録・変更一覧・マージ・破棄と、通常コミット・二親マージ・既存の未コミット変更とステージ内容の保全を確認する。直接作業領域は最初のTask定義を作成・削除して保存を準備し、試行は作成しない。独立作業領域のコミット直前には、試験自身が作ったGit登録・ブランチ・開始コミットを確認する。試験用領域の清掃は、定義・実行・回復の記録が残らず、直接作業領域の待ち行列が空で、専用の作業ツリー・参照も残っていないと確認できた場合だけ行う。旧保存とAI受付・外部送信は使わない。自動試験ではDocker一覧も代役に渡し、実AI編集・レビューや全体QAの成立には数えない。
 
 ### Provider単段Executor分離の非AI確認 — 2026-10-28
 

@@ -18,26 +18,26 @@ import { Writable } from "node:stream";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { planExecution } from "@qual-lab/crdd-ai-adapter";
-import { describeDockerProviderExecutionLocations } from "../../../docker-isolation/src/image/assets.ts";
 import type { ResourceSnapshot } from "@qual-lab/crdd-docker-isolation";
+import { describeDockerProviderExecutionLocations } from "../../../docker-isolation/src/image/assets.ts";
 import type { OwnedCommandHandle } from "../../../docker-isolation/src/process/start.ts";
 import { describeDockerCommandSessionContract } from "../../../docker-isolation/tests/support/session.ts";
+import { attemptPlan } from "../../../executor/tests/fixtures/attempt-plan.ts";
 import {
   createExecutorTestCandidate,
   projectAttemptResult,
   projectAttemptStartResult,
+  type TestAttemptPlan,
 } from "../../../executor/tests/support/executor-test.ts";
-import { attemptPlan } from "../../../executor/tests/fixtures/attempt-plan.ts";
 import { planDockerIsolationCommands } from "../../../executor/tests/support/isolation-plan.ts";
 import { bindTaskCliCancellationSignals } from "../../src/cli/command.ts";
 import { createLifecycleNoticeReporter } from "../../src/lifecycle/environment.ts";
-import { startDockerProcessController } from "../../src/lifecycle/execution.ts";
-import { cancelExecutorAttempt } from "../../src/lifecycle/environment.ts";
 import {
   attemptSelection,
   executionSelection,
 } from "../fixtures/ai-selection.ts";
 import { createOwnedProcessFixture } from "../fixtures/docker-owned-process-test-support.ts";
+import { bindControllerSessionFixture } from "../support/controller-session-fixture.ts";
 
 /**
  * 実行調整への値依存を照合Ownerへ戻さない。
@@ -51,7 +51,7 @@ import { createOwnedProcessFixture } from "../fixtures/docker-owned-process-test
  * @cleanup N/A: 読取りだけを行う。
  * @boundary ERB-IT-004=Direct Boundary: Source利用側→内部観測Owner
  */
-test("StoreとRecoveryの観測照合はControllerの値importを持たない", () => {
+test("記録の担当はWorkspaceの実行制御に依存せず、Host記録の書込みはHostに閉じる", () => {
   /**
    * 観測Ownerへの依存を調べるSource本文を読む。
    * @responsibility 既存のCoordinator内部Pathだけを読取り検査する。
@@ -81,21 +81,8 @@ test("StoreとRecoveryの観測照合はControllerの値importを持たない", 
     runtime("lifecycle/environment.ts"),
     /from\s+["'][^"']*provider-executor\.ts["']/,
   );
-  assert.doesNotMatch(
-    runtime("lifecycle/host.ts"),
-    /from\s+["']\.\.\/execution\/recovery\.ts["']/,
-  );
-  const recoveryControllerImports = [
-    ...runtime("lifecycle/environment.ts").matchAll(
-      /import\s*\{([^}]+)\}\s*from\s*["']\.\/execution\.ts["']/g,
-    ),
-  ].flatMap((match) =>
-    (match[1] ?? "")
-      .split(",")
-      .map((name) => name.trim())
-      .filter(Boolean),
-  );
-  assert.deepEqual(recoveryControllerImports, []);
+  for (const name of ["lifecycle/environment.ts", "lifecycle/host.ts"])
+    assert.doesNotMatch(runtime(name), /from\s+["']\.\/workspace\.ts["']/);
   for (const name of [
     "lifecycle/authentication.ts",
     "lifecycle/selection.ts",
@@ -105,50 +92,22 @@ test("StoreとRecoveryの観測照合はControllerの値importを持たない", 
       runtime(name),
       /from\s+["'][^"']*\/preparation\.ts["']/,
     );
-  assert.doesNotMatch(
-    runtime("lifecycle/environment.ts"),
-    /from\s+["']\.\/execution\.ts["']/,
-  );
-  assert.doesNotMatch(
-    source("lifecycle/execution.ts"),
-    /export function createLifecycleNoticeReporter/,
-  );
-  assert.doesNotMatch(
-    runtime("lifecycle/validation.ts"),
-    /from\s+["'][^"']*(?:advice|controller|recovery|settlement-store)\.ts["']/,
-  );
-  assert.doesNotMatch(
-    source("index.ts"),
-    /createProviderObservationOwner|registerProviderTerminalObservation|registerProviderSubmissionNotice|revokeProviderSubmissionNotice/,
-  );
-  const observationSource = source("lifecycle/environment.ts");
-  assert.doesNotMatch(
-    runtime("lifecycle/environment.ts"),
-    /from\s+["'][^"']*(?:advice|controller|recovery|settlement-store)\.ts["']/,
-  );
-  assert.equal(
-    fs.existsSync(new URL("../../src/execution/result.ts", import.meta.url)),
-    false,
-  );
-  assert.doesNotMatch(
-    observationSource,
-    /export const providerObservationOwner/,
-  );
-  const writers = [
-    "registerProviderTerminalObservation",
-    "registerProviderSubmissionNotice",
-    "revokeProviderSubmissionNotice",
+  const owner = "lifecycle/host.ts";
+  const writeOperations = [
+    "saveWorkHostRecord",
+    "saveDockerOperationCheckpoint",
+    "completeDockerOperationRecord",
   ];
-  const root = new URL("../../src/", import.meta.url);
-  for (const entry of fs.readdirSync(root, { recursive: true })) {
+  const host = runtime(owner);
+  for (const name of writeOperations)
+    assert.match(host, new RegExp(`\\b${name}\\s*\\(`, "u"));
+  const writers = new RegExp(`\\b(?:${writeOperations.join("|")})\\b`, "u");
+  for (const entry of fs.readdirSync(new URL("../../src/", import.meta.url), {
+    recursive: true,
+  })) {
     const name = String(entry).replaceAll("\\", "/");
-    if (!name.endsWith(".ts")) continue;
-    const text = runtime(name);
-    assert.doesNotMatch(text, /providerObservationOwner/);
-    if (name !== "lifecycle/execution.ts") {
-      for (const writer of writers)
-        assert.equal(text.includes(writer), false, `${name}: ${writer}`);
-    }
+    if (name.endsWith(".ts") && name !== owner)
+      assert.doesNotMatch(runtime(name), writers, name);
   }
 });
 
@@ -972,9 +931,11 @@ function createFixture(
     },
     ...overrides,
   };
-  const controller = createExecutorTestCandidate(
-    dependencies as Parameters<typeof createExecutorTestCandidate>[0],
-  );
+  const controller = createExecutorTestCandidate({
+    ...dependencies,
+    isolation: (accepted) =>
+      bindControllerSessionFixture(accepted as TestAttemptPlan, dependencies),
+  } as Parameters<typeof createExecutorTestCandidate>[0]);
   return {
     controller,
     readTerminal: () => terminal,
@@ -2811,17 +2772,6 @@ test("追加制約のtrueはRepository改訂検査を代替せず、不正な改
   assert.equal(restrictionCalls, 0);
   assert.equal(recoveryCalls, 0);
   assert.equal(fixture.getCommandCount(), 0);
-  assert.equal(
-    startDockerProcessController(
-      "codex",
-      {} as never,
-      () => true,
-      undefined,
-      {},
-      [],
-    ).status,
-    "blocked",
-  );
 });
 
 for (const deniedPurpose of createPlan().commands.map(
@@ -3667,6 +3617,16 @@ test("Provider非ゼロ終了は生出力を返さず既知の運用原因だけ
       JSON.stringify({
         type: "result",
         subtype: "success",
+        is_error: true,
+        result: "API Error: 401 synthetic-secret",
+      }),
+      "",
+      "provider_authentication_expired",
+    ],
+    [
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
         is_error: false,
         result: "authentication failed synthetic-secret",
       }),
@@ -3703,6 +3663,7 @@ test("Provider非ゼロ終了は生出力を返さず既知の運用原因だけ
     assert.equal(result.status, "blocked");
     assert.equal(result.reason, expectedReason);
     assert.equal(result.rawOutputReported, false);
+    assert.equal(JSON.stringify(result).includes("synthetic-secret"), false);
     assert.equal(
       stdout.length === 0 || !JSON.stringify(result).includes(stdout),
       true,
@@ -4671,18 +4632,18 @@ test("Claude Reviewerの構造不正理由を実Controllerから安全な固定�
 });
 
 /**
- * Recovery記録前と偽造production CapabilityはDocker Effectを開始しないを検証する。
+ * Recovery記録が確定しなければDocker Effectを開始しないことを検証する。
  *
- * @responsibility Recovery記録前と偽造production CapabilityはDocker Effectを開始しないの合否判定を所有する。
+ * @responsibility 回復を開始できない場合の技術実行を観測する。
  * @trace ERB-IT-002
  * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Recovery記録前と偽造production CapabilityはDocker Effectを開始しないの対象操作を実行する。
+ * @stimulus 回復参照を発行できない状態で単段の実行を要求する。
  * @observation 結果、状態、Effectおよび終了後条件を観測する。
  * @oracle Test本文のassertionが期待条件を満たす。
  * @cleanup Test本文または登録済みhookが作成資源を清掃する。
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
-test("Recovery記録前と偽造production CapabilityはDocker Effectを開始しない", async () => {
+test("Recovery記録が確定しない場合はDocker Effectを開始しない", () => {
   const fixture = createFixture({ beginRecovery: () => null });
   const blocked = fixture.controller.start(
     fixture.plan,
@@ -4691,19 +4652,6 @@ test("Recovery記録前と偽造production CapabilityはDocker Effectを開始�
   assert.equal(blocked.status, "blocked");
   assert.equal(blocked.dockerEffectStarted, false);
   assert.equal(fixture.getCommandCount(), 0);
-
-  assert.equal(
-    startDockerProcessController(
-      "codex",
-      {} as never,
-      () => true,
-      undefined,
-      {},
-      [],
-    ).status,
-    "blocked",
-  );
-  assert.equal((await cancelExecutorAttempt({}, {})).status, "blocked");
 });
 
 /**
@@ -5192,100 +5140,6 @@ test("Recovery開始失敗は秘密を含まない固定分類で公開する", 
   }
 });
 
-/** 開始前の受動診断を元結果・清掃から分離し、通知の重複や例外を拒否する。 */
-test("Recovery開始段階は受動通知だけへ結合し公開結果を変えない", () => {
-  const id = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
-  for (const scenario of [
-    "null-id",
-    "exact-id",
-    "foreign-id",
-    "duplicate",
-    "reporter-throw",
-    "reporter-absent",
-  ]) {
-    const notices: unknown[] = [];
-    const fixture = createFixture({
-      beginRecovery: (
-        _plan: unknown,
-        _owner: unknown,
-        observe?: (value: unknown) => void,
-      ) => {
-        observe?.({
-          stage: "operation_start_save",
-          recoveryId: scenario === "null-id" ? null : id,
-        });
-        if (scenario === "duplicate")
-          observe?.({ stage: "home_lock", recoveryId: null });
-        return {
-          status: "blocked",
-          reason: "docker_recovery_initialization_failed_closed",
-          recoveryId: scenario === "exact-id" ? id : null,
-          manualRecoveryRequired: true,
-        };
-      },
-      reportProviderBoundaryDiagnostic:
-        scenario === "reporter-absent"
-          ? undefined
-          : (notice: unknown) => {
-              notices.push(notice);
-              if (scenario === "reporter-throw")
-                throw new Error("private text");
-              return Promise.resolve(true);
-            },
-    });
-    const result = fixture.controller.start(
-      fixture.plan,
-      fixture.managementCapability,
-    );
-    assert.equal(result.status, "blocked");
-    assert.equal(result.dockerEffectStarted, false);
-    assert.equal(fixture.getCommandCount(), 0);
-    const baseline = createFixture({
-      beginRecovery: () => ({
-        status: "blocked",
-        reason: "docker_recovery_initialization_failed_closed",
-        recoveryId: scenario === "exact-id" ? id : null,
-        manualRecoveryRequired: true,
-      }),
-    });
-    const unchanged = baseline.controller.start(
-      baseline.plan,
-      baseline.managementCapability,
-    );
-    assert.equal(unchanged.status, "blocked");
-    for (const key of [
-      "status",
-      "reason",
-      "cleanupConfirmed",
-      "manualRecoveryRequired",
-      "dockerEffectStarted",
-      "recoveryId",
-      "providerRequestStarted",
-    ] as const)
-      assert.deepEqual(result[key], unchanged[key]);
-    if (scenario === "reporter-absent") assert.equal(notices.length, 0);
-    else {
-      assert.equal(notices.length, 1);
-      const event = notices[0] as {
-        event: string;
-        diagnostic: { stage: string; recoveryId: string | null };
-      };
-      assert.equal(event.event, "coordinator_provider_recovery_start_failed");
-      assert.equal(
-        event.diagnostic.stage,
-        ["null-id", "exact-id"].includes(scenario)
-          ? "operation_start_save"
-          : "unknown",
-      );
-      assert.equal(
-        event.diagnostic.recoveryId,
-        scenario === "exact-id" ? id : null,
-      );
-      assert.equal(JSON.stringify(event).includes("private text"), false);
-    }
-  }
-});
-
 /**
  * 起動直前にRepository Revisionが一致しなければEffectを開始しないを検証する。
  *
@@ -5765,11 +5619,7 @@ test("表示通知の5秒期限はDocker取消猶予と独立し後着writeを�
   let expire: (() => void) | null = null,
     cleared = 0;
   const reporter = runInNewContext(
-    stripTypeScriptTypes(
-      constant +
-        "\n" +
-        source.slice(start, end).replace("export function", "function"),
-    ) + "\ncreateLifecycleNoticeReporter",
+    `${stripTypeScriptTypes(`${constant}\n${source.slice(start, end).replace("export function", "function")}`)}\ncreateLifecycleNoticeReporter`,
     {
       Error,
       Promise,

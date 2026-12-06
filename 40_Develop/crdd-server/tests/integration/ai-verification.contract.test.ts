@@ -1,5 +1,5 @@
 /**
- * 読取り助言の試験器を外部AIなしで検証する。
+ * 作業領域の編集・事前確認の試験器を外部AIなしで検証する。
  * @packageDocumentation
  * @responsibility 有限代役と公開HTTPで診断・原失敗・回収の相関を検証する。
  * @trace ERB-IT-021
@@ -9,184 +9,63 @@
  */
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { channel } from "node:diagnostics_channel";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import { type ClientRequest, request } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
-import path, { join } from "node:path";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import {
-  createLocalPrincipalId,
-  retireStateRecords,
-} from "@qual-lab/crdd-execution-model";
-import { prepareFixtureRecovery } from "../../../coordinator/tests/support/recovery-repository.ts";
-import { createTaskRequestsFixture } from "../../../coordinator/tests/support/task-requests.ts";
-import { readStoredExecutionFixture } from "../../../execution-model/tests/fixtures/stored-execution.ts";
+  getRepository,
+  readRepositorySnapshot,
+} from "@qual-lab/crdd-version-control";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { isSupportedNodeVersion } from "../../src/cli/node-version.ts";
+import { observeWorkspaceVerificationSource } from "../support/verification-source.ts";
+import { selectWorkspaceTrialRoles } from "../support/workspace-attempt-evidence.ts";
+import { bindWorkspaceVerificationCancellation } from "../support/workspace-attempt-run.ts";
 
-/**
- * 診断の現在状態・全履歴取得を一つのEM Reader結果へ結合する。
- * @responsibility 履歴の欠測や読取り拒否を診断上の成功へ補完しない。
- * @trace ERB-IT-021
- * @precondition 正式scriptの診断本文と、検査済みReader値の有限代役を使う。
- * @stimulus 全件・空履歴、Root／Reader拒否、解放不明、欠測と解析例外を与える。
- * @observation Query種別・対象cap、現在相関と無関係行を含む履歴参照。
- * @oracle 正常だけ全件を搬送し、不成立では相関と一覧を残さない。
- * @cleanup 外部資源なし。
- * @boundary 利用側の搬送。履歴モデルの全行検査はEMの実Reader試験が確認する。
- */
-test("Workspace診断は同じ全履歴Readerの共同成立だけを採用する", () => {
+const codexExecutorRoles = selectWorkspaceTrialRoles("codex");
+
+/** 別チェックアウトの改訂を現在の検証実装の改訂として扱わない。 @trace ERB-IT-021 */
+test("作業領域の検証は実装と同じチェックアウトの改訂だけを観測する", (t) => {
+  const foreign = createRepositoryTestDirectory("verification-source-");
+  t.after(foreign.cleanup);
+  execFileSync("git", ["init", "--quiet", foreign.path], {
+    windowsHide: true,
+    stdio: "pipe",
+  });
+  const other = getRepository(foreign.path);
+  assert.equal(other.status, "completed", JSON.stringify(other));
+  assert.equal(observeWorkspaceVerificationSource(other.capability), null);
+
+  const own = getRepository(path.resolve(import.meta.dirname, "../../../.."));
+  assert.equal(own.status, "completed");
+  const expected = readRepositorySnapshot(own.capability);
+  assert.ok(expected);
+  const observed = observeWorkspaceVerificationSource(own.capability);
+  assert.ok(observed);
+  assert.equal(observed.crddCommit, expected.revisionIdentity);
+  assert.equal(observed.crddTree, expected.snapshotIdentity);
+});
+
+/** 手動入口を現行の試行と終了証跡へ接続する。 @trace ERB-IT-021 */
+test("Workspaceの手動診断は分割の試行と終了証跡だけを使う", () => {
   const source = fs.readFileSync(
     new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
     "utf8",
   );
-  const marker = source.indexOf("const currentRoot = getRepository(root);");
-  const begin = source.lastIndexOf("try {", marker);
-  const end = source.indexOf("const task = evidence.task", marker);
-  assert.ok(marker >= 0 && begin >= 0 && end > marker);
-  const body = stripTypeScriptTypes(source.slice(begin, end));
-  assert.doesNotMatch(
-    body,
-    /\b(?:decodeHistoryRows|readStableFileSnapshot)\b|\bfs\./u,
+  assert.match(source, /\brunWorkspaceTrialAttempt\(/u);
+  assert.match(source, /\bverifySettledWorkspaceTrial\(/u);
+  const summary = fs.readFileSync(
+    new URL("../system/manual/verify-workspace-summary.ts", import.meta.url),
+    "utf8",
   );
-  for (const mode of [
-    "normal",
-    "empty",
-    "root",
-    "reader",
-    "unlock",
-    "value",
-    "history",
-    "throw",
-    "physical-version-mismatch",
-    "malformed",
-  ]) {
-    const cap = {},
-      prepared = {},
-      root = "fixture-root";
-    let calls = 0;
-    const run = runInNewContext(`(dependencies) => {
-      const { getRepository, prepareFixtureRecovery, readState, readStoredExecutionFixture, root, acceptedRequestId } = dependencies;
-      let correlationId = null;
-      const identities = [], historyIdentities = [];
-      ${body}
-      return { correlationId, identities, historyIdentities };
-    }`) as (dependencies: Record<string, unknown>) => {
-      correlationId: string | null;
-      identities: unknown[];
-      historyIdentities: { recoveryId: string }[];
-    };
-    const result = run({
-      root,
-      acceptedRequestId: "request-a",
-      readStoredExecutionFixture: (fixtureRoot: string, value: string) => {
-        assert.equal(fixtureRoot, root);
-        if (mode === "physical-version-mismatch")
-          throw new Error("fixture_version_changed");
-        return JSON.parse(value);
-      },
-      getRepository: (input: unknown) => {
-        assert.equal(input, root);
-        return {
-          status: mode === "root" ? "blocked" : "completed",
-          capability: cap,
-        };
-      },
-      prepareFixtureRecovery: (input: unknown) => {
-        assert.equal(input, cap);
-        return prepared;
-      },
-      readState: (input: unknown, request: unknown) => {
-        calls++;
-        assert.equal(input, prepared);
-        assert.equal(
-          JSON.stringify(request),
-          JSON.stringify({ scope: "recovery", input: { kind: "history" } }),
-        );
-        if (mode === "throw") throw new Error("unavailable");
-        const queueEntries = [
-          {
-            queueId: "request-a",
-            singleTask: { operationId: "correlation-a" },
-          },
-        ];
-        return {
-          status: mode === "reader" ? "blocked" : "completed",
-          lockReleased: mode !== "unlock",
-          value:
-            mode === "value"
-              ? null
-              : {
-                  payloadSha256: JSON.stringify({ queueEntries }),
-                  snapshot: {
-                    operations: [
-                      {
-                        kind: "docker_task",
-                        recoveryId: "current-a",
-                        identityJson: JSON.stringify({
-                          provider: "codex",
-                          taskAttempt: 0,
-                          operationId: "operation-a",
-                          recoveryCorrelationId: "correlation-a",
-                          executionSelection: { role: "executor" },
-                        }),
-                      },
-                    ],
-                  },
-                },
-          historyRows:
-            mode === "history"
-              ? null
-              : mode === "empty"
-                ? []
-                : [
-                    {
-                      recoveryId: "past-a",
-                      line:
-                        mode === "malformed"
-                          ? "{"
-                          : JSON.stringify({
-                              summary: {
-                                schema: "crdd-coordinator/operation-summary/v4",
-                                operationId: "old-a",
-                                recoveryCorrelationId: "correlation-a",
-                              },
-                            }),
-                    },
-                    {
-                      recoveryId: "unrelated",
-                      line: JSON.stringify({
-                        summary: {
-                          schema: "crdd-coordinator/operation-summary/v4",
-                          operationId: "old-b",
-                          recoveryCorrelationId: "other-task",
-                        },
-                      }),
-                    },
-                    {
-                      recoveryId: "task-history",
-                      line: JSON.stringify({
-                        summary: { schema: "crdd-coordinator/task-summary/v1" },
-                      }),
-                    },
-                  ],
-        };
-      },
-    });
-    const expected = mode === "normal" || mode === "empty";
-    assert.equal(calls, mode === "root" ? 0 : 1, mode);
-    assert.equal(result.correlationId, expected ? "correlation-a" : null, mode);
-    assert.equal(result.identities.length, expected ? 1 : 0, mode);
-    assert.deepEqual(
-      Array.from(result.historyIdentities, (row) => row.recoveryId),
-      mode === "normal" ? ["past-a", "unrelated"] : [],
-      mode,
-    );
-  }
+  assert.match(summary, /\binstallWorkAttemptBoundaryObservation\(/u);
+  assert.match(summary, /\bboundary\.matches\b/u);
 });
 
 /**
@@ -194,7 +73,7 @@ test("Workspace診断は同じ全履歴Readerの共同成立だけを採用す�
  * @trace ERB-IT-021
  * @precondition Repository-local tests親と固定Node。Docker観測は合成、AI開始は禁止。
  * @stimulus 専用子で正式Toolのpreflightを一回実行する。
- * @observation 両方式の変更・候補固定・二親Merge・回収と子終了。
+ * @observation 両方式の変更、独立作業領域のGit登録、通常コミット・二親Merge・回収と子終了。
  * @oracle 両方式成功・Source不変・全清掃Gate成立。HTTP／実AI／実Dockerを呼ばない。
  * @cleanup Gate成立済みの引渡しFileと空親だけを範囲確認後に削除する。
  * @boundary 正式Tool→Coordinator／Domain／Version Control。
@@ -235,6 +114,25 @@ test("WorkspaceのPackage直結事前確認はHTTPなしで実GitとDomainまで
     ])
       assert.equal(result[key], true);
     assert.equal(result.httpTiming, undefined);
+    assert.equal(
+      result.isolatedWorktreeVerified,
+      result.mode === "isolated" ? true : undefined,
+    );
+    assert.equal(result.mergeOperationId, undefined);
+    assert.deepEqual(result.preflightAttempt, {
+      taskId: "workspace-verification-task",
+      attemptId: result.preflightAttempt?.attemptId,
+      workspaceId: result.mode === "direct" ? "direct" : result.workspaceId,
+      outcome: "cancelled",
+    });
+    assert.match(
+      result.preflightAttempt.attemptId,
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
+    );
+    if (result.mode === "isolated") {
+      assert.match(result.mergeTargetHead, /^[a-f0-9]{40}$/u);
+      assert.notEqual(result.mergeTargetHead, result.base);
+    }
   }
   const root = report.trialRoot;
   assert.equal(path.dirname(root), path.join(repository, ".crdd", "tests"));
@@ -257,559 +155,596 @@ test("WorkspaceのPackage直結事前確認はHTTPなしで実GitとDomainまで
   assert.equal(fs.existsSync(root), false);
 });
 
-import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
-import { saveRepositoryAiSelection } from "@qual-lab/crdd-configuration-model";
-import { readRepositoryNetworkHosts } from "@qual-lab/crdd-coordinator";
-import {
-  initializeExecutionStore,
-  readState,
-} from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  getRepositoryFromWorkingDirectory,
-  readRepositoryRevision,
-} from "@qual-lab/crdd-version-control";
-import type { createCoordinatorTaskRequests } from "../../../coordinator/src/lifecycle/execution.ts";
-import { deriveCoordinatorRepositoryBindingId } from "../../../coordinator/src/lifecycle/validation.ts";
-import {
-  executionSelection,
-  selectionConfig,
-} from "../../../coordinator/tests/fixtures/ai-selection.ts";
-import { startWorkbench } from "../../src/app.ts";
-import type {
-  AiRequestSnapshot,
-  AiRequestStartResult,
-} from "../../src/service/ai-request.ts";
-import { readProjectViewData } from "../../src/service/project-context.ts";
+/** 通常の手動入口を有限Docker・Providerへつなぎ、実Git・分割保存・全段階回収を確認する。 @trace ERB-IT-021 */
+for (const scenario of ["codex", "claude", "principal-lost"] as const) {
+  const principalLost = scenario === "principal-lost";
+  const editor = scenario === "claude" ? "claude" : "codex";
+  const reviewer = editor === "claude" ? "codex" : "claude";
+  test(
+    principalLost
+      ? "Workspaceの通常手動検証はTask登録後に本人が変わると試行を受け付けない"
+      : `Workspaceの通常手動検証は分割保存の試行と回収を照合する: ${editor} → ${reviewer}`,
+    (t) => {
+      const repository = path.resolve(import.meta.dirname, "../../../..");
+      const home = createRepositoryTestDirectory("workspace-trial-home-");
+      t.after(home.cleanup);
+      for (const provider of ["codex", "claude"])
+        fs.mkdirSync(
+          path.join(home.path, "Qual-Lab", "CRDD", "ProviderHomes", provider),
+          {
+            recursive: true,
+          },
+        );
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--experimental-test-module-mocks",
+          fileURLToPath(
+            new URL(
+              "../fixtures/workspace-package-preflight.ts",
+              import.meta.url,
+            ),
+          ),
+          principalLost
+            ? "--principal-lost-after-create"
+            : editor === "claude"
+              ? "--split-surrogate-claude-executor"
+              : "--split-surrogate",
+        ],
+        {
+          cwd: repository,
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: 180_000,
+          env: {
+            ...Object.fromEntries(
+              Object.entries(process.env).filter(([key]) =>
+                /^(?:systemroot|windir|path|programfiles|programw6432|programfiles\(x86\)|comspec|temp|tmp)$/iu.test(
+                  key,
+                ),
+              ),
+            ),
+            LOCALAPPDATA: home.path,
+          },
+        },
+      );
+      assert.ifError(child.error);
+      assert.equal(child.signal, null);
+      assert.equal(
+        child.status,
+        principalLost ? 2 : 0,
+        `${child.stdout}\n${child.stderr}`,
+      );
+      const report = JSON.parse(
+        child.stdout.trim().split(/\r?\n/u).at(-1) ?? "null",
+      );
+      assert.equal(report.preflightOnly, false);
+      assert.equal(report.executorProvider, editor);
+      assert.equal(report.reviewerProvider, reviewer);
+      assert.equal(report.sourceUnchanged, true);
+      assert.equal(report.rawProviderOutputReported, false);
+      const root = report.trialRoot;
+      assert.equal(path.dirname(root), path.join(repository, ".crdd", "tests"));
+      assert.match(path.basename(root), /^workspace-ai-[a-z0-9]+$/iu);
+      assert.equal(fs.realpathSync.native(root), root);
+      const parent = path.join(root, "edit");
+      assert.equal(fs.realpathSync.native(parent), parent);
+      if (principalLost) {
+        assert.equal(report.fixtureRootsRemoved, false);
+        assert.equal(report.results.length, 1);
+        assert.equal(
+          report.results[0].primaryFailure,
+          "trial_principal_changed",
+        );
+        assert.equal(report.results[0].failureStep, "admit_split_attempt");
+        assert.equal(report.results[0].splitAttempt, undefined);
+        const direct = path.join(parent, "direct");
+        assert.equal(fs.realpathSync.native(direct), direct);
+        const task = JSON.parse(
+          fs.readFileSync(
+            path.join(
+              direct,
+              ".crdd",
+              "works",
+              "tasks",
+              "workspace-verification-task.json",
+            ),
+            "utf8",
+          ),
+        );
+        assert.deepEqual(task.attempts, []);
+        const visit = (file: string) => {
+          const stat = fs.lstatSync(file);
+          assert.equal(stat.isSymbolicLink(), false);
+          if (stat.isDirectory())
+            for (const name of fs.readdirSync(file))
+              visit(path.join(file, name));
+        };
+        visit(root);
+        fs.rmSync(root, { recursive: true });
+        return;
+      }
+      assert.equal(report.fixtureRootsRemoved, true);
+      assert.equal(report.resources.status, "verified");
+      assert.deepEqual(
+        report.results.map((r: { mode: string }) => r.mode),
+        ["direct", "isolated"],
+      );
+      for (const result of report.results) {
+        assert.equal(result.attemptStatus, "terminal");
+        assert.equal(result.attemptOutcome, "completed");
+        assert.equal(result.completion.stageCount, 2);
+        assert.deepEqual(
+          result.completion.settlements.map(
+            ({
+              taskRole,
+              provider,
+            }: {
+              taskRole: string;
+              provider: string;
+            }) => [taskRole, provider],
+          ),
+          [
+            ["executor", editor],
+            ["reviewer", reviewer],
+          ],
+        );
+        assert.deepEqual(result.completion.review, {
+          decision: "approved",
+          findingCount: 0,
+          roundCount: 0,
+        });
+        assert.equal(result.runtimeClean, true);
+        assert.equal(result.requestId, undefined);
+        assert.equal(result.mergeOperationId, undefined);
+      }
+      assert.deepEqual(fs.readdirSync(parent), ["result.json"]);
+      const resultFile = path.join(parent, "result.json");
+      assert.equal(fs.lstatSync(resultFile).isFile(), true);
+      fs.unlinkSync(resultFile);
+      fs.rmdirSync(parent);
+      fs.rmdirSync(root);
+    },
+  );
+}
+
+/** 保存されても応答が不明なら、次の処置へ進まず試験先と相関情報を保全する。 @trace ERB-IT-021 */
+for (const fault of ["create", "cancel", "workspace"] as const) {
+  test(`Workspace事前確認は${fault === "create" ? "Task登録" : fault === "cancel" ? "取消" : "作業領域登録"}の応答が不明なら検証先を保持する`, () => {
+    const repository = path.resolve(import.meta.dirname, "../../../..");
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--experimental-test-module-mocks",
+        fileURLToPath(
+          new URL(
+            "../fixtures/workspace-package-preflight.ts",
+            import.meta.url,
+          ),
+        ),
+        `--lose-${fault}-response`,
+      ],
+      {
+        cwd: repository,
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 180_000,
+      },
+    );
+    assert.ifError(child.error);
+    assert.equal(child.signal, null);
+    assert.equal(child.status, 2, child.stderr);
+    assert.doesNotMatch(child.stderr, /AssertionError/u);
+    const report = JSON.parse(
+      child.stdout.trim().split(/\r?\n/u).at(-1) ?? "null",
+    );
+    const root = report.trialRoot;
+    assert.equal(path.dirname(root), path.join(repository, ".crdd", "tests"));
+    assert.match(path.basename(root), /^workspace-ai-[a-zA-Z0-9]+$/u);
+    assert.equal(fs.realpathSync.native(root), root);
+    assert.equal(fs.lstatSync(root).isDirectory(), true);
+    const noLinks = (file: string) => {
+      const entry = fs.lstatSync(file);
+      assert.equal(entry.isSymbolicLink(), false);
+      if (entry.isDirectory())
+        for (const name of fs.readdirSync(file)) noLinks(path.join(file, name));
+    };
+    noLinks(root);
+    try {
+      assert.equal(report.sourceUnchanged, true);
+      assert.equal(report.fixtureRootsRemoved, false);
+      assert.equal(report.fixtureRemovalGates, undefined);
+      if (fault === "workspace") {
+        assert.equal(report.results.length, 2);
+        const result = report.results[1];
+        assert.equal(result.mode, "isolated");
+        assert.equal(result.primaryFailure, "workspace_create_failed");
+        assert.equal(result.failureStep, "create_workspace");
+        assert.equal(result.runtimeClean, false);
+        assert.deepEqual(result.workspaceRecovery, {
+          operation: "create",
+          workspaceId: result.workspaceId,
+          recoveryId: `work-write.${"b".repeat(64)}`,
+        });
+        assert.match(result.workspaceId, /^[a-f0-9-]{36}$/u);
+        const workspace = path.join(
+          root,
+          "preflight",
+          "isolated",
+          ".crdd",
+          "workspaces",
+          result.workspaceId,
+        );
+        assert.equal(fs.realpathSync.native(workspace), workspace);
+        assert.equal(
+          fs.lstatSync(path.join(workspace, "workspace.json")).isFile(),
+          true,
+        );
+        assert.equal(
+          fs.readFileSync(
+            path.join(workspace, "worktree", "source.txt"),
+            "utf8",
+          ),
+          "BASE\n",
+        );
+        assert.equal(
+          fs.readFileSync(
+            path.join(root, "preflight", "isolated", "source.txt"),
+            "utf8",
+          ),
+          "BASE\n",
+        );
+        return;
+      }
+      assert.equal(report.results.length, 1);
+      const result = report.results[0];
+      assert.equal(result.mode, "direct");
+      assert.equal(result.runtimeClean, false);
+      assert.equal(
+        result.primaryFailure,
+        fault === "create"
+          ? "preflight_attempt_unconfirmed"
+          : "preflight_cancel_unconfirmed",
+      );
+      assert.equal(result.failureStep, "verify_preflight_attempt");
+      const trial = path.join(root, "preflight", "direct");
+      const task = JSON.parse(
+        fs.readFileSync(
+          path.join(
+            trial,
+            ".crdd",
+            "works",
+            "tasks",
+            "workspace-verification-task.json",
+          ),
+          "utf8",
+        ),
+      );
+      assert.equal(task.id, "workspace-verification-task");
+      if (fault === "create") {
+        assert.deepEqual(task.attempts, []);
+        assert.equal(result.preflightAttempt, undefined);
+        assert.equal(result.recoveryId, `work-write.${"a".repeat(64)}`);
+      } else {
+        assert.equal(task.id, result.preflightAttempt.taskId);
+        assert.equal(task.attempts.length, 1);
+        assert.equal(task.attempts[0].id, result.preflightAttempt.attemptId);
+        assert.equal(task.attempts[0].state, "terminal");
+        assert.equal(task.attempts[0].outcome, "cancelled");
+        assert.equal(result.preflightAttempt.outcome, undefined);
+      }
+      assert.equal(
+        fs.readFileSync(path.join(trial, "source.txt"), "utf8"),
+        "BASE\n",
+      );
+      assert.equal(
+        fs.existsSync(path.join(root, "preflight", "isolated")),
+        false,
+      );
+    } finally {
+      // 起動を禁止した合成子だけが作成し、上で場所・実体を確かめた領域を試験側で片付ける。
+      assert.equal(fs.realpathSync.native(root), root);
+      noLinks(root);
+      fs.rmSync(root, { recursive: true });
+    }
+  });
+}
+
 import {
   assessVerificationDockerInventory,
-  isVerificationAiWrite,
   isVerificationWorkspaceRead,
   projectVerificationTransportFailure,
   type VerificationDockerInventory,
-  type VerificationHttpTiming,
 } from "../support/ai-verification-http.ts";
-import { createReadonlyVerificationTiming } from "../support/readonly-request-timing.ts";
 import {
-  createWorkbenchAiVerificationHttpClient,
-  readMain,
-} from "../support/workbench-ai-client.ts";
-import { verifyWorkspaceOutputBytes } from "../support/workspace-output-verification.ts";
+  verifyWorkspaceEditPaths,
+  verifyWorkspaceOutputBytes,
+} from "../support/workspace-output-verification.ts";
 
-/**
- * 正式summaryの計測fieldを閉じた形で検査する。
- * @trace ERB-IT-021
- * @responsibility 型・enum・上限・時刻の相関を照合し、自由文字列を拒否する。
- * @boundary 検証Toolの非秘密summary。実Taskの成功Oracleとは分離する。
- */
-function assertReadonlyTiming(input: unknown) {
-  const record = (v: unknown, keys: string) => {
-    assert.ok(v !== null && typeof v === "object" && !Array.isArray(v));
-    const value = v as Record<string, unknown>;
-    assert.equal(
-      Object.keys(value).sort().join(","),
-      keys.split(",").sort().join(","),
-    );
-    return value;
-  };
-  const integer = (v: unknown, minimum = 0) => {
-    assert.ok(
-      typeof v === "number" && Number.isSafeInteger(v) && v >= minimum,
-      JSON.stringify({ value: v, minimum }),
-    );
-    return v as number;
-  };
-  const value = record(
-    input,
-    "observationFailures,subscriptionsClosed,loopDelay,clients,servers,owners",
-  );
-  integer(value.observationFailures);
-  assert.equal(value.subscriptionsClosed, true);
-  if (value.loopDelay !== null) {
-    const delay = record(value.loopDelay, "expectedAt,observedAt,delayMs");
-    const expected = integer(delay.expectedAt, 1);
-    const observed = integer(delay.observedAt, expected);
-    assert.equal(integer(delay.delayMs), observed - expected);
-  }
-  for (const kind of ["clients", "servers", "owners"] as const) {
-    const rows = value[kind];
-    assert.ok(Array.isArray(rows));
-    for (const row of rows) {
-      const r = record(
-        row,
-        kind === "clients"
-          ? "ordinal,stage,routeKind,method,route,startedAt,requestCreatedAt,headersSendingAt,headersAt,completedAt,closedAt"
-          : kind === "servers"
-            ? "ordinal,stage,route,receivedAt,finishedAt"
-            : "ordinal,serverOrdinal,stage,startedAt,completedAt",
-      );
-      integer(r.ordinal, 1);
-      assert.ok(
-        ["initial", "start", "observe", "cancel", "close"].includes(
-          String(r.stage),
-        ),
-      );
-      if (kind === "clients") {
-        assert.ok(["GET", "POST"].includes(String(r.method)));
-        assert.ok(["view", "action"].includes(String(r.routeKind)));
-        assert.equal(
-          r.route,
-          r.routeKind === "view"
-            ? "/api/workbench/overview"
-            : "/api/repositories/{repositoryId}/ai-requests",
-        );
-        const start = integer(r.startedAt, 1);
-        const completed = integer(r.completedAt, start);
-        for (const name of ["requestCreatedAt", "headersSendingAt"])
-          if (r[name] !== null) assert.ok(integer(r[name], start) <= completed);
-        if (r.headersSendingAt !== null) {
-          assert.notEqual(r.requestCreatedAt, null);
-          assert.ok(Number(r.headersSendingAt) >= Number(r.requestCreatedAt));
-        }
-        if (r.headersAt !== null) {
-          integer(r.headersAt, start);
-          assert.ok(Number(r.headersAt) <= completed);
-          if (r.headersSendingAt !== null)
-            assert.ok(Number(r.headersAt) >= Number(r.headersSendingAt));
-        }
-        // closedAtだけ親の壁時計。子の時刻との大小でcloseの順序を推定しない。
-        integer(r.closedAt, 1);
-      } else if (kind === "servers") {
-        assert.ok(["view", "action"].includes(String(r.route)));
-        const start = integer(r.receivedAt, 1);
-        if (r.finishedAt !== null) integer(r.finishedAt, start);
-      } else {
-        if (r.serverOrdinal !== null) integer(r.serverOrdinal, 1);
-        const start = integer(r.startedAt, 1);
-        if (r.completedAt !== null) integer(r.completedAt, start);
-      }
-    }
-  }
-}
-
-/**
- * 計測summaryの閉じた形を不正値から反証する。
- * @trace ERB-IT-021
- * @stimulus 余分field・未知段階・経路・method、負数・旧容量境界超過・解除未確認。
- * @oracle 正常値と明示的な欠測だけ受理し、自由文字列を拒否する。
- * @cleanup 値だけで実資源なし。
- */
-test("読取り計測summaryは閉じた型と欠測を検査し容量で拒否しない", () => {
-  const value = {
-    observationFailures: 0,
-    subscriptionsClosed: true,
-    loopDelay: null,
-    clients: [
-      {
-        ordinal: 1,
-        stage: "observe",
-        routeKind: "view",
-        method: "GET",
-        route: "/api/workbench/overview",
-        startedAt: 1,
-        requestCreatedAt: null,
-        headersSendingAt: null,
-        headersAt: null,
-        completedAt: 2,
-        closedAt: 3,
-      },
-    ],
-    servers: [
-      {
-        ordinal: 1,
-        stage: "observe",
-        route: "view",
-        receivedAt: 1,
-        finishedAt: null,
-      },
-    ],
-    owners: [
-      {
-        ordinal: 1,
-        serverOrdinal: null,
-        stage: "observe",
-        startedAt: 1,
-        completedAt: null,
-      },
-    ],
-  };
-  assertReadonlyTiming(value);
-  const parentClockBehind = {
-    ...value,
-    clients: [{ ...value.clients[0], closedAt: 1 }],
-  };
-  assertReadonlyTiming(parentClockBehind);
-  assert.equal(parentClockBehind.clients[0]?.closedAt, 1);
-  assertReadonlyTiming({
-    ...value,
-    clients: Array(513).fill(value.clients[0]),
-  });
-  for (const invalid of [
-    { ...value, secret: "synthetic-secret" },
-    { ...value, observationFailures: -1 },
-    { ...value, subscriptionsClosed: false },
-    { ...value, loopDelay: { expectedAt: 1, observedAt: 3, delayMs: 1 } },
-    {
-      ...value,
-      loopDelay: {
-        expectedAt: 1,
-        observedAt: 3,
-        delayMs: 2,
-        text: "synthetic-secret",
-      },
-    },
-    ...[
-      { stage: "synthetic-secret" },
-      { method: "synthetic-secret" },
-      { route: "synthetic-secret" },
-      { startedAt: -1 },
-      { headersAt: 4 },
-      { requestCreatedAt: -1 },
-      { headersSendingAt: 1 },
-      { requestCreatedAt: 1, headersSendingAt: 2, headersAt: 1 },
-      { closedAt: 0 },
-      { secret: "synthetic-secret" },
-    ].map((change) => ({
-      ...value,
-      clients: [{ ...value.clients[0], ...change }],
-    })),
-    { ...value, servers: [{ ...value.servers[0], route: "synthetic-secret" }] },
-    { ...value, owners: [{ ...value.owners[0], completedAt: -1 }] },
-  ])
-    assert.throws(() => assertReadonlyTiming(invalid));
-});
-
-/**
- * 編集試験の失敗後処置を実本文と有限Ownerで確認する。
- * @trace ERB-IT-021
- * @precondition HTTP・AI・Docker・Filesystem書込みを代役へ置く。
- * @stimulus 受付前／受付応答不明、観測失敗、取消成功・未確認・例外、close失敗。
- * @observation 同じIDの取消回数、終了順序、一次診断と回収結果。
- * @oracle Task再送0、取消最大1、取消結果を待ってclose、不明を清掃成功にしない。
- * @cleanup VMのPromiseをすべて完了する。実資源なし。
- * @responsibility 編集試験の失敗後処置を実本文と有限Ownerで確認する。
- * @boundary 正式試験器と有限代役の局所境界。実AI・実Dockerなし。
- */
-test("Workspace試験はHTTPなしでOwner終了とDomainを照合し失敗時だけ同ID取消する", async () => {
+/** 分割試行の実行期限・元結果の記録を検証する。 @trace ERB-IT-021 */
+test("手動検証は同じ試行へ期限を伝え、終了未確認や期限超過で照合に進まない", async () => {
   const source = fs.readFileSync(
     new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
     "utf8",
   );
-  assert.equal(
-    /startWorkbench|requestInChild|readMain|createWorkbenchAiVerificationHttpClient/.test(
-      source,
-    ),
-    false,
-  );
-  const start = source.indexOf("  const workspaceId = randomUUID();");
-  const end = source.indexOf("\n  return evidence;", start);
-  assert.ok(start > 0 && end > start);
+  const begin = source.indexOf('      step = "run_split_attempt";');
+  const end = source.indexOf('      step = "verify_split_completion";', begin);
+  assert.ok(begin >= 0 && end > begin);
   const body = stripTypeScriptTypes(
-    `(async () => { ${source.slice(start, end)}\nreturn evidence; })()`,
+    `(async () => { ${source.slice(begin, end)} })()`,
   );
-  const stateFailures = [
-    "state-missing",
-    "state-blocked",
-    "state-lock",
-    "state-nonterminal",
-    "state-status",
-    "state-reason",
-    "state-cleanup",
-    "state-recovery",
-    "state-owner",
-    "state-lease",
-    "state-project",
-    "state-other-id",
-    "state-principal",
-    "state-attempt",
-    "state-task",
-    "state-operation",
-  ];
-  for (const scenario of [
-    "success",
-    "before-accept",
-    "start-blocked",
-    "wait-fails",
-    "cancel-clean",
-    "cancel-unknown",
-    "cancel-throws",
-    "cancel-running",
-    "cancel-secondary",
-    "cancel-secondary-missing",
-    "cancel-other-id",
-    "close-fails",
-    "deadline",
-    "deadline-cancel-throws",
-    "deadline-cancel-other-id",
-    ...stateFailures,
-  ]) {
-    let starts = 0,
-      waits = 0,
-      cancels = 0,
-      closes = 0,
-      cleared = 0;
-    let expire = () => {};
-    const events: string[] = [];
-    const success = scenario === "success" || stateFailures.includes(scenario);
-    const snapshot = {
-      requestId: "request-synthetic",
-      taskId: "task-synthetic",
-      attemptId: "attempt-synthetic",
-      operationId: "operation-synthetic",
+  for (const variant of [
+    { status: "terminal", outcome: "completed", expired: false, error: null },
+    {
+      status: "terminal",
+      outcome: "failed",
+      expired: false,
+      error: "trial_attempt_failed",
+    },
+    {
+      status: "terminal",
+      outcome: "cancelled",
+      expired: true,
+      error: "trial_attempt_failed",
+    },
+    {
+      status: "terminal",
+      outcome: "completed",
+      expired: true,
+      error: "edit_timed_out",
+    },
+    {
+      status: "terminal",
+      outcome: "cancelled",
+      expired: false,
+      terminalSignal: true,
+      error: "workspace_verification_cancelled",
+    },
+    {
+      status: "unconfirmed",
+      outcome: null,
+      expired: false,
+      terminalSignal: true,
+      error: "trial_attempt_not_terminal",
+    },
+    {
+      status: "paused",
+      outcome: null,
+      expired: false,
+      error: "trial_attempt_not_terminal",
+    },
+    {
       status: "blocked",
-      reason: "synthetic_failure",
-      executionStatus: "blocked",
-      cleanupConfirmed: true,
-      recoveryIds: [] as string[],
-      secondaryFailures: [] as string[],
-    };
-    const complete = {
-      ...snapshot,
-      status: "completed",
-      executionStatus: "completed",
-      reason: "coordinator_task_workspace_review_completed",
-      primaryFailure: null,
-      workspaceResult: { workspaceId: null, changedPaths: ["source.txt"] },
-    };
-    const cancelResult = () => {
-      if (scenario === "cancel-throws" || scenario === "deadline-cancel-throws")
-        throw Error("synthetic-secret");
-      if (
-        scenario === "cancel-other-id" ||
-        scenario === "deadline-cancel-other-id"
-      )
-        return { ...snapshot, requestId: "other" };
-      if (scenario === "cancel-unknown")
-        return {
-          ...snapshot,
-          status: "unknown",
-          cleanupConfirmed: false,
-          recoveryIds: ["recovery-synthetic"],
-        };
-      if (scenario === "cancel-running")
-        return { ...snapshot, status: "running" };
-      if (scenario === "cancel-secondary")
-        return { ...snapshot, secondaryFailures: ["synthetic_secondary"] };
-      if (scenario === "cancel-secondary-missing")
-        return { ...snapshot, secondaryFailures: undefined };
-      if (scenario === "deadline")
-        return {
-          ...snapshot,
-          status: "cancelled",
-          executionStatus: "cancelled",
-        };
-      return snapshot;
-    };
-    const result = await runInNewContext(body, {
-      Error,
-      Buffer,
-      AbortController,
-      JSON,
-      process: { stderr: {} },
+      outcome: null,
+      expired: false,
+      error: "trial_attempt_not_terminal",
+    },
+    {
+      status: "unconfirmed",
+      outcome: null,
+      expired: false,
+      error: "trial_attempt_not_terminal",
+    },
+  ] as const) {
+    const evidence: Record<string, unknown> = {};
+    const deadline = new AbortController();
+    const terminal = new AbortController();
+    const signalled = "terminalSignal" in variant;
+    const pair = { taskId: "t", attemptId: "a", workspaceId: "direct" };
+    const access = {};
+    const confirm = () => true;
+    const calls: string[] = [];
+    let timed: (() => void) | undefined;
+    const execution = runInNewContext(body, {
       assert,
-      path,
-      mode: "direct",
-      root: "synthetic-root",
-      readStoredExecutionFixture: (fixtureRoot: string, value: string) => {
-        assert.equal(fixtureRoot, "synthetic-root");
-        return JSON.parse(value);
-      },
-      principalId: "local.email.test@example.invalid",
-      parent: "synthetic-parent",
-      base: "base",
-      preflight: false,
-      projectId: "synthetic",
-      randomUUID: () => "workspace-id",
-      prepareFixtureRecovery: (input: unknown) => input,
-      hash: () => "fixed-hash",
-      verifyWorkspaceOutputBytes,
+      evidence,
+      deadline,
+      signal: terminal.signal,
+      AbortSignal,
+      assertActive: () =>
+        assert.ok(!terminal.signal.aborted, "workspace_verification_cancelled"),
+      pair,
+      split: access,
+      confirmPrincipal: confirm,
+      step: undefined,
+      deadlineTimer: null,
+      directDiagnostic: false,
       setTimeout: (callback: () => void, ms: number) => {
         assert.equal(ms, 20 * 60_000);
-        expire = callback;
+        calls.push("deadline-installed");
+        timed = callback;
         return 1;
       },
-      clearTimeout: () => {
-        cleared++;
+      clearTimeout: (timer: number) => {
+        assert.equal(timer, 1);
+        calls.push("deadline-cleared");
       },
-      captureWorkspaceTaskDiagnostic: () => ({
-        available: true,
-        finish: () => ({ captureStatus: "captured", events: [], closed: true }),
-      }),
-      verified: { capability: {} },
-      getRepository: () => ({ status: "blocked" }),
-      readRepositoryNetworkHosts: () => ({
-        status: "ready",
-        policies: { codex: { policyHash: "a".repeat(64) } },
-      }),
-      readState: () => {
-        if (scenario === "state-blocked") return { status: "blocked" };
-        const singleTask = {
-          principalId:
-            scenario === "state-principal"
-              ? "other"
-              : "local.email.test@example.invalid",
-          taskId: scenario === "state-task" ? "other" : snapshot.taskId,
-          attemptId:
-            scenario === "state-attempt" ? "other" : snapshot.attemptId,
-          operationId:
-            scenario === "state-operation" ? "other" : snapshot.operationId,
-          phase: scenario === "state-nonterminal" ? "running" : "settled",
-          status:
-            scenario === "state-status"
-              ? "unknown"
-              : success
-                ? "completed"
-                : "cancelled",
-          reason:
-            scenario === "state-reason"
-              ? "other"
-              : success
-                ? complete.reason
-                : snapshot.reason,
-          cleanupConfirmed: scenario !== "state-cleanup",
-          recoveryIds: scenario === "state-recovery" ? ["other"] : [],
-        };
-        const queue = {
-          queueId: scenario === "state-other-id" ? "other" : snapshot.requestId,
-          projectId: scenario === "state-project" ? "other" : "synthetic",
-          ownerGeneration: scenario === "state-owner" ? "live" : null,
-          singleTask,
-        };
-        const stored = {
-          queueEntries: scenario === "state-missing" ? [] : [queue],
-          leaseIntents:
-            scenario === "state-lease" ? [{ queueId: snapshot.requestId }] : [],
-        };
-        return {
-          status: "completed",
-          lockReleased: scenario !== "state-lock",
-          value: {
-            payloadSha256: JSON.stringify(stored),
-          },
-        };
-      },
-      git: (_root: string, args: string[]) =>
-        args[0] === "rev-parse" ? "base" : "staged.txt",
-      fs: {
-        readFileSync: (file: string, encoding?: string) => {
-          const content =
-            {
-              "source.txt": "DIRECT_OK\n",
-              "dirty.txt": "EXISTING_DIRTY\n",
-              "staged.txt": "EXISTING_STAGE\n",
-              "unselected.txt": "EXISTING_UNTRACKED\n",
-            }[path.basename(file)] ?? "index";
-          return encoding ? content : Buffer.from(content);
-        },
-      },
-      executeWorkspace: () => {
-        throw Error("unexpected_workspace_operation");
-      },
-      permitted: () => true,
-      owner: {
-        start: async (_command: unknown, signal: AbortSignal) => {
-          starts++;
-          assert.equal(signal.aborted, false);
-          if (scenario === "before-accept") throw Error("task_start_failed");
-          if (scenario === "start-blocked")
-            return {
-              status: "blocked",
-              requestId: null,
-              reason: "synthetic_rejected",
+      runWorkspaceTrialAttempt: async (
+        actualAccess: object,
+        actualPair: object,
+        signal: AbortSignal,
+        principal: () => boolean,
+      ) => {
+        calls.push("start-and-wait");
+        assert.equal(actualAccess, access);
+        assert.equal(actualPair, pair);
+        assert.equal(signal.aborted, false);
+        assert.equal(principal, confirm);
+        assert.ok(timed);
+        if (variant.expired) timed();
+        if (signalled) terminal.abort();
+        await Promise.resolve();
+        assert.equal(signal.aborted, variant.expired || signalled);
+        calls.push("result");
+        return variant.status === "terminal"
+          ? {
+              status: variant.status,
+              attempt: { ...pair, outcome: variant.outcome },
+            }
+          : {
+              status: variant.status,
+              ...(variant.status === "unconfirmed" && {
+                recoveryId: "same-recovery",
+              }),
             };
-          return { status: "accepted", requestId: snapshot.requestId };
-        },
-        wait: async (id: string) => {
-          waits++;
-          assert.equal(id, snapshot.requestId);
-          events.push("wait");
-          if (scenario.startsWith("deadline")) {
-            expire();
-            if (scenario !== "deadline")
-              return {
-                ...snapshot,
-                status: "cancelled",
-                executionStatus: "cancelled",
-                reason: "original_terminal",
-                recoveryIds: ["same-exact-recovery"],
-              };
-            return cancelResult();
-          }
-          if (!success) throw Error("task_wait_failed");
-          return complete;
-        },
-        cancel: async (id: string) => {
-          cancels++;
-          assert.equal(id, snapshot.requestId);
-          events.push("cancel");
-          await Promise.resolve();
-          events.push("cancel-result");
-          return cancelResult();
-        },
-        close: async () => {
-          closes++;
-          events.push("close");
-          if (scenario === "close-fails") throw Error("synthetic-secret");
-        },
       },
-    });
-    assert.equal(starts, 1, scenario);
-    assert.equal(
-      waits,
-      ["before-accept", "start-blocked"].includes(scenario) ? 0 : 1,
-      scenario,
-    );
-    assert.equal(closes, 1, scenario);
-    assert.ok(cleared >= 1, scenario);
-    assert.equal(
-      cancels,
-      success || ["before-accept", "start-blocked"].includes(scenario) ? 0 : 1,
-      scenario,
-    );
-    assert.equal(events.at(-1), "close", scenario);
-    if (cancels)
-      assert.ok(
-        events.indexOf("cancel-result") < events.indexOf("close"),
-        scenario,
+    }) as Promise<unknown>;
+    if (variant.error)
+      await assert.rejects(
+        execution,
+        (error: { message: string }) =>
+          error.message.split("\n")[0] === variant.error,
       );
-    assert.equal(result.limitedProbePassed, scenario === "success", scenario);
+    else await execution;
+    assert.deepEqual(calls, [
+      "deadline-installed",
+      "start-and-wait",
+      "result",
+      "deadline-cleared",
+    ]);
+    assert.equal(evidence.attemptStatus, variant.status);
+    assert.equal(evidence.attemptOutcome, variant.outcome ?? undefined);
     assert.equal(
-      result.stateVerified,
-      scenario === "success" || scenario === "deadline" ? true : undefined,
-      scenario,
+      evidence.recoveryId,
+      variant.status === "unconfirmed" ? "same-recovery" : undefined,
     );
-    assert.equal(result.closeConfirmed, scenario !== "close-fails", scenario);
-    if (stateFailures.includes(scenario)) {
-      assert.equal(result.task.status, "completed");
-      assert.equal(result.failureStep, "verify_state");
-    }
-    if (scenario.startsWith("deadline")) assert.equal(result.timedOut, true);
-    if (scenario.startsWith("deadline-cancel")) {
-      assert.equal(result.task.requestId, snapshot.requestId);
-      assert.equal(result.task.reason, "original_terminal");
-      assert.equal(result.task.cleanupConfirmed, true);
-      assert.equal(result.task.recoveryIds[0], "same-exact-recovery");
-      assert.equal(result.cancellationResultObserved, false);
-    }
-    if (scenario === "cancel-unknown")
-      assert.equal(result.task.recoveryIds[0], "recovery-synthetic");
-    if (scenario === "cancel-secondary")
-      assert.equal(result.task.secondaryFailures[0], "synthetic_secondary");
-    if (
-      [
-        "cancel-throws",
-        "cancel-other-id",
-        "deadline-cancel-throws",
-        "deadline-cancel-other-id",
-      ].includes(scenario)
-    )
-      assert.equal(
-        result.cancellationFailure,
-        "workspace_verification_cancel_unconfirmed",
-      );
-    assert.equal(JSON.stringify(result).includes("synthetic-secret"), false);
+    assert.equal(deadline.signal.aborted, variant.expired);
   }
 });
+
+/** 最初の終了証跡が不明なら、元の終端結果と同じ回復参照を残して止まる。 @trace ERB-IT-021 */
+test("終了後の初回照合が不明なら元の試行と回復参照を保持し変更確認へ進まない", async () => {
+  const source = fs.readFileSync(
+    new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
+    "utf8",
+  );
+  const begin = source.indexOf("  const workspaceId = randomUUID();");
+  const end = source.indexOf("\n  return evidence;", begin);
+  assert.ok(begin >= 0 && end > begin);
+  const body = stripTypeScriptTypes(
+    `(async () => { ${source.slice(begin, end)}\nreturn evidence; })()`,
+  );
+  for (const fault of [
+    "unknown-with-reference",
+    "unknown-without-reference",
+    "exception",
+  ]) {
+    const fixtureRoot = path.resolve("fixture");
+    const principalId = "fixture-principal";
+    const authority = {
+      root: fixtureRoot,
+      principalId,
+      authorizeWorkRead: () => true,
+      authorizeWorkWrite: () => true,
+    };
+    const pair = {
+      taskId: "fixture-task",
+      attemptId: "fixture-attempt",
+      workspaceId: "direct",
+    };
+    const calls: string[] = [];
+    const { signal } = new AbortController();
+    const report = await (runInNewContext(body, {
+      assert,
+      path,
+      AbortController,
+      AbortSignal,
+      signal,
+      assertActive: () => assert.equal(signal.aborted, false),
+      Error,
+      root: fixtureRoot,
+      base: "base",
+      preflight: false,
+      directDiagnostic: false,
+      mode: "direct",
+      roles: codexExecutorRoles,
+      verified: { capability: {} },
+      fixtureTaskId: pair.taskId,
+      fixtureEmail: "fixture@example.invalid",
+      createLocalPrincipalId: () => principalId,
+      readLocalGitPrincipal: () => principalId,
+      resolveLocalDefinitionAccess: () => authority,
+      permitted: () => true,
+      randomUUID: () => "unused-isolation-id",
+      hash: () => "baseline-index",
+      fs: {
+        readFileSync: (file: string) => {
+          assert.equal(file, path.join(fixtureRoot, ".git", "index"));
+          return Buffer.from("index");
+        },
+      },
+      setTimeout: () => 1,
+      clearTimeout: (timer: number) => assert.equal(timer, 1),
+      queueVerificationAttempt: async () => {
+        calls.push("admit");
+        return {
+          status: "queued",
+          taskId: pair.taskId,
+          attemptId: pair.attemptId,
+        };
+      },
+      runWorkspaceTrialAttempt: async (
+        _access: unknown,
+        target: typeof pair,
+      ) => {
+        calls.push("wait");
+        assert.equal(target.taskId, pair.taskId);
+        assert.equal(target.attemptId, pair.attemptId);
+        assert.equal(target.workspaceId, pair.workspaceId);
+        return {
+          status: "terminal",
+          attempt: { ...pair, outcome: "completed" },
+        };
+      },
+      trialDefinition: () => ({}),
+      verifySettledWorkspaceTrial: (
+        _repository: unknown,
+        _access: unknown,
+        target: typeof pair,
+      ) => {
+        calls.push("settlement");
+        assert.equal(target.attemptId, pair.attemptId);
+        if (fault === "exception")
+          throw new Error("SYNTHETIC_FREE_FORM_NOT_A_CODE");
+        return {
+          status: "unconfirmed",
+          ...(fault === "unknown-with-reference" && {
+            recoveryId: "same-recovery",
+          }),
+        };
+      },
+      readRegisteredWorkspace: () =>
+        assert.fail("workspace_changes_after_unknown_forbidden"),
+      git: () => assert.fail("git_after_unknown_forbidden"),
+    }) as Promise<Record<string, unknown>>);
+    assert.deepEqual(calls, ["admit", "wait", "settlement"]);
+    assert.equal(report.attemptStatus, "terminal");
+    assert.equal(report.attemptOutcome, "completed");
+    assert.equal(JSON.stringify(report.splitAttempt), JSON.stringify(pair));
+    assert.equal(
+      report.recoveryId,
+      fault === "unknown-with-reference" ? "same-recovery" : undefined,
+    );
+    assert.equal(report.failureStep, "verify_split_completion");
+    assert.equal(
+      report.primaryFailure,
+      fault === "exception"
+        ? "workspace_verification_exception"
+        : "trial_completion_unconfirmed",
+    );
+    assert.doesNotMatch(
+      JSON.stringify(report),
+      /SYNTHETIC_FREE_FORM_NOT_A_CODE/u,
+    );
+    assert.equal(report.completion, undefined);
+    assert.equal(report.runtimeClean, false);
+    assert.equal(report.closeConfirmed, false);
+    assert.equal(report.limitedProbePassed, false);
+  }
+});
+
+// 旧セッションの期限／結果／回復の契約は、上の分割試行の期限・初回終了照合と
+// workspace-attempt-run.contract.test.ts の同一試行・取消・再発行なしで検証する。
 
 /**
  * 通信例外は許可済み分類だけを保持する。
@@ -874,8 +809,8 @@ test("HTTP試験器は期限超過と本文清掃のabortを区別する", async
   ];
   for (const { route, scenario } of [
     "/api/repositories/fixture/workspaces?limit=20",
-    "/api/repositories/fixture/ai-requests",
-    "/api/workbench/overview",
+    "/api/repositories/fixture/tasks/task.fixture/attempts/latest",
+    "/api/session",
     "/api/repositories/fixture/workspaces/",
   ].flatMap((route) => scenarios.map((scenario) => ({ route, scenario })))) {
     let expire!: () => void;
@@ -984,6 +919,8 @@ test("Workspace実AI試験CLIは同意なしと未知引数を起動前に拒否
     [],
     ["--unknown"],
     ["--external-send-confirmed", "--retry"],
+    ["--start-claude-executor"],
+    ["--external-send-confirmed-claude-executor", "--external-send-confirmed"],
   ]) {
     assert.throws(
       () =>
@@ -1022,12 +959,23 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
     source.lastIndexOf("export const verificationResult"),
   );
   for (const scenario of [
+    "unsupported-node",
+    "signal-registration-fails",
+    "signal-before-work",
+    "signal-during-attempt",
+    "signal-during-cleanup",
+    "signal-during-release",
+    "signal-release-unconfirmed",
     "success",
     "direct-diagnostic",
     "cleanup-fails",
     "task-failed-clean",
     "linked-parent",
+    "source-before-unavailable",
     "source-changed",
+    "source-commit-changed",
+    "source-tree-changed",
+    "source-identity-changed",
     "source-unknown",
     "storage-blocked",
     "unexpected-mode",
@@ -1042,7 +990,12 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
     let deletions = 0;
     let consoleReport = "";
     let sourceReads = 0;
+    let repositoryChecks = 0;
+    let dockerChecks = 0;
+    const stderr: string[] = [];
     const saved: string[] = [];
+    const signals = new EventEmitter();
+    let pendingTerminalSignal = false;
     const processState = {
       argv: [
         "node",
@@ -1051,17 +1004,42 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
           ? "--external-send-confirmed-direct-diagnostic"
           : "--preflight",
       ],
+      versions: {
+        node: scenario === "unsupported-node" ? "24.11.9" : "24.12.0",
+      },
       cwd: () => path.resolve("fixture"),
       exitCode: 0,
-      stderr: { write: () => undefined },
+      stderr: { write: (message: string) => stderr.push(message) },
+      on: (signal: string, handler: () => void) => {
+        signals.on(signal, handler);
+        if (signal === "SIGTERM" && scenario === "signal-registration-fails")
+          throw Error("synthetic_signal_registration_failure");
+      },
+      removeListener: (signal: string, handler: () => void) => {
+        if (signal === "SIGINT" && scenario === "signal-during-release")
+          signals.emit(signal);
+        signals.removeListener(signal, handler);
+        if (signal === "SIGINT" && scenario === "signal-release-unconfirmed")
+          throw Error("synthetic_signal_release_failure");
+      },
     };
     const execution = runInNewContext(
       stripTypeScriptTypes(`${body}\nmain();`),
       {
         assert,
         path,
-        observeServerDevelopmentSource: () => {
+        isSupportedNodeVersion,
+        bindWorkspaceVerificationCancellation,
+        waitForSignalDelivery: async () => {
+          if (!pendingTerminalSignal) return;
+          pendingTerminalSignal = false;
+          signals.emit("SIGINT");
+        },
+        Error,
+        selectWorkspaceTrialRoles,
+        observeWorkspaceVerificationSource: () => {
           sourceReads++;
+          if (scenario === "source-before-unavailable") return null;
           if (sourceReads > 1 && scenario === "source-unknown")
             throw new Error("synthetic_observation_unknown");
           return {
@@ -1070,11 +1048,25 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
               sourceReads > 1 && scenario === "source-changed"
                 ? "different"
                 : "same",
-            sourceIdentitySha256: "identity",
+            sourceIdentitySha256:
+              sourceReads > 1 && scenario === "source-identity-changed"
+                ? "different-identity"
+                : "identity",
+            crddCommit:
+              sourceReads > 1 && scenario === "source-commit-changed"
+                ? "different-commit"
+                : "source-commit",
+            crddTree:
+              sourceReads > 1 && scenario === "source-tree-changed"
+                ? "different-tree"
+                : "source-tree",
           };
         },
         process: processState,
-        getRepository: () => ({ status: "completed", capability: {} }),
+        getRepository: () => {
+          repositoryChecks++;
+          return { status: "completed", capability: {} };
+        },
         resolveVerifiedRepositoryRoot: () => processState.cwd(),
         resolveRepositoryRuntimeDataPaths: () => ({
           tests: path.join(processState.cwd(), ".crdd", "tests"),
@@ -1082,17 +1074,40 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
         observeRepositoryRuntimeDataArea: () => ({
           status: scenario === "linked-parent" ? "blocked" : "ready",
         }),
-        observeVerificationDockerInventory: () => ({
-          containers: [],
-          networks: [],
-        }),
+        observeVerificationDockerInventory: () => {
+          dockerChecks++;
+          if (scenario === "signal-before-work" && dockerChecks === 1)
+            signals.emit("SIGINT");
+          return { containers: [], networks: [] };
+        },
         assessVerificationDockerInventory: () => ({ status: "verified" }),
         assessFixtureRemoval: () => ({
           eligible: scenario !== "storage-blocked",
           reason: "synthetic",
         }),
-        verify: async (_parent: string, mode: string) => {
+        verify: async (
+          _parent: string,
+          mode: string,
+          _preflight: boolean,
+          _directDiagnostic: boolean,
+          _roles: unknown,
+          signal: AbortSignal,
+        ) => {
           verifyCalls++;
+          if (scenario === "signal-during-attempt") {
+            let cancellationCount = 0;
+            signal.addEventListener("abort", () => cancellationCount++);
+            signals.emit("SIGINT");
+            signals.emit("SIGTERM");
+            await Promise.resolve();
+            assert.equal(signal.aborted, true);
+            assert.equal(cancellationCount, 1);
+            return {
+              mode,
+              limitedProbePassed: false,
+              recoveryId: "same-attempt",
+            };
+          }
           return {
             mode:
               scenario === "unexpected-mode"
@@ -1136,6 +1151,8 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
           },
           rmSync: (value: string) => {
             deletions++;
+            if (scenario === "signal-during-cleanup" && deletions === 1)
+              pendingTerminalSignal = true;
             if (scenario === "cleanup-fails" && value.endsWith("direct"))
               throw new Error("EPERM");
           },
@@ -1151,10 +1168,80 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
         },
       },
     );
-    if (scenario === "linked-parent") {
+    if (scenario === "unsupported-node") {
+      assert.equal(await execution, undefined);
+      assert.equal(processState.exitCode, 2);
+      assert.deepEqual(stderr, [
+        "workspace_verification_node_version_unsupported\n",
+      ]);
+      assert.deepEqual(
+        [
+          repositoryChecks,
+          sourceReads,
+          dockerChecks,
+          writes,
+          verifyCalls,
+          deletions,
+        ],
+        [0, 0, 0, 0, 0, 0],
+      );
+    } else if (scenario === "signal-registration-fails") {
+      assert.equal(await execution, undefined);
+      assert.equal(processState.exitCode, 2);
+      assert.deepEqual(stderr, [
+        "workspace_verification_cancellation_binding_failed\n",
+      ]);
+      assert.deepEqual(
+        [repositoryChecks, sourceReads, dockerChecks, writes],
+        [0, 0, 0, 0],
+      );
+    } else if (scenario === "signal-before-work") {
+      await assert.rejects(execution, /workspace_verification_cancelled/u);
+      assert.equal(verifyCalls, 0);
+      assert.equal(writes, 0);
+    } else if (scenario === "signal-during-attempt") {
+      await execution;
+      assert.equal(processState.exitCode, 2);
+      const report = JSON.parse(saved.at(-1) ?? "null");
+      assert.equal(report.cancellationRequested, true);
+      assert.equal(report.results[0]?.recoveryId, "same-attempt");
+      assert.equal(report.fixtureRootsRemoved, false);
+      assert.equal(verifyCalls, 1);
+      assert.equal(deletions, 0);
+    } else if (scenario === "signal-during-cleanup") {
+      await execution;
+      assert.equal(processState.exitCode, 2);
+      const report = JSON.parse(saved.at(-1) ?? "null");
+      assert.equal(report.cancellationRequested, true);
+      assert.equal(report.fixtureRootsRemoved, false);
+      assert.equal(verifyCalls, 2);
+      assert.equal(deletions, 1);
+    } else if (
+      scenario === "signal-during-release" ||
+      scenario === "signal-release-unconfirmed"
+    ) {
+      await execution;
+      const report = JSON.parse(saved.at(-1) ?? "null");
+      assert.equal(processState.exitCode, 2);
+      assert.equal(verifyCalls, 2);
+      assert.equal(
+        report.cancellationRequested,
+        scenario === "signal-during-release" ? true : undefined,
+      );
+      assert.equal(
+        report.signalListenerCleanupUnconfirmed,
+        scenario === "signal-release-unconfirmed" ? true : undefined,
+      );
+    } else if (scenario === "linked-parent") {
       await assert.rejects(execution, /verification_parent_invalid/u);
       assert.equal(writes, 0);
       assert.equal(freshRoots, 0);
+    } else if (scenario === "source-before-unavailable") {
+      await assert.rejects(execution, /verification_source_unobserved/u);
+      assert.equal(sourceReads, 1);
+      assert.equal(writes, 0);
+      assert.equal(freshRoots, 0);
+      assert.equal(verifyCalls, 0);
     } else if (scenario.startsWith("fresh-")) {
       await execution;
       const report = JSON.parse(consoleReport);
@@ -1195,6 +1282,8 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
         ].includes(scenario),
       );
       assert.equal(sourceReads, 2);
+      assert.equal(report.crddCommit, "source-commit");
+      assert.equal(report.crddTree, "source-tree");
       assert.equal(report.sourceUnchanged, !scenario.startsWith("source-"));
       assert.equal(
         processState.exitCode,
@@ -1211,20 +1300,13 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
           "direct_fixture_removal_failed",
         ]);
     }
+    assert.equal(signals.listenerCount("SIGINT"), 0, scenario);
+    assert.equal(signals.listenerCount("SIGTERM"), 0, scenario);
   }
 });
 
-/**
- * 合成Root清掃は実行終了だけでなく、保存義務と元fixtureの一致で判断する。
- * @trace ERB-IT-021
- * @precondition 保存・Git・Filesystemは有限代役であり、実AIとDockerは起動しない。
- * @stimulus 保守・Owner・読取り・解放失敗、義務残存、baseline差、Gitとlink差を与える。
- * @observation eligibilityとOwnerの解放回数。
- * @oracle 不明と差異は清掃不可、Directの意図したdirtyは許容する。
- * @cleanup VMだけで完結し、実FileとProcessを作らない。
- * @boundary 正式試験Toolの削除直前Gate。
- */
-test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する", () => {
+/** 分割保存の清掃は試行・回復の確定と同じGit実体を前提とする。 @trace ERB-IT-021 */
+test("分割保存の検証は元の試行・作業領域・回復を照合できなければ清掃を認めない", () => {
   const source = fs.readFileSync(
     new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
     "utf8",
@@ -1233,389 +1315,283 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
     source.indexOf("function assessFixtureRemoval("),
     source.indexOf("async function main()"),
   );
-  const emptyKeys = [
-    "operations",
-    "unresolvedRecoveries",
-    "pendingDeliveries",
-    "historyPending",
-    "leaseIntents",
-    "workspaces",
-    "results",
-    "resultReceipts",
-    "decisions",
-    "blockers",
-    "leaseEvidence",
-  ];
-  for (const scenario of [
-    "direct",
-    "isolated",
-    "transfer",
-    "history-config-missing",
-    "history-config-changed",
-    "history-root-unavailable",
-    "owner",
-    "read",
-    "release",
-    "ai-physical-version-mismatch",
-    ...emptyKeys,
-    "queue-duplicate",
-    "generation",
-    "task-reference",
-    "worktree",
-    "ref",
-    "canonical",
-    "reparse",
-    "nested-reparse",
-    "unknown-mode",
-    "isolated-history-extra",
-    "isolated-result-extra",
-    "isolated-result-missing",
-    "isolated-workspace-mismatch",
-    "isolated-lease-evidence-unexpected",
-    "isolated-lease-parent-unknown",
-    "isolated-lease-parent-not-empty",
-    "isolated-transfer-expired",
-    "isolated-post-result-loss",
-    "isolated-git-parents",
-    "ai-direct",
-    "isolated-ai",
-    "ai-phase",
-    "ai-status",
-    "ai-cleanup",
-    "ai-recovery",
-    "ai-request-mismatch",
-    "ai-history-missing",
-    "ai-lease-missing",
-    "ai-lease-duplicate",
-    "ai-lease-pair-mismatch",
-    "ai-extra-queue",
-    "ai-maintain-zero",
-    "ai-maintain-blocked",
-    "ai-maintain-two",
-    "ai-post-task-retained",
-    "isolated-ai-post-result-loss",
-  ]) {
-    const snapshot: Record<string, unknown> = Object.fromEntries(
-      emptyKeys
-        .filter((k) => !["pendingDeliveries", "resultReceipts"].includes(k))
-        .map((k) => [k, []]),
-    );
-    const queueEntries = ["queue-a", "queue-b"].map((queueId) => ({
-      queueId,
-      generation: 1,
-      state: "queued",
-      ownerGeneration: null,
-      workspaceId: null,
-      resultReference: null,
-      resumeCondition: null,
-    }));
-    const projects = [
-      {
-        projectId: "project.workspace-verification",
-        tasks: [
-          {
-            definition: { id: "task-a" },
-            state: "ready",
-            startPhase: "none",
-            retryCount: 0,
-            attemptId: null,
-            authorityBindingId: null,
-            operationId: null,
-            supersededBy: null,
-            recoveryObligations: [],
-          },
-        ],
-      },
-    ];
-    Object.assign(snapshot, { queueEntries, projects });
-    snapshot.managedExecutions = projects.map((project) => ({
-      projectId: project.projectId,
-      tasks: project.tasks.map((task) =>
-        Object.assign(task, { taskId: task.definition.id }),
-      ),
-    }));
-    const firstQueue = queueEntries[0];
-    const firstTask = projects[0]?.tasks[0];
-    assert.ok(firstQueue && firstTask);
-    const isIsolated =
-      scenario === "isolated" || scenario.startsWith("isolated-");
-    snapshot.repositoryBindingId = "binding";
-    if (isIsolated) {
-      Object.assign(firstQueue, { generation: 6, state: "cancelled" });
-      snapshot.historyPending = [
-        {
-          id: "workspace-ws",
-          outcome: "cancelled",
-          cleanup: "confirmed",
-          primaryFailure: null,
-        },
-      ];
-      const merge = {
-        contract: "crdd-execution-model/workspace-merge-receipt/v1",
-        repositoryBindingId: "binding",
-        projectId: "project.workspace-verification",
-        milestoneId: "milestone-a",
-        queueId: "queue-a",
-        identity: "workspace-merge-op",
-        value: {
-          recordKind: "workspace-merge",
-          workspaceId: "ws",
-          operationId: "op",
-          baseCommit: "base",
-          targetBranch: "main",
-          expectedTargetHead: "base",
-          sourceCommit: "source",
-          mergeCommit: "merge",
-        },
-      };
-      const records = [merge];
-      snapshot.results = records;
-      if (scenario === "isolated-lease-evidence-unexpected")
-        snapshot.leaseEvidence = ["acquired", "released"].map(
-          (disposition) => ({
-            repositoryBindingId: "binding",
-            projectId: "project.workspace-verification",
-            content: {
-              kind: "project-operation",
-              queueId: "queue-a",
-              ownerGeneration: "owner-workspace",
-              ownerProcessId: 7,
-              disposition,
-            },
-          }),
-        );
-      if (scenario === "isolated-history-extra")
-        Object.assign(snapshot, {
-          historyPending: [...(snapshot.historyPending as unknown[]), {}],
-        });
-      if (scenario === "isolated-result-extra") records.push(merge);
-      if (scenario === "isolated-result-missing") records.pop();
-    }
-    const isAi = scenario.startsWith("ai-") || scenario.includes("isolated-ai");
-    if (isAi) {
-      const singleTask = {
-        principalId: "local.email.test@example.invalid",
-        mode: "workspace_edit",
-        phase: scenario === "ai-phase" ? "running" : "settled",
-        status: scenario === "ai-status" ? "blocked" : "completed",
-        reason: null,
-        cleanupConfirmed: scenario !== "ai-cleanup",
-        recoveryIds: scenario === "ai-recovery" ? ["recovery"] : [],
-      };
-      snapshot.queueEntries = [
-        ...queueEntries,
-        {
-          queueId: "request-abc",
-          historySettled: false,
-          projectId: "project.workspace-verification",
-          milestoneId: null,
-          generation: 7,
-          state: "completed",
-          ownerGeneration: null,
-          workspaceId: null,
-          resultReference: null,
-          resumeCondition: null,
-          singleTask,
-        },
-        ...(scenario === "ai-extra-queue"
-          ? [{ queueId: "request-other" }]
-          : []),
-      ];
-      snapshot.historyPending = [
-        ...(snapshot.historyPending as unknown[]),
-        ...(scenario === "ai-history-missing"
-          ? []
-          : [
-              {
-                id: "request-abc",
-                outcome: "completed",
-                cleanup: "confirmed",
-                primaryFailure: null,
-              },
-            ]),
-      ];
-      const taskLeases = ["acquired", "released"].map((disposition) => ({
-        repositoryBindingId: "binding",
-        projectId: "project.workspace-verification",
-        content: {
-          kind: "project-operation",
-          queueId: "request-abc",
-          ownerGeneration: "task-owner",
-          ownerProcessId: 7,
-          disposition,
-        },
-      }));
-      if (scenario === "ai-lease-missing") taskLeases.pop();
-      if (scenario === "ai-lease-duplicate") {
-        const first = taskLeases[0];
-        assert.ok(first);
-        taskLeases.push(first);
-      }
-      if (scenario === "ai-lease-pair-mismatch") {
-        const end = taskLeases[1];
-        assert.ok(end);
-        end.content.ownerGeneration = "other";
-      }
-      snapshot.leaseEvidence = [
-        ...(snapshot.leaseEvidence as unknown[]),
-        ...taskLeases,
-      ];
-    }
-    if (emptyKeys.includes(scenario)) snapshot[scenario] = [{}];
-    if (scenario === "queue-duplicate") queueEntries.splice(1, 1, firstQueue);
-    if (scenario === "generation") Object.assign(firstQueue, { generation: 2 });
-    if (scenario === "task-reference")
-      Object.assign(firstTask, { operationId: "unexpected" });
-    let releases = 0;
-    let transferCalls = 0;
-    let maintenanceCalls = 0;
-    const parentPath = path.resolve("fixture");
-    const result = runInNewContext(
-      stripTypeScriptTypes(
-        `const snapshot=JSON.parse(snapshotJson); const readState=()=>{if(scenario!=='owner')onSnapshotRead();return {status: ['read','owner'].includes(scenario)?'blocked':'completed',lockReleased:scenario!=='release',value:{payloadSha256:JSON.stringify(snapshot)}};}; const readStoredExecutionFixture=(_root,payload)=>{if(scenario==="ai-physical-version-mismatch")throw Error("fixture_version_changed");return JSON.parse(payload);}; let configurationReads=0; const Date={now:()=>123456}; const getRepositoryFromWorkingDirectory=()=>scenario==="history-root-unavailable"?{status:"blocked"}:{status:"completed",capability:{}}; const readCoordinatorConfig=()=>{configurationReads++;return scenario==="history-config-missing"?{status:"blocked"}:{status:"ready",config:{historyRetentionDays:scenario==="history-config-changed"&&configurationReads>1?31:30}};}; const retireStateRecords=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onMaintain();if(scenario==='ai-maintain-blocked')return{status:'blocked',reason:'synthetic_save_failure'};if(scenario!=='ai-post-task-retained'){snapshot.queueEntries=snapshot.queueEntries.map(q=>q.queueId==='request-abc'?{...q,historySettled:true}:q);snapshot.historyPending=snapshot.historyPending.filter(q=>q.id!=='request-abc');snapshot.leaseEvidence=snapshot.leaseEvidence.filter(q=>q.content.queueId!=='request-abc');}if(scenario==='isolated-ai-post-result-loss')snapshot.results=[];return{status:'completed',reason:'coordinator_terminal_records_retired',value:scenario==='ai-maintain-zero'?0:scenario==='ai-maintain-two'?2:1};}; const transferHistory=(input,binding,now)=>{assert.equal(input.historyRetentionDays,30);assert.equal(input.revalidate(30),true);assert.equal(input.revalidate(31),false);assert.equal(binding,"binding");assert.equal(now,123456);onTransfer();snapshot.historyPending=[];if(scenario==='isolated-post-result-loss')snapshot.results=[];return {status:scenario==='transfer'?'blocked':'completed',reason:'coordinator_history_transferred',value:{recorded:isIsolated?1:0,expired:scenario==='isolated-transfer-expired'?1:0}};}; ${body}\nconst mode=scenario==='unknown-mode'?'../escape':isIsolated?'isolated':'direct'; assessFixtureRemoval(parentPath,mode,{mode,preflightOnly:!isAi,requestId:scenario==='ai-request-mismatch'?'request-bad':'request-abc',task:{requestId:'request-abc',status:'completed',reason:null,executionStatus:'completed',cleanupConfirmed:true,primaryFailure:null,recoveryIds:[],secondaryFailures:[]},base:'base',mergeCommit:'merge',sourceCommit:'source',mergeOperationId:'op',workspaceId:scenario==='isolated-workspace-mismatch'?'other':isIsolated?'ws':null});`,
-      ),
-      {
-        assert,
-        path,
-        parentPath,
-        scenario,
-        isIsolated,
-        isAi,
-        onMaintain: () => {
-          maintenanceCalls++;
-        },
-        snapshotJson: JSON.stringify(snapshot),
-        projectId: "project.workspace-verification",
-        onTransfer: () => {
-          transferCalls++;
-        },
-        deriveCoordinatorRepositoryBindingId: () => "binding",
-        onSnapshotRead: () => {
-          releases++;
-        },
-        getRepository: () => ({ status: "completed", capability: {} }),
-        prepareFixtureRecovery: (input: unknown) => input,
-        resolveRepositoryRuntimeDataPaths: () => ({
-          locks: path.join(
-            parentPath,
-            isIsolated ? "isolated" : "direct",
-            ".crdd",
-            "lock",
-          ),
-        }),
-        git: (_root: string, args: string[]) =>
-          args[0] === "rev-list"
-            ? scenario === "isolated-git-parents"
-              ? "wrong"
-              : "merge base source"
-            : args[0] === "worktree"
-              ? scenario === "worktree"
-                ? "worktree root\nworktree other"
-                : "worktree root"
-              : args[0] === "for-each-ref"
-                ? scenario === "ref"
-                  ? "unexpected"
-                  : ""
-                : args[0] === "rev-parse"
-                  ? args[1]?.endsWith("^{tree}")
-                    ? "tree"
-                    : isIsolated
-                      ? "merge"
-                      : "base"
-                  : args[0] === "diff"
-                    ? "staged.txt"
-                    : "",
-        fs: {
-          realpathSync: {
-            native: (p: string) => (scenario === "canonical" ? "other" : p),
-          },
-          lstatSync: (p: string) => {
-            if (
-              scenario === "isolated-lease-parent-unknown" &&
-              p.endsWith("lock")
-            )
-              throw Object.assign(new Error("unobservable"), {
-                code: "EACCES",
-              });
-            return {
-              isSymbolicLink: () =>
-                scenario === "reparse" ||
-                (scenario === "nested-reparse" && p.endsWith("child")),
-              isDirectory: () =>
-                p.endsWith("lock") ||
-                (scenario === "nested-reparse" && !p.endsWith("child")),
-            };
-          },
-          readdirSync: (p: string) =>
-            p.endsWith("lock")
-              ? scenario === "isolated-lease-parent-not-empty"
-                ? ["unexpected"]
-                : []
-              : ["child"],
-          readFileSync: (p: string) =>
-            p.endsWith("source.txt")
-              ? "DIRECT_OK\n"
-              : p.endsWith("dirty.txt")
-                ? "EXISTING_DIRTY\n"
-                : p.endsWith("staged.txt")
-                  ? "EXISTING_STAGE\n"
-                  : "EXISTING_UNTRACKED\n",
-        },
-      },
-    );
-    assert.equal(
-      result.eligible,
-      ["direct", "isolated", "ai-direct", "isolated-ai"].includes(scenario),
-      scenario,
-    );
-    assert.equal(
-      releases,
-      scenario === "ai-request-mismatch"
-        ? 0
+  const parent = path.resolve("synthetic-split-preflight");
+  const root = path.join(parent, "direct");
+  const area = path.join(root, ".crdd");
+  const config = path.join(area, "config");
+  const workspaces = path.join(area, "workspaces");
+  const locks = path.join(area, "lock");
+  const direct = path.join(workspaces, "direct");
+  const works = path.join(area, "works");
+  const recovery = path.join(area, "recovery");
+  const gitArea = path.join(root, ".git");
+  const content = new Map([
+    ["source.txt", "DIRECT_OK\n"],
+    ["dirty.txt", "EXISTING_DIRTY\n"],
+    ["staged.txt", "EXISTING_STAGE\n"],
+    ["unselected.txt", "EXISTING_UNTRACKED\n"],
+  ]);
+  for (const preflightOnly of [true, false])
+    for (const condition of [
+      "closed",
+      "pending",
+      "queued",
+      "recovery",
+      "late-recovery",
+      "recovery-root-unconfirmed",
+      "recovery-records-unconfirmed",
+      "unknown",
+      "config-directory",
+      "merge",
+      "link",
+      "nested-link",
+      "root-alias",
+      "unknown-mode",
+      "worktree-remaining",
+      "git-ref-remaining",
+      "lock-held",
+      "baseline-content-changed",
+      "staged-path-changed",
+      "git-unknown",
+      "branch-advanced",
+      ...(preflightOnly
+        ? []
         : [
-              "owner",
-              "canonical",
-              "reparse",
-              "nested-reparse",
-              "unknown-mode",
-            ].includes(scenario)
-          ? 0
-          : ["ai-direct", "isolated-ai"].includes(scenario)
-            ? 3
-            : [
-                  "ai-post-task-retained",
-                  "isolated-ai-post-result-loss",
-                  "direct",
-                  "isolated",
-                  "isolated-post-result-loss",
-                ].includes(scenario)
-              ? 2
-              : 1,
-      scenario,
-    );
-    if (scenario === "ai-physical-version-mismatch") {
-      assert.equal(result.reason, "fixture_cleanup_unconfirmed");
-      assert.equal(maintenanceCalls, 0);
+            "wrong-attempt",
+            "wrong-workspace",
+            "wrong-principal",
+            "settlement-unknown",
+            "settlement-unknown-no-ref",
+            "changed-terminal-proof",
+            "configuration-changed",
+            "foreign-task",
+            "failed",
+            "activity-pending",
+          ]),
+    ] as const) {
+      const pair = {
+        taskId: "fixture-task",
+        attemptId: "fixture-attempt",
+        workspaceId: "direct",
+      };
+      const completion = {
+        status: "settled",
+        ...pair,
+        outcome: condition === "failed" ? "failed" : "completed",
+      };
+      const trialCoordinatorConfig = "fixture coordinator config";
+      const activity = path.join(area, "execution-intelligence");
+      const directories = new Map<string, string[]>([
+        [root, [".crdd", ".git", ...content.keys()]],
+        [
+          area,
+          [
+            "config",
+            "lock",
+            "recovery",
+            "works",
+            "workspaces",
+            ...(condition === "unknown" ? ["unregistered-fixture"] : []),
+            ...(!preflightOnly ? ["execution-intelligence"] : []),
+          ],
+        ],
+        [
+          config,
+          [
+            "ai-selection.json",
+            ...(!preflightOnly ? ["coordinator.json"] : []),
+            "external-send-policy.json",
+            "repository-manifest.json",
+          ],
+        ],
+        [
+          direct,
+          [
+            "queue.json",
+            ...(condition === "pending" ? ["queue.json.pending"] : []),
+          ],
+        ],
+        [workspaces, ["direct"]],
+        [works, ["decisions", "objectives", "tasks"]],
+        ...["decisions", "objectives", "tasks"].map(
+          (name): [string, string[]] => [
+            path.join(works, name),
+            !preflightOnly && name === "tasks"
+              ? [
+                  `${pair.taskId}.json`,
+                  ...(condition === "foreign-task" ? ["foreign.json"] : []),
+                ]
+              : [],
+          ],
+        ),
+        ...(!preflightOnly
+          ? [
+              [
+                activity,
+                condition === "activity-pending"
+                  ? ["history.pending.jsonl"]
+                  : ["history.jsonl"],
+              ] as [string, string[]],
+            ]
+          : []),
+        [locks, condition === "lock-held" ? ["workspace.dispatch.lock"] : []],
+        [recovery, condition === "recovery" ? ["work-write.fixture.json"] : []],
+        [gitArea, condition === "merge" ? ["MERGE_HEAD"] : []],
+      ]);
+      if (condition === "config-directory") {
+        directories.set(path.join(config, "ai-selection.json"), ["unexpected"]);
+      }
+      const recoveryAccess = Object.freeze({});
+      const gate = runInNewContext(
+        stripTypeScriptTypes(`
+        const fs = { ...fixtureFs, readdirSync: (...args) => [...fixtureFs.readdirSync(...args)] };
+        ${body}
+        assessFixtureRemoval(parent, mode, evidence, roles);
+      `),
+        {
+          assert,
+          path,
+          parent,
+          mode: condition === "unknown-mode" ? "../escape" : "direct",
+          roles: codexExecutorRoles,
+          evidence: {
+            mode: "direct",
+            preflightOnly,
+            base: "fixture-base",
+            attemptOutcome: condition === "failed" ? "failed" : "completed",
+            splitAttempt:
+              condition === "wrong-workspace"
+                ? { ...pair, workspaceId: "other" }
+                : pair,
+            completion,
+          },
+          trialCoordinatorConfig,
+          fixtureTaskId: pair.taskId,
+          fixtureEmail: "test@example.invalid",
+          createLocalPrincipalId: () => "fixture-principal",
+          resolveLocalDefinitionAccess: () => ({
+            root,
+            principalId:
+              condition === "wrong-principal" ? "other" : "fixture-principal",
+            authorizeWorkRead: () => true,
+          }),
+          trialDefinition: (expected: string) => {
+            assert.equal(expected, "DIRECT_OK\n");
+            return "fixture-definition";
+          },
+          verifySettledWorkspaceTrial: (
+            _cap: unknown,
+            _access: unknown,
+            target: typeof pair,
+            definition: string,
+          ) => {
+            assert.equal(target, pair);
+            assert.equal(definition, "fixture-definition");
+            assert.deepEqual(directories.get(recovery), []);
+            if (condition === "settlement-unknown")
+              return {
+                status: "unconfirmed",
+                recoveryId: "same-original-recovery",
+              };
+            if (condition === "settlement-unknown-no-ref")
+              return { status: "unconfirmed" };
+            if (condition === "wrong-attempt")
+              return { ...completion, attemptId: "other" };
+            if (condition === "changed-terminal-proof")
+              return { ...completion, launchGeneration: "other-generation" };
+            return completion;
+          },
+          getRepository: () => ({ status: "completed", capability: {} }),
+          resolveRepositoryRuntimeDataPaths: () => ({
+            config,
+            workspaces,
+            locks,
+          }),
+          prepareFixtureRecovery: () =>
+            condition === "recovery-root-unconfirmed" ? null : recoveryAccess,
+          observeWorkMaintenanceStorage: (access: unknown) => {
+            assert.equal(access, recoveryAccess);
+            return condition === "recovery-records-unconfirmed"
+              ? "unknown"
+              : "work";
+          },
+          fixtureFs: {
+            lstatSync: (file: string) => ({
+              isSymbolicLink: () =>
+                (condition === "link" && file === direct) ||
+                (condition === "nested-link" &&
+                  file === path.join(direct, "queue.json")),
+              isDirectory: () => directories.has(file),
+              isFile: () => !directories.has(file),
+            }),
+            readdirSync: (directory: string) => {
+              const files = directories.get(directory);
+              assert.ok(files);
+              return [...files];
+            },
+            readFileSync: (file: string) =>
+              file === path.join(direct, "queue.json")
+                ? condition === "queued"
+                  ? '[{"taskId":"fixture","attemptId":"fixture"}]\n'
+                  : "[]\n"
+                : path.basename(file) === "coordinator.json"
+                  ? condition === "configuration-changed"
+                    ? "other config"
+                    : trialCoordinatorConfig
+                  : condition === "baseline-content-changed" &&
+                      path.basename(file) === "dirty.txt"
+                    ? "unexpected content"
+                    : content.get(path.basename(file)),
+            realpathSync: {
+              native: (file: string) =>
+                condition === "root-alias" && file === root
+                  ? path.join(parent, "another")
+                  : file,
+            },
+          },
+          git: (_root: string, command: string[]) => {
+            switch (command[0]) {
+              case "worktree":
+                return condition === "worktree-remaining"
+                  ? `worktree ${root}\nworktree remaining`
+                  : `worktree ${root}`;
+              case "for-each-ref":
+                return condition === "git-ref-remaining"
+                  ? "refs/heads/crdd/workspace/remaining"
+                  : "";
+              case "rev-parse":
+                if (condition === "git-unknown") throw Error("git_unobserved");
+                return condition === "branch-advanced"
+                  ? "other-head"
+                  : "fixture-base";
+              case "diff":
+                if (condition === "late-recovery")
+                  directories.set(recovery, ["work-write.fixture.json"]);
+                return condition === "staged-path-changed"
+                  ? "another.txt"
+                  : "staged.txt";
+              default:
+                return assert.fail("unexpected_git_command");
+            }
+          },
+        },
+      );
+      assert.equal(gate.eligible, condition === "closed", condition);
+      assert.equal(
+        gate.terminalVerified,
+        !preflightOnly && (condition === "closed" || condition === "failed")
+          ? true
+          : undefined,
+        condition,
+      );
+      assert.equal(
+        gate.recoveryId,
+        condition === "settlement-unknown"
+          ? "same-original-recovery"
+          : undefined,
+        condition,
+      );
     }
-    if (
-      ["canonical", "reparse", "nested-reparse", "unknown-mode"].includes(
-        scenario,
-      )
-    )
-      assert.equal(transferCalls, 0, scenario);
-    if (
-      ![
-        "direct",
-        "isolated",
-        "transfer",
-        "isolated-transfer-expired",
-        "isolated-post-result-loss",
-        "ai-direct",
-        "isolated-ai",
-      ].includes(scenario)
-    )
-      assert.equal(transferCalls, 0, scenario);
-  }
 });
 
 /**
@@ -1629,6 +1605,198 @@ test("Workspace清掃Gateは保存義務・baseline・Git実体を照合する",
  * @responsibility 不完全観測を空配列へ畳まず、意味上の構成差をHashへ反映する。
  * @boundary 正式試験器と有限代役の局所境界。実AI・実Dockerなし。
  */
+test("Isolationの清掃は実試行とマージ先の確定したGit結果を照合する", () => {
+  const source = fs.readFileSync(
+    new URL("../system/manual/verify-workspace-ai.ts", import.meta.url),
+    "utf8",
+  );
+  const body = stripTypeScriptTypes(
+    source.slice(
+      source.indexOf("function assessFixtureRemoval("),
+      source.indexOf("async function main()"),
+    ),
+  );
+  const parent = path.resolve("synthetic-isolation");
+  const root = path.join(parent, "isolated");
+  const area = path.join(root, ".crdd");
+  const config = path.join(area, "config");
+  const locks = path.join(area, "lock");
+  const workspaces = path.join(area, "workspaces");
+  const direct = path.join(workspaces, "direct");
+  const works = path.join(area, "works");
+  const queue = path.join(direct, "queue.json");
+  const recovery = path.join(area, "recovery");
+  const fixed = {
+    taskId: "fixture-task",
+    attemptId: "fixture-attempt",
+    workspaceId: "fixture-workspace",
+  };
+  const proof = {
+    status: "settled",
+    ...fixed,
+    outcome: "completed",
+    launchGeneration: "fixture-launch",
+  };
+  for (const scenario of [
+    "closed",
+    "merge-head-differs",
+    "merge-parents-differ",
+    "merge-tree-differs",
+    "git-dirty",
+    "isolation-still-registered",
+    "foreign-recovery",
+    "proof-unavailable-after-git",
+    "result-replaced-after-git",
+  ] as const) {
+    const dirs = new Map<string, string[]>([
+      [root, [".git", ".crdd"]],
+      [path.join(root, ".git"), []],
+      [area, ["config", "lock", "recovery", "works", "workspaces"]],
+      [
+        config,
+        [
+          "ai-selection.json",
+          "coordinator.json",
+          "external-send-policy.json",
+          "repository-manifest.json",
+        ],
+      ],
+      [locks, []],
+      [
+        recovery,
+        scenario === "foreign-recovery" ? ["work-write.foreign.json"] : [],
+      ],
+      [works, ["decisions", "objectives", "tasks"]],
+      [path.join(works, "decisions"), []],
+      [path.join(works, "objectives"), []],
+      [path.join(works, "tasks"), [`${fixed.taskId}.json`]],
+      [
+        workspaces,
+        [
+          "direct",
+          ...(scenario === "isolation-still-registered"
+            ? [fixed.workspaceId]
+            : []),
+        ],
+      ],
+      [direct, ["queue.json"]],
+      [path.join(workspaces, fixed.workspaceId), []],
+    ]);
+    let checkedGit = false;
+    let settlementReads = 0;
+    const gate = runInNewContext(
+      `const fs = { ...fixtureFs, readdirSync: (...args) => [...fixtureFs.readdirSync(...args)] };\n${body}\nassessFixtureRemoval(parent, "isolated", evidence, roles);`,
+      {
+        assert,
+        path,
+        parent,
+        roles: codexExecutorRoles,
+        evidence: {
+          mode: "isolated",
+          base: "base",
+          mergeCommit: "merged",
+          mergeTargetHead: "target",
+          sourceCommit: "source",
+          workspaceId: fixed.workspaceId,
+          splitAttempt: fixed,
+          attemptOutcome: "completed",
+          completion: proof,
+        },
+        getRepository: () => ({ status: "completed", capability: {} }),
+        resolveRepositoryRuntimeDataPaths: () => ({
+          config,
+          locks,
+          workspaces,
+        }),
+        prepareFixtureRecovery: () => ({}),
+        observeWorkMaintenanceStorage: () => "work",
+        trialCoordinatorConfig: "fixture-config",
+        fixtureTaskId: fixed.taskId,
+        fixtureEmail: "fixture@example.invalid",
+        createLocalPrincipalId: () => "fixture-principal",
+        resolveLocalDefinitionAccess: () => ({
+          root,
+          principalId: "fixture-principal",
+          authorizeWorkRead: () => true,
+        }),
+        trialDefinition: () => ({}),
+        verifySettledWorkspaceTrial: (
+          _root: unknown,
+          _access: unknown,
+          pair: unknown,
+        ) => {
+          settlementReads++;
+          assert.equal(pair, fixed);
+          assert.equal(checkedGit, true);
+          assert.deepEqual(dirs.get(recovery), []);
+          if (scenario === "proof-unavailable-after-git")
+            return {
+              status: "unconfirmed",
+              recoveryId: "same-isolation-recovery",
+            };
+          if (scenario === "result-replaced-after-git")
+            return { ...proof, launchGeneration: "another-launch" };
+          return proof;
+        },
+        fixtureFs: {
+          realpathSync: { native: (name: string) => name },
+          lstatSync: (name: string) => ({
+            isSymbolicLink: () => false,
+            isDirectory: () => dirs.has(name),
+            isFile: () => !dirs.has(name),
+          }),
+          readdirSync: (name: string) => {
+            const found = dirs.get(name);
+            assert.ok(found);
+            return [...found];
+          },
+          readFileSync: (name: string) =>
+            name === queue ? "[]\n" : "fixture-config",
+        },
+        git: (_root: string, args: string[]) => {
+          switch (args[0]) {
+            case "worktree":
+              return `worktree ${root}`;
+            case "for-each-ref":
+              return "";
+            case "status":
+              return scenario === "git-dirty" ? " M accidental" : "";
+            case "rev-list":
+              return scenario === "merge-parents-differ"
+                ? "merged wrong-origin source"
+                : "merged target source";
+            case "rev-parse":
+              if (args[1] === "HEAD")
+                return scenario === "merge-head-differs" ? "another" : "merged";
+              if (args[1] === "source^{tree}") checkedGit = true;
+              return scenario === "merge-tree-differs" &&
+                args[1] === "source^{tree}"
+                ? "another-tree"
+                : "tree";
+            default:
+              return assert.fail("unexpected Git command");
+          }
+        },
+      },
+    );
+    assert.equal(gate.eligible, scenario === "closed", scenario);
+    assert.equal(
+      gate.recoveryId,
+      scenario === "proof-unavailable-after-git"
+        ? "same-isolation-recovery"
+        : undefined,
+      scenario,
+    );
+    if (scenario === "closed") {
+      assert.equal(settlementReads, 1);
+      assert.equal(gate.terminalVerified, true);
+    } else {
+      assert.equal(gate.terminalVerified, undefined);
+    }
+  }
+});
+
+/** inventoryの欠測を誤って成功にしないことを確認する。 @trace ERB-IT-021 */
 test("実inventory Readerは欠測を拒否しIPAMとOptions差を比較へ搬送する", () => {
   const source = fs.readFileSync(
     new URL("../support/ai-verification-http.ts", import.meta.url),
@@ -1996,568 +2164,6 @@ test("Docker比較は標準ID差を区別し不明・構成差・利用者資源
 });
 
 /**
- * 実AI試験CLIは明示同意と固定Provider以外を起動前に拒否する。
- * @trace ERB-IT-021
- * @precondition 正式CLIを未同意又は不正引数で起動する。
- * @stimulus 同意なし、未知Provider、余剰引数。
- * @observation exit64と案内だけ。
- * @oracle Server／Docker／Provider要求へ進まない。
- * @cleanup 子Processの終了を待つ。
- * @responsibility Server／Docker／Provider要求へ進まない。
- * @boundary 正式試験器と有限代役の局所境界。実AI・実Dockerなし。
- */
-test("実AI試験CLIは明示同意と固定Provider以外を起動前に拒否する", () => {
-  const script = fileURLToPath(
-    new URL("../system/manual/verify-readonly-ai.ts", import.meta.url),
-  );
-  for (const args of [
-    [],
-    ["--provider", "claude"],
-    ["--provider", "unknown", "--external-send-confirmed"],
-    ["--provider", "claude", "--external-send-confirmed", "extra"],
-  ]) {
-    let status: number | null = null;
-    try {
-      execFileSync(process.execPath, [script, ...args], {
-        timeout: 15_000,
-        stdio: "pipe",
-      });
-    } catch (error) {
-      status = (error as { status: number }).status;
-    }
-    assert.equal(status, 64);
-  }
-});
-
-/**
- * 読取り試験の実本文で観測失敗後の元Task処置を確認する。
- * @responsibility 一次通信診断、同一IDの取消結果、closeを独立して保持する。
- * @trace ERB-IT-021
- * @precondition HTTP・Task・Docker観測は有限代役であり実Effectを持たない。
- * @stimulus 受付前拒否、HTTP期限・切断、取消失敗・別ID・回復待ち、close失敗。
- * @observation 起動一回・取消最大一回、待機順序、元診断とexact回復参照。
- * @oracle 元失敗を上書きせず、unknownを成功にせず、結果本文を保存しない。
- * @cleanup VMのPromiseを完了する。実AI・Docker・保持領域は使わない。
- * @boundary 正式読取りTool本文と有限代役。
- */
-test("読取り試験は元HTTP診断と同じTaskの取消結果を保持して閉じる", async () => {
-  const source = fs.readFileSync(
-    new URL("../system/manual/verify-readonly-ai.ts", import.meta.url),
-    "utf8",
-  );
-  const start = source.indexOf("  let primaryFailure:");
-  const end = source.indexOf("\n}\nawait main().catch", start);
-  assert.ok(start > 0 && end > start);
-  const body = stripTypeScriptTypes(
-    `(async () => { ${source.slice(start, end)} })()`,
-  );
-  for (const scenario of [
-    "success",
-    "before-accept",
-    "accept-unknown",
-    "http-timeout",
-    "connection-reset",
-    "cancel-unknown",
-    "cancel-throws",
-    "cancel-other-id",
-    "cancel-secondary",
-    "close-fails",
-    "deadline-cancel",
-    "deadline-cancel-throws",
-    "client-close-only",
-    "client-and-owner-close",
-  ]) {
-    let starts = 0;
-    let observes = 0;
-    let httpCancels = 0;
-    let ownerCancels = 0;
-    let clockReads = 0;
-    const events: string[] = [];
-    const output: string[] = [];
-    const processState = { exitCode: 0 };
-    const snapshot = {
-      requestId: "request-synthetic",
-      status: "blocked",
-      reason: "synthetic_cancelled",
-      executionStatus: "cancelled",
-      primaryFailure: null,
-      cleanupConfirmed: true,
-      recoveryIds: [] as string[],
-      secondaryFailures: [] as string[],
-      facts: [{ text: "synthetic-untrusted-content" }],
-      sharedAnalysis: [],
-      additionalInferences: [],
-      nextOptions: [],
-    };
-    const transport = new Error("workbench_verification_transport_failed", {
-      cause: {
-        failureClass: "headers_unobserved",
-        timedOut: scenario === "http-timeout",
-        transportCode: scenario === "http-timeout" ? "ETIMEDOUT" : "ECONNRESET",
-        secret: "synthetic-secret",
-      },
-    });
-    const timing = createReadonlyVerificationTiming();
-    await runInNewContext(body, {
-      timing,
-      Error,
-      assert,
-      Buffer,
-      projectVerificationTransportFailure,
-      provider: "claude",
-      randomUUID: () => "synthetic",
-      choice: { provider: "claude", model: "opus", effort: "medium" },
-      permitted: () => true,
-      verified: { capability: {} },
-      Date: { now: () => (clockReads++ === 0 ? 0 : 600_001) },
-      readRepositoryNetworkHosts: () => ({
-        status: "ready",
-        policies: { claude: { policyHash: "a".repeat(64) } },
-      }),
-      createWorkbenchAiVerificationHttpClient: async () => ({
-        start: async (request: { requestId: string }) => {
-          assert.equal(request.requestId, snapshot.requestId);
-          starts++;
-          if (scenario === "before-accept") throw transport;
-          if (scenario === "accept-unknown")
-            throw Error("workbench_ai_http_start_outcome_unknown");
-          if (scenario.startsWith("client-"))
-            throw new Error("workbench_ai_http_start_outcome_unknown", {
-              cause: {
-                requestId: snapshot.requestId,
-                clientCleanupConfirmed: true,
-              },
-            });
-          return { status: "accepted", requestId: snapshot.requestId };
-        },
-        observe: async () => {
-          observes++;
-          if (scenario === "success")
-            return {
-              ...snapshot,
-              status: "completed",
-              executionStatus: "completed",
-            };
-          if (scenario.startsWith("deadline-"))
-            return { ...snapshot, status: "running" };
-          throw transport;
-        },
-        cancel: async (id: string) => {
-          assert.equal(id, snapshot.requestId);
-          httpCancels++;
-          events.push("http-cancel");
-          if (scenario === "deadline-cancel-throws") throw transport;
-          return snapshot;
-        },
-        close: async () => {
-          if (scenario.startsWith("client-")) {
-            events.push("client-close");
-            throw new Error(
-              "workbench_verification_client_process_cleanup_unknown",
-            );
-          }
-        },
-      }),
-      owner: {
-        cancel: async (id: string) => {
-          assert.equal(id, snapshot.requestId);
-          ownerCancels++;
-          events.push("owner-cancel");
-          await Promise.resolve();
-          events.push("cancel-result");
-          if (scenario === "cancel-throws") throw Error("synthetic-secret");
-          if (scenario === "cancel-other-id")
-            return { ...snapshot, requestId: "other-request" };
-          if (scenario === "cancel-unknown" || scenario.startsWith("client-"))
-            return {
-              ...snapshot,
-              status: "unknown",
-              cleanupConfirmed: false,
-              recoveryIds: ["recovery-synthetic"],
-            };
-          if (scenario === "cancel-secondary")
-            return { ...snapshot, secondaryFailures: ["synthetic_secondary"] };
-          return snapshot;
-        },
-      },
-      handle: {
-        baseUrl: "http://127.0.0.1:1",
-        close: async () => {
-          events.push("close");
-          assert.equal(timing.snapshot().subscriptionsClosed, true);
-          if (scenario === "close-fails") {
-            return new Promise<void>((_resolve, reject) =>
-              queueMicrotask(() => {
-                const before = timing.snapshot();
-                channel("http.server.request.start").publish({
-                  request: {
-                    url: "/api/workbench/overview",
-                    socket: { localPort: 1, localAddress: "127.0.0.1" },
-                  },
-                  response: {},
-                });
-                assert.deepEqual(timing.snapshot(), before);
-                reject(Error("synthetic_close"));
-              }),
-            );
-          }
-          if (scenario === "client-and-owner-close")
-            throw Error("synthetic_close");
-        },
-      },
-      canonical: () => ({ commit: "fixed", context: "fixed" }),
-      before: { commit: "fixed", context: "fixed" },
-      inventory: { containers: [], networks: [] },
-      observeVerificationDockerInventory: () => ({}),
-      assessVerificationDockerInventory: (
-        _before: unknown,
-        _after: unknown,
-        clean: boolean,
-      ) => ({ status: clean ? "verified" : "blocked" }),
-      console: { log: (v: string) => output.push(v) },
-      process: processState,
-      delay: async () => {
-        throw Error("unexpected_wait");
-      },
-    });
-    assert.equal(output.length, 1, scenario);
-    const serialized = output[0];
-    assert.ok(serialized, scenario);
-    const report = JSON.parse(serialized);
-    assertReadonlyTiming(report.httpTiming);
-    assert.equal(starts, 1, scenario);
-    assert.equal(
-      observes,
-      ["before-accept", "accept-unknown"].includes(scenario) ||
-        scenario.startsWith("client-")
-        ? 0
-        : 1,
-      scenario,
-    );
-    assert.equal(report.limitedProbePassed, scenario === "success", scenario);
-    assert.equal(
-      processState.exitCode,
-      scenario === "success" ? 0 : 2,
-      scenario,
-    );
-    assert.equal(
-      ownerCancels,
-      [
-        "success",
-        "before-accept",
-        "accept-unknown",
-        "deadline-cancel",
-        "deadline-cancel-throws",
-      ].includes(scenario)
-        ? 0
-        : 1,
-      scenario,
-    );
-    assert.equal(
-      httpCancels,
-      scenario.startsWith("deadline-") ? 1 : 0,
-      scenario,
-    );
-    assert.equal(events.at(-1), "close", scenario);
-    assert.equal(
-      report.acceptedRequestId,
-      ["before-accept", "accept-unknown"].includes(scenario)
-        ? null
-        : snapshot.requestId,
-      scenario,
-    );
-    assert.equal(serialized.includes("synthetic-secret"), false, scenario);
-    assert.equal(
-      serialized.includes("synthetic-untrusted-content"),
-      false,
-      scenario,
-    );
-    if (ownerCancels)
-      assert.deepEqual(
-        events,
-        scenario.startsWith("client-")
-          ? ["owner-cancel", "cancel-result", "client-close", "close"]
-          : ["owner-cancel", "cancel-result", "close"],
-        scenario,
-      );
-    if (scenario === "http-timeout" || scenario === "connection-reset") {
-      assert.equal(
-        report.primaryFailure,
-        "workbench_verification_transport_failed",
-      );
-      assert.equal(
-        report.transportFailure.timedOut,
-        scenario === "http-timeout",
-      );
-      assert.equal(
-        report.transportFailure.transportCode,
-        scenario === "http-timeout" ? "ETIMEDOUT" : "ECONNRESET",
-      );
-      assert.equal(report.timedOut, false);
-      assert.equal(report.failureStep, "observe");
-      assert.equal(report.cancellationResultObserved, true);
-    }
-    if (scenario === "cancel-unknown")
-      assert.deepEqual(report.result.recoveryIds, ["recovery-synthetic"]);
-    if (scenario.startsWith("client-")) {
-      assert.equal(
-        report.primaryFailure,
-        "workbench_ai_http_start_outcome_unknown",
-      );
-      assert.equal(report.acceptedRequestId, snapshot.requestId);
-      assert.equal(report.result.requestId, snapshot.requestId);
-      assert.deepEqual(report.result.recoveryIds, ["recovery-synthetic"]);
-      assert.equal(
-        report.clientCloseFailure,
-        "workbench_verification_client_process_cleanup_unknown",
-      );
-      assert.equal(
-        report.closeFailure,
-        scenario === "client-and-owner-close" ? "synthetic_close" : null,
-      );
-      assert.equal(report.closeConfirmed, false);
-    }
-    if (scenario === "cancel-secondary")
-      assert.deepEqual(report.result.secondaryFailures, [
-        "synthetic_secondary",
-      ]);
-    if (
-      ["cancel-throws", "cancel-other-id", "deadline-cancel-throws"].includes(
-        scenario,
-      )
-    ) {
-      assert.equal(report.cancellationResultObserved, false, scenario);
-      assert.equal(
-        report.cancellationFailure,
-        "readonly_verification_cancel_unconfirmed",
-        scenario,
-      );
-      assert.equal(
-        report.primaryFailure,
-        "workbench_verification_transport_failed",
-        scenario,
-      );
-    }
-    if (scenario === "close-fails") {
-      assert.equal(
-        report.primaryFailure,
-        "workbench_verification_transport_failed",
-      );
-      assert.equal(report.closeFailure, "synthetic_close");
-      assert.equal(report.result.requestId, snapshot.requestId);
-    }
-  }
-});
-
-/**
- * 正式試験mainは公開HTTPで一回だけ依頼し失敗と終了観測を分ける。
- * @trace ERB-IT-021
- * @precondition 正式main本文と公開HTTPを使い、Provider OwnerとCLI観測だけ有限代役へ置く。
- * @stimulus 成功、標準世代差、一次失敗＋close失敗、cleanup不明を与える。
- * @observation start一回、固定Input、最終評価と終了Code。
- * @oracle 外部AIなしで本文搬送を維持し、失敗をclose又は比較成功で消さない。
- * @cleanup 実loopback ServerとSocketをcloseする。
- * @boundary Source本文の結合であり、実AI又は実Docker再実行ではない。
- * @responsibility 外部AIなしで本文搬送を維持し、失敗をclose又は比較成功で消さない。
- */
-test("正式試験mainは公開HTTPで一回だけ依頼し失敗と終了観測を分ける", async () => {
-  const root = fileURLToPath(new URL("../../../../", import.meta.url));
-  const surface = await readProjectViewData(root);
-  const source = fs.readFileSync(
-    new URL("../system/manual/verify-readonly-ai.ts", import.meta.url),
-    "utf8",
-  );
-  const body = source.slice(
-    source.indexOf("async function main()"),
-    source.indexOf("\nawait main().catch"),
-  );
-  assert.ok(body.length > 100);
-  for (const scenario of [
-    "success",
-    "generation",
-    "primary-close",
-    "cleanup",
-    "after-paused",
-    "after-restarting",
-    "before-paused",
-    "before-restarting",
-  ] as const) {
-    let starts = 0;
-    let observation = 0;
-    const output: string[] = [];
-    const processState = {
-      argv: [
-        "node",
-        "script",
-        "--provider",
-        "claude",
-        "--external-send-confirmed",
-      ],
-      cwd: () => root,
-      stderr: { write: () => true },
-      exitCode: 0,
-    };
-    const snapshot = {
-      resultAvailable: true,
-      requestId: "synthetic-verification",
-      mode: "read_only_advice" as const,
-      executionSelection: executionSelection("advice", {
-        provider: "claude",
-        model: "claude-opus-5-5",
-        effort: "medium",
-      }),
-      status: "completed" as const,
-      executionStatus: "completed",
-      reason: null,
-      cleanupConfirmed: scenario !== "cleanup",
-      recoveryIds: [],
-      secondaryFailures: [],
-      facts: [{ text: "synthetic", references: ["PROJECT_CONTEXT.md"] }],
-      sharedAnalysis: [],
-      additionalInferences: [],
-      nextOptions: [],
-    };
-    const fakeOwner = {
-      start: async (input: {
-        requestId: string;
-        contextReferences: string[];
-        mode: string;
-        choice: { provider: string; model: string; effort: string };
-      }) => {
-        starts++;
-        snapshot.requestId = input.requestId;
-        assert.deepEqual([...input.contextReferences], ["PROJECT_CONTEXT.md"]);
-        assert.equal(input.mode, "read_only_advice");
-        assert.equal("externalSendConfirmed" in input, false);
-        assert.deepEqual(JSON.parse(JSON.stringify(input.choice)), {
-          provider: "claude",
-          model: "claude-opus-5-5",
-          effort: "medium",
-        });
-        if (scenario === "primary-close") throw new Error("synthetic_primary");
-        return {
-          status: "accepted" as const,
-          requestId: snapshot.requestId,
-          reason: null,
-        };
-      },
-      observe: async () => snapshot,
-      cancel: async () => snapshot,
-      close: async () => {},
-    };
-    const selection = { config: selectionConfig(), identity: "a".repeat(64) };
-    const execution = runInNewContext(
-      stripTypeScriptTypes(`${body}\nmain();`),
-      {
-        assert,
-        createHash,
-        Buffer,
-        join,
-        URLSearchParams,
-        Error,
-        getModelCatalog,
-        process: processState,
-        randomUUID: () => "synthetic-verification",
-        console: { log: (v: string) => output.push(v) },
-        execFileSync: () => {
-          throw new Error("git_process_forbidden");
-        },
-        readRepositoryRevision: (
-          repository: Parameters<typeof readRepositoryRevision>[0],
-        ) => {
-          const expected = readRepositoryRevision(repository);
-          const previous = process.env.GIT_DIR;
-          try {
-            process.env.GIT_DIR = join(root, "nonexistent-synthetic-git-dir");
-            const actual = readRepositoryRevision(repository);
-            assert.deepEqual(actual, expected);
-            return actual;
-          } finally {
-            if (previous === undefined) delete process.env.GIT_DIR;
-            else process.env.GIT_DIR = previous;
-          }
-        },
-        readFileSync: () => Buffer.from("synthetic context"),
-        readGitUser: () => ({
-          status: "completed",
-          name: "Fixture",
-          email: "test@example.invalid",
-        }),
-        createLocalPrincipalId,
-        getRepository,
-        readRepositoryNetworkHosts,
-        readRepositoryAiSelection: () => ({
-          status: "available",
-          reason: null,
-          snapshot: selection,
-        }),
-        readProjectViewData: async () => surface,
-        openTaskSession: () => fakeOwner,
-        startWorkbench: async (input: Parameters<typeof startWorkbench>[0]) => {
-          const handle = await startWorkbench(input);
-          return {
-            ...handle,
-            close: async () => {
-              await handle.close();
-              if (scenario === "primary-close")
-                throw new Error("synthetic_close");
-            },
-          };
-        },
-        createWorkbenchAiVerificationHttpClient,
-        createReadonlyVerificationTiming,
-        projectVerificationTransportFailure,
-        assessVerificationDockerInventory,
-        observeVerificationDockerInventory: () => {
-          const value = structuredClone(base);
-          if (scenario === "before-paused")
-            (value.containers[0] as { state: string }).state = "paused";
-          if (scenario === "before-restarting")
-            (value.containers[0] as { state: string }).state = "restarting";
-          if (observation++ > 0) {
-            if (scenario === "generation")
-              (value.networks[0] as { id: string }).id = id(101);
-            if (scenario === "after-paused")
-              (value.containers[0] as { state: string }).state = "paused";
-            if (scenario === "after-restarting")
-              (value.containers[0] as { state: string }).state = "restarting";
-          }
-          return value;
-        },
-        delay: () => Promise.resolve(),
-      },
-    );
-    if (scenario.startsWith("before-")) {
-      await assert.rejects(execution, /docker_preflight_unconfirmed/u);
-      assert.equal(starts, 0);
-      continue;
-    }
-    await execution;
-    assert.equal(starts, 1, JSON.stringify(output));
-    const result = JSON.parse(output.at(-1) ?? "null");
-    assertReadonlyTiming(result.httpTiming);
-    assert.equal(result.fullE2eVerified, false);
-    assert.equal(result.wholeRepositoryUnchangedClaimed, false);
-    assert.equal(result.projectContextUnchanged, true);
-    assert.equal(result.revisionUnchanged, true);
-    assert.equal(
-      result.limitedProbePassed,
-      scenario === "success" || scenario === "generation",
-    );
-    assert.equal(
-      processState.exitCode,
-      scenario === "success" || scenario === "generation" ? 0 : 2,
-    );
-    if (scenario === "generation")
-      assert.equal(result.resources.standardNetworkIdentityChanged, true);
-    if (scenario === "primary-close") {
-      assert.ok(result.primaryFailure);
-      assert.equal(result.closeFailure, "synthetic_close");
-    }
-  }
-});
-
-/**
  * 正常な実Byteだけを受理する。
  * @responsibility UTF-8の長さとHashを本文なしで返すことを確認する。
  * @trace ERB-IT-021
@@ -2642,547 +2248,30 @@ test("本文一致でも変更Pathが不明又は過剰なら拒否する", () =
     );
 });
 
-/**
- * 実Task保存と公開HTTPを接続し耐久受付後も同じOwnerが継続する。
- * @responsibility 通常完了・明示取消・応答喪失を同IDで観測し自動再送しない。
- * @trace ERB-IT-021
- * @trace PRL-IT-013
- * @precondition 自己生成合成Repository、実Writer、loopback HTTPだけを使う。
- * @stimulus 通常受付、取消、accepted直後のClient接続破棄。
- * @observation 実HTTP結果、Task ID、abort、join、保存記録と終了後状態。
- * @oracle 受付は実行完了を待たず、切断では取消されず、明示取消だけが伝播する。
- * @cleanup Server・Task Ownerをjoinし、技術区画0とLease終端後に自己Rootだけ除去。
- * @boundary Workbench公開HTTP→本番Task Owner→実Writer。executeだけ合成、AI／Dockerなし。
- */
-for (const transport of ["tool-child-process"] as const) {
-  test(`実保存付きHTTPは受付と実行を分離し応答喪失でも同じTaskを継続する ${transport}`, async (t) => {
-    const parent = path.resolve(import.meta.dirname, "../../../../.crdd/tests");
-    assert.equal(fs.realpathSync.native(parent), parent);
-    const root = fs.mkdtempSync(path.join(parent, "http-acceptance-"));
-    let handle: Awaited<ReturnType<typeof startWorkbench>> | null = null;
-    let owner: ReturnType<typeof createCoordinatorTaskRequests> | null = null;
-    let release: (() => void) | null = null;
-    let observedStarted: () => void = () => {};
-    let currentSignal: AbortSignal | null = null;
-    let calls = 0;
-    let joined = 0;
-    let requests = 0;
-    let dropResponse = false;
-    let disconnectedRequest: ClientRequest | null = null;
-    let droppedSuccessBodies = 0;
-    let resolveDisconnect = () => {};
-    let rejectDisconnect = (_error: Error) => {};
-    const observedDisconnect = new Promise<void>((resolve, reject) => {
-      resolveDisconnect = resolve;
-      rejectDisconnect = reject;
-    });
-    let lastRequestId: string | null = null;
-    let client: Awaited<
-      ReturnType<typeof createWorkbenchAiVerificationHttpClient>
-    > | null = null;
-    const timings: VerificationHttpTiming[] = [];
-    const boundaryTiming = createReadonlyVerificationTiming();
-    const serverTimings: {
-      receivedAt: number;
-      acceptedAt: number | null;
-      sentAt: number | null;
-    }[] = [];
-    const requestChannel = channel("http.server.request.start");
-    const onRequest = (message: unknown) => {
-      const { request, response } = message as {
-        request: import("node:http").IncomingMessage;
-        response: import("node:http").ServerResponse;
-      };
-      if (
-        request.method !== "POST" ||
-        !isVerificationAiWrite(request.url ?? "") ||
-        request.headers.host !==
-          new URL(handle?.baseUrl ?? "http://127.0.0.1").host
-      )
-        return;
-      if (dropResponse) {
-        const end = response.end;
-        t.mock.method(response, "end", (...args: unknown[]) => {
-          if (response.statusCode === 202 && args[0] != null)
-            droppedSuccessBodies++;
-          return Reflect.apply(end, response, args);
-        });
-      }
-      const item = {
-        receivedAt: Date.now(),
-        acceptedAt: null as number | null,
-        sentAt: null as number | null,
-      };
-      serverTimings.push(item);
-      response.once("finish", () => {
-        item.sentAt = Date.now();
-      });
-    };
-    requestChannel.subscribe(onRequest);
-    t.after(async () => {
-      try {
-        await client?.close?.();
-      } finally {
-        boundaryTiming.dispose();
-        requestChannel.unsubscribe(onRequest);
-        if (handle) await handle.close();
-        else await owner?.close();
-      }
-      const file = path.join(root, ".crdd/execution-model/state.json");
-      if (fs.existsSync(file)) {
-        const state = JSON.parse(fs.readFileSync(file, "utf8"));
-        for (const operation of state.operations) {
-          assert.equal(operation.kind, "host_operation");
-          assert.equal(operation.phase, "terminal");
-          assert.equal(operation.cleanup, "confirmed");
-          assert.equal(
-            operation.recoveryId,
-            `host-operation.${operation.operationId}`,
-          );
-          assert.throws(
-            () =>
-              fs.lstatSync(
-                path.join(root, ".crdd", "coordinator", operation.operationId),
-              ),
-            { code: "ENOENT" },
-          );
-        }
-        assert.deepEqual(state.unresolvedRecoveries, []);
-        assert.equal(state.schema, "crdd-execution-model/state/v12");
-        assert.deepEqual(state.historyPending, []);
-        assert.deepEqual(state.leaseIntents, []);
-        assert.ok(
-          state.queueEntries.every(
-            (entry: {
-              ownerGeneration: unknown;
-              singleTask: { phase: string };
-            }) =>
-              entry.ownerGeneration === null &&
-              entry.singleTask.phase === "settled",
-          ),
-        );
-      }
-      assert.equal(path.dirname(fs.realpathSync.native(root)), parent);
-      fs.rmSync(root, { recursive: true, force: true });
-      assert.equal(fs.existsSync(root), false);
-    });
-    execFileSync("git", ["init", "--template=", "--initial-branch=main"], {
-      cwd: root,
-      windowsHide: true,
-      stdio: "ignore",
-    });
-    fs.mkdirSync(path.join(root, ".git/info"));
-    fs.writeFileSync(path.join(root, ".git/info/exclude"), ".crdd/\n");
-    fs.mkdirSync(path.join(root, ".crdd/config"), { recursive: true });
-    fs.mkdirSync(path.join(root, "04_UI/assets/brand"), { recursive: true });
-    fs.copyFileSync(
-      path.resolve(
-        import.meta.dirname,
-        "../../../../04_UI/assets/brand/crdd-brand-icon-512x512.jpg",
-      ),
-      path.join(root, "04_UI/assets/brand/crdd-brand-icon-512x512.jpg"),
+/** @trace ERB-IT-021 元からある差分を許容する範囲と新しく許可した変更を区別する。 */
+test("Workspaceの変更一覧は既存の差分を保ち、追加の編集・ステージ・未追跡を拒否する", () => {
+  const direct = {
+    workingPaths: ["source.txt", "dirty.txt"],
+    stagedPaths: ["staged.txt"],
+    untrackedPaths: ["unselected.txt"],
+  };
+  const isolated = {
+    workingPaths: ["source.txt"],
+    stagedPaths: [],
+    untrackedPaths: [],
+  };
+  assert.deepEqual(verifyWorkspaceEditPaths("direct", direct), ["source.txt"]);
+  assert.deepEqual(verifyWorkspaceEditPaths("isolated", isolated), [
+    "source.txt",
+  ]);
+  for (const changes of [
+    { ...direct, workingPaths: ["source.txt"] },
+    { ...direct, workingPaths: ["dirty.txt", "source.txt", "other.txt"] },
+    { ...direct, stagedPaths: ["source.txt", "staged.txt"] },
+    { ...direct, untrackedPaths: ["unselected.txt", "other.txt"] },
+  ])
+    assert.throws(
+      () => verifyWorkspaceEditPaths("direct", changes),
+      /workspace_change_observation_mismatch/u,
     );
-    fs.writeFileSync(path.join(root, ".gitignore"), ".crdd/\n");
-    fs.writeFileSync(
-      path.join(root, ".crdd/config/repository-manifest.json"),
-      JSON.stringify({
-        schema: "crdd/repository-manifest/v2",
-        projectId: "project.synthetic-http",
-        repositoryId: "repository.synthetic-http",
-        displayName: "合成HTTP試験",
-        repositoryRole: "development",
-        capabilities: [],
-        contextSurfaces: [],
-        externalSendPolicy: null,
-      }),
-    );
-    fs.writeFileSync(
-      path.join(root, ".crdd/config/network-policy.json"),
-      JSON.stringify({ version: 1, allowedHosts: [] }),
-    );
-    fs.writeFileSync(
-      path.join(root, "PROJECT_CONTEXT.md"),
-      "# Project Context\n\nProject ID: project.synthetic-http\nRepository ID: repository.synthetic-http\nRepository Role: development\n" +
-        [
-          "今どうなっているか",
-          "何が危ない、または止まっているか",
-          "今、人間が決めることは何か",
-          "なぜこの状態・判断になったか",
-          "次に何をすべきか",
-        ]
-          .map(
-            (heading, i) =>
-              `\n## ${i + 1}. ${heading}\n\n### 結論\n\n合成情報。\n\n| 項目 | 内容 |\n|---|---|\n| 合成 | 固定 |\n`,
-          )
-          .join(""),
-    );
-    execFileSync("git", ["add", "--", ".gitignore", "PROJECT_CONTEXT.md"], {
-      cwd: root,
-      windowsHide: true,
-      stdio: "ignore",
-    });
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "core.hooksPath=",
-        "commit",
-        "-m",
-        "synthetic",
-      ],
-      { cwd: root, windowsHide: true, stdio: "ignore" },
-    );
-    const verified = getRepository(root);
-    assert.equal(verified.status, "completed");
-    if (verified.status !== "completed") throw Error("fixture_root_required");
-    assert.equal(
-      saveRepositoryAiSelection(
-        root,
-        { expectedIdentity: null, config: selectionConfig() },
-        () => true,
-        getModelCatalog().catalog,
-      ).status,
-      "saved",
-    );
-    const binding = deriveCoordinatorRepositoryBindingId(root);
-    assert.equal(
-      initializeExecutionStore({ directory: root }, binding).status,
-      "completed",
-    );
-    owner = await createTaskRequestsFixture(
-      {
-        root,
-        binding,
-        projectId: "project.synthetic-http",
-        principalId: "local.email.test@example.invalid",
-        authorize: () => true,
-        resolveSelection: () => ({
-          kind: "advice",
-          selection: executionSelection("advice"),
-        }),
-        observeRevision: () =>
-          readRepositoryRevision(getRepository(root).capability)
-            ?.revisionIdentity ?? null,
-      },
-      async (_command, _execution, signal, started, operationCreated) => {
-        calls++;
-        currentSignal = signal;
-        await operationCreated({
-          operationId: `OP-SYNTHETIC-${calls}`,
-          hostRecoveryId: `host.synthetic-${calls}`,
-        });
-        await started();
-        observedStarted();
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            signal.removeEventListener("abort", done);
-            release = null;
-            joined++;
-            resolve();
-          };
-          release = done;
-          if (signal.aborted) done();
-          else signal.addEventListener("abort", done, { once: true });
-        });
-        return {
-          mode: "read_only_advice",
-          status: signal.aborted ? "cancelled" : "completed",
-          reason: signal.aborted
-            ? "synthetic_cancelled"
-            : "coordinator_task_workspace_review_completed",
-          cleanupConfirmed: true,
-          recoveryIds: [],
-          advice: signal.aborted
-            ? null
-            : {
-                facts: [
-                  { text: "合成回答", references: ["PROJECT_CONTEXT.md"] },
-                ],
-                sharedAnalysis: [],
-                additionalInferences: [],
-                nextOptions: [],
-              },
-          workspaceResult: null,
-        };
-      },
-    );
-    const taskOwner = owner;
-    handle = await startWorkbench({
-      workingDirectory: root,
-      port: 0,
-      aiRequests: {
-        ...taskOwner,
-        observe: (requestId) =>
-          boundaryTiming.observeOwner(() => taskOwner.observe(requestId)),
-        start: async (command, transportSignal) => {
-          requests++;
-          const result = await taskOwner.start(command);
-          const interval = serverTimings.at(-1);
-          if (interval) interval.acceptedAt = Date.now();
-          lastRequestId = result.requestId;
-          if (dropResponse) {
-            assert.ok(transportSignal);
-            assert.ok(disconnectedRequest);
-            const sawAbort = () => {
-              clearTimeout(deadline);
-              resolveDisconnect();
-            };
-            const deadline = setTimeout(() => {
-              transportSignal.removeEventListener("abort", sawAbort);
-              rejectDisconnect(Error("server_did_not_observe_disconnect"));
-            }, 5_000);
-            if (transportSignal.aborted) sawAbort();
-            else
-              transportSignal.addEventListener("abort", sawAbort, {
-                once: true,
-              });
-            disconnectedRequest.destroy();
-            await observedDisconnect;
-          }
-          return result;
-        },
-      },
-    });
-    const baseUrl = handle.baseUrl;
-    boundaryTiming.bind(baseUrl);
-    client = await createWorkbenchAiVerificationHttpClient(
-      baseUrl,
-      (timing) => {
-        timings.push(timing);
-        boundaryTiming.client(timing);
-      },
-    );
-    const network = readRepositoryNetworkHosts(verified.capability);
-    assert.equal(network.status, "ready");
-    if (network.status !== "ready") throw Error("fixture_network_required");
-    const command = {
-      requestId: "request-fixture-94872",
-      mode: "read_only_advice" as const,
-      workType: null,
-      prompt: "合成情報だけを説明",
-      contextReferences: ["PROJECT_CONTEXT.md"],
-      allowedPaths: [],
-      workspaceId: null,
-    };
-    for (const mode of ["normal", "cancel"] as const) {
-      const input = { ...command, requestId: `verification-${mode}` };
-      boundaryTiming.setStage("start");
-      const started = new Promise<void>((resolve) => {
-        observedStarted = resolve;
-      });
-      const accepted: AiRequestStartResult = await client.start(input);
-      assert.equal(accepted.status, "accepted");
-      assert.ok(accepted.requestId);
-      await started;
-      boundaryTiming.setStage("observe");
-      assert.equal(
-        (await client.observe(accepted.requestId)).status,
-        "running",
-      );
-      if (mode === "normal") {
-        const complete = release as (() => void) | null;
-        assert.ok(complete);
-        const duringSettlement: Promise<AiRequestSnapshot> = client.observe(
-          accepted.requestId,
-        );
-        complete();
-        const [, observedDuringSettlement] = await Promise.all([
-          taskOwner.wait(accepted.requestId),
-          duringSettlement,
-        ]);
-        assert.equal(observedDuringSettlement.requestId, accepted.requestId);
-        assert.ok(
-          ["running", "completed"].includes(observedDuringSettlement.status),
-        );
-      }
-      boundaryTiming.setStage(mode === "normal" ? "observe" : "cancel");
-      const result: AiRequestSnapshot =
-        mode === "normal"
-          ? await client.observe(accepted.requestId)
-          : await client.cancel(accepted.requestId);
-      assert.equal(
-        result.status,
-        mode === "normal" ? "completed" : "cancelled",
-      );
-      assert.equal(result.cleanupConfirmed, true);
-      assert.equal(
-        result.reason,
-        mode === "normal"
-          ? "coordinator_task_workspace_review_completed"
-          : "synthetic_cancelled",
-      );
-      assert.equal(
-        result.primaryFailure,
-        mode === "normal" ? null : "synthetic_cancelled",
-      );
-      assert.deepEqual(result.recoveryIds, []);
-      assert.deepEqual(result.secondaryFailures, []);
-    }
-    const model = await readMain(handle.baseUrl);
-    const started = new Promise<void>((resolve) => {
-      observedStarted = resolve;
-    });
-    dropResponse = true;
-    boundaryTiming.setStage("start");
-    const clientDisconnect = new Promise<void>((resolve, reject) => {
-      disconnectedRequest = request(
-        new URL(`/api/repositories/${model.repositoryId}/ai-requests`, baseUrl),
-        {
-          method: "POST",
-          headers: {
-            origin: new URL(baseUrl).origin,
-            "content-type": "application/json",
-            "x-crdd-action-token": model.actionToken,
-          },
-        },
-        () => reject(Error("response_should_be_lost")),
-      );
-      disconnectedRequest.once("error", () => resolve());
-      disconnectedRequest.end(
-        JSON.stringify({
-          requestId: command.requestId,
-          mode: command.mode,
-          workType: "",
-          prompt: command.prompt,
-          allowedPaths: "",
-          workspaceId: "",
-        }),
-      );
-    });
-    await Promise.all([clientDisconnect, observedDisconnect]);
-    await started;
-    assert.ok(lastRequestId);
-    const signal = currentSignal as AbortSignal | null;
-    assert.ok(signal);
-    assert.equal(signal.aborted, false);
-    boundaryTiming.setStage("observe");
-    const observed = (await readMain(handle.baseUrl)).aiRequest.snapshot;
-    assert.equal(observed?.requestId, lastRequestId);
-    assert.equal(observed?.status, "running");
-    const currentResponse = await fetch(
-      new URL(`/api/repositories/${model.repositoryId}/ai-request`, baseUrl),
-    );
-    assert.equal(currentResponse.status, 200);
-    assert.equal((await currentResponse.json()).requestId, lastRequestId);
-    assert.equal(droppedSuccessBodies, 0);
-    const complete = release as (() => void) | null;
-    assert.ok(complete);
-    complete();
-    await taskOwner.wait(lastRequestId);
-    const finished = (await readMain(handle.baseUrl)).aiRequest.snapshot;
-    assert.equal(finished?.requestId, lastRequestId);
-    assert.equal(finished?.status, "completed");
-    assert.equal(requests, 3);
-    assert.equal(calls, 3);
-    assert.equal(joined, 3);
-    const state = readState(prepareFixtureRecovery(verified.capability), {
-      scope: "recovery",
-    });
-    assert.equal(state.status, "completed");
-    if (state.status !== "completed" || !state.value)
-      throw Error("snapshot_required");
-    const storedBefore = readStoredExecutionFixture(
-      root,
-      state.value.payloadSha256,
-    );
-    assert.equal(storedBefore.queueEntries.length, 3);
-    assert.deepEqual(storedBefore.leaseIntents, []);
-    const retirementNow = Date.now();
-    const retirementRepository = getRepositoryFromWorkingDirectory(root);
-    assert.equal(retirementRepository.status, "completed");
-    if (retirementRepository.status !== "completed")
-      throw new Error("coordinator_repository_root_invalid");
-    const retirementRoot = { directory: root };
-    const retirementConfig = readCoordinatorConfig(root);
-    const retired = retireStateRecords(
-      {
-        root: retirementRoot,
-        historyRetentionDays:
-          retirementConfig.status === "ready"
-            ? retirementConfig.config.historyRetentionDays
-            : null,
-        revalidate(expectedHistoryRetentionDays?: number) {
-          if (expectedHistoryRetentionDays === undefined) return true;
-          const fresh = readCoordinatorConfig(root);
-          return (
-            fresh.status === "ready" &&
-            fresh.config.historyRetentionDays === expectedHistoryRetentionDays
-          );
-        },
-      },
-      binding,
-      retirementNow,
-    );
-    assert.equal(retired.status, "completed", retired.reason);
-    assert.equal(retired.value, 3);
-    const afterRetirement = readState(
-      prepareFixtureRecovery(verified.capability),
-      {
-        scope: "recovery",
-      },
-    );
-    assert.equal(afterRetirement.status, "completed");
-    assert.ok(afterRetirement.value);
-    const storedAfter = readStoredExecutionFixture(
-      root,
-      afterRetirement.value.payloadSha256,
-    );
-    assert.equal(storedAfter.queueEntries.length, 3);
-    assert.ok(
-      storedAfter.queueEntries.every(
-        (entry) =>
-          entry.historySettled &&
-          entry.singleTask?.phase === "settled" &&
-          entry.ownerGeneration === null,
-      ),
-    );
-    assert.equal(Object.hasOwn(storedAfter, "intakeBindings"), false);
-    for (const key of [
-      "historyPending",
-      "leaseIntents",
-      "leaseEvidence",
-    ] as const)
-      assert.deepEqual(storedAfter[key], []);
-    const posts = timings.filter((item) => item.method === "POST");
-    assert.equal(posts.length, 3);
-    for (const item of posts) {
-      assert.ok(item.headersAt !== null);
-      assert.ok(item.headersAt - item.startedAt < 15_000);
-      assert.ok(item.completedAt - item.startedAt < 15_000);
-    }
-    boundaryTiming.dispose();
-    const timingSnapshot = boundaryTiming.snapshot();
-    assertReadonlyTiming(timingSnapshot);
-    assert.ok(timingSnapshot.owners.length > 0);
-    assert.ok(timingSnapshot.servers.length > 0);
-    assert.ok(
-      timingSnapshot.servers.some(
-        (row) => row.stage === "start" && row.route === "action",
-      ),
-    );
-    assert.ok(
-      timingSnapshot.servers.some(
-        (row) => row.stage === "observe" && row.route === "view",
-      ),
-    );
-    t.diagnostic(
-      JSON.stringify({
-        transport,
-        serverIntervals: serverTimings,
-        boundaryTiming: timingSnapshot,
-      }),
-    );
-    assert.equal(serverTimings.length, 4);
-    for (const item of serverTimings.filter(
-      (item) => item.acceptedAt !== null && item.sentAt !== null,
-    )) {
-      assert.ok(item.acceptedAt !== null && item.sentAt !== null);
-      assert.ok(item.receivedAt <= item.acceptedAt);
-      assert.ok(item.acceptedAt <= item.sentAt);
-    }
-  });
-}
+});

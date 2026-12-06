@@ -73,9 +73,6 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
     provider: "codex",
     subscriptionOffering: "chatgpt_subscription_oauth",
     recoveryCorrelationId: null,
-    advicePacketRef: null,
-    advicePacketHash: null,
-    adviceAllowedReferences: null,
     workspaceProtection: {
       gitSourcePath: "synthetic",
       internalSourcePath: "synthetic",
@@ -110,18 +107,6 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
   // @ts-expect-error 準備時にrecoveryCorrelationIdを省略しない。
   const missing0: PreparedAttemptPlan<"codex"> = without0;
   void [ignored0, missing0];
-  const { advicePacketRef: ignored1, ...without1 } = codex;
-  // @ts-expect-error 準備時にadvicePacketRefを省略しない。
-  const missing1: PreparedAttemptPlan<"codex"> = without1;
-  void [ignored1, missing1];
-  const { advicePacketHash: ignored2, ...without2 } = codex;
-  // @ts-expect-error 準備時にadvicePacketHashを省略しない。
-  const missing2: PreparedAttemptPlan<"codex"> = without2;
-  void [ignored2, missing2];
-  const { adviceAllowedReferences: ignored4, ...without4 } = codex;
-  // @ts-expect-error 準備時にadviceAllowedReferencesを省略しない。
-  const missing4: PreparedAttemptPlan<"codex"> = without4;
-  void [ignored4, missing4];
   const expectedKeys: Record<keyof PreparedAttemptPlan<"codex">, true> = {
     provider: true,
     operationId: true,
@@ -146,19 +131,17 @@ test("準備計画は共有項目を再利用しProvider相関と段階差を維
     taskRole: true,
     taskPacketRef: true,
     taskPacketHash: true,
-    advicePacketRef: true,
-    advicePacketHash: true,
-    adviceAllowedReferences: true,
     executor: true,
     temporarySourcePath: true,
     workspaceSourcePath: true,
     workspaceProtection: true,
     reviewerMasks: true,
+    workspaceSubmodules: true,
     workspaceMountMode: true,
   };
-  // reviewerMasksはReviewer計画だけに付く。ここで比べるのはExecutor計画である。
+  // このExecutor計画には、レビュー用の遮蔽もサブモジュールもない。
   const executorKeys = Reflect.ownKeys(expectedKeys).filter(
-    (key) => key !== "reviewerMasks",
+    (key) => key !== "reviewerMasks" && key !== "workspaceSubmodules",
   );
   assert.deepEqual(Reflect.ownKeys(codex).sort(), [...executorKeys].sort());
   assert.deepEqual(
@@ -289,7 +272,7 @@ test("準備は不正な回復参照をHost照合前に拒否し参照なしの�
  * @oracle 欠測と旧Probeのいずれでもすべて0回。
  * @cleanup N/A: メモリのみ。
  */
-test("TaskとAdviceの指示欠測はProbeに変換せず準備前に拒否する", () => {
+test("Taskの指示欠測はProbeに変換せず準備前に拒否する", () => {
   for (const provider of ["codex", "claude"] as const) {
     const calls: string[] = [];
     const owner = createAttemptPreparation(provider, {
@@ -299,10 +282,6 @@ test("TaskとAdviceの指示欠測はProbeに変換せず準備前に拒否す�
       },
       consumeTaskPacket: () => {
         calls.push("task");
-        return null;
-      },
-      consumeAdvicePacket: () => {
-        calls.push("advice");
         return null;
       },
       randomBytes: () => {
@@ -342,23 +321,6 @@ test("TaskとAdviceの指示欠測はProbeに変換せず準備前に拒否す�
       );
       assert.equal(task.dockerEffectIssued, false);
       assert.equal(task.providerRequestIssued, false);
-      for (const [use, control, reason] of [
-        [missing, missing, "advice_packet_invalid"],
-        [missing, {}, "input_mode_ambiguous"],
-        [{}, missing, "input_mode_ambiguous"],
-      ] as const) {
-        const advice = owner.prepare({
-          ...common,
-          purpose: "advice",
-          packetRef: "ADVICEPKT-00112233445566778899AABBCCDDEEFF",
-          packetCapability: use,
-          packetOwnerCapability: control,
-        });
-        assert.equal(advice.status, "blocked");
-        assert.equal(advice.reason, `${provider}_docker_runtime_${reason}`);
-        assert.equal(advice.dockerEffectIssued, false);
-        assert.equal(advice.providerRequestIssued, false);
-      }
     }
     assert.deepEqual(calls, []);
     const probe = owner.prepare({

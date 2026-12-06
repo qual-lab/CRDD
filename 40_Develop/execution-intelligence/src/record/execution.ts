@@ -4,27 +4,28 @@
  * @trace ARCH-000018
  */
 import { blockedWrite, writeRecord } from "../storage/store.ts";
-import { snapshot } from "./validation.ts";
 import type {
-  ExecutionCreateInput,
   ExecutionCompleteInput,
+  ExecutionCreateInput,
   StoreOptions,
   WriteResult,
 } from "./types.ts";
+import { snapshot } from "./validation.ts";
 /**
- * 開始要求直前の観測をopenとして記録する。実際のAI開始を保証しない。
+ * 開始観測をopenとして記録する。元の終了観測が揃っている場合は、開始だけを公開せず一回でclosedを保存する。
  * @failure 不正入力は保存前に拒否し、保存・解放不明は同じ記録ID付きの結果を返す。
  * @effect 共通Lock内で履歴を更新し、保存確認・後始末まで同期で待つ。
  */
 export function createExecution(
   store: StoreOptions,
   input: ExecutionCreateInput,
+  completion?: ExecutionCompleteInput,
 ): WriteResult {
   let id = "";
   try {
     const value = snapshot(input);
     id = value.executionId;
-    return writeRecord(store, "execution", id, "create", value);
+    return writeRecord(store, "execution", id, "create", value, completion);
   } catch {
     return blockedWrite(id, "execution_input_invalid");
   }

@@ -147,6 +147,23 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
     await mkdir(path.join(fixture, "23_Meetings", "MTG-000042"), {
       recursive: true,
     });
+    await mkdir(path.join(fixture, "99_Roadmap"), { recursive: true });
+    await writeFile(
+      path.join(fixture, "99_Roadmap", "01_Roadmap.md"),
+      [
+        "# ロードマップ",
+        "",
+        "## 2. 版ごとにできるようになること",
+        "",
+        "現在のマイルストーン: Phase1",
+        "",
+        "| 版 | 利用者ができるようになること | 成立させる基盤 | この版では行わないこと |",
+        "|---|---|---|---|",
+        "| Phase1 | 作業を一覧にする | 作業定義 | 自動開始 |",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
     await copyFile(
       path.join(
         repositoryRoot,
@@ -233,12 +250,11 @@ test("Workbenchの概要・Project・Topic・Meetingを全表示Profileと実Bro
             "portfolio",
             "overview",
             "project-plan",
+            "current-milestone-id",
             "topics",
             "meetings",
-            "quality",
             "documentation",
             "runtime-activity",
-            "ai-request",
             "repository",
             "connection",
             "ai-selection",

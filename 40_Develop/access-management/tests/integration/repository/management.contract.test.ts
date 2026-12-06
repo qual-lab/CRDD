@@ -18,6 +18,7 @@ import test from "node:test";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import { readCurrentAccessState } from "../../../src/authorization/current.ts";
 import {
+  readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
   resolveSharedAccessCollection,
   resolveSharedAccessDirectories,
@@ -31,7 +32,7 @@ import {
 } from "../../../src/repository/register.ts";
 import { deriveRepositoryBindingId } from "../../../src/repository/binding.ts";
 import { parseAccessManagementState } from "../../../src/storage/parse.ts";
-import { readCurrent } from "../../../src/storage/store.ts";
+import { PENDING, readCurrent } from "../../../src/storage/store.ts";
 import {
   bytes,
   attachGitHostConnectedContentFixture,
@@ -43,6 +44,39 @@ import {
   saveUserRegistrationFixture,
   repositoryFixture,
 } from "../storage/fixture.ts";
+
+test("共有巡回は登録時の照合値を持つ確定状態だけを使い、途中保存で現在性を失う", (t) => {
+  const fixture = contentFixture(t);
+  const currentFile = path.join(fixture.directory, "access-management.json");
+  const { state } = readCurrent(fixture.root);
+  const registered = state.registeredRepositories[0];
+  assert.ok(registered);
+  assert.deepEqual(
+    readRegisteredWorkObservationTargets(fixture.root)?.targets,
+    [],
+  );
+  registered.workObservationBinding = "a".repeat(64);
+  fs.writeFileSync(currentFile, bytes(state));
+  const current = readRegisteredWorkObservationTargets(fixture.root);
+  assert.ok(current);
+  assert.deepEqual(current.targets, [
+    {
+      directory: registered.repositoryRoot,
+      repositoryId: registered.repositoryId,
+      workObservationBinding: registered.workObservationBinding,
+    },
+  ]);
+  const pending = path.join(fixture.directory, PENDING);
+  fs.writeFileSync(pending, "{}");
+  assert.equal(current.isCurrent(), false);
+  assert.equal(readRegisteredWorkObservationTargets(fixture.root), null);
+  fs.unlinkSync(pending);
+  assert.equal(current.isCurrent(), false);
+  assert.equal(
+    readRegisteredWorkObservationTargets(fixture.root)?.isCurrent(),
+    true,
+  );
+});
 
 /** 実保存ロックの競合を、本人の権限不足や改訂差に変換しない。 @trace RFD-IT-013 */
 test("登録の事前確認は権限拒否・改訂差・保存状態の観測不能を区別する", (t) => {

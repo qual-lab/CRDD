@@ -41,6 +41,8 @@ Worktreeの対象確認
 
 - Worktreeの対象だけを読む通常経路は2起動。変更の有無は未観測として返し、未観測と変更なしを区別する。
 - `readRepositoryLocation` は目的に応じて配置実体や同じ配置時点のHEADを返す。Refの読取りだけではCommit／Treeの実在を保証しない。実在の確認が明示された場合も同じ配置を使い、前後の一致が必要な操作では呼出し側が各時点の配置を照合する。
+- Gitを起動しない改訂読取りは、確認済みの管理領域にあるHEAD・Refの通常ファイルだけを開く。シンボリックリンクやジャンクションはたどらない。個別Refの正規の不存在を確認した場合だけ `packed-refs` に切り替える。配置の確認自体は改訂の取得成功を必要としない。
+- Worktreeの直接ブランチを読むときも、不正なリンクや親の差し替えを個別Refの不存在と扱わない。この場合はGitのRef解決へ切り替えず停止する。
 - 変更集合の三層は別の事実であり、各diff前に外部フィルターの有効設定を確認する。Rootの実体、現在HEAD、固定Commitの内容も相互に代用しない。
 - `readRepositoryEntries` は通常の一覧とは別に、同じ `ls-files --stage` の観測からファイルの追跡パスを返す。未追跡ファイルとGitlinkはこの集合に含めず、観測不能はnullで返して0件と区別する。Gitのパス表記と大小文字を保ち、追加のGit起動は行わない。
 - `readOriginHttpsRemote` は、必要な場合だけ単一のHTTPS接続先を取得した前後の同一設定を観測する。次の照合は設定の実体・内容の一致だけを返し、Gitを起動せず設定の本文や識別値を公開しない。差異・観測不能は以前の結果をそのまま使えないことを示し、接続先や認可が変わったとは断定しない。
@@ -125,7 +127,7 @@ Git管理Fileの独自容量制限（制御File 4KiB、設定1MiB、除外設定
 
 現在のWorktree Fileは独自の1MiB上限を設けず読み取る。作業差分とCommit間差分は、Gitから取得できた内容を256KiBで切り詰めたり容量だけで拒否したりしない。`preparedTruncated`／`workingTruncated`／`truncated`は公開結果から撤去し、利用側も不完全表示を推測しない。
 
-この先行変更は表示・現在内容取得の制限だけを対象とした。後続のGit Object取得量の扱いは次節とし、Git子Processの出力上限・Timeoutは引き続き変更しない。Root・Path・Link・HEAD・内容変化の既存検査は維持する。
+この先行変更は表示・現在内容取得の制限だけを対象とした。後続のGit Object取得量の扱いは次節とし、当時はGit子Processの出力上限・Timeoutを変更しなかった。Root・Path・Link・HEAD・内容変化の既存検査は維持する。
 
 ## Git Objectの独自容量・展開深度制限撤去 — 2026-11-12
 
@@ -141,7 +143,7 @@ RuntimeやOS自身のBuffer・文字列・メモリ・再帰Stack等の限界は
 
 `readGitUser(repository)`と`GitUserResult`を公開する。検証済みRepositoryで有効な`user.name`／`user.email`だけを取得し、未設定は`completed`のnull、Root拒否は`blocked`、Git失敗・不正出力は`unknown`として区別する。Gitの既存設定優先順位と末尾の有効値を使用し、名前・メールの自動補完・小文字化・ハッシュ化をしない。メールの本人確認やPrincipal生成はVCの責務ではない。
 
-Git実行は既存`executeGit`を再利用し、shell非使用・非対話・親`GIT_*`の分離・30秒期限・8KiB出力上限を維持する。Windowsではホスト管理のProgram Filesに入ったGit for Windowsを初回ロード時に絶対パスで解決し、作業ツリーやPATHから実行ファイルを探さない。標準配置がない場合は起動失敗として扱う。作業ディレクトリとGit管理Directoryは従来の対象を使い、Linkedの`.git` FileをDirectoryとして渡さない。既存のRepository-local include・未対応extension等の拒否は緩めず、その範囲でsystem/global/local設定とglobal側includeを読む。Author環境値・Commit履歴・OSユーザーへfallbackしない。設定元Path・生stderr・他のGit設定は返さない。
+Git実行は既存`executeGit`を再利用し、shell非使用・非対話・親`GIT_*`の分離・30秒期限を維持する。Windowsではホスト管理のProgram Filesに入ったGit for Windowsを初回ロード時に絶対パスで解決し、作業ツリーやPATHから実行ファイルを探さない。標準配置がない場合は起動失敗として扱う。作業ディレクトリとGit管理Directoryは従来の対象を使い、Linkedの`.git` FileをDirectoryとして渡さない。既存のRepository-local include・未対応extension等の拒否は緩めず、その範囲でsystem/global/local設定とglobal側includeを読む。Author環境値・Commit履歴・OSユーザーへfallbackしない。設定元Path・生stderr・他のGit設定は返さない。
 
 フロントAI用入口は`node 40_Develop/version-control/bin/version-control.ts read-git-user --json`、Package bin名は`crdd-version-control`とする。対象は現在Directoryから検証したRepositoryに限定し、任意Git Commandや設定変更を受け付けない。成功0、不正引数64、取得不能2でJSONを一件返す。Library入口は起動せず、binだけが明示的に実行する。
 
@@ -186,7 +188,7 @@ src/
 │  ├ crud.ts                Main／Linked観測、指定Linkedの生成・除去
 │  └ types.ts               Worktree対象・要求・観測・結果
 └ git/
-   ├ execute.ts             exactなGit Process構成と有界入出力
+   ├ execute.ts             固定Git Processの構成、用途別の期限と終了結果
    ├ read.ts                読取りCommandの既存制約
    └ objects.ts             Object読取り・解析
 ```
@@ -198,6 +200,10 @@ src/
 Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ ino < 0`を、同じ64bit列の符号なし値へ正規化する。`repository/layout.ts`のPath・descriptor両観測を同じ表現で比較し、別ID・ゼロ・型不正・範囲外・POSIX負値・link・型・dev・birthtime・途中変更の拒否を維持する。既存の正値、Git配置契約、公開結果や保存済みIdentityは変更しない。
 
 明示されたWorktree／Branchの作成・除去、通常コミット、固定差分と通常マージ、共有Git整合をVCが扱う。作業領域の寿命・採否・操作許可は呼出し側が所有する。Tree／差分の読取りは、変更操作の成立を意味しない。
+
+固定コミット間の共通祖先は、同じオブジェクト形式の二つのIDに対するGitの読取りで取得する。共通祖先がない場合、複数の場合、または観測できない場合は比較基準を推測しない。作業領域の保存済み基点を作る処理ではない。
+
+登録済み作業領域の未コミット差分は、固定したHEADまたは観測したIndexに一致するパスに限って本文を開く。未追跡だけのファイルは差分対象にしない。観測中に協調しない外部操作がIndexを変更しないことまでは保証しない。
 
 ### 通常コミットと二親マージ
 
@@ -212,7 +218,7 @@ Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ i
 | 入力の結合 | 検証済みRepositoryと上位指定の相対Path／Branchを受け、作成はfull Base Commit、削除は期待HEADを必須とする。業務識別子と既存Path／Branchの選択は呼出し側が所有する。Mainは観測・内容操作対象であり、削除対象にしない |
 | 所属Repository | 標準GitのWorktree一覧のmainを候補にし、既存Root検証・layoutの共通管理領域との一致を確認する。linkedからの呼出しでも所属Root直下へ置く。bare、別Repository、移動・重複・観測不能を推測で補わない |
 | 配置 | 上位が所属Root内の相対PathとBranchを明示する。配置選択は呼出し側が所有する。Path逸脱、祖先link、既存Worktree・登録・Branchの衝突は上書きしない。既存の親Directoryは許容するがVCでは除去しない。ignore設定を暗黙更新せず、既存除外の成立を前提確認する |
-| 作成 | full Commit IDをCommit実体へ照合後、標準Gitで専用BranchとWorktreeを作る。共有Treeのdirtyをコピーせず、サブモジュールを取得・初期化しない。新しい一覧で指定Path・Branch・HEADの登録と実体を照合する。作成直後の変更有無は観測せず`dirty: null`を返す |
+| 作成 | full Commit IDをCommit実体へ照合後、標準Gitで専用BranchとWorktreeを作る。共有Treeのdirtyはコピーせず、Gitの再帰取得も行わない。ローカル展開を明示した隔離作業場所だけは、同じ固定版のサブモジュールを既存のローカル資源から展開する。新しい一覧で指定Path・Branch・HEADの登録と実体を照合する。作成直後の変更有無は観測せず`dirty: null`を返す |
 | 観測 | 登録と実体の有無、HEAD、Branch、locked／prunableを観測する。staged・unstaged・未追跡・ignoredを含む変更・残存の有無をdirtyとして検知し、未取得nullと区別する。観測失敗を不存在・cleanへ畳まない |
 | 終了要求 | 呼出し側が採用・取込済み又は不採用・破棄を確定し、対象と非使用を確認して要求する。採用時は取込先の成果と採用記録を確認し、未取込残差・未追跡・ignored成果の破棄範囲も明示する。採用という結果だけで未取込内容まで消さない |
 | 削除前確認 | Repository、Worktree実体・登録、専用Branchと期待HEADを再照合する。継続利用・期限付き明示保留・実行中・Gitのlocked状態・対象不一致・観測不能では停止する。dirty・未追跡・ignored成果は、確定した破棄範囲に含まれるなら削除拒否理由にしない |
@@ -222,9 +228,15 @@ Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ i
 | 途中失敗 | 要求未発行、発行後の非0、timeout、部分登録、読戻し不能を分ける。Worktree除去とBranch削除を別に観測し、一方だけの成立を全体成功にしない。同じ対象と成立済み段階へ再入場できる情報を返し、別ID再試行・自動Rollback・reset・prune・対象不明の強制清掃はしない |
 | 競合 | 標準GitのRef／Worktree保護を使う。Hostによる非協調変更を完全に原子化する保証は作らず、独自Lock・Registry・常駐監視を追加しない |
 
-技術APIは`createWorktree`、`getWorktree`、`removeWorktree`とする。削除の`discardChanges`は省略時false、明示trueだけで変更・未追跡・ignoredの破棄を許容する。上位は処置期間を通じ既存の利用調停で非使用を維持する。VC単独でTask実行中・採否・保留を判定したとは表示しない。WorktreeとBranchの不存在を独立観測し、Branchだけ残る部分状態も同ID・期待HEADで再入場する。親DirectoryはVCでは削除せず実観測を返す。呼出し側が専用親の再利用禁止と明示回収・保存を所有し、観測不能はnullで保持する。submoduleの参照先が不存在又は空で、Worktreeのsubmodule管理領域がなければ、参照だけを理由に廃棄を拒否しない。内容・管理情報・入れ子Gitがある場合又は観測不能では止める。参照だけを理由にforceを加えず、任意再帰削除をしない。
+技術APIは`createWorktree`、`getWorktree`、`removeWorktree`とする。削除の`discardChanges`は省略時false、明示trueだけで変更・未追跡・ignoredの破棄を許容する。明示trueでは未コミット変更の有無を判定に使わないため、削除前の dirty 確認を行わない。Gitの登録、実体と期待HEAD、入れ子リポジトリ、処置後の不存在の確認は維持する。上位は処置期間を通じ既存の利用調停で非使用を維持する。VC単独でTask実行中・採否・保留を判定したとは表示しない。WorktreeとBranchの不存在を独立観測し、Branchだけ残る部分状態も同ID・期待HEADで再入場する。親DirectoryはVCでは削除せず実観測を返す。呼出し側が専用親の再利用禁止と明示回収・保存を所有し、観測不能はnullで保持する。submoduleの参照先が不存在又は空で、Worktreeのsubmodule管理領域がなければ、参照だけを理由に廃棄を拒否しない。内容・管理情報・入れ子Gitがある場合又は観測不能では止める。参照だけを理由にforceを加えず、任意再帰削除をしない。
 
 実行先と画面の対象だけを確認するときは、`getWorktree` の `target` 観測を使う。通常時は `worktree list` 一回と直接Branchの `for-each-ref` 一回で登録・HEAD・Refを観測し、同じ確認中に使い回す。フォルダの実体と所属はFilesystemで確認する。直接Refが得られなければ未解決の間接Refを不存在と区別する。変更状態は読まず `dirty: null` とし、広い観測を使う作成・廃棄・再入場やファイル読取り前後の再確認は置き換えない。
+
+サブモジュールの内部観測は、検証済みリポジトリの固定コミットから、Gitlinkと同じ版のルート `.gitmodules` を読み、正確なパス、宣言名、子コミットの識別子を一対一で対応付ける。作業ツリーの宣言、現在のHEADやIndex、設定の参照先は使わない。明示されていない・重複する・別名に解釈され得る対象や観測不能を、リンクなしの正常結果にしない。URLの記述は未解決のままとし、取得先の照合や資格の決定をこの読取りに含めない。
+
+登録済み隔離作業場所（Isolation Workspace）の明示的なローカル展開は、Direct側の検証済み `.git/modules/<宣言名>` だけから固定子コミットを取得する。子の通常の作業ツリーと管理先は隔離作業場所専用とし、Directの子、設定、Indexは変更しない。破棄時は保全した固定宣言、子のGitfile、管理先と `core.worktree`、固定子HEADを照合し、隔離作業場所の専用管理先で標準の `git submodule deinit` を行う。対象の移動後に中断しても、同じ対象を照合できる場合に限り再入場できる。所有物または回収後の状態が確定できない場合は成功にしない。リモート取得、サブモジュール内の閲覧、提供元へのファイル供給はこのローカル展開の保証に含まない。
+
+試行を受け付けるServerと実行を引き渡すCoordinatorは、`observeWorkspacePlacement` で同じ配置条件を確認する。Directは正本の作業ツリー、HEAD、マージ中でないことを確認する。Isolationは専用Worktreeの登録・実体・ブランチとHEADの一致、Gitのロック・削除候補になっていないことを確認する。短期保存ロック内で使う再照合はディレクトリの実体だけを読み、Gitの照合はロックの外で行う。
 
 正常例はdirty共有Treeから固定Baseのclean Worktreeを作り、採用・取込済み又は不採用・破棄の確定後に不要なWorktreeと専用Branchを削除する場合。非発火例はTaskの終了・取消だけで継続Workspaceを削除しない場合。境界例はignored開発fileを含む明示破棄、未mergeの不採用Branch、処置直前のHEAD変更。判定情報不足例は要求後のtimeoutや一覧取得失敗で、同対象の部分成立／不明として停止する。
 
@@ -236,9 +248,9 @@ Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ i
 
 ### Workspace切替前の共通読取り
 
-Tree／Diffの完成操作は、Package内部の共通Git読取りを利用する。親Git環境とglobal／system設定からの対象差替えを防ぎ、Git管理情報と作業Treeを指定Rootへ固定する。外部Diff・textconv・fsmonitor・pager・lazy fetchとoptional lockによる任意更新を抑止し、literal Pathを扱う。既存の出力上限・30秒期限・利用側の失敗分類を維持する。公開Adapterや注入Runnerは設けず、Gitの実行詳細は内部で所有する。通常作業全体へCommitを要求せず、操作ごとの成立範囲を結果で示す。
+Tree／Diffの完成操作は、Package内部の共通Git読取りを利用する。親Git環境とglobal／system設定からの対象差替えを防ぎ、Git管理情報と作業Treeを指定Rootへ固定する。外部Diff・textconv・fsmonitor・pager・lazy fetchとoptional lockによる任意更新を抑止し、literal Pathを扱う。共通のGitプロセス起動は出力に独自の容量上限を設けず、用途ごとの入力形式・期限・利用側の失敗分類は維持する。OSや実行環境のメモリ限界までなくなることは保証しない。公開Adapterや注入Runnerは設けず、Gitの実行詳細は内部で所有する。通常作業全体へCommitを要求せず、操作ごとの成立範囲を結果で示す。
 
-diff前には同じRoot・固定環境で標準Gitの設定名だけを有界観測し、clean／process filterがある場合は観測を拒否する。変換処理の独自実装・設定の強制上書き・属性や改行変換全体の削除は行わない。Git LFS等のfilter利用Repositoryの差分は現経路では未対応となり、空差分や成功へ補完しない。設定なしは正規のexit1・stdout空・起動errorなしだけで確認する。二要求の合計待機枠は従来の30秒以内に収める。設定観測とdiffの間に非協調のHost操作者が設定を変更する場合の原子性は保証せず、新しいLockや監視を追加しない。
+diff前には同じRoot・固定環境で標準Gitの設定名だけを観測し、clean／process filterがある場合は観測を拒否する。変換処理の独自実装・設定の強制上書き・属性や改行変換全体の削除は行わない。Git LFS等のfilter利用Repositoryの差分は現経路では未対応となり、空差分や成功へ補完しない。設定なしは正規のexit1・stdout空・起動errorなしだけで確認する。二要求の合計待機枠は従来の30秒以内に収める。設定観測とdiffの間に非協調のHost操作者が設定を変更する場合の原子性は保証せず、新しいLockや監視を追加しない。
 
 通常Stageも同じ設定名観測を共有するが、Stage本体と同じRepository・global・systemの有効設定範囲を使う。設定がある場合だけ、Gitのliteral Path選択による候補File列挙と`check-attr`で今回の対象への適用を照合する。外部clean／processが適用される場合、観測失敗、Signal終了、総30秒期限の消費時は`add`を発行せず、`blocked / prepare_external_filter_unavailable / effectIssued:false / effectConfirmed:false / revisionIdentity:null`を返す。属性応答は全Path・属性名・件数を照合し、予約表示値と同名driverの曖昧さも許可へ補完しない。標準LFS設定があるだけで未適用のFileまで拒否しない。UnstageとStage発行後の不明分類は変更しない。Filter Command値は返さず、属性・認証・Author設定を強制上書きしない。設定・属性観測とEffect間の非協調な変更の原子性は保証せず、新しいLockや監視は追加しない。
 
@@ -377,13 +389,13 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 | Repository対象 | `Repository`、`RepositoryResult`、`getRepository`、`getRepositoryFromWorkingDirectory`、`resolveVerifiedRepositoryRoot`、`resolveVerifiedRepositoryRootFromWorkingDirectory`、`readRepositoryLocation` |
 | 改訂・技術Identity | `readRepositorySnapshot`、`readRepositoryFormat`、`readRepositoryRevision`、`readRepositoryStorageIdentity`、`FixedRevisionIdentity`、`RepositoryRevisionObservation` |
 | Git利用者設定 | `readGitUser`、`GitUserResult`。設定の読取りであり、本人認証やPrincipalの決定は行わない |
-| Worktree | `getWorktree`、`createWorktree`、`removeWorktree`、`WorktreeTarget`、`WorktreeResult`、`WorktreeCreateRequest`、`WorktreeRemoveRequest` |
-| 現在内容・Index | `readTree`、`readFile`、`readFileDiff`、`readWorkingChanges`、`readWorktreeCreationSource`、`stagePaths`、`unstagePaths`、`WorkingChanges`、`TreePage`、`FileDiff`、`PathsRequest`、`FileReadRequest`、`WorkingFile` |
-| 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
-| Commit・Merge | `commitChanges`、`readPrimaryMergeTarget`、`mergeWorkspaceCommit`、`observeGitMergeState`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`WorkspaceCommitMergeRequest`、`CommitMergeResult` |
+| Worktree | `getWorktree`、`createWorktree`、`removeWorktree`、`workspaceWorktreeTarget`、`observeWorkspacePlacement`、`WorktreeTarget`、`WorktreeResult`、`WorktreeCreateRequest`、`WorktreeRemoveRequest` |
+| 現在内容・Index | `readTree`、`readFile`、`readWorktreeFileContents`、`readWorkspaceStagingDiff`、`readWorkingChanges`、`readWorktreeCreationSource`、`stagePaths`、`unstagePaths`、`WorkingChanges`、`TreePage`、`WorkspaceStagingDiff`、`PathsRequest`、`FileReadRequest`、`WorkingFile` |
+| 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`readCommitMergeBase`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
+| Commit・Merge | `commitChanges`、`readPrimaryMergeTarget`、`mergeRegisteredWorkspaceCommit`、`observeGitMergeState`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`WorkspaceMergeResult` |
 | Ref | `removeReference`、`ReferenceRemoveRequest`、`ReferenceResult` |
-| Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`pushRepositoryRevision`、`RemoteTarget`、`RepositoryPushRequest` |
-| 宣言と除外 | `readRepositorySubmodules`、`readRepositoryEntries`、`registerRepositoryLocalIgnore` |
+| Remote | `readRemoteTarget`、`readOriginHttpsRemote`、`pushRepositoryRevision`、`pushAuthorizedWorkspaceRevision`、`RemoteTarget`、`RepositoryPushRequest` |
+| 宣言と除外 | `readRepositorySubmodules`、`readRepositoryEntries`、`registerRepositoryLocalIgnore`、`accessWorkspaceIgnore`、`WorkspaceIgnoreRequest`、`WorkspaceIgnoreResult` |
 
 公開操作の入力構築・結果保持に必要な既存Request／Result型は、そのOwner定義をRootから公開する。型の複製や関数型からの迂回導出は行わない。内部Git ContextとTreeの構成要素単独の型は公開しない。
 
@@ -391,11 +403,13 @@ RootのDirectory再確認2関数は、Domain等がGit以外のRepository-local�
 
 通常マージの取込先は `readPrimaryMergeTarget` で主作業ツリーの直接ブランチとコミットを観測する。新規の選択固定は現行のWorkspace操作では提供しない。Ref読取りは `readRepositoryRevision(repository,{reference})` に明示不存在・存在・観測不能を保持する。
 
-通常のファイルBackendの直接Refは、検証済みのHEAD・管理領域と結合して有界に読み取る。loose Refが存在しない場合はGitに解決を委ね、読取り不能・間接Refを不存在として扱わない。通常マージでは処置直前と結果確定でブランチ・HEADを照合し、結果はGitの親と件名を照合する。読取り間の非協調な差替えと元への復帰まで原子的に防ぐものではない。マージの外部filterとmerge driverの設定は1回のGit設定観測で拒否する。
+通常のファイルBackendの直接Refは、検証済みのHEAD・管理領域と結合して有界に読み取る。loose Refが存在しない場合はGitに解決を委ね、読取り不能・間接Refを不存在として扱わない。通常マージでは処置直前と結果確定でブランチ・HEADを照合し、Fast-forwardでなければGitの親を照合する。読取り間の非協調な差替えと元への復帰まで原子的に防ぐものではない。外部filterとmerge driverは許可しない。
 
-ServerのWorkspaceマージは `mergeWorkspaceCommit` を用いる。標準Gitの二親マージを一度だけ発行し、未解決のIndexを確認した競合はGitに残す。再確認はGit履歴の件名と親の相関に限り、途中マージの再開・中止は行わない。`observeGitMergeState` は未完了の作業ツリーをDirect実行から除くために使う。
+作業領域では `workspaceWorktreeTarget` がIsolationのIDからWorktreeの相対パスとブランチを決める。`mergeRegisteredWorkspaceCommit` は指定コミットが登録済みWorktreeのHEADと専用ブランチの先端に一致すること、取込先が同じ正本であること、発行直前の認可を確認して、通常のGitマージを一度だけ発行する。競合は `MERGE_HEAD` と未解決のIndexで判定し、そのままGitに残す。件名・マージメッセージの目印を使わず、途中マージを自動で再開・中止しない。取込先が変わらず、指定したコミットが既にその祖先なら `already_integrated` とする。分岐した固定コミットの差分では `readCommitMergeBase` が唯一の共通祖先を返し、祖先を一意に観測できない場合は比較を成立させない。
 
-Workspaceマージと固定コミットの差分では、主作業ツリーの同じローカル設定が、外部ドライバーを含まない単純な構文だと確認できる場合だけ、追加の `git config` 起動を省く。判断できない設定は従来どおりGitで検査する。差分の前後確認は維持し、設定の再確認に失敗したときは観測失敗とする。マージでは、基点が正本と取込元双方の祖先であることを一括確認できなければ、個別確認して従来の理由を返す。
+`observeWorkspacePlacement` は、Directでは正本とマージ状態、Isolationでは専用作業ツリーとブランチ・HEADを照合し、実行先の配置を返す。観測後も同じ実行先を使えるか再確認できるが、実行・保存・権限の判断は呼出し側が担う。
+
+Workspaceマージと固定コミットの差分では、主作業ツリーの同じローカル設定が、外部ドライバーを含まない単純な構文だと確認できる場合だけ、追加の `git config` 起動を省く。判断できない設定はGitで検査する。差分の前後確認は維持し、設定の再確認に失敗したときは観測失敗とする。
 
 固定コミット間の指定パスとパッチを両方求める場合は、1回のGit差分のNUL区切りraw recordからパスを読み、後続のパッチをそのまま返す。全体差分の従来の独立した容量上限、原本のWorktree登録・HEADを前後で確認する要件は維持する。作業ツリーやIndexの内容を固定コミット差分に混ぜない。
 
@@ -426,6 +440,8 @@ resolveVerifiedRepositoryRootは、Domain等のRepository-local保存や所在�
 `readCommitDiff(repository,{baseCommit,commitId,path?})`は固定Commit同士だけを比較する。Path省略時は全体、指定時はそのFileに限定し、同じ二つのCommitからGitのNUL区切り出力で取得した`changedPaths`とPatchを返す。全体比較の結果`path`はnullであり、現在のWorktreeや通常Indexを変更集合へ混ぜない。
 
 内容・Index操作の対象は渡された検証済みRepositoryである。Main固定ではなく、LinkedのRootを取得すれば同じ操作を利用できる。実Git対照試験では異なるHEAD・Index・作業内容を設定し、読取りとStage／Unstage／Commitの対象一致、反対側のHEAD・Index・作業File不変を両方向で確認する。共有Object Databaseや対象Branchの更新はこの不変条件に含めない。
+
+`stagePaths`・`unstagePaths`・`commitChanges`は、起点Repositoryと`workspaceId`から専用Worktreeを指定できる。専用パス・Branch・Git管理領域の所属を共通の処理で確認し、そのWorktree固有のIndexを操作する。コミットではステージ済みの内容だけを取り込み、同じGit管理先から確定したコミットIDを読む。これらの操作は期待HEADを要求せず、外部の作業領域操作との排他は呼出し側が所有する。
 
 今回SHA-256の操作対応は追加しない。既存Root入口のSHA-1限定を維持し、SHA-256 RepositoryはCapability発行前の拒否対照として確認する。内部のObject形式観測が可能なことを、公開操作全体のSHA-256対応と解釈しない。
 

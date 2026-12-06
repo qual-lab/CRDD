@@ -37,6 +37,7 @@ export {
   inspectIsolation,
   prepareIsolation,
 } from "./execution/operations.ts";
+export { buildWorkspaceSubmoduleMountPair } from "./execution/preparation.ts";
 export type { IsolationCommandResult } from "./execution/result.ts";
 export type {
   IsolationCallbacks,

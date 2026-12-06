@@ -11,7 +11,10 @@
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { VerificationHttpTiming } from "./ai-verification-http.ts";
-import { isVerificationAiWrite } from "./ai-verification-http.ts";
+import {
+  isVerificationAttemptRead,
+  isVerificationAttemptWrite,
+} from "./ai-verification-http.ts";
 
 type Stage = "initial" | "start" | "observe" | "cancel" | "close";
 type Route = "view" | "action";
@@ -67,10 +70,11 @@ export function createReadonlyVerificationTiming() {
     completedAt: number | null;
   }[] = [];
   const responses = new WeakMap<ServerResponse, ServerTiming>();
-  const routeOf = (route: string): Route | null =>
-    route === "/api/workbench/overview"
+  const routeOf = (route: string, method: string | undefined): Route | null =>
+    method === "GET" &&
+    (route === "/api/session" || isVerificationAttemptRead(route))
       ? "view"
-      : isVerificationAiWrite(route)
+      : method === "POST" && isVerificationAttemptWrite(route)
         ? "action"
         : null;
   /**
@@ -90,7 +94,7 @@ export function createReadonlyVerificationTiming() {
         request: IncomingMessage;
         response: ServerResponse;
       };
-      const route = routeOf(request.url ?? "");
+      const route = routeOf(request.url ?? "", request.method);
       if (
         closed ||
         !route ||
@@ -171,7 +175,7 @@ export function createReadonlyVerificationTiming() {
     },
     client(timing: VerificationHttpTiming) {
       try {
-        const routeKind = routeOf(timing.route);
+        const routeKind = routeOf(timing.route, timing.method);
         if (closed || !routeKind) return;
         clientOrdinal++;
         // 固定経路だけを再構成し、Callerの任意fieldは複製しない。
@@ -181,9 +185,9 @@ export function createReadonlyVerificationTiming() {
           routeKind,
           method: timing.method,
           route:
-            routeKind === "view"
-              ? "/api/workbench/overview"
-              : "/api/repositories/{repositoryId}/ai-requests",
+            timing.route === "/api/session"
+              ? "/api/session"
+              : "/api/repositories/{repositoryId}/tasks/{taskId}/attempts",
           startedAt: timing.startedAt,
           requestCreatedAt: timing.requestCreatedAt,
           headersSendingAt: timing.headersSendingAt,

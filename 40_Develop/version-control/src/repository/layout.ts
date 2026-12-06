@@ -3,10 +3,11 @@
  * @responsibility RepositoryのGit配置・実体・構成を検査し、用途限定の観測結果を返す。
  * @trace ARCH-000002
  */
-import path from "node:path";
+
 import { createHash } from "node:crypto";
-import { types, TextDecoder } from "node:util";
 import fs from "node:fs";
+import path from "node:path";
+import { TextDecoder, types } from "node:util";
 
 /**
  * Exact Repository Rootを読み取る。
@@ -648,6 +649,45 @@ function readControlFile(
   return Object.freeze({ line, snapshot: bytes.snapshot });
 }
 
+/**
+ * ENOENTを、リンク先の欠落ではなく正規のloose refの不存在と確認する。
+ * @trace ARCH-000002
+ * @precondition Git管理先と検査済みの参照名を、同じ同期読取りから渡す。
+ * @failure 不正な実体や観測不能をpackedへの切替条件にしない。
+ */
+export function isLooseRefAbsent(
+  commonDirectory: EntitySnapshot,
+  reference: string,
+): boolean {
+  if (!isValidRef(reference)) return false;
+  const parts = reference.split("/");
+  try {
+    const parents = [commonDirectory];
+    let parent = commonDirectory.realPath;
+    for (const [index, part] of parts.entries()) {
+      const target = path.join(parent, part);
+      const info = fs.lstatSync(target, { throwIfNoEntry: false });
+      if (!info) {
+        verifySnapshots(parents);
+        return true;
+      }
+      if (
+        info.isSymbolicLink() ||
+        index === parts.length - 1 ||
+        !info.isDirectory()
+      )
+        return false;
+      const directory = directoryRealpath(target);
+      if (directory.realPath !== target) return false;
+      parents.push(directory);
+      parent = directory.realPath;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 /** ファイルBackendの直接Branchだけを観測する。looseの真の不存在はGit側で解決する。 */
 export function readLooseBranchOid(
   layout: RepositoryGitLayout,
@@ -671,7 +711,8 @@ export function readLooseBranchOid(
       128,
     );
   } catch (error) {
-    if (isEnoent(error)) return null;
+    if (isEnoent(error) && isLooseRefAbsent(layout.commonDirectory, reference))
+      return null;
     throw new Error("worktree_ref_unavailable");
   }
   const value = bytes.value.toString("utf8").replace(/\r?\n$/u, "");
@@ -914,7 +955,8 @@ function inspectRevisionHexLength(
       snapshots.push(loose.snapshot);
       revision = loose.line;
     } catch (error) {
-      if (!isEnoent(error)) throw error;
+      if (!isEnoent(error) || !isLooseRefAbsent(commonDirectory, ref))
+        throw error;
       const packed = readStableFileBytes(
         path.join(commonDirectory.realPath, "packed-refs"),
         [commonDirectory],

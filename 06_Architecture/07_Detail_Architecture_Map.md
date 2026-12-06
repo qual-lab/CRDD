@@ -93,7 +93,7 @@ ARCH-000013では、Access Managementの資格Lifecycleと認可の意味、Doma
 
 QualityはARCH-IDだけでなく、対応する詳細設計領域のComponent、Interface、Data／State Flow、Failure、Resource、配置および観測方法を入力にする。個別領域の`OPEN`または`FAIL`は未確認範囲として保持し、全体Passへ畳まない。
 
-ARCH-000005では、CoordinatorがObjective／Milestone Acceptance Decision Port／Recordを所有し、Domain Model、Access Management、MCP Serverは各公開契約に従う読取り投影を所有する。Qualityは、ProjectionからのAuthority生成、SPEC-000006／SPEC-000007からの判断Port到達、判断記録からのTask作成／Provider Effect、および下位完了からの上位受入推定を反証する。
+ARCH-000005では、CoordinatorがObjective Acceptance Decision Port／Recordを所有し、Domain Model、Access Management、MCP Serverは各公開契約に従う読取り投影を所有する。Qualityは、ProjectionからのAuthority生成、SPEC-000006／SPEC-000007からの判断Port到達、判断記録からのTask作成／Provider Effect、および下位完了からの上位受入推定を反証する。
 
 ### 初回Host設定の検証接続候補
 

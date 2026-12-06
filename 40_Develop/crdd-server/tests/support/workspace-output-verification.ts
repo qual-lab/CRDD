@@ -6,6 +6,31 @@
  */
 import { createHash } from "node:crypto";
 
+/** 実Gitの変更一覧から、既存の変更を残したまま新しく編集した範囲を確定する。 */
+export function verifyWorkspaceEditPaths(
+  mode: "direct" | "isolated",
+  changes: Readonly<{
+    workingPaths: readonly string[];
+    stagedPaths: readonly string[];
+    untrackedPaths: readonly string[];
+  }>,
+) {
+  const direct = mode === "direct";
+  const samePaths = (actual: readonly string[], expected: readonly string[]) =>
+    actual.length === expected.length &&
+    expected.every((path) => actual.includes(path));
+  if (
+    !samePaths(
+      changes.workingPaths,
+      direct ? ["dirty.txt", "source.txt"] : ["source.txt"],
+    ) ||
+    !samePaths(changes.stagedPaths, direct ? ["staged.txt"] : []) ||
+    !samePaths(changes.untrackedPaths, direct ? ["unselected.txt"] : [])
+  )
+    throw new Error("workspace_change_observation_mismatch");
+  return changes.workingPaths.filter((path) => !direct || path !== "dirty.txt");
+}
+
 /**
  * 読み出した成果を固定期待値と照合する。
  * @responsibility 改行の正規化や文字列化でByte差を隠さない。

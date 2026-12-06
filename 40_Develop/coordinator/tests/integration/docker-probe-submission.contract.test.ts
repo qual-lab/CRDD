@@ -197,6 +197,7 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
   for (const scenario of [
     "running",
     "during_start",
+    "before_submission",
     "before_start",
     "start_refused",
     "cancel_throw",
@@ -245,11 +246,12 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
                 reason: "fixture_start_refused",
                 completion: null,
               };
-            if (scenario === "during_start") controller.abort();
+            if (scenario === "before_submission") controller.abort();
             input.callbacks?.onCommandSubmitting?.(
               "create_isolation_probe",
               fixture.target(),
             );
+            if (scenario === "during_start") controller.abort();
             return { kind: "isolation_probe", status: "started", completion };
           },
         }),
@@ -259,7 +261,11 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
         returned = true;
         return result;
       });
-    const started = scenario !== "start_refused";
+    const started = ![
+      "start_refused",
+      "before_start",
+      "before_submission",
+    ].includes(scenario);
     if (["running", "cancel_throw", "cancel_reject"].includes(scenario)) {
       assert.equal(getEventListeners(controller.signal, "abort").length, 1);
       controller.abort();
@@ -267,7 +273,6 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
     const cancellationExpected = [
       "running",
       "during_start",
-      "before_start",
       "cancel_throw",
       "cancel_reject",
     ].includes(scenario);
@@ -304,6 +309,8 @@ test("Probe取消は元Executorの完了を待ち終了後のListenerを解放�
       assert.equal(result.reason, "docker_probe_cleanup_failed");
       assert.equal(result.recoveryId, "host-operation.OP-123456");
     }
+    if (scenario === "before_start" || scenario === "before_submission")
+      assert.deepEqual(fixture.events, ["host"]);
     controller.signal.dispatchEvent(new Event("abort"));
     assert.equal(cancelled, cancellationExpected ? 1 : 0);
     assert.equal(getEventListeners(controller.signal, "abort").length, 0);

@@ -14,9 +14,20 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import type * as di from "@qual-lab/crdd-docker-isolation";
 import { isPrimaryFailureDiagnostic } from "../support/provider-diagnostic.ts";
-import type { AttemptDiagnosticNotice, CancelResult } from "../../src/index.ts";
+import {
+  type AttemptDiagnosticNotice,
+  type AttemptTerminalObservation,
+  type CancelResult,
+  verifyAttemptHomeRelease,
+  verifyAttemptResourcesClosed,
+  verifyReleasedAttemptCompletion,
+} from "../../src/index.ts";
 import * as boundary from "../../src/lifecycle/attempt.ts";
 import { PURPOSES } from "../../src/lifecycle/attempt.ts";
+import {
+  settleAttemptHomeLease,
+  rememberReleasedAttemptCompletion,
+} from "../../src/lifecycle/cleanup.ts";
 import { createAttemptExecutionFixture } from "../fixtures/attempt-execution.ts";
 import { sourceDeclaration } from "../support/source-declaration.ts";
 
@@ -156,6 +167,8 @@ test("Executor外側の未知例外はDIとして再分類せず生値を公開�
     {
       createConfigurationNotice: () => ({}),
       createCompletionResult: (value: unknown) => value,
+      settleAttemptHomeLease,
+      rememberReleasedAttemptCompletion,
     },
   );
   let reads = 0;
@@ -216,13 +229,13 @@ test("Executor外側の未知例外はDIとして再分類せず生値を公開�
  * @responsibility 構成Ownerの拒否条件を有限入力で確認する。
  * @trace ERB-UT-023
  * @precondition 本番の純粋構築から合成Planを取得する。
- * @stimulus 各件数・容量・Path境界を渡す。
+ * @stimulus 件数・Path境界と旧容量を超える構成を渡す。
  * @observation 受理又はnull。
- * @oracle 許容範囲だけ受理する。
+ * @oracle 形式違反は拒否し、元のJSON表現の量では拒否しない。
  * @cleanup N/A: 値検査だけ。
  * @boundary Executorの入力構築。
  */
-test("Request構築は旧payload上限と予約名・Path拒否を維持する", () => {
+test("Request構築はJSON容量だけで拒否せず件数・予約名・Pathを検査する", () => {
   const { plan } = createAttemptExecutionFixture();
   const execution = boundary.resolveProviderExecution(plan);
   assert.ok(execution);
@@ -264,11 +277,10 @@ test("Request構築は旧payload上限と予約名・Path拒否を維持する",
     "NO_PROXY",
   ])
     assert.equal(build(execution.argv, { [name]: "untrusted" }), null);
-  const empty = build([""], {});
-  assert.ok(empty);
-  const baseBytes = Buffer.byteLength(JSON.stringify(empty.execution), "utf8");
-  assert.ok(build(["x".repeat(128 * 1024 - baseBytes)], {}));
-  assert.equal(build(["x".repeat(128 * 1024 - baseBytes + 1)], {}), null);
+  const argv = Array.from({ length: 17 }, () => "x".repeat(8 * 1024));
+  const large = build(argv, {});
+  assert.ok(large);
+  assert.deepEqual(large.execution.argv, argv);
   for (const temporary of [
     "relative",
     "C:/bad,path",
@@ -421,6 +433,69 @@ test("資源終了通知とHome解放と最終通知の三段順序を維持す�
     assert.equal(result.homeLeaseReleased, true);
     assert.equal(result.cleanupConfirmed, true);
     assert.ok(result.recoveryId);
+  }
+});
+
+test("通常のExecutor通知は元のHome解放が成功した場合だけ証拠になる", async () => {
+  for (const released of [false, true]) {
+    const f = createAttemptExecutionFixture();
+    const home = f.plan.stableLogicalHomeBindingHash;
+    let before: AttemptTerminalObservation | undefined;
+    let after: AttemptTerminalObservation | undefined;
+    const checks: boolean[] = [];
+    const result = await f.run(
+      {
+        onResourcesClosed: (notice) => {
+          before = notice;
+          checks.push(
+            verifyAttemptResourcesClosed(
+              notice,
+              notice.operationId,
+              notice.recoveryId,
+              home,
+            ),
+          );
+          checks.push(
+            verifyAttemptResourcesClosed(
+              { ...notice },
+              notice.operationId,
+              notice.recoveryId,
+              home,
+            ),
+          );
+        },
+        onCleanupCompleted: (notice) => {
+          after = notice;
+          checks.push(
+            verifyAttemptHomeRelease(
+              notice,
+              before,
+              notice.operationId,
+              notice.recoveryId,
+              home,
+            ),
+          );
+          checks.push(
+            verifyAttemptHomeRelease(
+              notice,
+              before,
+              notice.operationId,
+              notice.recoveryId,
+              "a different home",
+            ),
+          );
+        },
+      },
+      () => ({
+        status: "acquired",
+        lock: { assertLive: () => true, release: () => released },
+      }),
+    );
+    assert.deepEqual(checks, [true, false, released, false]);
+    assert.equal(result.homeLeaseReleased, released);
+    assert.equal(verifyReleasedAttemptCompletion(result, after), released);
+    assert.equal(verifyReleasedAttemptCompletion({ ...result }, after), false);
+    assert.equal(verifyReleasedAttemptCompletion(result, { ...after }), false);
   }
 });
 

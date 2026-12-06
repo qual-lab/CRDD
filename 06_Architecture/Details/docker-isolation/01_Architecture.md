@@ -24,7 +24,7 @@ EM資源BookへReceipt・回収観測を適用する検証と、両Providerの�
 
 DIの製品Source・公開APIはFixを維持する。Domain公開整理の前提として、修復Machine・Session・廃棄compositionの試験をDI自身の技術codec・型へ接続し、Domain保存codecへの参照を外した。変更理由は試験Ownerの是正であり、技術判定・期限・保存通知・取消・回収の仕様変更ではない。
 
-有限なMachine入力・技術代役・通知counterは既存fixture本文をtests/support/repair-machine.tsへ移し、DI試験と保存受理側の比較ITで共用する。これは試験入力の組立てだけで、製品のFacade・公開入口・互換処理ではない。Domain importと実Docker操作はない。技術codecとDomain保存codecの全field・異常入力・凍結・独立コピー・実Machine通知遷移・再Session・廃棄／保持・回復IDの比較2ケースは、Domainの既存runtime-repair-storage ITが所有する。DI内部試験の期待値をDomainの同じ関数で生成せず、比較ITも独立した2実装を実行する。元のケース・反例を削減せず配置だけを分離し、ERB-IT-014を維持する。
+現在は両パッケージが独立した期待値を持つ。Docker Isolationの `repair-machine.contract.test.ts` は代役による通知、技術値の復号、セッションと廃棄の遷移を検証する。実行モデルの `docker-repair-validation.contract.test.ts` は保存値の復号と許可される遷移を検証する。互いのデコーダーを期待値の生成に使わず、実Dockerも起動しない。検証義務は [QA-000006](../../../07_Quality/Definitions/QA-000006/quality_definition.md) の ERB-IT-014 に従う。
 
 ## 退避Root単位のNode削除 — 2026-11-11
 
@@ -34,7 +34,7 @@ DIの製品Source・公開APIはFixを維持する。Domain公開整理の前提
 
 Desktop再起動・修復は、PAの専用Native Helperを使用せず、既存のCLI検証・子Process所有処理と公式`docker desktop`操作へ接続する。Rootの公開関数は増減しない。停止は同期`stop --timeout 30`の正常終了と`status --format json`の停止状態を別に確認する。起動は`start --detach`の受理後に既存Engine待機へ進む。停止のCLI待機35秒、状態観測5秒、元CLI終了確認5秒、既存Engine待機期限を有限に保つ。未対応CLI・非0・取消・観測不能を成功へ補完しない。
 
-検査した固定Desktop Pluginを直接起動し、ユーザー設定のPlugin探索に実行先を委ねない。Engine CLIと同じ署名・内容Hash・操作内実体検査を共用するが、そのHashを修復記録へ追加しない。Desktopの状態出力は既知の状態のみの形と、`Status`およびUUID形式の`SessionID`だけの形を受け付ける。セッションIDを結果へ渡さず、不正形や未知の状態を停止とみなさない。全Desktop／Backend Processの不存在、全Directoryアクセス終了、Nativeの実行物群・deny-share Handle・Job Object・SID Mutexと同等の保証は主張しない。Backend停止は既存のWSL登録実体の稼働一覧観測であり、Process不存在やAPI接続失敗ではない。初回・失敗起動後とも、Directory処置の直前にEngine・Desktop status・WSL Backendを必要条件として再確認する。独自の強制終了fallbackは設けない。
+検査した固定Desktop Pluginを直接起動し、ユーザー設定のPlugin探索に実行先を委ねない。Engine CLIと同じ操作内の実体・内容ハッシュの照合を使うが、署名・発行元を検証せず、ハッシュも修復記録へ追加しない。Desktopの状態出力は既知の状態のみの形と、`Status`およびUUID形式の`SessionID`だけの形を受け付ける。セッションIDを結果へ渡さず、不正形や未知の状態を停止とみなさない。全Desktop／Backend Processの不存在、全Directoryアクセス終了、Nativeの実行物群・deny-share Handle・Job Object・SID Mutexと同等の保証は主張しない。Backend停止は既存のWSL登録実体の稼働一覧観測であり、Process不存在やAPI接続失敗ではない。初回・失敗起動後とも、Directory処置の直前にEngine・Desktop status・WSL Backendを必要条件として再確認する。独自の強制終了fallbackは設けない。
 
 Directoryは既存の固定対象、Link拒否、元実体・退避先実体の前後照合、元Path再出現の拒否を維持する。部分処置・不明・終了未確認は既存checkpointへ保持する。修復記録からNative所有Hash・Helper実行物Hash・重複Scope Hashを除き、Identity v2はnonce・Operation ID・Repository binding・consumerと既存の内容完全性Hashで相関する。nonce由来の固定退避名は維持する。旧Identity v1や旧9処置を自動読替え・移行せず保全する。
 
@@ -141,7 +141,7 @@ Task回収接続と単一Container回収は、上位Ownerの再照会ではな�
 
 Probe専用のcontainer.ts／configuration.tsをcleanup配下のContainer技術処理へ統合する。既存の構成投影をID・名前・所有Label・Image・User・Entrypoint・完全Command候補・Mountの技術値へ整理し、観測と削除はProbe ID・故障Profile・Host保存を解釈しない。これは保存モデルや汎用管理機構の新設ではない。固定作成構成の選択は既存plannerに維持し、任意の照合関数や検査省略条件は公開しない。
 
-通常／単独の資源集合回収はcleanup/operations.ts、単一Container回収はcleanup/container.tsが技術処置を所有する。双方とも有界inspect・元実ID／名前／所有Label照合・実ID限定rm・現在不存在確認を要求する。同期Container処置を形式統一のために非同期へ変更しない。通常回収の実ID／名前二軸と、単一Containerの実ID／名前／Label三軸の不存在確認をそれぞれ維持し、一方の成功から他方の保証を推測しない。単一Containerのinspect上限64KiBと削除直前の明示取消確認を維持する。Root読取り専用・非特権・能力剥奪・Device追加禁止・完全Command一致・Mount元fresh realpathは実行前／構成診断の条件であり、既知Receiptの削除条件にはしない。既存reason文字列は意味が同じ範囲で維持し、認証のresourceIdentityConfirmedとidentity_unconfirmedは構成判定と区別する。
+通常／単独の資源集合回収はcleanup/operations.ts、単一Container回収はcleanup/container.tsが技術処置を所有する。双方とも固定コマンドのinspect・元実ID／名前／所有Label照合・実ID限定rm・現在不存在確認を要求する。同期Container処置を形式統一のために非同期へ変更しない。通常回収の実ID／名前二軸と、単一Containerの実ID／名前／Label三軸の不存在確認をそれぞれ維持し、一方の成功から他方の保証を推測しない。子プロセスの出力回収に成功した後は、終了状態と単一のJSON実体を確認し、解析側で独自の容量拒否を重ねない。同期コマンドの出力回収上限は別の制約である。削除直前の明示取消確認を維持する。Root読取り専用・非特権・能力剥奪・Device追加禁止・完全Command一致・Mount元fresh realpathは実行前／構成診断の条件であり、既知Receiptの削除条件にはしない。既存reason文字列は意味が同じ範囲で維持し、認証のresourceIdentityConfirmedとidentity_unconfirmedは構成判定と区別する。
 
 ## 助言Command往復の廃止（2026-11-01）
 
@@ -179,7 +179,7 @@ Task／Advice／Probeの用途相関、固定Image選択、RoleとWorkspace権�
 
 助言用のCommand wrapperと専用Hashは廃止し、Executorが上位の確定入力から固定Image・通信Policy・非共有条件を結合する。Commandを上位へ往復させず、実行許可・同意判断は上位に残す。Executorは固定済みIsolationRequestを一度構築し、DIの共通Compilerだけが本番argvを生成する。旧九操作のCompiler・Proxy逆投影・argv診断・全Command比較は本番SourceとRootから撤去し、過去の有限Oracleとして40_Develop/executor/tests/support/isolation-plan.tsへ限定する。Image変更・Docker実行・保存形式の変更は行わない。観測・回収は共通Snapshotと技術入口へ接続済みであり、Rootは初期化を含む9関数・18型を提供する。有限試験による接続確認と、実Docker・実AIの未実施範囲は区別する。
 
-今回採用する公式の固定版はCodex 0.164.0、Claude Code 2.1.310である。新しいTask・助言Imageは既存Dockerfileで作成し、実測したImage Digestだけを`image/assets.ts`へ固定する。実行時のPull禁止・自動更新禁止、非root、read-only root、Mount・通信制限とexact資源回収は維持し、旧Imageは削除しない。新Imageが作られたことは実AI・認証・全体E2Eの成功を意味しない。
+現行の公式固定版はCodex 0.164.0、Claude Code 2.1.332である。Task・助言Imageは既存Dockerfileで作成し、実測したImage Digestだけを`image/assets.ts`へ固定する。ClaudeのTask Imageは、Bash隔離用にCodex公式配布と同じ `bwrap`、固定の隔離シェルとhookを含む（D11）。実行時のPull禁止・自動更新禁止、非root、read-only root、Mount・通信制限とexact資源回収は維持し、旧Imageは削除しない。新Imageが作られたことは実AI・認証・全体E2Eの成功を意味しない。
 
 Codex Taskにも同じ公式配布版のCode Mode Hostを含め、助言のbwrapを旧Task Imageから取り込む依存は廃止する。CLI・Host・bwrapの公式Archive Hashと展開実行物のSigstore署名、Claudeの公式Manifestによるサイズ・SHA-256をBuild前に確認する。実行時の同一性はImage Digestを利用し、内包BinaryのHash検査をTaskごとに再実装しない。三実行物の由来は`build-inputs.json`の共通`codex.identity`へ集約し、用途別レシピだけを分ける。ビルド入力の検証と組立ては本書の隔離用静的資産に示す手順に従う。認証Home、Repository本文、Source ArchiveをImageへ含めない。
 
@@ -255,7 +255,7 @@ Executorが同じCatalog配置でCLI計画を準備時とEffect直前に再生�
 
 今回の移管はSourceと構成結合の回帰対象であり、実Docker／実AIの再実行や保持中の②試験物の処置は含まない。
 
-新Workspace方式への接続は[借用・終了契約](../coordinator/05_Workspace.md#5-状態競合終了条件)を目標とする。DIは上位が検証・許可した作業対象だけを借用し、実行資源を回収する。継続Workspace／Branchを削除・resetせず、上位Task・採否を知らない。Direct／Candidateの共通方針は本書の採用済み契約に従うが、具体的Mount・書込み保護の本番接続は未完了で、現完成範囲には含めない。以下の実装・検証完了は基準のDI技術分離に限り、新方式の実Mount／取消／成果保全はNot Run。
+新Workspace方式への接続は[借用・終了契約](../coordinator/05_Workspace.md#5-状態競合終了条件)を目標とする。DIは上位が検証・許可した作業対象だけを借用し、実行資源を回収する。継続Workspace／Branchを削除・resetせず、上位Task・採否を知らない。Direct／Isolationの共通方針は本書の採用済み契約に従うが、具体的Mount・書込み保護の本番接続は未完了で、現完成範囲には含めない。以下の実装・検証完了は基準のDI技術分離に限り、新方式の実Mount／取消／成果保全はNot Run。
 
 成果物種別: Architecture詳細設計
 詳細設計領域: docker-isolation
@@ -362,6 +362,14 @@ Candidateへローカル`.env`や資格を自動複製／注入しない。共�
 2026-10-17の承認済み合成試験では、作業TreeのRW bindと、`.git`の型に合う空placeholder・`.crdd`空DirectoryのRO bindという三Mountで、Directory型とポインタfile型の固定Path書込み境界が成立した。通常Sourceの書込みと開発dummy.envの読取りを確認し、保護Pathの書込み・rename・unlinkは拒否、Host保護対象不変と試験物回収を確認した。[実行版・条件・限界](../../../99_Roadmap/Changes/CHG-000082/workspace-runtime-inventory.md#固定path書込み境界の承認済み限定結果2026-10-17)を参照する。
 
 これは共通構成の採用候補であり、製品Sourceは未対応である。Secret完全隠蔽、あらゆるlink経路、任意Repositoryの保護や実Provider全体の成立を保証しない。実Git管理領域が別名で露出する場合や、保護Path不存在時の扱いを今回の成功から補完せず、本番接続前の適用条件とする。新しいACL・動的Mount管理・Recovery機構は追加しない。
+
+<a id="workspace-submodule-mount"></a>
+
+### 登録済みサブモジュールの保護マウント
+
+通常試行で上位が使用を許可したサブモジュールは、作業領域の正規の相対パスから導いた子ディレクトリを、その位置だけ読み取り専用で重ねる。子の `.git` は、同じ型の空のファイルまたはディレクトリで覆う。親の書込み可否と、親の `.git`・`.crdd` の保護は変えない。レビュー役の機密遮蔽は別の空マスクとし、一般のマスクを編集役に許可しない。
+
+子の実体・対応する空マスク・重ねる順序を準備時に照合し、作成・起動の直前も元の同じ実体を確認する。Dockerから観測した配置、マウント元、読み取り専用設定が異なれば、提供元を起動しない。Overlayを構成しても、新たな認可や子リポジトリの公開許可を与えない。通常のファイルの別名や子の取得元・版の由来、本人の閲覧認可と機密検査は上位が確認する。この構成と再確認は合成試験の対象で、実Docker上の書込み拒否は別に確認する。
 
 ### 現在の接続状況
 
@@ -597,9 +605,45 @@ freshでは保存済み期待実体をcurrent観測で同じ固定対象へ再�
 Dockerfileの所在はビルド用ディレクトリを意味しない。準備はDIが所有する次の手順に統一し、Provider専用の組立てスクリプトは置かない。実行時の版・PathはDIの実行定義、取得検証の期待値は `images/build-inputs.json` を正本とする。
 
 1. 固定版の公式配布物を取得する。Codexは各Archiveのサイズ・Hashと展開したCLI／Code Mode Host／bwrapのSigstore署名を、Claudeは公式Manifestの対象Platformと本体のサイズ・SHA-256を照合する。期待値の記載だけで検証済みと扱わない。
-2. 検証済みRepositoryの境界内で、入力が通常FileでありLinkや越境がないこと、固定実行物のサイズ・SHA-256が一致することを確認する。対象Dockerfileは固定したSourceから選び、期待HashのあるレシピはそのHashも照合する。Task用Codexの三つの結果SchemaとClaudeの二設定はAI Adapterの正本から取得し、改行をLFへ正規化したbytesを期待Hashと照合する。不一致・欠測・観測不能では組立てを開始しない。
-3. 照合済みの内容だけを、同Repository直下の `.crdd/tmp` に作る未使用の専用ディレクトリに、上書きせず揃える。Codexの両用途は `codex`・`codex-code-mode-host`・`bwrap` を置く。Task用だけ、AI Adapterの `src/codex/` にある `codex-result.json`・`codex-executor-result.json`・`codex-reviewer-result.json` の照合済みbytesを、拡張子の前に `-schema` を加えた名前で置く。Claudeは `claude` と、AI Adapterの `src/claude/` にある `claude-managed-settings.json`・`claude-task-settings.json` を置く。権限・配置は各レシピの `COPY` 宣言に従い、レシピは `Dockerfile` として置く。認証情報・Repository本文・Source Archiveは含めない。通信プロキシの入力は既存の `src/network/` の固定実装を使用する。
+2. 検証済みRepositoryの境界内で、入力が通常FileでありLinkや越境がないこと、固定実行物のサイズ・SHA-256が一致することを確認する。対象Dockerfileは固定したSourceから選び、期待HashのあるレシピはそのHashも照合する。Task用Codexの三つの結果SchemaとClaudeの二設定・Bash隔離hook・隔離シェルはAI Adapterの正本から取得し、改行をLFへ正規化したbytesを期待Hashと照合する。不一致・欠測・観測不能では組立てを開始しない。
+3. 照合済みの内容だけを、同Repository直下の `.crdd/tmp` に作る未使用の専用ディレクトリに、上書きせず揃える。Codexの両用途は `codex`・`codex-code-mode-host`・`bwrap` を置く。Task用だけ、AI Adapterの `src/codex/` にある `codex-result.json`・`codex-executor-result.json`・`codex-reviewer-result.json` の照合済みbytesを、拡張子の前に `-schema` を加えた名前で置く。Claudeは `claude`、Codexと同じ照合済みの `bwrap`、AI Adapterの `src/claude/` にある `claude-managed-settings.json`・`claude-task-settings.json`・`claude-bash-isolation-hook.py`・`claude-bash-isolation-shell.sh` を置く。権限・配置は各レシピの `COPY` 宣言に従い、レシピは `Dockerfile` として置く。認証情報・Repository本文・Source Archiveは含めない。通信プロキシの入力は既存の `src/network/` の固定実装を使用する。
 4. ビルドと採用は準備から分離する。イメージを更新する場合だけ版・内容・動作と生成Digestを確認し、採用したDigestを実行定義へ反映する。準備だけで既存イメージや固定Digestを変更しない。seccompの取得・照合は従来どおりDIの単一Resolverが所有する。
+
+#### ClaudeのBash隔離（D11）
+
+Claudeの実行役・是正だけがBashを使える。レビュー役、認証・診断・助言の入口はBashを持たない。Claude自身のサンドボックスは使わず、CRDDが固定した隔離シェルと `bwrap` でコマンドを隔離する。
+
+| 要素 | 内容 |
+|---|---|
+| 隔離 | 実行計画の環境変数 `CLAUDE_CODE_SHELL_PREFIX=/opt/crdd/sandbox/claude-shell` により、Claudeが起動するすべてのシェル実行（Bashツールとhook）が固定の隔離シェルを通り、`/opt/crdd/sandbox/bwrap` の中で実行される |
+| 検査 | 組織管理設定 `/etc/claude-code/managed-settings.json` のPreToolUse hook `/etc/crdd/claude-bash-isolation-hook.py` が入力を検査して許可する。未知の入力項目、NUL、100,000 bytes超、背景実行、`dangerouslyDisableSandbox` は拒否する。組織管理以外のhookは無効（`allowManagedHooksOnly`） |
+| 隔離内の状態 | 全namespace分離（Networkなし）。環境変数は固定の `PATH`・`HOME=/tmp`・`TMPDIR=/tmp` のほかは消去。ルートは読取り専用。作業Directoryは起動時のものを引き継ぐ |
+| 作業Directoryの持ち越し | Claudeはコマンドの末尾に `pwd -P >| /tmp/claude-<id>-cwd` を付け、その記録で次のコマンドの作業Directoryを決める。隔離内の `/tmp` は本体から見えないため、隔離シェルはこの形の場合だけ、本体側 `/tmp` に作る専用Directoryを隔離内の `/tmp/.crdd-cwd` へ渡し、終了後に記録を受け取る。通常File・4096 bytes以下・`/work` 配下に実在するDirectoryを指し、`realpath` の結果と一致する絶対パス1行（symlink・`.`・`..` を含まない正規化済みの実体パス）だけを本体の記録へ書き写し、それ以外は捨てる。本体の `/tmp` 自体は共有しない。Claude Codeの付け方が変わった場合は持ち越されなくなるだけで、隔離は弱まらない |
+| 隠す領域 | `/provider-home`・`/tmp` は空のtmpfs。`/work/.git`・`/work/.crdd` は存在すれば空で覆う |
+| 書込み可能な領域 | 永続的に書き込めるのは `/work` だけ。`/tmp` への書込みは実行ごとに消える |
+| 背景実行 | 環境変数 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` で無効にする。有効なままだと、BashのTimeoutで止めずに自動で背景へ移し、hookでは防げない |
+| 子の回収 | 隔離内の子は前景・別sessionとも、BashのTimeout、Claude本体の終了（`--die-with-parent` と隔離のPID名前空間）、コンテナ削除のいずれでも残らない。作業Directoryを受け取る実行では隔離シェルが親として残るため、隔離シェル自身を基底Image（Digest固定）のutil-linuxに含まれる `setpriv --pdeathsig KILL` で起動し直し、直接の親であるClaude本体の終了で終わるようにする。本番TaskではClaude本体がコンテナのPID 1であり、本体の終了でPID名前空間ごと回収されるため、これは本体がPID 1でない形でも子を残さないための多層防御である（2.1.332の起動形でだけ確認）。隔離シェルが強制終了された場合、受渡し用の空に近いDirectoryが本体側 `/tmp` に残り得る（コンテナ削除で消える） |
+| 作業領域の特殊File | FIFOは、Task用の固定seccompで `mknod`・`mknodat` を拒否するため作れない（隔離内・隔離外とも。Codexも同じseccompを使う）。デバイスFileは能力の削減によりもともと作れない。FIFOを作る道具（`mkfifo`、FIFO方式のjobserver等）はTask内で失敗する。symlinkは通常の開発でも使うため作成を許す。CRDDのホスト側読取りは通常File以外を拒否し、Windowsホストではたどれないが、Git Bash等はリンクをたどり得る。symlinkはTask終了後にも検出・削除せず、残存リスクとして扱う（[評価](../../../99_Roadmap/Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#作業領域に作られる特殊fileの評価)） |
+| 許可 | 実行計画はBashを事前許可しない。hookの許可、またはClaude Codeの通常の権限判定で許可されたものだけが実行される |
+| 失敗時 | hookが異常終了・Timeout・不正出力・空出力のとき、Claude Codeは通常の権限判定へ戻り、一部の読取り・作業領域内の操作を自動許可する。その場合も実行は隔離シェルの中に限られることを確認した。隔離シェル・`bwrap` が欠落すれば実行されない |
+| 必要なコンテナ条件 | 非特権のuser namespaceのため、Task用のClaudeにもCodexと同じ固定seccompを渡す。このseccompは `mknod`・`mknodat` を許可しない。コンテナ全体の特権化、能力追加、seccomp無効化は行わない |
+| Claude自身のサンドボックス | Task設定で無効化する。作業領域へ空Fileを残すため採らない |
+| `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | 使わない。Claude自身のサンドボックスを強制して二重隔離に失敗するため |
+| `bwrap` の由来 | Codex公式配布のもの（同じHash） |
+| 正本 | 隔離シェル・hook・設定はAI Adapterの `src/claude/` が所有する。期待Hashは `images/build-inputs.json` が所有する |
+
+実環境の確認には [Bash隔離の対照試験](../../../40_Develop/docker-isolation/tests/fixtures/claude-bash-probe.py)、[Bash搬送の代役試験](../../../40_Develop/docker-isolation/tests/fixtures/claude-bash-cli-fixture.py)、[隔離シェルの直接試験](../../../40_Develop/docker-isolation/tests/fixtures/claude-bash-shell-direct.sh)、[隔離シェルの停止試験](../../../40_Develop/docker-isolation/tests/fixtures/claude-bash-shell-stop.sh) を使う。
+
+- 本番Imageと本番Task設定を使う。組織管理設定は、代役APIで認証するため `forceLoginMethod` だけを除いた版を使う。
+- 外部のサービスへは接続せず、試験専用の作業領域・認証領域・ローカル待受だけを用意する。
+- 隔離の外では、ダミーファイル・ダミー環境変数・待受に前後とも到達できることを確認する。同じ試行のBash経由ではそれらに到達できず、作業領域のマーカーだけを書けることを確かめる。待受側でも隔離内からの接続がなかったことを確認する。
+- 対照試験の隔離側は、自前の `bwrap` 引数を組まず、本番の隔離シェル `/opt/crdd/sandbox/claude-shell` を通す。
+- 代役試験の `--run --isolation-only` で、`/work/.crdd` の目印が見えずに作業領域へ書き込めることを確認する。組織管理設定を正常なhookと、異常終了・Timeout・不正出力・空出力の4種（`claude-bash-mock-auth-hook-*-settings.json`）に差し替えて、どれでも隔離内で実行されることを確かめる。`--missing-shell` では、隔離シェルを欠くとコマンドが実行されないことを確かめる。
+- 期限切れや観測不能は合格にしない。
+
+- `--run --reclaim-on-timeout` と `--run --reclaim-on-cli-kill` で、BashのTimeoutとClaude本体の強制終了の後に隔離内の子が残らないことを確かめる。
+
+正式QAは[QA-000006](../../../07_Quality/Definitions/QA-000006/quality_definition.md#claudeのbash隔離d11の検証--2026-12-04)の`ERB-ST-042`が所有する。代役試験の合格は実モデルでの成立を意味しない。実モデルは別途確認する。
 
 Desktop修復の読取り技術処理は、`docker-desktop/directory.ts`と既存`docker-desktop/engine.ts`が所有する。上位修復は検証済み境界のDirectoryだけを渡して固定FS観測を呼び、前後の親実体と64件以内のentry集合が一致し、既知のopen拒否が少なくとも一つある場合だけロック識別子を受ける。非Windowsは下位入口でFS操作0のまま拒否する。open後のclose失敗は既知の拒否コードであっても観測不能とし、再closeしない。`null`は不存在・解放済みを意味しない。依存差替え入口はPackage内部試験に閉じ、本番FS接続も内部に置き、公開環境操作は共通二入口へ集約する。
 
@@ -666,7 +710,9 @@ Consumerの表示・任意保存は資源回収の終了条件に入れない。
 
 ### 通常RuntimeからCRDD署名を分離する
 
-2026-10-14の人間判断により、CRDD独自署名Manifest・署名Runtime Capability・巨大な配布閉包を隔離実行の必須条件にしない。現在の境界は[Coordinatorの三分離](../coordinator/01_Architecture.md#9-通常実行追跡正式配布の分離)を使用する。下位は署名から実行許可を発行せず、Commit／Hashも相関・同一性確認に限定する。必要なCLI・Image・設定の検査、固定操作、現在の用途限定binding、取消・実ID清掃・観測不能時の停止は維持する。Docker CLIの既存Publisher／Authenticode確認は別の出所確認であり、CRDD独自署名撤去をその一括撤去へ広げない。
+2026-10-14の人間判断により、CRDD独自署名Manifest・署名Runtime Capability・巨大な配布閉包を隔離実行の必須条件にしない。現在の境界は[Coordinatorの三分離](../coordinator/01_Architecture.md#9-通常実行追跡正式配布の分離)を使用する。下位は署名から実行許可を発行せず、Commit／Hashも相関・同一性確認に限定する。必要なCLI・Image・設定の検査、固定操作、現在の用途限定binding、取消・実ID清掃・観測不能時の停止は維持する。v0.22の別判断で、Docker CLIとDesktopプラグインの発行元・Authenticode署名の確認も撤去した。現在の実体確認は、インストール済み実行ファイルの発行元や真正性を証明しない。
+
+Docker CLIとDesktopプラグインの同一性用SHA-256は、実行ファイルを分割して読むことで計算する。空ファイルや観測中の長さ不一致は拒否するが、256 MiBのようなCRDD独自の最大サイズは設けない。固定パスと操作前後の同一性は引き続き確認する。
 
 通常Sourceと起動GuardのCRDD署名前提は撤去済み。必要なArtifactの観測は専門Owner、任意の正式配布検査はRelease／QA Ownerへ分け、旧署名検査から通常実行Capabilityを発行する接続を残さない。過去の署名E2Eは移管前の比較基準であり、未署名の新実行経路の証明ではない。
 
@@ -680,9 +726,9 @@ Consumerの表示・任意保存は資源回収の終了条件に入れない。
 
 Desktop停止・起動・待機・補助Process回収は、取得からreleaseまで一つの下位固定操作へ閉じる。Coordinatorは[再起動要求の現在状態契約](../coordinator/01_Architecture.md#再起動要求の現在状態と下位の短命状態)に従い、既存exact操作の単一要求記録と現在の許可／Scope確認だけを所有する。下位は生Session、停止／起動の個別phase、任意argvやOS処置callbackを上位へ公開しない。要求発行直前の耐久checkpointが不成立ならHost要求0とし、同じ稼働Ownerの受付／完了通知、取消と補助資源回収を区別する。fresh再入場は過去の要求を再発行せず、現在観測を過去成功へ変換しない。この契約は移管先の完成条件であり、上位Caller／Writerは接続済みだが、接続だけを実境界・Package完成の根拠にしない。
 
-Engine観測の実処理は`docker-desktop/engine.ts`へ置く。公開環境診断はinspectDockerEnvironmentへ統合し、これらの低位観測をRootへ公開しない。内部の固定観測は再起動用途の`observeDockerEngine(settings)`と、上位が検証した構成領域を受ける修復用途の`observeDockerRepairEngine(configurationRoot, settings)`だけとする。前者はconfigなし・16,384 bytes、後者は同一Rootのconfig／Home・4,096 bytesを固定し、5秒の観測期限、Publisher・前後同一性、既存の状態分類を維持する。修復用途のTimeoutは一時的な未起動として保持し、pipe不存在と観測不能・close不明を区別する。公開結果は共通状態と観測資源のcleanupだけで、生出力・Process・pipe・Pathを返さない。上位は操作ごとのclosureでcleanup不明を保持し、以後の観測0と最終blockedを保証する。元のexact IDとNative helper固有cleanup値は変更しない。再試行・待機は既存運用の責務であり、観測だけから修復や再起動の完了を主張しない。旧修復判定seamは既存試験依存の整理対象で、新しい本番観測の根拠にしない。
+Engine観測の実処理は`docker-desktop/engine.ts`へ置く。公開環境診断はinspectDockerEnvironmentへ統合し、これらの低位観測をRootへ公開しない。内部の固定観測は再起動用途の`observeDockerEngine(settings)`と、上位が検証した構成領域を受ける修復用途の`observeDockerRepairEngine(configurationRoot, settings)`だけとする。前者はconfigなし・16,384 bytes、後者は同一Rootのconfig／Home・4,096 bytesを固定し、5秒の観測期限、実行物の前後同一性、既存の状態分類を維持する。修復用途のTimeoutは一時的な未起動として保持し、pipe不存在と観測不能・close不明を区別する。公開結果は共通状態と観測資源のcleanupだけで、生出力・Process・pipe・Pathを返さない。上位は操作ごとのclosureでcleanup不明を保持し、以後の観測0と最終blockedを保証する。元のexact IDとNative helper固有cleanup値は変更しない。再試行・待機は既存運用の責務であり、観測だけから修復や再起動の完了を主張しない。旧修復判定seamは既存試験依存の整理対象で、新しい本番観測の根拠にしない。
 
-Docker実行物の固定Trust条件は既存`docker-cli/trust.ts`へ集約する。`describeDockerArtifactTrustContract()`は固定条件と既存Native ProtocolのPolicy Hashだけを返し、実体検証成功・実行許可・CRDD署名資格を発行しない。上位の記録が保持するHashは操作の相関値であり、上位でDocker出所条件を再定義しない。操作をまたぐDocker更新は許容し、操作中のPublisher・Identity・Hash固定は維持する。
+Docker実行物の固定パスと操作内での同一性の確認は `docker-cli/trust.ts` に集約する。`describeDockerCliTrustContract()` と固定Probe記述の `dockerCliTrust: "fixed_path_and_operation_identity"` は現在の確認条件を説明するだけで、実体確認の成功、発行元の真正性、実行許可を示さない。操作間のDocker更新は許容し、操作中は同じ実体とハッシュを照合する。
 
 `docker-desktop/backend.ts`はWindows／WSLの固定一覧操作と厳密分類を内部所有する。内部観測の`observeBackendState()`は入力を取らず、`stopped`／`running`／`unknown`だけを返す。公開利用側はinspectDockerEnvironmentの同じ診断結果を使う。未対応・観測不能はunknownとし、一時点の一覧からEngine全停止、Process不存在、再起動完了を推定しない。Quality導出キー`docker-isolation.backend-state`の純粋分類は`ERB-UT-034`、実取得と上位運用は既存IT／STへ接続する。
 
@@ -692,17 +738,17 @@ Coordinator／Orchestratorは、実行・取消・回収・診断・許可済み
 
 子Process環境の固定PolicyはDocker Isolationが所有する。利用開始時に`initializeIsolation({ windowsDirectory, userHomeDirectory })`を呼び、Node.jsのPath・実体検査を経た`IsolationSettings`をコピー・凍結して受け取る。`windowsDirectory`はWindows配置先、`userHomeDirectory`はHostのOSユーザーHomeであり、Provider Homeではない。DIは環境変数やOSユーザー情報への暗黙fallbackを持たず、設定をグローバル登録・永続化しない。初期化は読取りだけでNative・PowerShell・Dockerを起動しない。
 
-`prepareIsolation(request, settings)`、`inspectIsolation(target, settings, options?)`、`cleanupIsolation(target, settings, callbacks?)`、`inspectDockerEnvironment(settings)`、`restartDockerEnvironment(request, settings)`へ同じ設定を明示する。`executeIsolation(prepared, callbacks?)`は準備に捕捉した環境を使用する。個別の管理領域・一時Home・Provider Homeは要求側に残し、設定から推測しない。Docker CLIの固定実体・前後Identity／Hash・Docker Inc Publisherと既存の実行・取消・回収条件は維持する。親PATH・Proxy・Node設定は継承せず、固定PowerShell環境も同じ設定から投影する。
+`prepareIsolation(request, settings)`、`inspectIsolation(target, settings, options?)`、`cleanupIsolation(target, settings, callbacks?)`、`inspectDockerEnvironment(settings)`、`restartDockerEnvironment(request, settings)`へ同じ設定を明示する。`executeIsolation(prepared, callbacks?)`は準備に捕捉した環境を使用する。個別の管理領域・一時Home・Provider Homeは要求側に残し、設定から推測しない。Docker CLIの固定実体・前後Identity／Hashと既存の実行・取消・回収条件は維持する。親PATH・Proxy・Node設定は継承しない。
 
 Windows所在は呼出し元の設定を信頼する。Native APIによる独立した所在証明からNode.jsの基本的なPath・Link確認への保証変更であり、SID／DACL・祖先Handleの保護と同等とは主張しない。PA自身のNative Helper起動環境は現在の独立保護を維持し、PAからDIへの逆依存は作らない。新しいManager・Store・汎用環境Frameworkは設けない。
 
 通常実行はprepareIsolationとexecuteIsolationから開始し、上位確定の技術入力をown dataとして固定する。CLI・Directory元実体、環境、config、Process、受領ID、回収と終了は共通Ownerが所有する。上位の所在／Receipt Reader、任意Processの注入、旧固定九操作Runtimeへのfallbackを持たない。旧RuntimeとSessionは製品Source／Rootから撤去し、試験supportだけへ移管する。
 
-必要なNative成果物の同一性確認、Host Root認可は既存専門Ownerに維持する。任意の正式配布署名はReleaseの責務であり、通常実行のCapabilityにしない。下位が借用する検査はその用途限定・環境中立の接続とし、CoordinatorがDockerのPublisher、pipe、WSL名等を解釈する接続にはしない。診断詳細として環境名や人間向けの具体的介入案内を返せるが、上位の制御分岐は共通の結果区分と許可済み操作だけを使用する。
+必要なNative成果物の同一性確認、Host Root認可は既存専門Ownerに維持する。任意の正式配布署名はReleaseの責務であり、通常実行のCapabilityにしない。下位が借用する検査はその用途限定・環境中立の接続とし、CoordinatorがDockerのpipeやWSL名等を解釈する接続にはしない。診断詳細として環境名や人間向けの具体的介入案内を返せるが、上位の制御分岐は共通の結果区分と許可済み操作だけを使用する。
 
 上位が保存・chain・fence・Authority・履歴の正本Ownerであることと、Desktop固有の旧Schemaを現在の制御へ残すことは同義ではない。現在の入力・結果・通知・状態判断は環境中立のprojectionだけを用い、Docker固有phaseの技術解釈は下位へ閉じる。旧Desktop Schema／namespaceは移行元の根拠に限定し、現在phaseや実行許可へ流用しない。既存の人間指示に従い、旧形式の移行・清掃はフロントAIが確認して行い、Runtimeへ互換Reader・二重Schema・移行Frameworkを追加しない。過去の正式Evidence・署名・Hashは変更しない。未移行・相関不明の現状態は新Effect前に停止し、新Schemaの具体化・利用側・exact Identity・移行入力と停止条件を固定候補前に照合する。
 
-実装は[40_Develop/docker-isolation](../../../40_Develop/docker-isolation)へ置く。既存のWindows Docker CLIの信頼観測、固定Engine、最小環境、shell禁止、出力上限と元Processのclose確認を維持する。2026-11-09の通常CLI整理ではHost子孫までの停止から元CLIだけの停止へ範囲を限定した。同等のツリー停止保証とは扱わない。対象は専用configと`--pull=never`を使う組込Container／Network／version操作であり、Plugin・Build・SSH Transport・任意Host子孫生成を追加する場合は停止契約を再評価する。固定Path・Authenticode・同一実体Identityと環境は各spawn直前に既存Ownerへ再照合し、観測後の差替え・不明ではEffect前停止とする。初回のboolean／Hash／raw Pathを以後の実行許可へ流用しない。未検証OSへ自動fallbackしない。
+実装は[40_Develop/docker-isolation](../../../40_Develop/docker-isolation)へ置く。既存のWindows Docker CLIの信頼観測、固定Engine、最小環境、shell禁止、出力上限と元Processのclose確認を維持する。2026-11-09の通常CLI整理ではHost子孫までの停止から元CLIだけの停止へ範囲を限定した。同等のツリー停止保証とは扱わない。対象は専用configと`--pull=never`を使う組込Container／Network／version操作であり、Plugin・Build・SSH Transport・任意Host子孫生成を追加する場合は停止契約を再評価する。固定Path・ファイル実体・内容ハッシュと環境は各spawn直前に既存Ownerへ再照合し、観測後の差替え・不明ではEffect前停止とする。初回のboolean／Hash／raw Pathを以後の実行許可へ流用しない。未検証OSへ自動fallbackしない。
 
 Package自身は永続State、Repository-local一時Root、新しいLock Frameworkを設けない。上位Coordinatorが既存Ownerで検査／借用した用途限定projection・workspace binding・生存観測・元結果だけを§2の閉じたcallbackで受ける。下位は現在State／回復recordを読書きせず、上位のRepository／Home保存Lockを取得／解放せず、借用元Capabilityから新しいAuthorityを生成しない。Desktop技術排他は上記の共通wx契約に従う。既存の検証済みbinding配下にある実行専用Docker CLI configの作成・実体照合・回収は技術Ownerの対象とし、Root作成・上位記録操作とは区別する。意味のあるEvidenceと通常診断の保持Ownerは変更しない。任意正式配布の署名を行う場合だけ、その配布対象と新Packageの対応を照合する。旧Source位置に依存する固定検査は必要Artifact観測・任意配布・旧比較へ分け、通常Runtimeの署名閉包を維持する理由にしない。
 
@@ -805,13 +851,15 @@ Docker Isolationは保存成功・Task判断・Provider内容受理のACKを取�
 
 ## 共通入口整理の残件1〜5の確定境界（2026-11-02）
 
-DIの公開値は共通技術操作6件、固定構成照会1件と明示初期化1件の8入口に限定する。補助検査を減らすためだけの検査用APIや実環境観測は追加しない。
+DIの公開入口は、共通技術操作、固定構成照会、明示初期化、作業領域の子のマウント構成に限定する。補助検査だけの公開入口や実環境観測は追加しない。
 
 | 契約 | 正本・利用側 |
 |---|---|
 | prepareIsolation / executeIsolation / inspectIsolation / cleanupIsolation | DIの共通技術Lifecycle。用途別の実行・回収入口を再公開しない |
-| inspectDockerEnvironment / restartDockerEnvironment | DIの環境技術操作。実施判断・保存はCoordinator |
+| inspectDockerEnvironment / startDockerEnvironment / restartDockerEnvironment | DIの環境技術操作。実施判断・保存はCoordinator |
 | describeIsolationConfiguration | Provider配置と、引数なしで得る固定実行基盤metadata。Image存在や稼働状態の観測ではない |
+| initializeIsolation | DIの明示初期化 |
+| buildWorkspaceSubmoduleMountPair | [子と空のGit保護マウント](#workspace-submodule-mount)の対を、指定された作業領域から構成する。権限判定や外部操作は行わない |
 
 ### 用途固有の構築と保存判断
 

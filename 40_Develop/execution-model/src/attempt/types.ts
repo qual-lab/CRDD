@@ -4,10 +4,7 @@
  * @trace ARCH-000008
  */
 
-import type {
-  ExecutionModelAccess,
-  StateVersion,
-} from "../composition/types.ts";
+import type { RecordVersion } from "../record/types.ts";
 import type { REPAIR_ACTIONS, REPAIR_DIRECTORIES } from "./validation.ts";
 
 /** Provider応答の失敗理由。公開完了理由と内部要約検査が共有する値契約。 */
@@ -196,16 +193,6 @@ export type RepairRetentionTargets = Readonly<
 >;
 
 /** 同じ操作の技術Snapshotと記録状態。資源Identityをcheckpointへ複製しない。 */
-/** 固定の操作記録だけを更新する。値は各モデルの既存検査で受理する。 */
-export type OperationCheckpointRequest = Readonly<
-  | { kind: "host_operation"; value: unknown }
-  | { kind: "resource"; value: unknown }
-  | { kind: "cleanup"; value: unknown }
-  | { kind: "lifecycle"; value: unknown }
-  | { kind: "references"; value: unknown }
-  | { kind: "restart"; value: unknown }
->;
-
 export type OperationResources = Readonly<{
   snapshot: Readonly<{
     resources: readonly Readonly<{
@@ -290,19 +277,13 @@ export type ExecutionOperationRecord = Readonly<{
     reason: string;
     cleanupConfirmed: boolean;
   }> | null;
-  summarySha256: string | null;
-  history: Readonly<{
-    occurredAt: string;
-    lineSha256: string;
-    confirmed: boolean;
-  }> | null;
 }>;
 
 /**
  * Taskの実行情報を持たない実行環境修復の現在値。
  * @responsibility 技術checkpointと上位の保持判断・一次失敗を分離する。
  * @trace ARCH-000008
- * @shape kind、不変Identity、exact回復ID、phase、checkpoint、disposition、disposal、primaryFailure、outcome、summary/history。
+ * @shape kind、不変Identity、exact回復ID、phase、checkpoint、disposition、disposal、primaryFailure、outcome。
  * @invariant Provider・Home・五資源を架空値で埋めない。
  * @boundary Repository現在状態と下位の技術観測。
  * @security 保存値は実処置や人間承認を発行しない。
@@ -322,7 +303,7 @@ export type RepairOperationRecord = Readonly<{
     | "retained_by_human_decision"
     | "discard";
   retention?: RepairRetentionReceipt;
-  // 回収判断と進捗だけ。要約・履歴は操作直下へ一度だけ確定する。
+  // 回収判断と進捗だけを保持する。
   disposal: Readonly<{
     decidedAt: string;
     checkpoint: RepairDisposalCheckpoint;
@@ -335,12 +316,6 @@ export type RepairOperationRecord = Readonly<{
     status: "recovered" | "blocked" | "cancelled";
     reason: string;
     cleanupConfirmed: boolean;
-  }> | null;
-  summarySha256: string | null;
-  history: Readonly<{
-    occurredAt: string;
-    lineSha256: string;
-    confirmed: boolean;
   }> | null;
 }>;
 
@@ -374,17 +349,6 @@ export type HostOperationRecord = Readonly<{
   purpose: "task" | "advice" | "isolation_probe";
   /** Probeだけが技術資源を保持する。Task／Adviceは既存docker_taskを正本とする。 */
   resources: OperationResources | null;
-  /** Taskの固定内容を保持するGit資源。未要求時は項目自体を持たない。 */
-  git?: readonly Readonly<{
-    name: string;
-    commitId: string | null;
-    temporary: Readonly<{
-      relativePath: string;
-      identity: string | null;
-    }> | null;
-    request: "not_issued" | "unknown" | "confirmed";
-    cleanup: "pending" | "confirmed";
-  }>[];
   createdAt: string;
   phase: "preparing" | "active" | "terminal";
   rootIdentity: DirectoryIdentity | null;
@@ -403,47 +367,6 @@ export type HostOperationRecord = Readonly<{
   >;
   cleanup: "not_requested" | "pending" | "confirmed" | "unknown";
 }>;
-
-/**
- * 作成前Host記録を既存Repositoryへ保存する信頼した入口の接続。
- * @responsibility 一般定義・Queueの権限と分け、現在の元操作だけを再照合する。
- * @trace ARCH-000008
- * @boundary 入力JSONから復元せず、認証・許可を確定する上位Ownerが構成する。
- * @security この型や記録の存在だけで操作権限を発行しない。
- */
-export type HostOperationAccess = Readonly<
-  Pick<ExecutionModelAccess, "root"> & {
-    revalidate: (
-      operation: "operation.record",
-      target: Readonly<{ operationId: string }>,
-    ) => boolean;
-  }
->;
-
-/**
- * 取得済みの操作と同じ保存版に結び付いた値上の判定。
- * @responsibility 未保存の入力検査を公開せず、Readerの確認済み値から次処置の前提を返す。
- * @trace ARCH-000008
- * @boundary 保存済みモデルの観測。実資源の不存在や処置Authorityは表さない。
- */
-export type OperationState =
-  | Readonly<{
-      kind: "host_operation";
-      operation: HostOperationRecord;
-      cleanupSettled: boolean;
-    }>
-  | Readonly<{
-      kind: "docker_task";
-      operation: ExecutionOperationRecord;
-      resourcesSettled: boolean;
-      restartSettled: boolean;
-      authenticationClosureAllowed: boolean;
-    }>
-  | Readonly<{
-      kind: "docker_repair";
-      operation: RepairOperationRecord;
-      disposalSettled: boolean;
-    }>;
 
 /**
  * 一操作に一度だけ結合する再起動要求の現在値。
@@ -491,32 +414,13 @@ export type RepairRetentionReceipt = Readonly<{
  */
 
 /**
- * 修復保存の用途を既存更新と後続回収へ限定する。
- * @responsibility 未知用途を通常checkpointへ代用しない。
- * @trace ARCH-000008
- * @shape checkpoint、session_begin、retention_handoff、回収判断と固定三用途。
- * @invariant 用途値から処置Authorityを発行しない。
- * @boundary 私有保存Contextと完全候補検査。
- * @security 任意操作・Pathを含めない。
- * @compatibility 現在の明示用途だけ。
- */
-export type RepairWritePurpose =
-  | "checkpoint"
-  | "session_begin"
-  | "retention_handoff"
-  | "disposal_decision"
-  | "disposal_primary"
-  | "disposal_failed"
-  | "disposal_auxiliary";
-
-/**
  * 修復の論理更新と、その更新が基づく保存改訂を表す。
  * @responsibility 次Snapshotや任意の出版候補を上位から受け取らず、既存の固定操作だけを指定する。
  * @trace ARCH-000008
  * @invariant expected=nullは真正不存在からの新規作成に限り、既存改訂の自動再読込み・再試行を許可しない。
  */
 export type RepairSaveRequest = Readonly<{
-  expected: StateVersion | null;
+  expected: RecordVersion | null;
   change:
     | Readonly<{ kind: "create"; identityJson: string }>
     | Readonly<{
@@ -554,61 +458,3 @@ export type TurnCountDiagnostic = Readonly<{
     | "object";
   numberText: string | null;
 }>;
-
-/**
- * 回復Readerの有限な取得範囲。各範囲の元参照と保存途中判定を維持する。
- * @responsibility 読取りを保存Authorityへ昇格させず、通常・履歴・終了・配送を区別する。
- * @trace ARCH-000008
- * @boundary 現在Repositoryの回復記録。
- */
-export type RecoveryReadRequest =
-  | Readonly<{
-      kind: "completion";
-      recoveryId: unknown;
-      correlationId: unknown;
-    }>
-  | Readonly<{ kind: "current" | "admission" | "history" }>
-  | Readonly<{
-      kind: "restart_preparation";
-      recoveryId: unknown;
-      scopeSha256: unknown;
-    }>
-  | Readonly<{
-      kind:
-        | "resource_publication"
-        | "execution_history"
-        | "repair_history"
-        | "execution_completion"
-        | "repair_completion";
-      recoveryId: unknown;
-    }>;
-
-/**
- * 回復Ownerが要求する用途固定の保存。
- * @responsibility 途中更新、再起動、終端、Host両不存在の異なる証拠を必須入力で分ける。
- * @trace ARCH-000008
- * @shape 元の同期Owner確認と、Host清掃出版のexact pairを保持する。
- * @boundary Repository-localの単一Writer。物理処置を発行しない。
- */
-export type RecoveryCheckpointRequest =
-  | Readonly<{
-      kind: "resource_publication";
-      publication: NonNullable<
-        ReturnType<
-          typeof import("../composition/crud.ts").readRecoveryState
-        >["resourcePublication"]
-      >;
-      assertOwner: () => boolean;
-    }>
-  | Readonly<{
-      kind: "resource" | "cleanup" | "lifecycle" | "restart";
-      value: unknown;
-      assertOwner: () => boolean;
-    }>
-  | Readonly<{ kind: "terminal"; assertOwner: () => boolean }>
-  | Readonly<{ kind: "resource_not_issued"; purpose: unknown }>
-  | Readonly<{
-      kind: "authentication_unknown_closure";
-      observations: unknown;
-      assertOwner: () => boolean;
-    }>;

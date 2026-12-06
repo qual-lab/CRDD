@@ -9,11 +9,20 @@
  * @boundary ERB-IT-003=Related 2 Blocks: Task Runtime→Controller→外部Runtime→Recovery
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import childProcess, { execFileSync, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import {
+  admitAuthorizedWorkAttempt,
+  prepareAuthorizedWorkHandoff,
+  publishPausedWorkReviewDecision,
+  readLocalTaskRequestAttempt,
+} from "@qual-lab/crdd-execution-model";
+import { getRepository } from "@qual-lab/crdd-version-control";
 import type {
   CallExpression,
   FunctionDeclaration,
@@ -40,11 +49,545 @@ import {
 } from "typescript/unstable/ast/is";
 import type { Project } from "typescript/unstable/sync";
 import { API } from "typescript/unstable/sync";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { taskExecutionSelections } from "../fixtures/ai-selection.ts";
 
 import {
   bindTaskCliCancellationSignalsToPort,
   createTaskCliCancellationLatch,
 } from "../../src/cli/command.ts";
+
+function signalGate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((release) => {
+    resolve = release;
+  });
+  return { promise, resolve };
+}
+
+/** 通常の定義・待機行列・引渡しを使い、外部処置だけを有限の代役へ置く。 @trace ERB-IT-003 */
+test("Task CLIは同じ試行の完了・再送・取消を分割保存で扱う", async (t) => {
+  const {
+    spawn,
+    execFile,
+    spawnSync: sync,
+    execFileSync: fileSync,
+  } = childProcess;
+  const onlyGit = (command: string) =>
+    assert.match(path.basename(command), /^git(?:\.exe)?$/iu);
+  const guards = [
+    t.mock.method(
+      childProcess,
+      "spawn",
+      (...args: Parameters<typeof spawn>) => {
+        onlyGit(args[0]);
+        return spawn(...args);
+      },
+    ),
+    t.mock.method(
+      childProcess,
+      "execFile",
+      (...args: Parameters<typeof execFile>) => {
+        onlyGit(args[0]);
+        return execFile(...args);
+      },
+    ),
+    t.mock.method(
+      childProcess,
+      "spawnSync",
+      (...args: Parameters<typeof sync>) => {
+        onlyGit(args[0]);
+        return sync(...args);
+      },
+    ),
+    t.mock.method(
+      childProcess,
+      "execFileSync",
+      (...args: Parameters<typeof fileSync>) => {
+        onlyGit(args[0]);
+        return fileSync(...args);
+      },
+    ),
+  ];
+  syncBuiltinESMExports();
+  t.after(() => {
+    for (const guard of guards) guard.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const { path: root, cleanup } =
+    createRepositoryTestDirectory("cli-work-attempt-");
+  t.after(cleanup);
+  const config = path.join(root, ".fixture-gitconfig");
+  fs.writeFileSync(config, "");
+  execFileSync("git", ["init", "--quiet", "--template="], {
+    cwd: root,
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !/^git_/iu.test(name)),
+      ),
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: config,
+    },
+    windowsHide: true,
+  });
+  fs.mkdirSync(path.join(root, ".git", "info"));
+  fs.writeFileSync(path.join(root, ".git", "info", "exclude"), "");
+  const repository = getRepository(root);
+  assert.equal(repository.status, "completed");
+  const api = await import("../../src/api.ts");
+  let behavior:
+    | "settle"
+    | "leave_waiting"
+    | "run_cancel"
+    | "before_dispatch"
+    | "review_rejected"
+    | "review_waiting"
+    | "review_waiting_not_published"
+    | "release_unconfirmed" = "settle";
+  let arrived = signalGate();
+  const continueAfterCancellation = signalGate();
+  let calls = 0;
+  const start: typeof api.startWorkspaceWorkAttempt = async (
+    access,
+    target,
+    signal,
+  ) => {
+    calls++;
+    if (behavior === "leave_waiting")
+      return { status: "blocked", reason: "execution_unavailable" };
+    if (behavior === "before_dispatch") {
+      arrived.resolve();
+      if (!signal.aborted)
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      return { status: "blocked", reason: "not_authorized" };
+    }
+    const handoff = await prepareAuthorizedWorkHandoff(
+      { ...access, confirmWorkspace: () => true },
+      target.workspaceId,
+      { taskId: target.taskId, attemptId: target.attemptId },
+      "standalone",
+      signal,
+    );
+    assert.equal(handoff.status, "prepared");
+    const pause =
+      behavior === "review_waiting" ||
+      behavior === "review_waiting_not_published";
+    if (pause) {
+      assert.equal(
+        handoff.settle({ cleanup: "confirmed", outcome: "paused" }).status,
+        "settled",
+      );
+      // Providerの代役は、回収と停止確定後の同じ試行に保存されたレビュー待ちを再現する。
+      const taskFile = path.join(
+        root,
+        ".crdd",
+        "works",
+        "tasks",
+        `${target.taskId}.json`,
+      );
+      const record = JSON.parse(fs.readFileSync(taskFile, "utf8"));
+      const saved = record.attempts[0];
+      assert.equal(saved.id, target.attemptId);
+      assert.equal(saved.state, "paused");
+      const message = "試験専用の非公開指摘";
+      saved.reviewWait = {
+        decisionId: randomUUID(),
+        respondentPrincipalId: access.principalId,
+        requestedAt: new Date().toISOString(),
+        review: {
+          decision: "changes_requested",
+          findingCount: 1,
+          roundCount: 1,
+        },
+        roundLimit: 1,
+        selections: taskExecutionSelections(),
+        findings: [
+          {
+            severity: "medium",
+            path: "sample.txt",
+            category: "implementation_defect",
+            criterionNumber: 1,
+            message,
+            messageSha256: createHash("sha256").update(message).digest("hex"),
+          },
+        ],
+      };
+      fs.writeFileSync(taskFile, `${JSON.stringify(record, null, 2)}\n`);
+      const published = behavior === "review_waiting";
+      if (published) {
+        const decision = publishPausedWorkReviewDecision(
+          access,
+          { ...target, launchGeneration: saved.launchGeneration },
+          () => true,
+        );
+        assert.equal(decision.status, "created");
+      }
+      return {
+        status: "started",
+        isCancellable: () => false,
+        completion: Promise.resolve(
+          published ? { status: "settled" } : { status: "unconfirmed" },
+        ),
+      };
+    }
+    const outcome =
+      behavior === "run_cancel"
+        ? "cancelled"
+        : behavior === "review_rejected"
+          ? "failed"
+          : "completed";
+    const completion = (async () => {
+      if (outcome === "cancelled") {
+        arrived.resolve();
+        if (!signal.aborted)
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        await continueAfterCancellation.promise;
+      }
+      if (behavior === "release_unconfirmed") {
+        const rmSync = fs.rmSync;
+        const removal = t.mock.method(
+          fs,
+          "rmSync",
+          (...args: Parameters<typeof rmSync>) => {
+            if (
+              typeof args[0] === "string" &&
+              path.basename(args[0]).startsWith("execution-model.dispatch.")
+            ) {
+              rmSync(...args);
+              throw Object.assign(new Error("結果報告を失った解放"), {
+                code: "EIO",
+              });
+            }
+            return rmSync(...args);
+          },
+        );
+        try {
+          const result = handoff.settle({ cleanup: "confirmed", outcome });
+          assert.equal(result.status, "unconfirmed");
+          assert.ok(result.recoveryId);
+          return {
+            status: "unconfirmed",
+            recoveryId: result.recoveryId,
+          } as const;
+        } finally {
+          removal.mock.restore();
+        }
+      }
+      assert.equal(
+        handoff.settle({
+          cleanup: "confirmed",
+          outcome,
+          ...(outcome === "completed" && {
+            review: { decision: "approved", findingCount: 0, roundCount: 0 },
+          }),
+          ...(outcome === "failed" && {
+            review: {
+              decision: "changes_requested",
+              findingCount: 2,
+              roundCount: 3,
+            },
+          }),
+        }).status,
+        "settled",
+      );
+      return { status: "settled" } as const;
+    })();
+    return {
+      status: "started",
+      isCancellable: () => !signal.aborted,
+      completion,
+    };
+  };
+  const module = t.mock.module(
+    new URL("../../src/api.ts", import.meta.url).href,
+    {
+      namedExports: { ...api, startWorkspaceWorkAttempt: start },
+    },
+  );
+  try {
+    const { executeLocalTask }: typeof import("../../src/cli/task.ts") =
+      await import(
+        new URL("../../src/cli/task.ts?local-cli-fixture", import.meta.url).href
+      );
+    const command = {
+      mode: "workspace_edit",
+      workType: null,
+      prompt: "合成の変更を確認する",
+      contextReferences: ["PROJECT_CONTEXT.md"],
+      allowedPaths: ["sample.txt"],
+      workspaceId: null,
+    } as const;
+    const principal = "local.email.fixture@example.invalid";
+    const execute = (
+      requestId: string,
+      options: Partial<Parameters<typeof executeLocalTask>[2]> = {},
+      signal = new AbortController().signal,
+    ) =>
+      executeLocalTask(
+        repository.capability,
+        principal,
+        { ...command, requestId, ...options },
+        signal,
+      );
+    assert.equal(
+      (await execute("bad-selection", { workType: "coding" })).reason,
+      "task_selection_override_unsupported",
+    );
+    assert.equal(fs.existsSync(path.join(root, ".crdd")), false);
+    const result = await execute("completed-task");
+    assert.equal(result.status, "completed");
+    assert.ok("review" in result);
+    assert.deepEqual(result.review, {
+      decision: "approved",
+      findingCount: 0,
+      roundCount: 0,
+    });
+    assert.deepEqual(await execute("completed-task"), result);
+    assert.equal(calls, 1);
+    assert.equal(
+      (await execute("completed-task", { prompt: "別の指示" })).reason,
+      "task_definition_changed",
+    );
+    const saved = api.getRepositoryWorkDefinition(
+      {
+        root: { directory: root },
+        principalId: principal,
+        revalidate: () => true,
+      },
+      "task",
+      "completed-task",
+    );
+    assert.equal(saved.status, "available");
+    assert.equal(saved.value.kind, "task");
+    assert.equal(saved.value.objectiveId, null);
+    assert.equal(saved.value.definition.instruction, command.prompt);
+
+    behavior = "leave_waiting";
+    const waiting = await execute("waiting-task");
+    assert.equal(waiting.status, "blocked");
+    assert.equal(waiting.reason, "execution_unavailable");
+    assert.ok("attemptId" in waiting && waiting.attemptId);
+    const queue = path.join(
+      root,
+      ".crdd",
+      "workspaces",
+      "direct",
+      "queue.json",
+    );
+    const before = fs.readFileSync(queue);
+    assert.equal((await execute("other-task")).reason, "workspace_busy");
+    assert.deepEqual(fs.readFileSync(queue), before);
+    behavior = "settle";
+    const resumed = await execute("waiting-task");
+    assert.equal(resumed.status, "completed");
+    assert.ok("attemptId" in resumed);
+    assert.equal(resumed.attemptId, waiting.attemptId);
+
+    behavior = "run_cancel";
+    const controller = new AbortController();
+    let returned = false;
+    const running = execute("cancelled-task", {}, controller.signal).then(
+      (value) => {
+        returned = true;
+        return value;
+      },
+    );
+    try {
+      await Promise.race([arrived.promise, running]);
+      assert.equal(returned, false);
+      assert.equal((await execute("cancelled-task")).reason, "task_in_use");
+      controller.abort();
+      await Promise.resolve();
+      assert.equal(returned, false);
+    } finally {
+      controller.abort();
+      continueAfterCancellation.resolve();
+    }
+    const cancelled = await running;
+    assert.equal(cancelled.status, "cancelled");
+    assert.deepEqual(await execute("cancelled-task"), cancelled);
+    assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+
+    behavior = "before_dispatch";
+    arrived = signalGate();
+    const waitingCancellation = new AbortController();
+    const beforeDispatch = execute(
+      "cancelled-before-dispatch",
+      {},
+      waitingCancellation.signal,
+    );
+    try {
+      await Promise.race([arrived.promise, beforeDispatch]);
+      assert.match(
+        fs.readFileSync(queue, "utf8"),
+        /cancelled-before-dispatch/u,
+      );
+    } finally {
+      waitingCancellation.abort();
+    }
+    assert.equal((await beforeDispatch).status, "cancelled");
+    assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+
+    behavior = "review_rejected";
+    const rejected = await execute("review-rejected-task");
+    assert.equal(rejected.status, "failed");
+    assert.equal(rejected.reason, "independent_review_not_approved");
+    assert.ok("review" in rejected);
+    assert.deepEqual(rejected.review, {
+      decision: "changes_requested",
+      findingCount: 2,
+      roundCount: 3,
+    });
+    assert.deepEqual(await execute("review-rejected-task"), rejected);
+
+    const readAuthority = {
+      root: { directory: root },
+      principalId: principal,
+      revalidate: () => true,
+    };
+    for (const published of [false, true]) {
+      behavior = published ? "review_waiting" : "review_waiting_not_published";
+      const taskId = published
+        ? "review-published-task"
+        : "review-unpublished-task";
+      const response = await execute(taskId);
+      assert.equal(response.status, "paused");
+      assert.ok(
+        "attemptId" in response && typeof response.attemptId === "string",
+      );
+      const { attemptId } = response;
+      assert.deepEqual(response, {
+        status: "paused",
+        state: "paused",
+        reason: published
+          ? "review_decision_pending"
+          : "review_decision_publication_unconfirmed",
+        requestId: taskId,
+        taskId,
+        attemptId,
+        workspaceId: "direct",
+      });
+      const callsBeforeReplay: number = calls;
+      assert.deepEqual(await execute(taskId), response);
+      assert.equal(
+        (await execute(taskId, { prompt: "別の指示" })).reason,
+        "task_definition_changed",
+      );
+      const other = await executeLocalTask(
+        repository.capability,
+        "local.email.other@example.invalid",
+        { ...command, requestId: taskId },
+        new AbortController().signal,
+      );
+      assert.deepEqual(other, {
+        status: "blocked",
+        reason: "task_in_use",
+        requestId: taskId,
+      });
+      const same = api.getRepositoryWorkDefinition(
+        readAuthority,
+        "task",
+        taskId,
+      );
+      assert.equal(same.status, "available");
+      assert.equal(same.value.kind, "task");
+      assert.deepEqual(
+        readLocalTaskRequestAttempt(
+          { ...readAuthority, revalidate: () => false },
+          taskId,
+          "direct",
+          same.value.definition,
+        ),
+        { status: "blocked", reason: "not_authorized" },
+      );
+      const taskFile = path.join(
+        root,
+        ".crdd",
+        "works",
+        "tasks",
+        `${taskId}.json`,
+      );
+      const pending = `${taskFile}.pending`;
+      fs.writeFileSync(pending, fs.readFileSync(taskFile), { flag: "wx" });
+      try {
+        assert.deepEqual(
+          readLocalTaskRequestAttempt(
+            readAuthority,
+            taskId,
+            "direct",
+            same.value.definition,
+          ),
+          {
+            status: "unconfirmed",
+            reason: "task_attempt_settlement_unconfirmed",
+            attemptId,
+          },
+        );
+      } finally {
+        fs.unlinkSync(pending);
+      }
+      if (!published) {
+        const task = JSON.parse(fs.readFileSync(taskFile, "utf8"));
+        const savedAttempt = task.attempts[0];
+        const published = publishPausedWorkReviewDecision(
+          readAuthority,
+          {
+            taskId,
+            attemptId,
+            workspaceId: "direct",
+            launchGeneration: savedAttempt.launchGeneration,
+          },
+          () => true,
+        );
+        assert.equal(published.status, "created");
+        assert.equal(published.decision.id, savedAttempt.reviewWait.decisionId);
+        assert.deepEqual(await execute(taskId), {
+          ...response,
+          reason: "review_decision_pending",
+        });
+      }
+      assert.equal(calls, callsBeforeReplay);
+      assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+    }
+
+    behavior = "release_unconfirmed";
+    const unconfirmed = await execute("unconfirmed-task");
+    assert.equal(unconfirmed.status, "unknown");
+    assert.ok("recoveryId" in unconfirmed && unconfirmed.recoveryId);
+    assert.ok("attemptId" in unconfirmed && unconfirmed.attemptId);
+    const callsAfterFault = calls;
+    const repeated = await execute("unconfirmed-task");
+    assert.equal(repeated.status, "unknown");
+    assert.ok("recoveryId" in repeated);
+    assert.equal(repeated.recoveryId, unconfirmed.recoveryId);
+    assert.equal(calls, callsAfterFault);
+
+    // 別の利用側が通常の受付で作った2番目の試行を、古いCLI要求で起動しない。
+    const second = admitAuthorizedWorkAttempt(
+      {
+        root: { directory: root },
+        principalId: principal,
+        revalidate: () => true,
+      },
+      { kind: "task", taskId: "completed-task", workspaceId: "direct" },
+    );
+    assert.equal(second.status, "queued");
+    assert.ok("attemptId" in result && result.attemptId !== second.attemptId);
+    const afterSecond = fs.readFileSync(queue);
+    assert.equal(
+      (await execute("completed-task")).reason,
+      "task_attempt_ambiguous",
+    );
+    assert.deepEqual(fs.readFileSync(queue), afterSecond);
+    assert.equal(calls, callsAfterFault);
+  } finally {
+    module.restore();
+  }
+});
 
 /**
  * CLI取消latchは重複signalを同じPromiseと一つのobserverへ収束するを検証する。
@@ -468,7 +1011,11 @@ function inspectTaskCliCancellationWiring(
     )
     .map((node) => node.name)
     .filter((name): name is Identifier => name !== undefined);
-  const execution = namedImportIdentifier(sourceFile, "runTask", "../api.ts");
+  const execution = namedImportIdentifier(
+    sourceFile,
+    "executeLocalTask",
+    "./task.ts",
+  );
   if (helper.length !== 1 || execution.length !== 1)
     return ["operation_import_not_exact"];
   const helperImport = helper[0],
@@ -478,7 +1025,7 @@ function inspectTaskCliCancellationWiring(
   const executionSymbol = checker.getResolvedSymbol(executionImport);
   const functions = sourceFile.statements.filter(
     (n): n is FunctionDeclaration =>
-      isFunctionDeclaration(n) && n.name?.text === "runSingleTaskCommand",
+      isFunctionDeclaration(n) && n.name?.text === "runTaskCommand",
   );
   const body = functions[0]?.body;
   if (functions.length !== 1 || !body) return ["task_function_not_exact"];
@@ -567,7 +1114,7 @@ function inspectTaskCliCancellationWiring(
   )
     failures.push("abort_not_in_binding");
   const executionCall = executions[0],
-    signal = executionCall?.arguments[2];
+    signal = executionCall?.arguments[3];
   if (!executionCall || !isAwaitExpression(executionCall.parent))
     failures.push("execution_not_awaited");
   if (
@@ -717,9 +1264,7 @@ test("CLI AST契約はshadow・二重binding・直接signal・非await join・fi
     path.join(coordinatorRoot, "src", "cli", "command.ts"),
     "utf8",
   );
-  const taskStart = original.indexOf(
-    "export async function runSingleTaskCommand(",
-  );
+  const taskStart = original.indexOf("export async function runTaskCommand(");
   const taskEnd = original.indexOf("\n}\n", taskStart);
   assert.ok(taskStart >= 0 && taskEnd > taskStart);
   const originalTask = original.slice(taskStart, taskEnd + 2);
@@ -736,19 +1281,22 @@ test("CLI AST契約はshadow・二重binding・直接signal・非await join・fi
       "    cancellation = bindTaskCliCancellationSignals(async () =>",
       "    process.on('SIGINT',()=>undefined);\n    cancellation = bindTaskCliCancellationSignals(async () =>",
     ),
-    originalTask.replace("...(await runTask(", "...(runTask("),
+    originalTask.replace(
+      "...(await executeLocalTask(",
+      "...(executeLocalTask(",
+    ),
     originalTask.replace(
       "        controller.signal,",
       "        new AbortController().signal,",
     ),
     originalTask.replace("cancellation.unbind()", "cancellation.observe()"),
     originalTask.replace(
-      "...(await runTask(",
-      '...(await (async()=>{process.stdout.write("early");return runTask;})()(',
+      "...(await executeLocalTask(",
+      '...(await (async()=>{process.stdout.write("early");return executeLocalTask;})()(',
     ),
     originalTask.replace(
-      "    return;\n  }\n  const operation = args[0]",
-      "  }\n  const operation = args[0]",
+      "    return;\n  }\n  let cancellation:",
+      "  }\n  let cancellation:",
     ),
   ].map((mutation) => {
     assert.notEqual(mutation, originalTask);

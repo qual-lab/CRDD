@@ -1,6 +1,6 @@
 /**
  * Git Processの技術的な起動条件を共有する。
- * @responsibility exactなGit配置、親環境の分離、有界入出力と終了結果を所有する。
+ * @responsibility 固定Git配置、親環境の分離、用途別期限と終了結果を所有する。
  * @trace ARCH-000002
  * @trace ARCH-000009
  * @boundary Package内部専用。任意Commandを公開するAPIではない。
@@ -35,18 +35,26 @@ function findWindowsGit(): string | null {
 
 const gitExecutable = process.platform === "win32" ? findWindowsGit() : "git";
 
-/** 固定Git実行の期限・入出力上限・Indexと設定分離を指定する。 */
+/** 固定した送信先をGitの設定へ渡す内部入力。 */
+export type ConfirmedGitRemote = Readonly<{
+  name: string;
+  selector: string;
+  address: string;
+  accessToken?: string;
+}>;
+
+/** 固定Git実行の期限・入力・Indexと設定分離を指定する。 */
 type GitExecutionOptions = Readonly<{
-  maxBuffer: number;
   timeout?: number;
   input?: string | Buffer;
   indexFile?: string;
   gitDirectory?: string;
   configuration?: "isolated" | "repository";
   commitIdentity?: Readonly<{ name: string; email: string }>;
+  confirmedRemote?: ConfirmedGitRemote;
 }>;
 
-/** 同じ有効設定範囲でclean／process Filterの設定名だけを有界観測する。値は公開しない。 */
+/** 同じ有効設定範囲でFilterの設定名だけを観測する。値は公開しない。 */
 export function inspectGitExternalFilters(
   root: string,
   options: GitExecutionOptions,
@@ -73,12 +81,12 @@ export function inspectGitExternalFilters(
  * @responsibility Linkedの.git FileをDirectoryと誤認せず、HEADとIndexの対象を固定する。
  * @trace ARCH-000002
  * @trace ARCH-000009
- * @input 検証済みRoot、内部固定引数、既存の期限・容量・一時Index条件。
- * @returns 子Processの元の終了値・error・有界bytes。
- * @precondition 呼出し元がRoot・Git配置・操作入力と発行許可を検証済み。.git FileはGitの標準解決へ渡す。
+ * @input 検証済みRoot、内部固定引数、既存の期限・一時Index条件。
+ * @returns 子Processの元の終了値・error・出力bytes。
+ * @precondition 呼出し元がRoot・Git配置・操作入力と発行許可を検証済み。管理先が渡された場合は再解決しない。
  * @postcondition Shell・親GIT_*・hook・fsmonitor・置換Objectを使わない。
  * @effect 指定されたローカルGit操作。送信はRemote操作Ownerだけが要求する。
- * @failure 子の非0・配置拒否・期限・容量超過は元結果で返す。
+ * @failure 子の非0・配置拒否・期限・I/O失敗は元結果で返す。
  * @invariant Repository設定が必要な操作だけ明示的に既存設定を読む。
  * @security 絶対Path・生出力を公開結果に変換する責務は持たない。
  * @concurrency 同期子の終了まで待つ。共有Lockや自動再試行は追加しない。
@@ -86,7 +94,7 @@ export function inspectGitExternalFilters(
 export function executeGit(
   root: string,
   args: readonly string[],
-  options: GitExecutionOptions,
+  options: GitExecutionOptions = {},
 ): SpawnSyncReturns<Buffer> {
   if (gitExecutable === null)
     return {
@@ -104,6 +112,28 @@ export function executeGit(
   const environment = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
   );
+  const remote = options.confirmedRemote;
+  const remoteConfiguration = remote
+    ? [
+        [`url.${remote.address}.insteadOf`, remote.selector],
+        [`remote.${remote.name}.url`, remote.selector],
+        // pushInsteadOfを適用させない。
+        [`remote.${remote.name}.pushurl`, remote.selector],
+        ...(remote.accessToken === undefined
+          ? []
+          : [
+              ["credential.helper", ""],
+              ["http.extraHeader", ""],
+              [`http.${remote.address}.extraHeader`, ""],
+              [
+                `http.${remote.address}.extraHeader`,
+                `Authorization: Basic ${Buffer.from(`x-access-token:${remote.accessToken}`).toString("base64")}`,
+              ],
+              [`http.${remote.address}.sslVerify`, "true"],
+              [`http.${remote.address}.followRedirects`, "false"],
+            ]),
+      ]
+    : [];
   return spawnSync(
     gitExecutable,
     [
@@ -129,7 +159,8 @@ export function executeGit(
       cwd: root,
       env: {
         ...environment,
-        ...(options.configuration === "repository"
+        ...(options.configuration === "repository" &&
+        remote?.accessToken === undefined
           ? {}
           : {
               GIT_CONFIG_GLOBAL: empty,
@@ -137,6 +168,20 @@ export function executeGit(
             }),
         GIT_TERMINAL_PROMPT: "0",
         GIT_NO_LAZY_FETCH: "1",
+        ...(remote?.accessToken !== undefined && {
+          GIT_ALLOW_PROTOCOL: "https",
+          // 本人資格で失敗したときにOSの資格や対話へ代替しない。
+          GIT_ASKPASS: empty,
+        }),
+        ...(remoteConfiguration.length > 0 && {
+          GIT_CONFIG_COUNT: String(remoteConfiguration.length),
+          ...Object.fromEntries(
+            remoteConfiguration.flatMap(([key, value], index) => [
+              [`GIT_CONFIG_KEY_${index}`, key],
+              [`GIT_CONFIG_VALUE_${index}`, value],
+            ]),
+          ),
+        }),
         ...(options.commitIdentity && {
           GIT_AUTHOR_NAME: options.commitIdentity.name,
           GIT_AUTHOR_EMAIL: options.commitIdentity.email,
@@ -150,7 +195,7 @@ export function executeGit(
       windowsHide: true,
       shell: false,
       timeout: options.timeout ?? 30_000,
-      maxBuffer: options.maxBuffer,
+      maxBuffer: Infinity,
     },
   );
 }

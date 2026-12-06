@@ -18,6 +18,7 @@ import {
   type ManagementOperationOutcome,
   type ManagementReadOutcome,
   observeSharedExecutionBinding,
+  readCurrentAccess,
   readSharedAccessCandidates,
   registerRepository,
   registerUser,
@@ -30,12 +31,17 @@ import {
   updateUserRole,
 } from "@qual-lab/crdd-access-management";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
+import { readExecutionStorageBinding } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
   readOriginHttpsRemote,
 } from "@qual-lab/crdd-version-control";
-import type { GitHostRuntime, ReadGitHost } from "./git-host.ts";
-import { identifyDirectory } from "./identity.ts";
+import type {
+  GitHostCommitIdentity,
+  GitHostRuntime,
+  ReadGitHost,
+} from "./git-host.ts";
+import { deriveWorkObservationBinding, identifyDirectory } from "./identity.ts";
 import type { PublicLoginProvider } from "./login-providers.ts";
 import type { RepositoryScope } from "./repository-scope.ts";
 
@@ -46,6 +52,7 @@ export type SharedAccessSession = Readonly<{
   browserSessionKey?: object;
   readGitHost: ReadGitHost;
   readHostToken: (host: string) => string | null;
+  readHostCommitIdentity?: (host: string) => GitHostCommitIdentity | null;
   readHostReference?: (host: string) => string | null;
   isCurrent?: () => boolean;
   observeClient?: (
@@ -59,6 +66,12 @@ export type SharedExecutionClientAccess = Readonly<{
   observePermission: NonNullable<GitHostRuntime["observePermission"]>;
   close?: () => void;
   revocationSignal?: AbortSignal;
+}>;
+
+/** 認可済みの共有Git送信にだけ渡せる、要求内で有効な本人資格。 */
+export type SharedPublicationCredential = Readonly<{
+  address: string;
+  readAccessToken: () => string | null;
 }>;
 
 type ReadBoundHostValue<Value> = (host: string, reference: string) => Value;
@@ -76,10 +89,12 @@ export function createSharedAccessSession(
     isCurrent: () => boolean;
     readReference: (host: string) => string | null | undefined;
     readToken: ReadBoundHostValue<string | null>;
+    readCommitIdentity?: ReadBoundHostValue<GitHostCommitIdentity | null>;
     open?: ReadBoundHostValue<SharedExecutionClientAccess | null>;
   },
 ): SharedAccessSession {
-  const { readReference, readToken, open, ...session } = context;
+  const { readReference, readToken, readCommitIdentity, open, ...session } =
+    context;
   const currentReference = (host: string) =>
     session.isCurrent() ? readReference(host) : null;
   return {
@@ -88,6 +103,12 @@ export function createSharedAccessSession(
       const reference = currentReference(host);
       return reference ? readToken(host, reference) : null;
     },
+    ...(readCommitIdentity && {
+      readHostCommitIdentity(host: string) {
+        const reference = currentReference(host);
+        return reference ? readCommitIdentity(host, reference) : null;
+      },
+    }),
     ...(session.browserSessionKey !== undefined && {
       readHostReference(host: string) {
         const reference = currentReference(host);
@@ -123,6 +144,7 @@ function observeSharedRepositoryDirectory(
   expectedName: string,
   repositoryScope: RepositoryScope,
   captureOriginConfiguration: boolean,
+  readAdmittedOrigin?: () => string | null,
 ) {
   const initial = identifyDirectory(lstatSync(root, { bigint: true }));
   if (initial === null) return null;
@@ -149,17 +171,35 @@ function observeSharedRepositoryDirectory(
           captureConfiguration: true,
         })
       : null;
-  let captured = captureOrigin();
+  const admittedAddress = readAdmittedOrigin?.() ?? null;
+  if (readAdmittedOrigin && admittedAddress === null) return null;
+  let captured =
+    readAdmittedOrigin && admittedAddress !== null
+      ? {
+          address: admittedAddress,
+          configurationIsCurrent: () =>
+            readAdmittedOrigin() === admittedAddress,
+        }
+      : captureOrigin();
   const matchesOrigin = (address: string) =>
     sameDirectory() && host.readRepositoryName(address) === expectedName;
   const matched = captured
     ? matchesOrigin(captured.address)
     : readOrigin() !== null;
+  const readCaptured = (snapshot: typeof captured) =>
+    snapshot?.configurationIsCurrent() === true && sameDirectory()
+      ? snapshot.address
+      : null;
   return matched
     ? {
         sameDirectory,
         readOrigin,
         readConfiguredOrigin,
+        readCapturedOrigin: () => readCaptured(captured),
+        bindCapturedOrigin() {
+          const snapshot = captured;
+          return () => readCaptured(snapshot);
+        },
         recheckOrigin() {
           if (captured?.configurationIsCurrent() === true)
             return sameDirectory();
@@ -183,6 +223,12 @@ export interface SharedRepositoryAccess {
   readonly readConfiguredOrigin: (
     repository: AuthorizedRepository,
   ) => string | null;
+  readonly readCapturedOrigin?: (
+    repository: AuthorizedRepository,
+  ) => string | null;
+  readonly bindCapturedOrigin?: (
+    repository: AuthorizedRepository,
+  ) => () => string | null;
   readonly readAuthorizedOrigin: (
     repository: AuthorizedRepository,
   ) => string | null;
@@ -196,6 +242,40 @@ export interface SharedRepositoryAccess {
 /** 現在の本人の拒否を登録の空集合と区別する。 */
 export class BrowserPrincipalRejected extends Error {}
 
+/** 対象IDや登録状態とは独立した、現在の本人のGitホスト連携不足。 */
+export class GitHostLinkRequired extends Error {
+  readonly reason = "git_host_link_required" as const;
+}
+
+const configuredGitHost = "github.com";
+
+/** v0.22の共有Gitホスト。対象を読まず、現在の本人に連携がない時だけ理由を確定する。 */
+export function readSharedGitHostLink(
+  root: FilesystemStoreRoot,
+  session: SharedAccessSession,
+  signal: AbortSignal,
+): string | null | undefined {
+  if (!session.readGitHost(configuredGitHost)) return undefined;
+  const token = session.readHostToken(configuredGitHost);
+  if (
+    token === null &&
+    !signal.aborted &&
+    session.principal.expiresAt > Date.now() &&
+    session.isCurrent?.() !== false
+  ) {
+    const actor = readCurrentAccess(root, session.principal);
+    if (signal.aborted) throw new Error("hosted_repository_access_unavailable");
+    if (
+      actor.status === "completed" &&
+      session.principal.expiresAt > Date.now() &&
+      session.isCurrent?.() !== false
+    )
+      throw new GitHostLinkRequired();
+    // 失効や認可ストアの不明は呼出し元の従来の経路で分類する。
+  }
+  return token;
+}
+
 /** 外部ホスト認可を、同じ要求の実ディレクトリと公開前確認へ結ぶ。 */
 export async function resolveSharedRepositories(
   root: FilesystemStoreRoot,
@@ -206,12 +286,19 @@ export async function resolveSharedRepositories(
   options?: Readonly<{
     allowUnrelatedRevision?: true;
     captureOriginConfiguration?: true;
+    readAdmittedOrigin?: () => string | null;
     rejectRevokedPrincipal?: true;
+    listing?: true;
+    individual?: true;
   }>,
 ): Promise<SharedRepositoryAccess | null> {
   if (signal.aborted) throw new Error("hosted_repository_access_unavailable");
   if (operation !== "read" && repositoryId === undefined)
     throw new Error("hosted_repository_access_unavailable");
+  const githubToken =
+    (repositoryId !== undefined || options?.individual) && !options?.listing
+      ? readSharedGitHostLink(root, session, signal)
+      : undefined;
   const targetOnly =
     options?.allowUnrelatedRevision === true &&
     repositoryId !== undefined &&
@@ -301,7 +388,11 @@ export async function resolveSharedRepositories(
     const host = session.readGitHost(reference.host);
     if (!host?.acceptsReference(reference)) continue;
     const recorded = credentials.get(reference.host);
-    const token = recorded ?? session.readHostToken(reference.host);
+    const token =
+      recorded ??
+      (reference.host === configuredGitHost && githubToken !== undefined
+        ? githubToken
+        : session.readHostToken(reference.host));
     if (!token) continue;
     if (recorded === undefined) credentials.set(reference.host, token);
     let observe = observations.get(reference.host);
@@ -369,6 +460,7 @@ export async function resolveSharedRepositories(
       remote.name,
       session.repositoryScope,
       options?.captureOriginConfiguration === true,
+      options?.readAdmittedOrigin,
     );
     if (!observation) throw new Error("hosted_repository_access_unavailable");
     local.set(repository.root, observation);
@@ -395,6 +487,12 @@ export async function resolveSharedRepositories(
     },
     readConfiguredOrigin(repository: AuthorizedRepository) {
       return local.get(repository.root)?.readConfiguredOrigin() ?? null;
+    },
+    readCapturedOrigin(repository: AuthorizedRepository) {
+      return local.get(repository.root)?.readCapturedOrigin() ?? null;
+    },
+    bindCapturedOrigin(repository: AuthorizedRepository) {
+      return local.get(repository.root)?.bindCapturedOrigin() ?? (() => null);
     },
     readAuthorizedOrigin(repository: AuthorizedRepository) {
       if (!sessionCurrent()) return null;
@@ -437,6 +535,8 @@ export async function resolveSharedDevelopmentAccess(
   options?: Readonly<{
     reuseOriginConfiguration?: true;
     admittedRepository?: SharedRepositoryAccess;
+    admitPublication?: true;
+    admitCommit?: true;
   }>,
 ) {
   const current = () => !signal.aborted && session.isCurrent?.() !== false;
@@ -461,12 +561,29 @@ export async function resolveSharedDevelopmentAccess(
     (write && !hosted.canWrite(repositoryId))
   )
     return null;
+  const authorize = () => {
+    try {
+      hosted.assertDirectory(selected);
+      if (observeAuthorizedManifest(selected) !== "current") return false;
+      // 同期Manifest観測中の連携失効と照会期限切れも、処置・公開より先に拒否する。
+      hosted.assertCurrent([selected], options?.reuseOriginConfiguration);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const address =
+    write && options?.admitPublication
+      ? hosted.readAuthorizedOrigin(selected)
+      : null;
+  const host = selected.hostedRepository.host;
   return {
     ownerRoot: selected.root,
     repositoryBindingId: selected.repositoryBindingId,
     gitHostRepositoryIdentity: JSON.stringify(selected.hostedRepository),
     projectId: selected.manifest.projectId,
     canWrite: hosted.canWrite(repositoryId),
+    readAdmittedOrigin: hosted.bindCapturedOrigin?.(selected),
     observeBinding: bindSharedExecutionTarget(
       root,
       session.principal,
@@ -474,17 +591,20 @@ export async function resolveSharedDevelopmentAccess(
       selected,
       () => hosted.sameDirectory(selected),
     ),
-    authorize: () => {
-      try {
-        hosted.assertDirectory(selected);
-        if (observeAuthorizedManifest(selected) !== "current") return false;
-        // 同期Manifest観測中の連携失効と照会期限切れも、処置・公開より先に拒否する。
-        hosted.assertCurrent([selected], options?.reuseOriginConfiguration);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    authorize,
+    commitIdentity:
+      write && options?.admitCommit && hosted.hostCredentialIsCurrent(host)
+        ? (session.readHostCommitIdentity?.(host) ?? null)
+        : null,
+    publication: address
+      ? {
+          address,
+          readAccessToken: () =>
+            current() && hosted.hostCredentialIsCurrent(host) && authorize()
+              ? session.readHostToken(host)
+              : null,
+        }
+      : null,
   };
 }
 
@@ -535,6 +655,7 @@ export interface SharedExecutionAccess {
   readonly authorizeRequest: () => boolean;
   readonly observe: () => SharedExecutionObservation;
   readonly observeTarget: () => boolean;
+  readonly observeCapturedTarget?: () => boolean;
   readonly refresh: (
     signal: AbortSignal,
   ) => Promise<SharedExecutionObservation>;
@@ -578,6 +699,10 @@ export async function openSharedExecutionAccess(
   }>,
   signal: AbortSignal,
   admittedRepository?: SharedRepositoryAccess,
+  options?: Readonly<{
+    captureOriginConfiguration: true;
+    readAdmittedOrigin?: () => string | null;
+  }>,
 ): Promise<SharedExecutionAccess | null> {
   if (
     (permission !== "read" && permission !== "write") ||
@@ -593,7 +718,7 @@ export async function openSharedExecutionAccess(
       signal,
       repositoryId,
       permission,
-      { allowUnrelatedRevision: true },
+      { allowUnrelatedRevision: true, ...options },
     ));
   if (!initial) return null;
   const selected = initial.repositories[0];
@@ -603,7 +728,11 @@ export async function openSharedExecutionAccess(
     (projectId !== null && selected.manifest.projectId !== projectId)
   )
     return null;
-  const address = initial.readAuthorizedOrigin(selected);
+  const captured = () => initial.readCapturedOrigin?.(selected) ?? null;
+  const readAuthorizedOrigin = options
+    ? captured
+    : () => initial.readAuthorizedOrigin(selected);
+  const address = initial.signal.aborted ? null : readAuthorizedOrigin();
   if (!address) return null;
   const host = selected.hostedRepository;
   const gitHost = session.readGitHost(host.host);
@@ -638,8 +767,9 @@ export async function openSharedExecutionAccess(
     if (!origin) return "unavailable";
     return origin === address ? "current" : "target_changed";
   };
-  const readConfiguredOrigin = () => initial.readConfiguredOrigin(selected);
-  const readAuthorizedOrigin = () => initial.readAuthorizedOrigin(selected);
+  const readConfiguredOrigin = options
+    ? captured
+    : () => initial.readConfiguredOrigin(selected);
   const authorizeRequest = () => {
     try {
       if (
@@ -702,6 +832,7 @@ export async function openSharedExecutionAccess(
     authorizeRequest,
     observe,
     observeTarget,
+    ...(options && { observeCapturedTarget: observeTarget }),
     host: host.host,
     refresh,
     close: client.close,
@@ -741,19 +872,12 @@ export async function registerSharedRepository(
   if (repository.status !== "completed") return rejected;
   const directory = repository.placement.directory;
   if (!repositoryScope(directory)) return rejected;
-  const physicalIdentity = () => {
-    try {
-      const stat = lstatSync(directory, { bigint: true });
-      return stat.isDirectory() && !stat.isSymbolicLink() && stat.ino !== 0n
-        ? `${stat.dev}:${stat.ino}`
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const identity = physicalIdentity();
+  const identity = readExecutionStorageBinding(directory);
+  const sameDirectory = () =>
+    identity !== null &&
+    readExecutionStorageBinding(directory, identity) !== null;
   const remote = identity && readOriginHttpsRemote(repository.capability);
-  if (!remote || !isCurrent() || signal.aborted) return rejected;
+  if (!identity || !remote || !isCurrent() || signal.aborted) return rejected;
   const host = URL.parse(remote)?.hostname;
   const gitHost = host ? readGitHost(host) : undefined;
   if (!host || !gitHost?.readRepositoryName(remote)) return rejected;
@@ -779,15 +903,16 @@ export async function registerSharedRepository(
       if (
         candidate !== request.directory ||
         !repositoryScope(directory) ||
-        physicalIdentity() !== identity
+        !sameDirectory()
       )
         return null;
       return {
         directory,
         hostedRepository: hosted,
+        workObservationBinding: deriveWorkObservationBinding(identity, remote),
         isCurrent: () =>
           sameAccount() &&
-          physicalIdentity() === identity &&
+          sameDirectory() &&
           readOriginHttpsRemote(repository.capability) === remote,
       };
     },

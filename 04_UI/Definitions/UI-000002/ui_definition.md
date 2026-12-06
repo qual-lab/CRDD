@@ -48,11 +48,11 @@ UIはUX側の目的だけでも、IA側の対象一覧だけでも成立しな�
 | IA分析 | 独立して見分ける対象 | 利用者にとっての意味 | 識別・関係 |
 |---|---|---|---|
 | IA-000002 | プロジェクト（Project） | 継続する活動の境界 | プロジェクト識別子（Project ID） |
-| IA-000002 | 節目（Milestone） | 人が委ね受入を判断する到達点 | Projectに属する安定ID |
-| IA-000002 | 目的（Objective） | Milestoneを成立させる目的 | Milestoneに属する安定ID |
-| IA-000002 | 作業（Task） | 実行可能な仕事単位 | Objectiveと作業識別子（Task Identity） |
+| IA-000002 | 節目（Milestone） | ロードマップ上の到達点 | 対象リポジトリのロードマップ上のラベル |
+| IA-000002 | 目的（Objective） | 成果の目的と完了条件を持つ単位 | リポジトリ内のObjective ID。節目との関連は任意 |
+| IA-000002 | 作業（Task） | 実行可能な仕事単位 | リポジトリ内のTask ID。所属Objectiveは最大一つで、単発Taskには所属がない |
 | IA-000002 | 決定権限 | 誰が何を決められるか | 対象・主体・時点へ結合 |
-| IA-000002 | 受入条件 | 上位成果を受け入れる条件 | Milestone／Objectiveへ結合 |
+| IA-000002 | 受入条件 | Objectiveの成果を受け入れる条件 | Objectiveへ結合 |
 | IA-000003 | 依頼（Request） | 利用者の同一依頼 | 依頼識別子（Request Identity） |
 | IA-000003 | 試行（Attempt） | 依頼を実行した個別試行 | 依頼（Request）に属する試行識別子（Attempt ID） |
 | IA-000003 | 外部作用（Effect） | 外部へ生じ得る変更 | 試行（Attempt）と作用識別子（Effect Identity） |

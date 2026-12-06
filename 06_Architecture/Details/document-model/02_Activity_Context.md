@@ -10,7 +10,7 @@
 
 | Architecture定義 | この領域が具体化する責務 | Relation状態 |
 |---|---|---|
-| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | Project／Portfolioの運営状態を複数正本から根拠付きRead Modelへ統合し、Repository単位の標準Project Contextを固定Markdownとして提供する。Objective／Milestone受入判断の書込みPortは所有しない。 | Covered |
+| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | Project／Portfolioの運営状態を複数正本から根拠付きRead Modelへ統合し、Repository単位の標準Project Contextを固定Markdownとして提供する。Objective受入判断の書込みPortは所有しない。 | Covered |
 | [ARCH-000006](../../Definitions/ARCH-000006/architecture_definition.md) | Meeting、Topic、Decision候補と所有正本への昇格関係をRepository上で具体化する。 | Covered |
 | [ARCH-000016](../../Definitions/ARCH-000016/architecture_definition.md) | 発生時点、採用時点、観測時点、現行性を分け、過去を現在値へ上書きしない。 | Covered |
 
@@ -73,7 +73,7 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | `src/topic/parse.ts・meeting/parse.ts` と各 `update.ts` | Covered | `parse.ts` は固定Metadata・状態・改訂・要約とMeeting終結条件を解析する。`update.ts` は昇格またはOutcome処置の本文を構成する | Cross-Repository Relation解決はApplication外の別境界 |
 | `src/storage/topic-meeting-store.ts` | Covered | 固定Pathでの登録・編集・一覧・取得、期待改訂競合、同一Repository一時File置換、Relation影響表示、参照されていない対象の削除 | Cross-Repository Relation Resolverは別境界 |
 | `src/activity/operations.ts` | Covered | Workbench／MCPが共有するCRUD Command、ID Cursor Pagination、取得本文、削除の参照影響の観測、同一Repository内のMeeting Outcome処置、実在CHGへのTopic昇格接続、Topic／Meeting／CHG安定ID Relationの存在解決および共有ServerがOwnerを解決するための対象存在確認を一つのApplication契約として提供 | 複数RepositoryのAuthority付きOwner解決は共有Serverが所有する |
-| `src/release/parse.ts` | Covered | Current Release Projectionの固定三表をVersion、期限、Scope、依存および判断のRead Modelへ変換する | Roadmap／CHGの計画値そのものは所有しない |
+| `src/roadmap/parse.ts` | Covered | ロードマップから版別の一覧を読み、リリース計画の固定三表を版、期限、対象範囲、依存および判断の読取り結果へ変換する | ロードマップ／CHGの計画値そのものは所有しない |
 | `src/quality/parse.ts` | Covered | Quality Centerの完成Parse `parseQualityCenter` が、固定表示表を `result.currentProjection` に保持する | 表の欠測と品質状態・Checklistの局所診断は同じ原文から得るが、成立判定は独立する |
 
 担当責任者: Qual-Lab

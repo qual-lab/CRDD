@@ -9,12 +9,127 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { extractProviderResult } from "../../../../ai-adapter/tests/support/ai-adapter-test.ts";
 import { parseExecutionContent } from "../../../../ai-adapter/src/provider/result.ts";
+import { extractProviderResult } from "../../../../ai-adapter/tests/support/ai-adapter-test.ts";
 import { containsRecognizedSecretMaterial } from "../../../../coordinator/src/lifecycle/validation.ts";
+import { createRepositoryTestDirectory } from "../../../../execution-model/tests/support/repository-test-directory.ts";
 import { createTaskSummaryObservation } from "../../support/task-summary-observation.ts";
+
+/** 専用入口で実Executor通知と独立した保存証跡がそろった場合だけ端末に表示する。 @trace ERB-IT-002 */
+for (const rejected of [false, true])
+  test(
+    rejected
+      ? "Direct要約は非承認でも再照合済みの試行なら表示し検証先を保持する"
+      : "Direct要約は分割試行と実Executor通知を照合し説明文を保存しない",
+    (t) => {
+      const repository = path.resolve(import.meta.dirname, "../../../..", "..");
+      const home = createRepositoryTestDirectory("workspace-summary-home-");
+      t.after(home.cleanup);
+      for (const provider of ["codex", "claude"])
+        fs.mkdirSync(
+          path.join(home.path, "Qual-Lab", "CRDD", "ProviderHomes", provider),
+          {
+            recursive: true,
+          },
+        );
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--experimental-test-module-mocks",
+          fileURLToPath(
+            new URL(
+              "../../fixtures/workspace-summary-surrogate.ts",
+              import.meta.url,
+            ),
+          ),
+          ...(rejected ? ["--reject-review"] : []),
+        ],
+        {
+          cwd: repository,
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: 180_000,
+          env: {
+            ...Object.fromEntries(
+              Object.entries(process.env).filter(([key]) =>
+                /^(?:systemroot|windir|path|programfiles|programw6432|programfiles\(x86\)|comspec|temp|tmp)$/iu.test(
+                  key,
+                ),
+              ),
+            ),
+            LOCALAPPDATA: home.path,
+          },
+        },
+      );
+      assert.ifError(child.error);
+      assert.equal(child.signal, null);
+      assert.equal(
+        child.status,
+        rejected ? 2 : 0,
+        `${child.stdout}\n${child.stderr}`,
+      );
+      const lines = child.stdout.split(/\r?\n/u);
+      assert.equal(lines.filter((line) => line === "fixture edit").length, 1);
+      const jsonRows = lines
+        .filter((line) => line.startsWith("{"))
+        .map((line) => JSON.parse(line));
+      assert.equal(jsonRows.length, 2);
+      const [report, summary] = jsonRows;
+      assert.deepEqual(summary.summaryInspection, {
+        displayed: true,
+        reason: "summary_displayed_after_task_close",
+      });
+      assert.equal(report.instrumentedDiagnostic, true);
+      assert.equal(report.fixtureRootsRemoved, !rejected);
+      assert.equal(report.sourceUnchanged, true);
+      assert.equal(report.results.length, 1);
+      const row = report.results[0];
+      assert.equal(row.mode, "direct");
+      assert.equal(row.splitAttempt.attemptId, row.completion.attemptId);
+      assert.equal(row.completion.settlements.length, 2);
+      assert.equal(row.attemptOutcome, rejected ? "failed" : "completed");
+      assert.equal(report.fixtureRemovalGates[0].terminalVerified, true);
+      assert.equal(row.requestId, undefined);
+      const trial = report.trialRoot;
+      assert.equal(
+        path.dirname(trial),
+        path.join(repository, ".crdd", "tests"),
+      );
+      assert.match(path.basename(trial), /^workspace-ai-[a-z0-9]+$/iu);
+      assert.equal(fs.realpathSync.native(trial), trial);
+      const parent = path.join(trial, "edit");
+      assert.equal(fs.realpathSync.native(parent), parent);
+      assert.deepEqual(
+        fs.readdirSync(parent),
+        rejected ? ["direct", "result.json"] : ["result.json"],
+      );
+      const resultFile = path.join(parent, "result.json");
+      assert.equal(fs.lstatSync(resultFile).isFile(), true);
+      const saved = fs.readFileSync(resultFile, "utf8");
+      assert.doesNotMatch(saved, /fixture edit/u);
+      assert.deepEqual(JSON.parse(saved), report);
+      if (rejected) {
+        const direct = path.join(parent, "direct");
+        assert.equal(fs.realpathSync.native(direct), direct);
+        const visit = (file: string) => {
+          const entry = fs.lstatSync(file);
+          assert.equal(entry.isSymbolicLink(), false);
+          if (entry.isDirectory())
+            for (const name of fs.readdirSync(file))
+              visit(path.join(file, name));
+        };
+        visit(direct);
+        // 保全判定と全資源の終了を確認した上で、代役専用の子リポジトリだけを試験側で片付ける。
+        fs.rmSync(direct, { recursive: true });
+      }
+      fs.unlinkSync(resultFile);
+      fs.rmdirSync(parent);
+      fs.rmdirSync(trial);
+    },
+  );
 
 const workload = {
   readPathCount: 1,
@@ -50,18 +165,20 @@ const args = (summary: string) =>
     taskWorkload: workload,
   }) as const;
 const report = (remediation = false) => {
-  const events = Array.from({ length: remediation ? 4 : 2 }, (_, index) => ({
-    provider: index % 2 === 0 ? "codex" : "claude",
-    taskRole: index % 2 === 0 ? "executor" : "reviewer",
-    taskAttempt: Math.floor(index / 2),
-    operationId: "OP-123456",
-    recoveryCorrelationId: "operation-synthetic",
-    recoveryId: `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${String(index + 3).repeat(64)}`,
-    cleanupConfirmed: true,
-    processTreeTerminationObserved: true,
-    containersAbsentObserved: true,
-    networksAbsentObserved: true,
-  }));
+  const settlements = Array.from(
+    { length: remediation ? 4 : 2 },
+    (_, index) => ({
+      provider: index % 2 === 0 ? "codex" : "claude",
+      taskRole: index % 2 === 0 ? "executor" : "reviewer",
+      round: Math.floor(index / 2),
+      recoveryId: `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${String(index + 3).repeat(64)}`,
+    }),
+  );
+  const target = {
+    taskId: "synthetic-task",
+    attemptId: "synthetic-attempt",
+    workspaceId: "direct",
+  };
   return {
     instrumentedDiagnostic: true,
     sourceUnchanged: true,
@@ -73,22 +190,27 @@ const report = (remediation = false) => {
         mode: "direct",
         eligible: true,
         reason: "fixture_closed_and_unreferenced",
+        terminalVerified: true,
       },
     ],
     results: [
       {
         mode: "direct",
-        requestId: "request-synthetic",
-        task: {
-          requestId: "request-synthetic",
-          cleanupConfirmed: true,
-          recoveryIds: [],
+        attemptStatus: "terminal",
+        attemptOutcome: "completed",
+        splitAttempt: target,
+        completion: {
+          ...target,
+          status: "settled",
+          outcome: "completed",
+          launchGeneration: "synthetic-launch",
+          operationId: "OP-123456",
+          stageCount: settlements.length,
+          settlements,
         },
         closeConfirmed: true,
         runtimeClean: true,
         workspaceClean: true,
-        stageDiagnostic: { events },
-        boundaryDiagnostic: { events },
       },
     ],
   };
@@ -113,9 +235,16 @@ test("summary観測は元結果を保全し、検査・順序・清掃の不成�
     "wrong-role",
     "two-tasks",
     "cleanup-unknown",
+    "boundary-unknown",
+    "different-attempt",
+    "paused",
+    "review-failed",
+    "cleanup-readback-unknown",
     "fixture-retained",
     "fixture-missing",
     "write-failed",
+    "cancelled-after-cleanup",
+    "signal-release-unconfirmed",
     "display-throw",
   ] as const) {
     let normalizations = 0;
@@ -195,7 +324,19 @@ test("summary観測は元結果を保全し、検査・順序・清掃の不成�
     assert.ok(row);
     if (scenario === "two-tasks") outer.results.push(row);
     if (scenario === "cleanup-unknown") row.closeConfirmed = false;
-    if (scenario === "fixture-retained") {
+    if (scenario === "different-attempt") row.completion.attemptId = "other";
+    if (scenario === "paused") row.attemptStatus = "paused";
+    if (scenario === "review-failed") {
+      row.attemptOutcome = "failed";
+      row.completion.outcome = "failed";
+    }
+    if (
+      [
+        "fixture-retained",
+        "review-failed",
+        "cleanup-readback-unknown",
+      ].includes(scenario)
+    ) {
       outer.fixtureRootsRemoved = false;
       outer.fixtureCleanupFailures = ["direct_fixture_removal_failed"];
       outer.fixtureRemovalGates = [
@@ -203,6 +344,7 @@ test("summary観測は元結果を保全し、検査・順序・清掃の不成�
           mode: "direct",
           eligible: false,
           reason: "fixture_cleanup_unconfirmed",
+          terminalVerified: scenario !== "cleanup-readback-unknown",
         },
       ];
     }
@@ -210,24 +352,46 @@ test("summary観測は元結果を保全し、検査・順序・清掃の不成�
     const input =
       scenario === "write-failed"
         ? { ...outer, resultWriteFailure: "verification_result_write_failed" }
-        : outer;
+        : scenario === "cancelled-after-cleanup"
+          ? { ...outer, cancellationRequested: true }
+          : scenario === "signal-release-unconfirmed"
+            ? { ...outer, signalListenerCleanupUnconfirmed: true }
+            : outer;
     const displayed: string[] = [];
-    const result = observer.finish(input, (text) => {
-      if (scenario === "display-throw") throw Error("PRIVATE");
-      displayed.push(text);
-    });
+    const result = observer.finish(
+      input,
+      (text) => {
+        if (scenario === "display-throw") throw Error("PRIVATE");
+        displayed.push(text);
+      },
+      (operationId, expected) => {
+        assert.equal(operationId, "OP-123456");
+        assert.deepEqual(
+          expected,
+          row.completion.settlements.map(
+            ({ round: _round, ...stage }) => stage,
+          ),
+        );
+        return scenario !== "boundary-unknown";
+      },
+    );
     const expectedDisplay = [
       "ok",
       "remediation",
       "fixture-retained",
+      "review-failed",
       "oversize",
     ].includes(scenario);
     assert.equal(result.displayed, expectedDisplay);
     assert.deepEqual(displayed, expectedDisplay ? [summary] : []);
     assert.equal(
-      observer.finish(outer, () => {
-        throw Error("second display");
-      }).displayed,
+      observer.finish(
+        outer,
+        () => {
+          throw Error("second display");
+        },
+        () => assert.fail("second observation"),
+      ).displayed,
       false,
     );
     assert.equal(
@@ -286,9 +450,13 @@ test("summary観測は元結果を保全し、検査・順序・清掃の不成�
     (error) => error === failure,
   );
   assert.equal(
-    observer.finish(report(), () => {
-      throw Error("display forbidden");
-    }).displayed,
+    observer.finish(
+      report(),
+      () => {
+        throw Error("display forbidden");
+      },
+      () => assert.fail("unsettled observation"),
+    ).displayed,
     false,
   );
 });
@@ -350,29 +518,48 @@ test("summary観測は新品子Processの正式consumerへ接続する", () => {
     const {installTaskSummaryObservation}=await import(${JSON.stringify(helper)});
     let secretChecks=0;
     const observer=installTaskSummaryObservation((relativePath,value)=>{assert.equal(relativePath,'summary.txt');assert.equal(typeof value,'string');secretChecks++;return false;});
-    const {attemptPlan}=await import(${JSON.stringify(new URL("../../../../executor/tests/fixtures/attempt-plan.ts", import.meta.url).href)});
+    const {bindIsolationSteps}=await import(${JSON.stringify(new URL("../../../../executor/tests/support/isolation-steps.ts", import.meta.url).href)});
     try { const module=await import(${JSON.stringify(consumer)});
       const purposes=['create_subscription_auth_probe','start_subscription_auth_probe_attached','create_internal_network','create_egress_network','create_proxy','connect_proxy_egress','create_provider','start_proxy','start_provider_attached'];
       for (const provider of ['codex','claude']) {
         const role=provider==='codex'?'executor':'reviewer';
         const management={}, recovery={};
         const recoveryId='docker-task.'+'d'.repeat(64)+'.'+'e'.repeat(64)+'.'+'f'.repeat(64);
-        const suffix='0101010101010101';
-        const plan={isolationRequest:attemptPlan().isolationRequest,provider,consumer:'coordinator_cli',operationId:'OP-123456',
-          taskAttempt:0,
-          executionSelection:{provider,modelIdentifier:provider==='codex'?'gpt-6.1-sol':'opus',identifierKind:provider==='codex'?'exact':'alias',reasoningEffort:'medium',purpose:'task'},
-          providerHomeSourcePath:'C:/synthetic-not-accessed/home',providerHomeIdentityHash:'a'.repeat(64),stableLogicalHomeBindingHash:'d'.repeat(64),
-          authContainerName:'crdd-auth-'+suffix,providerContainerName:'crdd-'+provider+'-'+suffix,proxyContainerName:'crdd-proxy-'+suffix,internalNetworkName:'crdd-internal-'+suffix,egressNetworkName:'crdd-egress-'+suffix,ownershipLabel:'crdd.coordinator.runtime='+suffix,
-          providerImageDigest:'sha256:'+'1'.repeat(64),proxyImageDigest:'sha256:'+'2'.repeat(64),subscriptionOffering:provider==='codex'?'chatgpt_subscription_oauth':'claude_max',selectedModel:provider==='codex'?'gpt-6.1-sol':'opus',selectedEffort:'medium',
-          operationMode:'isolated_task',taskRole:role,taskPacketRef:'TASKPKT-'+'A'.repeat(32),taskPacketHash:'a'.repeat(64),providerInput:'synthetic',workspaceSourcePath:'C:/synthetic-not-accessed/work',workspaceMountMode:role==='executor'?'read_write':'read_only',additionalHosts:null,taskWorkload:${JSON.stringify(workload)},commands:purposes.map(purpose=>({purpose,argv:[purpose]}))};
-        const resources=[['create_egress_network',plan.egressNetworkName],['create_internal_network',plan.internalNetworkName],['create_provider',plan.providerContainerName],['create_proxy',plan.proxyContainerName],['create_subscription_auth_probe',plan.authContainerName]].map(([purpose,plannedResourceName])=>({purpose,plannedResourceName,dockerId:null,observation:'absent'}));
+        const root='C:/synthetic-not-accessed';
+        const plan=module.prepareIsolationAttempt({randomBytes:size=>Buffer.alloc(size,1)},{
+          kind:'attempt',purpose:'task',taskRole:role,input:'synthetic',additionalHosts:[],taskWorkload:${JSON.stringify(workload)},
+          selection:{provider,modelIdentifier:provider==='codex'?'gpt-6.1-sol':'opus',identifierKind:provider==='codex'?'exact':'alias',reasoningEffort:'medium',purpose:'task'},
+          target:{provider,operationId:'OP-123456',workspaceSourcePath:root+'/work',temporarySourcePath:root+'/tmp',
+            providerHomeSourcePath:root+'/home',providerHomeIdentityHash:'a'.repeat(64),stableLogicalHomeBindingHash:'d'.repeat(64),
+            workspaceProtection:{gitSourcePath:root+'/git',internalSourcePath:root+'/internal'},
+            ...(role==='reviewer'?{reviewerMasks:[]}:{}),
+          },
+        },{tmp:root+'/tmp',management:root+'/management'});
+        assert.ok(plan,provider);
         const output=provider==='codex'?${JSON.stringify(raw("synthetic"))}:JSON.stringify({type:'result',subtype:'success',is_error:false,num_turns:1,total_cost_usd:0,result:JSON.stringify({decision:'approved',summary:'synthetic',findings:[]})});
         const calls=[];let cleanups=0;
         const runtime=module.createExecutorTestCandidate({
-          effectExecutorAvailable:true,verifyRevision:(m,p)=>m===management&&p.operationId===plan.operationId,
+          verifyRevision:(m,p)=>m===management&&p.operationId===plan.operationId,
           beginRecovery:()=>({status:'ready',recoveryId,recoveryCapability:recovery}),verifyRecoveryBinding:()=>true,
-          startCommand:command=>{calls.push(command.purpose);return {started:async()=>true,wait:async()=>({status:0,signal:null,stderr:command.purpose==='start_subscription_auth_probe_attached'&&provider==='codex'?'Logged in using ChatGPT':'',outputExceeded:false,stdout:command.purpose==='start_provider_attached'?output:command.purpose==='start_subscription_auth_probe_attached'&&provider==='claude'?JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',forcedLoginMethod:'claudeai',subscriptionType:'max'}):command.purpose.startsWith('create_')?'a'.repeat(64):''}),terminateAndWait:async()=>true};},
-          cleanupOwnedResources:async()=>{cleanups++;return {confirmed:true,processTreeTerminated:true,containersAbsent:true,networksAbsent:true,resourceObservations:resources};},
+          isolation:bindIsolationSteps({
+            start(step){
+              calls.push(step.key);
+              const auth=step.key==='start_subscription_auth_probe_attached';
+              return {wait:async()=>({status:0,signal:null,stderr:'',
+                outputExceeded:false,stdout:step.key==='start_provider_attached'?output:auth
+                  ?provider==='codex'?'Logged in using ChatGPT':JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',forcedLoginMethod:'claudeai',subscriptionType:'max'})
+                  :step.action==='create'?'a'.repeat(64):''
+              })};
+            },
+            cleanup(snapshot,terminated){
+              assert.equal(terminated,true);cleanups++;
+              assert.equal(snapshot.resources.length,5);
+              return {confirmed:true,configCleanupConfirmed:true,observations:snapshot.resources.map(({key,request,identity})=>{
+                assert.equal(request,'issued');assert.equal(identity.dockerId,'a'.repeat(64));
+                return {key,observation:'absent'};
+              })};
+            },
+          }),
           completeRecovery:()=>({status:'completed',recoveryFinalizationCapability:{}}),verifyHomeLeaseRelease:()=>true,recordDockerAbsence:()=>true,markResourceSubmission:()=>true,recordResourceReceipt:()=>true,recordProviderSubmission:()=>true
         });
         const started=runtime.start(plan,management);
@@ -382,7 +569,7 @@ test("summary観測は新品子Processの正式consumerへ接続する", () => {
         assert.equal(result.cleanupConfirmed,true);assert.equal(cleanups,1);assert.deepEqual(calls,purposes);
       }
       const seen=[];
-      assert.equal(observer.finish(${JSON.stringify(report())},text=>seen.push(text)).displayed,true);
+      assert.equal(observer.finish(${JSON.stringify(report())},text=>seen.push(text),(operation, stages)=>operation==='OP-123456'&&stages.length===2).displayed,true);
       assert.deepEqual(seen,['synthetic']);
       assert.ok(secretChecks>0);
     } finally {observer.close();}

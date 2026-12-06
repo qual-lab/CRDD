@@ -3,23 +3,26 @@
  * @responsibility 現在Revision・形式と固定Identityの契約・Git読取りを所有する。
  * @trace ARCH-000002
  */
-import { executeGit } from "../git/execute.ts";
-import { readReference } from "./reference.ts";
-import type { ReferenceResult } from "./types.ts";
+
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { executeGit } from "../git/execute.ts";
 import { inspectGitCommitTree } from "../git/objects.ts";
 import {
   inspectRepositoryGitObjectFormat,
+  isEnoent,
+  isLooseRefAbsent,
   type RepositoryGitLayout,
+  readStableFileBytes,
 } from "./layout.ts";
 import {
   observeExactRepositoryLayout,
   observeVerifiedRepositoryLayout,
-  resolveVerifiedRepositoryRoot,
   type Repository,
+  resolveVerifiedRepositoryRoot,
 } from "./location.ts";
+import { readReference } from "./reference.ts";
+import type { ReferenceResult } from "./types.ts";
 
 export const FIXED_REVISION_IDENTITY_CONTRACT =
   "crdd-version-control/fixed-revision-identity/v1";
@@ -113,62 +116,6 @@ export function readRepositorySnapshot(
 }
 
 /**
- * Fileを安定Identityへ変換する。
- *
- * @responsibility Fileの正規化条件、一意性、変換不能時の拒否境界を所有する。
- * @trace ARCH-000002
- * @input target: string
- * @returns Bufferを返す。
- * @precondition 「target: string」がstableFileの入力契約を満たす。
- * @postcondition stableFileの責務を完了した結果だけを返す。
- * @effect 指定Fileを有界で読み取りdescriptorを閉じる。書込みは行わない。
- * @failure stableFileは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant stableFileは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security N/A: stableFileはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: stableFileは共有非同期状態を持たない同期処理である。
- */
-function stableFile(target: string): Buffer {
-  const handle = fs.openSync(target, "r");
-  try {
-    const before = fs.fstatSync(handle, { bigint: true });
-    if (
-      !before.isFile() ||
-      before.isSymbolicLink() ||
-      before.size < 1n ||
-      !Number.isSafeInteger(Number(before.size))
-    )
-      throw new Error("fixed_revision_file_invalid");
-    const bytes = Buffer.alloc(Number(before.size));
-    let offset = 0;
-    while (offset < bytes.byteLength) {
-      const read = fs.readSync(
-        handle,
-        bytes,
-        offset,
-        bytes.byteLength - offset,
-        offset,
-      );
-      if (read <= 0) throw new Error("fixed_revision_file_changed");
-      offset += read;
-    }
-    const after = fs.fstatSync(handle, { bigint: true });
-    if (
-      before.dev !== after.dev ||
-      before.ino !== after.ino ||
-      before.birthtimeNs !== after.birthtimeNs ||
-      before.size !== after.size ||
-      before.mtimeNs !== after.mtimeNs ||
-      before.ctimeNs !== after.ctimeNs
-    )
-      throw new Error("fixed_revision_file_changed");
-    return bytes;
-  } finally {
-    fs.closeSync(handle);
-  }
-}
-
-/**
  * Controlを検証済み値へ復号する。
  *
  * @responsibility Controlの入力形式、復号結果、不正byte列の拒否境界を所有する。
@@ -196,7 +143,7 @@ function decodeControl(bytes: Buffer): string {
  *
  * @responsibility Packedの読取り元、上限、読取不能時の結果境界を所有する。
  * @trace ARCH-000002
- * @input commonDirectory: string、ref: string
+ * @input layout: 観測済みGit配置、ref: string
  * @returns stringを返す。
  * @precondition 「commonDirectory: string、ref: string」がreadPackedの入力契約を満たす。
  * @postcondition readPackedの責務を完了した結果だけを返す。
@@ -207,9 +154,12 @@ function decodeControl(bytes: Buffer): string {
  * @security N/A: readPackedはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: readPackedは共有非同期状態を持たない同期処理である。
  */
-function readPacked(commonDirectory: string, ref: string): string {
+function readPacked(layout: RepositoryGitLayout, ref: string): string {
   const matches = decodeControl(
-    stableFile(path.join(commonDirectory, "packed-refs")),
+    readStableFileBytes(
+      path.join(layout.commonDirectory.realPath, "packed-refs"),
+      [layout.commonDirectory],
+    ).value,
   )
     .split("\n")
     .filter((line) => !line.startsWith("#") && !line.startsWith("^"))
@@ -238,7 +188,9 @@ function readPacked(commonDirectory: string, ref: string): string {
  */
 function readRevision(layout: RepositoryGitLayout): string {
   const head = decodeControl(
-    stableFile(path.join(layout.gitDirectory.realPath, "HEAD")),
+    readStableFileBytes(path.join(layout.gitDirectory.realPath, "HEAD"), [
+      layout.gitDirectory,
+    ]).value,
   );
   if (OBJECT_ID.test(head)) return head;
   if (!head.startsWith("ref: ")) throw new Error("fixed_revision_head_invalid");
@@ -252,20 +204,18 @@ function readRevision(layout: RepositoryGitLayout): string {
     throw new Error("fixed_revision_ref_invalid");
   try {
     const revision = decodeControl(
-      stableFile(path.join(layout.commonDirectory.realPath, ...ref.split("/"))),
+      readStableFileBytes(
+        path.join(layout.commonDirectory.realPath, ...ref.split("/")),
+        [layout.commonDirectory],
+      ).value,
     );
     if (!OBJECT_ID.test(revision))
       throw new Error("fixed_revision_ref_invalid");
     return revision;
   } catch (error) {
-    if (
-      !error ||
-      typeof error !== "object" ||
-      !("code" in error) ||
-      error.code !== "ENOENT"
-    )
+    if (!isEnoent(error) || !isLooseRefAbsent(layout.commonDirectory, ref))
       throw error;
-    return readPacked(layout.commonDirectory.realPath, ref);
+    return readPacked(layout, ref);
   }
 }
 
@@ -536,9 +486,7 @@ function readSelectedRevision(root: string, selector: string): string | null {
     selector.startsWith("-")
   )
     return null;
-  const result = executeGit(root, ["rev-parse", "--verify", selector], {
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const result = executeGit(root, ["rev-parse", "--verify", selector]);
   if (result.error || result.signal || result.status !== 0) return null;
   const value = result.stdout.toString("utf8").trim().toLowerCase();
   return /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value) ? value : null;

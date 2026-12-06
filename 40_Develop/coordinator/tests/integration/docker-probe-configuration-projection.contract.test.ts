@@ -61,14 +61,17 @@ test("Probe回復は元SnapshotをExecutorへ渡し不明時にHostを削除し�
       {
         Object,
         Error,
-        acquireHostOperationRecoveryGeneration: (
+        acquireWorkHostRecoveryGeneration: (
           _repository: unknown,
           id: string,
+          _current: unknown,
+          purpose: string,
         ) => {
           assert.equal(id, recoveryId);
+          assert.equal(purpose, "isolation_probe");
           return generation;
         },
-        readHostRecoveryOperation: (owner: object) => {
+        readIsolationProbeRecoveryOperation: (owner: object) => {
           assert.equal(owner, generation);
           return { record: { purpose: "isolation_probe", resources } };
         },
@@ -119,14 +122,18 @@ test("Probe回復は元SnapshotをExecutorへ渡し不明時にHostを削除し�
           return true;
         },
         normalizeFailure: (error: Error) => error.message,
+        carryWorkHostFailure: () => {},
       },
     ) as (
       id: string,
-      repository: object,
-      current: () => boolean,
+      repository: { root: object; revalidate: () => boolean },
     ) => Promise<unknown>;
     assert.deepEqual(
-      JSON.parse(JSON.stringify(await recover(recoveryId, {}, () => true))),
+      JSON.parse(
+        JSON.stringify(
+          await recover(recoveryId, { root: {}, revalidate: () => true }),
+        ),
+      ),
       {
         status: "blocked",
         reason:

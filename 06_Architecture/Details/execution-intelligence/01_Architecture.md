@@ -25,24 +25,19 @@ EIはアプリケーション非依存のAI実行観測・記録・検索・集�
 
 公開操作は`createGroup`、`completeGroup`、`createExecution`、`completeExecution`、`getExecution`、`listExecutions`、`getGroup`、`listGroups`、`summarizeExecutions`の9操作とする。いずれも明示した`StoreOptions`を受け、暗黙のプロセス全体設定、Factory、Manager、Registry、汎用更新操作を追加しない。`create`／`complete`は観測記録の保存であり、AIの実行命令ではない。
 
+`createExecution` は既に終端を確認済みの場合、終了情報を第三引数として受け、開始行を独立に出さず既存ロック下で終了済みの一行を保存する。同じ開始・終了の再送だけを受理し、既存の開始済み記録や異なる終了との競合では変更しない。実行中の観測を保存する従来の二段階では `createExecution` と `completeExecution` を使う。
+
 Task／Attempt等のCRDD IDはCoordinatorが任意メタデータへ写す。EIはキーの業務的意味を解釈せず、IDの生成・一意性判定・許可判断に用いない。メタデータと成果物参照は既存の型・形状を検査し、独自の容量上限は設けない。Prompt、応答本文、Credential、環境変数全体を入力契約へ追加しない。
 
 メタデータの情報分類は呼出し側が所有する。任意の文字列から未知のSecret不存在をEIが証明するものではない。CRDDの本番ProducerはID・固定分類・技術結果の真偽だけを投影し、Provider本文・自由なstderr・Host Pathを受け渡さない。旧Schemaの診断Allowlistを、他アプリケーション向けの普遍的な安全判定として残さない。
 
 ### 計測と状態
 
-| 境界 | Coordinatorの接続 | 保存する意味 |
-|---|---|---|
-| Provider要求直前 | `lifecycle/execution.ts`の既存`onProviderSubmitting`。既存Recovery Intent保存の成功後、EI保存だけを別の例外境界で実施 | 開始要求直前の日時。Task受付・Plan・Container準備を含めない。推論開始の証明ではない |
-| Provider開始通知 | 既存`onStarted` | 開始要求と実際の開始観測を区別する。既存必須通知・取消条件を変更しない |
-| Completion受領 | 元ExecutorのCompletionで、同じExecution IDの終了日時・経過時間・限定したAI結果を短命な記録へ固定 | AI側の終了観測。任意`onCompleted`の発行を保存完了とみなさない |
-| 上位の最終判定 | Task／AdviceのHost清掃・取消・Process再使用可否・必要な結果投影の後、同じExecution IDへ一度だけ終了保存 | AI結果とは別にTask／Adviceの結果・未解決保持条件を記録。後段の待機時間をAI経過時間へ足さない |
+現行の作業領域の試行では、Coordinatorの `lifecycle/workspace.ts` から `lifecycle/environment.ts` の活動記録へ接続する。対象のTask・試行と同じリポジトリで通常の終端が確定し、回収が確認できたときだけ、終了済みの `task_attempt` を一行保存する。単発Taskの `objectiveId` は `null` とする。履歴の書込み失敗を試行の失敗や回収不明に読み替えない。履歴にない試行の状態を履歴から推測しない。
 
-開始要求直前からCompletion受領までは後処理を含む経過時間である。Provider実行時間とは別の項目とし、Provider開始・終了の実測値が公開結果にない場合、Provider実行時間は欠測とする。既存`lifecycle/execution.ts`のTask準備を含み得る時計をAI開始時計へ転用しない。
+この公開活動は試行単位であり、AIの推論開始・実行時間・段階別の結果を表さない。分割試行ではProvider単位の開始・終了計測やObjectiveのGroupは接続していない。旧経路の計測試験を現行の活動の根拠には数えない。EIライブラリを直接使う場合の二段階保存・集約は独立した公開契約として維持する。実測がない計測項目は欠測とし、試行全体の時刻をProviderの開始・終了に転用しない。
 
-元Completionを観測できなかった場合、終了日時を補完せずopenを保持する。上位の最終結果が不明な場合も通常保持へ落とさず、同じExecution IDで診断する。一つのTaskから複数AIを呼ぶ場合は各AIの結果を別々に保持し、Task全体の成否で上書きしない。既存Activityへの投影はAIの成功からTask成功を推測せず、Coordinatorが保存した最終Task判定を使う。
-
-EI書込みの拒否・例外・不明で新しいAI停止条件を追加しない。Recoveryの必須Intent保存失敗は従来どおり後続Effectを停止し、EIの失敗と混ぜない。開始記録はAIが実際に始まった証明ではなく、後続の開始失敗も終了結果として区別する。AI開始要求より前に拒否されたTaskはCoordinatorの既存結果・記録に残し、EIへ開始日時を補完しない。
+Provider送信前に必須の技術記録はCoordinator側の回復契約であり、任意の活動履歴とは別である。活動は確定済みの分割試行ごとに一度だけ保存し、段階別の計測や未完了の活動行は作らない。活動への書込みは技術回復を許可せず、拒否・例外・不明を新たなAI停止条件にしない。保存先が返した元の回復参照は内部診断に保持し、例外の本文や推測した参照は出さない。
 
 IDは呼出し側が一度確定し、開始・終了・保存不明診断・再入場へ同じ値を伝播する。同じID・同じ操作内容の再送は記録済み、異なる内容は競合とする。終了済み結果の上書き、未完了の自動失敗化、保存不明時の自動再送・別ID生成は行わない。
 
@@ -56,7 +51,7 @@ Group終了は子Executionの終了・成功を表さない。Groupが終了し�
 
 物理保存は既存の単一履歴、共通wx Lock、短命pending、同期書込み、出版前後の確認を再利用する。Lockは`storage/lock.ts`の薄い接続だけとし、独自Recoveryを追加しない。出版後の確認不明と未出版、出版済みだがLock解放未確認を区別し、同じExecution／Group IDと保存先内の残存参照を結果へ保持する。
 
-未完了・結果不明および呼出し側が未解決と指定したExecutionは期限整理から保護する。未完了Group、および保持対象の子Executionから参照されるGroupも期限整理しない。Groupが終了しても子の保持状態を変更せず、期限整理で保持対象の子とGroupの関係を失わせない。既存のCleanup未確認、手動回復必要、Process再起動必要、Effect不明はCoordinatorが汎用の未解決保持状態へ写す。メタデータ化だけで従来の保持条件を失わせない。保持状態はRecoveryの実行許可ではない。
+未完了・結果不明および呼出し側が未解決と指定したExecutionは期限整理から保護する。未完了Group、および保持対象の子Executionから参照されるGroupも期限整理しない。Groupが終了しても子の保持状態を変更せず、期限整理で保持対象の子とGroupの関係を失わせない。未解決の保持を選ぶのは記録の呼出し側である。現行の分割試行の活動は回収確認済みの通常終端だけを記録し、技術回復が必要な記録は元の回復の所有者が保持する。保持状態はRecoveryの実行許可ではない。
 
 旧永続データの移行はフロントAIの別作業とする。EIへ旧Reader・互換fallback・自動変換を追加せず、旧形式を含む履歴と未知の残存物は保全停止する。旧形式検出では新履歴・pendingを出版しない。実装・限定試験は新品fixtureで検証し、過去保持物を操作しない。
 
@@ -113,7 +108,7 @@ Taskの状態・採否・Recovery判断はCoordinator／Domain Modelが所有す
 
 | 操作 | 入力・返却の中心 |
 |---|---|
-| createExecution／completeExecution | StoreOptions、ExecutionCreateInput／ExecutionCompleteInput、WriteResult |
+| createExecution／completeExecution | StoreOptions、ExecutionCreateInputと任意のExecutionCompleteInput／記録IDとExecutionCompleteInput、WriteResult |
 | createGroup／completeGroup | StoreOptions、GroupCreateInput／GroupCompleteInput、WriteResult |
 | getExecution／getGroup | StoreOptionsとID、ReadResultの記録又はnull |
 | listExecutions／listGroups | StoreOptionsとQuery、ReadResultの指定ページと全該当件数 |
@@ -173,7 +168,7 @@ Storeは非リンク実体・通常File・単一Linkを検査する。32MiB／10
 
 ## 10. 実行知の共通観測と保存契約
 
-保存形式はexecution-intelligence/history/v3のJSONLで、一行はExecution又はGroupの現在記録である。新規はopen、終了保存で同じIDをclosedへ置換する。終了済み内容の変更と、履歴全体を永久保存することは別である。
+保存形式はexecution-intelligence/history/v3のJSONLで、一行はExecution又はGroupの現在記録である。通常は新規をopenとし、終了保存で同じIDをclosedへ置換する。Executionの終端を既に観測した場合はclosedの新規行を直接出せる。終了済みの内容は後から変更しないが、履歴全体を永久保存するわけではない。
 
 保持日数はStoreOptionsの必須値。CRDDではCoordinatorがDMから既定30日を含む設定を取得する。EIへ既定値・Git設定Reader・旧形式Readerを追加しない。古い履歴の不存在から過去実行なしを推定しない。
 

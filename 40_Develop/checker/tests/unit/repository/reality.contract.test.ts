@@ -21,7 +21,6 @@ import {
 } from "@qual-lab/crdd-document-model";
 import { getRepository } from "@qual-lab/crdd-version-control";
 import { mapRealityDomainIssueToCheckerFinding } from "../../../src/report/reality.ts";
-import { inspectRealityCoverage } from "../../../src/repository/reality-coverage.ts";
 import {
   createRealitySymbolGraph,
   discoverRealitySymbolManifests,
@@ -29,6 +28,7 @@ import {
   readRegisteredRealityTests,
   readRegisteredRealityTestsFromRepository,
 } from "../../../src/repository/reality.ts";
+import { inspectRealityCoverage } from "../../../src/repository/reality-coverage.ts";
 
 test("範囲パターンはファイル名に含まれる記号をパターンとして解釈しない", () => {
   const coverage = { implementation: ["src/*.py"], tests: [], exclude: [] };
@@ -227,10 +227,11 @@ test("Subsystem-local symbol.jsonからGlobal Symbol Graphを構築する", () =
   );
   assert.ok(
     built.graph.testsByImplementationId
-      .get("coordinator.test.support.runtime-trace-case")
+      .get("coordinator.test.support.controller-session-fixture")
       ?.some(
         ({ symbol }) =>
-          symbol.symbolId === "coordinator.test.unit.runtime-trace-case",
+          symbol.symbolId ===
+          "coordinator.test.integration.docker-process-controller",
       ),
   );
 });

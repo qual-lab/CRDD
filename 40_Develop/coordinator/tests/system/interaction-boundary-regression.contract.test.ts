@@ -11,13 +11,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
   createDockerCliEnvironment,
   createDesktopCommandEnvironment,
-  createWindowsPowerShellAuthenticodeEnvironment,
 } from "../../../docker-isolation/src/docker-cli/environment.ts";
 import {
   getIsolationSettings,
@@ -115,81 +113,6 @@ test("Windows内部子Processの実Environmentは用途別固定集合へ閉じ�
 });
 
 /**
- * Authenticode検査用PowerShellは親環境を継承せず最小OS環境で起動するを検証する。
- *
- * @responsibility Authenticode検査用PowerShellは親環境を継承せず最小OS環境で起動するの合否判定を所有する。
- * @trace EST-ST-003
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus Authenticode検査用PowerShellは親環境を継承せず最小OS環境で起動するの対象操作を実行する。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary EST-ST-003=Direct Boundary: coordinator Test Source→対象契約
- */
-test("Authenticode検査用PowerShellは親環境を継承せず最小OS環境で起動する", (context) => {
-  if (process.platform !== "win32") {
-    context.skip("Windows contract");
-    return;
-  }
-  const environment = createWindowsPowerShellAuthenticodeEnvironment(
-    getIsolationSettings(),
-  );
-  assert.ok(environment);
-  assert.deepEqual(Object.keys(environment).sort(), [
-    "PATH",
-    "PATHEXT",
-    "SystemRoot",
-    "USERPROFILE",
-    "WINDIR",
-  ]);
-  const systemRoot = environment.SystemRoot;
-  if (typeof systemRoot !== "string" || systemRoot.length === 0) {
-    assert.fail("SystemRoot must be present in the PowerShell environment");
-  }
-  assert.equal(systemRoot, environment.WINDIR);
-  assert.equal(
-    environment.USERPROFILE,
-    path.win32.normalize(os.userInfo().homedir),
-  );
-  assert.equal(
-    environment.PATH,
-    [
-      path.win32.join(systemRoot, "System32"),
-      systemRoot,
-      path.win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0"),
-    ].join(";"),
-  );
-  const powershell = path.win32.join(
-    systemRoot,
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-  const result = spawnSync(
-    powershell,
-    [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "Get-Command Get-AuthenticodeSignature | Out-Null; Write-Output 'CRDD_POWERSHELL_ENVIRONMENT_OK'",
-    ],
-    {
-      cwd: systemRoot,
-      env: environment,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 5_000,
-    },
-  );
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.signal, null);
-  assert.equal(result.stdout, "CRDD_POWERSHELL_ENVIRONMENT_OK\r\n");
-  assert.equal(result.stderr, "");
-});
-
-/**
  * Executable sourceとpackage commandへShell依存のJSON搬送を再導入しないを検証する。
  *
  * @responsibility Executable sourceとpackage commandへShell依存のJSON搬送を再導入しないの合否判定を所有する。
@@ -250,7 +173,7 @@ test("Executable sourceとpackage commandへShell依存のJSON搬送を再導入
   const developmentE2e = packageDocument.scripts?.["development-e2e:verify"];
   assert.equal(
     developmentE2e,
-    "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/system/coordinator-launch.contract.test.ts ./tests/system/verification-result-record.contract.test.ts ./tests/system/interaction-boundary-regression.contract.test.ts ./tests/integration/claude-execution-plan.contract.test.ts ./tests/unit/execution/claude-preparation.contract.test.ts ./tests/unit/provider-authentication.contract.test.ts ./tests/integration/provider-authentication-recovery.integration.test.ts ./tests/integration/codex-execution-plan.contract.test.ts ./tests/unit/execution/codex-preparation.contract.test.ts ./tests/integration/coordinator-task-execution.contract.test.ts ./tests/integration/coordinator-task-process.integration.test.ts ./tests/system/signed-general-task-verification.contract.test.ts ./tests/system/signed-reviewer-boundary-verification.contract.test.ts ./tests/system/signed-route-matrix-verification.contract.test.ts ./tests/system/signed-recovery-matrix-verification.contract.test.ts",
+    "node --experimental-test-module-mocks --test --test-concurrency=1 ./tests/system/coordinator-launch.contract.test.ts ./tests/system/verification-result-record.contract.test.ts ./tests/system/interaction-boundary-regression.contract.test.ts ./tests/integration/claude-execution-plan.contract.test.ts ./tests/unit/execution/claude-preparation.contract.test.ts ./tests/unit/provider-authentication.contract.test.ts ./tests/integration/provider-authentication-recovery.integration.test.ts ./tests/integration/codex-execution-plan.contract.test.ts ./tests/unit/execution/codex-preparation.contract.test.ts ./tests/integration/work-attempt-execution.contract.test.ts ./tests/integration/coordinator-task-process.integration.test.ts ./tests/system/recovery-matrix.contract.test.ts ../crdd-server/tests/integration/ai-verification.contract.test.ts ../crdd-server/tests/integration/workspace-attempt-run.contract.test.ts",
   );
   assert.equal(
     /sign-release|release-key|passphrase/u.test(developmentE2e),
@@ -292,11 +215,11 @@ test("Executable sourceとpackage commandへShell依存のJSON搬送を再導入
     [
       "40_Develop/docker-isolation/src/cleanup/execute.ts",
       "40_Develop/docker-isolation/src/cleanup/container.ts",
-      "40_Develop/docker-isolation/src/docker-cli/trust.ts",
       "40_Develop/docker-isolation/src/process/start.ts",
       "40_Develop/docker-isolation/src/docker-desktop/backend.ts",
       "40_Develop/docker-isolation/src/docker-desktop/engine.ts",
       "40_Develop/docker-isolation/src/docker-desktop/restart-state.ts",
+      "src/lifecycle/execution-process.ts",
     ].sort(),
   );
 
@@ -343,19 +266,12 @@ test("Executable sourceとpackage commandへShell依存のJSON搬送を再導入
  * @boundary EST-ST-003=Direct Boundary: coordinator Test Source→対象契約
  */
 test("非同期の対話・正式Runner entrypointはtop-levelでmain完了を所有する", () => {
-  const asynchronousEntrypoints = [
-    "tests/system/manual/verify-general-task.ts",
-    "tests/system/manual/verify-recovery-matrix.ts",
-    "tests/system/manual/verify-route-matrix.ts",
-  ];
-  for (const relative of asynchronousEntrypoints) {
-    const source = fs.readFileSync(
-      path.join(coordinatorRoot, relative),
-      "utf8",
-    );
-    assert.match(source, /\bawait main\(\);/u, relative);
-    assert.equal(/\bmain\(\)\.catch\(/u.test(source), false, relative);
-  }
+  const source = fs.readFileSync(
+    path.join(coordinatorRoot, "tests/system/manual/verify-recovery-matrix.ts"),
+    "utf8",
+  );
+  assert.match(source, /\bawait main\(\);/u);
+  assert.doesNotMatch(source, /\bmain\(\)\.catch\(/u);
 });
 
 /**
@@ -374,8 +290,7 @@ test("保護操作は別名でも裸Runtimeのpackage aliasへ公開しない", 
   const protectedEntrypoints = [
     "bin/coordinator.ts",
     "src/cli/command.ts",
-    "tests/system/manual/verify-general-task.ts",
-    "tests/system/manual/verify-route-matrix.ts",
+    "tests/system/manual/verify-workspace-ai.ts",
     "tests/system/manual/verify-recovery-matrix.ts",
     "scripts/revoke-external-send-consent.ts",
     "scripts/benchmark.ts",
@@ -446,26 +361,18 @@ test("Node版GateはPATHをAuthorityにせずEffect前に停止する", () => {
   assert.equal(isSupportedNodeRuntime("24.11.9"), false);
   assert.equal(isSupportedNodeRuntime("24.12.0"), true);
 
-  const guardedEntrypoints = [
-    [
-      "src/cli/command.ts",
-      /if \(!isSupportedNodeRuntime\(observation\.nodeVersion\)\)/u,
-      /import\s*\{[^}]*\bisSupportedNodeRuntime\b[^}]*\}\s*from "\.\.\/api\.ts"/u,
-    ],
-    [
-      "tests/system/manual/verify-general-task.ts",
-      /isSupportedNodeRuntime\(\s*dependencies\.runtimeVersion\(\),?\s*\)/u,
-      /import\s*\{[^}]*\bisSupportedNodeRuntime\b[^}]*\}\s*from "(?:\.\.\/){3}src\/lifecycle\/environment\.ts"/u,
-    ],
-  ] as const;
-  for (const [relative, call, imported] of guardedEntrypoints) {
-    const source = fs.readFileSync(
-      path.join(coordinatorRoot, relative),
-      "utf8",
-    );
-    assert.match(source, imported, relative);
-    assert.match(source, call, relative);
-  }
+  const command = fs.readFileSync(
+    path.join(coordinatorRoot, "src/cli/command.ts"),
+    "utf8",
+  );
+  assert.match(
+    command,
+    /import\s*\{[^}]*\bisSupportedNodeRuntime\b[^}]*\}\s*from "\.\.\/api\.ts"/u,
+  );
+  assert.match(
+    command,
+    /if \(!isSupportedNodeRuntime\(observation\.nodeVersion\)\)/u,
+  );
 
   const readme = fs.readFileSync(
     path.join(
@@ -493,7 +400,7 @@ test("Node版GateはPATHをAuthorityにせずEffect前に停止する", () => {
   assert.match(readme, /coordinator\.ts" capabilities --json/u);
   assert.match(
     readme,
-    /"<selected-verified-checkout-root>\\40_Develop\\coordinator\\tests\\system\\manual\\verify-general-task\.ts"/u,
+    /"<selected-verified-checkout-root>\\40_Develop\\crdd-server\\tests\\system\\manual\\verify-workspace-ai\.ts"/u,
   );
   assert.match(
     readme,

@@ -2,7 +2,7 @@
 
 ## Claude入力件数とTurn予算の分離 — 2026-11-12
 
-Claude作業量のread／allowed Path数・受入条件数・是正所見数には、旧64／16／64件の個別上限を再適用しない。各値は既存最小値以上の安全整数とし、閉Schemaを維持する。Turn計算式と硬上限16、超過時の`claude_task_workload_split_required`は変更しない。したがって条件17件でも推計10Turnなら計画可能だが、作業量から計算した予算が16を超えれば引き続き拒否する。結果の容量受理とProvider実行予算の承認を混同しない。
+Claude作業量のread／allowed Path数・受入条件数・是正所見数には、旧64／16／64件の個別上限を再適用しない。安全整数と閉Schemaを維持する。編集・レビューとも明示読取り対象と是正所見は0件を許す。レビューには個別指定とは別に、選択済み作業領域の読取り専用の投影を渡す。明示読取り対象の件数は予算の入力であり、0件でもレビューのファイル・ツール・通信の許可は広げない。編集許可対象と受入条件には1件以上を要求する。Turn計算式と硬上限16、超過時の`claude_task_workload_split_required`は変更しない。したがって条件17件でも推計10Turnなら計画可能だが、作業量から計算した予算が16を超えれば引き続き拒否する。結果の容量受理とProvider実行予算の承認を混同しない。
 
 成果物種別: Architecture詳細設計
 詳細設計領域: ai-adapter
@@ -188,7 +188,7 @@ AI AdapterへTask State、Consumer ACK、Recovery Registry、認証Home Lockを�
 
 認証の記述やエラー分類だけから再試行・Docker再起動・回収・Authorityを発行しない。
 
-Claudeの非0終了では、NULなし・曖昧でない単一`result` JSONだけを解釈する。既存の予算・Turn・構造化再試行上限の三subtypeを優先し、次にNULを拒否する既存stderr分類を維持する。stderrで理由を特定できない場合だけ、`error_during_execution`かつ`is_error: true`の非空`errors`配列にある非空・NULなし文字列を既存理由へ変換する。Codexも既知のエラーイベントだけを分類材料とし、通常agent_messageを採用しない。受領済みstdout／stderr、行・説明件数、個別・結合本文の独自容量拒否を撤去する。不正stdoutは分類材料にせず、既知stderrの判定を妨げない。通常回答・未知subtype・`result`本文・未知fieldはエラー説明として使わない。解析例外はstdoutの解釈不能へ閉じる。
+Claudeの非0終了では、NULなし・曖昧でない単一`result` JSONだけを解釈する。既存の予算・Turn・構造化再試行上限の三subtypeを優先し、次にNULを拒否する既存stderr分類を維持する。stderrで理由を特定できない場合だけ、`is_error: true`の明示失敗を使う。`error_during_execution`では非空`errors`配列、`success`ラベル付き失敗では非空・NULなしの文字列`result`が分類対象である。後者の先頭がCLIの明示的な`API Error: 401`なら既存の認証失敗理由にする。Codexも既知のエラーイベントだけを分類材料とし、通常agent_messageを採用しない。受領済みstdout／stderr、行・説明件数、個別・結合本文の独自容量拒否を追加しない。不正stdoutは分類材料にせず、既知stderrの判定を妨げない。通常回答・未知subtype・未知fieldはエラー説明として使わず、生本文を返さない。解析例外はstdoutの解釈不能へ閉じる。
 
 Claude助言の一般的な非0終了には、既存の固定理由を変えず、標準出力の形式だけを`claudeFailureOutput`の固定値で付加できる。空、利用可能なJSONなし、`result`型でない、未対応の結果種別、実行エラーの構造不正、構造は有効だが理由未分類を区別する。標準エラーにNULがある場合の早期拒否、既知理由、認証・Task・Codexには適用しない。元のsubtype値・本文・認証情報を公開・保存せず、Executorの一次失敗診断と検証ツールの受付だけに搬送する。
 

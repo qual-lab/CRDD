@@ -2,7 +2,7 @@
 
 状態: Current Release Projection
 Owner: Qual-Lab
-Last Updated: 2026-09-27
+Last Updated: 2026-12-03
 Related:
 - [現在のCRDD](../00_Overview.md)
 - [CHANGELOG](../CHANGELOG.md)
@@ -26,18 +26,17 @@ Related:
 
 | 段階 | 範囲 | 現在状態 | 正本 |
 |---|---|---|---|
-| Group B | Project Context、Topic／Meeting、Workbench | Production Closure進行中 | [Roadmap](./01_Roadmap.md#group-b-project-operationとworkbench利用契約)、[CHG-000082](./Changes/CHG-000082/change.md) |
-| Group C | 共有Serverの横断表示、共有MCPのOAuth、本人のGitホスト実効権限 | 基本接続成立・Production Closure進行中 | [Roadmap](./01_Roadmap.md#group-c-共有serverの横断表示公開接続)、[CHG-000082](./Changes/CHG-000082/change.md) |
-| Group D | AI Runtime Profile、薄いSurface、限定実証 | Catalog／管理Core成立・実Provider接続未完了 | [Roadmap](./01_Roadmap.md#group-d-薄いsurfaceruntime設定限定実証)、[CHG-000082](./Changes/CHG-000082/change.md) |
-| Release Gate | v0.22統合E2E、独立レビュー、Release Readiness | 未開始 | [Roadmap](./01_Roadmap.md)、[リリース規則](../13_Release.md) |
+| v0.22 残作業 | 分割保存への統一、独立レビューと是正の周回、作業領域の規則・サブモジュール・取り込み、競合解消、試行の状態案内、MCPの接続案内、Claude実行役のコマンド実行、旧Traceability JSONの退役 | In Progress | [Roadmap](./01_Roadmap.md#完成させる残作業)、[CHG-000082](./Changes/CHG-000082/change.md) |
+| v0.22 実装済み | Project Management Projection、Topic／Meeting、Portfolio投影、Workbench、共有Serverの横断表示、共有MCP接続、AI Runtime Registry | Release Gate待ち | [Roadmap](./01_Roadmap.md#実装済みrelease-gate待ち) |
+| Release Gate | 全体回帰、正式な品質の再評価、実環境確認、独立レビュー、Release Readiness | 未開始 | [Roadmap](./01_Roadmap.md)、[リリース規則](../13_Release.md) |
 
 ## 3. 依存と判断
 
 | 項目 | 現在状態 | 次の処置／判断 |
 |---|---|---|
-| 工程依存 | Group B → Group C → Group D → Release Gate | 部分成立を上位完成へ畳まず、Phase 5で残るProduction境界を順に閉じる |
+| 工程依存 | v0.22 残作業 → Release Gate | 残作業を閉じてからRelease Gateを開始する。部分成立を上位完成へ畳まない |
 | 現在人間判断 | なし | WorkbenchのDirection A、v0.22 Scope、Role Credential方式は確認済み |
-| 後続判断 | Repository IDの正式固定 | Project Context契約固定時に維持または変更を判断する |
+| 後続判断 | Repository IDの正式固定（v0.22では`qual-lab.crdd-standard`を暫定採用中） | Project Context契約固定時に維持または変更を判断する |
 
 ## 4. Evidence Navigation
 

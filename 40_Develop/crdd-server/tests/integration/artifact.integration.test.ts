@@ -194,7 +194,7 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
       : `/api/repositories/${id}/artifacts?${new URLSearchParams({ path: identity })}`;
   try {
     const headers = { cookie: await session.signIn(handle.baseUrl, subject) };
-    const contextUrl = `${handle.baseUrl}/api/workbench/context`;
+    const contextUrl = `${handle.baseUrl}/api/session`;
     const originalFetch = globalThis.fetch;
     let requestsToGitHost = 0;
     const observeBootstrap = t.mock.method(
@@ -210,25 +210,25 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     );
     try {
       const anonymousContext = await fetch(contextUrl);
-      assert.equal(anonymousContext.status, 200);
-      const {
-        contract,
-        mode,
-        access: anonymous,
-      } = await anonymousContext.json();
-      assert.equal(contract, "crdd/workbench/context/v1");
-      assert.equal(mode, "shared");
-      assert.equal(anonymous.authenticated, false);
+      assert.equal(anonymousContext.status, 401);
+      const { error, details: anonymous } = await anonymousContext.json();
+      assert.equal(error, "login_required");
+      assert.equal(anonymous.mode, "shared");
       assert.equal(Object.hasOwn(anonymous, "portfolio"), false);
       assert.ok(anonymous.loginProviders.length > 0);
       const signedInContext = await fetch(contextUrl, { headers });
       assert.equal(signedInContext.status, 200);
       const signedIn = await signedInContext.json();
-      assert.equal(signedIn.contract, contract);
-      assert.equal(signedIn.mode, mode);
-      assert.equal(signedIn.access.authenticated, true);
-      assert.equal(Object.hasOwn(signedIn.access, "portfolio"), false);
+      assert.equal(signedIn.mode, "shared");
+      assert.equal(signedIn.actionToken, anonymous.actionToken);
+      assert.equal(Object.hasOwn(signedIn, "portfolio"), false);
       try {
+        fs.writeFileSync(current, "unreadable state");
+        const unavailable = await fetch(contextUrl, { headers });
+        assert.equal(unavailable.status, 503);
+        assert.deepEqual(await unavailable.json(), {
+          error: "session_unavailable",
+        });
         const altered = structuredClone(state);
         altered.revision++;
         const binding = altered.users[0]?.accountLinks?.[0];
@@ -236,15 +236,8 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
         binding.accountBindingId = randomUUID();
         fs.writeFileSync(current, JSON.stringify(altered));
         const revoked = await fetch(contextUrl, { headers });
-        assert.equal(revoked.status, 200);
-        assert.equal((await revoked.json()).access.authenticated, false);
-
-        fs.writeFileSync(current, "unreadable state");
-        const unavailable = await fetch(contextUrl, { headers });
-        assert.equal(unavailable.status, 503);
-        assert.deepEqual(await unavailable.json(), {
-          error: "workbench_context_unavailable",
-        });
+        assert.equal(revoked.status, 401);
+        assert.equal((await revoked.json()).error, "login_required");
       } finally {
         fs.writeFileSync(current, JSON.stringify(state));
       }
@@ -252,6 +245,19 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     } finally {
       observeBootstrap.mock.restore();
     }
+    headers.cookie = await session.signIn(handle.baseUrl, subject);
+    const repositoryContext = `${handle.baseUrl}/api/repositories/repo.a/context`;
+    for (const method of ["GET", "HEAD"]) {
+      const context = await fetch(repositoryContext, { method, headers });
+      assert.equal(context.status, 200);
+      assert.equal(context.headers.get("x-crdd-workspace-access"), "write");
+      if (method === "HEAD") assert.equal(await context.text(), "");
+      else
+        assert.equal((await context.json()).sources[0].repositoryId, "repo.a");
+    }
+    const deniedContext = await fetch(repositoryContext);
+    assert.equal(deniedContext.status, 401);
+    assert.equal(deniedContext.headers.get("x-crdd-workspace-access"), null);
     for (const suffix of ["a", "b"])
       for (const [route, identity] of [
         ["/change", "CHG-000301"],
@@ -277,24 +283,158 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
       path.join(fixture, "a", "PROJECT_CONTEXT.md"),
       `\n[変更計画](${largeRelative})\n`,
     );
-    fs.copyFileSync(
-      path.join(repositoryRoot, "99_Roadmap", "03_Releases.md"),
+    fs.writeFileSync(
       path.join(fixture, "a", "99_Roadmap", "03_Releases.md"),
+      [
+        "# リリース計画",
+        "",
+        "## 1. 現在状態",
+        "",
+        "| 項目 | 現在値 | 正本 |",
+        "|---|---|---|",
+        "| 公開済みBaseline | v1.0.0 | 試験 |",
+        "| 次の対象 | v2.0.0 | 試験 |",
+        "| 目標リリース日 | 未設定 | 試験 |",
+        "| 現在の作業状態 | 作業中 | 試験 |",
+        "| リリース判断 | 未判断 | 試験 |",
+        "| 日程リスク | 不明 | 試験 |",
+        "",
+        "## 2. 現在Scope",
+        "",
+        "| 段階 | 範囲 | 現在状態 | 正本 |",
+        "|---|---|---|---|",
+        "| 実装 | 版の照会 | 作業中 | 試験 |",
+        "",
+        "## 3. 依存と判断",
+        "",
+        "| 項目 | 現在状態 | 次の処置／判断 |",
+        "|---|---|---|",
+        "| 試験 | 作業中 | 確認する |",
+        "",
+      ].join("\n"),
     );
-    const main = await (
-      await fetch(
-        `${handle.baseUrl}/api/workbench/overview?repositoryId=repo.a`,
-        {
-          headers,
-        },
-      )
-    ).json();
-    assert.equal(main.view, "main");
-    assert.equal(main.projectData.ownerArtifacts.state, "available");
-    assert.equal(main.projectData.plan.state, "available");
-    assert.equal(main.projectData.plan.projection.targetVersion, "v0.22.0");
+    const roadmapPath = path.join(fixture, "a", "99_Roadmap", "01_Roadmap.md");
+    const roadmap = [
+      "# ロードマップ",
+      "",
+      "## 2. 版ごとにできるようになること",
+      "",
+      "現在のマイルストーン: v2.0.0",
+      "",
+      "| 版 | 利用者ができるようになること | 成立させる基盤 | この版では行わないこと |",
+      "|---|---|---|---|",
+      "| v1.0.0 | 公開済みの機能 | 読取り | 更新 |",
+      "| v2.0.0 | 版の照会 | ロードマップ | 更新 |",
+      "| Phase1 | 作業を一覧にする | 作業定義 | 自動開始 |",
+      "",
+    ].join("\n");
+    fs.writeFileSync(roadmapPath, roadmap);
+    const catalogResponse = await fetch(
+      `${handle.baseUrl}/api/repositories/repo.a/artifacts`,
+      { headers },
+    );
+    assert.equal(catalogResponse.status, 200);
+    const { catalog } = await catalogResponse.json();
+    assert.equal(catalog.state, "available");
+    const milestoneUrl = `${handle.baseUrl}/api/repositories/repo.a/milestones`;
+    const listResponse = await fetch(milestoneUrl, { headers });
+    assert.equal(listResponse.status, 200);
+    assert.deepEqual(
+      (await listResponse.json()).milestones.map(
+        ({ milestoneId }: { milestoneId: string }) => milestoneId,
+      ),
+      ["v1.0.0", "v2.0.0", "Phase1"],
+    );
+    const previous = await fetch(`${milestoneUrl}/v1.0.0`, { headers });
+    assert.equal(previous.status, 200);
+    const previousMilestone = await previous.json();
+    assert.equal(previousMilestone.milestone.milestoneId, "v1.0.0");
+    assert.equal(previousMilestone.state, "published_baseline");
     assert.equal(
-      main.projectData.ownerArtifacts.artifacts.find(
+      (await fetch(`${milestoneUrl}/v9.9.9`, { headers })).status,
+      404,
+    );
+    const statusUrl = `${milestoneUrl}/current`;
+    const statusResponse = await fetch(statusUrl, { headers });
+    assert.equal(statusResponse.status, 200);
+    const statusProjection = await statusResponse.json();
+    assert.deepEqual(Object.keys(statusProjection).sort(), [
+      "milestone",
+      "plan",
+      "repositoryId",
+      "state",
+    ]);
+    assert.equal(statusProjection.repositoryId, "repo.a");
+    assert.equal(statusProjection.state, "current");
+    assert.equal(statusProjection.milestone.milestoneId, "v2.0.0");
+    assert.equal(statusProjection.plan.state, "available");
+    assert.equal(statusProjection.plan.projection.targetVersion, "v2.0.0");
+    fs.writeFileSync(
+      roadmapPath,
+      roadmap.replace(
+        "現在のマイルストーン: v2.0.0",
+        "現在のマイルストーン: Phase1",
+      ),
+    );
+    const phaseResponse = await fetch(statusUrl, { headers });
+    assert.equal(phaseResponse.status, 200);
+    assert.deepEqual(await phaseResponse.json(), {
+      repositoryId: "repo.a",
+      milestone: {
+        milestoneId: "Phase1",
+        outcome: "作業を一覧にする",
+        foundations: "作業定義",
+        outOfScope: "自動開始",
+      },
+      state: "current",
+      plan: null,
+    });
+    assert.equal((await fetch(statusUrl)).status, 401);
+    const fixtureFetch = globalThis.fetch;
+    for (const [gitHostResponse, status, error] of [
+      [() => new Response(null, { status: 503 }), 503, "milestone_unavailable"],
+      [
+        () =>
+          Response.json({
+            total_count: 1,
+            repositories: [
+              {
+                ...gitRepositories[0],
+                permissions: { pull: false, push: false },
+              },
+            ],
+          }),
+        403,
+        "artifact_access_unavailable",
+      ],
+    ] as const) {
+      const fault = t.mock.method(
+        globalThis,
+        "fetch",
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(
+            typeof input === "string" || input instanceof URL
+              ? input
+              : input.url,
+          );
+          if (
+            url.origin === "https://api.github.com" &&
+            url.pathname === "/user/installations/24/repositories"
+          )
+            return gitHostResponse();
+          return fixtureFetch(input, init);
+        },
+      );
+      try {
+        const failed = await fetch(statusUrl, { headers });
+        assert.equal(failed.status, status);
+        assert.deepEqual(await failed.json(), { error });
+      } finally {
+        fault.mock.restore();
+      }
+    }
+    assert.equal(
+      catalog.artifacts.find(
         (entry: { relativePath: string }) =>
           entry.relativePath === largeRelative,
       )?.title,

@@ -21,6 +21,7 @@ import {
   PENDING,
   present,
   readCurrent,
+  readCurrentForObservation,
   REPLACE,
   settlePending,
 } from "../storage/store.ts";
@@ -79,6 +80,37 @@ export function observeSharedExecutionBinding(
   return readRepositoryCandidatesFromState(root, (state) =>
     resolveAccountBinding(state, binding),
   );
+}
+
+/** 共有Serverの巡回用。利用者への公開や操作の認可には使わない。 @trace ARCH-000013 */
+export function readRegisteredWorkObservationTargets(
+  root: FilesystemStoreRoot,
+) {
+  const result = locked(root, () => {
+    const { state, isCurrent } = readCurrentForObservation(root);
+    if (state.initialization.stage !== "completed" || !isCurrent())
+      throw Error("work_observation_registrations_unavailable");
+    const targets = state.registeredRepositories.flatMap(
+      ({ repositoryId, repositoryRoot, workObservationBinding }) =>
+        workObservationBinding
+          ? [
+              {
+                repositoryId,
+                directory: repositoryRoot,
+                workObservationBinding,
+              },
+            ]
+          : [],
+    );
+    return {
+      status: "completed" as const,
+      value: { revision: state.revision, isCurrent, targets },
+      revision: state.revision,
+      cleanupConfirmed: true as const,
+      publication: "not_attempted" as const,
+    };
+  });
+  return result.status === "completed" ? result.value : null;
 }
 
 function readRepositoryCandidatesFromState(

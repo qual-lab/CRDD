@@ -23,6 +23,7 @@ import { evaluateManagementPermission } from "../permission/validation.ts";
 import { locked } from "../storage/lock.ts";
 import {
   captureGitHostReference,
+  isWorkObservationBinding,
   parseAccessManagementState,
   RESOURCE_ID,
   UUID_V4,
@@ -45,10 +46,10 @@ const ROOT_CODE_UNIT_LIMIT = 32_768;
 
 /**
  * 呼出し側が今回の登録に対して提供するディレクトリ観測。
- * @responsibility 観測済みの絶対パスと、同じ対象を再確認する処理だけを受け取る。
+ * @responsibility 検証済みの絶対パスとGitホスト参照、同じ対象を再確認する処理を受け取る。
  * @trace ARCH-000013
  * @shape 絶対Pathの同期観測。観測不能時はnull。
- * @invariant 登録状態・権限・Git識別値を渡さない。
+ * @invariant 現在の登録状態や権限は渡さない。任意の巡回用照合値は認可に使わない。
  * @boundary 信頼した同Processの呼出し側から登録処理への一要求限定接続。
  * @security 通信入力からコールバックを選ばない。
  * @compatibility 保存形式と公開通信契約には含めない。
@@ -57,6 +58,7 @@ type ObserveRegistrationDirectory = (directory: string) => Readonly<{
   directory: string;
   isCurrent: () => boolean;
   hostedRepository: GitHostRepositoryReference;
+  workObservationBinding?: string;
 }> | null;
 
 function acceptsRegistrationDirectory(value: unknown): value is string {
@@ -209,6 +211,12 @@ function observeRegistration(
   if (!location) return null;
   const hostedRepository = captureGitHostReference(location.hostedRepository);
   if (hostedRepository === null) return null;
+  const workObservationBinding = location.workObservationBinding;
+  if (
+    workObservationBinding !== undefined &&
+    !isWorkObservationBinding(workObservationBinding)
+  )
+    return null;
   const root = location.directory;
   const observer = createFilesystemRepositoryObservationPort(root);
   const manifestRead = readRepositoryManifest(root);
@@ -240,6 +248,7 @@ function observeRegistration(
     repositoryRoot: root,
     repositoryBindingId: deriveRepositoryBindingId(repositoryId, root),
     hostedRepository,
+    ...(workObservationBinding !== undefined && { workObservationBinding }),
   };
 }
 

@@ -326,7 +326,7 @@ export function observeDockerEngine(
   if (process.platform !== "win32")
     return Object.freeze({ state: "unknown", cleanup: "confirmed" });
   try {
-    const cli = observeTrustedDockerCli(settings);
+    const cli = observeTrustedDockerCli();
     const env = createDockerCliEnvironment(settings, {
       dockerConfig: null,
       dockerHome: null,
@@ -384,7 +384,7 @@ export type DockerRepairEngineObservation = Readonly<{
  * @failure Timeoutはtransient_unavailable、その他の不明はunknown。pipe close不明はcleanup unknown。
  * @invariant config／Homeは同一Root、上限4,096 bytes、期限5秒、任意argvやambient環境を受け取らない。
  * @boundary Docker CLI・固定Engine endpoint。実体情報・生出力は返さない。
- * @security Publisherと前後Identityを確認し、許可・修復Effect・Provider依頼を発行しない。
+ * @security 固定CLIの前後Identityを確認し、許可・修復Effect・Provider依頼を発行しない。
  * @concurrency 同期観測は1回で終了し、再試行の判断は呼出し元が所有する。
  */
 export function observeDockerRepairEngine(
@@ -444,7 +444,7 @@ function observeRepairEngineUsingConfiguration(
       dockerHome: configurationRoot,
     });
     if (!env) return Object.freeze({ state: "unknown", cleanup: "confirmed" });
-    const cli = observeTrustedDockerCli(settings);
+    const cli = observeTrustedDockerCli();
     const result = spawnSync(
       cli.executablePath,
       [

@@ -10,16 +10,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  getIsolationSettings,
-  isSupportedNodeRuntime,
-  MINIMUM_COORDINATOR_NODE_VERSION,
-  recoverDockerIsolationProbe,
-} from "../../../src/lifecycle/environment.ts";
-import { createOwnedOperationDirectories } from "../../../src/lifecycle/host.ts";
-import {
   getRepositoryFromWorkingDirectory,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { recoverExecution } from "../../../src/api.ts";
+import {
+  createDoctorIsolationOperation,
+  getIsolationSettings,
+  isSupportedNodeRuntime,
+  MINIMUM_COORDINATOR_NODE_VERSION,
+} from "../../../src/lifecycle/environment.ts";
 import { createDynamicFakeProviderRecoverableResidue } from "../../support/probe-verification.ts";
 import {
   displayVerificationRecording,
@@ -28,9 +28,9 @@ import {
 import { verifyDynamicFakeProviderCancellation } from "./verify-dynamic-fake-provider-cancellation.ts";
 import { verifyDynamicFakeProviderFailures } from "./verify-dynamic-fake-provider-failures.ts";
 
-export const SIGNED_RECOVERY_MATRIX_CONTRACT =
+export const RECOVERY_MATRIX_CONTRACT =
   "crdd-coordinator/signed-recovery-matrix-verification";
-export const SIGNED_RECOVERY_MATRIX_CONTRACT_REVISION = 3;
+export const RECOVERY_MATRIX_CONTRACT_REVISION = 3;
 
 const INTERNAL_CHILD_ARGUMENT = "--internal-parent-loss-child";
 const INTERNAL_CLEANUP_UNKNOWN_CHILD_ARGUMENT =
@@ -103,8 +103,8 @@ class RecoveryMatrixFailure extends Error {
  */
 function blocked(reason: string, extra: RuntimeRecord = Object.freeze({})) {
   return Object.freeze({
-    contract: SIGNED_RECOVERY_MATRIX_CONTRACT,
-    contractRevision: SIGNED_RECOVERY_MATRIX_CONTRACT_REVISION,
+    contract: RECOVERY_MATRIX_CONTRACT,
+    contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
     status: "blocked" as const,
     reason,
     cleanupConfirmed: false,
@@ -423,10 +423,10 @@ async function verifyParentLossThenRecover() {
         "repository_identity_unavailable",
         recoveryId,
       );
-    const recovered = await recoverDockerIsolationProbe(
-      recoveryId,
-      repository,
-      () => resolveVerifiedRepositoryRoot(repository) === root,
+    const recovered = await recoverExecution(
+      { recoveryId },
+      { rootCapability: repository },
+      new AbortController().signal,
     );
     if (!recoveryCompleted(recovered))
       throw new RecoveryMatrixFailure(
@@ -532,10 +532,10 @@ async function verifyCleanupUnknownThenRecover() {
         "repository_identity_unavailable",
         recoveryId,
       );
-    const recovered = await recoverDockerIsolationProbe(
-      recoveryId,
-      repository,
-      () => resolveVerifiedRepositoryRoot(repository) === root,
+    const recovered = await recoverExecution(
+      { recoveryId },
+      { rootCapability: repository },
+      new AbortController().signal,
     );
     if (!recoveryCompleted(recovered))
       throw new RecoveryMatrixFailure(
@@ -597,11 +597,7 @@ async function runInternalResidueChild(shouldWaitForTermination: boolean) {
   const repository = location.capability,
     root = resolveVerifiedRepositoryRoot(repository);
   if (!root) throw Error("repository_identity_unavailable");
-  const owned = createOwnedOperationDirectories({
-    root: repository,
-    purpose: "isolation_probe",
-    recordingCurrent: () => resolveVerifiedRepositoryRoot(repository) === root,
-  });
+  const owned = createDoctorIsolationOperation(repository);
   const residue = createDynamicFakeProviderRecoverableResidue(owned);
   process.stdout.write(
     `${JSON.stringify({
@@ -629,17 +625,17 @@ async function runInternalResidueChild(shouldWaitForTermination: boolean) {
  * @responsibility 固定Worker回復Matrixの実行条件、Effect範囲、終了結果の境界を所有する。
  * @trace ARCH-000008
  * @input N/A: 実行時引数を受け取らない。
- * @returns runSignedRecoveryMatrixVerificationの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がrunSignedRecoveryMatrixVerificationの入力契約を満たす。
- * @postcondition runSignedRecoveryMatrixVerificationの責務を完了した結果だけを返す。
- * @effect N/A: runSignedRecoveryMatrixVerificationは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure runSignedRecoveryMatrixVerificationは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant runSignedRecoveryMatrixVerificationは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: runSignedRecoveryMatrixVerificationはProcess内の同一Subsystemで完結する。
- * @security N/A: runSignedRecoveryMatrixVerificationはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency runSignedRecoveryMatrixVerificationは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @returns 固定シナリオの結果。回収不明では元の回復参照を保持する。
+ * @precondition 対応するNodeと、手順書で許可した試験環境を使う。
+ * @postcondition 各シナリオの終了と回収が確認できた場合だけ完了を返す。
+ * @effect 固定ワーカーの子プロセス・隔離資源を起動し、所有する試験資源だけを回収する。
+ * @failure 開始不成立・停止未確認・回収不明を成功へ置き換えない。
+ * @invariant 試験用の固定入力だけを使用する。通常Taskの実行契約は変えない。
+ * @boundary Node子プロセス、Docker隔離、分割保存の公開回復。
+ * @security Provider資格・外部送信・APIキーへの切替を使わない。
+ * @concurrency 子プロセスの終了を確認し、不明なら後続の回復を発行しない。
  */
-export async function runSignedRecoveryMatrixVerification() {
+export async function runRecoveryMatrixVerification() {
   if (!isSupportedNodeRuntime(process.versions.node))
     return blocked("signed_recovery_matrix_node_version_unsupported");
   try {
@@ -655,8 +651,8 @@ export async function runSignedRecoveryMatrixVerification() {
     const cleanupUnknown = await verifyCleanupUnknownThenRecover();
     const parentLoss = await verifyParentLossThenRecover();
     return Object.freeze({
-      contract: SIGNED_RECOVERY_MATRIX_CONTRACT,
-      contractRevision: SIGNED_RECOVERY_MATRIX_CONTRACT_REVISION,
+      contract: RECOVERY_MATRIX_CONTRACT,
+      contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
       status: "completed" as const,
       reason: "signed_recovery_matrix_verified",
       minimumNodeVersion: MINIMUM_COORDINATOR_NODE_VERSION,
@@ -712,20 +708,20 @@ export async function runSignedRecoveryMatrixVerification() {
  * @responsibility 固定Worker回復Matrixの公開field、非公開境界、互換性を所有する。
  * @trace ARCH-000008
  * @input N/A: 実行時引数を受け取らない。
- * @returns describeSignedRecoveryMatrixContractの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeSignedRecoveryMatrixContractの入力契約を満たす。
- * @postcondition describeSignedRecoveryMatrixContractの責務を完了した結果だけを返す。
- * @effect describeSignedRecoveryMatrixContractは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure N/A: describeSignedRecoveryMatrixContractは独自の失敗分岐を所有しない。
- * @invariant describeSignedRecoveryMatrixContractは宣言した境界以外へEffectを拡張しない。
- * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security N/A: describeSignedRecoveryMatrixContractはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: describeSignedRecoveryMatrixContractは共有非同期状態を持たない同期処理である。
+ * @returns describeRecoveryMatrixContractの計算結果を返す。
+ * @precondition 「N/A: 実行時引数を受け取らない。」がdescribeRecoveryMatrixContractの入力契約を満たす。
+ * @postcondition describeRecoveryMatrixContractの責務を完了した結果だけを返す。
+ * @effect なし。固定の説明だけを返し、子プロセスやDockerを操作しない。
+ * @failure N/A: describeRecoveryMatrixContractは独自の失敗分岐を所有しない。
+ * @invariant describeRecoveryMatrixContractは宣言した境界以外へEffectを拡張しない。
+ * @boundary この関数は説明の組立てだけを行う。手動実行の境界とは別。
+ * @security N/A: describeRecoveryMatrixContractはAuthority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: describeRecoveryMatrixContractは共有非同期状態を持たない同期処理である。
  */
-export function describeSignedRecoveryMatrixContract() {
+export function describeRecoveryMatrixContract() {
   return Object.freeze({
-    contract: SIGNED_RECOVERY_MATRIX_CONTRACT,
-    contractRevision: SIGNED_RECOVERY_MATRIX_CONTRACT_REVISION,
+    contract: RECOVERY_MATRIX_CONTRACT,
+    contractRevision: RECOVERY_MATRIX_CONTRACT_REVISION,
     normalTaskSchemaChanged: false,
     signatureRequired: false,
     packageVerification: "not_required",
@@ -782,7 +778,7 @@ async function main() {
   const outcome = await runRecordedVerification(
     "recovery",
     process.cwd(),
-    runSignedRecoveryMatrixVerification,
+    runRecoveryMatrixVerification,
     () => blocked("signed_recovery_matrix_failed_closed"),
   );
   displayVerificationRecording(outcome);
