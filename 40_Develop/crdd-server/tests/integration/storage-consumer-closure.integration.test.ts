@@ -16,8 +16,6 @@ import { sourceDeclaration } from "../../../execution-model/tests/support/source
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
 const RUNTIME_STORAGE_OWNERS = new Set([
-  // CurrentState wxの固定所在だけを所有する。任意Consumerのraw Root利用は認めない。
-  "40_Develop/execution-model/src/storage/lock.ts",
   "40_Develop/configuration-model/src/ai-selection/crud.ts",
   "40_Develop/configuration-model/src/network-policy/crud.ts",
   "40_Develop/configuration-model/src/manifest/crud.ts",
@@ -44,9 +42,6 @@ const expectedProtectedSigningConsumers: readonly string[] = [];
 const HOST_OPERATION_OWNER = "40_Develop/coordinator/src/lifecycle/host.ts";
 const HOST_RECOVERY_OWNER =
   "40_Develop/coordinator/src/lifecycle/environment.ts";
-const expectedAreaConsumers = [
-  "40_Develop/coordinator/scripts/benchmark.ts",
-] as const;
 const fixedAreaRequests = new Map([
   [
     HOST_OPERATION_OWNER,
@@ -54,8 +49,11 @@ const fixedAreaRequests = new Map([
   ],
 ]);
 // 分割保存の初回準備で失敗の根拠を保持する所有者。
-const WORK_PREPARATION_OWNER = "40_Develop/execution-model/src/work/storage.ts";
-const WORK_LOCK_OWNER = "40_Develop/execution-model/src/work/lock.ts";
+const WORK_PREPARATION_OWNER =
+  "40_Develop/execution-model/src/workspace/prepare.ts";
+const WORK_OBSERVATION_OWNER =
+  "40_Develop/execution-model/src/store/observation.ts";
+const WORK_LOCK_OWNER = "40_Develop/execution-model/src/store/lock.ts";
 const COORDINATOR_BLOCKED_PROJECTION =
   "40_Develop/coordinator/src/lifecycle/host.ts";
 const EXECUTION_INTELLIGENCE_CONSUMER =
@@ -70,7 +68,7 @@ const blockedMeaningFields = [
   "recoveryReference",
 ] as const;
 const SEMANTIC_ROOT_LITERAL_OWNERS = new Set([
-  "40_Develop/execution-model/src/storage/lock.ts",
+  "40_Develop/execution-model/src/store/layout.ts",
   "40_Develop/configuration-model/src/storage/store.ts",
   "40_Develop/configuration-model/src/storage/lock.ts",
   "40_Develop/coordinator/src/lifecycle/host.ts",
@@ -401,7 +399,7 @@ function violations(rawSources: SourceSet): string[] {
     )
     .map(([item]) => item)
     .sort();
-  if (actualAreaConsumers.join("\n") !== expectedAreaConsumers.join("\n"))
+  if (actualAreaConsumers.length > 0)
     findings.push(`runtime-area-consumers:${actualAreaConsumers.join(",")}`);
   for (const item of actualAreaConsumers) {
     const source = sources.get(item) ?? "";
@@ -414,7 +412,7 @@ function violations(rawSources: SourceSet): string[] {
   // ロックは、保存先の実体確認に含めた固定ディレクトリからだけ取得する。
   try {
     const records = sourceDeclaration(
-      rawSources.get(WORK_PREPARATION_OWNER) ?? "",
+      rawSources.get(WORK_OBSERVATION_OWNER) ?? "",
       "observeWorkRecords",
     );
     const acquire = sourceDeclaration(
@@ -524,11 +522,11 @@ test("本番保存Consumerは各Ownerの固定所在と失敗搬送を維持す�
   );
   for (const [file, before, after] of [
     [
-      WORK_PREPARATION_OWNER,
+      WORK_OBSERVATION_OWNER,
       'path.join(candidate, "lock")',
       'path.join(candidate, "tests")',
     ],
-    [WORK_PREPARATION_OWNER, "      lockDirectory,", "      candidate,"],
+    [WORK_OBSERVATION_OWNER, "      lockDirectory,", "      candidate,"],
     [
       WORK_LOCK_OWNER,
       "return acquireLock({\n    directory: store.lockDirectory",

@@ -19,7 +19,7 @@ Objective／Taskの共通定義操作をCoordinatorでも `createRepositoryWorkD
 | CLI `recovery inspect`、Doctor、Provider認証 | `readRecordedRecovery` は分割の記録と既存の保存先観測を使い、旧記録本文を読まない。Doctorの `runDoctor` → `createDoctorIsolationOperation` は分割または真正な新品だけ。Probe回復は分割側を維持する。Provider認証の専用領域・Home排他は旧単一保存ではなく対象外。 |
 | Coordinator：旧Task／旧Host | 旧Taskの回復準備、Checkpoint・履歴・完了の回復処理と専用試験は撤去した。現行の `recoverWorkDocker`・`recoverWorkTaskHost` が処置し、回復のために旧保存を開かない。旧Host観測と `borrowCoordinatorStateRepository` を使う旧実行の試験は、旧Reader／Writerとともに撤去する。 |
 | Coordinator：旧Objective／判断／単発／Lease | 旧Objectiveの公開受付・内部調停・再送、旧判断モジュール、旧単発の受付・編集・回復を撤去した。旧Snapshotの排他操作と関連型はパッケージ入口から外した。`runCoordinatorOperation`・`prepareScheduledOperation` と旧Snapshotの排他・Task引渡しは残る旧試験にだけ到達する。 |
-| HTTP／MCPとCLIの現行実行 | 一覧 `listAuthorizedWorkspaces`、単発 `startWorkspaceWorkAttempt` → `prepareWorkspaceWorkAttempt`、Objectiveの `coordinateWorkspaceObjective`／`continueWorkspaceObjective` は分割で現役。Serverから `recoverExecution` へは到達しない。分割側の判断は `work/decision.ts` を維持。 |
+| HTTP／MCPとCLIの分割保存への切替 | 当時の一覧 `listAuthorizedWorkspaces`、単発 `startWorkspaceWorkAttempt` → `prepareWorkspaceWorkAttempt`、Objectiveの `coordinateWorkspaceObjective`／`continueWorkspaceObjective` と分割側の判断を維持した。Serverから `recoverExecution` へは到達しない。現在の判断の責務は[実行モデルの設計](../../../06_Architecture/Details/execution-model/01_Architecture.md#2-logical-blockとsourceの所有)を参照。 |
 | Server：Workspaceの旧試験入口 | 旧Project／Queueを要求した入力検査、作成・破棄・マージ、単一保存を読む実行先解決を撤去した。現行のWorkspace登録・Git配置・実行枠からだけ対象を取り出す。本番のRepository結合と現在認可は維持する。実行モデル側に他の旧利用側が使う単一保存は別の残件とする。 |
 | 実行モデル公開／履歴 | `transferHistory` の実呼出しは旧 `operation-history` 試験だけ。手動AI検証の同名は代役のプロパティであり、旧代役の撤去と一緒に外す。残る `readState` 等の実行値は上記旧依存を除去してから、公開一覧・型・Schema・試験をまとめて外す。分割が借りる値・型は既存の責務元だけに移す。 |
 

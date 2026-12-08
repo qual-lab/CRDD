@@ -151,7 +151,7 @@ Git実行は既存`executeGit`を再利用し、shell非使用・非対話・親
 
 ## 保存Identity観測の重複探索統合
 
-`repository/location.ts`のPackage内部観測は、私有WeakMapで検証済みCapabilityを照合し、exact Rootの絶対Directory・実Pathと現在のGit配置を一回の探索で返す。Package Rootの公開APIには追加せず、観測結果をcache・Authority・永続状態にしない。`readRepositoryStorageIdentity`は同じ観測内で構造グラフを再照合した結果から、配置種別、共通管理領域由来の論理Identity、Root由来の実体Identityを既存shapeで返す。観測中の差替え・不正・不明はnullとし、次の呼出しでは改めて観測する。
+`repository/location.ts`のPackage内部観測は、私有WeakMapで検証済みCapabilityの元参照を照合し、exact Rootの絶対Directory・実Pathと現在のGit配置を一回の探索で返す。弱参照表は参照を手放した呼び出し側のRootを保持し続けない。Package Rootの公開APIには追加せず、観測結果をcache・Authority・永続状態にしない。`readRepositoryStorageIdentity`は同じ観測内で構造グラフを再照合した結果から、配置種別、共通管理領域由来の論理Identity、Root由来の実体Identityを既存shapeで返す。観測中の差替え・不正・不明はnullとし、次の呼出しでは改めて観測する。
 
 作業ディレクトリからの受付は、上方探索で確認した最寄りRootから同じ呼出し内でCapabilityを発行し、Git配置を取り直さない。通常のHEAD照会と固定スナップショットの最初の改訂観測は、同じ観測で得た配置からHEAD／Refを安定読取りする。明示的な改訂指定は入力値の取得後に配置を再確認し、固定スナップショットではTree観測後に改訂と配置を新しく観測して元との差を拒否する。
 
@@ -210,6 +210,8 @@ Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ i
 取り込み先、取り込むコミット、操作の許可は呼出し側が決める。コミットは通常のIndexを使用する。マージは標準Gitを1回発行し、競合は作業ツリーに残す。事前シミュレーションや候補専用Refは作らない。マージ成功はGitの親と件名を再確認する。記録済みRefの厳密な回収は別操作とし、使用中・期待OID不一致・観測不能なら削除を発行しない。
 
 ### Git Worktree管理の実装契約
+
+配置と実体を扱う `repository/location.ts`・`repository/layout.ts` の上に、固定対象を解決する `repository/worktree-target.ts` を置く。作業ツリーの照会と作成前の変更確認は対象解決側が担い、ファイル読取り、参照、ステージ、コミット、マージ、送信、作業ツリー管理が同じ解決処理を使う。共通のGit実行接続は対象・期限・失敗の分類を維持する。作成・削除とサブモジュールの処置は既存の管理側が選び、読取り経路から作成・削除を発行しない。パッケージの公開名と結果は変えない。
 
 この段階は固定Base Commitから独立作業Treeを作り、明示終了時に不要なWorktreeと専用Branchを削除する技術処理に限定する。新しい利用者入口、採否判断、Task保存、Merge、互換Readerは追加しない。実装・検証・公開Symbolへの接続が完了するまでは公開Capability完成と扱わない。
 

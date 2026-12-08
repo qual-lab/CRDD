@@ -1,9 +1,16 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.5.6/schema.json",
+  "plugins": [
+    {
+      "path": "./40_Develop/checker/scripts/mergeable-imports.grit",
+      "includes": ["**/tests/**"]
+    }
+  ],
   "files": {
     "includes": [
       "40_Develop/**/*.{ts,mjs,cjs}",
       "40_Develop/workbench-ui/src/**/*.tsx",
+      "40_Develop/*/tests/**/*.tsx",
       "template/tools/**/*.{ts,mjs,cjs}",
       "!!.crdd",
       "!!40_Develop/**/.crdd",

@@ -7,80 +7,65 @@
  */
 
 export {
-  applyResourceCleanup,
-  applyResourceEvent,
-} from "./attempt/transition.ts";
-export type {
-  ExecutionOperationRecord,
-  OperationRecord,
-  OperationResources,
-  RepairCheckpoint,
-  RepairOperationRecord,
-  RepairSaveRequest,
-  RestartCheckpoint,
-} from "./attempt/types.ts";
-export { dockerProcessControllerPublicCompletionReasons } from "./attempt/types.ts";
-export {
-  isRepairCheckpointSettled,
-  isRepairDisposalSettled,
-  parseDockerTaskRecoveryId,
-  validateResourceBook,
-} from "./attempt/validation.ts";
-export {
-  createLocalPrincipalId,
-  isPrincipalId,
-  isResourceId,
-} from "./identity/validation.ts";
-export type { RecordVersion } from "./record/types.ts";
-export type {
-  ExecutionSelection,
-  TaskExecutionSelections,
-} from "./selection.ts";
-export { ExecutionStorageBlockedError } from "./storage/blocked-error.ts";
-export { readExecutionStorageBinding } from "./storage/lock.ts";
+  applyAuthorizedWorkDecision,
+  type WorkDecisionResume,
+} from "./attempt/continuation.ts";
 export {
   admitAuthorizedWorkAttempt,
-  advanceAuthorizedWorkObjective,
-  applyAuthorizedWorkContinuationDecision,
   cancelAuthorizedWorkAttempt,
-  endAuthorizedWorkObjective,
-  publishPausedWorkReviewDecision,
-  readAuthorizedWorkAttempt,
-  readAuthorizedWorkAttemptDetail,
-  readLatestAuthorizedWorkAttempt,
-  readLatestAuthorizedWorkAttemptDetail,
-  readLocalTaskRequestAttempt,
-  redeliverAuthorizedWorkAttempt,
-  registerAuthorizedWorkDecision,
-  resumeAuthorizedWorkObjective,
   resumeAuthorizedWorkObjectiveAttempt,
-  setAuthorizedWorkObjectivePaused,
   type WorkAttemptRequest,
+} from "./attempt/crud.ts";
+export {
+  prepareAuthorizedWorkHandoff,
+  type WorkHandoffAccess,
+  type WorkObjectiveTarget,
+} from "./attempt/handoff.ts";
+export { scanWorkAttemptProcesses } from "./attempt/observation.ts";
+export {
+  readWorkAttemptDetail,
+  readWorkAttemptState,
   type WorkAttemptReviewDetails,
-  type WorkDecisionResume,
-} from "./work/admission.ts";
+} from "./attempt/query.ts";
+export {
+  settleInterruptedWorkAttemptRecovery,
+  settleWorkDockerRecovery,
+} from "./attempt/settlement.ts";
+export { classifyWorkProcess } from "./attempt/transition.ts";
 export {
   answerAuthorizedWorkDecision,
-  applyAuthorizedWorkAcceptanceDecision,
   closeAuthorizedWorkDecision,
   listAuthorizedWorkDecisions,
+  publishPausedWorkReviewDecision,
   readAuthorizedWorkDecision,
-  readAuthorizedWorkObjectiveAcceptance,
+  registerAuthorizedWorkDecision,
   type WorkDecision,
   type WorkDecisionListQuery,
-} from "./work/decision.ts";
+} from "./decision/crud.ts";
 export {
   createAuthorizedWorkDefinition,
-  createAuthorizedWorkWorkspace,
   deleteAuthorizedWorkDefinition,
-  listAuthorizedWorkTasks,
-  prepareWorkMaintenanceStorage,
   readAuthorizedWorkDefinition,
-  readWorkWriteRecovery,
   updateAuthorizedWorkDefinition,
-  type WorkDefinitionContent,
-  type WorkTaskPage,
-} from "./work/definition.ts";
+} from "./definition/crud.ts";
+export type { WorkDefinitionContent } from "./definition/types.ts";
+export {
+  advanceAuthorizedWorkObjective,
+  endAuthorizedWorkObjective,
+  prepareAuthorizedWorkObjectiveResume,
+  setAuthorizedWorkObjectivePaused,
+} from "./objective/control.ts";
+export {
+  listAuthorizedWorkObjectives,
+  readAuthorizedWorkObjectiveContinuation,
+  readAuthorizedWorkObjectiveDetail,
+  readAuthorizedWorkObjectiveProgress,
+  type WorkAttemptCompletion,
+  type WorkObjectiveContinuation,
+  type WorkObjectivePage,
+  type WorkObjectiveProgress,
+} from "./objective/coordination.ts";
+export type { ObjectiveCoordination } from "./objective/record.ts";
 export {
   completeDockerOperationRecord,
   confirmWorkDockerUnissuedPhase,
@@ -88,7 +73,6 @@ export {
   type DockerOperationCheckpoint,
   inspectWorkDockerRestartScope,
   observeDockerOperationRecord,
-  observeDockerOperationUncertainty,
   observeDockerSettlement,
   planWorkDockerRecovery,
   prepareDockerSettlement,
@@ -103,60 +87,76 @@ export {
   saveWorkDockerResourceRecovery,
   saveWorkDockerRestartCheckpoint,
   saveWorkDockerUnissuedRecovery,
-} from "./work/docker-home.ts";
+} from "./recovery/docker-home.ts";
 export {
-  observeWorkDockerRepairUncertainty,
   readWorkDockerRepair,
   readWorkDockerRepairRecovery,
   resumeWorkDockerRepair,
   saveWorkDockerRepair,
-} from "./work/docker-repair.ts";
-export {
-  observeWorkHandoffUncertainty,
-  prepareAuthorizedWorkHandoff,
-  type WorkHandoffAccess,
-  type WorkObjectiveTarget,
-} from "./work/handoff.ts";
+} from "./recovery/docker-repair.ts";
 export {
   observeWorkHostRecord,
-  observeWorkHostRecordUncertainty,
   readWorkHostRecovery,
   resumeWorkHostTerminalRecord,
   saveWorkHostRecord,
-} from "./work/host-record.ts";
+} from "./recovery/host-record.ts";
+export { retireCompletedWorkRecords } from "./recovery/technical-retention.ts";
 export {
-  type CaptureWorkAttemptProcess,
-  classifyWorkProcess,
-  sameWorkAttemptProcess,
-  type WorkAttemptProcess,
-} from "./work/identity.ts";
+  applyResourceCleanup,
+  applyResourceEvent,
+} from "./recovery/transition.ts";
+export type {
+  ExecutionOperationRecord,
+  OperationRecord,
+  OperationResources,
+  RepairCheckpoint,
+  RepairOperationRecord,
+  RepairSaveRequest,
+  RestartCheckpoint,
+} from "./recovery/types.ts";
+export { dockerProcessControllerPublicCompletionReasons } from "./recovery/completion-reasons.ts";
 export {
-  settleInterruptedWorkAttemptRecovery,
-  settleWorkDockerRecovery,
-} from "./work/lifecycle.ts";
+  isRepairCheckpointSettled,
+  isRepairDisposalSettled,
+  parseDockerTaskRecoveryId,
+  validateResourceBook,
+} from "./recovery/validation.ts";
+export { readWorkWriteRecovery } from "./recovery/work-write.ts";
+export { ExecutionStorageBlockedError } from "./store/blocked-error.ts";
+export { readExecutionStorageBinding } from "./store/lock.ts";
+export { observeWorkMaintenanceStorage } from "./store/observation.ts";
 export {
-  listAuthorizedWorkObjectives,
-  readAuthorizedWorkObjectiveContinuation,
-  readAuthorizedWorkObjectiveDetail,
-  readAuthorizedWorkObjectiveProgress,
-  readAuthorizedWorkObjectiveResumeTarget,
-  type WorkAttemptCompletion,
-  type WorkObjectiveContinuation,
-  type WorkObjectivePage,
-  type WorkObjectiveProgress,
-} from "./work/objective.ts";
-export type { ObjectiveCoordination } from "./work/storage.ts";
+  isStorageContention,
+  retryWhile,
+  STORAGE_CONTENTION,
+  waitForWorkTimer,
+} from "./store/retry.ts";
+export type { RecordVersion } from "./store/value.ts";
 export {
+  createLocalPrincipalId,
+  isPrincipalId,
+  isResourceId,
+} from "./store/value.ts";
+export { listAuthorizedWorkTasks, type WorkTaskPage } from "./task/crud.ts";
+export type {
+  ExecutionSelection,
+  TaskExecutionSelections,
+} from "./task/selection.ts";
+export {
+  createAuthorizedWorkWorkspace,
   deleteAuthorizedWorkWorkspace,
   isWorkspaceDisplayName,
   listAuthorizedWorkspaces,
   observeAuthorizedWorkspaceRegistration,
-  observeWorkMaintenanceStorage,
-  observeWorkRecoveryReadLocks,
-  observeWorkWorkspaceMutationUncertainty,
-  recoverDirectWorkInitialization,
   renameAuthorizedWorkWorkspace,
   runAuthorizedWorkWorkspaceMutation,
-  scanWorkAttemptProcesses,
-} from "./work/storage.ts";
-export { retireCompletedWorkRecords } from "./work/technical-retention.ts";
+} from "./workspace/crud.ts";
+export type {
+  CaptureWorkAttemptProcess,
+  WorkAttemptProcess,
+} from "./workspace/identity.ts";
+export { sameWorkAttemptProcess } from "./workspace/identity.ts";
+export {
+  prepareWorkMaintenanceStorage,
+  recoverDirectWorkInitialization,
+} from "./workspace/prepare.ts";

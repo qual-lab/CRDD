@@ -16,7 +16,6 @@ import {
 import {
   isResourceId,
   observeWorkMaintenanceStorage,
-  observeWorkRecoveryReadLocks,
   parseDockerTaskRecoveryId,
   readWorkDockerRecovery,
   readWorkDockerRepairRecovery,
@@ -64,29 +63,143 @@ type HostObservation = Extract<
   { status: "recorded" }
 >["record"];
 
-const workRecoveryReadFailures = new WeakMap<object, object>();
+type WorkRecoveryReadObservation =
+  | ReturnType<typeof readWorkHostRecovery>
+  | ReturnType<typeof readWorkDockerRecovery>
+  | ReturnType<typeof readWorkDockerRepairRecovery>;
+type RecoveryReadRetention = Pick<
+  Extract<WorkRecoveryReadObservation, { status: "unconfirmed" }>,
+  "discloseReadRetention"
+>;
 
-/** 回復の結果に元の短期読取り不明を結び付け、公開結果には含めない。 */
-export function retainWorkRecoveryReadFailure<T extends object>(
+/** 現在の保存記録の照会結果。実資源の存在確認や回復完了とは独立する。 */
+export type RecoveryObservation = {
+  readonly contract: "crdd-coordinator/recovery-observation/v2";
+  readonly status: "blocked" | "completed";
+  readonly reason: string;
+  readonly recoveryId: string;
+  readonly observationState: "not_recorded" | "recorded" | "unknown";
+  readonly record:
+    | Readonly<{
+        kind: "host_operation";
+        phase: "active" | "preparing" | "terminal";
+        hostCleanup: "confirmed" | "not_requested" | "pending" | "unknown";
+        outcome: null;
+        attempt?: { taskId: string; attemptId: string; workspaceId: string };
+        resources:
+          | readonly Readonly<{
+              key: string;
+              submission: "intent_saved" | "none" | "not_issued";
+              observation: "absent" | "present" | "unknown" | "unobserved";
+            }>[]
+          | null;
+      }>
+    | Readonly<{
+        phase:
+          | "awaiting_disposition"
+          | "executing"
+          | "repairing"
+          | "settling"
+          | "terminal";
+        outcome: Readonly<{
+          status: "blocked" | "cancelled" | "completed" | "recovered";
+          cleanupConfirmed: boolean;
+        }> | null;
+        kind: "docker_repair";
+        disposition:
+          | "discard"
+          | "not_applicable"
+          | "pending_human_decision"
+          | "retained_by_human_decision";
+        resources: null;
+      }>
+    | Readonly<{
+        phase:
+          | "awaiting_disposition"
+          | "executing"
+          | "repairing"
+          | "settling"
+          | "terminal";
+        outcome: Readonly<{
+          status: "blocked" | "cancelled" | "completed" | "recovered";
+          cleanupConfirmed: boolean;
+        }> | null;
+        kind: "docker_task";
+        lease: "held" | "released" | "unknown";
+        attempt?: { taskId: string; attemptId: string; workspaceId: string };
+        hostCleanup: "confirmed" | "not_requested" | "pending" | "unknown";
+        resources:
+          | readonly Readonly<{
+              key: string;
+              submission: "intent_saved" | "none" | "not_issued";
+              observation: "absent" | "present" | "unknown" | "unobserved";
+            }>[]
+          | null;
+      }>
+    | Readonly<{
+        kind: "work_write";
+        lockCount: number;
+        gitIgnoreRecoveryRequired: boolean;
+        definition?: Readonly<{
+          kind: "definition";
+          definitionKind: "objective" | "task";
+          id: string;
+        }>;
+        attempt?: Readonly<{
+          kind: "attempt";
+          taskId: string;
+          attemptId: string;
+          workspaceId: string;
+        }>;
+        objectiveAdmission?: Readonly<{
+          objectiveId: string;
+          workspaceId: string;
+        }>;
+        workspaceAdmission?: Readonly<{
+          kind: "workspace-admission";
+          taskId: string;
+          workspaceId: string;
+        }>;
+        objectiveControl?: Readonly<{
+          objectiveId: string;
+          workspaceId?: string;
+          intendedState?: "ended" | "paused" | "running";
+        }>;
+      }>
+    | null;
+  readonly dispatch?: DockerTaskObservation["dispatch"];
+  readonly dockerResourcesObserved: false;
+  readonly lockReleased: boolean;
+} & RecoveryReadRetention;
+
+/**
+ * 短期読取りが不明なら、元の対象と同じ結果を持つ同一プロセスの利用側が再照合できるようにする。
+ * 開示には現在の認可が必要。非列挙メソッドのためJSONやCLIの搬送には含めない。
+ */
+export function withRecoveryReadRetention<T extends object>(
   result: T,
-  observation: object,
-) {
-  workRecoveryReadFailures.set(result, observation);
-  return result;
-}
-
-/** 照会結果を知る同じRepositoryの回復側へ、照会自身の元ロックを返す。 @trace ARCH-000008 */
-export function observeRecordedRecoveryReadFailure(
-  root: unknown,
-  result: object,
-) {
-  const observation = workRecoveryReadFailures.get(result);
-  if (!observation) return null;
-  const repository = borrowCoordinatorRecoveryRepository(root);
-  return observeWorkRecoveryReadLocks(
-    recoveryStorageInput(repository),
-    observation,
+  observation: WorkRecoveryReadObservation,
+): T & RecoveryReadRetention {
+  if (
+    observation.status !== "unconfirmed" ||
+    !observation.discloseReadRetention
+  )
+    return result;
+  const disclose = observation.discloseReadRetention;
+  const outcome = Object.defineProperty(
+    { ...result },
+    "discloseReadRetention",
+    {
+      value(this: unknown, root: unknown) {
+        if (this !== outcome) return null;
+        const repository = borrowCoordinatorRecoveryRepository(root);
+        return Reflect.apply(disclose, observation, [
+          recoveryStorageInput(repository),
+        ]);
+      },
+    },
   );
+  return Object.isFrozen(result) ? Object.freeze(outcome) : outcome;
 }
 
 function projectRecoveryRecord(
@@ -184,7 +297,7 @@ export function readRecordedRecovery(
   rootCapability: unknown,
   signal: AbortSignal,
   confirmedDirectory?: string,
-) {
+): RecoveryObservation {
   const result = (
     observationState: "recorded" | "not_recorded" | "unknown",
     reason: string,
@@ -223,8 +336,8 @@ export function readRecordedRecovery(
         }>
       | null = null,
     dispatch?: DockerTaskObservation["dispatch"],
-  ) =>
-    Object.freeze({
+  ) => {
+    const observation = {
       contract: "crdd-coordinator/recovery-observation/v2" as const,
       status:
         observationState === "unknown"
@@ -237,7 +350,11 @@ export function readRecordedRecovery(
       ...(dispatch && { dispatch }),
       dockerResourcesObserved: false as const,
       lockReleased,
-    });
+    };
+    return Object.freeze<typeof observation & RecoveryReadRetention>(
+      observation,
+    );
+  };
   const cancellation = readExecutionCancellation(signal);
   if (cancellation !== false)
     return result(
@@ -335,7 +452,7 @@ export function readRecordedRecovery(
       lockReleased =
         workRecord.status !== "unconfirmed" || workRecord.lockReleased;
       if (readExecutionCancellation(signal) !== false)
-        return retainWorkRecoveryReadFailure(
+        return withRecoveryReadRetention(
           result(
             "unknown",
             "coordinator_recovery_observation_cancelled",
@@ -361,7 +478,7 @@ export function readRecordedRecovery(
           "coordinator_recovery_not_recorded",
           true,
         );
-      return retainWorkRecoveryReadFailure(
+      return withRecoveryReadRetention(
         result(
           "unknown",
           "coordinator_recovery_observation_unknown",
@@ -485,7 +602,7 @@ function inspectActivityRequest(
  * @precondition 呼出側が今回要求の内容認可を済ませた同ProcessのConsumerである。
  * @postcondition 観測不能を成功へ変換せず、確認した出所だけを保持する。
  * @effect N/A: メモリ投影だけ。
- * @failure N/A: 固定Propertyの選択だけ。
+ * @failure 対象、観測、終端情報の不整合では固定例外。読取り側はその活動一覧を観測不能として返す。
  * @invariant 初期化・Task実行・回復・認可発行を行わない。
  * @boundary 実保存Ownerと活動読取りConsumer。
  * @security 資格、内部Pathと保存Bindingを公開しない。

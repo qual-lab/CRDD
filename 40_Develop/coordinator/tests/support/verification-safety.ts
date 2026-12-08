@@ -5,6 +5,7 @@
  * @trace ARCH-000014
  */
 import { types } from "node:util";
+import { parseDockerTaskRecoveryId } from "@qual-lab/crdd-execution-model";
 
 import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
 
@@ -64,11 +65,7 @@ export type VerificationSafetyObservation = Readonly<{
 }>;
 
 const MAXIMUM_RECOVERY_ID_LENGTH = 1024;
-const RECOVERY_ID_PATTERNS: Readonly<Record<VerificationRecoveryKind, RegExp>> =
-  Object.freeze({
-    host: /^host-operation\.OP-[0-9]{6,}$/u,
-    docker: /^docker-task\.[0-9a-f]{64}\.[0-9a-f]{64}\.[0-9a-f]{64}$/u,
-  });
+const hostRecoveryIdPattern = /^host-operation\.OP-[0-9]{6,}$/u;
 
 /**
  * Canonical 検証結果 回復 Idかを判定する。
@@ -94,7 +91,9 @@ export function isCanonicalVerificationRecoveryId(
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= MAXIMUM_RECOVERY_ID_LENGTH &&
-    RECOVERY_ID_PATTERNS[kind].test(value)
+    (kind === "host"
+      ? hostRecoveryIdPattern.test(value)
+      : parseDockerTaskRecoveryId(value) !== null)
   );
 }
 

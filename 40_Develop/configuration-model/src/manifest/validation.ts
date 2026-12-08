@@ -107,7 +107,7 @@ function identifiers(
  * @precondition 「value: unknown」がinspectRepositoryManifestの入力契約を満たす。
  * @postcondition inspectRepositoryManifestの責務を完了した結果だけを返す。
  * @effect N/A: inspectRepositoryManifestは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: inspectRepositoryManifestは独自の失敗分岐を所有しない。
+ * @failure 必須項目が欠けている、または識別子・許容値が不正な入力はnullを返す。
  * @invariant inspectRepositoryManifestは入力から導いた結果以外の共有状態を変更しない。
  * @boundary N/A: inspectRepositoryManifestはProcess内の同一Subsystemで完結する。
  * @security N/A: inspectRepositoryManifestはAuthority、秘密値または信頼判断を扱わない。

@@ -12,13 +12,9 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
-import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 
 import {
   parseDoctorArguments,
@@ -26,163 +22,12 @@ import {
 } from "../../src/cli/command.ts";
 
 import { assertPresent } from "../support/contract-assertions.ts";
-import { withUnsignedRuntimeFixture } from "../support/unsigned-distribution-fixture.ts";
 
 const coordinatorExecutable = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../bin/coordinator.ts",
 );
 
-/**
- * CLIが実Context Parserの部分結果を受け付け、確認済みの起動先を渡す。
- * @responsibility Checklist不備を起動拒否へ昇格せず、構造欠測と読取り故障を拒否する。
- * @trace PRL-IT-012
- * @precondition 実CLI関数本文・実Parserと、外部Effectを発行しない有限依存。
- * @stimulus Checklistだけ未評価の本文、構造欠測、読取り故障、又は取消登録・解放の失敗を与える。
- * @observation ローカル主体と起動先、Task受付代役の回数、取消解放と出力。
- * @oracle 部分結果を搬送し、不正・読取り故障・登録拒否はTask受付0。解放失敗でも元回復参照を保つ。
- * @cleanup N/A: 読取り済み文字列とVM内のみ。実Listenerは登録しない。
- * @boundary CLIの受付接続を検証し、実CLI・Task・AI完了の証明とは区別する。
- */
-test("通常Task CLIはContext部分結果を搬送し構造欠測を拒否する", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/cli/command.ts", import.meta.url),
-    "utf8",
-  );
-  const offset = source.indexOf("export async function runTaskCommand(");
-  assert.ok(offset > 0);
-  const body = sourceDeclaration(source, "runTaskCommand");
-  const complete = fs.readFileSync(
-    new URL("../../../../PROJECT_CONTEXT.md", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    parseRepositoryProjectContextMarkdown(complete).status,
-    "complete",
-  );
-  const partial = complete.replace(/^- \[x\]/mu, "- [ ]");
-  const actual = parseRepositoryProjectContextMarkdown(partial);
-  assert.equal(actual.status, "partial");
-  assert.ok(actual.result);
-  for (const scenario of [
-    { operation: "task", fault: "partial" },
-    { operation: "task", fault: "invalid" },
-    { operation: "task", fault: "read" },
-    { operation: "task", fault: "mismatch" },
-    { operation: "task", fault: "bind" },
-    { operation: "task", fault: "release-known" },
-    { operation: "task", fault: "release-unknown" },
-  ] as const) {
-    const { operation, fault } = scenario;
-    const releaseFailed =
-      fault === "release-known" || fault === "release-unknown";
-    const executionUnknown = fault === "release-unknown";
-    const recoveryIds = executionUnknown ? ["host-operation.OP-123456"] : [];
-    const result = {
-      status: executionUnknown ? "unknown" : "completed",
-      ...(executionUnknown ? {} : { state: "terminal" }),
-      cleanupConfirmed: !executionUnknown,
-      recoveryIds,
-      reason: executionUnknown ? "fixture_cleanup_unconfirmed" : null,
-      secondaryFailures: executionUnknown ? ["fixture_primary_secondary"] : [],
-    };
-    const mode = "workspace_edit";
-    let tasks = 0,
-      binds = 0,
-      releases = 0;
-    let output = "";
-    const capability = {};
-    const localProcess = {
-      cwd: () => "logical-root",
-      stdout: {
-        write: (value: string) => {
-          output += value;
-        },
-      },
-      exitCode: -1,
-    };
-    const run = runInNewContext(`${body}; runTaskCommand`, {
-      path,
-      process: localProcess,
-      AbortController,
-      UsageError: class extends Error {},
-      isPrincipalId: () => true,
-      inspectTaskRunRequest: () => ({
-        mode: fault === "mismatch" ? "read_only_advice" : mode,
-      }),
-      readBoundedTaskRequestFromStdin: () => ({}),
-      resolveVerifiedRepositoryRootFromWorkingDirectory: () => "logical-root",
-      getRepository: () => ({ status: "completed", capability }),
-      readStableFileSnapshot: () => {
-        if (fault === "read") throw new Error("fixture_read_failed");
-        return {
-          bytes: Buffer.from(fault === "invalid" ? "# Broken" : partial),
-        };
-      },
-      parseRepositoryProjectContextMarkdown,
-      bindTaskCliCancellationSignals: () => {
-        binds++;
-        return {
-          status: fault === "bind" ? "binding_failed" : "bound",
-          unbind: () => {
-            releases++;
-            if (releaseFailed) return { status: "failed" };
-            return { status: "released" };
-          },
-        };
-      },
-      executeLocalTask: async (
-        repository: unknown,
-        principalId: string,
-        command: { mode: string },
-      ) => {
-        tasks++;
-        assert.equal(command.mode, mode);
-        assert.equal(repository, capability);
-        assert.equal(principalId, "local.email.fixture@example.invalid");
-        return result;
-      },
-    }) as (args: readonly string[]) => Promise<void>;
-    await run([
-      operation,
-      "--request-stdin",
-      "--json",
-      "--principal-id",
-      "local.email.fixture@example.invalid",
-    ]);
-    const expected = fault === "partial" || releaseFailed ? 1 : 0;
-    assert.deepEqual(
-      [tasks, binds, releases],
-      [
-        expected,
-        fault === "bind" ? 1 : expected,
-        fault === "bind" ? 1 : expected,
-      ],
-    );
-    const report = JSON.parse(output);
-    assert.equal(report.command, operation);
-    if (fault === "mismatch")
-      assert.equal(report.reason, "task_workspace_request_required");
-    if (fault === "bind")
-      assert.equal(report.reason, "task_cancellation_binding_failed");
-    if (releaseFailed) {
-      assert.deepEqual(report, {
-        command: operation,
-        ...result,
-        status: "unknown",
-        secondaryFailures: [
-          ...result.secondaryFailures,
-          "task_cancellation_release_unconfirmed",
-        ],
-      });
-    } else
-      assert.equal(
-        report.status,
-        fault === "partial" ? "completed" : "blocked",
-      );
-    assert.equal(localProcess.exitCode, fault === "partial" ? 0 : 2);
-  }
-});
 const publicCoordinatorLauncher = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../../template/tools/crdd-coordinator.ts",
@@ -201,7 +46,7 @@ const publicCoordinatorLauncher = path.resolve(
  * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
  */
 test("検証付き再起動と通常回復はexact Taskを指定する", () => {
-  const id = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+  const id = "docker-task.11111111-2222-4333-8444-555555555555";
   const restart = parseDoctorArguments(
     ["recovery", "resume", id, "--restart-docker", "--json"],
     undefined,
@@ -338,7 +183,7 @@ test("Docker Desktop最終復旧は単独の明示doctor処置としてだけ受
  */
 test("修復保持はexact IDの単独操作だけを受理する", () => {
   const id = `docker-repair.${"a".repeat(64)}.${"b".repeat(64)}`;
-  const task = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+  const task = "docker-task.11111111-2222-4333-8444-555555555555";
   const old = `docker-desktop-repair.${"c".repeat(32)}`;
   const flag = "--retain-docker-runtime-repair";
   const parsed = parseDoctorArguments(
@@ -448,7 +293,7 @@ test("公開Capability表示はLocal Personalの成立済み入口だけを返�
   assert.equal(result.status, 0, result.stderr);
   const value = JSON.parse(result.stdout);
   assert.equal(value.contract, "crdd-coordinator/capabilities");
-  assert.equal(value.contractRevision, 13);
+  assert.equal(value.contractRevision, 14);
   assert.equal(value.executionAuthorityIssued, false);
   assert.deepEqual(value.operations, [
     "queryActivity",
@@ -466,7 +311,6 @@ test("公開Capability表示はLocal Personalの成立済み入口だけを返�
   assert.deepEqual(
     value.commands.map((c: { invocation: string }) => c.invocation),
     [
-      "run task --request-stdin --json --principal-id <local.email.address>",
       "doctor [--isolation] [--json]",
       "recovery resume <id> [--restart-docker] [--json]",
       "recovery finish-direct-initialization [--json]",
@@ -500,7 +344,7 @@ test("template toolsの安定入口はCoordinator共通Launcherへ同一Process�
   assert.equal(result.status, 0, result.stderr);
   const output = JSON.parse(result.stdout);
   assert.equal(output.contract, "crdd-coordinator/capabilities");
-  assert.equal(output.contractRevision, 13);
+  assert.equal(output.contractRevision, 14);
   assert.equal(
     output.commands.some(
       (entry: { command?: string }) => entry.command === "mcp",
@@ -575,7 +419,7 @@ test("helpは通常Taskと現在利用可能なcommandだけを案内する", ()
   assert.equal(result.status, 0);
   assert.equal(
     result.stdout.includes("coordinator run task --request-stdin --json"),
-    true,
+    false,
   );
   assert.equal(result.stdout.includes("coordinator capabilities --json"), true);
   assert.equal(result.stdout.includes("--repair-release-root"), false);
@@ -590,24 +434,12 @@ test("helpは通常Taskと現在利用可能なcommandだけを案内する", ()
   assert.equal(result.stdout.includes("coordinator mcp"), false);
 });
 
-/**
- * 通常Taskは統一受付で入力を拒否し対象を推測しない。
- *
- * @responsibility 通常Taskの入力検査を配布署名から独立して確認する。
- * @trace PRL-IT-012
- * @precondition Test Fileが構築するfixtureと入力を使用する。
- * @stimulus 曖昧JSONと、未署名fixture上で必須項目が欠けた要求を渡す。
- * @observation 結果、状態、Effectおよび終了後条件を観測する。
- * @oracle Test本文のassertionが期待条件を満たす。
- * @cleanup Test本文または登録済みhookが作成資源を清掃する。
- * @boundary PRL-IT-012=Direct Boundary: coordinator Test Source→対象契約
- */
-test("通常Taskは統一受付で入力を拒否し対象を推測しない", () => {
-  for (const entry of [coordinatorExecutable, publicCoordinatorLauncher]) {
-    const ambiguous = spawnSync(
+test("旧単発Taskコマンドは公開入口で標準入力を解析する前に拒否する", () => {
+  for (const executable of [coordinatorExecutable, publicCoordinatorLauncher]) {
+    const child = spawnSync(
       process.execPath,
       [
-        entry,
+        executable,
         "run",
         "task",
         "--request-stdin",
@@ -616,103 +448,15 @@ test("通常Taskは統一受付で入力を拒否し対象を推測しない", (
         "local.email.fixture@example.invalid",
       ],
       {
-        input: '{"frontProvider":"codex","frontProvider":"claude"}',
+        input: "{",
         encoding: "utf8",
         windowsHide: true,
+        timeout: 15000,
       },
     );
-    assert.equal(ambiguous.status, 2);
-    assert.equal(ambiguous.stderr, "");
-    assert.equal(
-      JSON.parse(ambiguous.stdout).reason,
-      "task_request_invalid_json",
-    );
-    {
-      const operation = "task";
-      const input = {
-        requestId: "mode-rejected-task",
-        mode: "read_only_advice",
-        workType: null,
-        prompt: "合成入力。実行しない。",
-        contextReferences: ["PROJECT_CONTEXT.md"],
-        allowedPaths: [],
-        workspaceId: null,
-      };
-      const rejectedMode = spawnSync(
-        process.execPath,
-        [
-          entry,
-          "run",
-          operation,
-          "--request-stdin",
-          "--json",
-          "--principal-id",
-          "local.email.fixture@example.invalid",
-        ],
-        {
-          input: JSON.stringify(input),
-          encoding: "utf8",
-          windowsHide: true,
-          timeout: 15_000,
-        },
-      );
-      assert.equal(rejectedMode.status, 2, rejectedMode.stderr);
-      const report = JSON.parse(rejectedMode.stdout);
-      assert.equal(report.command, operation);
-      assert.equal(report.reason, "task_workspace_request_required");
-      assert.equal(report.status, "blocked");
-      assert.equal("requestId" in report, false);
-      assert.equal(rejectedMode.stdout.trim().split("\n").length, 1);
-    }
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 64, child.stderr);
+    assert.equal(child.stdout, "");
+    assert.match(child.stderr, /coordinator_launch_(mode|arguments)_invalid/u);
   }
-
-  const invalidRepository = withUnsignedRuntimeFixture((root) =>
-    spawnSync(
-      process.execPath,
-      [
-        path.join(root, "40_Develop", "coordinator", "bin", "coordinator.ts"),
-        "run",
-        "task",
-        "--request-stdin",
-        "--json",
-        "--principal-id",
-        "local.email.fixture@example.invalid",
-      ],
-      {
-        cwd: root,
-        input: JSON.stringify({ frontProvider: "codex" }),
-        encoding: "utf8",
-        windowsHide: true,
-      },
-    ),
-  );
-  assert.equal(invalidRepository.error, undefined);
-  assert.equal(invalidRepository.status, 2);
-  assert.equal(invalidRepository.stderr, "");
-  const rejected = JSON.parse(invalidRepository.stdout);
-  assert.equal(rejected.command, "task");
-  assert.equal(rejected.status, "blocked");
-  assert.equal(rejected.reason, "task_workspace_request_required");
-  assert.equal(rejected.cleanupConfirmed, false);
-  assert.equal("requestId" in rejected, false);
-  const missingArguments = spawnSync(
-    process.execPath,
-    [coordinatorExecutable, "run", "task"],
-    {
-      input: "synthetic-input-not-to-be-reported",
-      encoding: "utf8",
-      windowsHide: true,
-    },
-  );
-  assert.equal(missingArguments.error, undefined);
-  assert.equal(missingArguments.status, 64);
-  assert.equal(missingArguments.stdout, "");
-  assert.match(
-    missingArguments.stderr,
-    /coordinator_launch_arguments_invalid/u,
-  );
-  assert.equal(
-    missingArguments.stdout.includes("synthetic-input-not-to-be-reported"),
-    false,
-  );
 });

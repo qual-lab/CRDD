@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { setImmediate } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { types } from "node:util";
 import type { RepairCheckpoint } from "./types.ts";
 
@@ -125,7 +125,7 @@ export async function disposeDockerRepairDirectory(
         rootIdentity.ino === sourceIdentity.ino)
     )
       return Object.freeze({ request, absence: "unknown" });
-    await setImmediate();
+    await timers.setImmediate();
     if (
       !permitted() ||
       !sameDirectory(readDirectory(parent), parentIdentity) ||

@@ -10,18 +10,49 @@ import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import test from "node:test";
+import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startWorkbench } from "../../src/app.ts";
+import { ConfiguredGitHosts } from "../../src/git-host/configuration.ts";
+import { executionHttpOperations } from "../../src/transport/catalog.ts";
 import {
   RequestBodyTooLarge,
   readJsonRequestBody,
-} from "../../src/transport/api-http.ts";
+} from "../../src/transport/http.ts";
+import {
+  invokeMcpRequest,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
+} from "../fixtures/sdk-request.ts";
 import { requestRaw, requestTransport } from "../support/workbench-http.ts";
 import { assertManagementResponse } from "../support/workbench-wire.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
 );
+
+test("起動のGitホスト有効判定と接続組立ては同じ設定を使う", async () => {
+  const disabled = new ConfiguredGitHosts([]);
+  const enabled = new ConfiguredGitHosts([
+    {
+      host: "github.com",
+      provider: "github",
+      providerData: { clientId: "fixture", clientSecret: "fixture" },
+    },
+  ]);
+  let reads = 0;
+  const server = await startWorkbench({
+    workingDirectory: repositoryRoot,
+    get gitHosts() {
+      reads++;
+      return reads === 1 ? disabled : enabled;
+    },
+  });
+  try {
+    assert.equal(reads, 1);
+  } finally {
+    await server.close();
+  }
+});
 
 /** 単体の操作トークンを同一Originのセッション応答にだけ公開する。 @trace ERB-IT-021 */
 test("単体セッションは起動先・操作可否を返し、別Originにはトークンを返さない", async () => {
@@ -212,14 +243,34 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     assert.deepEqual(doc.servers, [
       { url: "/", description: "単体loopback配置（--docs）" },
     ]);
-    const operationIds = Object.values(
-      doc.paths as Record<string, Record<string, { operationId: string }>>,
-    ).flatMap((operations) =>
-      Object.entries(operations)
-        .filter(([method]) =>
-          /^(get|head|post|put|patch|delete|options|trace)$/u.test(method),
-        )
-        .map(([, { operationId }]) => operationId),
+    const operations = Object.values(
+      doc.paths as Record<
+        string,
+        Record<
+          string,
+          {
+            operationId: string;
+            summary: string;
+            description?: string;
+            responses: Record<string, { description: string }>;
+          }
+        >
+      >,
+    ).flatMap((item) =>
+      Object.entries(item).filter(([method]) =>
+        /^(get|head|post|put|patch|delete|options|trace)$/u.test(method),
+      ),
+    );
+    for (const [method, operation] of operations) {
+      assert.ok(operation.summary.trim(), operation.operationId);
+      if (method !== "head")
+        assert.ok(operation.description?.trim(), operation.operationId);
+      assert.ok(Object.keys(operation.responses).length, operation.operationId);
+      for (const response of Object.values(operation.responses))
+        assert.ok(response.description.trim(), operation.operationId);
+    }
+    const operationIds = operations.map(
+      ([, operation]) => operation.operationId,
     );
     for (const id of operationIds) {
       assert.equal(typeof id, "string");
@@ -518,6 +569,10 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ["repositoryId"],
     );
     assert.equal(aiSelection.put.parameters[0].name, "X-CRDD-Action-Token");
+    assert.equal(
+      aiSelection.head.responses["200"].description,
+      aiSelection.get.responses["200"].description,
+    );
     const selectionSchema =
       aiSelection.get.responses["200"].content["application/json"].schema;
     assert.deepEqual(selectionSchema.properties.canSave, { type: "boolean" });
@@ -643,6 +698,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     ]);
     assert.deepEqual(Object.keys(taskPage.properties.tasks.items.properties), [
       "taskId",
+      "title",
       "objectiveId",
     ]);
     assert.deepEqual(
@@ -656,8 +712,209 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     const currentMilestone = doc.paths[`${repoRoute}/milestones/current`];
     const milestone = doc.paths[`${repoRoute}/milestones/{milestoneId}`];
     for (const operation of [milestones, currentMilestone, milestone]) {
+      assert.ok(operation.get.summary.trim());
+      assert.ok(operation.get.description.trim());
+      assert.match(
+        operation.get.responses[403].description,
+        /対象の読取りが許可されない。.*本人のGitホスト連携が必要。/u,
+      );
       assert.equal(operation.head.responses[200].content, undefined);
     }
+    const rpc = await invokeMcpRequest(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion":
+              MCP_COORDINATOR_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      },
+      {
+        workAttempts: {
+          repository: { kind: "local", directory: repositoryRoot },
+        },
+        projectContext: {
+          readPortfolio: async () => assert.fail("not a read"),
+        },
+        executionActivity: { read: async () => assert.fail("not a read") },
+        recordOperations: () => assert.fail("not a record operation"),
+      },
+    );
+    assert.equal(rpc.error, undefined);
+    const { tools } = rpc.result as {
+      tools: {
+        name: string;
+        title: string;
+        description: string;
+        annotations: { readOnlyHint: boolean };
+        inputSchema: {
+          properties: Record<string, unknown>;
+          required: string[];
+        };
+      }[];
+    };
+    const repositoryOperations = Object.entries(
+      doc.paths as Record<
+        string,
+        Record<
+          string,
+          {
+            operationId: string;
+            summary: string;
+            description: string;
+          }
+        >
+      >,
+    )
+      .filter(([pathname]) => pathname.startsWith(`${repoRoute}/`))
+      .flatMap(([pathname, routes]) =>
+        Object.entries(routes)
+          .filter(([method]) => method !== "head")
+          .map(([method, operation]) => ({ pathname, method, operation })),
+      );
+    const workspaceOperations = repositoryOperations
+      .filter(
+        ({ pathname }) =>
+          pathname === `${repoRoute}/workspaces` ||
+          pathname.startsWith(`${repoRoute}/workspaces/`),
+      )
+      .map(({ operation }) => operation);
+    assert.equal(workspaceOperations.length, 19);
+    for (const operation of workspaceOperations) {
+      const tool = tools.find(
+        ({ name }) => name === `crdd.${operation.operationId}`,
+      );
+      if (operation.operationId === "get_workspace_status") {
+        assert.equal(tool, undefined);
+      } else {
+        assert.ok(tool, operation.operationId);
+        if (operation.operationId === "push_workspace") {
+          assert.equal(tool.annotations.readOnlyHint, true);
+          assert.match(tool.description, /外部送信は行わず/u);
+          assert.deepEqual(tool.inputSchema.required, [
+            "repositoryId",
+            "workspaceId",
+            "revisionIdentity",
+          ]);
+          assert.match(operation.description, /本人が確認した送信先/u);
+        } else {
+          assert.equal(tool.title, operation.summary);
+          assert.equal(tool.description, operation.description);
+        }
+      }
+    }
+    const executionOperations = repositoryOperations.filter(({ pathname }) =>
+      /^(?:objectives|tasks|decisions)(?:\/|$)/u.test(
+        pathname.slice(repoRoute.length + 1),
+      ),
+    );
+    assert.equal(executionOperations.length, 25);
+    for (const { method, operation } of executionOperations) {
+      const tool = tools.find(
+        ({ name }) => name === `crdd.${operation.operationId}`,
+      );
+      assert.ok(tool, operation.operationId);
+      assert.equal(tool.title, operation.summary);
+      assert.equal(tool.description, operation.description);
+      assert.equal(tool.annotations.readOnlyHint, method === "get");
+    }
+    for (const [name, required] of [
+      ["crdd.start_objective", ["repositoryId", "objectiveId", "workspaceId"]],
+      ["crdd.start_work_attempt", ["repositoryId", "taskId", "workspaceId"]],
+      ["crdd.get_latest_work_attempt", ["repositoryId", "taskId"]],
+      ["crdd.get_work_attempt", ["repositoryId", "taskId", "attemptId"]],
+      [
+        "crdd.answer_decision",
+        ["repositoryId", "decisionId", "selectedOption", "comment"],
+      ],
+    ] as const) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      assert.ok(tool);
+      assert.deepEqual(tool.inputSchema.required, required, name);
+    }
+    for (const [path, expectedRequired] of [
+      ["/api/projects", []],
+      ["/api/repositories/{repositoryId}/context", ["projectId"]],
+      ["/api/repositories/{repositoryId}/activity", []],
+    ] as const) {
+      const get = doc.paths[path].get;
+      const tool = tools.find(({ name }) => name === `crdd.${get.operationId}`);
+      assert.ok(tool, path);
+      assert.equal(tool.title, get.summary, path);
+      assert.equal(tool.description, get.description, path);
+      assert.deepEqual(tool.inputSchema.required ?? [], expectedRequired, path);
+      assert.ok(get.responses["200"].content["application/json"].schema, path);
+    }
+    const activityTool = tools.find(
+      ({ name }) => name === "crdd.get_execution_activity",
+    );
+    assert.ok(activityTool);
+    assert.deepEqual(
+      activity.get.parameters.find(
+        (parameter: { name: string }) => parameter.name === "limit",
+      )?.schema,
+      activityTool.inputSchema.properties.limit,
+    );
+    const sessionResult = await requestRaw(handle.baseUrl, "/api/session");
+    assert.equal(sessionResult.status, 200);
+    const { repositoryId } = JSON.parse(sessionResult.body.toString("utf8"));
+    assert.equal(typeof repositoryId, "string");
+    const repositoryPath = `/api/repositories/${encodeURIComponent(repositoryId)}`;
+    const projectList = await requestRaw(handle.baseUrl, "/api/projects");
+    assert.equal(projectList.status, 200);
+    const { projects } = JSON.parse(projectList.body.toString("utf8"));
+    assert.ok(projects.length >= 1);
+    const { projectId } = projects[0];
+    assert.equal(typeof projectId, "string");
+    for (const [template, url] of [
+      ["/api/projects", "/api/projects"],
+      ["/api/projects", "/api/projects?limit=1"],
+      [
+        "/api/projects/{projectId}",
+        `/api/projects/${encodeURIComponent(projectId)}`,
+      ],
+      [`${repoRoute}/context`, `${repositoryPath}/context`],
+      [`${repoRoute}/activity`, `${repositoryPath}/activity`],
+    ] as const) {
+      const result =
+        url === "/api/projects"
+          ? projectList
+          : await requestRaw(handle.baseUrl, url);
+      assert.equal(result.status, 200, url);
+      const schema =
+        doc.paths[template].get.responses["200"].content["application/json"]
+          .schema;
+      const verified = await fromJsonSchema(schema)["~standard"].validate(
+        JSON.parse(result.body.toString("utf8")),
+      );
+      assert.equal(verified.issues, undefined, url);
+    }
+    for (const [name, path] of [
+      ["crdd.list_milestones", milestones],
+      ["crdd.get_milestone", milestone],
+    ] as const) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      assert.ok(tool);
+      assert.equal(tool.title, path.get.summary);
+      assert.equal(tool.description, path.get.description);
+      assert.equal(tool.annotations.readOnlyHint, true);
+      assert.deepEqual(
+        tool.inputSchema.required,
+        path.get.parameters.map(({ name }: { name: string }) => name),
+      );
+      for (const parameter of path.get.parameters) {
+        if (parameter.name !== "repositoryId")
+          assert.deepEqual(
+            tool.inputSchema.properties[parameter.name],
+            parameter.schema,
+          );
+      }
+    }
+    assert.ok(!tools.some(({ name }) => name === "crdd.get_current_milestone"));
     assert.deepEqual(
       milestones.get.responses[200].content["application/json"].schema.required,
       ["repositoryId", "milestones"],
@@ -682,10 +939,12 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       objectives.post.requestBody.content["application/json"].schema;
     const taskBody = tasks.post.requestBody.content["application/json"].schema;
     assert.deepEqual(Object.keys(objectiveBody.properties), [
-      "id",
+      "title",
       "definition",
     ]);
-    assert.deepEqual(objectiveBody.required, ["id", "definition"]);
+    assert.deepEqual(objectiveBody.required, ["title", "definition"]);
+    assert.deepEqual(taskBody.required, ["title", "objectiveId", "definition"]);
+    assert.equal(Object.hasOwn(taskBody.properties, "id"), false);
     assert.equal(taskBody.properties.requires.type, "array");
     assert.equal(taskBody.properties.requires.uniqueItems, true);
     assert.ok(!taskBody.required.includes("requires"));
@@ -781,7 +1040,9 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         `create_${singular}`,
       );
       const input = change.requestBody.content["application/json"].schema;
-      assert.deepEqual(input.required, ["definition"]);
+      assert.deepEqual(input.required ?? [], []);
+      assert.equal(input.minProperties, 1);
+      assert.equal(input.properties.title.type, "string");
       assert.equal(input.properties.definition.minProperties, 1);
       assert.equal(input.properties.definition.additionalProperties, false);
       assert.ok(change.responses[200]);
@@ -824,6 +1085,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         .content["application/json"].schema;
     const progressSchema =
       objectiveProgress.get.responses[200].content["application/json"].schema;
+    assert.ok(progressSchema.properties.tasks.items.required.includes("title"));
     assert.doesNotMatch(JSON.stringify(progressSchema), /"reviewDetails"/u);
     assert.ok(detailSchema.required.includes("availableActions"));
     assert.deepEqual(
@@ -961,12 +1223,54 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         "/api/repositories/{repositoryId}/meetings/{meetingId}/outcomes/{outcomeId}/treat"
       ].post;
     assert.equal(outcome.operationId, "treat_meeting_outcome");
-    assert.ok(
-      !Object.hasOwn(
-        outcome.requestBody.content["application/json"].schema.properties,
-        "outcomeId",
-      ),
+    const topicCreateConflict = topics.post.responses["409"].description;
+    assert.match(topicCreateConflict, /同じ識別子/u);
+    assert.doesNotMatch(topicCreateConflict, /議事結果|参照されている/u);
+    const meetingItem = doc.paths[`${repoRoute}/meetings/{meetingId}`];
+    assert.match(
+      meetingItem.delete.responses["409"].description,
+      /他の記録から参照/u,
     );
+    assert.match(
+      outcome.responses["409"].description,
+      /処置先が同じProjectに属していない/u,
+    );
+    assert.doesNotMatch(outcome.responses["409"].description, /同じ識別子/u);
+    const recordOperations = [
+      ...["topic", "meeting"].flatMap((kind) => {
+        const collection = doc.paths[`${repoRoute}/${kind}s`];
+        const item = doc.paths[`${repoRoute}/${kind}s/{${kind}Id}`];
+        return [
+          collection.get,
+          collection.post,
+          item.get,
+          item.patch,
+          item.delete,
+        ];
+      }),
+      doc.paths[`${repoRoute}/topics/{topicId}/promote`].post,
+      outcome,
+    ];
+    assert.equal(
+      new Set(recordOperations.map((operation) => operation.operationId)).size,
+      12,
+    );
+    for (const operation of recordOperations) {
+      const tool = tools.find(
+        (candidate) => candidate.name === `crdd.${operation.operationId}`,
+      );
+      assert.ok(tool, operation.operationId);
+      assert.equal(tool.title, operation.summary);
+      assert.equal(tool.description, operation.description);
+    }
+    assert.match(
+      doc.paths[`${repoRoute}/meetings`].get.description,
+      /開催日時の降順/u,
+    );
+    const outcomeBody = outcome.requestBody.content["application/json"].schema;
+    for (const branch of [outcomeBody, ...outcomeBody.anyOf])
+      for (const pathField of ["repositoryId", "meetingId", "outcomeId"])
+        assert.equal(Object.hasOwn(branch.properties, pathField), false);
     const context = doc.paths[`${repoRoute}/context`];
     for (const method of ["get", "head"]) {
       assert.deepEqual(
@@ -976,6 +1280,47 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       );
     }
     const decisionCollection = `${repoRoute}/decisions`;
+    assert.equal(executionHttpOperations.length, 40);
+    for (const row of executionHttpOperations) {
+      const pathname = row.path.replace(/:(\w+)/gu, "{$1}");
+      const pathItem = doc.paths[pathname];
+      const operation = pathItem[row.method];
+      const name = "tool" in row ? row.tool : row.operationId;
+      assert.ok(row.summary.trim(), name);
+      assert.ok(row.description.trim(), name);
+      assert.ok(Object.keys(row.success).length > 0, name);
+      assert.ok(Object.keys(row.failures).length > 0, name);
+      for (const response of Object.values(row.failures))
+        assert.ok(response.description.trim(), name);
+      assert.equal(operation.summary, row.summary);
+      assert.equal(operation.description, row.description);
+      if ("tool" in row) {
+        const tool = tools.find((candidate) => candidate.name === row.tool);
+        assert.ok(tool, name);
+        assert.equal(tool.title, row.summary);
+        assert.equal(tool.description, row.description);
+      } else {
+        assert.equal(operation.operationId, row.operationId);
+        assert.equal(
+          tools.some((tool) => tool.name === `crdd.${name}`),
+          false,
+        );
+      }
+      if (row.method === "get") {
+        assert.ok(pathItem.head, name);
+        for (const response of Object.values<object>(pathItem.head.responses))
+          assert.equal(Object.hasOwn(response, "content"), false, name);
+      }
+      const { "403": publishedAccess, ...responses } = operation.responses;
+      const { "403": access, ...failures } = row.failures;
+      assert.deepEqual(responses, { ...row.success, ...failures });
+      assert.ok(publishedAccess.description.startsWith(access.description));
+      assert.match(publishedAccess.description, /git_host_link_required/u);
+      assert.deepEqual(
+        publishedAccess.content["application/json"].schema,
+        access.content["application/json"].schema,
+      );
+    }
     for (const [suffix, operationId, required, success] of [
       ["", "request_decision", ["kind", "target", "basis", "question"], "201"],
       [
@@ -992,15 +1337,10 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       const schema = post.requestBody.content["application/json"].schema;
       assert.equal(schema.additionalProperties, false);
       assert.deepEqual(schema.required, required);
-      for (const name of [
-        "operation",
-        "queueId",
-        "milestoneId",
-        "repositoryRevision",
-        "generation",
-        "decisionId",
-      ])
-        assert.equal(Object.hasOwn(schema.properties, name), false);
+      assert.deepEqual(Object.keys(schema.properties), [
+        ...required,
+        ...(operationId === "answer_decision" ? ["evidence"] : []),
+      ]);
       assert.ok(post.responses[success]);
       if (success === "201")
         assert.ok(post.responses[success].headers.Location.required);

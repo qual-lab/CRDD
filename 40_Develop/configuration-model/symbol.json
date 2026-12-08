@@ -111,6 +111,14 @@
       ]
     },
     {
+      "symbolId": "configuration-model.test.integration.file-snapshot",
+      "kind": "test-suite",
+      "path": "tests/integration/file-snapshot.contract.test.ts",
+      "qaIds": ["QA-000008"],
+      "localTestIds": ["RDL-IT-001"],
+      "verifies": ["configuration-model.source.src.storage.file-snapshot"]
+    },
+    {
       "symbolId": "runtime-data.test.integration.repository-paths",
       "kind": "test-suite",
       "path": "tests/integration/repository-storage-paths.integration.test.ts",

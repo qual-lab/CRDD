@@ -12,8 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
-import type { TestContext } from "node:test";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { runInNewContext } from "node:vm";
 import {
   getRepository,

@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseAdviceReferences } from "../../../../ai-adapter/src/provider/advice-result.ts";
+import { validateAdviceReferences } from "../../../../ai-adapter/src/provider/advice-result.ts";
 import { parseModelSelection } from "../../../../executor/src/lifecycle/attempt.ts";
 import type { DockerIsolationRuntimeOptions } from "../../../../executor/src/lifecycle/types.ts";
 import { attemptPlan } from "../../../../executor/tests/fixtures/attempt-plan.ts";
@@ -442,14 +442,14 @@ test("用途限定入力は動的値・完全選定・欠測を拒否し技術�
     null,
   );
   const references = ["synthetic"];
-  const parsedReferences = parseAdviceReferences(references);
+  const parsedReferences = validateAdviceReferences(references);
   assert.equal(parsedReferences.status, "confirmed");
   const fixed = parsedReferences.references;
   references.push("later");
   assert.deepEqual(fixed, ["synthetic"]);
   assert.ok(Object.isFrozen(fixed));
   const longReference = "x".repeat(513);
-  const longReferences = parseAdviceReferences([longReference]);
+  const longReferences = validateAdviceReferences([longReference]);
   assert.equal(longReferences.status, "confirmed");
   assert.deepEqual(longReferences.references, [longReference]);
   const sparse = new Array(1);
@@ -476,6 +476,6 @@ test("用途限定入力は動的値・完全選定・欠測を拒否し技術�
       },
     }),
   ])
-    assert.equal(parseAdviceReferences(bad).status, "blocked");
+    assert.equal(validateAdviceReferences(bad).status, "blocked");
   assert.equal(calls, 0);
 });

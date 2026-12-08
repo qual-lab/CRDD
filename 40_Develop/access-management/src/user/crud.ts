@@ -11,6 +11,7 @@ import { projectManagementOperationResult } from "../authorization/management.ts
 import {
   canRenewUserInvitation,
   evaluateManagementPermission,
+  isAccessRole,
 } from "../permission/validation.ts";
 import {
   isUnexpiredAccountPrincipal,
@@ -18,7 +19,6 @@ import {
 } from "../authorization/principal.ts";
 import type { AccountAccessPrincipal } from "../authorization/types.ts";
 import type { ManagementOperationOutcome } from "../permission/types.ts";
-import { isAccessRole } from "../permission/validation.ts";
 import { locked } from "../storage/lock.ts";
 import {
   isInvitationDigest,

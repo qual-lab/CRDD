@@ -13,6 +13,12 @@ import {
   observeTrustedDockerCli,
   verifyTrustedDockerCliSnapshot,
 } from "../docker-cli/trust.ts";
+import type { CommandExecution } from "../execution/result.ts";
+import {
+  finishOwnedProcess,
+  type OwnedCommandHandle,
+  startOwnedWindowsProcess,
+} from "../process/start.ts";
 
 /**
  * docker-restart-machineで使用するDocker Restart Engine Observationの値契約を定義する。
@@ -311,16 +317,16 @@ export function classifyDockerEngineResult(
  * @trace ARCH-000008
  * @input N/A: 実行時引数を受け取らない。
  * @returns EngineObservationを返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がobserveDockerEngineの入力契約を満たす。
- * @postcondition observeDockerEngineの責務を完了した結果だけを返す。
- * @effect observeDockerEngineは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure observeDockerEngineは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant observeDockerEngineは宣言した境界以外へEffectを拡張しない。
+ * @precondition 呼出し元は環境の受動観測だけを許可している。
+ * @postcondition 応答を返すが、休止中のVMが応答できることの根拠にはしない。
+ * @effect 固定Docker versionと必要な固定pipe観測。
+ * @failure 出所・応答・close不明を保持する。
+ * @invariant VMを起こすコンテナ一覧や環境変更を発行しない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
  * @security observeDockerEngineはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
  * @concurrency N/A: observeDockerEngineは共有非同期状態を持たない同期処理である。
  */
-export function observeDockerEngine(
+export function inspectDockerEngine(
   settings: IsolationSettings,
 ): EngineObservation {
   if (process.platform !== "win32")
@@ -355,6 +361,107 @@ export function observeDockerEngine(
   } catch {
     return Object.freeze({ state: "unknown", cleanup: "confirmed" });
   }
+}
+
+type DockerStartupObservation = Readonly<{
+  state: EngineState | "timed_out";
+  cleanup: EngineObservation["cleanup"];
+}>;
+
+/**
+ * 固定Linux Engineへ読取りだけを送り、VMが実際に応答することを確認する。
+ * @trace ARCH-000008
+ * @boundary 結果は元CLIの終了・出所の再確認後だけ判定し、生出力は外へ渡さない。
+ * @effect コンテナ一覧1件だけ。既存の資源は変更しないが、休止中のVMは復帰できる。
+ */
+export async function observeDockerEngine(
+  settings: IsolationSettings,
+  signal: AbortSignal,
+  remaining: () => number,
+  current: () => boolean,
+): Promise<DockerStartupObservation> {
+  const unknown = { state: "unknown", cleanup: "confirmed" } as const;
+  if (process.platform !== "win32" || signal.aborted) return unknown;
+  if (remaining() < 1) return { state: "timed_out", cleanup: "confirmed" };
+  let child: OwnedCommandHandle | undefined;
+  let result: CommandExecution | null = null;
+  let cli: ReturnType<typeof observeTrustedDockerCli> | undefined;
+  let failed = false;
+  let cancel!: () => void;
+  const stopped = new Promise<null>((resolve) => {
+    cancel = () => resolve(null);
+  });
+  let cleanup: EngineObservation["cleanup"] = "confirmed";
+  try {
+    cli = observeTrustedDockerCli();
+    const env = createDockerCliEnvironment(settings, {
+      dockerConfig: null,
+      dockerHome: null,
+    });
+    if (!env || signal.aborted || !current()) return unknown;
+    if (remaining() < 1) return { state: "timed_out", cleanup: "confirmed" };
+    const probeDeadline = performance.now() + 30_000;
+    signal.addEventListener("abort", cancel, { once: true });
+    child = startOwnedWindowsProcess(
+      cli.executablePath,
+      [
+        "--host",
+        "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "container",
+        "ls",
+        "--quiet",
+        "--last",
+        "1",
+        "--no-trunc",
+      ],
+      env,
+      null,
+    );
+    if (signal.aborted) cancel();
+    const milliseconds = Math.floor(
+      Math.min(probeDeadline - performance.now(), remaining()),
+    );
+    if (milliseconds > 0)
+      result = await Promise.race([child.wait(milliseconds), stopped]);
+    if (performance.now() >= probeDeadline) result = null;
+  } catch {
+    // wait例外を、終了と回収の確定前に利用不能へ変換しない。
+    failed = true;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (child) {
+      try {
+        if (!(await finishOwnedProcess(child, result)).closed)
+          cleanup = "unknown";
+      } catch {
+        cleanup = "unknown";
+      }
+    }
+  }
+  if (cleanup === "unknown" || signal.aborted || !current())
+    return { state: "unknown", cleanup };
+  if (failed || !cli) return unknown;
+  // 回収後に得た停止Signalはreadyや未起動の根拠にしない。
+  if (!result)
+    return child ? { state: "timed_out", cleanup: "confirmed" } : unknown;
+  try {
+    verifyTrustedDockerCliSnapshot(cli);
+  } catch {
+    return unknown;
+  }
+  if (result.outputExceeded || result.signal !== null || result.status === null)
+    return unknown;
+  if (result.status === 0)
+    return result.stderr === "" &&
+      /^(?:[a-f0-9]{64}\r?\n?)?$/u.test(result.stdout)
+      ? { state: "ready", cleanup: "confirmed" }
+      : unknown;
+  if (result.stdout !== "") return unknown;
+  const pipe = observeDockerEnginePipe();
+  return {
+    state: pipe.state === "absent" ? "known_unavailable" : "unknown",
+    cleanup: pipe.cleanup,
+  };
 }
 
 /**

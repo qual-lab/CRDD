@@ -7,7 +7,7 @@ import type { SpawnSyncReturns } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { type ConfirmedGitRemote, executeGit } from "../git/execute.ts";
-import { observeWorkspaceGitTarget } from "../worktree/crud.ts";
+import { observeWorkspaceGitTarget } from "./worktree-target.ts";
 import {
   observeVerifiedRepositoryLayout,
   type Repository,

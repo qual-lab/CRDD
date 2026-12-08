@@ -19,7 +19,7 @@ import type {
   DocumentResult,
   ParseResult,
 } from "../artifact/types.ts";
-import type { parseRepositoryProjectContextMarkdown } from "../project-context/parse.ts";
+import type { RepositoryProjectContextParseResult } from "../project-context/parse.ts";
 import type {
   QualityDetailTrace,
   QualityIntegration,
@@ -35,8 +35,7 @@ import type {
   SpecIndex,
 } from "../spec/types.ts";
 import type { UiDefinition, UiDetailIndex, UiScreen } from "../ui/types.ts";
-import type { SemanticIr } from "./ir.ts";
-import { semanticDomainIssue } from "./ir.ts";
+import { semanticDomainIssue, type SemanticIr } from "./ir.ts";
 
 /**
  * Quality Local Itemが検証するSemantic Meaningとの正方向Relationを表す。
@@ -376,6 +375,11 @@ const hasSourcePhrase = (fact: string, sourceSection: string): boolean => {
   return false;
 };
 
+type DefinitionPairEvidence = Readonly<{
+  invalid: boolean;
+  reasons: readonly string[];
+}>;
+
 /**
  * 読取り直後の一組の定義モデルと根拠を評価する。
  * @responsibility 共有Context・八行・八観点とevery短絡を旧順序で照合する。
@@ -389,7 +393,7 @@ export function evaluateDefinitionPairEvidence(
   pair: SpecDefinitionCorrespondence["pairs"][number],
   ui: UiDefinition,
   spec: SpecDefinition,
-): Readonly<{ invalid: boolean; reasons: readonly string[] }> {
+): DefinitionPairEvidence {
   const cells = pair.cells;
   const expectedShared = new Set<string>();
   const correspondenceReasons: string[] = [];
@@ -502,7 +506,7 @@ export type DocumentRelationsRequest =
     }>
   | Readonly<{
       kind: "project_context_identity";
-      context: ReturnType<typeof parseRepositoryProjectContextMarkdown>;
+      context: RepositoryProjectContextParseResult;
       manifest: Record<string, unknown>;
     }>
   | Readonly<{
@@ -558,7 +562,7 @@ export type DocumentRelationsRequest =
   | Readonly<{
       kind: "ui_spec_evidence";
       correspondence: SpecDefinitionCorrespondence;
-      evaluations: readonly ReturnType<typeof evaluateDefinitionPairEvidence>[];
+      evaluations: readonly DefinitionPairEvidence[];
       registry: SpecIndex;
       actualFingerprint: string;
     }>

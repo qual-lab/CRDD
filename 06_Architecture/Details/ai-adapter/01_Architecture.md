@@ -120,7 +120,7 @@ Provider・Effort・技術Model選定・Turn診断の宣言は既存`provider/ty
 
 Provider入力は内部の`provider/input.ts`で通常Object／Arrayを捕捉し、応答JSONは`provider/json.ts`で重複key・不正文法・余剰文字を拒否する。Catalog検査からProvider計画へ循環しない純粋Moduleに閉じ、保存機能や共通ライブラリを新設しない。Domainの保存入力検査とは適用境界を分け、AI Adapterの入力検査からDomainを呼ばない。汎用JSON解析は内部に隠し、上位の一般JSON読取りはDomainの既存APIを使う。
 
-助言参照の入力固定と内容検査は同じ`parseAdviceReferences`を使用する。独自の参照件数・byte上限を持たず、空値・NUL・周辺空白・重複を拒否し、既存plain-data配列検査で動的Propertyを評価せずコピーする。新しい汎用Snapshot API、Registry、保存処理は公開しない。
+助言参照の入力固定と内容検査は同じ`validateAdviceReferences`を使用する。独自の参照件数・byte上限を持たず、空値・NUL・周辺空白・重複を拒否し、既存plain-data配列検査で動的Propertyを評価せずコピーする。新しい汎用Snapshot API、Registry、保存処理は公開しない。
 
 Provider応答の共通内容正規化は`provider/task-result.ts`（編集・レビュー）と`provider/advice-result.ts`（助言・許可参照・Schema）が所有する。個別内容検査・Schema取得はRoot非公開とし、利用側は`parseProviderResult`の検査済み結果だけを使用する。Envelope抽出と内容検査を一回の共通入口で完了し、既存の拒否順序・理由・返却shapeを維持する。是正許可の発行はCoordinatorに残す。
 
@@ -174,7 +174,7 @@ AI AdapterへTask State、Consumer ACK、Recovery Registry、認証Home Lockを�
 
 実行量の制限と結果の受理を分離する。Claudeの`--max-turns`はCLI実行上限として維持するが、結果の`num_turns`とは同一単位とみなさず、助言・Task・boolean Probeのいずれも要求上限との比較で拒否しない。報告回数は正の安全整数の観測情報として扱う。CLIが上限到達又は構造化出力再試行失敗を返せば成功にせず、正常終了・成功Envelope・回答Schema等の既存検査を維持する。Codexへ独自のターン上限を追加せず、`turn.completed`一件と失敗イベント不存在は一依頼の終端契約として維持する。既存Timeout・容量制限・取消・回収は変更しない。
 
-`parseProviderResult`のClaude助言Turn metadata不正には任意の`ProviderTurnCountDiagnostic`を付ける。有無は`valueType: missing`等の固定型名で、有限数値は`numberText`の正規化済み数値表記で返す。数値以外の入力本文は返さない。成功Envelopeの型・正の安全整数検査が失敗した場合だけ付加し、成功、別の拒否理由、Codex又はTaskへ診断を流用しない。過去の上限比較による拒否診断は当時の観測として保持し、現行の判定根拠へ流用しない。
+`parseProviderResult`のClaude助言Turn metadata不正には任意の`TurnCountDiagnostic`を付ける。有無は`valueType: missing`等の固定型名で、有限数値は`numberText`の正規化済み数値表記で返す。数値以外の入力本文は返さない。成功Envelopeの型・正の安全整数検査が失敗した場合だけ付加し、成功、別の拒否理由、Codex又はTaskへ診断を流用しない。過去の上限比較による拒否診断は当時の観測として保持し、現行の判定根拠へ流用しない。
 
 ## 6. Failureと回復
 
@@ -271,7 +271,9 @@ Codexの16KiBとClaudeの0.10はboolean Probe normalizerの固定契約であり
 
 ### 結果内容の型の正本
 
-編集・レビューの検査済み内容型は`TaskResult`、助言は`AdviceResult`として本Packageが所有する。`TaskResult`／`AdviceResult`は明示型を正本とし、内容検査実装の返却値をその契約へ型検査する。内容にはProviderの実行観測、清掃状態、レビュー所見の内部搬送本文、次試行の許可を含めない。Executorはこれらを内容型へ拡張せず、実行結果の外側で扱う。内容検査条件・理由文字列・容量制限は変更しない。
+編集・レビューの検査済み内容型は`TaskResult`、助言は`AdviceResult`として本Packageが所有する。`TaskResult`／`AdviceResult`は明示型を正本とし、内容検査実装の返却値をその契約へ型検査する。内容にはProviderの実行観測、清掃状態、レビュー要約・所見の内部搬送本文、次試行の許可を含めない。Executorはこれらを内容型へ拡張せず、実行結果の外側で扱う。内容検査条件・理由文字列・容量制限は変更しない。
+
+レビュー要約は、内容検査を通った同じ結果から、`parseProviderResult`に`with_review_summary`を明示した実行処理へだけ渡す。通常の結果では要約を外し、編集・助言・認証・拒否に要約を付けない。別の登録表や再解析は行わない。保存や公開に先立つ機密検査は上位の責務とする。
 
 公開`parseProviderResult`はtask／advice／probeに応じ、Envelope抽出と内容検査までを一回の呼出しで完了する。入力は解決済み計画と実行観測とし、taskの役割・推論強度・作業量、adviceの許可参照は計画内から引き継ぐ。Coordinatorの助言配送は型付き内容を直接受け、JSON再生成・再解析を行わない。未信頼JSONや永続読取りの境界検査は維持する。返却はconfirmed＋型付きnormalizedResult又はblocked＋固定reason＋nullであり、Provider実行観測・Turn観測・レビュー所見は内容の外側へ分離する。Envelopeだけの抽出`extractProviderResult`はRoot非公開とし、その搬送契約を直接検査する他Packageの試験と限定診断は`tests/support/ai-adapter-test.ts`だけを利用する。製品Sourceからこの試験入口を使用しない。Task／Adviceの個別合成処理をExecutorに再定義しない。
 

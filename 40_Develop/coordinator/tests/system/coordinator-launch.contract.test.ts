@@ -125,21 +125,13 @@ await import(${JSON.stringify(command)});assert.equal(calls,0);`;
  * @boundary PRL-ST-001=System: CLIと正式APIの接続。
  */
 test("新文法は対象と操作を一意に解決し機械出力条件を維持する", () => {
-  const task = [
-    "run",
-    "task",
-    "--request-stdin",
-    "--json",
-    "--principal-id",
-    "local.email.fixture@example.invalid",
-  ];
-  assert.equal(resolveCoordinatorLaunch(task, terminal).status, "blocked");
+  const diagnostic = ["doctor", "--json"];
   assert.deepEqual(
-    resolveCoordinatorLaunch(task, { ...terminal, stdoutIsTty: false }),
-    { status: "ready", forwardedArgs: task },
+    resolveCoordinatorLaunch(diagnostic, { ...terminal, stdoutIsTty: false }),
+    { status: "ready", forwardedArgs: diagnostic },
   );
   assert.equal(
-    resolveCoordinatorLaunch(["project", "init", "--json"], terminal).status,
+    resolveCoordinatorLaunch(["run", "task"], terminal).status,
     "blocked",
   );
   for (const args of [
@@ -195,7 +187,7 @@ test("旧Objective CLIは引数がそろっていても標準入力の解析前�
   assert.equal(child.error, undefined);
   assert.equal(child.status, 64, child.stderr || child.stdout);
   assert.equal(child.stdout, "");
-  assert.match(child.stderr, /coordinator_launch_arguments_invalid/u);
+  assert.match(child.stderr, /coordinator_launch_(mode|arguments)_invalid/u);
 });
 
 /**
@@ -252,7 +244,8 @@ test("公開helpと能力一覧は新文法だけを案内する", () => {
       timeout: 15000,
     });
     assert.equal(child.status, 0, child.stderr);
-    assert.match(child.stdout, /run task --request-stdin --json/);
+    assert.match(child.stdout, /coordinator doctor/);
+    assert.doesNotMatch(child.stdout, /run task/u);
     assert.doesNotMatch(
       child.stdout,
       /automation|interactive|verify-routes|sign-release/,
@@ -265,7 +258,7 @@ test("公開helpと能力一覧は新文法だけを案内する", () => {
   );
   assert.equal(child.status, 0, child.stderr);
   const value = JSON.parse(child.stdout);
-  assert.equal(value.contractRevision, 13);
+  assert.equal(value.contractRevision, 14);
   assert.equal(value.executionAuthorityIssued, false);
   assert.equal(value.operations.includes("readRepositoryAiSelection"), false);
   assert.equal(value.operations.includes("saveRepositoryAiSelection"), false);
@@ -368,48 +361,28 @@ test("同一Processの配送はPID・引数・stdin・cwdを維持し例外を�
   ]
     .map((name) => sourceDeclaration(source, name))
     .join("\n");
-  const apiUrl = pathToFileURL(path.join(packageRoot, "src/api.ts")).href;
-  const modelUrl = pathToFileURL(
-    path.join(packageRoot, "../execution-model/src/index.ts"),
-  ).href;
-  for (const { fail, operation } of [
-    { fail: false, operation: "task" },
-    { fail: true, operation: "task" },
-  ]) {
-    const script = `import {getCapabilities,isSupportedNodeRuntime} from ${JSON.stringify(apiUrl)};
- import {isPrincipalId} from ${JSON.stringify(modelUrl)};
- ${declarations}
- const runTaskCommand=async(args)=>{if(${fail})throw Error("PRIVATE_FIXTURE_DETAIL");const chunks=[];for await(const c of process.stdin)chunks.push(c);console.log(JSON.stringify({pid:process.pid,args,cwd:process.cwd(),input:Buffer.concat(chunks).toString("hex")}));process.exitCode=37;};
- await runCoordinatorCommand(["run",${JSON.stringify(operation)},"--request-stdin", "--json", "--principal-id", "local.email.fixture@example.invalid"]);`;
-    const input = Buffer.from('{"text":"日本語"}\n');
+  for (const fail of [false, true]) {
+    const args = ["doctor", "--json"];
+    const script = `
+      const isSupportedNodeRuntime = () => true;
+      ${declarations}
+      const runDoctorCommand=async(args)=>{if(${fail})throw Error("PRIVATE_FIXTURE_DETAIL");console.log(JSON.stringify({pid:process.pid,args,cwd:process.cwd()}));process.exitCode=37;};
+      await runCoordinatorCommand(${JSON.stringify(args)});`;
     const child = spawnSync(
       process.execPath,
-      [
-        "--experimental-test-module-mocks",
-        "--disable-warning=ExperimentalWarning",
-        "--input-type=module",
-        "-e",
-        script,
-      ],
-      { cwd: root, input, encoding: "utf8", windowsHide: true, timeout: 15000 },
+      ["--input-type=module", "-e", script],
+      { cwd: root, encoding: "utf8", windowsHide: true, timeout: 15000 },
     );
     assert.equal(child.status, fail ? 2 : 37, child.stderr);
     if (fail) {
       assert.equal(child.stdout, "");
-      assert.match(child.stderr, /coordinator_launch_entry_failed/);
-      assert.doesNotMatch(child.stderr, /PRIVATE_FIXTURE_DETAIL|at file:/);
+      assert.match(child.stderr, /coordinator_launch_entry_failed/u);
+      assert.doesNotMatch(child.stderr, /PRIVATE_FIXTURE_DETAIL|at file:/u);
     } else
       assert.deepEqual(JSON.parse(child.stdout), {
         pid: child.pid,
-        args: [
-          operation,
-          "--request-stdin",
-          "--json",
-          "--principal-id",
-          "local.email.fixture@example.invalid",
-        ],
+        args,
         cwd: root,
-        input: input.toString("hex"),
       });
   }
 });

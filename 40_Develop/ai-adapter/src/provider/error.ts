@@ -21,7 +21,7 @@ import type { Provider } from "./types.ts";
  * @security 生出力・秘密値を含めない。
  * @compatibility 通信上の既存理由値を維持する。
  */
-export type ProviderErrorReason =
+export type ProviderExitReason =
   | "provider_operation_budget_exceeded"
   | "provider_turn_limit_exceeded"
   | "provider_structured_output_retry_exhausted"
@@ -33,7 +33,7 @@ export type ProviderErrorReason =
   | "provider_process_exit_nonzero";
 
 /**
- * Providerの失敗を利用側へ返す共通エラー値を表す。
+ * Providerの非正常終了を判別した共通の分類を表す。
  * @responsibility Provider識別と分類済み理由を保持する。
  * @trace ARCH-000010
  * @shape Providerと閉じた理由コードの読取り専用構造。
@@ -42,9 +42,9 @@ export type ProviderErrorReason =
  * @security 生出力・Path・秘密値を返さない。
  * @compatibility 理由値の意味と優先順位は変えない。
  */
-export type ProviderError = Readonly<{
+export type ProviderExitClassification = Readonly<{
   provider: Provider;
-  reason: ProviderErrorReason;
+  reason: ProviderExitReason;
   claudeFailureOutput?:
     | "empty"
     | "no_usable_json"
@@ -55,7 +55,7 @@ export type ProviderError = Readonly<{
 }>;
 
 /**
- * Providerの非正常終了を生出力を返さず理由分類へ変換する。
+ * Providerの非正常終了を生出力を返さず分類する。
  *
  * @responsibility Provider固有の非正常終了出力を共通の失敗理由へ分類する。
  * @trace ARCH-000010
@@ -70,13 +70,13 @@ export type ProviderError = Readonly<{
  * @security 秘密値、任意生出力、Process Capabilityを公開しない。
  * @concurrency N/A: 共有可変状態を持たない。
  */
-export function convertProviderError(
+export function classifyProviderNonzeroExit(
   provider: Provider,
   execution: Readonly<{ stdout: string; stderr: string }>,
   includeClaudeFailureOutput = false,
-): ProviderError {
+): ProviderExitClassification {
   let claudeEnvelope: Record<string, unknown> | null = null;
-  let claudeFailureOutput: ProviderError["claudeFailureOutput"];
+  let claudeFailureOutput: ProviderExitClassification["claudeFailureOutput"];
   if (provider === "claude") {
     let envelope: unknown = null;
     if (!execution.stdout.includes("\0")) {
@@ -277,7 +277,7 @@ function codexErrorMessages(raw: string): string | null {
  * @security 元の文面や資格情報を返さない。
  * @concurrency N/A: 文字列と正規表現の局所計算だけ。
  */
-function classifyDiagnostic(raw: string): ProviderErrorReason {
+function classifyDiagnostic(raw: string): ProviderExitReason {
   const diagnostic = raw.replaceAll("\r\n", "\n").trim().toLowerCase();
   if (
     /(?:usage|rate) limit|quota (?:exceeded|exhausted)|credit balance (?:is )?too low|hit your (?:current )?limit/u.test(

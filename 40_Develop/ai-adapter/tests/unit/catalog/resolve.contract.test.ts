@@ -200,7 +200,6 @@ test("公開Rootは旧Profile管理を提供しない", () => {
     "getModelCatalog",
     "parseProviderResult",
     "planExecution",
-    "readProviderTaskReviewSummary",
     "resolveModelSelection",
   ]);
 });

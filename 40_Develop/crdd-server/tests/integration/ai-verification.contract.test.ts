@@ -29,6 +29,27 @@ import { selectWorkspaceTrialRoles } from "../support/workspace-attempt-evidence
 import { bindWorkspaceVerificationCancellation } from "../support/workspace-attempt-run.ts";
 
 const codexExecutorRoles = selectWorkspaceTrialRoles("codex");
+const workUuidPattern =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+
+/** 回復のために残された合成領域に、採番されたTaskが一つだけあることを確かめる。 */
+function readPreservedFixtureTask(root: string) {
+  const tasks = path.join(root, ".crdd", "works", "tasks");
+  assert.equal(fs.realpathSync.native(tasks), tasks);
+  const entries = fs.readdirSync(tasks, { withFileTypes: true });
+  assert.equal(entries.length, 1);
+  const entry = entries[0];
+  assert.ok(entry);
+  assert.ok(entry.isFile() && entry.name.endsWith(".json"));
+  const taskId = entry.name.slice(0, -5);
+  assert.match(taskId, workUuidPattern);
+  const task = JSON.parse(
+    fs.readFileSync(path.join(tasks, entry.name), "utf8"),
+  );
+  assert.equal(task.id, taskId);
+  assert.equal(task.title, "作業領域の合成試験");
+  return task;
+}
 
 /** 別チェックアウトの改訂を現在の検証実装の改訂として扱わない。 @trace ERB-IT-021 */
 test("作業領域の検証は実装と同じチェックアウトの改訂だけを観測する", (t) => {
@@ -119,16 +140,14 @@ test("WorkspaceのPackage直結事前確認はHTTPなしで実GitとDomainまで
       result.mode === "isolated" ? true : undefined,
     );
     assert.equal(result.mergeOperationId, undefined);
+    assert.match(result.preflightAttempt?.taskId, workUuidPattern);
     assert.deepEqual(result.preflightAttempt, {
-      taskId: "workspace-verification-task",
+      taskId: result.preflightAttempt?.taskId,
       attemptId: result.preflightAttempt?.attemptId,
       workspaceId: result.mode === "direct" ? "direct" : result.workspaceId,
       outcome: "cancelled",
     });
-    assert.match(
-      result.preflightAttempt.attemptId,
-      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
-    );
+    assert.match(result.preflightAttempt.attemptId, workUuidPattern);
     if (result.mode === "isolated") {
       assert.match(result.mergeTargetHead, /^[a-f0-9]{40}$/u);
       assert.notEqual(result.mergeTargetHead, result.base);
@@ -240,18 +259,7 @@ for (const scenario of ["codex", "claude", "principal-lost"] as const) {
         assert.equal(report.results[0].splitAttempt, undefined);
         const direct = path.join(parent, "direct");
         assert.equal(fs.realpathSync.native(direct), direct);
-        const task = JSON.parse(
-          fs.readFileSync(
-            path.join(
-              direct,
-              ".crdd",
-              "works",
-              "tasks",
-              "workspace-verification-task.json",
-            ),
-            "utf8",
-          ),
-        );
+        const task = readPreservedFixtureTask(direct);
         assert.deepEqual(task.attempts, []);
         const visit = (file: string) => {
           const stat = fs.lstatSync(file);
@@ -408,19 +416,7 @@ for (const fault of ["create", "cancel", "workspace"] as const) {
       );
       assert.equal(result.failureStep, "verify_preflight_attempt");
       const trial = path.join(root, "preflight", "direct");
-      const task = JSON.parse(
-        fs.readFileSync(
-          path.join(
-            trial,
-            ".crdd",
-            "works",
-            "tasks",
-            "workspace-verification-task.json",
-          ),
-          "utf8",
-        ),
-      );
-      assert.equal(task.id, "workspace-verification-task");
+      const task = readPreservedFixtureTask(trial);
       if (fault === "create") {
         assert.deepEqual(task.attempts, []);
         assert.equal(result.preflightAttempt, undefined);
@@ -659,11 +655,10 @@ test("終了後の初回照合が不明なら元の試行と回復参照を保�
       mode: "direct",
       roles: codexExecutorRoles,
       verified: { capability: {} },
-      fixtureTaskId: pair.taskId,
       fixtureEmail: "fixture@example.invalid",
       createLocalPrincipalId: () => principalId,
       readLocalGitPrincipal: () => principalId,
-      resolveLocalDefinitionAccess: () => authority,
+      resolveLocalWorkAccess: () => authority,
       permitted: () => true,
       randomUUID: () => "unused-isolation-id",
       hash: () => "baseline-index",
@@ -1030,7 +1025,8 @@ test("Workspace試験mainは作成前のRoot検査と元結果を失わない清
         path,
         isSupportedNodeVersion,
         bindWorkspaceVerificationCancellation,
-        waitForSignalDelivery: async () => {
+        waitForWorkTimer: async (phase: unknown) => {
+          assert.equal(phase, "next_turn");
           if (!pendingTerminalSignal) return;
           pendingTerminalSignal = false;
           signals.emit("SIGINT");
@@ -1370,7 +1366,7 @@ test("分割保存の検証は元の試行・作業領域・回復を照合で�
           ]),
     ] as const) {
       const pair = {
-        taskId: "fixture-task",
+        taskId: "00000000-0000-4000-8000-000000000015",
         attemptId: "fixture-attempt",
         workspaceId: "direct",
       };
@@ -1412,7 +1408,7 @@ test("分割保存の検証は元の試行・作業領域・回復を照合で�
           ],
         ],
         [workspaces, ["direct"]],
-        [works, ["decisions", "objectives", "tasks"]],
+        [works, ["decisions", "format.json", "objectives", "tasks"]],
         ...["decisions", "objectives", "tasks"].map(
           (name): [string, string[]] => [
             path.join(works, name),
@@ -1466,10 +1462,9 @@ test("分割保存の検証は元の試行・作業領域・回復を照合で�
             completion,
           },
           trialCoordinatorConfig,
-          fixtureTaskId: pair.taskId,
           fixtureEmail: "test@example.invalid",
           createLocalPrincipalId: () => "fixture-principal",
-          resolveLocalDefinitionAccess: () => ({
+          resolveLocalWorkAccess: () => ({
             root,
             principalId:
               condition === "wrong-principal" ? "other" : "fixture-principal",
@@ -1627,7 +1622,7 @@ test("Isolationの清掃は実試行とマージ先の確定したGit結果を�
   const queue = path.join(direct, "queue.json");
   const recovery = path.join(area, "recovery");
   const fixed = {
-    taskId: "fixture-task",
+    taskId: "00000000-0000-4000-8000-000000000016",
     attemptId: "fixture-attempt",
     workspaceId: "fixture-workspace",
   };
@@ -1666,7 +1661,7 @@ test("Isolationの清掃は実試行とマージ先の確定したGit結果を�
         recovery,
         scenario === "foreign-recovery" ? ["work-write.foreign.json"] : [],
       ],
-      [works, ["decisions", "objectives", "tasks"]],
+      [works, ["decisions", "format.json", "objectives", "tasks"]],
       [path.join(works, "decisions"), []],
       [path.join(works, "objectives"), []],
       [path.join(works, "tasks"), [`${fixed.taskId}.json`]],
@@ -1711,10 +1706,9 @@ test("Isolationの清掃は実試行とマージ先の確定したGit結果を�
         prepareFixtureRecovery: () => ({}),
         observeWorkMaintenanceStorage: () => "work",
         trialCoordinatorConfig: "fixture-config",
-        fixtureTaskId: fixed.taskId,
         fixtureEmail: "fixture@example.invalid",
         createLocalPrincipalId: () => "fixture-principal",
-        resolveLocalDefinitionAccess: () => ({
+        resolveLocalWorkAccess: () => ({
           root,
           principalId: "fixture-principal",
           authorizeWorkRead: () => true,

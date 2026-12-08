@@ -1,5 +1,6 @@
 /**
  * Meeting正本を取得済みMarkdownから構造化する。
+ * @responsibility 会議のメタデータと要約を抽出し、未処置のOutcomeを数える。
  * @packageDocumentation
  * @trace ARCH-000008
  */

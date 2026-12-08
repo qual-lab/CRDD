@@ -11,12 +11,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs, { readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { prepareWorkMaintenanceStorage } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
+import { renderDoctorCommandFailure } from "../../src/cli/command.ts";
 import {
   classifyDoctorOperationInitializationFailure,
   createDoctorIsolationOperation,
@@ -317,6 +319,81 @@ test("分割Probeは不正なHostの親と部分生成失敗を保全・回収�
       }
     });
   }
+});
+
+/**
+ * 初回準備で残ったロックと回復IDを区別し、Doctorの手動回復案内を確認する。
+ * @trace ERB-IT-003
+ * @boundary 実ファイルとCLI結果投影。Probe Hostや外部サービスは起動しない。
+ */
+test("分割Probeの初回準備で回復記録を作れなくても手動回復を案内する", (t) => {
+  const { input, parent, root } = createHostNamespaceFixture(t);
+  const recovery = path.join(root, ".crdd", "recovery");
+  const lock = path.join(root, ".crdd", "lock", "execution-model.state.lock");
+  const remove = fs.rmSync;
+  const open = fs.openSync;
+  let originalGeneration: string | undefined;
+  let failedWrites = 0;
+  const releaseFault = t.mock.method(
+    fs,
+    "rmSync",
+    (...args: Parameters<typeof remove>) => {
+      if (args[0] === lock) {
+        originalGeneration = JSON.parse(
+          fs.readFileSync(lock, "utf8"),
+        ).generation;
+        throw Error("fixture_initialization_lock_release_unconfirmed");
+      }
+      return remove(...args);
+    },
+  );
+  const saveFault = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      const file = args[0];
+      if (
+        typeof file === "string" &&
+        path.dirname(file) === recovery &&
+        path.basename(file).startsWith("work-write.") &&
+        args[1] === "wx"
+      ) {
+        failedWrites++;
+        throw Error("fixture_initialization_recovery_not_written");
+      }
+      return open(...args);
+    },
+  );
+  syncBuiltinESMExports();
+  try {
+    assert.throws(
+      () => createDoctorIsolationOperation(input.root),
+      (error: unknown) => {
+        const rendered = renderDoctorCommandFailure(error);
+        assert.equal(rendered.exitCode, 2);
+        assert.deepEqual(JSON.parse(rendered.json), {
+          status: "blocked",
+          reason: "doctor_operation_initialization_cleanup_unknown",
+          manualRecoveryRequired: true,
+          hostRecoveryId: null,
+        });
+        assert.match(rendered.human, /手動回復が必要/);
+        return true;
+      },
+    );
+  } finally {
+    releaseFault.mock.restore();
+    saveFault.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(failedWrites > 0);
+  assert.ok(originalGeneration);
+  assert.equal(
+    JSON.parse(fs.readFileSync(lock, "utf8")).generation,
+    originalGeneration,
+  );
+  assert.deepEqual(fs.readdirSync(recovery), []);
+  assert.equal(fs.existsSync(parent), false);
 });
 
 /**

@@ -78,7 +78,7 @@ function hasExactKeys(
  * @security 非文字列をcoerceしない。
  * @concurrency N/A: 共有状態を持たない同期処理である。
  */
-function parseStringArray(
+function isNonEmptyUniqueStringArray(
   value: unknown,
   predicate: (item: string) => boolean,
 ) {
@@ -147,11 +147,11 @@ export function validateAiModelCatalog(
       !MODEL_ID.test(model.modelIdentifier) ||
       (model.identifierKind !== "exact" && model.identifierKind !== "alias") ||
       efforts.status !== "ok" ||
-      !parseStringArray(efforts.value, (item) =>
+      !isNonEmptyUniqueStringArray(efforts.value, (item) =>
         EFFORTS.has(item as ReasoningEffort),
       ) ||
       purposes.status !== "ok" ||
-      !parseStringArray(
+      !isNonEmptyUniqueStringArray(
         purposes.value,
         (item) => item === "advice" || item === "task",
       ) ||

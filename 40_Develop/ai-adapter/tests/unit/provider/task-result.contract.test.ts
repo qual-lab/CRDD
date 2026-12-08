@@ -17,10 +17,7 @@ import {
   parseProviderResult,
   planExecution,
 } from "../../../src/index.ts";
-import {
-  parseTaskContent,
-  readProviderTaskReviewSummary,
-} from "../../../src/provider/result.ts";
+import { parseTaskContent } from "../../../src/provider/result.ts";
 import { inspectTaskResultContent } from "../../../src/provider/task-result.ts";
 import { evaluateProviderTaskScope } from "../../../src/provider/plan.ts";
 
@@ -71,6 +68,48 @@ test("Reviewerは役割だけで読取りWorkspaceを調べるCLI計画を得る
     });
     assert.equal(review.status, "ready");
     assert.equal(executor.status, "ready");
+    const summary = "Synthetic review summary.";
+    const content = { decision: "approved", summary, findings: [] };
+    const output = {
+      exitCode: 0,
+      stderr: "",
+      stdout:
+        provider === "claude"
+          ? JSON.stringify({
+              type: "result",
+              subtype: "success",
+              is_error: false,
+              num_turns: 1,
+              total_cost_usd: 0,
+              result: JSON.stringify(content),
+            })
+          : JSON.stringify(content),
+    };
+    const parsed = parseProviderResult(review, output);
+    assert.equal(parsed.status, "confirmed");
+    assert.equal(Object.hasOwn(parsed, "reviewSummary"), false);
+    assert.equal(JSON.stringify(parsed).includes(summary), false);
+    assert.equal(
+      JSON.stringify(parsed.normalizedResult).includes(summary),
+      false,
+    );
+    const retained = parseProviderResult(review, output, "with_review_summary");
+    assert.equal(retained.status, "confirmed");
+    const { reviewSummary, ...rest } = retained;
+    assert.equal(reviewSummary, summary);
+    assert.deepEqual(rest, parsed);
+    for (const rejected of [
+      parseProviderResult(executor, output, "with_review_summary"),
+      parseProviderResult(
+        review,
+        { ...output, exitCode: 1 },
+        "with_review_summary",
+      ),
+    ]) {
+      assert.equal(rejected.status, "blocked");
+      assert.equal(Object.hasOwn(rejected, "reviewSummary"), false);
+      assert.equal(JSON.stringify(rejected).includes(summary), false);
+    }
     assert.equal(executor.plan.reviewerFilesystemOrShellToolAllowed, false);
     assert.equal(review.plan.reviewerFilesystemOrShellToolAllowed, true);
     assert.equal(review.plan.reviewerInput, "read_only_workspace");
@@ -309,10 +348,9 @@ test("Task結果は旧容量と件数を超えても両Providerで内容を検�
       assert.equal(parsed.status, "confirmed", `${provider}:${role}`);
       assert.ok(parsed.normalizedResult);
       assert.equal(
-        readProviderTaskReviewSummary(parsed),
-        role === "reviewer" ? review.summary : null,
+        "reviewSummary" in parsed ? parsed.reviewSummary : undefined,
+        role === "reviewer" ? review.summary : undefined,
       );
-      assert.equal(readProviderTaskReviewSummary({ ...parsed }), null);
       if (role === "reviewer")
         assert.equal(Object.hasOwn(parsed.normalizedResult, "summary"), false);
     }

@@ -14,8 +14,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { LoadedRealitySymbolManifest } from "@qual-lab/crdd-document-model";
 import {
+  type LoadedRealitySymbolManifest,
   discoverRealitySymbols,
   parseRealitySymbolManifest,
 } from "@qual-lab/crdd-document-model";

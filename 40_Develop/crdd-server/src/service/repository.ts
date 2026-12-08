@@ -9,12 +9,12 @@
 
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { setTimeout } from "node:timers/promises";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import {
   observeAuthorizedWorkspaceRegistration,
   runAuthorizedWorkWorkspaceMutation,
+  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import {
   type ChangesResult,
@@ -34,15 +34,19 @@ import {
   unstagePaths,
   type WorkingChanges,
 } from "@qual-lab/crdd-version-control";
-import type { SharedPublicationCredential } from "./access.ts";
-import type { GitHostCommitIdentity } from "./git-host.ts";
-import { GIT_OBJECT_ID, UUID } from "./identity.ts";
-import { readLocalManifestBinding } from "./repository-scope.ts";
+import type { GitHostCommitIdentity } from "../git-host/host.ts";
+import type { SharedPublicationCredential } from "../session/access.ts";
+import { GIT_OBJECT_ID, UUID } from "../transport/parse-json.ts";
+import { readLocalManifestBinding } from "./scope.ts";
 import type {
   RegisteredWorkspaceTree,
-  WorkspaceStagingDiffResponse,
   WorkspaceFileResult,
+  WorkspaceStagingDiffResponse,
 } from "./workspace.ts";
+import {
+  workspaceCommitMessageSchema,
+  workspaceIndexPathSchema,
+} from "./workspace-request.ts";
 
 /**
  * Workbenchの確定済み操作をGitの完成操作へ対応付ける。
@@ -389,7 +393,7 @@ export async function readLocalDirectWorkspaceFiles(
       throw error;
     result = null;
   }
-  await setTimeout(0);
+  await waitForWorkTimer(0);
   if (
     signal.aborted ||
     (head !== undefined &&
@@ -430,15 +434,6 @@ type WorkspaceIndexAction = Readonly<{
   paths: readonly string[];
 }>;
 
-/** Gitに一つの安全なリポジトリ相対Pathを渡す。 */
-export const workspaceIndexPathSchema = {
-  type: "string",
-  minLength: 1,
-  maxLength: 4096,
-  pattern:
-    /^(?![-/]|[A-Za-z][A-Za-z0-9+.-]*:)(?![\s\S]*(?:^|\/)\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$(?![\s\S])/u
-      .source,
-} as const;
 const workspaceIndexPath = new RegExp(workspaceIndexPathSchema.pattern, "u");
 
 export function isWorkspaceFilePath(path: unknown): path is string {
@@ -490,12 +485,6 @@ type WorkspaceCommitAction = Readonly<{
   message: string;
 }>;
 
-/** HTTPとMCPがIndexを指定するコミット入力を共有する。 */
-export const workspaceCommitMessageSchema = {
-  type: "string",
-  maxLength: 4096,
-  pattern: /^(?=[\s\S]*\S)[^\u0000\u007f]+$(?![\s\S])/u.source,
-} as const;
 const workspaceCommitMessage = new RegExp(
   workspaceCommitMessageSchema.pattern,
   "u",

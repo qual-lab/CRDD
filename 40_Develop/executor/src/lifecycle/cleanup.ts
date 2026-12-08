@@ -20,20 +20,82 @@ import type {
   HomeLease,
 } from "./types.ts";
 
-type AttemptHome = Readonly<{
-  before: AttemptTerminalObservation;
-  lease: HomeLease;
-  homeBinding: string;
+type CleanupPhase =
+  | Readonly<{
+      kind: "resources_closed";
+      lease: HomeLease;
+      homeBinding: string;
+    }>
+  | Readonly<{
+      kind: "home_released";
+      before: AttemptTerminalObservation;
+      homeBinding: string;
+    }>;
+
+/** 通知そのものに段階を持たせ、複製した通知や別試行には解放を引き継がない。 */
+class AttemptCleanupObservation {
+  #phase: CleanupPhase | undefined;
+
+  private constructor(phase: CleanupPhase) {
+    this.#phase = phase;
+  }
+
+  static create(value: AttemptTerminalObservation, phase: CleanupPhase) {
+    const observation = Object.assign(
+      new AttemptCleanupObservation(phase),
+      value,
+    );
+    Object.setPrototypeOf(observation, Object.prototype);
+    return Object.freeze(observation);
+  }
+
+  static phase(value: unknown) {
+    return value !== null && typeof value === "object" && #phase in value
+      ? value.#phase
+      : undefined;
+  }
+
+  static issued(value: AttemptTerminalObservation) {
+    return #phase in value;
+  }
+
+  static takeResourcesClosed(value: AttemptTerminalObservation) {
+    if (!(#phase in value) || value.#phase?.kind !== "resources_closed")
+      return undefined;
+    const phase = value.#phase;
+    value.#phase = undefined;
+    return phase;
+  }
+}
+
+type ReleasedAttempt = Readonly<{
+  observation: AttemptTerminalObservation;
+  reviewSummary?: string;
 }>;
-const closedAttemptResources = new WeakMap<object, AttemptHome>();
-const releasedAttemptHomes = new WeakMap<object, AttemptHome>();
-const releasedAttemptCompletions = new WeakMap<
-  AttemptCompletionResult,
-  Readonly<{ observation: AttemptTerminalObservation; reviewSummary?: string }>
->();
+
+/** Home解放を確認した元の完了結果にだけ内部情報を持たせる。 */
+class ReleasedAttemptCompletion {
+  readonly #release: ReleasedAttempt;
+
+  private constructor(release: ReleasedAttempt) {
+    this.#release = release;
+  }
+
+  static create(result: AttemptCompletionResult, release: ReleasedAttempt) {
+    const value = Object.assign(new ReleasedAttemptCompletion(release), result);
+    Object.setPrototypeOf(value, Object.prototype);
+    return Object.freeze(value);
+  }
+
+  static read(result: unknown) {
+    return result !== null && typeof result === "object" && #release in result
+      ? result.#release
+      : undefined;
+  }
+}
 
 /** Executorが資源の終了を確認した時点と元のHome Leaseを固定する。 @trace ARCH-000008 */
-export function rememberAttemptResourcesClosed(
+export function confirmAttemptResourcesClosed(
   before: AttemptTerminalObservation,
   lease: HomeLease,
   homeBinding: string,
@@ -43,25 +105,25 @@ export function rememberAttemptResourcesClosed(
     before.containersAbsent &&
     before.networksAbsent &&
     !before.homeLeaseReleased &&
-    !closedAttemptResources.has(before)
+    !AttemptCleanupObservation.issued(before)
   )
-    closedAttemptResources.set(before, { before, lease, homeBinding });
+    return AttemptCleanupObservation.create(before, {
+      kind: "resources_closed",
+      lease,
+      homeBinding,
+    });
+  return before;
 }
 
 /** 元のLeaseを解放し、成功した場合だけ元の前後観測を内部で結び付ける。 @trace ARCH-000008 */
-export function settleAttemptHomeLease(
-  lease: HomeLease,
-  before: AttemptTerminalObservation,
-  homeBinding: string,
-  resourcesClosed: boolean,
-) {
-  const released = resourcesClosed && releaseHomeLease(lease);
-  const after = Object.freeze({ ...before, homeLeaseReleased: released });
-  const closed = closedAttemptResources.get(before);
-  closedAttemptResources.delete(before);
-  if (released && closed?.lease === lease && closed.homeBinding === homeBinding)
-    releasedAttemptHomes.set(after, closed);
-  return after;
+export function releaseAttemptHome(before: AttemptTerminalObservation) {
+  const closed = AttemptCleanupObservation.takeResourcesClosed(before);
+  if (!closed || !releaseHomeLease(closed.lease))
+    return Object.freeze({ ...before, homeLeaseReleased: false });
+  return AttemptCleanupObservation.create(
+    { ...before, homeLeaseReleased: true },
+    { kind: "home_released", before, homeBinding: closed.homeBinding },
+  );
 }
 
 /** 読取り専用。元のExecutor通知であることを同じ操作とHomeに照合する。 @trace ARCH-000008 */
@@ -71,14 +133,12 @@ export function verifyAttemptResourcesClosed(
   recoveryId: string,
   homeBinding: string,
 ) {
-  const closed =
-    before && typeof before === "object"
-      ? closedAttemptResources.get(before)
-      : undefined;
+  const closed = AttemptCleanupObservation.phase(before);
+  const value = before as AttemptTerminalObservation;
   return (
-    !!closed &&
-    closed.before.operationId === operationId &&
-    closed.before.recoveryId === recoveryId &&
+    closed?.kind === "resources_closed" &&
+    value.operationId === operationId &&
+    value.recoveryId === recoveryId &&
     closed.homeBinding === homeBinding
   );
 }
@@ -91,12 +151,9 @@ export function verifyAttemptHomeRelease(
   recoveryId: string,
   homeBinding: string,
 ): after is AttemptTerminalObservation {
-  const release =
-    after && typeof after === "object"
-      ? releasedAttemptHomes.get(after)
-      : undefined;
+  const release = AttemptCleanupObservation.phase(after);
   return (
-    !!release &&
+    release?.kind === "home_released" &&
     release.before === before &&
     release.before.operationId === operationId &&
     release.before.recoveryId === recoveryId &&
@@ -105,18 +162,19 @@ export function verifyAttemptHomeRelease(
 }
 
 /** 元のAttemptが同じHome解放の後に確定した結果だけを結び付ける。 @trace ARCH-000008 */
-export function rememberReleasedAttemptCompletion(
+export function finalizeAttemptCompletion(
   result: AttemptCompletionResult,
   observation: AttemptTerminalObservation,
   reviewSummary?: string,
 ) {
   if (
-    releasedAttemptHomes.has(observation) &&
+    !ReleasedAttemptCompletion.read(result) &&
+    AttemptCleanupObservation.phase(observation)?.kind === "home_released" &&
     result.cleanupConfirmed &&
     result.operationId === observation.operationId &&
     result.recoveryId === observation.recoveryId
   )
-    releasedAttemptCompletions.set(result, {
+    return ReleasedAttemptCompletion.create(result, {
       observation,
       ...(reviewSummary !== undefined &&
         result.status === "completed" &&
@@ -124,6 +182,7 @@ export function rememberReleasedAttemptCompletion(
         result.normalizedResult &&
         "decision" in result.normalizedResult && { reviewSummary }),
     });
+  return result;
 }
 
 /** 返却された元の終了結果が、同じAttemptの解放通知に対応するかを照合する。 @trace ARCH-000008 */
@@ -131,14 +190,8 @@ export function verifyReleasedAttemptCompletion(
   result: unknown,
   observation: unknown,
 ) {
-  return (
-    result !== null &&
-    typeof result === "object" &&
-    observation !== null &&
-    typeof observation === "object" &&
-    releasedAttemptCompletions.get(result as AttemptCompletionResult)
-      ?.observation === observation
-  );
+  const release = ReleasedAttemptCompletion.read(result);
+  return release !== undefined && release.observation === observation;
 }
 
 /** 元の解放済みレビューのみに属する未公開本文。永続化や公開の許可は与えない。 */
@@ -146,9 +199,9 @@ export function readReleasedAttemptReviewSummary(
   result: unknown,
   observation: unknown,
 ) {
-  return verifyReleasedAttemptCompletion(result, observation)
-    ? (releasedAttemptCompletions.get(result as AttemptCompletionResult)
-        ?.reviewSummary ?? null)
+  const release = ReleasedAttemptCompletion.read(result);
+  return release && release.observation === observation
+    ? (release.reviewSummary ?? null)
     : null;
 }
 

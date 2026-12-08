@@ -7,13 +7,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  SpecAnalysis,
-  SpecDefinition,
-  SpecDetailIndex,
-  UiDefinition,
-  UiScreen,
-} from "@qual-lab/crdd-document-model";
 import {
   type DocumentRelationsRequest,
   evaluateDefinitionPairEvidence,
@@ -34,6 +27,11 @@ import {
   parseUiDefinition,
   parseUiDetailIndex,
   parseUiScreen,
+  type SpecAnalysis,
+  type SpecDefinition,
+  type SpecDetailIndex,
+  type UiDefinition,
+  type UiScreen,
 } from "@qual-lab/crdd-document-model";
 import {
   mapSpecDomainIssueToFinding,

@@ -11,7 +11,7 @@ import test from "node:test";
 import { parseProviderResult, planExecution } from "../../../src/index.ts";
 import {
   describeAdviceResultContract,
-  parseAdviceReferences,
+  validateAdviceReferences,
   parseAdviceResult,
 } from "../../../src/provider/advice-result.ts";
 
@@ -263,13 +263,13 @@ test("助言の許可参照は一つの内容規則で検査され元配列か�
       (_, index) => `ref-${index}`,
     );
     assert.equal(
-      parseAdviceReferences(references).status === "confirmed",
+      validateAdviceReferences(references).status === "confirmed",
       true,
     );
     assert.equal(parseAdviceResult(raw, references).status, "confirmed");
   }
-  assert.equal(parseAdviceReferences(["é".repeat(256)]).status, "confirmed");
-  assert.equal(parseAdviceReferences(["x".repeat(513)]).status, "confirmed");
+  assert.equal(validateAdviceReferences(["é".repeat(256)]).status, "confirmed");
+  assert.equal(validateAdviceReferences(["x".repeat(513)]).status, "confirmed");
   let calls = 0;
   const dynamic = Object.defineProperty(["ref-0"], "0", {
     enumerable: true,
@@ -301,11 +301,11 @@ test("助言の許可参照は一つの内容規則で検査され元配列か�
       },
     }),
   ]) {
-    assert.equal(parseAdviceReferences(value).status, "blocked");
+    assert.equal(validateAdviceReferences(value).status, "blocked");
   }
   assert.equal(calls, 0);
   const original = ["ref-0"];
-  const result = parseAdviceReferences(original);
+  const result = validateAdviceReferences(original);
   assert.equal(result.status, "confirmed");
   const parsed = result.references;
   assert.deepEqual(parsed, original);

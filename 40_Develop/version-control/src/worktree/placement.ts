@@ -1,16 +1,19 @@
 /**
  * 実行に使える正本と専用作業ツリーの配置を観測する。
+ * @responsibility Gitと物理ディレクトリを照合し、指定された作業領域を実行先として確認する。
  * @trace ARCH-000009
  * @boundary Gitと物理配置の読取りだけ。登録の認可・排他・保存は上位が所有する。
  */
 import fs from "node:fs";
 import path from "node:path";
-import { identity } from "../repository/layout.ts";
+import { identity, resolveRepositoryGitLayout } from "../repository/layout.ts";
 import { getRepository } from "../repository/location.ts";
 import { observeWorkspaceMerge } from "../repository/merge.ts";
 import { readRepositoryLocation } from "../repository/revision.ts";
-import { getWorktree, workspaceWorktreeTarget } from "./crud.ts";
-import { resolveRepositoryGitLayout } from "../repository/layout.ts";
+import {
+  getWorktree,
+  workspaceWorktreeTarget,
+} from "../repository/worktree-target.ts";
 import { hasLocalSubmoduleCheckout } from "./submodule.ts";
 
 function captureWorkspaceDirectory(directory: string) {

@@ -7,8 +7,11 @@
 
 import type { DocumentIssue, DocumentResult } from "../artifact/types.ts";
 import type { LoadedRealitySymbolManifest } from "../reality-traceability/manifest.ts";
-import type { SemanticIr, SemanticIrMeaning } from "./ir.ts";
-import { semanticDomainIssue } from "./ir.ts";
+import {
+  semanticDomainIssue,
+  type SemanticIr,
+  type SemanticIrMeaning,
+} from "./ir.ts";
 import type { QualitySemanticRelation } from "./relations.ts";
 
 /**

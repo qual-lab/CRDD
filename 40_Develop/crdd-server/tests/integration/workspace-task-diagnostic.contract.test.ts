@@ -26,7 +26,7 @@ import {
 
 const correlation = "11111111-2222-4333-8444-555555555555";
 const foreignAttempt = "aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee";
-const recoveryId = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+const recoveryId = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
 /**
  * Task相関を持つ診断event候補を構築する。
  * @responsibility Task相関を持つ診断event候補を構築する
@@ -82,7 +82,7 @@ const stagesFor = (rounds: readonly number[], swapped = false) =>
           : ("codex" as const),
       taskRole,
       taskAttempt: round,
-      recoveryId: `docker-task.${(2 * round + (taskRole === "reviewer" ? 1 : 0)).toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
+      recoveryId: `docker-task.00000000-0000-4000-8000-${(2 * round + (taskRole === "reviewer" ? 1 : 0)).toString(16).padStart(12, "0")}`,
     })),
   );
 
@@ -109,7 +109,7 @@ test("診断Collectorは17通知と4KiB超の正規通知を全量保持する",
     ...identity,
     operationId:
       index === 16 ? `OP-${"1".repeat(5000)}` : `OP-${123456 + index}`,
-    recoveryId: `docker-task.${(index + 1).toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
+    recoveryId: `docker-task.00000000-0000-4000-8000-${(index + 1).toString(16).padStart(12, "0")}`,
   }));
   for (const item of identities) {
     const text = frame(event({ operationId: item.operationId }));
@@ -243,7 +243,7 @@ test("境界終端診断は要求・応答・Receiptの停止点を完全相関�
         ...(mode === "attempt" ? { taskAttempt: 1 } : {}),
         ...(mode === "recovery"
           ? {
-              recoveryId: `docker-task.${"d".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`,
+              recoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
             }
           : {}),
         ...(mode === "extra" ? { text: "DO_NOT_RETAIN" } : {}),
@@ -256,7 +256,7 @@ test("境界終端診断は要求・応答・Receiptの停止点を完全相関�
             frame({
               ...value,
               operationId: `OP-${123456 + i}`,
-              recoveryId: `docker-task.${i.toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
+              recoveryId: `docker-task.00000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`,
             }),
           );
       const result = collector.finish(
@@ -338,7 +338,7 @@ test("境界終端の履歴のみ帰属は同exact参照一件に限定する", 
       recoveryCorrelationId: mode === "task" ? foreignAttempt : correlation,
       recoveryId:
         mode === "recovery"
-          ? `docker-task.${"d".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`
+          ? "docker-task.00000000-0000-4000-8000-dddddddddddd"
           : recoveryId,
     };
     const result = collector.finish(

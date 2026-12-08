@@ -18,9 +18,9 @@ import {
 } from "@qual-lab/crdd-ai-adapter";
 import { prepareProviderEnvironment } from "../../../ai-adapter/src/provider/validation.ts";
 import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
-import type { TestAttemptPlan } from "../support/executor-test.ts";
 import {
-  prepareAttempt,
+  type TestAttemptPlan,
+  prepareFixtureAttempt,
   resolveIsolationCommandInput,
   resolveProviderExecution,
 } from "../support/executor-test.ts";
@@ -50,7 +50,7 @@ test("用途構成はExecutorで一意に結合し固定条件差を拒否する
   );
   for (const provider of ["codex", "claude"] as const) {
     const synthetic = attemptPlan();
-    const original = prepareAttempt(
+    const original = prepareFixtureAttempt(
       { randomBytes: (size) => Buffer.alloc(size, 1) },
       {
         kind: "attempt",

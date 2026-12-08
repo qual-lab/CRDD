@@ -8,8 +8,10 @@
  * @scope Source、新品子Processと自己生成のRepository-local試験領域。Docker・AI・既存保存領域は利用しない。
  * @boundary Executor公開RootとCoordinatorの依存方向。
  */
-import type { DockerCommandExecutionClassification } from "../../../docker-isolation/src/execution/result.ts";
-import { classifyDockerCommandExecution } from "../../../docker-isolation/src/execution/result.ts";
+import {
+  type DockerCommandExecutionClassification,
+  classifyDockerCommandExecution,
+} from "../../../docker-isolation/src/execution/result.ts";
 import type { DockerCommandSession } from "../../../docker-isolation/tests/support/session.ts";
 import { createDockerIsolationRuntime } from "../support/isolation-execution.ts";
 

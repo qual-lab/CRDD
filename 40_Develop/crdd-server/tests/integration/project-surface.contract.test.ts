@@ -24,12 +24,11 @@ import {
   type OwnerArtifactCatalog,
   readArtifactSelection,
   readAuthorizedOwnerArtifactCatalog,
-  readOwnerArtifact,
-  readOwnerArtifactCatalog,
   readLocalProjectContextDocument,
-  readRepositoryReleasePlan,
+  readOwnerArtifact,
 } from "../../src/service/project-context.ts";
-import { createLocalRecords } from "../../src/service/records.ts";
+import { createLocalRecordOperations } from "../../src/service/record-access.ts";
+import { readRepositoryReleaseProjection } from "../../src/service/roadmap.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
@@ -37,7 +36,7 @@ const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
 
 /** 概要とは独立した、選んだリポジトリの記録一覧を取得する。 */
 async function readDedicatedRecordLists(root: string, repositoryId: string) {
-  const records = createLocalRecords(
+  const records = createLocalRecordOperations(
     root,
     repositoryId,
     new AbortController().signal,
@@ -85,7 +84,7 @@ test("共通Project Contextと専用一覧は未構成Capabilityを明示する"
     () => {},
   );
   assert.equal(catalog.state, "available");
-  const plan = await readRepositoryReleasePlan(repositoryRoot);
+  const plan = await readRepositoryReleaseProjection(repositoryRoot);
   assert.equal(plan.state, "available");
   const release = parseRepositoryReleaseProjectionMarkdown(
     await readFile(
@@ -169,6 +168,37 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
     },
   );
   syncBuiltinESMExports();
+  const expected = {
+    projectId: "project.fixture",
+    repositoryId: "project.fixture.owner-header",
+    repositoryRole: "development",
+  };
+  const readCatalog = async (references: string) => {
+    const sections = [
+      "今どうなっているか",
+      "何が危ない、または止まっているか",
+      "今、人間が決めることは何か",
+      "なぜこの状態・判断になったか",
+      "次に何をすべきか",
+    ];
+    await writeFile(
+      path.join(root, "PROJECT_CONTEXT.md"),
+      [
+        "# Project Context",
+        `Project ID: ${expected.projectId}`,
+        `Repository ID: ${expected.repositoryId}`,
+        `Repository Role: ${expected.repositoryRole}`,
+        ...sections.map(
+          (heading, index) =>
+            `\n## ${index + 1}. ${heading}\n\n| 項目 | 内容 |\n| --- | --- |\n| 試験 | 固定 |\n`,
+        ),
+        references.startsWith("## ")
+          ? references
+          : `## 正本の参照\n${references}`,
+      ].join("\n"),
+    );
+    return readAuthorizedOwnerArtifactCatalog(root, expected, () => {});
+  };
   try {
     for (const fixed of [
       "99_Roadmap/01_Roadmap.md",
@@ -185,8 +215,7 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
     await mkdir(path.dirname(file), { recursive: true });
     const longBody = "# long path\ncomplete body\n";
     await writeFile(file, longBody);
-    const longCatalog = await readOwnerArtifactCatalog(
-      root,
+    const longCatalog = await readCatalog(
       [
         "## 正本の参照",
         `[long](${relative}#first)`,
@@ -249,10 +278,7 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
     ] as const) {
       await writeFile(file, body);
       reads = closes = 0;
-      const catalog = await readOwnerArtifactCatalog(
-        root,
-        `[case](${relative})`,
-      );
+      const catalog = await readCatalog(`[case](${relative})`);
       assert.equal(catalog.state, "available");
       assert.equal(
         catalog.artifacts.find((entry) => entry.relativePath === relative)
@@ -270,7 +296,7 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
       await writeFile(file, "# original\n");
       closes = 0;
       assert.equal(
-        (await readOwnerArtifactCatalog(root, `[case](${relative})`)).state,
+        (await readCatalog(`[case](${relative})`)).state,
         "unknown",
         fault,
       );
@@ -279,15 +305,9 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
     }
     fault = "";
     await rm(file);
-    assert.equal(
-      (await readOwnerArtifactCatalog(root, `[case](${relative})`)).state,
-      "unknown",
-    );
+    assert.equal((await readCatalog(`[case](${relative})`)).state, "unknown");
     await mkdir(file);
-    assert.equal(
-      (await readOwnerArtifactCatalog(root, `[case](${relative})`)).state,
-      "unknown",
-    );
+    assert.equal((await readCatalog(`[case](${relative})`)).state, "unknown");
     const outside = path.join(fixtureRoot, "outside");
     await mkdir(outside);
     const outsideFile = path.join(outside, "outside.md");
@@ -297,18 +317,14 @@ test("Owner文書は旧容量境界を超えて見出しと本文を返し終了
       path.join(root, "linked.md"),
       "file",
     );
-    assert.equal(
-      (await readOwnerArtifactCatalog(root, "[linked](linked.md)")).state,
-      "unknown",
-    );
+    assert.equal((await readCatalog("[linked](linked.md)")).state, "unknown");
     await fs.promises.symlink(
       outside,
       path.join(root, "external"),
       process.platform === "win32" ? "junction" : "dir",
     );
     assert.equal(
-      (await readOwnerArtifactCatalog(root, "[external](external/outside.md)"))
-        .state,
+      (await readCatalog("[external](external/outside.md)")).state,
       "unknown",
     );
   } finally {
@@ -413,7 +429,7 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
     assert.equal(meeting.meetingId, "MTG-000042");
     assert.equal(meeting.pendingOutcomeCount, 1);
     assert.equal(
-      (await readRepositoryReleasePlan(fixtureRoot)).state,
+      (await readRepositoryReleaseProjection(fixtureRoot)).state,
       "not_configured",
     );
 
@@ -424,7 +440,7 @@ test("TopicとMeetingの正本を検証済み一覧へ投影する", async () =>
       "# Releases\n\n日付: 不明\n",
       "utf8",
     );
-    assert.deepEqual(await readRepositoryReleasePlan(fixtureRoot), {
+    assert.deepEqual(await readRepositoryReleaseProjection(fixtureRoot), {
       state: "unknown",
       projection: null,
       reason: "release_projection_invalid",

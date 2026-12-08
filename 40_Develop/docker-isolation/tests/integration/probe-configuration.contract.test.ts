@@ -14,14 +14,15 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
-import { dockerContainerConfigurationMatches } from "../../src/cleanup/configuration.ts";
+import {
+  dockerContainerConfigurationMatches,
+  type DockerContainerConfigurationExpectation,
+} from "../../src/cleanup/configuration.ts";
 import {
   cleanupDockerContainer,
   inspectDockerContainer,
   observeDockerContainerAbsence,
 } from "../../src/cleanup/container.ts";
-
-import type { DockerContainerConfigurationExpectation } from "../../src/cleanup/configuration.ts";
 
 /**
  * 検証済みRepository内の三mountと独立したinspect正対照を作る。

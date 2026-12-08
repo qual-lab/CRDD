@@ -30,7 +30,7 @@ import {
   type TestAttemptPlan,
 } from "../../../executor/tests/support/executor-test.ts";
 import { planDockerIsolationCommands } from "../../../executor/tests/support/isolation-plan.ts";
-import { bindTaskCliCancellationSignals } from "../../src/cli/command.ts";
+import { bindCliCancellationSignals } from "../../src/cli/command.ts";
 import { createLifecycleNoticeReporter } from "../../src/lifecycle/environment.ts";
 import {
   attemptSelection,
@@ -472,7 +472,7 @@ test("実Controller出力のstart・handoff・completion相関をproducer所有p
     projectAttemptStartResult(
       Object.freeze({
         ...started,
-        recoveryId: `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`,
+        recoveryId: "docker-task.00000000-0000-4000-8000-111111111111",
       }),
       handedOffRecoveryId,
       "OP-123456",
@@ -648,7 +648,8 @@ test("実Controllerのclean blockedとmanual blockedをexact projectionする", 
       Object.freeze({
         status: "blocked",
         reason: "docker_recovery_pending",
-        recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+        recoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
+        homeBinding: "d".repeat(64),
       }),
   });
   const manualBlocked = manualFixture.controller.start(
@@ -840,7 +841,7 @@ function createFixture(
       recoveryStartCount++;
       return Object.freeze({
         status: "ready" as const,
-        recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+        recoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
         recoveryCapability,
       });
     },
@@ -851,8 +852,7 @@ function createFixture(
       stableHomeHash: unknown,
     ) =>
       capability === recoveryCapability &&
-      recoveryId ===
-        `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}` &&
+      recoveryId === "docker-task.00000000-0000-4000-8000-dddddddddddd" &&
       management === managementCapability &&
       stableHomeHash === plan.stableLogicalHomeBindingHash,
     abandonRecovery: (capability: unknown) => capability === recoveryCapability,
@@ -2030,7 +2030,7 @@ test("Provider境界診断は実行構成とProcess・cleanup観測を本文な�
       taskRole: "executor",
       provider: "codex",
       operationId: "OP-123456",
-      recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+      recoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
       providerContainerCreatedObserved: true,
       providerProcessStartedObserved: true,
       providerProcessCompletionObserved: true,
@@ -3922,7 +3922,7 @@ for (const dockerCleanupConfirmed of [true, false]) {
     assert.equal(started.status, "started");
     const beforeSigint = process.listenerCount("SIGINT");
     const beforeSigterm = process.listenerCount("SIGTERM");
-    const binding = bindTaskCliCancellationSignals(() =>
+    const binding = bindCliCancellationSignals(() =>
       fixture.controller.cancel(
         started.controlCapability,
         fixture.managementCapability,
@@ -4255,7 +4255,7 @@ test("cleanup不明なら成功出力を破棄しmanual Recoveryへ閉じる", a
   assert.equal(result.manualRecoveryRequired, true);
   assert.equal(
     result.recoveryId,
-    `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+    "docker-task.00000000-0000-4000-8000-dddddddddddd",
   );
   assert.equal(result.resultSha256, null);
   assert.equal(result.resultBytes, 0);
@@ -4678,18 +4678,18 @@ test("Recovery開始成功形でもexact ID・Home binding・Capability不一致
     }),
     Object.freeze({
       status: "ready" as const,
-      recoveryId: `docker-task.${"a".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+      recoveryId: "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa",
       recoveryCapability: Object.freeze({}),
       abandonExpected: 1,
-      expectedRecoveryId: `docker-task.${"a".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+      expectedRecoveryId: "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa",
       expectedCleanupConfirmed: false,
     }),
     Object.freeze({
       status: "ready" as const,
-      recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+      recoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
       recoveryCapability: null,
       abandonExpected: 0,
-      expectedRecoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+      expectedRecoveryId: "docker-task.00000000-0000-4000-8000-dddddddddddd",
       expectedCleanupConfirmed: false,
     }),
   ] as const;
@@ -4737,7 +4737,7 @@ test("Recovery開始成功形でもexact ID・Home binding・Capability不一致
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Recovery成功unionはready exact形とopaque bindingを必須にしdurable IDを保持する", () => {
-  const exactId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const exactId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
   for (const malformed of [
     Object.freeze({
       recoveryId: exactId,
@@ -4794,13 +4794,14 @@ test("Recovery成功unionはready exact形とopaque bindingを必須にしdurabl
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Recovery初期化がexact ID付きで安全停止した場合は下位理由を公開分類してEffect 0を保つ", () => {
-  const exactId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const exactId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
   const fixture = createFixture({
     beginRecovery: () =>
       Object.freeze({
         status: "blocked" as const,
         reason: "docker_task_runtime_state_lock_release_unconfirmed",
         recoveryId: exactId,
+        homeBinding: "d".repeat(64),
       }),
   });
   const blocked = fixture.controller.start(
@@ -4832,13 +4833,14 @@ test("Recovery初期化がexact ID付きで安全停止した場合は下位理�
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Recovery初期化のexact IDは現在のProvider Home bindingと一致しなければ公開理由へ採用しない", () => {
-  const foreignId = `docker-task.${"a".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const foreignId = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
   const fixture = createFixture({
     beginRecovery: () =>
       Object.freeze({
         status: "blocked" as const,
         reason: "docker_task_runtime_state_lock_release_unconfirmed",
         recoveryId: foreignId,
+        homeBinding: "a".repeat(64),
       }),
   });
   const blocked = fixture.controller.start(
@@ -4868,7 +4870,7 @@ test("Recovery初期化のexact IDは現在のProvider Home bindingと一致し�
  * @boundary Controllerから初期化Owner照合への模擬接続。
  */
 test("Owner付き初期化停止は照合済み理由と回復参照を搬送する", () => {
-  const exactId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const exactId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
   const owner = Object.freeze({});
   const reason = "docker_task_runtime_state_lock_release_unconfirmed";
   for (const mode of [
@@ -4994,7 +4996,7 @@ test("Owner付き初期化停止は照合済み理由と回復参照を搬送す
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
 test("exact ID付き安全停止も余分field・accessor・Proxyから公開理由を採用しない", () => {
-  const exactId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const exactId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
   const accessor = Object.create(Object.prototype);
   Object.defineProperties(accessor, {
     status: { enumerable: true, value: "blocked" },
@@ -5046,7 +5048,7 @@ test("exact ID付き安全停止も余分field・accessor・Proxyから公開理
  * @boundary ERB-IT-002=Direct Boundary: coordinator Test Source→対象契約
  */
 test("Recovery bindingまたはabort不明はexact IDを保持してEffect 0へ閉じる", () => {
-  const exactId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+  const exactId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
   for (const abandonRecovery of [
     () => false,
     () => {

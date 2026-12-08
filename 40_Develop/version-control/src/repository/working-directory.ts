@@ -7,7 +7,7 @@
 import type { SpawnSyncReturns } from "node:child_process";
 import { runGitReadCommand } from "../git/read.ts";
 import { executeGit, inspectGitExternalFilters } from "../git/execute.ts";
-import { observeWorkspaceGitTarget } from "../worktree/crud.ts";
+import { observeWorkspaceGitTarget } from "./worktree-target.ts";
 import { isCommitId } from "./commit.ts";
 import { readWorktreeFileBytes } from "./files.ts";
 import { resolveVerifiedRepositoryRoot, type Repository } from "./location.ts";
@@ -20,35 +20,6 @@ type StageInspection = Readonly<{
   authorize: () => boolean;
   containsSecret: (bytes: Uint8Array) => boolean;
 }>;
-
-/** 作成受付用にcheckoutを含むfilterを確認し、通常Indexを変えず変更の有無を返す。 @trace ARCH-000009 */
-export function readWorktreeCreationDirty(repository: Repository): boolean {
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (root === null) throw Error("verified_repository_root_required");
-  const filters = inspectGitExternalFilters(root, {}, true);
-  if (
-    filters.error ||
-    filters.signal ||
-    filters.status !== 1 ||
-    filters.stdout.length !== 0 ||
-    filters.stderr.length !== 0
-  )
-    throw Error("working_tree_status_unavailable");
-  const result = executeGit(root, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=normal",
-  ]);
-  if (
-    result.error ||
-    result.signal ||
-    result.status !== 0 ||
-    result.stderr.length !== 0
-  )
-    throw Error("working_tree_status_unavailable");
-  return result.stdout.length > 0;
-}
 
 /** 選択Path以外を追加せず、Root逸脱・option・重複をEffect前に拒否する。 */
 function changePaths(

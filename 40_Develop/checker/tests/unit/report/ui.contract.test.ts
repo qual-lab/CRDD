@@ -16,8 +16,16 @@ import {
   parseUiComponent,
   parseUiScreen,
   parseUiVisualBaseline,
+  inspectUiConsistency,
+  parseUiAnalysis,
+  parseUiDefinition,
+  parseUiDetailIndex,
+  parseUiIndex,
 } from "@qual-lab/crdd-document-model";
-import { mapSpecDomainIssueToFinding } from "../../../src/report/convert.ts";
+import {
+  mapSpecDomainIssueToFinding,
+  mapUiDomainIssueToFinding,
+} from "../../../src/report/convert.ts";
 
 /**
  * 通常Detail四種類の実Parser診断をCheckerの四fieldへ配送する。
@@ -98,15 +106,6 @@ test("Screenの局所診断は種類別codeと失敗理由を保持する", () =
     /invalid_artifact_domain_issue_detail/u,
   );
 });
-
-import {
-  inspectUiConsistency,
-  parseUiAnalysis,
-  parseUiDefinition,
-  parseUiDetailIndex,
-  parseUiIndex,
-} from "@qual-lab/crdd-document-model";
-import { mapUiDomainIssueToFinding } from "../../../src/report/convert.ts";
 
 /**
  * UI診断の四項目と拒否境界を確認する。

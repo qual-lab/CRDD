@@ -9,12 +9,14 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DockerResourceReceipts } from "../support/cleanup.ts";
 import { captureAuthenticationResources } from "../support/authentication/cleanup.ts";
 import { cleanupDockerResource } from "../../src/cleanup/operations.ts";
 import type { DockerResourceExpectation } from "../../src/cleanup/types.ts";
 import { discoverSubmittedDockerResource } from "../../src/cleanup/resource.ts";
-import { cleanupResourceSet } from "../support/cleanup.ts";
+import {
+  type DockerResourceReceipts,
+  cleanupResourceSet,
+} from "../support/cleanup.ts";
 
 /**
  * 入力読取りでaccessorを実行せず、元計画の順序・種類・実IDだけを採用する。

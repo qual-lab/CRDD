@@ -22,6 +22,7 @@ import {
 } from "@qual-lab/crdd-execution-model";
 import { createResourceBookFixture } from "../../../execution-model/tests/support/resource-operation.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
+import { createCapabilityKind } from "../../src/lifecycle/capability.ts";
 import {
   persistDockerRestartCheckpoint,
   prepareDockerRestart,
@@ -82,6 +83,12 @@ const body = [
 ]
   .map((name) => sourceDeclaration(source, name))
   .join("\n");
+const publicationFaults = [
+  "publication_unconfirmed",
+  "lock_unconfirmed",
+  "authorization_changed",
+  "publication_then_revoked",
+] as const;
 /**
  * 再起動の現在Scopeと独立した資源・Host・排他を用意する。
  * @responsibility 不変Sourceだけを共有し、各条件のMap・Owner・保存候補は分離する。
@@ -91,8 +98,8 @@ const body = [
 function fixture() {
   const first = "a".repeat(64),
     second = "b".repeat(64);
-  const token = `docker-task.${first}.${first}.${first}`;
-  const secondToken = `docker-task.${second}.${second}.${second}`;
+  const token = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
+  const secondToken = "docker-task.00000000-0000-4000-8000-bbbbbbbbbbbb";
   const root = Object.freeze({});
   const acquired: string[] = [],
     released: string[] = [],
@@ -101,8 +108,17 @@ function fixture() {
     writes = 0,
     rootValid = true,
     ownerLive = true;
-  let changeAtRead = false,
-    writerFault = false;
+  let changeAtRead = false;
+  let interruptedPublication = false;
+  const resumedPublications: string[] = [];
+  let writerFault: (typeof publicationFaults)[number] | null = null;
+  const writeFailure = () => {
+    if (writerFault === "publication_then_revoked") {
+      rootValid = false;
+      return { status: "unconfirmed", reason: "publication_unconfirmed" };
+    }
+    return { status: "unconfirmed", reason: writerFault };
+  };
   let acquireFault: string | null = null,
     releaseFault: "false" | "throw" | null = null;
   let initializationFailure: { id: string; descriptorClosed: boolean } | null =
@@ -115,7 +131,10 @@ function fixture() {
     kind: "docker_task" as const,
     recoveryId,
     identitySha256: nonce,
-    identityJson: JSON.stringify({ operationId }),
+    identityJson: JSON.stringify({
+      operationId,
+      stableLogicalHomeBindingHash: nonce,
+    }),
     phase: "executing",
     outcome: null as Readonly<{ cleanupConfirmed: boolean }> | null,
     lease: "held",
@@ -151,7 +170,6 @@ function fixture() {
     "root",
     { value: root },
   );
-  const maps = new WeakMap();
   const acquire = (id: string) => {
     acquired.push(id);
     if (initializationFailure?.id === id)
@@ -191,7 +209,8 @@ function fixture() {
         {
           recoveryId: value.recoveryId,
           identitySha256: value.identitySha256,
-          home: parsed.stableLogicalHomeBindingHash,
+          home: JSON.parse(value.identityJson)
+            .stableLogicalHomeBindingHash as string,
           host: JSON.parse(value.identityJson).operationId as string,
           version: { revision, payloadSha256: "0".repeat(64) },
           hostVersion: { revision: 1, payloadSha256: "1".repeat(64) },
@@ -238,7 +257,7 @@ function fixture() {
     createHash,
     isDeepStrictEqual,
     parseDockerTaskRecoveryId,
-    dockerRecoveryPreparations: maps,
+    dockerRecoveryPreparations: createCapabilityKind(),
     normalizeDockerRestartScope: (values: string[]) =>
       Object.freeze([...new Set(values)].sort()),
     borrowCoordinatorRecoveryRepository: (candidate: unknown) =>
@@ -253,10 +272,27 @@ function fixture() {
     acquireProviderHomeLock: (home: string) => acquire(`home:${home}`),
     recoveryStorageInput: (root: unknown) => root,
     observeWorkMaintenanceStorage: () => "work",
-    inspectWorkDockerRestartScope: (_root: unknown, id: string) => {
+    inspectWorkDockerRestartScope: (
+      _root: unknown,
+      id: string,
+      mode?: "prepare",
+    ) => {
       reads++;
       if (changeAtRead && reads >= 2) revision++;
+      if (interruptedPublication && mode === "prepare")
+        return { status: "recovery_required" };
       return currentScope(id);
+    },
+    resumeWorkDockerRestartCheckpoint: (
+      storage: unknown,
+      id: string,
+      ownerCurrent: () => boolean,
+    ) => {
+      assert.equal(storage, repository);
+      assert.equal(id, token);
+      assert.equal(ownerCurrent(), true);
+      resumedPublications.push(id);
+      return writeFailure();
     },
     saveWorkDockerRestartCheckpoint: (
       _repository: unknown,
@@ -269,8 +305,7 @@ function fixture() {
       const actual = currentScope(id);
       if (!isDeepStrictEqual(before, actual)) return { status: "blocked" };
       writes++;
-      if (writerFault)
-        return { status: "unconfirmed", reason: "lock_unconfirmed" };
+      if (writerFault) return writeFailure();
       const checkpoint = structuredClone(next);
       operations = operations.map((value) =>
         value.recoveryId === id
@@ -280,7 +315,6 @@ function fixture() {
       revision++;
       return { status: "saved", checkpoint, scope: currentScope(id) };
     },
-    observeDockerOperationUncertainty: () => ({ locks: [] }),
   };
   const api = runInThisContext(
     `(dependencies)=>{const {${Object.keys(context).join(",")}}=dependencies;\n${body}\nreturn {prepare:prepareDockerRestart,verify:verifyDockerRestartPreparation,persist:persistDockerRestartCheckpoint,release:releaseDockerRestartPreparation,finalize:finalizeDockerRestartPreparation};}`,
@@ -293,6 +327,7 @@ function fixture() {
     acquired,
     released,
     events,
+    resumedPublications,
     repository,
     hosts,
     get operations() {
@@ -310,7 +345,10 @@ function fixture() {
     set changeAtRead(value: boolean) {
       changeAtRead = value;
     },
-    set writerFault(value: boolean) {
+    set interruptedPublication(value: boolean) {
+      interruptedPublication = value;
+    },
+    set writerFault(value: typeof writerFault) {
       writerFault = value;
     },
     set releaseFault(value: typeof releaseFault) {
@@ -368,7 +406,7 @@ test("不正Rootと別対象は現在準備の取得前に止まる", () => {
     const f = fixture();
     const result = f.api.prepare(
       fault === "target"
-        ? `docker-task.${"d".repeat(64)}.${"d".repeat(64)}.${"d".repeat(64)}`
+        ? "docker-task.00000000-0000-4000-8000-dddddddddddd"
         : fault === "invalid"
           ? "invalid"
           : f.token,
@@ -435,7 +473,15 @@ test("後段取得失敗は成功済み排他だけを逆順に全解放する",
  * @boundary ERB-IT-014=Related 2 Blocks: 解放済み同Owner→終端Writer。
  */
 test("解放済みOwnerは同要求の終端だけを一度確定する", () => {
-  for (const fault of ["normal", "false", "throw", "storage"] as const) {
+  for (const fault of [
+    "normal",
+    "false",
+    "throw",
+    "lock_unconfirmed",
+    "authorization_changed",
+    "publication_unconfirmed",
+    "publication_then_revoked",
+  ] as const) {
     const f = fixture(),
       p = f.api.prepare(f.token, f.root);
     const initial = {
@@ -481,7 +527,8 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
     if (fault === "false" || fault === "throw") f.releaseFault = fault;
     f.api.release(p.capability);
     assert.deepEqual(f.released, [...f.acquired].reverse());
-    if (fault === "storage") f.writerFault = true;
+    if (fault !== "normal" && fault !== "false" && fault !== "throw")
+      f.writerFault = fault;
     const finalized = f.api.finalize(p.capability, technical);
     const target = f.operations[0];
     assert.ok(target?.kind === "docker_task");
@@ -489,8 +536,14 @@ test("解放済みOwnerは同要求の終端だけを一度確定する", () => 
       cleanup: string;
       result: { status: string } | null;
     };
-    if (fault === "storage") {
+    if (fault !== "normal" && fault !== "false" && fault !== "throw") {
       assert.equal(finalized.status, "blocked");
+      assert.equal(finalized.snapshotConfirmed, false);
+      assert.equal(finalized.lockReleased, fault === "publication_unconfirmed");
+      assert.equal(
+        finalized.cleanupConfirmed,
+        fault === "publication_unconfirmed",
+      );
       assert.equal(checkpoint.cleanup, "pending");
       assert.equal(checkpoint.result, null);
     } else {
@@ -644,19 +697,58 @@ test("要求保存は同じ対象slotだけ更新し不明後に再発行しな�
   assert.equal(f.writes, 0);
   assert.equal(f.api.persist(prepared.capability, value), true);
   assert.equal(JSON.stringify(f.operations[1]), otherBefore);
-  f.writerFault = true;
-  assert.equal(
-    f.api.persist(prepared.capability, {
+  assert.equal(f.api.release(prepared.capability), true);
+
+  for (const fault of publicationFaults) {
+    const candidate = fixture();
+    const p = candidate.api.prepare(candidate.token, candidate.root);
+    const initial = {
       ...value,
-      request: "unknown",
-      cleanup: "pending",
-    }),
-    false,
-  );
-  const writes = f.writes;
-  assert.equal(f.api.persist(prepared.capability, value), false);
-  assert.equal(f.writes, writes);
-  f.api.release(prepared.capability);
+      requestId: p.requestId,
+      scopeSha256: p.scopeSha256,
+    };
+    assert.equal(candidate.api.persist(p.capability, initial), true);
+    const before = structuredClone(candidate.operations);
+    const checkpoint = { ...initial, request: "unknown", cleanup: "pending" };
+    const writes = candidate.writes;
+    candidate.writerFault = fault;
+    assert.equal(candidate.api.persist(p.capability, checkpoint), false);
+    assert.equal(candidate.writes, writes + 1);
+    assert.equal(candidate.api.persist(p.capability, checkpoint), false);
+    assert.equal(candidate.writes, writes + 1);
+    assert.deepEqual(candidate.operations, before);
+    assert.equal(
+      candidate.api.release(p.capability),
+      fault === "publication_unconfirmed",
+      fault,
+    );
+    assert.deepEqual(candidate.released, [...candidate.acquired].reverse());
+  }
+});
+
+/** 途中版の再確定が不明なら取得・発行へ進まず、後片付け結果だけを区別する。 @trace ERB-IT-014 */
+test("再起動途中版の再確定は保存だけが未確認の場合と失効・短期ロック不明を分ける", () => {
+  for (const fault of publicationFaults) {
+    const f = fixture();
+    f.interruptedPublication = true;
+    f.writerFault = fault;
+    const before = structuredClone(f.operations);
+    const result = f.api.prepare(f.token, f.root);
+    const cleanupConfirmed = fault === "publication_unconfirmed";
+    assert.equal(result.status, "blocked", fault);
+    assert.equal(result.primaryFailure, "docker_restart_record_unconfirmed");
+    assert.equal(result.cleanupConfirmed, cleanupConfirmed, fault);
+    assert.equal(
+      result.cleanupFailure,
+      cleanupConfirmed ? null : "docker_restart_cleanup_unconfirmed",
+    );
+    assert.equal(result.capability, undefined);
+    assert.deepEqual(f.resumedPublications, [f.token]);
+    assert.deepEqual(f.acquired, []);
+    assert.deepEqual(f.released, []);
+    assert.equal(f.writes, 0);
+    assert.deepEqual(f.operations, before);
+  }
 });
 
 /** 後段の新規Lock残存を先行Lockの解放成功で消さない。 @trace ERB-IT-014 */

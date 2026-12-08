@@ -1,6 +1,7 @@
 /**
  * Workbench合成診断の説明文観測を、Providerなしで検査する。
  * @packageDocumentation
+ * @responsibility 試行の診断要約から内部情報を外し、実行に用いる子モジュールの読込み境界を確認する。
  * @trace ERB-IT-002
  * @level IT
  * @scope 元normalizerとの同値、表示の閉形式、専用子のModule接続と終了。
@@ -171,7 +172,7 @@ const report = (remediation = false) => {
       provider: index % 2 === 0 ? "codex" : "claude",
       taskRole: index % 2 === 0 ? "executor" : "reviewer",
       round: Math.floor(index / 2),
-      recoveryId: `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${String(index + 3).repeat(64)}`,
+      recoveryId: `docker-task.00000000-0000-4000-8000-${(index + 3).toString(16).padStart(12, "0")}`,
     }),
   );
   const target = {
@@ -524,9 +525,9 @@ test("summary観測は新品子Processの正式consumerへ接続する", () => {
       for (const provider of ['codex','claude']) {
         const role=provider==='codex'?'executor':'reviewer';
         const management={}, recovery={};
-        const recoveryId='docker-task.'+'d'.repeat(64)+'.'+'e'.repeat(64)+'.'+'f'.repeat(64);
+        const recoveryId='docker-task.00000000-0000-4000-8000-dddddddddddd';
         const root='C:/synthetic-not-accessed';
-        const plan=module.prepareIsolationAttempt({randomBytes:size=>Buffer.alloc(size,1)},{
+        const plan=module.prepareAttempt({randomBytes:size=>Buffer.alloc(size,1)},{
           kind:'attempt',purpose:'task',taskRole:role,input:'synthetic',additionalHosts:[],taskWorkload:${JSON.stringify(workload)},
           selection:{provider,modelIdentifier:provider==='codex'?'gpt-6.1-sol':'opus',identifierKind:provider==='codex'?'exact':'alias',reasoningEffort:'medium',purpose:'task'},
           target:{provider,operationId:'OP-123456',workspaceSourcePath:root+'/work',temporarySourcePath:root+'/tmp',

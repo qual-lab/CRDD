@@ -1,5 +1,6 @@
 /**
  * 異なる作業領域の試行が公開HTTPから独立して進むことを確認する。
+ * @responsibility 公開HTTPから複数の作業領域を実行し、一方の失敗や取消が他方に伝播しないことを確認する。
  * @trace PRL-ST-004
  * @trace PRL-ST-009
  * @level ST
@@ -11,14 +12,14 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { fileURLToPath } from "node:url";
 import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
 import { getRepository } from "@qual-lab/crdd-version-control";
 import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import type { WorkAttemptFixtureStage } from "../../../coordinator/tests/support/work-attempt-isolation.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { EXECUTION_ACTIVITY_TOOL } from "../../src/transport/operation-catalog.ts";
+import { activityReadOperation } from "../../src/transport/catalog.ts";
 import {
   invokeMcpRequest,
   MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -139,9 +140,11 @@ function startServer(
         if (index >= 0)
           return events.splice(index, 1)[0] as Extract<Event, { kind: K }>;
         if (joined) break;
-        await delay(30, undefined, { signal }).catch((error: unknown) => {
-          if (!signal.aborted) throw error;
-        });
+        await waitForWorkTimer(30, undefined, { signal }).catch(
+          (error: unknown) => {
+            if (!signal.aborted) throw error;
+          },
+        );
       }
       return assert.fail(
         `${role}: fixture ${kind} not observed\n${diagnostics}`,
@@ -152,7 +155,7 @@ function startServer(
       const joinedWithin = () =>
         Promise.race([
           closed.then(() => true),
-          delay(5_000, false, { ref: false }),
+          waitForWorkTimer(5_000, false, { ref: false }),
         ]);
       if (joined || (await joinedWithin())) return;
       if (child.exitCode === null && child.signalCode === null && !child.killed)
@@ -342,9 +345,8 @@ async function prepareWorkspaceTask(
     acceptUncommittedChangesExcluded: true,
   });
   assert.equal(workspace.status, 201, await workspace.text());
-  const taskId = `parallel-${label}`;
   const task = await api.post("tasks", {
-    id: taskId,
+    title: `並行実行のTask ${label}`,
     objectiveId: null,
     definition: {
       instruction: "合成の作業結果を確認する",
@@ -353,7 +355,10 @@ async function prepareWorkspaceTask(
       readPaths: [],
     },
   });
-  assert.equal(task.status, 201, await task.text());
+  const created = await task.json();
+  assert.equal(task.status, 201, JSON.stringify(created));
+  const taskId = created.id as string;
+  assert.match(taskId, /^[a-f0-9-]{36}$/u);
   return { workspaceId, taskId };
 }
 
@@ -543,7 +548,7 @@ async function exerciseParallel(
         Date.now() < deadline,
         `${attempt.taskId}: release not observed`,
       );
-      await delay(150);
+      await waitForWorkTimer(150);
     }
     const state = await attempt.state();
     assert.equal(state.state, "terminal", JSON.stringify(state));
@@ -823,12 +828,10 @@ for (const mode of ["direct", "isolated"] as const) {
       assert.notEqual(staged, git(tree, "rev-parse", "HEAD:sample.txt"));
       const index = path.join(root, ".git", "index");
       const previousIndex = fs.readFileSync(index);
-      const objectiveId = "objective-sequence";
-      const ids = ["task-a", "task-b"];
-      await expectPost(
+      const { id: objectiveId } = await expectPost(
         "objectives",
         {
-          id: objectiveId,
+          title: "前の編集を引き継ぐObjective",
           definition: {
             purpose: "編集を引き継ぐ",
             acceptanceCriteria: ["二Taskを完了する"],
@@ -836,13 +839,14 @@ for (const mode of ["direct", "isolated"] as const) {
         },
         201,
       );
-      for (const [i, id] of ids.entries())
-        await expectPost(
+      assert.match(objectiveId, /^[a-f0-9-]{36}$/u);
+      const createTask = async (title: string, requires?: string[]) => {
+        const { id } = await expectPost(
           "tasks",
           {
-            id,
+            title,
             objectiveId,
-            ...(i === 1 && { requires: [ids[0]] }),
+            ...(requires && { requires }),
             definition: {
               instruction: "合成の追記",
               acceptanceCriteria: ["追記を確認"],
@@ -852,6 +856,14 @@ for (const mode of ["direct", "isolated"] as const) {
           },
           201,
         );
+        assert.match(id, /^[a-f0-9-]{36}$/u);
+        return id as string;
+      };
+      const firstTaskId = await createTask("前のTask");
+      const ids = [
+        firstTaskId,
+        await createTask("次のTask", [firstTaskId]),
+      ] as const;
       const started = await expectPost(
         `objectives/${objectiveId}/start`,
         { workspaceId },
@@ -916,7 +928,7 @@ for (const mode of ["direct", "isolated"] as const) {
           Date.now() < deadline,
           `objective completion unobserved: ${JSON.stringify(progress)}`,
         );
-        await delay(300);
+        await waitForWorkTimer(300);
       }
       const records = [
         path.join(area, "works", "objectives", `${objectiveId}.json`),
@@ -988,7 +1000,7 @@ for (const mode of ["direct", "isolated"] as const) {
               id: 1,
               method: "tools/call",
               params: {
-                name: EXECUTION_ACTIVITY_TOOL,
+                name: activityReadOperation.tool,
                 arguments: {
                   limit: 5,
                   ...(requestedRepositoryId && {
@@ -1049,7 +1061,7 @@ for (const mode of ["direct", "isolated"] as const) {
                 objectiveId,
                 status: "completed",
               },
-            ],
+            ].sort((a, b) => a.taskId.localeCompare(b.taskId)),
           );
         }
       }
@@ -1079,6 +1091,15 @@ test(
   "公開HTTPの同じ分割試行でCodexの編集をClaudeが読み取り専用で確認する",
   options,
   async (t) => {
+    const began = performance.now();
+    let phase = "repository_setup";
+    let verified = false;
+    t.after(() => {
+      if (!verified)
+        t.diagnostic(
+          `fixture_phase=${phase}; elapsed_ms=${Math.round(performance.now() - began)}`,
+        );
+    });
     const fixture = createRepositoryTestDirectory("server-work-parallel-");
     const directory = fixture.path;
     let server: ReturnType<typeof startServer> | undefined;
@@ -1092,8 +1113,10 @@ test(
     for (const provider of ["codex", "claude"])
       fs.mkdirSync(path.join(homes, provider), { recursive: true });
 
+    phase = "server_listening";
     server = startServer(directory, "reviewer", "edit-sample");
     const api = publicApi((await server.waitFor("listening")).address);
+    phase = "first_workspace_and_task";
     const { taskId, workspaceId } = await prepareWorkspaceTask(
       api,
       base,
@@ -1103,6 +1126,7 @@ test(
     const index = path.join(directory, ".git", "index");
     const originalIndex = fs.readFileSync(index);
     const originalText = fs.readFileSync(path.join(directory, "sample.txt"));
+    phase = "first_attempt_admission";
     const started = await api.post(`tasks/${taskId}/attempts`, { workspaceId });
     const issued = await started.json();
     assert.equal(started.status, 202, JSON.stringify(issued));
@@ -1114,6 +1138,7 @@ test(
       started.headers.get("Location"),
       `/api/repositories/${repositoryId}/${resource}`,
     );
+    phase = "first_review_started";
     assert.deepEqual(await server.waitFor("stage"), {
       kind: "stage",
       role: "reviewer",
@@ -1131,14 +1156,16 @@ test(
       `execution-model.dispatch.${createHash("sha256").update(workspaceId).digest("hex")}.lock`,
     );
     assert.ok(fs.existsSync(lease));
+    phase = "first_attempt_settlement";
     await server.send("release");
     for (let deadline = Date.now() + 45_000; fs.existsSync(lease); ) {
       assert.ok(
         Date.now() < deadline,
         "review did not release the attempt slot",
       );
-      await delay(150);
+      await waitForWorkTimer(150);
     }
+    phase = "first_attempt_evidence";
     const observed = await api.get(resource);
     assert.equal(observed.status, 200);
     const result = await observed.json();
@@ -1255,7 +1282,9 @@ test(
     assert.equal(recoveryNames.size, 3);
     // ServerとProvider Homeは再作成せず、次の試行も公開HTTPだけから動かす。
     for (const ordinal of [2, 3]) {
+      phase = `repeat_workspace_and_task_${ordinal}`;
       const next = await prepareWorkspaceTask(api, base, `review-${ordinal}`);
+      phase = `repeat_attempt_admission_${ordinal}`;
       const accepted = await api.post(`tasks/${next.taskId}/attempts`, {
         workspaceId: next.workspaceId,
       });
@@ -1268,6 +1297,7 @@ test(
         locks,
         `execution-model.dispatch.${createHash("sha256").update(next.workspaceId).digest("hex")}.lock`,
       );
+      phase = `repeat_review_started_${ordinal}`;
       assert.deepEqual(await server.waitFor("stage"), {
         kind: "stage",
         role: "reviewer",
@@ -1276,11 +1306,13 @@ test(
         home: "claude",
       });
       assert.ok(fs.existsSync(nextLease));
+      phase = `repeat_attempt_settlement_${ordinal}`;
       await server.send("release");
       for (let deadline = Date.now() + 45_000; fs.existsSync(nextLease); ) {
         assert.ok(Date.now() < deadline, "repeated attempt did not settle");
-        await delay(150);
+        await waitForWorkTimer(150);
       }
+      phase = `repeat_attempt_evidence_${ordinal}`;
       const observed = await api.get(
         `tasks/${next.taskId}/attempts/${attemptId}`,
       );
@@ -1324,6 +1356,7 @@ test(
       }
       priorRecords.set(attemptId, records);
     }
+    phase = "server_shutdown";
     await server.send("stop");
     const stopped = await server.waitFor("stopped");
     assert.deepEqual(stopped, {
@@ -1343,5 +1376,6 @@ test(
       fs.readFileSync(path.join(directory, "sample.txt")),
       originalText,
     );
+    verified = true;
   },
 );

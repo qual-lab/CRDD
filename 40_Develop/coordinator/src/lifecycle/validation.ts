@@ -8,7 +8,6 @@
 
 import { createHash } from "node:crypto";
 import { types } from "node:util";
-import { inspectAiSelectionChoice } from "@qual-lab/crdd-configuration-model";
 import {
   dockerProcessControllerPublicCompletionReasons,
   isResourceId,
@@ -17,7 +16,6 @@ import type {
   AttemptDiagnosticNotice,
   CompletionResult,
 } from "@qual-lab/crdd-executor";
-import type { TaskRunRequest } from "./types.ts";
 
 /**
  * own Data Valueを決定する。
@@ -322,92 +320,6 @@ function createExecutorStageResultDiagnostic(
     reportedPathCount: count,
     providerExecutionObservation: raw.providerExecutionObservation,
   });
-}
-
-/**
- * 公開要求をgetter／Proxyなしで固定する。
- * @responsibility 旧Bundle入力と暗黙Context読取りを拒否する。
- * @trace ARCH-000004
- * @input 未信頼要求。
- * @returns 検証済み要求又はnull。
- * @precondition 認可は別途現在値で評価する。
- * @postcondition 配列と本文は独立Snapshot。
- * @effect なし。
- * @failure 不正・不足・過剰は拒否。
- * @invariant 送信確認なしでは実行しない。
- * @boundary Surface入力。
- * @security 本文をlogへ出力しない。
- * @concurrency 同期検査。
- */
-export function inspectTaskRunRequest(raw: unknown): TaskRunRequest | null {
-  const keys = [
-    "requestId",
-    "mode",
-    "workType",
-    "prompt",
-    "contextReferences",
-    "allowedPaths",
-    "workspaceId",
-  ];
-  const r =
-    snapshotPlainRecord(raw, new Set([...keys, "choice"])) ??
-    snapshotPlainRecord(raw, new Set(keys));
-  const refs = snapshotPlainArray<string>(r?.contextReferences, 1);
-  const paths = snapshotPlainArray<string>(
-    r?.allowedPaths,
-    Number.MAX_SAFE_INTEGER,
-  );
-  const choice =
-    r && Object.hasOwn(r, "choice")
-      ? inspectAiSelectionChoice(r.choice)
-      : undefined;
-  if (
-    !r ||
-    Object.keys(r).length !== 7 + (Object.hasOwn(r, "choice") ? 1 : 0) ||
-    !validIdentity(r.requestId) ||
-    r.mode !== "workspace_edit" ||
-    !(
-      r.workType === null ||
-      (typeof r.workType === "string" &&
-        /^[a-z0-9][a-z0-9._-]*$/u.test(r.workType))
-    ) ||
-    (Object.hasOwn(r, "choice") && !choice) ||
-    typeof r.prompt !== "string" ||
-    r.prompt.trim().length === 0 ||
-    refs.status !== "ok" ||
-    refs.value.length !== 1 ||
-    refs.value[0] !== "PROJECT_CONTEXT.md" ||
-    paths.status !== "ok" ||
-    paths.value.some(
-      (p) => typeof p !== "string" || normalizeRepositoryRelativePath(p) !== p,
-    ) ||
-    new Set(paths.value).size !== paths.value.length ||
-    paths.value.length === 0 ||
-    !(
-      r.workspaceId === null ||
-      (typeof r.workspaceId === "string" &&
-        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(r.workspaceId))
-    )
-  )
-    return null;
-  return Object.freeze({
-    requestId: r.requestId,
-    mode: r.mode,
-    workType: r.workType,
-    prompt: r.prompt,
-    contextReferences: refs.value,
-    allowedPaths: paths.value,
-    workspaceId: r.workspaceId,
-    ...(choice
-      ? {
-          choice: Object.freeze({
-            provider: choice.provider,
-            model: choice.model,
-            effort: choice.effort,
-          }),
-        }
-      : {}),
-  }) as TaskRunRequest;
 }
 
 /**

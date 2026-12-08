@@ -490,7 +490,15 @@ function ObjectiveActivity({
             <option value="">実行目標を選択</option>
             {candidates.map((candidate) => (
               <option key={candidate.objectiveId} value={candidate.objectiveId}>
-                {candidate.objectiveId} /{" "}
+                {candidate.title}
+                {candidates.some(
+                  (other) =>
+                    other.objectiveId !== candidate.objectiveId &&
+                    other.title === candidate.title,
+                )
+                  ? ` (${candidate.objectiveId})`
+                  : ""}
+                {" / "}
                 {"deleting" in candidate
                   ? "削除中"
                   : coordinationLabels[candidate.coordinationState]}
@@ -544,7 +552,7 @@ function ObjectiveActivity({
             const { objectiveId } = deletion;
             if (
               window.confirm(
-                `Objective「${objectiveId}」の削除を続けます。残りの所属Taskも削除されます。同じIDで作り直されている場合は、現在のObjectiveとその所属Taskが削除されます。続けますか？`,
+                `Objective「${deletion.title}」（${objectiveId}）の削除を続けます。残りの所属Taskも削除されます。続けますか？`,
               )
             )
               void execute({
@@ -586,7 +594,7 @@ function ObjectiveActivity({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `Objective「${objectiveId}」と、所属するすべてのTask・試行記録を削除します。元に戻せません。削除してよいですか？`,
+                      `Objective「${chosen?.title ?? "タイトルなし"}」（${objectiveId}）と、所属するすべてのTask・試行記録を削除します。元に戻せません。削除してよいですか？`,
                     )
                   )
                     void execute({ kind: "deleteObjective", objectiveId });
@@ -624,53 +632,62 @@ function ObjectiveActivity({
               </button>
             )}
             <ul>
-              {observed.value.tasks.map(({ taskId, attempt }) => (
-                <li key={taskId}>
-                  {taskId}:{" "}
-                  {attempt
-                    ? `${workAttemptStatusLabel(attempt)} / ${attempt.attemptId}`
-                    : "未試行"}
-                  {attempt?.state === "terminal" &&
-                    attempt.review &&
-                    ` / ${workAttemptReviewLabel(attempt.review)}`}
-                  {attempt?.state === "terminal" &&
-                    attempt.reason === "independent_review_not_approved" &&
-                    " / 独立レビューで未承認"}
-                  {attempt?.state === "terminal" && attempt.review && (
-                    <WorkAttemptReviewDisclosure
-                      key={JSON.stringify([
-                        progressScope,
-                        taskId,
-                        attempt.attemptId,
-                      ])}
-                      repositoryId={repositoryId}
-                      taskId={taskId}
-                      attemptId={attempt.attemptId}
-                      browserSession={browserSession}
-                      generation={displayedGeneration}
-                    />
-                  )}
-                  {canWrite &&
-                    (attempt?.state === "dispatching" ||
-                      attempt?.state === "paused") &&
-                    attempt.availableActions?.includes("cancel") && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`${taskId}の試行の取消を要求`}
-                        onClick={() =>
-                          void execute({
-                            kind: "cancel",
-                            taskId,
-                            attemptId: attempt.attemptId,
-                          })
-                        }
-                      >
-                        試行の取消を要求
-                      </button>
+              {observed.value.tasks.map(
+                ({ taskId, title, attempt }, _, tasks) => (
+                  <li key={taskId}>
+                    {title}
+                    {tasks.some(
+                      (other) =>
+                        other.taskId !== taskId && other.title === title,
+                    )
+                      ? ` (${taskId})`
+                      : ""}
+                    :{" "}
+                    {attempt
+                      ? `${workAttemptStatusLabel(attempt)} / ${attempt.attemptId}`
+                      : "未試行"}
+                    {attempt?.state === "terminal" &&
+                      attempt.review &&
+                      ` / ${workAttemptReviewLabel(attempt.review)}`}
+                    {attempt?.state === "terminal" &&
+                      attempt.reason === "independent_review_not_approved" &&
+                      " / 独立レビューで未承認"}
+                    {attempt?.state === "terminal" && attempt.review && (
+                      <WorkAttemptReviewDisclosure
+                        key={JSON.stringify([
+                          progressScope,
+                          taskId,
+                          attempt.attemptId,
+                        ])}
+                        repositoryId={repositoryId}
+                        taskId={taskId}
+                        attemptId={attempt.attemptId}
+                        browserSession={browserSession}
+                        generation={displayedGeneration}
+                      />
                     )}
-                </li>
-              ))}
+                    {canWrite &&
+                      (attempt?.state === "dispatching" ||
+                        attempt?.state === "paused") &&
+                      attempt.availableActions?.includes("cancel") && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`${taskId}の試行の取消を要求`}
+                          onClick={() =>
+                            void execute({
+                              kind: "cancel",
+                              taskId,
+                              attemptId: attempt.attemptId,
+                            })
+                          }
+                        >
+                          試行の取消を要求
+                        </button>
+                      )}
+                  </li>
+                ),
+              )}
             </ul>
           </>
         ) : (

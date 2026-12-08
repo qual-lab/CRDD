@@ -10,18 +10,14 @@
 
 import { createMcpHandler, ProtocolError } from "@modelcontextprotocol/server";
 import {
-  inspectProtocolRequest,
   acceptMcpRequest,
-  isMcpPublicRequest,
-} from "../../src/transport/mcp-protocol.ts";
-import {
   createMcpServerFactory,
+  inspectProtocolRequest,
+  isMcpPublicRequest,
+  type McpResponse,
   type McpServerDependencies,
-} from "../../src/transport/mcp-server.ts";
-import type {
-  McpResponse,
-  McpServerFactory,
-} from "../../src/transport/mcp-types.ts";
+  type McpServerFactory,
+} from "../../src/transport/mcp.ts";
 import {
   asMcpFixtureFactory,
   type McpFixtureSource,
@@ -29,6 +25,7 @@ import {
 
 /** 固定したSDKの版を使う試験要求の入力値。 */
 export const MCP_COORDINATOR_PROTOCOL_VERSION = "2026-07-28" as const;
+
 import {
   readFixtureMcpAuth,
   startMcpAuthenticatedStreamableHttp,

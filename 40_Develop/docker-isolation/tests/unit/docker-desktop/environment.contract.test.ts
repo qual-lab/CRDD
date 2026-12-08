@@ -42,6 +42,197 @@ const ISOLATION_SETTINGS = Object.freeze({
 });
 
 /**
+ * 固定一覧の実装を、元の子Processの代役で確認する。
+ * @trace ERB-UT-023
+ * @precondition versionはキャッシュから返せる。実Process・Dockerは起動しない。
+ * @stimulus 遅い一覧、期限、取消、終了不明とpipeの有無。
+ * @observation 発行argv、待機上限、終了確認、pipeの観測回数。
+ * @oracle 一覧の正しい応答と元子の終了が揃うまでreadyにしない。
+ * @cleanup メモリだけ。
+ */
+test("VMの起動確認は固定一覧だけを待ち、期限と元CLI終了を区別する", async () => {
+  const source = readFileSync(
+    new URL("../../../src/docker-desktop/engine.ts", import.meta.url),
+    "utf8",
+  );
+  const begin = source.indexOf("export async function observeDockerEngine(");
+  const end = source.indexOf("\n/**", begin);
+  assert.ok(begin > 0 && end > begin);
+  const body = stripTypeScriptTypes(source.slice(begin, end)).replace(
+    "export async",
+    "async",
+  );
+  let current = true;
+  let calls: string[] = [];
+  let observedPipe = "absent";
+  let close = true;
+  let reply: Promise<unknown>;
+  let now = 0;
+  const ready = {
+    status: 0,
+    signal: null,
+    stdout: "",
+    stderr: "",
+    outputExceeded: false,
+  };
+  const observe = runInNewContext(`${body};observeDockerEngine`, {
+    process: { platform: "win32" },
+    performance: { now: () => now },
+    observeTrustedDockerCli: () => ({ executablePath: "fixed-cli" }),
+    verifyTrustedDockerCliSnapshot: () => calls.push("snapshot"),
+    createDockerCliEnvironment: () => ({}),
+    startOwnedWindowsProcess: (
+      executable: string,
+      argv: string[],
+      _env: unknown,
+      stdin: unknown,
+    ) => {
+      assert.equal(executable, "fixed-cli");
+      assert.deepEqual(Array.from(argv), [
+        "--host",
+        "npipe:////./pipe/dockerDesktopLinuxEngine",
+        "container",
+        "ls",
+        "--quiet",
+        "--last",
+        "1",
+        "--no-trunc",
+      ]);
+      assert.equal(stdin, null);
+      calls.push("list");
+      return {
+        wait: (milliseconds: number) => {
+          calls.push(`wait:${milliseconds}`);
+          return reply;
+        },
+      };
+    },
+    finishOwnedProcess: async () => {
+      calls.push("close");
+      return { closed: close };
+    },
+    observeDockerEnginePipe: () => {
+      calls.push("pipe");
+      return { state: observedPipe, cleanup: "confirmed" };
+    },
+  }) as (
+    settings: IsolationSettings,
+    signal: AbortSignal,
+    remaining: () => number,
+    live: () => boolean,
+  ) => Promise<{ state: string; cleanup: string }>;
+  const live = () => current;
+  const defer = () => {
+    let resolve!: (value: unknown) => void;
+    const promise = new Promise<unknown>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  let signal = new AbortController();
+  const delayed = defer();
+  reply = delayed.promise;
+  const pending = observe(
+    ISOLATION_SETTINGS,
+    signal.signal,
+    () => 90_000,
+    live,
+  );
+  assert.deepEqual(calls, ["list", "wait:30000"]);
+  delayed.resolve(ready);
+  assert.equal((await pending).state, "ready");
+  assert.deepEqual(calls, ["list", "wait:30000", "close", "snapshot"]);
+
+  calls = [];
+  const expiredReply = defer();
+  reply = expiredReply.promise;
+  const lateReady = observe(
+    ISOLATION_SETTINGS,
+    signal.signal,
+    () => 60_000,
+    live,
+  );
+  now = 30_001;
+  expiredReply.resolve(ready);
+  assert.equal((await lateReady).state, "timed_out");
+  assert.deepEqual(calls, ["list", "wait:30000", "close"]);
+  now = 0;
+
+  for (const example of [
+    { result: null, cleanup: true, state: "timed_out", pipe: false },
+    { result: ready, cleanup: false, state: "unknown", pipe: false },
+    {
+      result: { ...ready, status: 1 },
+      cleanup: true,
+      state: "known_unavailable",
+      pipe: true,
+    },
+    {
+      result: { ...ready, status: 1, signal: "SIGTERM" },
+      cleanup: true,
+      state: "unknown",
+      pipe: false,
+    },
+    {
+      result: { ...ready, status: 1 },
+      cleanup: true,
+      state: "unknown",
+      pipe: true,
+      observedPipe: "present",
+    },
+  ]) {
+    calls = [];
+    close = example.cleanup;
+    observedPipe = example.observedPipe ?? "absent";
+    reply = Promise.resolve(example.result);
+    const observation = await observe(
+      ISOLATION_SETTINGS,
+      signal.signal,
+      () => 5_000,
+      live,
+    );
+    assert.equal(observation.state, example.state);
+    assert.equal(
+      observation.cleanup,
+      example.cleanup ? "confirmed" : "unknown",
+    );
+    assert.deepEqual(calls.slice(0, 3), ["list", "wait:5000", "close"]);
+    assert.equal(calls.includes("pipe"), example.pipe);
+  }
+
+  for (const cancel of [true, false]) {
+    calls = [];
+    signal = new AbortController();
+    const late = defer();
+    reply = late.promise;
+    const pending = observe(
+      ISOLATION_SETTINGS,
+      signal.signal,
+      () => 90_000,
+      live,
+    );
+    if (cancel) signal.abort();
+    else current = false;
+    late.resolve(ready);
+    assert.equal((await pending).state, "unknown");
+    assert.deepEqual(calls, ["list", "wait:30000", "close"]);
+  }
+  calls = [];
+  let remaining = 50;
+  const expiredBeforeSpawn = await observe(
+    ISOLATION_SETTINGS,
+    signal.signal,
+    () => remaining,
+    () => {
+      remaining = 0;
+      return true;
+    },
+  );
+  assert.equal(expiredBeforeSpawn.state, "timed_out");
+  assert.deepEqual(calls, []);
+});
+
+/**
  * @trace ERB-UT-023
  * @precondition 通常起動の実本文をメモリ内で実行する。時刻・Desktop・Engineは有限代役。
  * @stimulus 三値観測、一回起動、取消、失効、期限と終了失敗。
@@ -65,6 +256,47 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
     input: EnvironmentStartRequest,
     dependencies: unknown,
   ) => Promise<EnvironmentStartResult>;
+  let timeAtBoundary = 0;
+  const expiredDuringCheck = await run(
+    {
+      signal: new AbortController().signal,
+      verifyBoundary: () => {
+        timeAtBoundary = 90_000;
+        return true;
+      },
+    },
+    { observe: () => assert.fail("期限後の発行"), now: () => timeAtBoundary },
+  );
+  assert.equal(expiredDuringCheck.reason, "docker_environment_start_timeout");
+  for (const ready of [true, false]) {
+    const controller = new AbortController();
+    let report!: (value: { state: string; cleanup: string }) => void;
+    const response = new Promise((resolve) => {
+      report = resolve;
+    });
+    let finished = false;
+    const result = run(
+      { signal: controller.signal, verifyBoundary: () => true },
+      {
+        observe: () => response,
+        acquire: () => assert.fail("VMの応答を待つ間はDesktopを起動しない"),
+        now: () => 0,
+      },
+    ).then((value) => {
+      finished = true;
+      return value;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(finished, false);
+    report({ state: ready ? "ready" : "timed_out", cleanup: "confirmed" });
+    const observed = await result;
+    assert.equal(observed.status, ready ? "ready" : "blocked");
+    assert.equal(
+      observed.reason,
+      ready ? "docker_environment_ready" : "docker_environment_start_timeout",
+    );
+    assert.equal(observed.requestState, "not_issued");
+  }
   async function scenario(
     options: {
       initial?: EngineObservation["state"];
@@ -136,8 +368,8 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
           };
         },
         now: () => time,
-        wait: async () => {
-          time += 90_000;
+        wait: async (_signal: AbortSignal, milliseconds: number) => {
+          time += options.timeout ? 90_000 : milliseconds;
           if (options.abort) controller.abort();
         },
       },
@@ -203,6 +435,7 @@ test("通常起動は停止確認・一回発行・Engine応答・終了を別�
   }
   let effects = 0;
   const dependencies = {
+    now: () => 0,
     observe: () => {
       effects++;
       throw Error("no observation");
@@ -444,7 +677,8 @@ test("環境診断は読取りのみ、再起動は元要求と元Promiseをそ�
     }),
     mock.module("../../../src/docker-desktop/engine.ts", {
       namedExports: {
-        observeDockerEngine: () => {
+        observeDockerEngine: () => assert.fail("診断はVMを起こさない"),
+        inspectDockerEngine: () => {
           calls.push("engine");
           return engine;
         },

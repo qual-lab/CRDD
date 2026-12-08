@@ -30,22 +30,20 @@ import {
   type OwnedCommandHandle,
   startOwnedWindowsProcess,
 } from "../../../docker-isolation/src/process/start.ts";
-import type {
-  DockerResourceCleanupObservation,
-  DockerResourceReceipts,
-} from "../../../docker-isolation/tests/support/cleanup.ts";
 import {
+  type DockerResourceCleanupObservation,
+  type DockerResourceReceipts,
   cleanupResourceSet,
   planDockerRecoveryResourceExpectations,
 } from "../../../docker-isolation/tests/support/cleanup.ts";
-import type {
-  DockerCommandSession,
-  DockerIsolationCommand,
-  DockerSessionCleanup,
+import {
+  type DockerCommandSession,
+  type DockerIsolationCommand,
+  type DockerSessionCleanup,
+  startDockerCommandSession,
+  type DockerExecutionCallbacks,
 } from "../../../docker-isolation/tests/support/session.ts";
-import { startDockerCommandSession } from "../../../docker-isolation/tests/support/session.ts";
-import type { Lock, LockResult } from "@qual-lab/crdd-lock";
-import { acquireLock } from "@qual-lab/crdd-lock";
+import { type Lock, type LockResult, acquireLock } from "@qual-lab/crdd-lock";
 import type { DockerIsolationCommandInput } from "../../src/lifecycle/types.ts";
 import { planDockerIsolationCommands } from "./isolation-plan.ts";
 
@@ -53,8 +51,6 @@ export {
   describeDockerCommandSessionContract,
   startDockerCommandSessionCandidate,
 } from "../../../docker-isolation/tests/support/session.ts";
-
-import type { DockerExecutionCallbacks } from "../../../docker-isolation/tests/support/session.ts";
 
 /**
  * 実行資源の技術計画。相関値は許可ではない。

@@ -1,26 +1,26 @@
 /**
  * 起動プロセスの環境から、共有ログインと外部Git接続の設定だけを受け付ける。
+ * @responsibility 共有起動に必要な環境変数の組合せを検査し、認証・接続設定を組み立てる。
  * @trace ARCH-000012
  * @security 秘密は起動プロセスへ渡し、Repository設定・診断へ複製しない。
  */
-import { gitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
+import { gitHostConfigurationFailure } from "../git-host/host.ts";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import {
-  configuredGitHosts,
-  type GitHostConfiguration,
+  ConfiguredGitHosts,
   isGitHostCredentialEnvironment,
-} from "../service/git-host.ts";
-import type { EmbeddedMcpOAuthOptions } from "../transport/mcp-types.ts";
+} from "../git-host/configuration.ts";
+import type { EmbeddedMcpOAuthOptions } from "../session/mcp-oauth.ts";
 import {
   isLoginProviderId,
   type LoginProviderConfiguration,
   loginProviderRegistry,
-} from "../service/login-providers.ts";
+} from "../session/login-providers.ts";
 import { parseUnambiguousJsonDocument } from "../transport/parse-json.ts";
 import {
   defaultSharedSessionLimits,
   type SharedSessionLimits,
-} from "../service/session.ts";
+} from "../session/session.ts";
 
 const oauthEnvironment = [
   "CRDD_LOGIN_PROVIDERS",
@@ -118,9 +118,7 @@ function readGitHosts(environment: NodeJS.ProcessEnv) {
       throw gitHostConfigurationFailure("git_hosts_configuration_invalid");
     return Object.hasOwn(environment, name) ? environment[name] : undefined;
   };
-  return configuredGitHosts(hosts, readVariable).map(
-    ({ configuration }) => configuration,
-  );
+  return new ConfiguredGitHosts(hosts, readVariable);
 }
 
 function readSharedRepositoryRoots(environment: NodeJS.ProcessEnv): string[] {
@@ -144,7 +142,7 @@ function readSharedRepositoryRoots(environment: NodeJS.ProcessEnv): string[] {
 export interface SharedOAuthConfiguration {
   readonly loginProviders: LoginProviderConfiguration;
   readonly mcpOAuth: EmbeddedMcpOAuthOptions;
-  readonly gitHosts: readonly GitHostConfiguration[];
+  readonly gitHosts: ConfiguredGitHosts;
   readonly sharedRepositoryRoots: readonly string[];
   readonly sharedSessionLimits: SharedSessionLimits;
 }

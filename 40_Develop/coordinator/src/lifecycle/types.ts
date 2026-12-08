@@ -9,7 +9,6 @@
  */
 
 import type { Provider } from "@qual-lab/crdd-ai-adapter";
-import type { AiSelectionChoice } from "@qual-lab/crdd-configuration-model";
 import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
 import type {
   Executor,
@@ -17,27 +16,6 @@ import type {
   RecordProjection,
 } from "@qual-lab/crdd-executor";
 import type { Repository } from "@qual-lab/crdd-version-control";
-
-/**
- * 単発Taskを実行する要求の入力。
- * @responsibility 作業領域とTask定義に変換する要求の形を示す。
- * @trace ARCH-000004
- * @shape 固定Context参照、作業指示、対象Workspaceと編集対象。
- * @invariant 本人とリポジトリの認可は入力とは別に行う。
- * @boundary CLI入力から単発Taskの受付。
- * @security 作業指示を診断出力に含めない。
- * @compatibility 選定の明示指定は分割保存のCLI受付で拒否する。
- */
-export type TaskRunRequest = Readonly<{
-  requestId: string;
-  mode: "workspace_edit";
-  workType: string | null;
-  choice?: AiSelectionChoice;
-  prompt: string;
-  contextReferences: readonly string[];
-  allowedPaths: readonly string[];
-  workspaceId: string | null;
-}>;
 
 /**
  * Task Attemptが借用する対象の値を表す。

@@ -10,14 +10,14 @@ import { once } from "node:events";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   parseDockerTaskRecoveryId,
   planWorkDockerRecovery,
-  readAuthorizedWorkAttempt,
+  readWorkAttemptState,
   readWorkDockerRecovery,
   readWorkHostRecovery,
+  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import { observeLockGeneration, type LockReference } from "@qual-lab/crdd-lock";
 import {
@@ -280,7 +280,10 @@ export async function observePendingWorkAuthCreate(
   const packet = value as Intent;
   assert.equal(packet.event, "intent");
   assert.equal(packet.pid, pid);
-  assert.equal(packet.taskId, "auth-create-verification");
+  assert.match(
+    packet.taskId,
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
+  );
   assert.equal(packet.workspaceId, "direct");
   assert.equal(packet.startRevision, 1);
   assert.equal(packet.intentRevision, 2);
@@ -302,7 +305,10 @@ export async function observePendingWorkAuthCreate(
   assert.equal(packet.dispatch.directory, lockRoot);
   const { operationId } = observed.host.record;
   assert.match(operationId, /^OP-[0-9]{6,}$/u);
-  const binding = parsed.stableLogicalHomeBindingHash;
+  const binding: string = JSON.parse(
+    observed.operation.identityJson,
+  ).stableLogicalHomeBindingHash;
+  assert.match(binding, /^[a-f0-9]{64}$/u);
   const locks = [
     captureLock(
       {
@@ -743,7 +749,10 @@ export async function executeApprovedWorkAuthCreateClosure(
       }) => {
         stopping = true;
         assert.equal(childProcess.kill("SIGKILL"), true);
-        const closed = await Promise.race([close, delay(10_000, [])]);
+        const closed = await Promise.race([
+          close,
+          waitForWorkTimer(10_000, []),
+        ]);
         assert.deepEqual(closed, [null, "SIGKILL"]);
         assert.equal((await observeExecutionProcess(pid))?.started, null);
         assert.equal(
@@ -880,7 +889,7 @@ export async function executeApprovedWorkAuthCreateClosure(
                   plan.step === "resources" &&
                   plan.pending === null,
               );
-              const attempt = readAuthorizedWorkAttempt(
+              const attempt = readWorkAttemptState(
                 {
                   root: { directory: root },
                   principalId: "test-owner",
@@ -918,7 +927,7 @@ export async function executeApprovedWorkAuthCreateClosure(
         assert.equal(recovered.technicalRecoveryCompleted, true);
         assert.equal(recovered.taskRecoveryCompleted, true);
         assert.deepEqual(
-          readAuthorizedWorkAttempt(
+          readWorkAttemptState(
             {
               root: { directory: root },
               principalId: "test-owner",
@@ -967,7 +976,7 @@ export async function executeApprovedWorkAuthCreateClosure(
           });
         stage = "absence";
         assertAbsent();
-        await delay(250, undefined, { signal: controller.signal });
+        await waitForWorkTimer(250, undefined, { signal: controller.signal });
         assertAbsent();
         verifyWorkAuthInventory(afterRestart, inventory());
       },
@@ -1028,7 +1037,10 @@ export async function executeApprovedWorkAuthCreateClosure(
     )
       child.kill("SIGKILL");
     if (childClosed)
-      await Promise.race([childClosed.catch(() => []), delay(5_000, [])]);
+      await Promise.race([
+        childClosed.catch(() => []),
+        waitForWorkTimer(5_000, []),
+      ]);
     if (child?.connected) child.disconnect();
     child?.stdin?.destroy();
     child?.unref();

@@ -9,6 +9,7 @@ import {
   dockerAuthenticationRecoveryCommandMetadata,
   type DockerAuthenticationCommand,
   type DockerAuthenticationPlan,
+  dockerAuthenticationResourceConfigurationMatches,
 } from "./plan.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +23,6 @@ import {
   startOwnedWindowsProcess,
   finishOwnedProcess,
 } from "../../../src/process/start.ts";
-import { dockerAuthenticationResourceConfigurationMatches } from "./plan.ts";
 import { dockerResourceIdentityMatches } from "../../../src/cleanup/resource.ts";
 const ISOLATION_SETTINGS = Object.freeze({
   windowsDirectory: "C:\\Windows",

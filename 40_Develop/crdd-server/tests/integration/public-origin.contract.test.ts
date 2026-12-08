@@ -12,11 +12,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
+import * as http from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as waitForTimer } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startWorkbench } from "../../src/app.ts";
 import {
@@ -311,7 +311,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
     assert.equal(handle.publicUrl, "https://workbench.example");
     assert.match(handle.baseUrl, /^http:\/\/127\.0\.0\.1:/u);
     // 空の管理領域を一度走査する起動時監視を、HTTP要求の読取り計測に含めない。
-    await waitForTimer(0);
+    await waitForWorkTimer(0);
     fs.openSync = ((...args: Parameters<typeof fs.openSync>) => {
       if (
         typeof args[0] === "string" &&
@@ -347,7 +347,7 @@ test("共有WorkbenchはTLS配置拒否を認証前に行う", async () => {
       withholdBody = false,
     ) =>
       new Promise<{ status: number; body: string }>((resolve, reject) => {
-        const request = httpRequest(
+        const request = http.request(
           url,
           { method, headers, path: requestPath },
           (response) => {

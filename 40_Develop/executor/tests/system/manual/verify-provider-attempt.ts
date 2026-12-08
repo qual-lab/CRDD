@@ -61,8 +61,8 @@ export function verifyStandaloneProviderAttempt() {
     const {bindIsolationSteps}=await import(${JSON.stringify(new URL("../../support/isolation-steps.ts", import.meta.url).href)});
     await import(${JSON.stringify(root)});
     const executionInput=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
-    const {prepareAttempt}=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
-    const preparationInput={prepare:prepareAttempt};
+    const {prepareFixtureAttempt}=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
+    const preparationInput={prepare:prepareFixtureAttempt};
     const testing=await import(${JSON.stringify(new URL("../../support/executor-test.ts", import.meta.url).href)});
     const create=testing.createExecutorTestCandidate;
     const purposes=[
@@ -82,7 +82,7 @@ export function verifyStandaloneProviderAttempt() {
       let lockHeld=true,sequence=0;
       const snapshot=()=>fs.readdirSync(directory).sort().map(name=>[name,fs.readFileSync(path.join(directory,name)).toString('base64')]);
       const management={},recovery={};
-      const recoveryId='docker-task.'+'d'.repeat(64)+'.'+'e'.repeat(64)+'.'+'f'.repeat(64);
+      const recoveryId='docker-task.00000000-0000-4000-8000-dddddddddddd';
       const commit=(kind,owner=management,gate=()=>true)=>{
         if(!lockHeld||owner!==management||gate()!==true)return false;
         const name='event-'+String(++sequence).padStart(3,'0')+'.json';
@@ -354,7 +354,7 @@ export function verifyStandaloneProviderAttempt() {
             assert.equal(value.provider, entry.split("-")[0]);
             assert.equal(
               value.recoveryId,
-              `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+              "docker-task.00000000-0000-4000-8000-dddddddddddd",
             );
             assert.ok(
               [

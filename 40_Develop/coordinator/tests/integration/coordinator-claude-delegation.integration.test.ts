@@ -119,7 +119,7 @@ test("Codex frontから選定理由付きClaude委譲をcleanup済みResultま�
     beginRecovery: () =>
       Object.freeze({
         status: "ready" as const,
-        recoveryId: `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`,
+        recoveryId: "docker-task.00000000-0000-4000-8000-111111111111",
         recoveryCapability,
       }),
     verifyRecoveryBinding: (
@@ -129,8 +129,7 @@ test("Codex frontから選定理由付きClaude委譲をcleanup済みResultま�
       stableHomeHash: unknown,
     ) =>
       capability === recoveryCapability &&
-      recoveryId ===
-        `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}` &&
+      recoveryId === "docker-task.00000000-0000-4000-8000-111111111111" &&
       management === managementCapability &&
       stableHomeHash === "1".repeat(64),
     isolation: bindIsolationSteps({

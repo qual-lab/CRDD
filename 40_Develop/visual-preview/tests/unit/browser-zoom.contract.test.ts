@@ -1,6 +1,7 @@
 /**
  * 表示倍率からChromiumのズーム段階への変換を検証する。
- * @trace ERB-UT-041 ARCH-000003
+ * @responsibility ブラウザーの拡大率を変換し、有限でない数値を拒否することを確認する。
+ * @trace ERB-UT-041
  * @level UT
  * @boundary 数値計算のみ。ブラウザー・ネットワーク・ファイルを使わない。
  */

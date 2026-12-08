@@ -2,27 +2,26 @@
 
 Status: Draft (v0.22.0 Source構造改訂。実装・機械検査の移行は未完了)
 Owner: Qual-Lab
-Last Updated: 2026-11-23
+Last Updated: 2026-12-07
 Scope: `40_Develop/**`の実装と、CRDDが配布する`template/tools/**`の現行Tool本体・起動入口・設定・Schema。v0.21移行目標は本文で区別する
 
 ## 1. 目的と正本
 
-本書は、CRDD公式Repositoryが所有する内部ツールの命名、TypeScript／Rust source、試験および機械検査に適用する単一正本である。「Qual Suite準拠」のような外部参照だけでは規則を完了させず、CRDDで適用する値を本書に固定する。
+本書は、CRDD公式リポジトリが所有する内部ツールの命名、TypeScript実装、試験および機械検査の正本である。「Qual Suite準拠」のような外部参照だけで完結させず、CRDDで適用する規則をここに定める。
 
-実装・試験・ビルド定義は`40_Develop`、本書を含む実装設計は`06_Architecture`、反復する操作手順は`19_Workflows`が所有する。現行配布では採用Repositoryへ追加取得なしで届けるTool本体、固定Native成果物および配布Identityを`template/tools`が所有する。v0.21では[CHG-000076](../99_Roadmap/Changes/CHG-000076/change.md)により、Tool実装と固定Native成果物を各CRDD基準版の`40_Develop`へ移し、`template/tools`を薄い起動入口、設定、SchemaおよびRelease Manifestへ限定する。物理移動とConsumer Closureが完了するまでは目標状態を現行所有関係として扱わない。`99_Roadmap`はWork Lifecycleの案内、Change／Release AggregateとEvidenceを所有し、採用側で実行するToolの配布先として使用しない。`template/tools`には本書が成果物種別ごとに明示した命名だけを適用し、`40_Develop`のSource配置規則を機械的に複製しない。標準工程フォルダとその正本文書はCRDD文書規則で命名し、以下の実装ファイル命名を工程フォルダ名へ拡張しない。
+実装・試験・ビルド定義は`40_Develop`、実装設計は`06_Architecture`、反復する操作手順は`19_Workflows`が所有する。`template/tools`は採用側に配布する起動入口、設定、Schemaと配布用の情報を置く。その成果物には種別ごとに明示した命名だけを適用し、`40_Develop`の配置規則を複製しない。`99_Roadmap`は変更・リリースの記録と検証根拠を置く。標準工程フォルダと正本文書はCRDD文書規則で命名し、実装ファイルの命名を工程フォルダへ拡張しない。
 
 本書はQual Suite Commit `d7493e25f719bef6e46b8dbba7926f9a74e1165e`、Tree `62fa90f2020803609935a10944dcffe03484af34`の`06_Architecture/qual-insight/99_Coding_Standards.md`と`90_Release/qual-insight/Changes/CHG-000004_Implementation_Naming_Convention.md`を設計入力として使用した。今後のQual Suite側の変更を自動採用せず、CRDD側の変更トレースと人間の決定権限を通じて本書を更新する。
 
-TypeScript／Rustの実行境界、Biome、型検査、Node.jsおよびRust toolchainは本書を正本とする。旧名、互換層および移行の扱いは[本質的修正と互換層の境界](../19_Maintenance.md#34-essential-correction-and-compatibility-boundary)を正本とする。
+TypeScriptの実行境界、Biome、型検査、Node.jsは本書を正本とする。旧名、互換層および移行の扱いは[本質的修正と互換層の境界](../19_Maintenance.md#34-essential-correction-and-compatibility-boundary)を正本とする。
 
 ## 2. 適用境界
 
 次へ適用する。
 
 - `40_Develop/**`のファイル名、フォルダ名およびTypeScript識別子（TypeScript identifier）
-- `40_Develop/platform-access/**`のRust識別子（Rust identifier）、Cargo設定および試験
 - `40_Develop/**`が所有する試験、パッケージスクリプト（package script）および設定
-- `template/tools/**`の現行Tool本体・起動入口・設定・Schema・固定Native成果物と、v0.21移行後に残る薄い起動入口・設定・Schema・Release Manifestのファイル名と識別子
+- `template/tools/**`の起動入口・設定・Schema・配布用情報のファイル名と識別子
 - 新設または変更するCRDD所有の設定JSON key、IPC channel、activity event、DB名およびCSS class
 
 次のmachine valueは、各契約が所有するため本書を理由に改名しない。
@@ -39,13 +38,13 @@ CRDD公式Repositoryが所有する内部Scriptは`.ts`を標準とし、Node.js
 
 ネイティブ実行で型除去できない`enum`、Runtime namespace、parameter property、decorator、path aliasまたはcompiler変換を前提とする構文を内部Scriptへ導入しない。
 
+`node:timers/promises` による待機では、実行モデルを使うパッケージは共通の `waitForWorkTimer` を使う。依存しないパッケージは `import * as timers from "node:timers/promises"` とし、関数ごとの別名は作らない。経過時間を待つ処理と、イベントループの次の周回を待つ処理を置き換えない。呼出し側がタイマーのハンドルやコールバックを直接管理する処理はこの統一の対象外とする。
+
 v0.22で`platform-access`と固定Rust成果物を退役した。現行のOS処理はNode.js標準と既存Ownerの用途固定処理へ接続する。旧Native例外を新しいNative実装の追加許可として扱わない。再導入が必要になった場合は、具体的な必要保証と標準APIで満たせない理由を別の変更として判断する。
 
-外部Providerの公式実行物は未改造で利用し、CRDD側のアクセス・変更・通信制限は既存の隔離境界で所有する。助言目的だけを理由に公式CLI内部の制限や独自Buildを追加しない。Codex助言専用の起動PatchとSource Buildは廃止対象であり、利用側と検証・配布の切替を終えるまでの移行前実装として識別する。通常Executor／Reviewerの公式実行物を変更せず、Provider Authority、Process lifecycle、取消とRecoveryは既存TypeScript Ownerに保持する。新方式は公式CLIと公式Hostの取得済み配布Identityおよび配置用Docker Imageを検証し、採用RepositoryやRuntimeでCodex本体をBuildしない。設計の正本は[Coordinator詳細設計](Details/coordinator/01_Architecture.md#751-codex助言専用の起動制限)とする。
+外部Providerの公式実行物は未改造で利用し、アクセス・変更・通信の制限は既存の隔離境界で担う。公式CLIや公式Hostの配布物と配置用Docker Imageを照合し、採用リポジトリや実行時にCodex本体をビルドしない。専用パッチ・リンカーは使用しない。Providerの実行権限、プロセスの管理、取消と回復は既存のTypeScript側が担う。配置とビルド入力の正本は[Docker Isolationの静的資産](Details/docker-isolation/01_Architecture.md#隔離用の静的資産)とする。
 
-BAT、CMD、PowerShellまたはShell ScriptをOS権限判定のRuntime実装やBuild orchestrationとして新設しない。通常Runtimeから`cargo run`、PATH上のCargo／Rust binaryまたは開発用`target/`成果物を起動しない。Rustの固定成果物、toolchainおよび署名Identityへの結合は[Windowsネイティブ部品の設計](Details/platform-access/01_Architecture.md)が所有し、反復するBuild・検証手順は[Coordinator RuntimeのWorkflow](../19_Workflows/01_Coordinator_Runtime.md)が所有する。
-
-移行前のCodex専用Buildが持つ固定Adapter `40_Develop/coordinator/runtime/codex-advice-native-linker.sh`は、そのBuildの廃止と合わせて撤去する。新方式にShell実装、専用linkerまたはCodex本体のコンパイルを引き継がない。
+BAT、CMD、PowerShellまたはShell ScriptをOS権限判定やビルド制御の実装として新設しない。通常実行から`cargo run`、PATH上のCargo／Rust実行物または開発用`target/`成果物を起動しない。
 
 Coordinatorのproduction sourceとtest sourceは、別々のstrict設定で`noEmit`検査する。攻撃的な不正shapeまたはNode.js API差替えを扱う試験fixtureは、`unknown`と実行時assertionで表現し、型に合わせて負例を弱めない。
 
@@ -54,21 +53,6 @@ Repositoryの基準Node.js版は`.node-version`と各packageの`engines.node`へ
 開発時の静的LintとFormatterは、Repository rootの`biome.json`を正本とするBiome 2.5.6へ固定する。BiomeはdevDependencyに限定し、Runtime成果物または実行時依存へ含めない。Lint、Formatter確認、TypeScript型検査およびRuntime testは別の確認軸として実行し、一つの成功を他の成功へ流用しない。既存Scriptへ一括自動修正を適用せず、移行または是正する単位ごとに整形と意味回帰を確認する。
 
 CRDD所有のTypeScript packageは、全回帰用の公開`test` scriptから、Formatter確認、TypeScript型検査、Warningを失敗とするLint、package固有の静的契約検査、試験本体の順に到達できなければならない。試験本体は内部`test:run`へ分離し、通常の`npm test`から静的段階を迂回させない。Formatter確認が失敗した場合は試験を開始せず、意図的に`format`を適用して差分を確認した後、Formatter確認から再実行する。検証入口が未承認のSource書換えを自動実行してはならない。原因を限定する個別試験は、同じ固定改訂版で静的段階が成功した後にだけ直接実行でき、個別試験だけを全回帰完了へ読み替えない。
-
-<a id="native-build-output"></a>
-
-### Nativeビルドの対象環境と出力取得
-
-以下はPA退役前のBuild契約の履歴であり、現行のBuild・回帰にCargoを要求しない。再導入許可ではない。現在値は[PA退役記録](Details/platform-access/01_Architecture.md)を参照する。
-
-CRDDが所有する`platform-access`の正式なBuild・Clippy・試験入口は、対象環境を`--target x86_64-pc-windows-msvc`で明示する。他の対象環境を採用する場合も明示指定を維持し、環境名の変更は対応Platformの設計と利用側へ接続する。
-
-- 成果物の取得先は、指定したBuild Root内の`<target>/debug/`または`<target>/release/`とする。試験実行物は可能な場合、当該Cargo実行の構造化出力から一意に取得する。
-- CRDDの入口は`--target`なしのBuildを意図的に発行せず、無印`debug/`・`release/`から成果物を取得しない。指定環境の成果物がない場合、無印出力へのfallbackを行わない。
-- CargoがBuild補助処理等のため無印`debug/`・`release/`を自動生成することは許容する。Directoryの存在だけを違反、不要または削除可能と判定しない。
-- Build cacheは配布成果物ではない。通常Runtimeは従来どおり検証済み固定成果物だけを利用し、この規則を開発用実行物の起動許可へ読み替えない。
-
-これはCRDD公式RepositoryのNative Build運用に限定する。採用Repositoryの製品一般へ同じtarget名やCargo配置を要求しない。反復手順は[Coordinator Workflow](../19_Workflows/01_Coordinator_Runtime.md#native-build-output)から参照する。
 
 ### 2.2. Platformと外部接続の境界
 
@@ -129,18 +113,16 @@ Toolの既定書込みRootは現在のリポジトリ内に限定する。現在
 | フォルダ | ASCII `kebab-case` | `checker/`, `test-fixtures/` |
 | TypeScriptファイル | ASCII `kebab-case` | `crdd-check.ts`, `fault-injector.ts` |
 | Browser React Componentファイル | ASCII `kebab-case` + `.tsx` | `entry-client.tsx`, `workbench-app.tsx` |
-| Rust moduleファイル | ASCII `snake_case` | `protocol.rs`, `windows.rs` |
 | Markdownファイル | ASCII `kebab-case` | `coding-standards.md`, `threat-model.md` |
 | 通常のJSONファイル | ASCII `kebab-case` | `provider-profile.json` |
 | Pythonファイル | ASCII `kebab-case` | `provider-egress-proxy.py` |
 | Plain text成果物 | ASCII `kebab-case` | `verification-input.txt` |
-| 固定Native実行物 | ASCII `kebab-case` | `crdd-platform-access.exe` |
 | 公開TLS試験材料 | `tests/fixtures/tls-test-certificate.pem`／`tls-test-key.pem` | MCP／Workbenchの自己生成localhost試験だけ。意図的に公開したsynthetic材料と明示し、実秘密・運用TLS・Release署名に使用しない。 |
 | 版固定Policy成果物 | ASCII `kebab-case`のsubject＋`-<major>.<minor>.<patch>.policy` | `windows-docker-desktop-4.41.2.policy` |
 | Dockerfile | ASCII `kebab-case`のsubject＋`.Dockerfile` | `provider-egress-proxy.Dockerfile` |
 | 試験ファイル | `<subject>.<kind>.test.ts` | `crdd-check.contract.test.ts` |
 
-大文字小文字の混在、空白、意味を持たない連番、および表で対象別に定めた区切り形式以外を使用する命名は禁止する。TypeScript／Markdown／JSON／Python／Plain text／固定Native実行物／版固定Policy／Dockerfile subjectの通常名へ`snake_case`を、Rust moduleファイルへ`kebab-case`を適用しない。
+大文字小文字の混在、空白、意味を持たない連番、および表で対象別に定めた区切り形式以外を使用する命名は禁止する。TypeScript／Markdown／JSON／Python／Plain text／版固定Policy／Dockerfile subjectの通常名へ`snake_case`を適用しない。
 
 ### 3.2. Sourceの責務別配置と公開境界
 
@@ -427,13 +409,11 @@ Sourceの新設・実質変更・再編では、次を評価し、`Applicable: �
 
 ### 3.3. ecosystem予約名
 
-次はNode.js、TypeScript、Rust、Cargo、Gitまたは一般的なRepository discoveryが固定する予約名であり、命名例外のallowlistではなく固有の文法として扱う。
+次はNode.js、TypeScript、Gitまたは一般的なRepository discoveryが固定する予約名であり、命名例外のallowlistではなく固有の文法として扱う。
 
 - 任意のpackage rootにある`package.json`と`package-lock.json`
 - TypeScript設定の`tsconfig.json`、`tsconfig.strict.json`、`tsconfig.tests.json`
 - Browser UI package rootにあるVite設定`vite.config.ts`
-- Rust crate rootの`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、Cargo build scriptの`src/native/build.rs`および`.gitignore`
-- Rust executable入口の`src/native/main.rs`
 - Git設定の`.gitignore`
 - Repository、Release台帳または配布用ひな型など、`40_Develop`の外側で入口を所有する`README.md`
 
@@ -496,11 +476,7 @@ TypeScript `enum`構文はNode.js native type strippingの対象外なので導�
 
 ## 4.1. Rust識別子
 
-Rustは`40_Develop/platform-access/**`のprivate crateだけへ適用する。module／file、function、method、variableおよびparameterは`snake_case`、struct、enum、traitおよび型は`PascalCase`、定数およびstaticは`SCREAMING_SNAKE_CASE`とする。FFIの`unsafe`はWindows API接続moduleへ限定し、各blockへ所有権、pointer lifetimeおよび解放責務の安全根拠を記載する。Rust標準の命名と型境界は`rustfmt`、rustcおよびClippyで検査し、TypeScript AST分類器へ混在させない。
-
-同crateの`src/native/`は言語実装境界とし、Rust専用Directoryは`snake_case`で命名する。`src/native/<責務>/<OS>/`の三階層までを許可し、責務ごとの`mod.rs`がOS実装を選択する。他のTypeScript Sourceの二階層制限や命名規則は変更しない。Native配下も成果物の実在・参照検査の対象とし、Source内部の規約はRust標準ツールと独立レビューで確認する。
-
-`40_Develop/platform-access/target/**`は生成物であり検査母集団とGit管理から除外する。ただし`target`実体が通常Directoryかつsymbolic link／junctionでないことを除外前に確認し、通常file、symbolic link、junctionまたは分類不能な実体は検査失敗とする。`.rs`実体は同crateのexact `src/native/build.rs`、`src/native/**`または`tests/**`へ限定し、`Cargo.lock`を追跡する。crate rootの別名`.rs`をCargo build scriptとみなさない。`.bat`、`.cmd`、`.ps1`、`.sh`その他のShell ScriptをOS権限判定またはbuild orchestrationとして`40_Develop/**`へ追加しない。
+[Platform Accessの退役](Details/platform-access/01_Architecture.md)により、現行の適用対象にRustソースはない。当時のビルド・命名規約はGit履歴に残し、現行の採用条件として扱わない。
 
 ## 4.2. Process・対話・実行コンテキスト境界
 
@@ -793,12 +769,11 @@ Rust等の言語またはFrameworkの標準配置を維持する場合は、物�
 ## 8. 検査と変更手順
 
 - Biomeは表現できるTypeScript filenameとsource規則を検査する。
-- Rust sourceは固定toolchainの`rustfmt --check`、rustc、Clippy Warning拒否、`cargo test --locked`、locked buildおよび固定`llvm-tools-preview`によるcoverageで検査する。stable toolchainがbranch mappingを生成せず分母0を返す場合は率へ換算せず`Not Available`とし、region／function／line実測とセキュリティ判断上の検証義務を別の確認として記録する。coverage runnerは実Directoryとして検証したcrate直下の`target`へrun固有Directoryを作り、既存treeを削除または再利用しない。
 - CheckerとCoordinatorのprivate packageが所有する`lint`は、Repository rootのBiome設定を`--error-on-warnings`付きで実行し、Warningが1件以上ある場合は各packageの`check`を失敗させる。Infoはこの継続Gateの失敗条件ではなく、固定版ごとの検証結果として区別する。
 - CRDD Checkerは登録成果物の実在Path、ID、Owner、参照、QA／Local Item、試験段階、verifies等の構造整合を検査する。Sourceの言語・識別子・型・コメントを全件走査する汎用規約エンジンは持たない。言語追加をCheckerのAST対応追加へ結び付けない。
 - コード規約は、各Packageの既存format／lint／typecheck等とAIレビューへ接続する。標準ツールが判定できない責務・名前の意味・説明・安全条件は独立レビューで確認する。新しいReview Engineや言語別Adapterは作らない。構文検査や型検査の成功を意味上の適合へ換算しない。
 - `template/tools/**`の実行入口は、その入口を実装する責務の型検査Projectへexactに一度だけ所属させる。Checker入口`template/tools/crdd-check.ts`は`40_Develop/checker/tsconfig.json`が所有する。Coordinator入口`template/tools/crdd-coordinator.ts`は`40_Develop/checker/template-tools-tsconfig.json`、Server入口`template/tools/crdd-server.ts`は`40_Develop/crdd-server/tsconfig-launcher.json`が所有する。新しい入口を追加する場合は、実体の追加と同じ変更で所有Projectを明示し、未所属または複数Projectへの重複所属を許可しない。
-- Runtime実行Identityへ含めるDirectoryには、実行時に読み取る設定、Policy、Schema、Native成果物その他の実依存だけを置く。設計対応、試験台帳、Coverage、監査入力その他の検証専用投影は`07_Quality`へ置き、実行時Directoryへ混在させない。配布Toolであることだけを理由にCoordinatorのRuntime実行Identityへ含めず、公開入口または正式な署名・検証入口から到達する依存閉包で判定する。誤配置を是正して実行集合が変わる場合は、その一回のIdentity変更を検証し、以後の文書・検証投影更新がRuntime再署名を発火しないことを確認する。
+- 実行対象の同一性を確認する範囲には、実行時に読む設定、Policy、Schemaなどの実依存だけを含める。設計対応、試験台帳、Coverage、監査入力などは`07_Quality`に置き、実行用ディレクトリに混在させない。配布用ツールも、配布対象であることだけではCoordinatorの実行範囲に含めず、用途ごとの入口から到達する依存関係で判定する。誤配置の是正で実行範囲が変わる場合は、新しい範囲を検証する。
 - 型検査、Lint、Formatter、Coordinator試験、Checker試験およびRepository全体Checkerを別の合否軸として維持する。
 - File内記述順序の規約追加は、既存Sourceの並べ替えや機械検査の実装完了を意味しない。未移行と検査の対応状況は変更トレースで区別し、Source整理時に依存評価・初期化の同値性を照合する。
 - Release署名または発行Authorityを持つToolでは、開発入口が公式鍵・passphrase・実署名Effectなしで反復可能なこと、正式署名入口が全非秘密条件を対話入力前に拒否すること、失敗時にmanifestまたはAuthorityを残さないこと、および一般利用者の経路が署名検証だけで成立することを契約試験へ接続する。

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import type {
   ManagementResult,
   ManagementView,
-} from "../../src/service/access.ts";
+} from "../../src/session/access.ts";
 
 /** 管理Wireの公開Identityを、操作で指定した値又は固定文法と照合する。 @trace ERB-IT-021 */
 function assertManagementId(value: unknown, kind: "repository" | "uuid"): void {

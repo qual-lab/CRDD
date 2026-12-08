@@ -1,5 +1,6 @@
 /**
  * CurrentStateのwx排他・通常解放・Crash残存と停止下再入場を確認する。
+ * @responsibility プロセスをまたぐ状態ロックで、取得競合・初期化失敗・残存時の診断と保全を確認する。
  * @trace ERB-IT-003
  * @level IT
  * @boundary 新品Repository-local領域と実Node子Process。AI・Dockerは使用しない。
@@ -12,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { acquireWorkPreparationLock } from "../../src/storage/lock.ts";
+import { acquireWorkPreparationLock } from "../../src/store/lock.ts";
 
 function fixture(t: TestContext) {
   const parent = fileURLToPath(

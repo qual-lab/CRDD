@@ -68,6 +68,8 @@ Role形式検査は既存permission/validationの`isAccessRole`を共用し、au
 | `evaluateManagementPermission` | 固定Role分担と操作別の管理可否 |
 | `readSharedAccessCandidates`、`resolveSharedAccessDirectories`、`resolveSharedAccessCollection` | 本人と登録の照合、Gitホストで確認済みの対象のディレクトリと集合。外部DTOではない |
 | `onAccessStatePublication` | 同じProcess・同じ保存ルートで管理状態の置換を試みたあと、現在認可を再照合する合図を同期の購読者へ渡す。保存成功・認可・取消完了を示さず、保存内容や資格を搬送しない |
+
+購読表は、呼び出し側から渡された同じ保存ルートのオブジェクトを鍵にする。弱参照を使い、購読表が呼び出し側のルートの寿命を延ばさないようにする。パス名が同じ別のオブジェクトとは購読を共有しない。
 | `observeSharedExecutionBinding` | 開始済み実行の元の本人紐付けと登録を照合する。新しい要求の受付や本文の公開には使わない |
 | `initializeAdministratorFromHost`、`readHostInitializationState`、`resolveHostRootInput`、`readExistingHostRoot` | 外部本人確認による管理者設定と通常の保存先検証を分離する |
 

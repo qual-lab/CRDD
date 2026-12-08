@@ -9,8 +9,7 @@
 
 import {
   answerAuthorizedWorkDecision,
-  applyAuthorizedWorkAcceptanceDecision,
-  applyAuthorizedWorkContinuationDecision,
+  applyAuthorizedWorkDecision,
   closeAuthorizedWorkDecision,
   createAuthorizedWorkDefinition,
   deleteAuthorizedWorkDefinition,
@@ -31,21 +30,30 @@ import {
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
-import type { AuthenticationRequest } from "./lifecycle/authentication.ts";
-import { runProviderAuthenticationRequest } from "./lifecycle/authentication.ts";
 import {
+  type AuthenticationRequest,
+  runProviderAuthenticationRequest,
+} from "./lifecycle/authentication.ts";
+import {
+  type DoctorReport,
+  type DockerRepairResult,
   executeDockerRepair,
   executeDockerRestartForRecovery,
   inspectWorkStorageAdmission,
   projectDockerRepairObservation,
+  type RecoveryResult,
   resumeWorkRecovery,
   runDoctor,
+  type WorkStorageAdmission,
 } from "./lifecycle/environment.ts";
 import {
   borrowCoordinatorRecoveryRepository,
   recoveryStorageInput,
 } from "./lifecycle/host.ts";
-import { readRecordedRecovery } from "./lifecycle/query.ts";
+import {
+  readRecordedRecovery,
+  type RecoveryObservation,
+} from "./lifecycle/query.ts";
 import {
   containsRecognizedSecretScope,
   containsRecognizedSecretText,
@@ -57,7 +65,7 @@ export type { AuthenticationRequest } from "./lifecycle/authentication.ts";
 
 /** 現在認可されたWork定義を、既存の機密検査に通してから保存する。 @trace ARCH-000008 */
 function permitsWorkDefinition(work: WorkDefinitionContent) {
-  if (containsRecognizedSecretText(work.id)) return false;
+  if (containsRecognizedSecretText(work.title)) return false;
   if (work.kind === "task") {
     const { instruction, acceptanceCriteria, allowedPaths, readPaths } =
       work.definition;
@@ -214,6 +222,9 @@ export function executeRepositoryWorkDecision(
   resumeOwner?: Readonly<{
     canQueue: boolean;
     onQueued: (receipt: WorkDecisionResume) => void;
+    captureObservation?: NonNullable<
+      Parameters<typeof applyAuthorizedWorkDecision>[4]
+    >;
   }>,
 ) {
   const outcome = (() => {
@@ -244,26 +255,14 @@ export function executeRepositoryWorkDecision(
           permitDecisionText,
           permitDecisionContent,
         );
-      case "apply": {
-        const current = readAuthorizedWorkDecision(
+      case "apply":
+        return applyAuthorizedWorkDecision(
           access,
           operation.id,
-          "application",
+          permitDecisionContent,
+          resumeOwner,
+          resumeOwner?.captureObservation,
         );
-        if (current.status !== "available") return current;
-        return current.decision.kind === "acceptance"
-          ? applyAuthorizedWorkAcceptanceDecision(
-              access,
-              operation.id,
-              permitDecisionContent,
-            )
-          : applyAuthorizedWorkContinuationDecision(
-              access,
-              operation.id,
-              permitDecisionContent,
-              resumeOwner,
-            );
-      }
     }
   })();
   if (outcome.status === "unconfirmed")
@@ -393,7 +392,7 @@ export function readRecovery(
   request: RecoveryRequest,
   context: ExecutionContext,
   signal: AbortSignal,
-) {
+): RecoveryObservation {
   const id = recoveryReference(request);
   const { rootCapability } = context;
   const directory = executionRoot({ rootCapability });
@@ -406,7 +405,7 @@ export function readRecovery(
 }
 
 /** 現在の保存記録の照会結果。実資源の観測・回復完了とは独立している。 */
-export type RecoveryObservation = ReturnType<typeof readRecovery>;
+export type { RecoveryObservation } from "./lifecycle/query.ts";
 
 /**
  * 診断だけか、明示した隔離確認を含むかを指定する。
@@ -509,7 +508,7 @@ export async function diagnoseEnvironment(
   request: EnvironmentRequest,
   context: ExecutionContext,
   signal?: AbortSignal,
-) {
+): EnvironmentResult {
   const value =
     snapshotPlainRecord(request, new Set(["activeIsolation"])) ??
     snapshotPlainRecord(request, new Set());
@@ -556,7 +555,7 @@ export function recoverExecution(
   request: RecoveryRequest,
   context: ExecutionContext,
   signal: AbortSignal,
-) {
+): Promise<RecoveryResult> {
   const id = recoveryReference(request);
   const { rootCapability } = context;
   const directory = executionRoot({ rootCapability });
@@ -656,7 +655,7 @@ export async function repairDockerRuntime(
   request: RecoveryRequest | null,
   context: ExecutionContext,
   signal: AbortSignal,
-) {
+): Promise<DockerRepairResult> {
   const id = request === null ? null : recoveryReference(request);
   const { rootCapability } = context;
   const directory = executionRoot({ rootCapability });
@@ -731,21 +730,21 @@ export type {
  * @security 秘密値・Provider Homeを含めない。
  * @compatibility 保存・通信Schemaから独立した公開型。
  */
-export type AuthenticationResult = Awaited<
-  ReturnType<typeof runProviderAuthenticationRequest>
->;
+export type { AuthenticationResult } from "./lifecycle/authentication.ts";
 
 /**
  * 公開診断の既存観測結果。
  * @responsibility 現在診断と回復受付を同じ型で提供する。
  * @trace ARCH-000004
- * @shape 公開診断関数から導出した読取り専用の結果。
+ * @shape 診断報告と分割保存の準備状態を合わせた読取り専用の結果。
  * @invariant 診断結果から修復・実行Authorityを生成しない。
  * @boundary 診断表示と実行Owner。
  * @security 生出力・秘密値を含めない。
  * @compatibility 内部の保存型は公開しない。
  */
-export type EnvironmentResult = ReturnType<typeof diagnoseEnvironment>;
+export type EnvironmentResult = Promise<
+  Readonly<DoctorReport & { dockerTaskRecovery: WorkStorageAdmission }>
+>;
 
 /**
  * 公開回復の元参照と処置結果。
@@ -757,7 +756,7 @@ export type EnvironmentResult = ReturnType<typeof diagnoseEnvironment>;
  * @security Root・Authorityを含めない。
  * @compatibility 旧参照の意味を変更しない。
  */
-export type RecoveryResult = Awaited<ReturnType<typeof recoverExecution>>;
+export type { RecoveryResult } from "./lifecycle/environment.ts";
 
 /**
  * 公開修復の縮約した観測結果。
@@ -769,6 +768,4 @@ export type RecoveryResult = Awaited<ReturnType<typeof recoverExecution>>;
  * @security 内部Rootやcheckpointを含めない。
  * @compatibility CLIと同じ固定fieldだけ。
  */
-export type DockerRepairResult = Awaited<
-  ReturnType<typeof repairDockerRuntime>
->;
+export type { DockerRepairResult } from "./lifecycle/environment.ts";

@@ -1,5 +1,6 @@
 /**
  * 自動破棄判断の保存失敗と、同じ修復の明示保持を実ファイルで確認する。
+ * @responsibility 修復後の片付けが確定しない場合に、対象資源と元の回復IDを保つことを確認する。
  * @trace ERB-IT-014
  * @level IT
  * @boundary 実修復セッション・分割保存と自己生成の退避物。実Docker・外部通信・実AppDataは使わない。
@@ -18,7 +19,7 @@ import {
   runRepairSessionWithDependencies,
 } from "../../../docker-isolation/tests/support/repair-machine.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 function directoryIdentity(directory: string) {
   const stat = fs.lstatSync(directory, { bigint: true });

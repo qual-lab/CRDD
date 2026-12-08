@@ -1,12 +1,13 @@
 /**
  * 組込み発行側と、標準の照会を使うMCP検証側を実HTTPで結合する。
- * @trace ARCH-000012
+ * @responsibility 共有OAuthの発行・照会・失効と、同意前の記録の期限・置き換えをローカルHTTPで確認する。
+ * @trace RFD-IT-034
  * @level IT
  * @scope GoogleおよびWorkbenchの本人確認画面は合成。発行・交換・照会・失効は実ライブラリ。
  */
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { createServer, request as requestHttp } from "node:http";
+import * as http from "node:http";
 import test from "node:test";
 import {
   Client,
@@ -14,17 +15,9 @@ import {
 } from "@modelcontextprotocol/client";
 import { fromJsonSchema, McpServer } from "@modelcontextprotocol/server";
 import * as oidc from "openid-client";
-import { createGitHostConnections } from "../../src/service/git-host.ts";
-import {
-  createApiServer,
-  createSharedBodyAdmission,
-} from "../../src/transport/api-http.ts";
-import {
-  clientLoginPaths,
-  clientSessionPaths,
-  createClientSessionHandler,
-} from "../../src/transport/api-session.ts";
-import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
+import { createGitHostConnections } from "../../src/git-host/host.ts";
+import { readMcpAccountSubject } from "../../src/session/access.ts";
+import { createClientSessionHandler } from "../../src/session/api-session.ts";
 import {
   createMcpIntrospection,
   createMcpOAuthEndpoint,
@@ -35,11 +28,21 @@ import {
   isMcpBrowserReturnPath,
   mcpScope,
   verifyMcpBearer,
-} from "../../src/transport/mcp-oauth.ts";
-import { createMcpOAuthStore } from "../../src/transport/mcp-oauth-store.ts";
+} from "../../src/session/mcp-oauth.ts";
+import { createMcpOAuthStore } from "../../src/session/mcp-oauth-store.ts";
+import {
+  clientLoginPaths,
+  clientSessionOperations,
+} from "../../src/transport/catalog.ts";
+import {
+  closeRejectedSharedBody,
+  createApiServer,
+  createSharedBodyAdmission,
+  matchesPublicDeploymentHeaders,
+} from "../../src/transport/http.ts";
+import { createMcpServerFactory } from "../../src/transport/mcp.ts";
+import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import { readMcpAccountSubject } from "../../src/transport/mcp-types.ts";
 
 test("SDKのBearer受付は拒否を分類し、認証済み主体だけをToolへ渡す", async (t) => {
   const transport = createApiServer();
@@ -108,6 +111,8 @@ test("SDKのBearer受付は拒否を分類し、認証済み主体だけをTool�
     {
       resourceMetadataUrl: metadata,
       requiredScopes: [mcpScope],
+      closeRejectedSharedBody,
+      matchesPublicDeploymentHeaders,
       reserveBody: (auth) => reserve(auth.clientId),
     },
   );
@@ -157,7 +162,7 @@ test("SDKのBearer受付は拒否を分類し、認証済み主体だけをTool�
     status: number | undefined;
     challenge: string | undefined;
   }>((resolve, reject) => {
-    const request = requestHttp(
+    const request = http.request(
       resource,
       {
         method: "POST",
@@ -211,7 +216,7 @@ test("SDKのBearer受付は拒否を分類し、認証済み主体だけをTool�
     ["POST", 415, undefined, true],
   ] as const) {
     const status = await new Promise<number | undefined>((resolve, reject) => {
-      const request = requestHttp(
+      const request = http.request(
         resource,
         {
           method,
@@ -437,7 +442,7 @@ test("同意画面は単一の同一Originだけを許可し、差し替え済�
       60,
     );
   let handler: ReturnType<typeof createMcpOAuthInteraction>;
-  const server = createServer((request, response) => {
+  const server = http.createServer((request, response) => {
     void state
       .runRequest(() =>
         handler(request, response, new AbortController().signal),
@@ -517,7 +522,7 @@ test("同意画面は単一の同一Originだけを許可し、差し替え済�
           action: "allow",
           confirmation: proof,
         }).toString();
-        const request = requestHttp(
+        const request = http.request(
           url(uid),
           {
             method: "POST",
@@ -985,6 +990,8 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
     {
       resourceMetadataUrl: endpoint.metadata,
       requiredScopes: [mcpScope],
+      closeRejectedSharedBody,
+      matchesPublicDeploymentHeaders,
       reserveBody: () => reserveBody(account.userId),
     },
   );
@@ -998,7 +1005,7 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
     if (
       request.url?.split("?", 1)[0] === googlePaths.callback ||
       request.url === googlePaths.login ||
-      request.url === clientSessionPaths.session
+      request.url === clientSessionOperations.read.path
     )
       return handleBrowser(request, response);
     response.statusCode = 404;
@@ -1402,10 +1409,13 @@ test("MCP専用のOAuthコードを交換し、失効とWorkbenchのログアウ
   const pendingCode = await visit(reauthorize, "allow");
   assert.ok(pendingCode.searchParams.get("code"));
   const browserCookie = [...cookies.values()].join("; ");
-  const logout = await fetch(new URL(clientSessionPaths.session, issuer), {
-    method: "DELETE",
-    headers: { cookie: browserCookie, origin: issuer.origin },
-  });
+  const logout = await fetch(
+    new URL(clientSessionOperations.read.path, issuer),
+    {
+      method: "DELETE",
+      headers: { cookie: browserCookie, origin: issuer.origin },
+    },
+  );
   assert.equal(logout.status, 204);
   assert.equal((await callMcp(beforeLogout.access_token)).status, 401);
   await assert.rejects(

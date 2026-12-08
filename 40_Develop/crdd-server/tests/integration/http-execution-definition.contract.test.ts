@@ -18,7 +18,6 @@ import { Socket } from "node:net";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import {
   readRegisteredWorkObservationTargets,
@@ -32,6 +31,7 @@ import {
   registerAuthorizedWorkDecision,
   runAuthorizedWorkWorkspaceMutation,
   scanWorkAttemptProcesses,
+  waitForWorkTimer,
   type WorkAttemptProcess,
 } from "@qual-lab/crdd-execution-model";
 import { acquireLock } from "@qual-lab/crdd-lock";
@@ -43,47 +43,49 @@ import {
 import { contentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
 import { captureExecutionProcess } from "../../../coordinator/src/lifecycle/execution-process.ts";
 import { prepareWorkspaceWorkAttempt } from "../../../coordinator/src/lifecycle/workspace.ts";
-import {
-  createRepositoryTestDirectory,
-  prepareFixtureRecovery,
-} from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { startWorkbench } from "../../src/app.ts";
 import {
-  createDefinitionStorageTarget,
-  executeWorkAttemptOperation,
-  executeWorkDefinitionOperation,
-  resolveLocalDefinitionAccess,
-} from "../../src/service/execution-definition.ts";
-import { deriveWorkObservationBinding } from "../../src/service/identity.ts";
-import { readLocalManifestBinding } from "../../src/service/repository-scope.ts";
-import {
   createWorkAttemptRuns,
-  executeServerWorkDecision,
   prepareWorkAttemptReply,
+  startWorkMonitoring,
+} from "../../src/service/attempt.ts";
+import {
+  executeWorkDefinitionOperation,
   prepareWorkDefinitionReply,
-} from "../../src/service/work-attempt-execution.ts";
-import { startWorkMaintenance } from "../../src/service/work-maintenance.ts";
+} from "../../src/service/definition.ts";
+import {
+  executeServerWorkDecision,
+  prepareWorkDecisionReply,
+} from "../../src/service/decision.ts";
+import { executeWorkAttemptOperation } from "../../src/service/attempt-operation.ts";
+import {
+  createWorkStorageTarget,
+  resolveLocalWorkAccess,
+} from "../../src/service/work-access.ts";
 import {
   createLocalWorkObservationScope,
   createSharedWorkObservationScope,
-} from "../../src/service/work-observation-scope.ts";
-import {
-  executeWorkspaceRegistrationMutation,
-  observeWorkspaceRegistrationUncertainty,
-} from "../../src/service/workspace.ts";
-import { createExecutionDefinitionHandler } from "../../src/transport/api-execution.ts";
+  deriveWorkObservationBinding,
+  readLocalManifestBinding,
+} from "../../src/service/scope.ts";
+import { executeWorkspaceRegistrationMutation } from "../../src/service/workspace.ts";
 import {
   closeRejectedSharedBody,
   createApiServer,
+  createExecutionDefinitionHandler,
   createSharedBodyAdmission,
+  matchesPublicDeploymentHeaders,
   readAdmittedJsonRequestBody,
   SharedBodyAdmissionUnavailable,
-} from "../../src/transport/api-http.ts";
+} from "../../src/transport/http.ts";
+import {
+  createMcpServerFactory,
+  type McpResponse,
+} from "../../src/transport/mcp.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
 import { runMcpStdio } from "../../src/transport/mcp-stdio.ts";
-import type { McpResponse } from "../../src/transport/mcp-types.ts";
 import { fixtureMcpHttpAccess } from "../fixtures/mcp-http.ts";
 import {
   invokeMcpRequest,
@@ -106,6 +108,210 @@ const fixtureProjectContext =
         `\n## ${i + 1}. ${name}\n\n### 結論\n\n合成試験。\n\n| 項目 | 内容 |\n|---|---|\n| 試験 | 固定 |\n`,
     )
     .join("");
+
+/** RESTとMCPで表示名を使い、採番・保存・変更の共通契約を比較する。 @trace PRL-IT-012 */
+test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を変更する", async (t) => {
+  const { path: root, cleanup } = createRepositoryTestDirectory(
+    "definition-uuid-transport-",
+  );
+  t.after(cleanup);
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.email", "test@example.invalid"],
+  ])
+    execFileSync("git", ["-C", root, ...args], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
+  const metadata = path.join(root, ".git", "info");
+  fs.mkdirSync(metadata, { recursive: true });
+  fs.writeFileSync(path.join(metadata, "exclude"), "# fixture only\n");
+  const repositoryId = "repository.fixture";
+  const config = path.join(root, ".crdd", "config");
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(
+    path.join(config, "repository-manifest.json"),
+    JSON.stringify({
+      schema: "crdd/repository-manifest/v2",
+      projectId: "project.fixture",
+      repositoryId,
+      displayName: "試験リポジトリ",
+      repositoryRole: "development",
+      capabilities: ["domain-model", "mcp-server"],
+      contextSurfaces: ["crdd-context"],
+      externalSendPolicy: null,
+    }),
+  );
+  fs.writeFileSync(
+    path.join(root, "PROJECT_CONTEXT.md"),
+    fixtureProjectContext,
+  );
+  const http = await startWorkbench({
+    workingDirectory: root,
+    apiDocumentation: true,
+  });
+  try {
+    const base = `${http.baseUrl}/api/repositories/${repositoryId}`;
+    const { actionToken } = await (
+      await fetch(`${http.baseUrl}/api/session`)
+    ).json();
+    const write = (method: "POST" | "PATCH", pathname: string, body: object) =>
+      fetch(`${base}/${pathname}`, {
+        method,
+        headers: {
+          origin: http.baseUrl,
+          "content-type": "application/json",
+          "x-crdd-action-token": actionToken,
+        },
+        body: JSON.stringify(body),
+      });
+    const tool = (name: string, input: object) =>
+      invokeMcpRequest(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name,
+            arguments: { repositoryId, ...input },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion":
+                MCP_COORDINATOR_PROTOCOL_VERSION,
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        },
+        { workAttempts: { repository: { kind: "local", directory: root } } },
+        new AbortController().signal,
+      );
+    const input = {
+      title: "同じ名前",
+      definition: { purpose: "合成の目的", acceptanceCriteria: ["終了"] },
+    };
+    const invalid = { ...input, id: randomUUID() };
+    const rejected = await write("POST", "objectives", invalid);
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { error: "invalid_request" });
+    assert.ok(
+      isMcpInvalidArguments(
+        await tool("crdd.create_objective", invalid),
+        "crdd.create_objective",
+      ),
+    );
+    const response = await write("POST", "objectives", input);
+    assert.equal(response.status, 201);
+    const first = await response.json();
+    assert.equal(
+      response.headers.get("location"),
+      `/api/repositories/${repositoryId}/objectives/${first.id}`,
+    );
+    const created = (await tool("crdd.create_objective", input))
+      .result as CallToolResult;
+    assert.notEqual(created.isError, true);
+    const second = created.structuredContent;
+    assert.ok(
+      second &&
+        typeof second === "object" &&
+        "id" in second &&
+        typeof second.id === "string",
+    );
+    assert.notEqual(first.id, second.id);
+    assert.match(second.id, /^[a-f0-9-]{36}$/u);
+    const definitionRoutes = [
+      ["objectives", "objectiveId"],
+      ["tasks", "taskId"],
+    ] as const;
+    for (const [resource, parameter] of definitionRoutes) {
+      const operation =
+        resource === "tasks" ? "crdd.update_task" : "crdd.update_objective";
+      assert.ok(
+        isMcpInvalidArguments(
+          await tool(operation, { [parameter]: second.id }),
+          operation,
+        ),
+      );
+      const empty = await write("PATCH", `${resource}/${second.id}`, {});
+      assert.equal(empty.status, 400);
+    }
+    const described = await fetch(`${http.baseUrl}/openapi.json`);
+    assert.equal(described.status, 200);
+    const spec = await described.json();
+    for (const [resource, parameter] of definitionRoutes) {
+      const item =
+        spec.paths[
+          `/api/repositories/{repositoryId}/${resource}/{${parameter}}`
+        ];
+      const field = item.get.parameters.find(
+        ({ name }: { name: string }) => name === parameter,
+      );
+      const idPattern = new RegExp(field.schema.pattern, "u");
+      assert.ok(idPattern.test(second.id));
+      assert.ok(!idPattern.test("caller-chosen-id"));
+    }
+    const changed = (
+      await tool("crdd.update_objective", {
+        objectiveId: second.id,
+        title: "改名",
+      })
+    ).result as CallToolResult;
+    assert.notEqual(changed.isError, true);
+    const value = await (await fetch(`${base}/objectives/${second.id}`)).json();
+    assert.equal(value.title, "改名");
+    assert.deepEqual(value.definition, input.definition);
+    assert.deepEqual(
+      fs.readdirSync(path.join(root, ".crdd", "works", "objectives")).sort(),
+      [`${first.id}.json`, `${second.id}.json`].sort(),
+    );
+    const memberTitle = "進捗の所属Task";
+    const member = await write("POST", "tasks", {
+      title: memberTitle,
+      objectiveId: second.id,
+      definition: {
+        instruction: "合成の作業",
+        acceptanceCriteria: ["終了"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    });
+    assert.equal(member.status, 201);
+    const { id: taskId } = await member.json();
+    const progressUrl = `${base}/objectives/${second.id}/progress`;
+    const progress = await fetch(progressUrl);
+    assert.equal(progress.status, 200);
+    const observed = await progress.json();
+    assert.deepEqual(observed.tasks, [
+      { taskId, title: memberTitle, attempt: null },
+    ]);
+    const readProgress = () =>
+      tool("crdd.get_objective_progress", { objectiveId: second.id });
+    assert.deepEqual(
+      ((await readProgress()).result as CallToolResult).structuredContent,
+      observed,
+    );
+    const stored = path.join(root, ".crdd", "works", "tasks", `${taskId}.json`);
+    const original = fs.readFileSync(stored);
+    const recognizedFixtureText = `ghp_${"A".repeat(36)}`;
+    try {
+      fs.writeFileSync(
+        stored,
+        JSON.stringify({
+          ...JSON.parse(original.toString()),
+          title: recognizedFixtureText,
+        }),
+      );
+      const refused = await fetch(progressUrl);
+      assert.equal(refused.status, 503);
+      assert.ok(!(await refused.text()).includes(recognizedFixtureText));
+      const denied = (await readProgress()).result as CallToolResult;
+      assert.equal(denied.isError, true);
+      assert.ok(!JSON.stringify(denied).includes(recognizedFixtureText));
+    } finally {
+      fs.writeFileSync(stored, original);
+    }
+  } finally {
+    await http.close();
+  }
+});
 
 /** 実HTTPと公式SDKから同じ分割保存の判断を読む。 @trace RFD-IT-013 */
 test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ページを使う", async (t) => {
@@ -143,42 +349,39 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
   );
   const repository = getRepository(root);
   assert.equal(repository.status, "completed");
-  const access = resolveLocalDefinitionAccess(
-    repository.capability,
-    repositoryId,
-  );
+  const access = resolveLocalWorkAccess(repository.capability, repositoryId);
   assert.ok(access);
-  const taskId = "task-decisions";
-  assert.equal(
-    (
-      await executeWorkDefinitionOperation(access, {
-        kind: "create",
-        definition: {
-          kind: "task",
-          id: taskId,
-          objectiveId: null,
-          definition: {
-            instruction: "合成試験",
-            acceptanceCriteria: ["確認"],
-            allowedPaths: ["result.txt"],
-            readPaths: [],
-          },
-        },
-      })
-    ).status,
-    "created",
-  );
+  const created = await executeWorkDefinitionOperation(access, {
+    kind: "create",
+    definition: {
+      kind: "task",
+      title: "判断のTask",
+      objectiveId: null,
+      definition: {
+        instruction: "合成試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    },
+  });
+  assert.equal(created.status, "created");
+  const taskId = created.id;
   const authority = {
     root: access.root,
     principalId: access.principalId,
     revalidate: access.authorizeWorkWrite,
   };
   const workspaceId = "direct";
-  const attempt = admitAuthorizedWorkAttempt(authority, {
-    kind: "task",
-    taskId,
-    workspaceId,
-  });
+  const attempt = admitAuthorizedWorkAttempt(
+    authority,
+    {
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
+    () => true,
+  );
   assert.equal(attempt.status, "queued");
   const basis = { taskId, attemptId: attempt.attemptId };
   const launch = await prepareAuthorizedWorkHandoff(
@@ -304,6 +507,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     const hiddenDecision = registerAuthorizedWorkDecision(
       { ...authority, principalId: "other-principal" },
       decisionInput,
+      () => true,
     );
     assert.equal(hiddenDecision.status, "created");
     const privateId = hiddenDecision.decision.id;
@@ -550,10 +754,14 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
       error: "work_decision_conflict",
       details: { status: "blocked", reason: "decision_already_resolved" },
     });
-    const protectedDecision = registerAuthorizedWorkDecision(authority, {
-      ...decisionInput,
-      question: "-----BEGIN PRIVATE KEY-----",
-    });
+    const protectedDecision = registerAuthorizedWorkDecision(
+      authority,
+      {
+        ...decisionInput,
+        question: "-----BEGIN PRIVATE KEY-----",
+      },
+      () => true,
+    );
     assert.equal(protectedDecision.status, "created");
     const protectedId = protectedDecision.decision.id;
     assert.equal((await fetch(`${url}/${protectedId}`)).status, 503);
@@ -588,6 +796,187 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     assert.equal(
       (await (await fetch(`${url}/${first}`)).json()).status,
       "answered",
+    );
+    await t.test(
+      "継続判断の確定後は差替え先を予約せず、最終応答でも元参照を隠す",
+      async (t) => {
+        const workspace = path.dirname(queue);
+        const parked = `${workspace}.decision-original`;
+        const decision = path.join(decisionsDirectory, `${first}.json`);
+        const task = path.join(
+          root,
+          ".crdd",
+          "works",
+          "tasks",
+          `${basis.taskId}.json`,
+        );
+        const files = [decision, task, queue];
+        const initial = files.map(
+          (file) => [file, fs.readFileSync(file)] as const,
+        );
+        for (const phase of [
+          "before_reservation",
+          "before_response",
+        ] as const) {
+          let moved = false;
+          let reservations = 0;
+          let swap: Promise<void> | undefined;
+          const rename = fs.renameSync;
+          const replace = () => {
+            rename(workspace, parked);
+            moved = true;
+            fs.cpSync(parked, workspace, { recursive: true });
+          };
+          const afterApply = t.mock.method(
+            fs,
+            "renameSync",
+            (from: fs.PathLike, to: fs.PathLike) => {
+              rename(from, to);
+              if (
+                phase === "before_reservation" &&
+                to === decision &&
+                !swap &&
+                JSON.parse(fs.readFileSync(decision, "utf8")).status ===
+                  "applied"
+              )
+                swap = Promise.resolve().then(replace);
+            },
+          );
+          const runs = {
+            ...createWorkAttemptRuns(),
+            continueAfter() {
+              reservations++;
+              return Promise.resolve();
+            },
+          };
+          try {
+            const publish = await prepareWorkDecisionReply(
+              scope,
+              runs,
+              repositoryId,
+              access,
+              apply,
+            );
+            await swap;
+            if (phase === "before_response") {
+              assert.equal(publish().status, "applied");
+              replace();
+            }
+            assert.equal(moved, true);
+            assert.equal(reservations, phase === "before_response" ? 1 : 0);
+            assert.deepEqual(publish(), { status: "unconfirmed" });
+            assert.equal(
+              JSON.parse(fs.readFileSync(decision, "utf8")).status,
+              "applied",
+            );
+            assert.deepEqual(
+              JSON.parse(
+                fs.readFileSync(path.join(parked, "queue.json"), "utf8"),
+              ),
+              [basis],
+            );
+          } finally {
+            afterApply.mock.restore();
+            if (moved) {
+              fs.rmSync(workspace, { recursive: true });
+              rename(parked, workspace);
+            }
+            for (const [file, bytes] of initial) fs.writeFileSync(file, bytes);
+          }
+        }
+      },
+    );
+    await t.test(
+      "継続判断の確定済み回復参照はHTTP・MCP共通の最終応答で再照合する",
+      async (t) => {
+        const task = path.join(
+          root,
+          ".crdd",
+          "works",
+          "tasks",
+          `${taskId}.json`,
+        );
+        const decision = path.join(decisionsDirectory, `${first}.json`);
+        const before = [task, decision, queue].map(
+          (file) => [file, fs.readFileSync(file)] as const,
+        );
+        const admissionLock = path.join(
+          root,
+          ".crdd",
+          "lock",
+          `execution-model.workspace-admission.${createHash("sha256").update(workspaceId).digest("hex")}.lock`,
+        );
+        const remove = fs.rmSync;
+        const fault = t.mock.method(
+          fs,
+          "rmSync",
+          (...args: Parameters<typeof remove>) => {
+            if (args[0] === admissionLock)
+              throw Error("fixture_lock_release_failed");
+            return remove(...args);
+          },
+        );
+        const recovery = path.join(root, ".crdd", "recovery");
+        const existing = new Set(fs.readdirSync(recovery));
+        let reservations = 0;
+        let authorized = true;
+        try {
+          const publish = await prepareWorkDecisionReply(
+            scope,
+            {
+              ...createWorkAttemptRuns(),
+              continueAfter() {
+                reservations++;
+                return Promise.resolve();
+              },
+            },
+            repositoryId,
+            {
+              ...access,
+              authorizeWorkWrite: () =>
+                authorized && access.authorizeWorkWrite(),
+            },
+            apply,
+          );
+          const firstReply = publish();
+          assert.equal(firstReply.status, "unconfirmed");
+          assert.ok(
+            "recoveryId" in firstReply &&
+              typeof firstReply.recoveryId === "string",
+          );
+          assert.ok("decisionId" in firstReply);
+          assert.equal(firstReply.decisionId, first);
+          const { recoveryId } = firstReply;
+          const file = path.join(
+            recovery,
+            `work-write.t-${taskId}.${recoveryId.slice("work-write.".length)}.json`,
+          );
+          assert.equal(existing.has(path.basename(file)), false);
+          const applied = [task, decision, queue].map((file) =>
+            fs.readFileSync(file),
+          );
+          authorized = false;
+          assert.deepEqual(publish(), { status: "unconfirmed" });
+          authorized = true;
+          fs.writeFileSync(file, "{}\n");
+          assert.deepEqual(publish(), {
+            status: "unconfirmed",
+            decisionId: first,
+          });
+          assert.deepEqual(
+            [task, decision, queue].map((file) => fs.readFileSync(file)),
+            applied,
+          );
+          assert.equal(reservations, 0);
+        } finally {
+          fault.mock.restore();
+          if (fs.existsSync(admissionLock)) fs.unlinkSync(admissionLock);
+          for (const name of fs.readdirSync(recovery))
+            if (name.startsWith("work-write.") && !existing.has(name))
+              fs.unlinkSync(path.join(recovery, name));
+          for (const [file, bytes] of before) fs.writeFileSync(file, bytes);
+        }
+      },
     );
     const scheduled: object[] = [];
     const runs = {
@@ -654,6 +1043,9 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
   }
 });
 
+const watchedTaskId = "00000000-0000-4000-8000-000000feed01";
+const secondWatchedTaskId = "00000000-0000-4000-8000-000000feed02";
+
 function seedWorkInterruptionTarget(
   directory: string,
   launchProcess: WorkAttemptProcess["process"],
@@ -670,14 +1062,19 @@ function seedWorkInterruptionTarget(
     "lock",
   ])
     fs.mkdirSync(path.join(storage, child), { recursive: true });
-  const task = path.join(storage, "works", "tasks", "watched-task.json");
+  fs.writeFileSync(
+    path.join(storage, "works", "format.json"),
+    '"uuid-title/v1"\n',
+  );
+  const task = path.join(storage, "works", "tasks", `${watchedTaskId}.json`);
   const queue = path.join(storage, "workspaces", "direct", "queue.json");
   const lock = path.join(storage, "lock", "retained-fixture.lock");
   fs.writeFileSync(
     task,
     `${JSON.stringify(
       {
-        id: "watched-task",
+        id: watchedTaskId,
+        title: "見回りのTask",
         objectiveId: null,
         definition: {
           instruction: "合成の指示",
@@ -709,7 +1106,7 @@ async function waitForWorkObservation(observed: () => boolean) {
   const deadline = performance.now() + 10_000;
   while (performance.now() < deadline) {
     if (observed()) return;
-    await delay(15);
+    await waitForWorkTimer(15);
   }
   assert.fail("監視結果が確定しなかった");
 }
@@ -779,7 +1176,7 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
   assert.equal(candidates.length, 1);
   assert.ok(candidate);
   let calls = 0;
-  const monitor = startWorkMaintenance(scope, {
+  const monitor = startWorkMonitoring(scope, {
     observe: async (pid) => {
       calls++;
       assert.equal(pid, 42);
@@ -802,14 +1199,14 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
     try {
       fs.mkdirSync(tasks);
       fs.copyFileSync(
-        path.join(retained, "watched-task.json"),
-        path.join(tasks, "watched-task.json"),
+        path.join(retained, `${watchedTaskId}.json`),
+        path.join(tasks, `${watchedTaskId}.json`),
       );
       const [replacement] = await readObservationFixtures(target);
       assert.ok(replacement);
       assert.equal(monitor.hasInterrupted(replacement), false);
     } finally {
-      fs.unlinkSync(path.join(tasks, "watched-task.json"));
+      fs.unlinkSync(path.join(tasks, `${watchedTaskId}.json`));
       fs.rmdirSync(tasks);
       fs.renameSync(retained, tasks);
     }
@@ -821,7 +1218,7 @@ test("共有の中断監視は利用者なしで登録済み試行を巡回し�
       fs,
       "openSync",
       (...args: Parameters<typeof open>) => {
-        if (args[0] === path.join(tasks, "watched-task.json")) taskReads++;
+        if (args[0] === path.join(tasks, `${watchedTaskId}.json`)) taskReads++;
         return open(...args);
       },
     );
@@ -869,7 +1266,7 @@ test("定期観測の終了は進行中の観測を待ち、次回の巡回と�
   const pending = deferred<null>();
   let calls = 0;
   let closed = false;
-  const monitor = startWorkMaintenance(scope, {
+  const monitor = startWorkMonitoring(scope, {
     observe: () => {
       calls++;
       return pending.promise;
@@ -881,11 +1278,11 @@ test("定期観測の終了は進行中の観測を待ち、次回の巡回と�
     const closing = monitor.close().then(() => {
       closed = true;
     });
-    await delay(20);
+    await waitForWorkTimer(20);
     assert.equal(closed, false);
     pending.resolve(null);
     await closing;
-    await delay(20);
+    await waitForWorkTimer(20);
     assert.equal(calls, 1);
     assert.equal(monitor.hasInterrupted(candidate), false);
     assert.deepEqual(snapshot(), original);
@@ -908,14 +1305,14 @@ test("後続の巡回で中断を検知し、同じ起動元のOS照会はTask�
   const [taskBytes] = original;
   assert.ok(taskBytes);
   const second = JSON.parse(taskBytes.toString("utf8"));
-  second.id = "second-task";
+  second.id = secondWatchedTaskId;
   second.attempts[0].id = "second-attempt";
   const secondTask = path.join(
     directory,
     ".crdd",
     "works",
     "tasks",
-    "second-task.json",
+    `${secondWatchedTaskId}.json`,
   );
   const secondBytes = `${JSON.stringify(second, null, 2)}\n`;
   fs.writeFileSync(secondTask, secondBytes);
@@ -927,7 +1324,7 @@ test("後続の巡回で中断を検知し、同じ起動元のOS照会はTask�
   assert.ok(other);
   let sweeps = 0;
   let probes = 0;
-  const monitor = startWorkMaintenance(
+  const monitor = startWorkMonitoring(
     () => {
       sweeps++;
       return scope();
@@ -982,6 +1379,173 @@ test("WindowsのServerは照会がない起動直後から保存済み試行の�
   assert.equal(runs.hasObservedInterruption(candidate), false);
 });
 
+test("Queueロックが残っても元の引渡しを保全してServerを閉じる", async (t) => {
+  const { target } = contentFixture(t);
+  const directory = target.directory;
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^GIT_/iu.test(name)),
+    ),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+  };
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", directory, ...args], {
+      env,
+      stdio: "pipe",
+      windowsHide: true,
+    });
+  git("init", "--quiet", "--template=");
+  const gitDirectory = path.join(fs.realpathSync.native(directory), ".git");
+  assert.equal(fs.realpathSync.native(gitDirectory), gitDirectory);
+  git(
+    "config",
+    "--file",
+    path.join(gitDirectory, "config"),
+    "user.email",
+    "test@example.invalid",
+  );
+  const exclude = path.join(gitDirectory, "info", "exclude");
+  fs.mkdirSync(path.dirname(exclude), { recursive: true });
+  fs.writeFileSync(exclude, "# fixture only\n");
+  const repository = getRepository(directory);
+  assert.equal(repository.status, "completed");
+  const repositoryId = target.manifest.repositoryId;
+  const access = resolveLocalWorkAccess(repository.capability, repositoryId);
+  assert.ok(access);
+  const workspaceId = "direct";
+  const created = await executeWorkDefinitionOperation(access, {
+    kind: "create",
+    definition: {
+      kind: "task",
+      title: "Queue保全のTask",
+      objectiveId: null,
+      definition: {
+        instruction: "合成試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    },
+  });
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const taskId = created.id;
+  const authority = {
+    root: access.root,
+    principalId: access.principalId,
+    revalidate: access.authorizeWorkWrite,
+  };
+  const admitted = admitAuthorizedWorkAttempt(
+    authority,
+    {
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
+    () => true,
+  );
+  assert.equal(admitted.status, "queued");
+  const attempt = { taskId, attemptId: admitted.attemptId };
+  const area = path.join(directory, ".crdd");
+  const queueFile = path.join(area, "workspaces", workspaceId, "queue.json");
+  const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
+  const runOwner = {
+    directory,
+    repositoryId,
+    principalId: access.principalId,
+    ...attempt,
+  };
+  const runs = createWorkAttemptRuns();
+  const server = await startWorkbench({ workingDirectory: directory }, runs);
+  const guard = acquireLock({
+    directory: path.join(area, "lock"),
+    name: `execution-model.queue.${createHash("sha256").update(workspaceId).digest("hex")}.lock`,
+    identity: "fixture-held-queue",
+  });
+  const deadline = new AbortController();
+  let authorized = true;
+  try {
+    assert.equal(guard.status, "acquired");
+    const entered = deferred<{
+      handoff: ReturnType<typeof prepareAuthorizedWorkHandoff>;
+    }>();
+    const completion = runs.run(runOwner, async (signal, _bind, current) => {
+      const handoff = prepareAuthorizedWorkHandoff(
+        {
+          ...authority,
+          revalidate: () => authorized && current() && authority.revalidate(),
+          confirmWorkspace: () => true,
+        },
+        workspaceId,
+        attempt,
+        "standalone",
+        signal,
+      );
+      entered.resolve({ handoff });
+      await handoff;
+    });
+    assert.ok(completion);
+    const { handoff } = await Promise.race([
+      entered.promise,
+      completion.then(() =>
+        assert.fail("Server run did not enter the handoff"),
+      ),
+    ]);
+    const taskBefore = fs.readFileSync(taskFile);
+    const queueBefore = fs.readFileSync(queueFile);
+    const [claimed] = JSON.parse(taskBefore.toString("utf8")).attempts;
+    assert.equal(claimed.id, attempt.attemptId);
+    assert.equal(claimed.state, "dispatching");
+    assert.deepEqual(JSON.parse(queueBefore.toString("utf8")), [attempt]);
+    const closingStarted = performance.now();
+    await Promise.race([
+      server.close(),
+      waitForWorkTimer(15_000, undefined, { signal: deadline.signal }).then(
+        () =>
+          assert.fail(
+            "Server close did not finish with the Queue lock still held",
+          ),
+      ),
+    ]);
+    const closingMs = performance.now() - closingStarted;
+    assert.ok(closingMs >= 9_000);
+    t.diagnostic(`server.close(): ${closingMs.toFixed(0)} ms`);
+    const failed = await handoff;
+    assert.equal(failed.status, "unconfirmed");
+    assert.deepEqual(failed.item, attempt);
+    assert.equal(failed.reference?.generation, claimed.launchGeneration);
+    assert.ok(failed.recoveryId);
+    const recoveryName = `work-write.t-${taskId}.${failed.recoveryId.slice("work-write.".length)}.json`;
+    assert.deepEqual(fs.readdirSync(path.join(area, "recovery")), [
+      recoveryName,
+    ]);
+    const record = JSON.parse(
+      fs.readFileSync(path.join(area, "recovery", recoveryName), "utf8"),
+    );
+    assert.equal(record.locks[0].generation, claimed.launchGeneration);
+    assert.deepEqual(record.source, {
+      kind: "attempt",
+      ...attempt,
+      workspaceId,
+    });
+    assert.equal(guard.lock.assertLive(), true);
+    assert.ok(failed.reference);
+    assert.equal(
+      fs.existsSync(
+        path.join(failed.reference.directory, failed.reference.name),
+      ),
+      true,
+    );
+    assert.deepEqual(fs.readFileSync(taskFile), taskBefore);
+    assert.deepEqual(fs.readFileSync(queueFile), queueBefore);
+  } finally {
+    deadline.abort();
+    authorized = false;
+    if (guard.status === "acquired") assert.equal(guard.lock.release(), true);
+    await server.close();
+  }
+});
+
 test("Server起動直後の見回りは要求なしで期限を過ぎた合成の完了証跡だけを整理する", async (t) => {
   const fixture = contentFixture(t);
   const directory = fixture.target.directory;
@@ -1004,7 +1568,7 @@ test("Server起動直後の見回りは要求なしで期限を過ぎた合成�
         {
           binding,
           attempt: {
-            taskId: "settled-task",
+            taskId: "00000000-0000-4000-8000-000000feed03",
             attemptId: "settled-attempt",
             workspaceId: "direct",
             launchGeneration: "settled-generation",
@@ -1079,16 +1643,16 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   const repo = getRepository(root);
   assert.equal(repo.status, "completed");
   const signal = new AbortController();
-  const access = resolveLocalDefinitionAccess(
+  const access = resolveLocalWorkAccess(
     repo.capability,
     manifestValue.repositoryId,
     signal.signal,
   );
   assert.ok(access);
   const works = path.join(root, ".crdd", "works");
-  const task = {
+  const taskInput = {
     kind: "task",
-    id: "task-one",
+    title: "作成のTask",
     objectiveId: null,
     definition: {
       instruction: "実装を確認する",
@@ -1108,31 +1672,30 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.equal(fs.readFileSync(exclude, "utf8"), originalExclude);
   for (const definition of [
     {
-      ...task.definition,
+      ...taskInput.definition,
       instruction: "password=synthetic-fixture-no-credential-123!",
     },
-    { ...task.definition, readPaths: [".env"] },
+    { ...taskInput.definition, readPaths: [".env"] },
   ]) {
     assert.deepEqual(
       await executeWorkDefinitionOperation(access, {
         kind: "create",
-        definition: { ...task, definition },
+        definition: { ...taskInput, definition },
       }),
       { status: "blocked", reason: "definition_not_permitted" },
     );
   }
   assert.equal(fs.existsSync(works), false);
   assert.equal(fs.readFileSync(exclude, "utf8"), originalExclude);
-  assert.deepEqual(
-    await executeWorkDefinitionOperation(access, {
-      kind: "create",
-      definition: task,
-    }),
-    { status: "created", id: task.id },
-  );
+  const created = await executeWorkDefinitionOperation(access, {
+    kind: "create",
+    definition: taskInput,
+  });
+  assert.equal(created.status, "created");
+  const task = { ...taskInput, id: created.id };
   const prepared = fs.readFileSync(exclude);
   assert.match(prepared.toString(), /\.crdd\//u);
-  const file = path.join(works, "tasks", "task-one.json");
+  const file = path.join(works, "tasks", `${task.id}.json`);
   const queue = path.join(root, ".crdd", "workspaces", "direct", "queue.json");
   assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
   assert.deepEqual(
@@ -1185,7 +1748,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     { taskId, attemptId },
   ]);
   const expiring = new AbortController();
-  const expiringAccess = resolveLocalDefinitionAccess(
+  const expiringAccess = resolveLocalWorkAccess(
     repo.capability,
     manifestValue.repositoryId,
     expiring.signal,
@@ -1209,12 +1772,12 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.deepEqual(
     await executeWorkDefinitionOperation(access, {
       kind: "create",
-      definition: { ...task, id: "task-two" },
+      definition: { ...taskInput, title: "二件目のTask" },
     }),
     { status: "blocked", reason: "not_authorized" },
   );
   assert.deepEqual(fs.readdirSync(path.join(works, "tasks")), [
-    "task-one.json",
+    `${task.id}.json`,
   ]);
   assert.deepEqual(fs.readFileSync(file), original);
   assert.deepEqual(fs.readFileSync(exclude), prepared);
@@ -1308,7 +1871,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     await t.test(
       "RESTとMCPは対象不一致とManifest観測不能を区別する",
       async () => {
-        const latest = "tasks/task-one/attempts/latest";
+        const latest = `tasks/${taskId}/attempts/latest`;
         const wrongId = "repository.other";
         const mismatch = await fetch(
           `${http.baseUrl}/api/repositories/${wrongId}/${latest}`,
@@ -1319,7 +1882,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         });
         const denied = await invokeWorkTool(
           "crdd.get_latest_work_attempt",
-          { repositoryId: wrongId, taskId: "task-one" },
+          { repositoryId: wrongId, taskId },
           signal.signal,
         );
         const rejected = denied.result as CallToolResult;
@@ -1338,7 +1901,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           });
           const failed = await invokeWorkTool(
             "crdd.get_latest_work_attempt",
-            { taskId: "task-one" },
+            { taskId },
             signal.signal,
           );
           const observation = failed.result as CallToolResult;
@@ -1924,7 +2487,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           workspaceId,
         });
 
-        const failedReleases = new Set<string>();
+        const settledHead = gitFixture(root, "rev-parse", "HEAD");
+        const failedReleases = new Map<string, string>();
         const rm = fs.rmSync;
         const releaseFault = t.mock.method(
           fs,
@@ -1935,7 +2499,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               typeof file === "string" &&
               path.basename(file).startsWith("execution-model.dispatch.")
             ) {
-              failedReleases.add(file);
+              const { generation } = JSON.parse(fs.readFileSync(file, "utf8"));
+              assert.equal(typeof generation, "string");
+              assert.equal(failedReleases.has(file), false);
+              failedReleases.set(file, generation);
               throw Error("fixture_merge_dispatch_release_failed");
             }
             return rm(...args);
@@ -1956,31 +2523,18 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           reason: "commit_merge_outcome_unknown",
         });
         assert.equal(failedReleases.size, 2);
-        const releaseEvidence = observeWorkspaceRegistrationUncertainty(
-          prepareFixtureRecovery(root),
-          unknown,
-        );
-        assert.equal(releaseEvidence?.mutation, "returned");
-        const references = [
-          releaseEvidence?.reference,
-          ...(releaseEvidence?.relatedReferences ?? []),
-        ];
-        assert.deepEqual(
-          references.map((reference) => reference?.generation).sort(),
-          [...failedReleases]
-            .map((file) => JSON.parse(fs.readFileSync(file, "utf8")).generation)
-            .sort(),
-        );
-        let recoveryChecks = 0;
+        assert.equal(gitFixture(root, "rev-parse", "HEAD"), settledHead);
         assert.equal(
-          observeWorkspaceRegistrationUncertainty(
-            prepareFixtureRecovery(root, () => ++recoveryChecks <= 2),
-            unknown,
-          ),
-          null,
+          gitFixture(registeredDirectory, "rev-parse", "HEAD"),
+          workspaceHead,
         );
-        assert.ok(recoveryChecks >= 3);
-        for (const file of failedReleases) rm(file);
+        for (const [file, generation] of failedReleases) {
+          assert.equal(
+            JSON.parse(fs.readFileSync(file, "utf8")).generation,
+            generation,
+          );
+          rm(file);
+        }
 
         fs.writeFileSync(path.join(root, fileName), "primary-conflict\n");
         gitFixture(
@@ -2095,14 +2649,13 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       objectives: [],
       continuation: null,
     });
-    const { kind: _kind, ...record } = task;
-    const draft = { ...record, id: "task-http", objectiveId: "objective-http" };
-    const objective = {
-      id: draft.objectiveId,
+    const { kind: _kind, ...record } = taskInput;
+    const objectiveInput = {
+      title: "HTTPのObjective",
       definition: { purpose: "確認する", acceptanceCriteria: ["完了"] },
     };
     for (const retired of [{ taskIds: [] }, { dependencies: [] }]) {
-      const invalid = { ...objective, ...retired };
+      const invalid = { ...objectiveInput, ...retired };
       assert.equal((await write("objectives", invalid)).status, 400);
       assert.equal(
         isMcpInvalidArguments(
@@ -2116,24 +2669,46 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         true,
       );
     }
-    assert.equal((await write("objectives", objective)).status, 201);
-    const created = await write("tasks", draft);
+    const objectiveCreated = await write("objectives", objectiveInput);
+    assert.equal(objectiveCreated.status, 201);
+    const objective = {
+      ...objectiveInput,
+      id: (await objectiveCreated.json()).id as string,
+    };
+    const draftInput = {
+      ...record,
+      title: "HTTPのTask",
+      objectiveId: objective.id,
+    };
+    const created = await write("tasks", draftInput);
     assert.equal(created.status, 201);
-    const location = `/api/repositories/${manifestValue.repositoryId}/tasks/task-http`;
+    const draft = { ...draftInput, id: (await created.json()).id as string };
+    assert.match(draft.id, /^[a-f0-9-]{36}$/u);
+    const location = `/api/repositories/${manifestValue.repositoryId}/tasks/${draft.id}`;
     assert.equal(created.headers.get("Location"), location);
-    assert.deepEqual(await created.json(), { id: "task-http" });
     await t.test(
       "Task一覧は所属だけをID順に返し、MCPとページを共有する",
       async (t) => {
         const tasksUrl = `${http.baseUrl}/api/repositories/${manifestValue.repositoryId}/tasks`;
-        for (const id of ["a-unpublished-task", "z-unpublished-task"]) {
+        for (const id of [
+          "00000000-0000-4000-8000-000000feed04",
+          "ffffffff-ffff-4fff-bfff-ffffffffffff",
+        ]) {
           const draftFile = path.join(works, "tasks", `${id}.json.pending`);
           fs.writeFileSync(draftFile, "{", { flag: "wx" });
           t.after(() => fs.unlinkSync(draftFile));
         }
+        const visibleTasks = [
+          {
+            taskId: draft.id,
+            title: draft.title,
+            objectiveId: draft.objectiveId,
+          },
+          { taskId: task.id, title: task.title, objectiveId: null },
+        ].sort((a, b) => a.taskId.localeCompare(b.taskId));
         const first = {
-          tasks: [{ taskId: draft.id, objectiveId: draft.objectiveId }],
-          continuation: draft.id,
+          tasks: [visibleTasks[0]],
+          continuation: visibleTasks[0]?.taskId,
         };
         const read = await fetch(`${tasksUrl}?limit=1`);
         assert.equal(read.status, 200);
@@ -2148,9 +2723,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           (tool.result as CallToolResult).structuredContent,
           first,
         );
-        const remaining = await fetch(`${tasksUrl}?limit=1&cursor=${draft.id}`);
+        const remaining = await fetch(
+          `${tasksUrl}?limit=1&cursor=${first.continuation}`,
+        );
         assert.deepEqual(await remaining.json(), {
-          tasks: [{ taskId: task.id, objectiveId: null }],
+          tasks: [visibleTasks[1]],
           continuation: null,
         });
         const head = await fetch(`${tasksUrl}?limit=1`, { method: "HEAD" });
@@ -2188,12 +2765,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         }
       },
     );
-    const duplicate = await write("tasks", draft);
-    assert.equal(duplicate.status, 409);
-    assert.deepEqual(await duplicate.json(), {
-      error: "work_definition_conflict",
-      details: { status: "blocked", reason: "already_exists" },
-    });
+    const suppliedId = await write("tasks", draft);
+    assert.equal(suppliedId.status, 400);
+    await suppliedId.text();
     const invalid = await write("tasks", { ...draft, kind: "objective" });
     assert.equal(invalid.status, 400);
     await invalid.text();
@@ -2249,8 +2823,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             continuation: null,
           });
           const invalidDraft = {
-            ...draft,
-            id: "task-with-own-milestone",
+            ...draftInput,
+            title: "Task単独のマイルストーン",
             definition: { ...draft.definition, milestoneId },
           };
           assert.equal((await write("tasks", invalidDraft)).status, 400);
@@ -2281,7 +2855,13 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           );
           assert.deepEqual(fs.readFileSync(taskFile), originalTaskBytes);
           assert.deepEqual(await list("tasks", milestoneId), {
-            tasks: [{ taskId: draft.id, objectiveId: objective.id }],
+            tasks: [
+              {
+                taskId: draft.id,
+                title: draft.title,
+                objectiveId: objective.id,
+              },
+            ],
             continuation: null,
           });
           await update(`objectives/${objective.id}`, "Stage1");
@@ -2290,12 +2870,19 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             continuation: null,
           });
           assert.deepEqual(await list("tasks", "Stage1"), {
-            tasks: [{ taskId: draft.id, objectiveId: objective.id }],
+            tasks: [
+              {
+                taskId: draft.id,
+                title: draft.title,
+                objectiveId: objective.id,
+              },
+            ],
             continuation: null,
           });
           assert.deepEqual(fs.readFileSync(taskFile), originalTaskBytes);
           assert.equal((await list("tasks", "none")).tasks[0].taskId, task.id);
-          assert.equal((await list("tasks")).continuation, draft.id);
+          const firstTaskId = [task.id, draft.id].sort()[0];
+          assert.equal((await list("tasks")).continuation, firstTaskId);
           const inconsistentTask = `${JSON.stringify({ ...JSON.parse(originalTaskBytes.toString("utf8")), milestoneId }, null, 2)}\n`;
           fs.writeFileSync(taskFile, inconsistentTask);
           try {
@@ -2322,13 +2909,19 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           );
           fs.writeFileSync(pending, "{}", { flag: "wx" });
           try {
-            assert.equal((await list("tasks")).continuation, draft.id);
+            assert.equal((await list("tasks")).continuation, firstTaskId);
             assert.equal(
               (await list("tasks", "none")).tasks[0].taskId,
               task.id,
             );
             assert.deepEqual(await list("tasks", "Stage1"), {
-              tasks: [{ taskId: draft.id, objectiveId: objective.id }],
+              tasks: [
+                {
+                  taskId: draft.id,
+                  title: draft.title,
+                  objectiveId: objective.id,
+                },
+              ],
               continuation: null,
             });
             const response = await fetch(`${objectivesUrl}/${objective.id}`);
@@ -2362,13 +2955,17 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         } finally {
           await update(`objectives/${objective.id}`, null);
         }
-        assert.equal((await list("tasks", "none")).tasks[0].taskId, draft.id);
+        assert.equal(
+          (await list("tasks", "none")).tasks[0].taskId,
+          [task.id, draft.id].sort()[0],
+        );
       },
     );
     assert.deepEqual(await (await fetch(objectivesUrl)).json(), {
       objectives: [
         {
           objectiveId: draft.objectiveId,
+          title: objective.title,
           coordinationState: "idle",
           workspaceId: null,
         },
@@ -2394,6 +2991,28 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       ...draft,
       availableActions: ["start"],
     });
+    await t.test(
+      "Taskの応答公開前に書込み権限を失っても定義は返す",
+      async () => {
+        let canStart = true;
+        const publish = await prepareWorkDefinitionReply(
+          { ...access, canOfferWorkActions: () => canStart },
+          { kind: "read", resource: "task", id: draft.id },
+          manifestValue.repositoryId,
+          workRuns,
+        );
+        const value = { kind: "task", ...draft };
+        assert.deepEqual(publish(), {
+          status: "available",
+          value: { ...value, availableActions: ["start"] },
+        });
+        canStart = false;
+        assert.deepEqual(publish(), {
+          status: "available",
+          value: { ...value, availableActions: [] },
+        });
+      },
+    );
     const head = await fetch(`${http.baseUrl}${location}`, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
@@ -2496,12 +3115,13 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             headers: { Origin: http.baseUrl },
           });
         const signal = new AbortController().signal;
-        const dependent = {
-          ...draft,
-          id: "task-deletion-dependent",
+        const dependentResponse = await write("tasks", {
+          ...draftInput,
+          title: "依存元Task",
           requires: [draft.id],
-        };
-        assert.equal((await write("tasks", dependent)).status, 201);
+        });
+        assert.equal(dependentResponse.status, 201);
+        const dependent = await dependentResponse.json();
         const refusal = await remove(`tasks/${draft.id}`);
         assert.equal(refusal.status, 409);
         const { details } = await refusal.json();
@@ -2516,9 +3136,12 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         });
         assert.equal((await remove(`tasks/${dependent.id}`)).status, 200);
 
-        const loose = { ...task, id: "task-to-delete" };
-        const { kind: _kind, ...taskInput } = loose;
-        assert.equal((await write("tasks", taskInput)).status, 201);
+        const looseResponse = await write("tasks", {
+          ...record,
+          title: "削除する単発Task",
+        });
+        assert.equal(looseResponse.status, 201);
+        const loose = await looseResponse.json();
         assert.equal(
           (await write(`tasks/${loose.id}`, {}, "DELETE")).status,
           400,
@@ -2534,43 +3157,49 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         );
         assert.equal((await remove(`tasks/${loose.id}`)).status, 404);
 
-        const leaf = {
-          ...objective,
-          id: "objective-to-delete",
+        const createLeaf = async () => {
+          const response = await write("objectives", {
+            ...objectiveInput,
+            title: "削除するObjective",
+          });
+          assert.equal(response.status, 201);
+          return (await response.json()).id as string;
         };
-        const leafFile = path.join(works, "objectives", `${leaf.id}.json`);
-        const member = {
-          ...taskInput,
-          id: "member-to-delete",
-          objectiveId: leaf.id,
+        const createMember = async (objectiveId: string) => {
+          const response = await write("tasks", {
+            ...record,
+            title: "削除する所属Task",
+            objectiveId,
+          });
+          assert.equal(response.status, 201);
+          return (await response.json()).id as string;
         };
-        assert.equal((await write("objectives", leaf)).status, 201);
-        assert.equal((await write("tasks", member)).status, 201);
+        let leafId = await createLeaf();
+        let memberId = await createMember(leafId);
         const deletedMember = (
-          await invokeWorkTool(
-            "crdd.delete_task",
-            { taskId: member.id },
-            signal,
-          )
+          await invokeWorkTool("crdd.delete_task", { taskId: memberId }, signal)
         ).result as CallToolResult;
         assert.equal(deletedMember.isError, false);
-        assert.deepEqual(deletedMember.structuredContent, { id: member.id });
+        assert.deepEqual(deletedMember.structuredContent, { id: memberId });
         const remaining = await (
-          await fetch(`${endpoint}/objectives/${leaf.id}`)
+          await fetch(`${endpoint}/objectives/${leafId}`)
         ).json();
         assert.deepEqual(remaining.taskIds, []);
-        assert.equal((await write("tasks", member)).status, 201);
-        const deletedObjective = await remove(`objectives/${leaf.id}`);
+        memberId = await createMember(leafId);
+        const deletedObjective = await remove(`objectives/${leafId}`);
         assert.equal(deletedObjective.status, 200);
-        assert.deepEqual(await deletedObjective.json(), { id: leaf.id });
-        assert.equal(fs.existsSync(leafFile), false);
+        assert.deepEqual(await deletedObjective.json(), { id: leafId });
+        const leafPath = (id: string) =>
+          path.join(works, "objectives", `${id}.json`);
+        assert.equal(fs.existsSync(leafPath(leafId)), false);
         assert.equal(
-          fs.existsSync(path.join(works, "tasks", `${member.id}.json`)),
+          fs.existsSync(path.join(works, "tasks", `${memberId}.json`)),
           false,
         );
 
-        assert.equal((await write("objectives", leaf)).status, 201);
-        assert.equal((await write("tasks", member)).status, 201);
+        leafId = await createLeaf();
+        memberId = await createMember(leafId);
+        const leafFile = leafPath(leafId);
         const rename = fs.renameSync;
         const notification = deletionTest.mock.method(
           fs,
@@ -2582,7 +3211,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           },
         );
         try {
-          const response = await remove(`objectives/${leaf.id}`);
+          const response = await remove(`objectives/${leafId}`);
           assert.equal(response.status, 503);
           const failed = await response.json();
           assert.equal(failed.details.status, "unconfirmed");
@@ -2590,7 +3219,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           notification.mock.restore();
         }
         assert.equal(
-          fs.existsSync(path.join(works, "tasks", `${member.id}.json`)),
+          fs.existsSync(path.join(works, "tasks", `${memberId}.json`)),
           true,
         );
         const objectivePage = await (
@@ -2599,27 +3228,49 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.deepEqual(
           objectivePage.objectives.find(
             ({ objectiveId }: { objectiveId: string }) =>
-              objectiveId === leaf.id,
+              objectiveId === leafId,
           ),
-          { objectiveId: leaf.id, deleting: true },
+          { objectiveId: leafId, title: "削除するObjective", deleting: true },
         );
+        let maySeeDeletion = true;
+        const publishObjectives = await prepareWorkDefinitionReply(
+          { ...access, canOfferWorkActions: () => maySeeDeletion },
+          { kind: "list", limit: 50 },
+          manifestValue.repositoryId,
+          workRuns,
+        );
+        assert.deepEqual(publishObjectives(), {
+          status: "available",
+          value: objectivePage,
+        });
+        maySeeDeletion = false;
+        assert.deepEqual(publishObjectives(), {
+          status: "blocked",
+          reason: "not_authorized",
+        });
         const resumed = (
           await invokeWorkTool(
             "crdd.delete_objective",
-            { objectiveId: leaf.id },
+            { objectiveId: leafId },
             signal,
           )
         ).result as CallToolResult;
         assert.equal(resumed.isError, false);
-        assert.deepEqual(resumed.structuredContent, { id: leaf.id });
+        assert.deepEqual(resumed.structuredContent, { id: leafId });
         assert.equal(fs.existsSync(leafFile), false);
-        assert.equal((await remove(`objectives/${leaf.id}`)).status, 404);
-        assert.equal((await write("objectives", leaf)).status, 201);
-        assert.equal((await write("tasks", member)).status, 201);
-        assert.equal((await remove(`objectives/${leaf.id}`)).status, 200);
+        const nextLeaf = await createLeaf();
+        assert.notEqual(nextLeaf, leafId);
+        const nextMember = await createMember(nextLeaf);
+        assert.equal((await remove(`objectives/${leafId}`)).status, 404);
+        assert.equal(
+          fs.existsSync(path.join(works, "tasks", `${nextMember}.json`)),
+          true,
+        );
+        assert.equal((await remove(`objectives/${nextLeaf}`)).status, 200);
       },
     );
-    const missing = await fetch(`${endpoint}/tasks/missing`);
+    const missingWorkId = "00000000-0000-4000-8000-000000feed05";
+    const missing = await fetch(`${endpoint}/tasks/${missingWorkId}`);
     assert.equal(missing.status, 404);
     await missing.text();
     const attemptUrl = `${endpoint}/tasks/${taskId}/attempts/${attemptId}`;
@@ -2783,6 +3434,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           assert.deepEqual(value.tasks, [
             {
               taskId: first.taskId,
+              title: draft.title,
               attempt: {
                 attemptId: first.attemptId,
                 state: "dispatching",
@@ -2900,7 +3552,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     }
     assert.deepEqual(fs.readFileSync(file), definitionBefore);
     assert.deepEqual(await (await fetch(attemptUrl)).json(), confirmedAttempt);
-    const executionAccess = resolveLocalDefinitionAccess(
+    const executionAccess = resolveLocalWorkAccess(
       repo.capability,
       manifestValue.repositoryId,
       signal.signal,
@@ -4453,7 +5105,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     const objectiveStart = `objectives/${objective.id}/start`;
-    const missingObjective = await write("objectives/missing/start", {
+    const missingObjective = await write(`objectives/${missingWorkId}/start`, {
       workspaceId: "direct",
     });
     assert.equal(missingObjective.status, 404);
@@ -4653,6 +5305,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       tasks: [
         {
           taskId: draft.id,
+          title: draft.title,
           attempt: { attemptId: queued.attemptId, state: "accepted" },
         },
       ],
@@ -4673,7 +5326,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.equal(mcpProgress.isError, false);
     assert.deepEqual(mcpProgress.structuredContent, expectedProgress);
     const pause = `objectives/${objective.id}/pause`;
-    assert.equal((await write("objectives/missing/pause", {})).status, 404);
+    assert.equal(
+      (await write(`objectives/${missingWorkId}/pause`, {})).status,
+      404,
+    );
     assert.equal((await write(pause, { workspaceId: "direct" })).status, 400);
     assert.equal((await write(pause, {})).status, 409);
     const objectiveHandoff = await prepareWorkspaceWorkAttempt(
@@ -4873,11 +5529,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       "settled",
     );
     assert.equal(
-      (await fetch(`${endpoint}/objectives/missing/progress`)).status,
+      (await fetch(`${endpoint}/objectives/${missingWorkId}/progress`)).status,
       404,
     );
     fs.writeFileSync(
-      path.join(works, "tasks", "task-http.json.pending"),
+      path.join(works, "tasks", `${draft.id}.json.pending`),
       "unconfirmed",
     );
     const pending = await fetch(`${http.baseUrl}${location}`);
@@ -4891,7 +5547,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     ).result as CallToolResult;
     assert.equal(pendingTool.isError, false);
     assert.deepEqual(pendingTool.structuredContent, confirmedTask);
-    fs.rmSync(path.join(works, "tasks", "task-http.json.pending"));
+    fs.rmSync(path.join(works, "tasks", `${draft.id}.json.pending`));
     const pendingObjective = path.join(
       works,
       "objectives",
@@ -4905,7 +5561,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       fs.rmSync(pendingObjective);
     }
     const resume = `objectives/${objective.id}/resume`;
-    assert.equal((await write("objectives/missing/resume", {})).status, 404);
+    assert.equal(
+      (await write(`objectives/${missingWorkId}/resume`, {})).status,
+      404,
+    );
     assert.equal((await write(resume, { workspaceId: "direct" })).status, 400);
     const badResume = await workMcp(
       "crdd.resume_objective",
@@ -4915,6 +5574,210 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.equal(
       isMcpInvalidArguments(badResume, "crdd.resume_objective"),
       true,
+    );
+    await t.test(
+      "RESTとMCPのObjective再開はGit確認中に替わった保存先へ進まない",
+      async (t) => {
+        const objectiveFile = path.join(
+          root,
+          ".crdd",
+          "works",
+          "objectives",
+          `${objective.id}.json`,
+        );
+        const taskFile = path.join(
+          root,
+          ".crdd",
+          "works",
+          "tasks",
+          `${draft.id}.json`,
+        );
+        const previous = [objectiveFile, taskFile, queue].map((file) =>
+          fs.readFileSync(file),
+        );
+        const gitHead = path.join(root, ".git", "HEAD");
+        const objectiveLock = path.join(
+          root,
+          ".crdd",
+          "lock",
+          `execution-model.objective.${createHash("sha256").update(objective.id.toLowerCase()).digest("hex")}.lock`,
+        );
+        for (const transport of ["REST", "MCP"] as const) {
+          const directory = path.dirname(
+            transport === "REST" ? taskFile : queue,
+          );
+          const parked = `${directory}.resume-original`;
+          const open = fs.openSync;
+          let selected = false;
+          let released = false;
+          let replaced = false;
+          const remove = fs.rmSync;
+          const observeRelease = t.mock.method(
+            fs,
+            "rmSync",
+            (...args: Parameters<typeof remove>) => {
+              remove(...args);
+              if (selected && args[0] === objectiveLock) released = true;
+            },
+          );
+          const replaceOnGit = t.mock.method(
+            fs,
+            "openSync",
+            (...args: Parameters<typeof open>) => {
+              if (args[0] === objectiveFile && args[1] === "r") selected = true;
+              if (released && !replaced && args[0] === gitHead) {
+                fs.renameSync(directory, parked);
+                replaced = true;
+                fs.cpSync(parked, directory, { recursive: true });
+              }
+              return open(...args);
+            },
+          );
+          try {
+            if (transport === "REST") {
+              const unavailable = await write(resume, {});
+              assert.equal(replaced, true);
+              assert.equal(unavailable.status, 503);
+              assert.equal(
+                (await unavailable.json()).error,
+                "execution_definition_unavailable",
+              );
+            } else {
+              const unavailable = (
+                await workMcp(
+                  "crdd.resume_objective",
+                  { objectiveId: objective.id },
+                  nextSignal,
+                )
+              ).result as CallToolResult;
+              assert.equal(unavailable.isError, true);
+              assert.deepEqual(unavailable.structuredContent, {
+                status: "blocked",
+                reason: "storage_unavailable",
+              });
+            }
+            assert.equal(replaced, true);
+            assert.deepEqual(
+              [objectiveFile, taskFile, queue].map((file) =>
+                fs.readFileSync(file),
+              ),
+              previous,
+            );
+          } finally {
+            observeRelease.mock.restore();
+            replaceOnGit.mock.restore();
+            if (replaced) {
+              fs.rmSync(directory, { recursive: true });
+              fs.renameSync(parked, directory);
+            }
+          }
+        }
+      },
+    );
+    await t.test(
+      "Objective再開は保存後の差替え先を予約せず、応答直前も確定結果を隠す",
+      async (t) => {
+        const tasks = path.join(root, ".crdd", "works", "tasks");
+        const parked = `${tasks}.resume-original`;
+        const objectiveFile = path.join(
+          root,
+          ".crdd",
+          "works",
+          "objectives",
+          `${objective.id}.json`,
+        );
+        const initialObjective = fs.readFileSync(objectiveFile);
+        const dispatchName = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
+        const dispatch = path.join(root, ".crdd", "lock", dispatchName);
+        for (const phase of [
+          "before_reservation",
+          "before_response",
+          "after_save_disconnect",
+        ] as const) {
+          let replacements = 0;
+          let reservations = 0;
+          let event: Promise<void> | undefined;
+          let replaceOnDisclosure = false;
+          const request = new AbortController();
+          const replace = () => {
+            fs.renameSync(tasks, parked);
+            replacements++;
+            fs.cpSync(parked, tasks, { recursive: true });
+          };
+          const runs = {
+            ...workRuns,
+            continueAfter() {
+              reservations++;
+              return Promise.resolve();
+            },
+          };
+          const remove = fs.rmSync;
+          const afterRelease = t.mock.method(
+            fs,
+            "rmSync",
+            (...args: Parameters<typeof remove>) => {
+              remove(...args);
+              if (
+                args[0] === dispatch &&
+                phase !== "before_response" &&
+                !event
+              ) {
+                event = Promise.resolve().then(() => {
+                  if (phase === "before_reservation") replace();
+                  else request.abort();
+                });
+              }
+            },
+          );
+          try {
+            const publish = await prepareWorkAttemptReply(
+              { kind: "local", repository: repo.capability },
+              runs,
+              manifestValue.repositoryId,
+              {
+                ...executionAccess,
+                authorizeWorkWrite: () => {
+                  if (replaceOnDisclosure && replacements === 0) replace();
+                  return (
+                    !request.signal.aborted &&
+                    executionAccess.authorizeWorkWrite()
+                  );
+                },
+              },
+              { kind: "resumeObjective", objectiveId: objective.id },
+              request.signal,
+            );
+            await event;
+            if (phase === "after_save_disconnect") {
+              assert.equal(request.signal.aborted, true);
+              assert.equal(reservations, 1);
+              assert.equal(replacements, 0);
+              assert.deepEqual(publish(), { kind: "cancelled" });
+              continue;
+            }
+            if (phase === "before_response") {
+              assert.deepEqual(publish(), {
+                kind: "result",
+                value: { status: "continuation_accepted" },
+              });
+              replaceOnDisclosure = true;
+            }
+            assert.equal(reservations, phase === "before_response" ? 1 : 0);
+            assert.deepEqual(publish(), {
+              kind: "result",
+              value: { status: "unconfirmed" },
+            });
+            assert.equal(replacements, 1);
+          } finally {
+            afterRelease.mock.restore();
+            if (replacements > 0) {
+              fs.rmSync(tasks, { recursive: true });
+              fs.renameSync(parked, tasks);
+            }
+            fs.writeFileSync(objectiveFile, initialObjective);
+          }
+        }
+      },
     );
     const resumedObjective = await write(resume, {});
     assert.equal(resumedObjective.status, 202);
@@ -4936,7 +5799,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           break;
         }
       }
-      await delay(50);
+      await waitForWorkTimer(50);
     } while (performance.now() < deadline);
     assert.deepEqual(finishedProgress, {
       ...expectedProgress,
@@ -4944,6 +5807,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       tasks: [
         {
           taskId: draft.id,
+          title: draft.title,
           attempt: {
             attemptId: queued.attemptId,
             state: "terminal",
@@ -4953,45 +5817,50 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       ],
     });
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+    const retryObjectiveTitle = "再試行のObjective";
+    const retryObjective = await write("objectives", {
+      ...objectiveInput,
+      title: retryObjectiveTitle,
+    });
+    assert.equal(retryObjective.status, 201);
+    const retryObjectiveId = (await retryObjective.json()).id as string;
+    const retryCreated = await write("tasks", {
+      ...draftInput,
+      title: "再試行するTask",
+      objectiveId: retryObjectiveId,
+    });
+    assert.equal(retryCreated.status, 201);
     const retryTask = {
-      ...draft,
-      id: "task-retry",
-      objectiveId: "objective-retry",
+      id: (await retryCreated.json()).id as string,
+      objectiveId: retryObjectiveId,
     };
     const retryProgress = `objectives/${retryTask.objectiveId}/progress`;
     const retryResume = `objectives/${retryTask.objectiveId}/resume`;
-    assert.equal(
-      (
-        await write("objectives", {
-          ...objective,
-          id: retryTask.objectiveId,
-        })
-      ).status,
-      201,
-    );
-    assert.equal((await write("tasks", retryTask)).status, 201);
+    const objectivePageItems = [
+      {
+        objectiveId: draft.objectiveId,
+        title: objective.title,
+        coordinationState: "ended",
+        workspaceId: "direct",
+      },
+      {
+        objectiveId: retryTask.objectiveId,
+        title: retryObjectiveTitle,
+        coordinationState: "idle",
+        workspaceId: null,
+      },
+    ].sort((a, b) => a.objectiveId.localeCompare(b.objectiveId));
+    const firstObjectiveId = objectivePageItems[0]?.objectiveId;
     assert.deepEqual(await (await fetch(`${objectivesUrl}?limit=1`)).json(), {
-      objectives: [
-        {
-          objectiveId: draft.objectiveId,
-          coordinationState: "ended",
-          workspaceId: "direct",
-        },
-      ],
-      continuation: draft.objectiveId,
+      objectives: [objectivePageItems[0]],
+      continuation: firstObjectiveId,
     });
     assert.deepEqual(
       await (
-        await fetch(`${objectivesUrl}?limit=1&cursor=${draft.objectiveId}`)
+        await fetch(`${objectivesUrl}?limit=1&cursor=${firstObjectiveId}`)
       ).json(),
       {
-        objectives: [
-          {
-            objectiveId: retryTask.objectiveId,
-            coordinationState: "idle",
-            workspaceId: null,
-          },
-        ],
+        objectives: [objectivePageItems[1]],
         continuation: null,
       },
     );
@@ -5001,6 +5870,13 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         const tool = async (name: string, args: object) =>
           (await invokeWorkTool(`crdd.${name}`, args, signal.signal))
             .result as CallToolResult;
+        const createdId = (result: CallToolResult) => {
+          assert.equal(result.isError, false);
+          const value = result.structuredContent;
+          assert.ok(value && typeof value === "object" && "id" in value);
+          assert.ok(typeof value.id === "string");
+          return value.id;
+        };
         const loaded = await tool("get_task", { taskId: draft.id });
         assert.equal(loaded.isError, false);
         assert.deepEqual(
@@ -5009,19 +5885,19 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         );
         const page = await tool("list_objectives", {
           limit: 1,
-          cursor: draft.objectiveId,
+          cursor: firstObjectiveId,
         });
         assert.equal(page.isError, false);
         assert.deepEqual(
           page.structuredContent,
           await (
-            await fetch(`${objectivesUrl}?limit=1&cursor=${draft.objectiveId}`)
+            await fetch(`${objectivesUrl}?limit=1&cursor=${firstObjectiveId}`)
           ).json(),
         );
         const draftFile = path.join(
           works,
           "objectives",
-          "a-draft.json.pending",
+          "00000000-0000-4000-8000-000000feed06.json.pending",
         );
         fs.writeFileSync(draftFile, "{", { flag: "wx" });
         try {
@@ -5030,28 +5906,28 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           const listed = await tool("list_objectives", { limit: 1 });
           assert.equal(listed.isError, false);
           const confirmed = await first.json();
-          assert.equal(confirmed.objectives[0].objectiveId, draft.objectiveId);
+          assert.equal(confirmed.objectives[0].objectiveId, firstObjectiveId);
           assert.deepEqual(listed.structuredContent, confirmed);
         } finally {
           fs.unlinkSync(draftFile);
         }
         const missing = await tool("get_objective", {
-          objectiveId: "missing",
+          objectiveId: missingWorkId,
         });
         assert.equal(missing.isError, true);
         assert.deepEqual(missing.structuredContent, { status: "missing" });
-        const newTask = {
+        const taskRequest = {
           ...record,
-          id: "task-transport",
-          objectiveId: "work-transport",
+          title: "通信のTask",
         };
         const deniedField = {
-          ...newTask,
+          ...taskRequest,
           definition: {
-            ...newTask.definition,
+            ...taskRequest.definition,
             extra: "not part of the definition",
           },
         };
+        const savedBefore = fs.readdirSync(path.join(works, "tasks")).sort();
         assert.equal((await write("tasks", deniedField)).status, 400);
         assert.equal(
           isMcpInvalidArguments(
@@ -5064,29 +5940,29 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           ),
           true,
         );
-        assert.equal(
-          fs.existsSync(path.join(works, "tasks", `${newTask.id}.json`)),
-          false,
-        );
-        const newObjective = {
-          ...objective,
-          id: newTask.objectiveId,
-        };
-        const createdObjective = await tool("create_objective", newObjective);
-        assert.equal(createdObjective.isError, false);
-        assert.deepEqual(createdObjective.structuredContent, {
-          id: newObjective.id,
-        });
-        const createdTask = await tool("create_task", newTask);
-        assert.equal(createdTask.isError, false);
-        assert.deepEqual(createdTask.structuredContent, { id: newTask.id });
-        const createConflict = await write("tasks", newTask);
-        assert.equal(createConflict.status, 409);
-        const toolConflict = await tool("create_task", newTask);
-        assert.equal(toolConflict.isError, true);
         assert.deepEqual(
-          toolConflict.structuredContent,
-          (await createConflict.json()).details,
+          fs.readdirSync(path.join(works, "tasks")).sort(),
+          savedBefore,
+        );
+        const createdObjective = await tool("create_objective", {
+          ...objectiveInput,
+          title: "通信のObjective",
+        });
+        const newObjective = { id: createdId(createdObjective) };
+        const newTaskInput = { ...taskRequest, objectiveId: newObjective.id };
+        const createdTask = await tool("create_task", newTaskInput);
+        const newTask = {
+          ...newTaskInput,
+          id: createdId(createdTask),
+        };
+        const createConflict = await write("tasks", newTask);
+        assert.equal(createConflict.status, 400);
+        await createConflict.body?.cancel();
+        assert.ok(
+          isMcpInvalidArguments(
+            await invokeWorkTool("crdd.create_task", newTask, signal.signal),
+            "crdd.create_task",
+          ),
         );
         const readObjective = await tool("get_objective", {
           objectiveId: newObjective.id,
@@ -5096,32 +5972,26 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           readObjective.structuredContent,
           await (await fetch(`${objectivesUrl}/${newObjective.id}`)).json(),
         );
-        const restDependent = {
-          ...newTask,
-          id: "rest-dependent",
+        const restDependent = await write("tasks", {
+          ...newTaskInput,
+          title: "RESTの依存元",
           requires: [newTask.id],
-        };
-        const mcpDependent = {
-          ...newTask,
-          id: "mcp-dependent",
+        });
+        assert.equal(restDependent.status, 201);
+        const restId = (await restDependent.json()).id as string;
+        const mcpDependent = await tool("create_task", {
+          ...newTaskInput,
+          title: "MCPの依存元",
           requires: [newTask.id],
-        };
-        assert.equal((await write("tasks", restDependent)).status, 201);
-        assert.deepEqual(
-          (await tool("create_task", mcpDependent)).structuredContent,
-          { id: mcpDependent.id },
-        );
+        });
+        const mcpId = createdId(mcpDependent);
         const graph = await (
           await fetch(`${objectivesUrl}/${newObjective.id}`)
         ).json();
-        assert.deepEqual(graph.taskIds, [
-          newTask.id,
-          restDependent.id,
-          mcpDependent.id,
-        ]);
+        assert.deepEqual(graph.taskIds, [newTask.id, restId, mcpId]);
         assert.deepEqual(
           graph.dependencies,
-          [restDependent, mcpDependent].map(({ id: taskId }) => ({
+          [restId, mcpId].map((taskId) => ({
             taskId,
             requires: newTask.id,
           })),
@@ -5131,27 +6001,14 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             .structuredContent,
           graph,
         );
-        const syntheticSecretId = `ghp_${"A".repeat(36)}`;
-        const secretTaskFile = path.join(
-          works,
-          "tasks",
-          `${syntheticSecretId}.json`,
-        );
-        fs.writeFileSync(
-          secretTaskFile,
-          JSON.stringify({
-            id: syntheticSecretId,
-            objectiveId: null,
-            definition: newTask.definition,
-            attempts: [],
-          }),
-          { flag: "wx" },
-        );
-        try {
+        {
+          const prior = fs.readdirSync(path.join(works, "tasks")).sort();
           const suspicious = {
-            ...newTask,
-            id: "secret-dependency",
-            requires: [syntheticSecretId],
+            ...newTaskInput,
+            definition: {
+              ...newTaskInput.definition,
+              instruction: `ghp_${"A".repeat(36)}`,
+            },
           };
           const refused = await write("tasks", suspicious);
           assert.equal(refused.status, 403);
@@ -5162,26 +6019,25 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             status: "blocked",
             reason: "definition_not_permitted",
           });
-          assert.equal(
-            fs.existsSync(path.join(works, "tasks", "secret-dependency.json")),
-            false,
+          assert.deepEqual(
+            fs.readdirSync(path.join(works, "tasks")).sort(),
+            prior,
           );
           assert.deepEqual(
             await (await fetch(`${objectivesUrl}/${newObjective.id}`)).json(),
             graph,
           );
-        } finally {
-          fs.unlinkSync(secretTaskFile);
         }
         const busyTask = {
           ...record,
-          id: "task-transport-busy",
-          objectiveId: null,
+          title: "競合するTask",
+          objectiveId: newObjective.id,
         };
-        const key = createHash("sha256").update(busyTask.id).digest("hex");
+        const key = createHash("sha256").update(newObjective.id).digest("hex");
+        const beforeLock = fs.readdirSync(path.join(works, "tasks")).sort();
         const held = acquireLock({
           directory: path.join(root, ".crdd", "lock"),
-          name: `execution-model.task.${key}.lock`,
+          name: `execution-model.objective.${key}.lock`,
           identity: "parity-fixture",
         });
         assert.equal(held.status, "acquired");
@@ -5198,9 +6054,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           assert.equal(busyTool.isError, true);
           assert.deepEqual(busyTool.structuredContent, failure.details);
           assert.equal(held.lock.assertLive(), true);
-          assert.equal(
-            fs.existsSync(path.join(works, "tasks", `${busyTask.id}.json`)),
-            false,
+          assert.deepEqual(
+            fs.readdirSync(path.join(works, "tasks")).sort(),
+            beforeLock,
           );
         } finally {
           assert.equal(held.lock.release(), true);
@@ -5349,6 +6205,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         tasks: [
           {
             taskId: retryTask.id,
+            title: "再試行するTask",
             attempt: {
               attemptId: finalTrial,
               state: "terminal",
@@ -5359,16 +6216,33 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     const recoveryDir = path.join(root, ".crdd", "recovery");
-    const unfinished = path.join(
-      works,
-      "tasks",
-      "task-unfinished.json.pending",
+    let unfinished: string | undefined;
+    const renameTask = fs.renameSync;
+    const interruptPublication = t.mock.method(
+      fs,
+      "renameSync",
+      (...args: Parameters<typeof renameTask>) => {
+        const candidate = args[0];
+        if (
+          typeof candidate === "string" &&
+          candidate.endsWith(".json.pending") &&
+          path.dirname(candidate) === path.join(works, "tasks")
+        ) {
+          unfinished = candidate;
+          throw Error("fixture_task_publication_interrupted");
+        }
+        return renameTask(...args);
+      },
     );
-    fs.writeFileSync(unfinished, "fixture unfinished write");
-    const unavailable = await write("tasks", {
-      ...record,
-      id: "task-unfinished",
-    });
+    const unfinishedTitle = "出版が中断したTask";
+    let unavailable: Response;
+    try {
+      unavailable = await write("tasks", { ...record, title: unfinishedTitle });
+    } finally {
+      interruptPublication.mock.restore();
+    }
+    assert.ok(unfinished);
+    const unfinishedId = path.basename(unfinished, ".json.pending");
     assert.equal(unavailable.status, 503);
     const unavailableBody = await unavailable.json();
     assert.match(
@@ -5382,7 +6256,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         recoveryId: unavailableBody.details.recoveryId,
       },
     });
-    const unfinishedRecoveryFile = `${unavailableBody.details.recoveryId}.json`;
+    const unfinishedRecoveryFile = `work-write.t-${unfinishedId}.${unavailableBody.details.recoveryId.slice("work-write.".length)}.json`;
     assert.deepEqual(
       JSON.parse(
         fs.readFileSync(path.join(recoveryDir, unfinishedRecoveryFile), "utf8"),
@@ -5390,8 +6264,12 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       [],
     );
     assert.equal(
-      fs.readFileSync(unfinished, "utf8"),
-      "fixture unfinished write",
+      JSON.parse(fs.readFileSync(unfinished, "utf8")).title,
+      unfinishedTitle,
+    );
+    assert.equal(
+      fs.existsSync(path.join(works, "tasks", `${unfinishedId}.json`)),
+      false,
     );
     const lockDir = path.join(root, ".crdd", "lock");
     const remove = fs.rmSync;
@@ -5497,10 +6375,12 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.equal(discovery.ttlMs, 0);
         assert.equal(discovery.cacheScope, "private");
         for (const surface of ["http", "mcp-http", "mcp-stdio"] as const) {
-          const id = `task-lock-fault-${surface}`;
-          const created = await write("tasks", { ...record, id });
+          const created = await write("tasks", {
+            ...record,
+            title: `取消排他の試験 ${surface}`,
+          });
           assert.equal(created.status, 201);
-          await created.text();
+          const id = (await created.json()).id as string;
           const admitted = await executeWorkAttemptOperation(executionAccess, {
             kind: "admit",
             input: { kind: "task", taskId: id, workspaceId: "direct" },
@@ -5569,7 +6449,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           });
           const durable = JSON.parse(
             fs.readFileSync(
-              path.join(recoveryDir, `${recoveryId}.json`),
+              path.join(
+                recoveryDir,
+                `work-write.t-${id}.${recoveryId.slice("work-write.".length)}.json`,
+              ),
               "utf8",
             ),
           );
@@ -5610,7 +6493,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     try {
-      const uncertain = await write("tasks", { ...record, id: "task-fault" });
+      const uncertain = await write("tasks", {
+        ...record,
+        title: "保存後に認可が失効するTask",
+      });
       assert.equal(uncertain.status, 503);
       assert.deepEqual(await uncertain.json(), {
         error: "execution_definition_unavailable",
@@ -5630,10 +6516,21 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.equal(recoveries.length, 1);
     const recoveryPath = path.join(recoveryDir, recoveries[0] ?? "");
     const recovery = JSON.parse(fs.readFileSync(recoveryPath, "utf8"));
+    const savedId = recovery.source.id;
+    assert.match(
+      path.basename(recoveryPath),
+      new RegExp(`^work-write\\.t-${savedId}\\.[a-f0-9]{64}\\.json$`, "u"),
+    );
+    assert.equal(
+      JSON.parse(
+        fs.readFileSync(path.join(works, "tasks", `${savedId}.json`), "utf8"),
+      ).title,
+      "保存後に認可が失効するTask",
+    );
     assert.deepEqual(recovery.source, {
       kind: "definition",
       definitionKind: "task",
-      id: "task-fault",
+      id: savedId,
       objectiveId: record.objectiveId,
     });
     assert.equal(recovery.locks[0].generation, lockRecord.generation);
@@ -5653,7 +6550,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       definition: {
         kind: "definition",
         definitionKind: "task",
-        id: "task-fault",
+        id: savedId,
       },
     });
   } finally {
@@ -5719,6 +6616,8 @@ test("RESTとMCPの実HTTP受信が同じ本人の2枠を共有する", {
       : null,
   );
   const mcp = createMcpHttpRequestHandler(access, {
+    closeRejectedSharedBody,
+    matchesPublicDeploymentHeaders,
     reserveBody: (auth) => {
       assert.equal(auth.token, credential);
       const release = admission("fixture-user");
@@ -5871,7 +6770,7 @@ test("Manifestが同じでも、単体Repositoryの実体の差し替えは拒�
  */
 test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否する", async () => {
   const workspaceSource = fs.readFileSync(
-    new URL("../../src/service/repository-scope.ts", import.meta.url),
+    new URL("../../src/service/scope.ts", import.meta.url),
     "utf8",
   );
   const localWorkspaceDeclaration = sourceDeclaration(
@@ -5880,21 +6779,21 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
   );
   const localDefinitionDeclaration = sourceDeclaration(
     fs.readFileSync(
-      new URL("../../src/service/execution-definition.ts", import.meta.url),
+      new URL("../../src/service/work-access.ts", import.meta.url),
       "utf8",
     ),
-    "resolveLocalDefinitionAccess",
+    "resolveLocalWorkAccess",
   );
   const observeDefinitionDeclaration = sourceDeclaration(
     fs.readFileSync(
-      new URL("../../src/service/execution-definition.ts", import.meta.url),
+      new URL("../../src/service/work-access.ts", import.meta.url),
       "utf8",
     ),
-    "observeLocalDefinitionAccess",
+    "observeLocalWorkAccess",
   );
   const manifestBindingDeclaration = sourceDeclaration(
     fs.readFileSync(
-      new URL("../../src/service/repository-scope.ts", import.meta.url),
+      new URL("../../src/service/scope.ts", import.meta.url),
       "utf8",
     ),
     "readLocalManifestBinding",
@@ -5924,7 +6823,7 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
       };
       const bindManifest = new Function(
         "readRepositoryManifest",
-        "observeDirectory",
+        "observeDirectoryIdentity",
         `${manifestBindingDeclaration};return readLocalManifestBinding;`,
       )(read, () => root);
       let authorizers: readonly (() => boolean)[];
@@ -5949,14 +6848,14 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
           "resolveVerifiedRepositoryRoot",
           "resolveVerifiedRepositoryRootFromWorkingDirectory",
           "readLocalGitPrincipal",
-          "createDefinitionStorageTarget",
-          `${observeDefinitionDeclaration};${localDefinitionDeclaration};return resolveLocalDefinitionAccess;`,
+          "createWorkStorageTarget",
+          `${observeDefinitionDeclaration};${localDefinitionDeclaration};return resolveLocalWorkAccess;`,
         )(
           bindManifest,
           () => currentRoot,
           () => root,
           () => "local-principal",
-          createDefinitionStorageTarget,
+          createWorkStorageTarget,
         );
         const context = resolveAccess(capability, "repository.fixture", signal);
         assert.ok(context);
@@ -6020,10 +6919,10 @@ test("Server binの単体・共有・文書用の起動構成を区別する", (
       const command=${JSON.stringify(command)};
       const moduleUrl=s=>'data:text/javascript,'+encodeURIComponent(s);
       registerHooks({resolve(s,c,n){
-        if(c.parentURL===command&&s==='../transport/mcp-server.ts')return {shortCircuit:true,url:moduleUrl("export const createMcpServerFactory=()=>({});export const readMcpServerConfiguration=async()=>({})")};
+        if(c.parentURL===command&&s==='../transport/mcp.ts')return {shortCircuit:true,url:moduleUrl("export const createMcpServerFactory=()=>({});export const readMcpServerConfiguration=async()=>({})")};
         if(c.parentURL===command&&s==='../transport/mcp-stdio.ts')return {shortCircuit:true,url:moduleUrl("export const runMcpStdio=async()=>({status:'completed',cleanupConfirmed:true})")};
-        if(c.parentURL===command&&s==='../app.ts')return {shortCircuit:true,url:moduleUrl("export async function readWorkbenchServerConfiguration(){return {}};const ready=label=>{process.stdout.write(label+'|');setImmediate(()=>process.emit('SIGTERM'));return {publicUrl:'http://127.0.0.1:1',close:async()=>{}}};export async function startWorkbench(input){return ready(input.apiDocumentation?'DOCS_STARTED':'CORE_STARTED')};export async function startCrddServer(input){if(!input.sharedAccessRoot||!input.mcpOAuth||!input.loginProviders?.google||input.gitHosts?.[0]?.provider!=='github')throw Error('shared_missing');return ready('SHARED_STARTED')}")};
-        if(c.parentURL===command&&s==='./environment.ts')return {shortCircuit:true,url:moduleUrl("export const consumeOAuthEnvironment=(_environment,shared)=>shared?{loginProviders:{google:{clientId:'synthetic-cli',clientSecret:'synthetic-secret'}},mcpOAuth:{},gitHosts:[{provider:'github',host:'github.com',providerData:{clientId:'synthetic-cli',clientSecret:'synthetic-git-secret'}}]}:undefined;")};
+        if(c.parentURL===command&&s==='../app.ts')return {shortCircuit:true,url:moduleUrl("export async function readWorkbenchServerConfiguration(){return {}};const ready=label=>{process.stdout.write(label+'|');setImmediate(()=>process.emit('SIGTERM'));return {publicUrl:'http://127.0.0.1:1',close:async()=>{}}};export async function startWorkbench(input){return ready(input.apiDocumentation?'DOCS_STARTED':'CORE_STARTED')};export async function startCrddServer(input){if(!input.sharedAccessRoot||!input.mcpOAuth||!input.loginProviders?.google||input.gitHosts?.testIdentity!=='configured-fixture')throw Error('shared_missing');return ready('SHARED_STARTED')}")};
+        if(c.parentURL===command&&s==='./environment.ts')return {shortCircuit:true,url:moduleUrl("export const consumeOAuthEnvironment=(_environment,shared)=>shared?{loginProviders:{google:{clientId:'synthetic-cli',clientSecret:'synthetic-secret'}},mcpOAuth:{},gitHosts:{testIdentity:'configured-fixture'}}:undefined;")};
         if(c.parentURL===command&&s==='@qual-lab/crdd-access-management')return {shortCircuit:true,url:moduleUrl("export const resolveHostRootInput=()=>({});export const readExistingHostRoot=()=>({});export const readHostInitializationState=(_root,{acceptsAdministratorIssuer})=>({status:'existing',administratorLinked:acceptsAdministratorIssuer('https://accounts.google.com')&&!acceptsAdministratorIssuer('https://fixture.invalid')});")};
         if(s==='@qual-lab/crdd-coordinator')return {shortCircuit:true,url:moduleUrl("process.stdout.write('AUTOMATION_LOADED|');")};
         if(s.includes('coordinator/'))throw Error('coordinator_source_path_not_allowed');
@@ -6166,14 +7065,10 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
       },
     );
   assert.equal(
-    resolveLocalDefinitionAccess(
-      repository.capability,
-      "repository.other",
-      signal,
-    ),
+    resolveLocalWorkAccess(repository.capability, "repository.other", signal),
     null,
   );
-  const access = resolveLocalDefinitionAccess(
+  const access = resolveLocalWorkAccess(
     repository.capability,
     f.target.manifest.repositoryId,
     signal,
@@ -6186,7 +7081,7 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
   const started = performance.now();
   const task = {
     kind: "task",
-    id: "task-one",
+    title: "定義文脈のTask",
     objectiveId: null,
     definition: {
       instruction: "確認",
@@ -6200,13 +7095,16 @@ test("Core定義Contextを分割Writerの初回Task作成・再読取りへ接�
     definition: task,
   });
   const savedAt = performance.now();
-  assert.deepEqual(saved, { status: "created", id: task.id });
+  assert.equal(saved.status, "created");
   const read = await executeWorkDefinitionOperation(access, {
     kind: "read",
     resource: "task",
-    id: task.id,
+    id: saved.id,
   });
-  assert.deepEqual(read, { status: "available", value: task });
+  assert.deepEqual(read, {
+    status: "available",
+    value: { ...task, id: saved.id },
+  });
   assert.deepEqual(
     fs.readFileSync(path.join(f.directory, "access-management.json")),
     before,

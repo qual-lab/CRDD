@@ -37,7 +37,7 @@ function driver(filesystem: unknown, wait: () => Promise<void>) {
     fs: filesystem,
     path,
     types,
-    setImmediate: wait,
+    timers: { setImmediate: wait },
   }) as (
     targets: { source: string; target: string },
     expected: Expected | null,

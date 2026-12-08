@@ -19,64 +19,93 @@
 
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type {
+  IncomingMessage,
+  RequestListener,
+  ServerResponse,
+} from "node:http";
 import path from "node:path";
-import { readFilesystemStoreDirectory } from "@qual-lab/crdd-access-management";
+import {
+  acceptInvitation,
+  type FilesystemStoreRoot,
+  readAccount,
+  readFilesystemStoreDirectory,
+} from "@qual-lab/crdd-access-management";
 import { retireCompletedWorkRecords } from "@qual-lab/crdd-execution-model";
 import { acquireLock, type LockResult } from "@qual-lab/crdd-lock";
 import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import { inspectServerPublicOrigin } from "./service/configuration.ts";
 import {
-  configuredGitHosts,
-  createGitHostRuntime,
-} from "./service/git-host.ts";
-import { gitHostConfigurationFailure } from "./service/git-host-configuration-error.ts";
-import { loginFailure } from "./service/login-error.ts";
-import { configuredLoginProviders } from "./service/login-providers.ts";
-import { readLocalProjectContextDocument } from "./service/project-context.ts";
-import { captureLocalRepositoryFilesTarget } from "./service/repository.ts";
-import { createRepositoryScope } from "./service/repository-scope.ts";
+  createGitHostConnections,
+  type GitHostRuntime,
+  gitHostConfigurationFailure,
+  openGitHostExecutionAccess,
+  type ReadGitHost,
+} from "./git-host/host.ts";
+import { ConfiguredGitHosts } from "./git-host/configuration.ts";
 import {
   createWorkAttemptRuns,
   type WorkAttemptRuns,
-} from "./service/work-attempt-execution.ts";
+} from "./service/attempt.ts";
+import { inspectServerPublicOrigin } from "./service/configuration.ts";
+import { readLocalProjectContextDocument } from "./service/project-context.ts";
+import { captureLocalRepositoryFilesTarget } from "./service/repository.ts";
 import {
   createLocalWorkObservationScope,
+  createRepositoryScope,
   createSharedWorkObservationScope,
-} from "./service/work-observation-scope.ts";
-import { createExecutionDefinitionHandler } from "./transport/api-execution.ts";
+  type RepositoryScope,
+} from "./service/scope.ts";
 import {
-  createApiServer,
-  createJsonReply,
-  createSharedBodyAdmission,
-  isApiPath,
-  setResponseHeaders,
-} from "./transport/api-http.ts";
+  type ClientSessionAccess,
+  createClientSessionHandler,
+} from "./session/api-session.ts";
+import { configureLoginProviders } from "./session/login-providers.ts";
 import {
-  handleRepositoryAction,
-  isRepositoryWritePath,
-} from "./transport/api-repository.ts";
+  type ConfiguredLoginProvider,
+  createLogin,
+  loginFailure,
+  type PublicLoginProvider,
+} from "./session/login.ts";
+import type {
+  EmbeddedMcpOAuthOptions,
+  InspectMcpToken,
+} from "./session/mcp-oauth.ts";
 import {
+  clientLoginPaths,
+  gitHostConnectionPaths,
+  healthOperation,
+} from "./transport/catalog.ts";
+import {
+  type ApiServer,
+  type CrddServerStartRequest,
+  closeRejectedSharedBody,
   createApiApplication,
+  createApiServer,
   createArtifactResourceHandler,
   createExecutionActivityHandler,
+  createExecutionDefinitionHandler,
+  createJsonReply,
+  createManagementSessionHandler,
+  createManagementSessionLifecycleHandler,
   createProjectContextHandler,
-  createTopicMeetingHandler,
+  createSharedBodyAdmission,
   createSingleSessionHandler,
+  createTopicMeetingHandler,
   handleAiSelection,
-  serveWorkbenchAsset,
+  handleRepositoryAction,
   isAiSelectionPath,
-} from "./transport/api-server.ts";
-import type {
-  CrddServerStartRequest,
-  WorkbenchHandle,
-  WorkbenchStartRequest,
-} from "./transport/api-types.ts";
-import { SERVER_HEALTH_PATH } from "./transport/api-types.ts";
-import type { EmbeddedMcpOAuthOptions } from "./transport/mcp-types.ts";
+  isApiPath,
+  isRepositoryWritePath,
+  matchesPublicDeploymentHeaders,
+  type ReserveSharedBody,
+  serveWorkbenchAsset,
+  setResponseHeaders,
+  type WorkbenchHandle,
+  type WorkbenchStartRequest,
+} from "./transport/http.ts";
 
 const HOST = "127.0.0.1";
 const CONTRACT: WorkbenchHandle["contract"] = "crdd/workbench/v1";
@@ -143,10 +172,7 @@ export async function startCrddServer(
     throw new Error("mcp_oauth_configuration_required");
   if (!mcpOAuth || !http.loginProviders)
     throw new Error("mcp_oauth_configuration_invalid");
-  if (
-    http.gitHosts === undefined ||
-    (Array.isArray(http.gitHosts) && http.gitHosts.length === 0)
-  )
+  if (!ConfiguredGitHosts.count(http.gitHosts))
     throw gitHostConfigurationFailure("git_hosts_configuration_required");
   return startOwnedHttpServer(http, createWorkAttemptRuns(), mcpOAuth);
 }
@@ -258,10 +284,9 @@ function inspectStartup(
   const loginProviders =
     request.loginProviders === undefined
       ? undefined
-      : configuredLoginProviders(request.loginProviders);
-  const gitHosts =
-    request.gitHosts === undefined ? [] : configuredGitHosts(request.gitHosts);
-  const gitHostingEnabled = gitHosts.length > 0;
+      : configureLoginProviders(request.loginProviders);
+  const gitHosts = request.gitHosts;
+  const gitHostingEnabled = ConfiguredGitHosts.count(gitHosts) > 0;
   if (gitHostingEnabled && loginProviders === undefined)
     throw gitHostConfigurationFailure(
       "git_host_connection_requires_client_login",
@@ -269,7 +294,7 @@ function inspectStartup(
   const repositoryScope = gitHostingEnabled
     ? createRepositoryScope(request.sharedRepositoryRoots ?? [])
     : () => false;
-  const gitRuntimes = gitHosts.map(createGitHostRuntime);
+  const gitRuntimes = ConfiguredGitHosts.createHosts(gitHosts);
   const gitHostByName = new Map(gitRuntimes.map((host) => [host.host, host]));
   const readGitHost = (host: string) => gitHostByName.get(host);
   if (request.sharedAccessRoot !== undefined && request.portfolio !== undefined)
@@ -367,9 +392,7 @@ async function startHttpServer(
   const reserveSharedBody = createSharedBodyAdmission();
   const shared =
     loginProviders && publicLoginProviders && accessRoot && mcpOAuth
-      ? await (
-          await import("./transport/shared-server.ts")
-        ).createSharedTransport({
+      ? await createSharedTransport({
           transport,
           accessRoot,
           origin: publicOrigin ?? new URL(`http://${HOST}:${port}`),
@@ -629,8 +652,8 @@ async function startHttpServer(
   const documentation =
     request.apiDocumentation === true
       ? await (
-          await import("./transport/api-document.ts")
-        ).createApiDocumentation()
+          await import("./transport/openapi.ts")
+        ).createOpenApiDocumentation()
       : undefined;
   if (shared === undefined && documentation === undefined)
     server.on("request", app);
@@ -677,7 +700,7 @@ async function startHttpServer(
     contract: CONTRACT,
     baseUrl,
     publicUrl: publicOrigin?.origin ?? baseUrl,
-    healthUrl: `${baseUrl}${SERVER_HEALTH_PATH}`,
+    healthUrl: `${baseUrl}${healthOperation.path}`,
     close: () => {
       if (closeOperation) return closeOperation;
       closeOperation = (async () => {
@@ -696,4 +719,256 @@ async function startHttpServer(
       return closeOperation;
     },
   });
+}
+
+interface SharedTransport {
+  readonly session: ClientSessionAccess;
+  readonly routes: Readonly<{
+    clientSession: RequestListener;
+    changeManagementSession: RequestListener;
+    managementSession: RequestListener;
+    gitConnection?: RequestListener;
+  }>;
+  dispatch(request: IncomingMessage, response: ServerResponse): boolean;
+}
+
+/** 現行の認可を各入口に渡し、発行・照会は別の契約として接続する。 */
+async function createSharedTransport({
+  transport,
+  accessRoot,
+  origin,
+  publicOrigin,
+  loginProviders,
+  publicLoginProviders,
+  actionToken,
+  gitRuntimes,
+  readGitHost,
+  repositoryScope,
+  mcpOAuth,
+  workAttemptRuns,
+  reserveSharedBody,
+  sessionLimits,
+}: Readonly<{
+  transport: ApiServer;
+  accessRoot: FilesystemStoreRoot;
+  origin: URL;
+  publicOrigin: URL | null;
+  loginProviders: readonly ConfiguredLoginProvider[];
+  publicLoginProviders: readonly PublicLoginProvider[];
+  actionToken: string;
+  gitRuntimes: readonly GitHostRuntime[];
+  readGitHost: ReadGitHost;
+  repositoryScope: RepositoryScope;
+  mcpOAuth: EmbeddedMcpOAuthOptions;
+  workAttemptRuns: WorkAttemptRuns;
+  reserveSharedBody: ReserveSharedBody;
+  sessionLimits?:
+    | import("./session/session.ts").SharedSessionLimits
+    | undefined;
+}>): Promise<SharedTransport> {
+  const [
+    {
+      createMcpIntrospection,
+      createMcpOAuthEndpoint,
+      createMcpOAuthInteraction,
+      createMcpOAuthProvider,
+      createMcpTokenObserver,
+      isMcpBrowserReturnPath,
+      mcpScope,
+      verifyMcpBearer,
+    },
+    { createMcpOAuthStore },
+    { readMcpAccountSubject },
+  ] = await Promise.all([
+    import("./session/mcp-oauth.ts"),
+    import("./session/mcp-oauth-store.ts"),
+    import("./session/access.ts"),
+  ]);
+  const gitHostingEnabled = gitRuntimes.length > 0;
+  const oauthState = createMcpOAuthStore();
+  const logins = Object.fromEntries(
+    await Promise.all(
+      loginProviders.map(
+        async (provider) =>
+          [
+            provider.id,
+            await createLogin(provider, {
+              callback: new URL(clientLoginPaths(provider.id).callback, origin),
+            }),
+          ] as const,
+      ),
+    ),
+  );
+  const gitHostSessions = gitRuntimes.map(
+    ({
+      id,
+      host,
+      displayName,
+      createLinkFlow,
+      revokeUserToken,
+      observePermission,
+    }) => ({
+      host,
+      id,
+      displayName,
+      linkFlow: createLinkFlow(
+        new URL(gitHostConnectionPaths(id).callback, origin),
+      ),
+      links: createGitHostConnections(
+        () => oauthState.collectGrantHostReferences(host),
+        revokeUserToken,
+      ),
+      ...(observePermission && { observePermission }),
+    }),
+  );
+  const gitHostsByName = new Map(
+    gitHostSessions.map((host) => [host.host, host]),
+  );
+  const browser = createClientSessionHandler(
+    origin,
+    logins,
+    (identity, session) => readAccount(accessRoot, identity, session),
+    { actionToken, loginProviders: publicLoginProviders },
+    gitHostSessions,
+    (identity, { digest, email, emailVerified }) =>
+      acceptInvitation(
+        accessRoot,
+        { ...identity, email, emailVerified },
+        digest,
+      ),
+    oauthState.invalidateUser,
+    readGitHost,
+    repositoryScope,
+    isMcpBrowserReturnPath,
+    sessionLimits,
+  );
+  const routes = {
+    clientSession: transport.handleRequest(browser.handle),
+    changeManagementSession: transport.handleRequest(
+      createManagementSessionLifecycleHandler(origin, browser.changeManagement),
+    ),
+    managementSession: transport.handleRequest(
+      createManagementSessionHandler(
+        origin,
+        accessRoot,
+        browser.readManagement,
+        gitHostingEnabled,
+        (incoming) =>
+          browser.readSharedAccessSession(incoming)?.principal ?? null,
+        (incoming) => browser.readCurrent(incoming, false),
+        repositoryScope,
+      ),
+    ),
+    ...(gitHostingEnabled && {
+      gitConnection: transport.handleRequest(browser.handleGitConnection),
+    }),
+  };
+  transport.server.once("close", browser.close);
+  const [{ createOAuthMcpAccess }, { createMcpHttpRequestHandler }] =
+    await Promise.all([
+      import("./transport/mcp.ts"),
+      import("./transport/mcp-http.ts"),
+    ]);
+  const resource = new URL("/mcp", origin);
+  const provider = createMcpOAuthProvider(
+    {
+      ...mcpOAuth,
+      issuer: origin,
+      resource,
+    },
+    oauthState,
+  );
+  const oauthEndpoint = createMcpOAuthEndpoint(
+    provider,
+    resource,
+    createMcpOAuthInteraction(
+      provider,
+      resource,
+      browser,
+      publicLoginProviders,
+      browser.readMcpReferences,
+      oauthState,
+    ),
+    oauthState,
+  );
+  // 同じListenerの起動後にDiscoveryする。失敗を旧Bearer認証へは回さない。
+  let discovery: Promise<InspectMcpToken> | undefined;
+  const inspect = async (token: string, signal: AbortSignal) => {
+    discovery ??= createMcpIntrospection({
+      issuer: origin,
+      resource,
+      clientId: mcpOAuth.verifier.id,
+      clientSecret: mcpOAuth.verifier.secret,
+    });
+    const pending = discovery;
+    const verifier = await pending.catch((error: unknown) => {
+      if (discovery === pending) discovery = undefined;
+      throw error;
+    });
+    return verifier(token, signal);
+  };
+  const access = createOAuthMcpAccess(
+    accessRoot,
+    createMcpTokenObserver(resource, inspect),
+    oauthState.hasCurrentToken,
+    gitHostingEnabled
+      ? {
+          readGrantHostReference: oauthState.readGrantHostReference,
+          readGitHost,
+          repositoryScope,
+          read: (host, reference, binding) =>
+            gitHostsByName.get(host)?.links.read(reference, binding) ?? null,
+          readCommitIdentity: (host, reference, binding) =>
+            gitHostsByName
+              .get(host)
+              ?.links.readCommitIdentity(reference, binding) ?? null,
+          open: (host, reference, binding) =>
+            openGitHostExecutionAccess(
+              gitHostsByName.get(host),
+              reference,
+              binding,
+            ),
+        }
+      : undefined,
+    workAttemptRuns,
+  );
+  const mcp = createMcpHttpRequestHandler(
+    {
+      ...access,
+      authenticate: (header, signal) =>
+        verifyMcpBearer(
+          header,
+          resource,
+          inspect,
+          signal,
+          oauthEndpoint.metadata.href,
+        ),
+    },
+    {
+      ...(publicOrigin ? { publicOrigin: publicOrigin.origin } : {}),
+      resourceMetadataUrl: oauthEndpoint.metadata,
+      requiredScopes: [mcpScope],
+      closeRejectedSharedBody,
+      matchesPublicDeploymentHeaders,
+      reserveBody: (auth) => {
+        const subject = auth.extra?.subject;
+        const account =
+          typeof subject === "string" ? readMcpAccountSubject(subject) : null;
+        return account ? reserveSharedBody(account.userId) : undefined;
+      },
+    },
+  );
+  const handleMcp = transport.handleRequest(mcp.handle);
+  const handleOAuth = transport.handleRequest(oauthEndpoint.handle);
+  return {
+    session: browser,
+    routes,
+    dispatch(incoming, response) {
+      if (incoming.url === mcp.endpoint) handleMcp(incoming, response);
+      else if (oauthEndpoint.matches(incoming.url))
+        handleOAuth(incoming, response);
+      else return false;
+      return true;
+    },
+  };
 }

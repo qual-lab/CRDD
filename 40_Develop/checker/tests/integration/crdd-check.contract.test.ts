@@ -12,8 +12,7 @@
  * @boundary AUH-IT-002=N/A: 構造化表現と意味レビュー。外部実行境界なしは外部実行境界を持たない。 / AUH-IT-003=N/A: 成果物と図記法Checker。外部実行境界なしは外部実行境界を持たない。 / RCM-IT-005=Direct Boundary: Producer→Consumer / RCM-IT-008=Direct Boundary: Repository入口・Package入口→同一Checker Core／Profile
  */
 import assert from "node:assert/strict";
-import type { SpawnSyncReturns } from "node:child_process";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,6 +23,13 @@ import {
   inspectDocumentRelations,
   parseArtifact,
 } from "@qual-lab/crdd-document-model";
+// パッケージの関数と、この試験でCLIを起動するrunCheckerを区別する。
+import { runChecker as runDocumentChecker } from "../../src/index.ts";
+import { mapArtifactDomainIssueToCheckerFinding } from "../../src/report/convert.ts";
+import type { DocumentFinding } from "../../src/report/types.ts";
+import { inspectQualityRepository } from "../../src/repository/quality.ts";
+import { inspectSpecRepository } from "../../src/repository/spec.ts";
+import { inspectUiRepository } from "../../src/repository/ui.ts";
 
 /**
  * 公開Parseとモデル間評価から試験用の観測列を組み立てる。
@@ -56,13 +62,6 @@ function parseArtifactModels(
     ],
   };
 }
-
-import { runChecker as runDocumentChecker } from "../../src/index.ts";
-import { mapArtifactDomainIssueToCheckerFinding } from "../../src/report/convert.ts";
-import type { DocumentFinding } from "../../src/report/types.ts";
-import { inspectQualityRepository } from "../../src/repository/quality.ts";
-import { inspectSpecRepository } from "../../src/repository/spec.ts";
-import { inspectUiRepository } from "../../src/repository/ui.ts";
 
 const testEntry = process.argv[1];
 if (testEntry === undefined) throw new Error("checker_test_entry_missing");
@@ -999,6 +998,11 @@ test("Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査�
     path.join(root, "biome.json"),
     fs.readFileSync(path.join(repositoryRoot, "biome.json"), "utf8"),
   );
+  const importRule = "40_Develop/checker/scripts/mergeable-imports.grit";
+  write(
+    path.join(root, importRule),
+    fs.readFileSync(path.join(repositoryRoot, importRule), "utf8"),
+  );
   const sourcePaths = ["40_Develop/example.ts", "template/tools/example.ts"];
   for (const relativePath of sourcePaths) {
     write(path.join(root, relativePath), "export const VALUE = 1;\n");
@@ -1043,6 +1047,65 @@ test("Biomeは.crdd内の入れ子設定を探索せず両所有sourceを検査�
     assert.match(rejected.stderr, /noDebugger/);
     write(path.join(root, relativePath), "export const VALUE = 1;\n");
   }
+
+  const testFile = path.join(root, "40_Develop/example/tests/imports.ts");
+  for (const inputs of [
+    ['import type { Row } from "fixture";', 'import { read } from "fixture";'],
+    [
+      'import { read } from "fixture";',
+      "export const present = read;",
+      'import { write } from "fixture";',
+    ],
+    [
+      'import test, { after } from "fixture";',
+      "import type { Context } from 'fixture';",
+    ],
+  ]) {
+    write(testFile, `${inputs.join("\n")}\n`);
+    const duplicate = inspectLint();
+    assert.equal(
+      duplicate.status,
+      1,
+      `${inputs.join("\n")}\n${duplicate.stderr}\n${duplicate.stdout}`,
+    );
+    assert.match(duplicate.stderr, /同じ参照先のimportを一つにまとめ/u);
+  }
+  write(
+    testFile,
+    [
+      'import defaultBinding, { type Row, read } from "fixture";',
+      'import * as ns from "namespace";',
+      'import type { Entry } from "namespace";',
+      'import entry, /* { */ * /* 名前空間 */ as combined from "combined";',
+      'import type { Item } from "combined";',
+      'import "fixture";',
+      "// biome-ignore lint/correctness/noUnusedImports: 副作用専用の空の宣言を対照にする。",
+      'import { /* 副作用だけ */ } from "fixture";',
+      'import payload from "attribute" with { type: "json" };',
+      'import { named } from "attribute";',
+      "export type Bindings = [Row, Entry, Item];",
+      "export const values = [defaultBinding, read, ns, entry, combined, payload, named];",
+      "export const source = `",
+      'import { a } from "synthetic";',
+      'import type { B } from "synthetic";',
+      "`;",
+      "",
+    ].join("\n"),
+  );
+  const cleanImports = inspectLint();
+  assert.equal(cleanImports.status, 0, cleanImports.stderr);
+  write(
+    path.join(root, "40_Develop/example.ts"),
+    [
+      'import type { Row } from "fixture";',
+      'import { read } from "fixture";',
+      "export type Result = Row;",
+      "export const value = read;",
+      "",
+    ].join("\n"),
+  );
+  const outsideTests = inspectLint();
+  assert.equal(outsideTests.status, 0, outsideTests.stderr);
 });
 
 type CheckerRun = SpawnSyncReturns<string> & { report: CheckerReport };

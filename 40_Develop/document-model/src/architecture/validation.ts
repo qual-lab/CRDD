@@ -1,5 +1,6 @@
 /**
  * Architecture文書の種別と局所Checklist期待集合を対応付ける。
+ * @responsibility 種別ごとに必要なChecklistの項目と順序を返す。
  * @packageDocumentation
  * @trace ARCH-000008
  */

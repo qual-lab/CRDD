@@ -1,5 +1,6 @@
 /**
  * Quality文書の共通値・専用モデル・検査の入力契約を定義する。
+ * @responsibility 品質文書の解析結果と照合に渡す値の構造を型で表す。
  * @packageDocumentation
  * @trace ARCH-000008
  */

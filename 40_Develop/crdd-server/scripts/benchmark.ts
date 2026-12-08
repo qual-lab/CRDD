@@ -10,7 +10,7 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import readline from "node:readline";
 import type { Readable } from "node:stream";
-import { setTimeout as delay } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { fileURLToPath } from "node:url";
 import { getRepository } from "@qual-lab/crdd-version-control";
 import { prepareRepositoryDataDirectory } from "../src/service/configuration.ts";
@@ -213,12 +213,13 @@ async function runSample(
     const startupMs = performance.now() - started;
     let id = 0;
     const objective = {
-      id: "benchmark-objective",
+      title: "計測用Objective",
       definition: {
         purpose: "合成の計測",
         acceptanceCriteria: ["定義が保存される"],
       },
     };
+    let objectiveId: string | undefined;
     const call = async (operation: "firstCreate" | "read") => {
       const write = operation === "firstCreate";
       if (transport === "api") {
@@ -235,10 +236,7 @@ async function runSample(
         const data = await response.json();
         if (response.status !== (write ? 201 : 200))
           throw new Error(`API ${operation}: HTTP ${response.status}`);
-        if (
-          write &&
-          response.headers.get("Location") !== `${route}/${objective.id}`
-        )
+        if (write && response.headers.get("Location") !== `${route}/${data.id}`)
           throw new Error("APIの作成先を確認できません");
         return data;
       }
@@ -289,12 +287,22 @@ async function runSample(
       const response = await call(operation);
       const elapsedMs = performance.now() - start;
       const after = await readCounters();
+      if (
+        operation === "firstCreate" &&
+        typeof response?.id === "string" &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(
+          response.id,
+        )
+      )
+        objectiveId = response.id;
       const valid =
         operation === "firstCreate"
-          ? response?.id === objective.id
-          : Array.isArray(response?.objectives) &&
+          ? objectiveId !== undefined
+          : objectiveId !== undefined &&
+            Array.isArray(response?.objectives) &&
             response.objectives.length === 1 &&
-            response.objectives[0]?.objectiveId === objective.id &&
+            response.objectives[0]?.objectiveId === objectiveId &&
+            response.objectives[0]?.title === objective.title &&
             response.continuation === null;
       if (!valid)
         throw new Error(
@@ -319,7 +327,7 @@ async function runSample(
   try {
     const exit = await Promise.race([
       closed,
-      delay(timeoutMs + 5_000, null, { signal: wait.signal }),
+      waitForWorkTimer(timeoutMs + 5_000, null, { signal: wait.signal }),
     ]);
     if (exit === null || exit[0] !== 0 || exit[1] !== null || channelFailure)
       throw new CleanupUnconfirmed(

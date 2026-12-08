@@ -6,8 +6,10 @@
  */
 import path from "node:path";
 import { acquireLock } from "@qual-lab/crdd-lock";
-import type { IsolationSettings } from "../docker-cli/environment.ts";
-import { createDesktopCommandEnvironment } from "../docker-cli/environment.ts";
+import {
+  createDesktopCommandEnvironment,
+  type IsolationSettings,
+} from "../docker-cli/environment.ts";
 import {
   finishOwnedProcess,
   startOwnedWindowsProcess,
@@ -62,9 +64,11 @@ export function parseDesktopStatus(
 export function acquireDesktopOperations(
   settings: IsolationSettings,
   signal: AbortSignal,
+  withinBudget?: () => boolean,
 ): DesktopAcquisition {
   const unavailable = { operations: null, cleanupConfirmed: true } as const;
-  if (process.platform !== "win32" || signal.aborted || !settings.desktop)
+  const active = () => !signal.aborted && (withinBudget?.() ?? true);
+  if (process.platform !== "win32" || !active() || !settings.desktop)
     return unavailable;
   let cli: ReturnType<typeof observeTrustedDesktopCli>;
   try {
@@ -72,6 +76,7 @@ export function acquireDesktopOperations(
   } catch {
     return unavailable;
   }
+  if (!active()) return unavailable;
   const acquisition = acquireLock({
     directory: settings.desktop.userDataDirectory,
     name: "docker-isolation.desktop.lock",
@@ -91,10 +96,10 @@ export function acquireDesktopOperations(
   let release: Promise<boolean> | null = null;
   const verify = () => {
     try {
-      if (ended || !cleanupConfirmed || signal.aborted || !lock.assertLive())
+      if (ended || !cleanupConfirmed || !active() || !lock.assertLive())
         return false;
       verifyTrustedDesktopCliSnapshot(cli);
-      return true;
+      return active();
     } catch {
       return false;
     }

@@ -1,4 +1,4 @@
-import type { TaskExecutionSelections } from "../../src/selection.ts";
+import type { TaskExecutionSelections } from "../../src/task/selection.ts";
 
 /** 既知の合成選定。Catalog解決や製品の検査を行わない。 */
 export function fixtureTaskExecutionSelections(): TaskExecutionSelections {

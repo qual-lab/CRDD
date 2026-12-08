@@ -30,21 +30,14 @@ import {
 } from "@qual-lab/crdd-document-model";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
-  getTopicMeetingToolDefinitions,
-  MCP_MEETING_CREATE_TOOL,
-  MCP_MEETING_TREAT_OUTCOME_TOOL,
-  MCP_MEETING_UPDATE_TOOL,
-  MCP_TOPIC_CREATE_TOOL,
-  MCP_TOPIC_GET_TOOL,
-  MCP_TOPIC_LIST_TOOL,
-  MCP_TOPIC_MEETING_TOOLS,
-  MCP_TOPIC_PROMOTE_TOOL,
-  MCP_TOPIC_UPDATE_TOOL,
-} from "../../src/transport/operation-catalog.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
+  readRecordWrite,
+  topicMeetingToolNames,
+  topicMeetingTools,
+} from "../../src/transport/catalog.ts";
 import {
   invokeMcpRequest,
   isMcpInvalidArguments,
+  MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
 } from "../fixtures/sdk-request.ts";
 
@@ -53,12 +46,59 @@ const META = Object.freeze({
   "io.modelcontextprotocol/clientCapabilities": Object.freeze({}),
 });
 
+/** 特有操作を、渡された本文ではなく受け付けた記録種別に結び付ける。 @trace CPR-IT-010 */
+test("昇格と成果処置は、同じ入力でも別の記録種別では受け付けない", () => {
+  const promotion = {
+    topicId: "TOPIC-000042",
+    changeId: "CHG-000001",
+    reason: "採用",
+    remainingResponsibility: "終了確認",
+  };
+  const treatment = {
+    meetingId: "MTG-000042",
+    outcomeId: "OUT-001",
+    disposition: "completed",
+    owner: "PM",
+    reviewTrigger: "次回",
+    targetKind: "topic",
+    targetReference: "TOPIC-000042",
+    treatment: "確認済み",
+    completionCondition: "確認",
+    result: "完了",
+    closeMeeting: false,
+  };
+  assert.deepEqual(readRecordWrite("topic", "promote", promotion), {
+    kind: "topic",
+    command: { operation: "promote", input: promotion },
+  });
+  const { targetKind, targetReference, ...body } = treatment;
+  assert.deepEqual(readRecordWrite("meeting", "treat-outcome", treatment), {
+    kind: "meeting",
+    command: {
+      operation: "treat-outcome",
+      input: {
+        ...body,
+        target: { kind: targetKind, reference: targetReference },
+      },
+    },
+  });
+  assert.equal(readRecordWrite("meeting", "promote", promotion), null);
+  assert.equal(readRecordWrite("topic", "treat-outcome", treatment), null);
+  assert.equal(
+    readRecordWrite("meeting", "treat-outcome", {
+      ...treatment,
+      targetReference: treatment.meetingId,
+    }),
+    null,
+  );
+});
+
 test("MCPは使わないログ水準と追加メタデータを無視する", async () => {
   for (const extra of [
     { "io.modelcontextprotocol/logLevel": "warning" },
     { "io.modelcontextprotocol/unknown": "unused" },
   ] as const) {
-    const request = call(MCP_TOPIC_LIST_TOOL, { repositoryId: "repository.a" });
+    const request = call("crdd.list_topics", { repositoryId: "repository.a" });
     let resolutions = 0;
     const response = await invokeMcpRequest(
       {
@@ -135,7 +175,7 @@ test("一覧の四状態は既存MCPの非開示と取消区分を維持する",
       resolutions = 0;
       reads = 0;
       const response = await invokeMcpRequest(
-        call(kind === "topic" ? MCP_TOPIC_LIST_TOOL : "crdd.list_meetings", {
+        call(kind === "topic" ? "crdd.list_topics" : "crdd.list_meetings", {
           repositoryId: "repository.a",
           ...conditions,
         }),
@@ -307,7 +347,7 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
     };
   assert.deepEqual(
     Object.keys(commands).sort(),
-    [...MCP_TOPIC_MEETING_TOOLS].sort(),
+    [...topicMeetingToolNames].sort(),
   );
   let openedRecords = 0;
   const schemaOnlyDependencies = {
@@ -323,21 +363,21 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
     },
   };
   for (const [name, overrides] of [
-    [MCP_TOPIC_UPDATE_TOOL, { expectedRevision: Number.MAX_SAFE_INTEGER + 1 }],
-    [MCP_MEETING_TREAT_OUTCOME_TOOL, { outcomeId: "OUT-01" }],
-    [MCP_TOPIC_LIST_TOOL, { states: ["corrected"] }],
-    [MCP_TOPIC_LIST_TOOL, { sort: "occurred_desc" }],
-    [MCP_TOPIC_LIST_TOOL, { relation: "unknown" }],
+    ["crdd.update_topic", { clientNote: "unexpected argument" }],
+    ["crdd.treat_meeting_outcome", { outcomeId: "OUT-01" }],
+    ["crdd.list_topics", { states: ["corrected"] }],
+    ["crdd.list_topics", { sort: "occurred_desc" }],
+    ["crdd.list_topics", { relation: "unknown" }],
     ["crdd.list_meetings", { states: ["promoted"] }],
     ["crdd.list_meetings", { sort: "date" }],
     ["crdd.list_meetings", { occurredFrom: "2026/11/28" }],
     ["crdd.list_meetings", { occurredTo: "11-28-2026" }],
     [
-      MCP_MEETING_TREAT_OUTCOME_TOOL,
+      "crdd.treat_meeting_outcome",
       { targetKind: "topic", targetReference: "bad" },
     ],
     [
-      MCP_MEETING_TREAT_OUTCOME_TOOL,
+      "crdd.treat_meeting_outcome",
       { targetKind: "change", targetReference: "bad" },
     ],
   ] as const) {
@@ -357,13 +397,13 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
     ["__proto__"]: null,
   };
   const rejected = await invokeMcpRequest(
-    call(MCP_TOPIC_LIST_TOOL, reservedArgument),
+    call("crdd.list_topics", reservedArgument),
     schemaOnlyDependencies,
   );
   assert.deepEqual(rejected.error, { code: -32602, message: "Invalid params" });
   assert.equal(openedRecords, 0);
   const validRelation = await invokeMcpRequest(
-    call(MCP_TOPIC_LIST_TOOL, {
+    call("crdd.list_topics", {
       repositoryId: "repository.a",
       relation: " \tREQ-000001 ",
     }),
@@ -371,7 +411,7 @@ test("全Topic／Meeting Toolは完全入力検査後だけRepositoryを解決�
   );
   assert.equal(mcpToolErrorText(validRelation), "Tool execution failed");
   assert.equal(openedRecords, 1, "正しい関連IDの前後空白はSDKで拒否しない");
-  for (const name of MCP_TOPIC_MEETING_TOOLS) {
+  for (const name of topicMeetingToolNames) {
     const args = commands[name];
     assert.ok(args);
     let resolutions = 0;
@@ -615,26 +655,26 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       },
     };
     for (const [name, args] of [
-      [MCP_TOPIC_GET_TOOL, { id: "bad-id" }],
-      [MCP_TOPIC_GET_TOOL, { id: "MTG-000042" }],
-      [MCP_TOPIC_LIST_TOOL, { limit: 0 }],
-      [MCP_TOPIC_LIST_TOOL, { limit: 1.5 }],
-      [MCP_TOPIC_LIST_TOOL, { limit: 101 }],
+      ["crdd.get_topic", { id: "bad-id" }],
+      ["crdd.get_topic", { id: "MTG-000042" }],
+      ["crdd.list_topics", { limit: 0 }],
+      ["crdd.list_topics", { limit: 1.5 }],
+      ["crdd.list_topics", { limit: 101 }],
       [
-        MCP_TOPIC_LIST_TOOL,
+        "crdd.list_topics",
         { states: ["open", "open", "open", "open", "open"] },
       ],
       [
-        MCP_TOPIC_UPDATE_TOOL,
-        { id: "TOPIC-000042", expectedRevision: 0, markdown: topic(2) },
+        "crdd.update_topic",
+        { id: "TOPIC-000042", clientNote: "unexpected", markdown: topic(2) },
       ],
-      [MCP_TOPIC_CREATE_TOOL, { markdown: 42 }],
-      [MCP_TOPIC_CREATE_TOOL, { markdown: "invalid" }],
-      [MCP_MEETING_CREATE_TOOL, { markdown: "invalid" }],
-      [MCP_TOPIC_UPDATE_TOOL, { id: "TOPIC-000042", markdown: "invalid" }],
-      [MCP_MEETING_UPDATE_TOOL, { id: "MTG-000042", markdown: "invalid" }],
+      ["crdd.create_topic", { markdown: 42 }],
+      ["crdd.create_topic", { markdown: "invalid" }],
+      ["crdd.create_meeting", { markdown: "invalid" }],
+      ["crdd.update_topic", { id: "TOPIC-000042", markdown: "invalid" }],
+      ["crdd.update_meeting", { id: "MTG-000042", markdown: "invalid" }],
       [
-        MCP_TOPIC_PROMOTE_TOOL,
+        "crdd.promote_topic",
         {
           topicId: "TOPIC-000042",
 
@@ -646,7 +686,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       ...(["topic", "change"] as const).map(
         (targetKind) =>
           [
-            MCP_MEETING_TREAT_OUTCOME_TOOL,
+            "crdd.treat_meeting_outcome",
             {
               meetingId: "MTG-000042",
 
@@ -675,15 +715,15 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
     ]) {
       const previous = calls;
       const response = await invokeMcpRequest(
-        call(MCP_TOPIC_LIST_TOOL, args),
+        call("crdd.list_topics", args),
         dependencies,
       );
-      assert.ok(isMcpInvalidArguments(response, MCP_TOPIC_LIST_TOOL));
+      assert.ok(isMcpInvalidArguments(response, "crdd.list_topics"));
       assert.equal(calls, previous);
     }
     const previous = calls;
     const failed = await invokeMcpRequest(
-      call(MCP_TOPIC_CREATE_TOOL, { markdown: topic(1) }),
+      call("crdd.create_topic", { markdown: topic(1) }),
       dependencies,
     );
     assert.equal(mcpToolErrorText(failed), "Tool execution failed");
@@ -693,7 +733,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
     assert.equal(meetings.create(meeting()).status, "completed");
     for (const [name, args] of [
       [
-        MCP_TOPIC_PROMOTE_TOOL,
+        "crdd.promote_topic",
         {
           topicId: "TOPIC-000042",
 
@@ -705,7 +745,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       ...(["topic", "change"] as const).map(
         (targetKind) =>
           [
-            MCP_MEETING_TREAT_OUTCOME_TOOL,
+            "crdd.treat_meeting_outcome",
             {
               meetingId: "MTG-000042",
 
@@ -728,7 +768,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       assert.equal(calls, previous + 1);
     }
     const updated = await invokeMcpRequest(
-      call(MCP_TOPIC_UPDATE_TOOL, {
+      call("crdd.update_topic", {
         id: "TOPIC-000042",
 
         markdown: topic(2),
@@ -738,7 +778,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
     assert.equal(mcpToolErrorText(updated), "Tool execution failed");
     assert.equal(calls, previous + 2);
     assert.equal(topics.get("TOPIC-000042")?.revision, 2);
-    const listFailure = await invokeMcpRequest(call(MCP_TOPIC_LIST_TOOL, {}), {
+    const listFailure = await invokeMcpRequest(call("crdd.list_topics", {}), {
       ...dependencies,
       topicMeeting: {
         ...dependencies.topicMeeting,
@@ -751,7 +791,7 @@ test("MCPは入力拒否と保存中の内部故障を区別する", async () =>
       },
     });
     assert.equal(mcpToolErrorText(listFailure), "Tool execution failed");
-    for (const definition of getTopicMeetingToolDefinitions()) {
+    for (const definition of topicMeetingTools("implicit")) {
       const properties = definition.inputSchema.properties;
       if ("id" in properties) {
         const schema = properties.id as { pattern: string };
@@ -882,17 +922,17 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
       topicMeeting,
     };
     const created = await invokeMcpRequest(
-      call(MCP_TOPIC_CREATE_TOOL, { markdown: topic(1) }),
+      call("crdd.create_topic", { markdown: topic(1) }),
       dependencies,
     );
     assert.equal(result(created).result.isError, false);
     const listed = await invokeMcpRequest(
-      call(MCP_TOPIC_LIST_TOOL, { limit: 20 }),
+      call("crdd.list_topics", { limit: 20 }),
       dependencies,
     );
     assert.equal(result(listed).result.structuredContent.records?.length, 1);
     const fetched = await invokeMcpRequest(
-      call(MCP_TOPIC_GET_TOOL, { id: "TOPIC-000042" }),
+      call("crdd.get_topic", { id: "TOPIC-000042" }),
       dependencies,
     );
     assert.match(
@@ -900,7 +940,7 @@ test("MCPからTopicを登録・一覧・取得・更新する", async () => {
       /MCP接続を検証/u,
     );
     const updated = await invokeMcpRequest(
-      call(MCP_TOPIC_UPDATE_TOOL, {
+      call("crdd.update_topic", {
         id: "TOPIC-000042",
 
         markdown: topic(2, "waiting"),
@@ -934,7 +974,7 @@ test("MCPからMeeting Outcomeを処置してCloseする", async () => {
     });
     topicMeeting.meeting.create(meeting());
     const response = await invokeMcpRequest(
-      call(MCP_MEETING_TREAT_OUTCOME_TOOL, {
+      call("crdd.treat_meeting_outcome", {
         meetingId: "MTG-000042",
 
         outcomeId: "OUT-001",
@@ -999,7 +1039,7 @@ test("MCPからTopicを実在CHGへ昇格接続する", async () => {
       "utf8",
     );
     const response = await invokeMcpRequest(
-      call(MCP_TOPIC_PROMOTE_TOOL, {
+      call("crdd.promote_topic", {
         topicId: "TOPIC-000042",
 
         changeId: "CHG-000010",

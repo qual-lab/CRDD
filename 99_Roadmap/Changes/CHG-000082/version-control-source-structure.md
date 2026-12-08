@@ -1,5 +1,7 @@
 # Version ControlのSource構造整理・棚卸し
 
+本文の一覧と別名の維持判断は棚卸し時点の履歴である。Checkerが利用する実装追跡の関係図作成関数は、統一設計で[文書モデルの宣言元](../../../40_Develop/document-model/src/reality-traceability/graph.ts)から改名し、別名importを撤去した。
+
 ## Candidate由来の技術理由・内部名の是正（2026-11-06）
 
 基準は`d93740181`。利用者は既存の名称変更を許可し、VCのCandidate由来の成功・失敗理由と内部名をGit技術語彙へ是正する方針を承認した。Commit生成はcommit_create_*、Mergeはcommit_merge_*、固定内容コピーはcommit_copy_*、固定Commit差分はcommit_diff_*、共有一時Index回収はcommit_temporary_*へ分ける。同名の旧入力不正等を全体置換せず、各操作Ownerで判定する。

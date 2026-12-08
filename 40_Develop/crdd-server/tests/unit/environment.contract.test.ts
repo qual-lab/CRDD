@@ -1,6 +1,7 @@
 /**
  * OAuthの共有起動設定と短命状態の失敗境界を検証する。
- * @trace ARCH-000012
+ * @responsibility 部分設定、クライアントの重複、不正なOriginを起動時に拒否することを確認する。
+ * @trace RFD-UT-033
  * @level UT
  */
 import assert from "node:assert/strict";
@@ -10,11 +11,8 @@ import {
   consumeOAuthEnvironment,
   readSharedOAuthConfiguration,
 } from "../../src/cli/environment.ts";
-import {
-  configuredGitHosts,
-  createGitHostRuntime,
-} from "../../src/service/git-host.ts";
-import { readGitHostConfigurationFailure } from "../../src/service/git-host-configuration-error.ts";
+import { readGitHostConfigurationFailure } from "../../src/git-host/host.ts";
+import { ConfiguredGitHosts } from "../../src/git-host/configuration.ts";
 
 test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に戻らない", () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -134,8 +132,8 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
   assert.deepEqual(environment, { UNRELATED: "preserve" });
   const sharedGitHub = { ...github };
   const configured = consumeOAuthEnvironment(sharedGitHub, true)?.gitHosts;
-  assert.equal(configured?.[0]?.providerData, undefined);
-  const [host] = configuredGitHosts(configured).map(createGitHostRuntime);
+  assert.equal(JSON.stringify(configured), "{}");
+  const [host] = ConfiguredGitHosts.createHosts(configured);
   assert.equal(host?.host, "github.com");
   assert.equal(host?.observePermission, undefined);
   assert.deepEqual(sharedGitHub, {});
@@ -152,9 +150,9 @@ test("共有OAuthは部分設定・重複Client・HTTP公開URLで旧方式に�
     ]),
     CRDD_GITHUB_APP_PRIVATE_KEY: configuration.CRDD_MCP_OAUTH_SIGNING_KEY,
   };
-  const [monitored] = configuredGitHosts(
+  const [monitored] = ConfiguredGitHosts.createHosts(
     consumeOAuthEnvironment(withMonitor, true)?.gitHosts,
-  ).map(createGitHostRuntime);
+  );
   assert.equal(typeof monitored?.observePermission, "function");
   assert.deepEqual(withMonitor, {});
   const localGitHub = { ...github };

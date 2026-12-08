@@ -1,26 +1,28 @@
 /**
  * Express上のクライアントセッションをHTTPで検証する。
- * @trace ARCH-000012
+ * @responsibility Cookieの相関、共有セッションの上限、本人の分離、MCP資格との非共用を確認する。
+ * @trace RFD-IT-033
  * @level IT
  * @scope loopbackとHTTP Cookies。Google応答とAM照合は代役で、実Googleは使わない。
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { createSharedAccessSession } from "../../src/service/access.ts";
-import { createGitHostConnections } from "../../src/service/git-host.ts";
-import { createApiServer } from "../../src/transport/api-http.ts";
-import {
-  createApiApplication,
-  createManagementSessionLifecycleHandler,
-} from "../../src/transport/api-server.ts";
+import { createGitHostConnections } from "../../src/git-host/host.ts";
+import { createSharedAccessSession } from "../../src/session/access.ts";
+import { createClientSessionHandler } from "../../src/session/api-session.ts";
 import {
   clientLoginPaths,
-  clientSessionPaths,
-  createClientSessionHandler,
-  gitConnectionsRoute,
+  clientSessionOperations,
+  gitConnectionOperations,
   gitHostConnectionPaths,
-} from "../../src/transport/api-session.ts";
+  managementSessionOperations,
+} from "../../src/transport/catalog.ts";
+import {
+  createApiApplication,
+  createApiServer,
+  createManagementSessionLifecycleHandler,
+} from "../../src/transport/http.ts";
 
 const googlePaths = clientLoginPaths("google");
 const gitConnectionPaths = gitHostConnectionPaths("github");
@@ -185,7 +187,7 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
     "https://google.example.test|google-account",
   ]);
   const invalid = await call(
-    clientSessionPaths.session,
+    clientSessionOperations.read.path,
     "GET",
     `__Host-crdd-client-session=${a}; __Host-crdd-client-session=${b}`,
   );
@@ -196,7 +198,7 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
   );
   assert.equal(accountReads.length, 1);
   const malformed = await call(
-    clientSessionPaths.session,
+    clientSessionOperations.read.path,
     "GET",
     "__Host-crdd-client-session=not-a-session-token",
   );
@@ -207,7 +209,7 @@ test("HTTPSのセッションCookieはHost限定で、提供元の相関と不�
   );
   assert.equal(accountReads.length, 1);
   const recovered = await call(
-    clientSessionPaths.session,
+    clientSessionOperations.read.path,
     "GET",
     session.split(";", 1)[0],
   );
@@ -318,7 +320,9 @@ test("本人ごとの上限と全体の上限でブラウザーセッション�
     return cookie;
   };
   const session = (cookie: string) =>
-    fetch(new URL(clientSessionPaths.session, origin), { headers: { cookie } });
+    fetch(new URL(clientSessionOperations.read.path, origin), {
+      headers: { cookie },
+    });
   const begin = (path: string, cookie?: string, invitation?: string) =>
     fetch(new URL(path, origin), {
       method: "POST",
@@ -670,20 +674,18 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       fallback,
       view: fallback,
       projectContext: fallback,
-      workspace: fallback,
       repository: fallback,
-      record: fallback,
       aiSelection: fallback,
-      aiRequestObservation: fallback,
-      aiRequestWrite: fallback,
-      execution: fallback,
       executionActivity: fallback,
-    };
+    } satisfies Parameters<typeof createApiApplication>[0];
     const withoutGit = createApiApplication(handlers, null);
     server.on("request", withoutGit);
     const request = (path: string, init: RequestInit = {}) =>
       fetch(new URL(path, origin), { ...init, redirect: "manual" });
-    assert.equal((await request(gitConnectionsRoute)).status, 404);
+    assert.equal(
+      (await request(gitConnectionOperations.list.path)).status,
+      404,
+    );
     for (const method of ["GET", "POST", "DELETE"]) {
       assert.equal(
         (await request(gitConnectionPaths.connection, { method })).status,
@@ -723,6 +725,21 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     const sessionPath = "/api/session";
     const loginPath = googlePaths.login;
     const callback = `${loginPath}/callback?code=synthetic`;
+    assert.equal(googlePaths.callback, "/api/session/login/google/callback");
+    assert.equal(
+      gitConnectionPaths.callback,
+      "/api/session/git/github/callback",
+    );
+    for (const path of [
+      "/api/session/login/google/callback?code=synthetic",
+      "/api/session/git/github/callback?state=synthetic",
+    ]) {
+      const head = await request(path, { method: "HEAD" });
+      assert.equal(head.status, 405);
+      assert.equal(head.headers.get("allow"), "GET");
+      assert.equal(head.headers.get("set-cookie"), null);
+      assert.equal(await head.text(), "");
+    }
     assert.equal(
       (
         await request(loginPath, {
@@ -733,10 +750,11 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       403,
     );
     assert.equal(starts, 0);
-    for (const path of [
-      clientLoginPaths("unconfigured").login,
-      "/api/session/google",
-    ])
+    const unconfigured = clientLoginPaths("unconfigured");
+    for (const [path, status] of [
+      [unconfigured.login, 404],
+      [`${unconfigured.login}?unexpected=1`, 400],
+    ] as const)
       assert.equal(
         (
           await request(path, {
@@ -744,15 +762,18 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
             headers: { origin: origin.origin },
           })
         ).status,
-        404,
+        status,
       );
     assert.equal(starts, 0);
     assert.equal(alternateStarts, 0);
-    for (const path of [
-      clientLoginPaths("unconfigured").callback,
-      "/api/session/google/callback",
-    ])
-      assert.equal((await request(`${path}?code=synthetic`)).status, 404);
+    assert.equal(
+      (await request(`${unconfigured.callback}?code=synthetic`)).status,
+      404,
+    );
+    assert.equal(
+      (await request("/api/session/git/unconfigured?unexpected=1")).status,
+      404,
+    );
 
     const begin = () =>
       request(loginPath, {
@@ -843,7 +864,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     });
     const { connection, callback: gitCallback } = gitConnectionPaths;
     const sameSite = { origin: origin.origin, cookie: requestCookie };
-    const anonymousHosts = await request(gitConnectionsRoute);
+    const anonymousHosts = await request(gitConnectionOperations.list.path);
     assert.equal(anonymousHosts.status, 401);
     assert.equal(
       (await anonymousHosts.text()).includes("git.example.test"),
@@ -907,7 +928,9 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       303,
     );
     assert.deepEqual(
-      await (await request(gitConnectionsRoute, { headers: sameSite })).json(),
+      await (
+        await request(gitConnectionOperations.list.path, { headers: sameSite })
+      ).json(),
       {
         hosts: [
           {
@@ -980,7 +1003,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       await (await request(connection, { headers: sameSite })).json(),
       { connected: true },
     );
-    const updatedHosts = await request(gitConnectionsRoute, {
+    const updatedHosts = await request(gitConnectionOperations.list.path, {
       headers: sameSite,
     });
     assert.equal(updatedHosts.headers.get("cache-control"), "no-store");
@@ -1065,7 +1088,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
       ).json(),
       { connected: false },
     );
-    const managementPath = clientSessionPaths.management;
+    const managementPath = managementSessionOperations.open.path;
     assert.equal(
       (
         await request(`${managementPath}?unexpected=1`, {
@@ -1096,7 +1119,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     let managementCookie = "";
     for (const role of ["administrator", "manager"] as const) {
       account.role = role;
-      const issued = await request(clientSessionPaths.management, {
+      const issued = await request(managementSessionOperations.open.path, {
         method: "POST",
         headers: sameSite,
       });
@@ -1135,7 +1158,7 @@ test("外部ログインのセッションは現在の紐付けを読み、Beare
     );
     assert.equal(readPriorManagement?.(), null);
     account.role = "developer";
-    const denied = await request(clientSessionPaths.management, {
+    const denied = await request(managementSessionOperations.open.path, {
       method: "POST",
       headers: sameSite,
     });

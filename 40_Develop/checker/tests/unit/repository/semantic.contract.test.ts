@@ -14,8 +14,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { SemanticIr } from "@qual-lab/crdd-document-model";
 import {
+  type SemanticIr,
   observeRealitySymbolRepository,
   parseRealitySymbolManifest,
 } from "@qual-lab/crdd-document-model";

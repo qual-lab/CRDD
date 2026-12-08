@@ -7,7 +7,6 @@
  */
 
 import type { Stats } from "node:fs";
-import { lstatSync } from "node:fs";
 import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -18,30 +17,18 @@ import {
   createPortfolioProjection,
   type PortfolioProjection,
   type ProjectContextSource,
-  parseRepositoryMilestonesMarkdown,
   parseRepositoryProjectContextMarkdown,
-  parseRepositoryReleaseProjectionMarkdown,
   type RepositoryProjectContext,
-  type RepositoryReleaseProjection,
   readRepositoryProjectContext,
 } from "@qual-lab/crdd-document-model";
 import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
-  getRepository,
-  type Repository,
-  resolveVerifiedRepositoryRoot,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "@qual-lab/crdd-version-control";
-import {
-  BrowserPrincipalRejected,
-  GitHostLinkRequired,
   observeAuthorizedManifest,
-  resolveSharedDevelopmentAccess,
   resolveSharedRepositories,
   type SharedAccessSession,
-} from "./access.ts";
-import { identifyDirectory } from "./identity.ts";
-import { readLocalManifestBinding } from "./repository-scope.ts";
+} from "../session/access.ts";
+import { readLocalManifestBinding } from "./scope.ts";
 
 export type ProjectContextTarget = Readonly<{
   repositoryId: string;
@@ -313,39 +300,6 @@ export type OwnerArtifactCatalog = Readonly<{
   reason: "owner_artifact_observation_failed" | null;
 }>;
 
-/**
- * Owner Relationと固定Root Artifactから読取りCatalogを構築する。
- *
- * @responsibility Project Contextで明示されたMarkdown Relationだけを検証済みRepository Fileへ解決する。
- * @trace ARCH-000005
- * @trace ARCH-000012
- * @trace ARCH-000016
- * @input repositoryRootと検証済みProject Context Markdownを受け取る。
- * @returns Catalog状態、全件検証済みArtifactおよび観測不能理由を返す。
- * @precondition repositoryRootは検証済みVersion Control Rootである。
- * @postcondition availableでは全PathがRepository内の通常Fileであり、titleを取得済みである。
- * @effect 固定FileとProject Contextが宣言したMarkdown FileのMetadataおよび内容を読取る。
- * @failure 一件でも越境、Link、欠落、読取り・close失敗なら部分Catalogを公開しない。
- * @invariant Project Contextにない一般Repository探索やDirectory列挙を行わない。
- * @boundary Repository FilesystemとWorkbench Documentation Catalogの境界。
- * @security 外部URL、絶対Path、親参照、Symlink／Junction越境を拒否する。
- * @concurrency 独立Artifactを並行読取りし、全件成功時だけSnapshotを公開する。
- */
-export async function readOwnerArtifactCatalog(
-  repositoryRoot: string,
-  projectContextMarkdown: string,
-  assertReadable?: () => void,
-): Promise<OwnerArtifactCatalog> {
-  const { artifactReferences } = parseRepositoryProjectContextMarkdown(
-    projectContextMarkdown,
-  );
-  return observeOwnerArtifactCatalog(
-    repositoryRoot,
-    artifactReferences,
-    assertReadable,
-  );
-}
-
 /** 合成済みの参照候補を現在の実体で照合し、一覧を作る。 @trace ARCH-000005 */
 async function observeOwnerArtifactCatalog(
   repositoryRoot: string,
@@ -509,7 +463,7 @@ async function readChangeArtifact(
  * @security 一覧は開いた実体と読取り前後を照合する。本文を操作許可として使用しない。
  * @concurrency 一Fileの独立した読取りだけを所有する。
  */
-async function readVerifiedOwnerArtifact(
+export async function readVerifiedOwnerArtifact(
   repositoryRoot: string,
   relativePath: string,
   assertReadable?: () => void,
@@ -637,258 +591,7 @@ function extractTitle(markdown: string, relativePath: string): string {
   return title === undefined || title.length === 0 ? relativePath : title;
 }
 
-/**
- * 固定Current Release ProjectionをWorkbench向けに観測する。
- *
- * @responsibility Release Projectionの欠落、不正およびFilesystem失敗を別状態として保持する。
- * @trace ARCH-000005
- * @trace ARCH-000012
- * @input 検証済みRepository Rootと、必要な場合は後続の読取り前に呼ぶ認可確認。
- * @returns 構造化Projectionまたは理由付き状態を返す。
- * @precondition 固定Path以外を探索しない。
- * @postcondition availableではProject Operation共通Readerを通過したProjectionを返す。
- * @effect 99_Roadmap/03_Releases.mdを一回読取る。
- * @failure 欠落はnot_configured、構造不正はrelease_projection_invalid、その他はobservation_failedとする。
- * @invariant 欠落項目を推測補完しない。
- * @boundary Repository FilesystemとProject Operation Release Readerの直接境界。
- * @security 固定Repository内Pathだけを読む。
- * @concurrency 他のSurface観測と独立して実行できる。
- */
-export async function readRepositoryReleasePlan(
-  repositoryRoot: string,
-  assertReadable?: () => void,
-): Promise<ProjectPlanObservation> {
-  try {
-    const markdown = await readVerifiedOwnerArtifact(
-      repositoryRoot,
-      "99_Roadmap/03_Releases.md",
-      assertReadable,
-    );
-    try {
-      return Object.freeze({
-        state: "available",
-        projection: parseRepositoryReleaseProjectionMarkdown(markdown),
-        reason: null,
-      });
-    } catch {
-      return Object.freeze({
-        state: "unknown",
-        projection: null,
-        reason: "release_projection_invalid",
-      });
-    }
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    )
-      return Object.freeze({
-        state: "not_configured",
-        projection: null,
-        reason: null,
-      });
-    return Object.freeze({
-      state: "unknown",
-      projection: null,
-      reason: "observation_failed",
-    });
-  }
-}
-
-/** 未配置だけをnullにし、読めないロードマップを空の一覧にしない。 @trace ARCH-000005 */
-async function readRepositoryMilestoneRoadmap(
-  repositoryRoot: string,
-  assertReadable?: () => void,
-) {
-  try {
-    return parseRepositoryMilestonesMarkdown(
-      await readVerifiedOwnerArtifact(
-        repositoryRoot,
-        "99_Roadmap/01_Roadmap.md",
-        assertReadable,
-      ),
-    );
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return null;
-    throw error;
-  }
-}
-
-/** 認可済みリポジトリの版一覧または指定版を、REST・MCP共通の結果にする。 */
-async function readRepositoryMilestoneView(
-  repositoryRoot: string,
-  repositoryId: string,
-  milestoneId: string | undefined,
-  assertReadable: () => void,
-  assertCurrent: () => void | Promise<void>,
-) {
-  const [roadmap, plan] = await Promise.all([
-    readRepositoryMilestoneRoadmap(repositoryRoot, assertReadable),
-    milestoneId === undefined
-      ? null
-      : readRepositoryReleasePlan(repositoryRoot, assertReadable),
-  ]);
-  await assertCurrent();
-  if (milestoneId === undefined)
-    return {
-      status: "available",
-      value: { repositoryId, milestones: roadmap?.milestones ?? [] },
-    } as const;
-  const currentMilestoneId = roadmap?.currentMilestoneId;
-  const id = milestoneId === "current" ? currentMilestoneId : milestoneId;
-  const milestone = roadmap?.milestones.find(
-    (entry) => entry.milestoneId === id,
-  );
-  if (!milestone)
-    return { status: "missing", reason: "milestone_not_found" } as const;
-  const current = id === currentMilestoneId;
-  return {
-    status: "available",
-    value: {
-      repositoryId,
-      milestone,
-      state: current
-        ? "current"
-        : plan?.projection?.publishedBaseline === id
-          ? "published_baseline"
-          : "unspecified",
-      plan: current && plan?.projection?.targetVersion === id ? plan : null,
-    },
-  } as const;
-}
-
-export type MilestoneRepositoryScope =
-  | Readonly<{ kind: "local"; directory: string; rootIsCurrent: () => boolean }>
-  | Readonly<{
-      kind: "shared";
-      root: FilesystemStoreRoot;
-      session: SharedAccessSession;
-    }>;
-
-/** 単体の版照会をServer起動時の実リポジトリに固定する。 @trace ARCH-000012 */
-export function bindLocalMilestoneRepository(
-  directory: string,
-  capability?: Repository,
-): Extract<MilestoneRepositoryScope, { kind: "local" }> {
-  const repository = capability ?? getRepository(directory).capability;
-  const observeDirectory = () => {
-    try {
-      return identifyDirectory(lstatSync(directory, { bigint: true }));
-    } catch {
-      return null;
-    }
-  };
-  const identity = observeDirectory();
-  return {
-    kind: "local",
-    directory,
-    rootIsCurrent: () =>
-      identity !== null &&
-      repository !== null &&
-      observeDirectory() === identity &&
-      resolveVerifiedRepositoryRoot(repository) === directory &&
-      observeDirectory() === identity,
-  };
-}
-
-/** RESTとMCPで同じ起動先・現在認可から、同じロードマップの版だけを読取る。 @trace ARCH-000012 */
-export async function readAuthorizedRepositoryMilestone(
-  scope: MilestoneRepositoryScope,
-  repositoryId: string,
-  milestoneId: string | undefined,
-  signal: AbortSignal,
-) {
-  const denied = { status: "blocked", reason: "not_authorized" } as const;
-  const unavailable = {
-    status: "unavailable",
-    reason: "milestone_unavailable",
-  } as const;
-  const assertActive = () => {
-    if (signal.aborted) throw new BrowserPrincipalRejected();
-  };
-  try {
-    assertActive();
-    if (scope.kind === "local") {
-      const { directory } = scope;
-      const assertReadable = () => {
-        assertActive();
-        if (!scope.rootIsCurrent()) throw new Error("milestone_unavailable");
-      };
-      assertReadable();
-      const binding = readLocalManifestBinding(directory, repositoryId);
-      if (binding.status === "target_mismatch") return denied;
-      if (binding.status !== "ready" && binding.status !== "missing")
-        return unavailable;
-      const observeFallbackId = async () =>
-        parseProjectContextDocument(
-          await readVerifiedOwnerArtifact(
-            directory,
-            "PROJECT_CONTEXT.md",
-            assertReadable,
-          ),
-        ).repositoryId;
-      if (
-        binding.status === "missing" &&
-        (await observeFallbackId()) !== repositoryId
-      )
-        return denied;
-      const assertCurrent = async () => {
-        assertReadable();
-        if (
-          binding.status === "missing" &&
-          (await observeFallbackId()) !== repositoryId
-        )
-          throw new BrowserPrincipalRejected();
-        assertReadable();
-        if (!binding.isCurrent()) throw new Error("milestone_unavailable");
-      };
-      return await readRepositoryMilestoneView(
-        directory,
-        repositoryId,
-        milestoneId,
-        assertReadable,
-        assertCurrent,
-      );
-    }
-    const access = await resolveSharedDevelopmentAccess(
-      scope.root,
-      scope.session,
-      repositoryId,
-      false,
-      signal,
-      { reuseOriginConfiguration: true },
-    );
-    assertActive();
-    if (!access) return denied;
-    const assertReadable = () => {
-      assertActive();
-      if (scope.session.isCurrent?.() === false)
-        throw new BrowserPrincipalRejected();
-      const state = access.observeBinding();
-      if (state === "revoked" || state === "target_changed")
-        throw new BrowserPrincipalRejected();
-      if (state === "unavailable") throw new Error("milestone_unavailable");
-    };
-    const assertCurrent = () => {
-      assertReadable();
-      if (!access.authorize()) throw new Error("milestone_unavailable");
-    };
-    return await readRepositoryMilestoneView(
-      access.ownerRoot,
-      repositoryId,
-      milestoneId,
-      assertReadable,
-      assertCurrent,
-    );
-  } catch (error) {
-    if (error instanceof GitHostLinkRequired) throw error;
-    return error instanceof BrowserPrincipalRejected ? denied : unavailable;
-  }
-}
-
-function parseProjectContextDocument(markdown: string) {
+export function parseProjectContextDocument(markdown: string) {
   const intake = parseRepositoryProjectContextMarkdown(markdown);
   if (intake.result === null)
     throw new Error(
@@ -1115,24 +818,6 @@ export function createPortfolioPage(
     cursorInvalid,
   });
 }
-
-/**
- * Workbenchが観測したCurrent Release Projectionを定義する。
- *
- * @responsibility 利用可能、未構成および観測不能をProjection本体と同じ結果へ閉じる。
- * @trace ARCH-000005
- * @trace ARCH-000012
- * @shape state、projectionおよびreasonを表す。
- * @invariant 未構成または観測不能を空の計画へ変換しない。
- * @boundary Repository Release ReaderとWorkbench Project Surfaceの型境界。
- * @security reasonは内部Pathを含まない固定値に限る。
- * @compatibility 状態追加時は全表示と試験を再評価する。
- */
-export type ProjectPlanObservation = Readonly<{
-  state: "available" | "not_configured" | "unknown";
-  projection: RepositoryReleaseProjection | null;
-  reason: "release_projection_invalid" | "observation_failed" | null;
-}>;
 
 /**
  * 許可済みPortfolioの一ProjectをSource別に表示するRead Model。

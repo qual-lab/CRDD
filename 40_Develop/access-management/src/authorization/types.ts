@@ -1,3 +1,9 @@
+/**
+ * アクセス管理で使うアカウントの紐付けと本人の型を定める。
+ * @responsibility 認証済みのアカウントと、現在の管理状態から確認した操作主体を区別する。
+ * @trace ARCH-000013
+ */
+
 import type { AccessRole } from "../role/types.ts";
 
 /** 信頼済みの受付で確認した外部アカウントの紐付け。 @trace ARCH-000013 */

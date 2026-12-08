@@ -13,6 +13,7 @@ import fs from "node:fs";
 import test from "node:test";
 import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
 
+import { createCapabilityKind } from "../../../src/lifecycle/capability.ts";
 import { classifyOwnedOperationDirectoryCreationFailure } from "../../../src/lifecycle/host.ts";
 import { loadOperationFailureFixture } from "../../support/recovery-repository.ts";
 
@@ -82,7 +83,8 @@ test("Host清掃は同期wx解放まで同じ経路で閉じ、不明なら記�
     };
     const generations = new Map([["fixture-root\0OP-123456", state]]);
     const roots = new Map([["fixture-root", state]]);
-    const identities = new WeakMap([[owned, identity]]);
+    const identities = createCapabilityKind<typeof identity>();
+    identities.issue(owned, identity);
     const outcome = Object.freeze({ kind: "owned_operation_cleanup_outcome" });
     const cleanup = create(
       generations,
@@ -132,13 +134,13 @@ test("Host清掃は同期wx解放まで同じ経路で閉じ、不明なら記�
       );
       assert.equal(generations.size, 0);
       assert.equal(roots.size, 0);
-      assert.equal(identities.has(owned), false);
+      assert.equal(identities.read(owned), undefined);
       assert.equal(state.generationLock, null);
       continue;
     }
     assert.equal(generations.get("fixture-root\0OP-123456"), state);
     assert.equal(roots.get("fixture-root"), state);
-    assert.equal(identities.has(owned), true);
+    assert.equal(identities.read(owned), identity);
     assert.equal(events.includes("outcome"), false);
   }
 });
@@ -174,13 +176,18 @@ test("Hostディレクトリの失敗分類は作成元の記録だけを返す"
       hostRecoveryId: "host.fixture.directory.recovery",
     }),
   ]) {
+    const original = Error("fixture_failure");
     assert.throws(
       () =>
         operation.throwOwnedOperationDirectoryCreationFailure(
-          Error("fixture_failure"),
+          original,
           expected,
         ),
       (error) => {
+        assert.ok(error instanceof Error);
+        assert.equal(Object.getPrototypeOf(error), Error.prototype);
+        assert.equal(error.cause, original);
+        assert.equal(operation.isWorkHostObservationUnconfirmed(error), false);
         assert.deepEqual(
           operation.classifyOwnedOperationDirectoryCreationFailure(error),
           expected,
@@ -189,6 +196,24 @@ test("Hostディレクトリの失敗分類は作成元の記録だけを返す"
           classifyOwnedOperationDirectoryCreationFailure(error),
           null,
         );
+        const copy = Object.defineProperties(
+          new Error(error.message),
+          Object.getOwnPropertyDescriptors(error),
+        );
+        const wrapped = new Proxy(error, {
+          get: () => assert.fail("Host作成失敗のProxyを評価しない"),
+          getOwnPropertyDescriptor: () =>
+            assert.fail("Host作成失敗のProxyの記述子を評価しない"),
+        });
+        assert.equal(
+          operation.classifyOwnedOperationDirectoryCreationFailure(copy),
+          null,
+        );
+        assert.equal(
+          operation.classifyOwnedOperationDirectoryCreationFailure(wrapped),
+          null,
+        );
+        assert.deepEqual(JSON.parse(JSON.stringify(error)), {});
         return true;
       },
     );

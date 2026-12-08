@@ -1,5 +1,6 @@
 /**
  * Quality文書の局所検査とQuality内の照合規則を所有する。
+ * @responsibility Checklistと成果物間の照合に使う項目を検査し、不一致を返す。
  * @packageDocumentation
  * @trace ARCH-000008
  */

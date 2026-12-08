@@ -81,16 +81,16 @@ function appendToIndex(
  * @trace ARCH-000008
  * @input loadedManifests: readonly LoadedRealitySymbolManifest[]、knownArchIds: ReadonlySet<string>、knownQaIds: ReadonlySet<string>、knownLocalTestIdsByQaId: ReadonlyMap<string, ReadonlySet<string>>、registeredTestsByPath: ReadonlyMap< string, Readonly<{ owner: string; testId: string }> > | null、prerequisiteIssues: readonly DocumentIssue[]
  * @returns DocumentResult<RealitySymbolGraph>を返す。
- * @precondition 「loadedManifests: readonly LoadedRealitySymbolManifest[]、knownArchIds: ReadonlySet<string>、knownQaIds: ReadonlySet<string>、knownLocalTestIdsByQaId: ReadonlyMap<string, ReadonlySet<string>>、registeredTestsByPath: ReadonlyMap< string, Readonly<{ owner: string; testId: string }> > | null、prerequisiteIssues: readonly DocumentIssue[]」がcreateRealitySymbolGraphの入力契約を満たす。
- * @postcondition createRealitySymbolGraphの責務を完了した結果だけを返す。
- * @effect N/A: createRealitySymbolGraphは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: createRealitySymbolGraphは独自の失敗分岐を所有しない。
- * @invariant createRealitySymbolGraphは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: createRealitySymbolGraphはProcess内の同一Subsystemで完結する。
- * @security N/A: createRealitySymbolGraphはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: createRealitySymbolGraphは共有非同期状態を持たない同期処理である。
+ * @precondition 取得済みのManifest、既知の設計・品質・試験の識別子、登録済み試験の対応表またはnull、前提の診断を受け取る。
+ * @postcondition 診断がなければ入力に基づくGraphを返す。
+ * @effect N/A: 入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @failure 前提の観測欠測、入力・関係の不整合ではinvalidと診断を返し、Graphはnullとする。
+ * @invariant 入力から導いた結果以外の共有状態を変更しない。
+ * @boundary N/A: Process内の同一Subsystemで完結する。
+ * @security N/A: Authority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: 共有非同期状態を持たない同期処理である。
  */
-export function createRealitySymbolGraph(
+export function createDomainRealitySymbolGraph(
   loadedManifests: readonly LoadedRealitySymbolManifest[],
   knownArchIds: ReadonlySet<string>,
   knownQaIds: ReadonlySet<string>,

@@ -21,8 +21,8 @@ const createProbeRecovery = new Function(
   const { acquireWorkHostRecoveryGeneration, readIsolationProbeRecoveryOperation,
     observeHostRecoveryRoot, borrowHostRecoveryManagementDirectory,
     cleanupResources, getIsolationSettings, applyResourceCleanup,
-    recordHostRecoveryResources, recoverOwnedOperationDirectories,
-    releaseHostOperationRecoveryGeneration, normalizeFailure, carryWorkHostFailure } = dependencies;
+    recordHostRecoveryResources, recoverOwnedHostDirectories,
+    releaseHostOperationRecoveryGeneration, classifyDockerProbeFailure } = dependencies;
   return (${recoverDockerIsolationProbe.toString()});
 `,
 );
@@ -165,19 +165,20 @@ function fixture(fault: string) {
       if (fault === "checkpoint") throw Error("fixture");
       resources = book;
     },
-    recoverOwnedOperationDirectories(id: unknown, owner: unknown) {
+    recoverOwnedHostDirectories(id: unknown, owner: unknown) {
       assert.equal(id, recoveryId);
       assert.strictEqual(owner, generation);
       events.push("cleanup");
-      return { status: "recovered", reason: "fixture_cleanup_confirmed" };
+      return {
+        outcome: { status: "recovered", reason: "fixture_cleanup_confirmed" },
+      };
     },
     releaseHostOperationRecoveryGeneration(owner: unknown) {
       assert.strictEqual(owner, generation);
       events.push("release");
       return fault !== "release";
     },
-    normalizeFailure: (error: Error) => error.message,
-    carryWorkHostFailure: () => {},
+    classifyDockerProbeFailure: (error: Error) => error.message,
   }) as typeof recoverDockerIsolationProbe;
   return {
     events,

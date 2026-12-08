@@ -23,15 +23,17 @@ import {
   getRepository,
   readRepositoryRevision,
 } from "@qual-lab/crdd-version-control";
-import type { DockerExecutionCallbacks } from "../../../docker-isolation/tests/support/session.ts";
-import { startDockerCommandSessionCandidate } from "../../../docker-isolation/tests/support/session.ts";
-import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import type { TestAttemptPlan } from "../../../executor/tests/support/executor-test.ts";
 import {
+  type DockerExecutionCallbacks,
+  startDockerCommandSessionCandidate,
+} from "../../../docker-isolation/tests/support/session.ts";
+import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import {
+  type TestAttemptPlan,
   bindIsolationRuntime,
   describeIsolationContract,
   isAttemptPlanValid,
-  prepareAttempt,
+  prepareFixtureAttempt,
   resolveIsolationCommandInput,
 } from "../../../executor/tests/support/executor-test.ts";
 import type { DockerIsolationRuntimePlan } from "../../../executor/tests/support/isolation-execution.ts";
@@ -44,13 +46,14 @@ import {
   getOwnedHostRecoveryId,
   prepareExecutionStorageIgnore,
   prepareWorkExecutionMount,
-  recoverOwnedOperationDirectories,
+  recoverOwnedHostDirectories,
   releaseHostOperationRecoveryGeneration,
   verifyOwnedOperationCleanupOutcome,
   verifyOwnedOperationManagementMountBinding,
 } from "../../src/lifecycle/host.ts";
 import { executionSelection } from "../fixtures/ai-selection.ts";
 import { createAttemptPreparation } from "../fixtures/attempt-preparation.ts";
+import { hostRecoveryFixtureName } from "../support/contract-assertions.ts";
 
 /**
  * 自己生成RepositoryのDirectでTaskを引き渡し、現行Hostへ実行先を渡す。
@@ -104,13 +107,12 @@ async function prepareDispatchHost(t: test.TestContext) {
     principalId: "test-owner",
     revalidate: () => true,
   };
-  const taskId = "host-dispatch-test";
   const workspaceId = "direct";
   const created = createAuthorizedWorkDefinition(
     access,
     {
       kind: "task",
-      id: taskId,
+      title: "Hostの発行を確認するTask",
       objectiveId: null,
       definition: {
         instruction: "試験",
@@ -123,11 +125,16 @@ async function prepareDispatchHost(t: test.TestContext) {
     () => prepareExecutionStorageIgnore(repository),
   );
   assert.equal(created.status, "created", JSON.stringify(created));
-  const admitted = admitAuthorizedWorkAttempt(access, {
-    kind: "task",
-    taskId,
-    workspaceId,
-  });
+  const taskId = created.id;
+  const admitted = admitAuthorizedWorkAttempt(
+    access,
+    {
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
+    () => true,
+  );
   assert.equal(admitted.status, "queued");
   const handoff = await prepareAuthorizedWorkHandoff(
     { ...access, confirmWorkspace: () => true },
@@ -235,7 +242,7 @@ function createPlanFixture(
   const technicalPlans: TestAttemptPlan[] = [];
   if (isAdvice) {
     // 旧記録の回復が依存するExecutor/Dockerの技術契約を、Coordinatorの起動経路を通さず確認する。
-    const plan = prepareAttempt(
+    const plan = prepareFixtureAttempt(
       { randomBytes: (size) => Buffer.alloc(size, ++randomValue) },
       {
         kind: "attempt",
@@ -847,7 +854,7 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         root,
         ".crdd",
         "recovery",
-        `${recoveryId}.json`,
+        hostRecoveryFixtureName(recoveryId, hostInput.workAttempt.taskId),
       );
       const hostRecordBytes = fs.readFileSync(hostRecord);
       const childrenBefore = fs.readdirSync(owned.root).map((name) => {
@@ -938,9 +945,9 @@ test("Host Windows: 世代失効は上位で拒否し固定値から上位を再
         "task",
       );
       assert.ok(generation);
-      let recovered: ReturnType<typeof recoverOwnedOperationDirectories>;
+      let recovered: ReturnType<typeof recoverOwnedHostDirectories>["outcome"];
       try {
-        recovered = recoverOwnedOperationDirectories(recoveryId, generation);
+        recovered = recoverOwnedHostDirectories(recoveryId, generation).outcome;
       } finally {
         assert.equal(releaseHostOperationRecoveryGeneration(generation), true);
       }

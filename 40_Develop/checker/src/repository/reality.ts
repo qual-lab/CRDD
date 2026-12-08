@@ -6,7 +6,7 @@
  */
 
 import {
-  createRealitySymbolGraph as createDomainRealitySymbolGraph,
+  createDomainRealitySymbolGraph,
   createFilesystemRepositoryObservationPort,
   type LoadedRealitySymbolManifest,
   observeRealitySymbolRepository,
@@ -15,8 +15,10 @@ import {
   type RepositoryObservationPort,
   testCatalogPath,
 } from "@qual-lab/crdd-document-model";
-import type { Repository } from "@qual-lab/crdd-version-control";
-import { resolveVerifiedRepositoryRoot } from "@qual-lab/crdd-version-control";
+import {
+  type Repository,
+  resolveVerifiedRepositoryRoot,
+} from "@qual-lab/crdd-version-control";
 import { mapRealityDomainIssueToCheckerFinding } from "../report/reality.ts";
 import type { CheckerFinding, CheckerRealityFinding } from "../report/types.ts";
 import { inspectRealityCoverage } from "./reality-coverage.ts";

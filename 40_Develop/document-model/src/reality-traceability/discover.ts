@@ -7,8 +7,10 @@
 import type { DocumentIssue, DocumentResult } from "../artifact/types.ts";
 import { validateRealitySymbolAnnotations } from "./annotations.ts";
 import { createRealityDomainIssue } from "./issue.ts";
-import type { LoadedRealitySymbolManifest } from "./manifest.ts";
-import { parseRealitySymbolManifest } from "./manifest.ts";
+import {
+  type LoadedRealitySymbolManifest,
+  parseRealitySymbolManifest,
+} from "./manifest.ts";
 
 /**
  * symbol-discoveryで使用するReality Symbol Discovery Sourceの値契約を定義する。

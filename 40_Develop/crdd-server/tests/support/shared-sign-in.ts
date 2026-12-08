@@ -4,9 +4,24 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer } from "node:net";
 import type { TestContext } from "node:test";
 import { startCrddServer } from "../../src/app.ts";
-import type { WorkbenchStartRequest } from "../../src/transport/api-types.ts";
+import { ConfiguredGitHosts } from "../../src/git-host/configuration.ts";
+import type { WorkbenchStartRequest } from "../../src/transport/http.ts";
 
 export const testIssuer = "https://accounts.google.com";
+
+const discoveryEndpoint = `${testIssuer}/.well-known/openid-configuration`;
+
+/** 同じ合成発行元を起動時の発見と実Cookieの試験で使う。 */
+function googleDiscoveryResponse() {
+  return Response.json({
+    issuer: testIssuer,
+    authorization_endpoint: `${testIssuer}/auth`,
+    token_endpoint: `${testIssuer}/token`,
+    jwks_uri: `${testIssuer}/jwks`,
+    code_challenge_methods_supported: ["S256"],
+    id_token_signing_alg_values_supported: ["RS256"],
+  });
+}
 
 /** 共有HTTP試験も、合成OAuthの設定を備えた本番の起動入口を使う。 */
 export async function startSharedFixture(request: WorkbenchStartRequest) {
@@ -26,7 +41,7 @@ export async function startSharedFixture(request: WorkbenchStartRequest) {
     assert.ok(address && typeof address !== "string");
     port = address.port;
   }
-  return startCrddServer({
+  const configuration = {
     ...request,
     sharedAccessRoot: request.sharedAccessRoot,
     port,
@@ -39,16 +54,18 @@ export async function startSharedFixture(request: WorkbenchStartRequest) {
         clientSecret: "test-shared-login-secret",
       },
     },
-    gitHosts: request.gitHosts ?? [
-      {
-        host: "github.com",
-        provider: "github",
-        providerData: {
-          clientId: "test-shared-client",
-          clientSecret: "test-shared-git-secret",
+    gitHosts:
+      request.gitHosts ??
+      new ConfiguredGitHosts([
+        {
+          host: "github.com",
+          provider: "github",
+          providerData: {
+            clientId: "test-shared-client",
+            clientSecret: "test-shared-git-secret",
+          },
         },
-      },
-    ],
+      ]),
     ...(request.publicOrigin && { mcpPublicOrigin: request.publicOrigin }),
     mcpOAuth: {
       clients: [
@@ -68,7 +85,21 @@ export async function startSharedFixture(request: WorkbenchStartRequest) {
         ],
       },
     },
-  });
+  } satisfies Parameters<typeof startCrddServer>[0];
+  // 呼出し側の試験用fetchがあっても、Nodeのmock trackerに二重登録しない。
+  const callerFetch = globalThis.fetch;
+  globalThis.fetch = async (input: RequestInfo | URL) => {
+    const url = new URL(
+      typeof input === "string" || input instanceof URL ? input : input.url,
+    );
+    if (url.href === discoveryEndpoint) return googleDiscoveryResponse();
+    assert.fail("unexpected startup fetch");
+  };
+  try {
+    return await startCrddServer(configuration);
+  } finally {
+    globalThis.fetch = callerFetch;
+  }
 }
 
 /** 外部ネットワークを使わず、公開ログイン・Git連携から実Cookieを得る。 */
@@ -109,15 +140,7 @@ export async function prepareSharedSignIn(
       const url = new URL(
         typeof input === "string" || input instanceof URL ? input : input.url,
       );
-      if (url.href === `${testIssuer}/.well-known/openid-configuration`)
-        return Response.json({
-          issuer: testIssuer,
-          authorization_endpoint: `${testIssuer}/auth`,
-          token_endpoint: `${testIssuer}/token`,
-          jwks_uri: `${testIssuer}/jwks`,
-          code_challenge_methods_supported: ["S256"],
-          id_token_signing_alg_values_supported: ["RS256"],
-        });
+      if (url.href === discoveryEndpoint) return googleDiscoveryResponse();
       if (url.href === `${testIssuer}/jwks`)
         return Response.json({
           keys: [
@@ -249,7 +272,7 @@ export async function prepareSharedSignIn(
       loginProviders: {
         google: { clientId, clientSecret: "synthetic-secret" },
       },
-      gitHosts: [
+      gitHosts: new ConfiguredGitHosts([
         {
           provider: "github",
           host: "github.com",
@@ -261,7 +284,7 @@ export async function prepareSharedSignIn(
               .toString(),
           },
         },
-      ],
+      ]),
     },
     async signIn(base: string, subject: string) {
       const begin = async (path: string, cookie?: string) => {

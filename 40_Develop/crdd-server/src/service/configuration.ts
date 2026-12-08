@@ -31,7 +31,7 @@ import {
   readSharedGitHostLink,
   resolveSharedDevelopmentAccess,
   type SharedAccessSession,
-} from "./access.ts";
+} from "../session/access.ts";
 
 type ServerTransport = "workbench" | "mcp";
 

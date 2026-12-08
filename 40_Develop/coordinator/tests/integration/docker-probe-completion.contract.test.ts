@@ -14,7 +14,6 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   admitAuthorizedWorkAttempt,
@@ -23,6 +22,7 @@ import {
   createAuthorizedWorkWorkspace,
   inspectWorkDockerRestartScope,
   observeWorkMaintenanceStorage,
+  parseDockerTaskRecoveryId,
   planWorkDockerRecovery,
   prepareAuthorizedWorkHandoff,
   readWorkDockerRecovery,
@@ -32,6 +32,7 @@ import {
   saveDockerOperationNotIssued,
   saveWorkDockerRestartCheckpoint,
   settleWorkDockerRecovery,
+  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import type {
   CompletionResult,
@@ -49,7 +50,6 @@ import {
   createResourceOperationFixture,
   createSettledRestartFixture,
 } from "../../../execution-model/tests/support/resource-operation.ts";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import {
   diagnoseEnvironment,
   readRecovery,
@@ -70,10 +70,10 @@ import {
   bindOwnedIsolationProbe,
   borrowCoordinatorRecoveryRepository,
   cleanupOwnedOperationDirectories,
+  confirmWorkDockerStartRecord,
   createOwnedOperationDirectories,
+  discloseWorkDockerRetention,
   getOwnedHostRecoveryId,
-  observeWorkDockerRecordFailure,
-  observeWorkHostFailure,
   persistWorkDockerCheckpoint,
   prepareExecutionStorageIgnore,
   prepareWorkExecutionMount,
@@ -82,13 +82,9 @@ import {
   recoveryStorageInput,
   registerWorkHostDockerIntent,
   verifyOwnedOperationCleanupOutcome,
-  verifyWorkDockerStartRecord,
   type WorkDockerResourceRecoveryDriver,
 } from "../../src/lifecycle/host.ts";
-import {
-  observeRecordedRecoveryReadFailure,
-  readRecordedRecovery,
-} from "../../src/lifecycle/query.ts";
+import { readRecordedRecovery } from "../../src/lifecycle/query.ts";
 import {
   observeWorkAuthCreateIntent,
   prepareAuthCreateRequest,
@@ -98,8 +94,10 @@ import {
   observePendingWorkAuthCreate,
   verifyWorkAuthCreationPacket,
 } from "../fixtures/docker-work-auth-create-closure.ts";
+import { workWriteRecoveryFixtureName } from "../support/contract-assertions.ts";
 import { createProbeExecutionFixture } from "../support/probe-executor.ts";
 import { createHostNamespaceFixture } from "../support/recovery-repository.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 const workRecoveryIsolationPreload = `data:text/javascript,${encodeURIComponent(`
 import fs from "node:fs";
@@ -181,13 +179,17 @@ function runRecoveryCommand(...args: Parameters<typeof spawnRecoveryCommand>) {
   return { code: cli.status, result: JSON.parse(cli.stdout) };
 }
 
+function probeRecoveryRecordName(recoveryId: string) {
+  return `host-operation.repository.${recoveryId.slice("host-operation.".length)}.json`;
+}
+
 /** 実Taskの引渡し、専用領域、保存と回復CLIを同じ元Hostへ結び付ける。 @trace ERB-IT-004 */
 async function prepareTaskHostRecoveryFixture(
   t: TestContext,
   canCleanup?: () => boolean,
   peer?: {
     fixture: ReturnType<typeof createHostNamespaceFixture>;
-    taskId: string;
+    title: string;
     workspaceId: string;
   },
 ) {
@@ -205,31 +207,33 @@ async function prepareTaskHostRecoveryFixture(
       ).status,
       "ready",
     );
-  const taskId = peer?.taskId ?? "host-recovery-task";
   const workspaceId = peer?.workspaceId ?? "direct";
-  assert.equal(
-    createAuthorizedWorkDefinition(
-      access,
-      {
-        kind: "task",
-        id: taskId,
-        objectiveId: null,
-        definition: {
-          instruction: "試験",
-          acceptanceCriteria: ["確認"],
-          allowedPaths: ["result.txt"],
-          readPaths: [],
-        },
+  const created = createAuthorizedWorkDefinition(
+    access,
+    {
+      kind: "task",
+      title: peer?.title ?? "Host回復のTask",
+      objectiveId: null,
+      definition: {
+        instruction: "試験",
+        acceptanceCriteria: ["確認"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
       },
-      () => true,
-    ).status,
-    "created",
+    },
+    () => true,
   );
-  const admitted = admitAuthorizedWorkAttempt(access, {
-    kind: "task",
-    taskId,
-    workspaceId,
-  });
+  assert.equal(created.status, "created");
+  const taskId = created.id;
+  const admitted = admitAuthorizedWorkAttempt(
+    access,
+    {
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
+    () => true,
+  );
   assert.equal(admitted.status, "queued");
   const handoff = await prepareAuthorizedWorkHandoff(
     { ...access, confirmWorkspace: () => true },
@@ -274,7 +278,10 @@ async function prepareTaskHostRecoveryFixture(
   const ref = getOwnedHostRecoveryId(owned);
   const area = path.join(fixture.root, ".crdd");
   const recovery = path.join(area, "recovery");
-  const record = path.join(recovery, `${ref}.json`);
+  const record = path.join(
+    recovery,
+    `host-operation.${taskId}.${path.basename(owned.root)}.json`,
+  );
   const task = path.join(area, "works", "tasks", `${taskId}.json`);
   const queue = path.join(area, "workspaces", workspaceId, "queue.json");
   const releaseHost = () =>
@@ -564,11 +571,11 @@ async function prepareUnissuedDockerRecoveryFixture(
   const fixed = peer
     ? {
         ...identity,
-        operationNonce: "d".repeat(64),
+        operationNonce: "00000000-0000-4000-8000-dddddddddddd",
         stableLogicalHomeBindingHash: "e".repeat(64),
       }
     : identity;
-  const registered = registerWorkHostDockerIntent(
+  const registered = await registerWorkHostDockerIntent(
     f.owned,
     ({ operationId, repositoryBinding }) =>
       `${JSON.stringify({
@@ -582,7 +589,7 @@ async function prepareUnissuedDockerRecoveryFixture(
   const recoveryId = registered.record.operation.recoveryId;
   const docker = path.join(
     f.recovery,
-    `docker-task.${fixed.operationNonce}.${fixed.stableLogicalHomeBindingHash}.json`,
+    `docker-task.${f.attempt.taskId}.${fixed.operationNonce}.${fixed.stableLogicalHomeBindingHash.slice(0, 32)}.json`,
   );
   const local = path.join(f.area, "fixture-profile");
   const homeDirectory = path.join(local, ...PROVIDER_HOME_ROOT_SEGMENTS);
@@ -707,7 +714,7 @@ function preparePeerWorkspace(
   );
   return {
     fixture,
-    taskId: "other-recovery-owner",
+    title: "別の回復対象Task",
     workspaceId: peerWorkspace,
   };
 }
@@ -774,10 +781,10 @@ test("Host Windows: 分割Dockerの明示放棄は回復後だけ同じHomeを�
     undefined,
     preparePeerWorkspace(first.fixture),
   );
-  const nextNonce = "e".repeat(64);
+  const nextNonce = "00000000-0000-4000-8000-eeeeeeeeeeee";
   const nextFile = path.join(
     first.recovery,
-    `docker-task.${nextNonce}.${first.homeBinding}.json`,
+    `docker-task.${later.attempt.taskId}.${nextNonce}.${first.homeBinding.slice(0, 32)}.json`,
   );
   const next = () =>
     registerWorkHostDockerIntent(
@@ -816,13 +823,13 @@ test("Host Windows: 分割Dockerの明示放棄は回復後だけ同じHomeを�
   assert.equal(home.status, "acquired");
   try {
     assert.equal(
-      verifyWorkDockerStartRecord(first.owned, first.registered),
-      true,
+      confirmWorkDockerStartRecord(first.owned, first.registered).status,
+      "confirmed",
     );
     assert.equal(await first.releaseHost(), true);
     assert.equal(
-      verifyWorkDockerStartRecord(first.owned, first.registered),
-      false,
+      confirmWorkDockerStartRecord(first.owned, first.registered).status,
+      "unavailable",
     );
     assert.equal(
       first.runDocker(workRecoveryIsolationPreload).result.reason,
@@ -836,7 +843,10 @@ test("Host Windows: 分割Dockerの明示放棄は回復後だけ同じHomeを�
   const available = first.lockHome();
   assert.equal(available.status, "acquired");
   assert.equal(available.lock.release(), true);
-  assert.deepEqual(next(), { status: "blocked", reason: "home_not_ready" });
+  assert.deepEqual(await next(), {
+    status: "blocked",
+    reason: "home_not_ready",
+  });
   assert.deepEqual(fs.readFileSync(first.docker), originalDocker);
   assert.deepEqual(fs.readFileSync(first.record), originalHost);
   assert.deepEqual(fs.readdirSync(first.recovery).sort(), beforeRecovery);
@@ -916,7 +926,7 @@ test("Host Windows: 分割Dockerの明示放棄は回復後だけ同じHomeを�
     fs.readFileSync(first.record),
     fs.readFileSync(first.docker),
   ];
-  const started = next();
+  const started = await next();
   assert.equal(started?.status, "saved");
   assert.equal(started.record.operation.execution.providerStart, "not_started");
   assert.equal(started.record.operation.resources, null);
@@ -973,11 +983,11 @@ test("分割Docker資源回復は削除前に実IDを保存し、終了や設定
         fault === "unconfirmed_host"
           ? (() => {
               // この試行とHostを共有する別段階の、回収済み・未終端の保存入力。
-              const nonce = "d".repeat(64);
+              const nonce = "00000000-0000-4000-8000-dddddddddddd";
               const home = "9".repeat(64);
               const file = path.join(
                 f.recovery,
-                `docker-task.${nonce}.${home}.json`,
+                `docker-task.${f.attempt.taskId}.${nonce}.${home.slice(0, 32)}.json`,
               );
               const initial = JSON.parse(fs.readFileSync(f.docker, "utf8"));
               const make = (attemptId: string, closed: boolean) => {
@@ -999,7 +1009,7 @@ test("分割Docker資源回復は削除前に実IDを保存し、終了や設定
                         ...initial.operation,
                         identityJson,
                         identitySha256,
-                        recoveryId: `docker-task.${home}.${nonce}.${identitySha256}`,
+                        recoveryId: `docker-task.${nonce}`,
                         phase: "settling",
                         lease: closed ? "released" : "held",
                         execution: {
@@ -1374,7 +1384,7 @@ test("分割Docker資源回復は削除前に実IDを保存し、終了や設定
           assert.equal(postPublicationUnlocks, 2);
           assert.ok(readsUnderNextLock > 0);
           assert.equal(result.recoveryId, f.recoveryId);
-          const failure = observeWorkDockerRecordFailure(f.root, result);
+          const failure = discloseWorkDockerRetention(f.root, result);
           assert.equal(failure?.recoveryId, f.recoveryId);
           assert.equal(failure.publication, "not_issued");
           assert.equal(failure.locks.length, 1);
@@ -1671,6 +1681,7 @@ mock.module(${JSON.stringify(import.meta.resolve("@qual-lab/crdd-executor"))}, {
   createExecutor: reject,
   inspectResources: reject,
   readReleasedAttemptReviewSummary: reject,
+  // 回復の再送は、通常の試行開始と違ってDesktopを起動しない。
   startDockerEnvironment: reject,
   restartDockerEnvironment: reject,
   verifyAttemptHomeRelease: reject,
@@ -2504,13 +2515,19 @@ async function prepareUnreceiptedAuthenticationRecovery(
   const submission = prepareWorkAuthCreateSubmission(request);
   const { snapshot } = submission.value;
   const beforeSubmission = fs.readFileSync(f.docker);
-  assert.equal(verifyWorkDockerStartRecord(f.owned, f.registered), true);
+  assert.equal(
+    confirmWorkDockerStartRecord(f.owned, f.registered).status,
+    "confirmed",
+  );
   // 同じ保存応答でも、書込みを所有する元Hostが違えば使えない。
   assert.equal(persistWorkDockerCheckpoint({}, f.registered, submission), null);
   assert.deepEqual(fs.readFileSync(f.docker), beforeSubmission);
   const intent = persistWorkDockerCheckpoint(f.owned, f.registered, submission);
   assert.equal(intent?.status, "saved");
-  assert.equal(verifyWorkDockerStartRecord(f.owned, intent), true);
+  assert.equal(
+    confirmWorkDockerStartRecord(f.owned, intent).status,
+    "confirmed",
+  );
   const authority = {
     recoveryId: f.recoveryId,
     hostRecoveryId: f.ref,
@@ -2538,7 +2555,10 @@ async function prepareUnreceiptedAuthenticationRecovery(
       observeWorkAuthCreateIntent(f.repository, { ...authority, ...mismatch }),
     );
   assert.deepEqual(fs.readFileSync(f.docker), bytes);
-  assert.equal(verifyWorkDockerStartRecord(f.owned, f.registered), false);
+  assert.equal(
+    confirmWorkDockerStartRecord(f.owned, f.registered).status,
+    "unavailable",
+  );
   assert.deepEqual(operation, intent.record.operation);
   const basis = f.plan();
   assert.equal(basis?.step, "resources");
@@ -2626,7 +2646,10 @@ test("再起動後の認証資源だけを確認し元Hostを回収する", asyn
     peer.root,
     ...peerChildren,
     ...peerMarkers,
-    path.join(f.recovery, `${getOwnedHostRecoveryId(peer)}.json`),
+    path.join(
+      f.recovery,
+      probeRecoveryRecordName(getOwnedHostRecoveryId(peer)),
+    ),
     path.join(
       f.area,
       "lock",
@@ -2660,6 +2683,7 @@ let cleanups = 0, inspections = 0, dedicated = 0;
 const fixture = mock.module(${JSON.stringify(import.meta.resolve("@qual-lab/crdd-executor"))}, { exports: {
   createExecutor: reject('createExecutor'),
   readReleasedAttemptReviewSummary: reject('readReleasedAttemptReviewSummary'),
+  // 既存の認証資源だけを回収する。Desktopの新規起動は発行しない。
   startDockerEnvironment: reject('startDockerEnvironment'),
   restartDockerEnvironment: reject('restartDockerEnvironment'),
   verifyAttemptHomeRelease: reject('verifyAttemptHomeRelease'),
@@ -3577,11 +3601,13 @@ test("Host Windows: 分割回復CLIはHost清掃の保存・物理処置・終�
         const rename = fs.renameSync;
         const remove = fs.rmSync;
         const releases: string[] = [];
+        let attemptedPublications = 0;
         const attempted = sub.mock.method(
           fs,
           "renameSync",
           (source: fs.PathLike, dest: fs.PathLike) => {
             if (source === pending && dest === f.record) {
+              attemptedPublications++;
               assert.ok(fs.existsSync(hostLock) && fs.existsSync(homeLock));
               throw Error("fixture_host_pending_rename_unconfirmed");
             }
@@ -3601,9 +3627,8 @@ test("Host Windows: 分割回復CLIはHost清掃の保存・物理処置・終�
           assert.equal(refused.status, "blocked");
           assert.equal(refused.recoveryId, f.recoveryId);
           assert.deepEqual(releases, [homeLock, hostLock]);
-          const evidence = observeWorkHostFailure(f.fixture.input, refused);
-          assert.equal(evidence?.recoveryId, f.ref);
-          assert.equal(evidence.record?.publication, "unconfirmed");
+          assert.equal(attemptedPublications, 1);
+          assert.deepEqual(fs.readFileSync(f.record), current);
           assert.deepEqual(fs.readFileSync(pending), pendingTerminal);
           assert.deepEqual(fs.readFileSync(f.docker), dockerBefore);
         } finally {
@@ -3857,7 +3882,7 @@ test("分割Docker未発行回復は計画読取りのロック解放不明を�
   assert.equal(result.status, "blocked");
   assert.equal(result.recoveryId, f.recoveryId);
   assert.equal(result.reason, "work_docker_technical_plan_unconfirmed");
-  const failure = observeWorkDockerRecordFailure(f.root, result);
+  const failure = discloseWorkDockerRetention(f.root, result);
   assert.equal(failure?.recoveryId, f.recoveryId);
   assert.equal(failure.locks.length, 1);
   assert.ok(failure.locks[0]?.generation);
@@ -3947,6 +3972,7 @@ test("分割Docker回復の部分取得は他の所有者に触れず取得済�
       let rereadRefused = false;
       let pendingWrites = 0;
       let hostRemovalRequests = 0;
+      const retainedLocks = new Map<string, Buffer>();
       let observeRecovery = true;
       const open = fs.openSync;
       const remove = fs.rmSync;
@@ -3996,13 +4022,17 @@ test("分割Docker回復の部分取得は他の所有者に触れず取得済�
           if (args[0] === f.owned.root) hostRemovalRequests++;
           const physical = name(args[0]);
           if (physical) operations.push(`remove:${physical}`);
-          if (physical === "host" && fault === "host-release-unconfirmed")
+          if (physical === "host" && fault === "host-release-unconfirmed") {
+            retainedLocks.set(hostLock, fs.readFileSync(hostLock));
             throw Error("synthetic_host_lock_removal_unconfirmed");
+          }
           if (
             physical === "home" &&
             fault === "reread-home-release-unconfirmed"
-          )
+          ) {
+            retainedLocks.set(homeLock, fs.readFileSync(homeLock));
             throw Error("synthetic_home_lock_removal_unconfirmed");
+          }
           remove(...args);
         },
       );
@@ -4055,14 +4085,15 @@ test("分割Docker回復の部分取得は他の所有者に触れず取得済�
         assertAbsent(`${f.docker}.pending`);
         if (hostBefore) assert.deepEqual(fs.readFileSync(hostLock), hostBefore);
         else if (fault === "host-release-unconfirmed") {
-          const failure = observeWorkHostFailure(f.fixture.input, result);
-          assert.equal(failure?.recoveryId, f.ref);
-          assert.equal(failure?.physical?.name, path.basename(hostLock));
+          const original = retainedLocks.get(hostLock);
+          assert.ok(original);
+          assert.deepEqual(fs.readFileSync(hostLock), original);
           assert.equal(
-            failure.physical.generation,
-            JSON.parse(fs.readFileSync(hostLock, "utf8")).generation,
+            JSON.stringify(result).includes(
+              JSON.parse(original.toString()).generation,
+            ),
+            false,
           );
-          assert.equal("dockerHome" in failure, false);
         } else assertAbsent(hostLock);
         if (homeBefore) {
           assert.deepEqual(fs.readFileSync(homeLock), homeBefore);
@@ -4070,18 +4101,15 @@ test("分割Docker回復の部分取得は他の所有者に触れず取得済�
             competitor?.status === "acquired" && competitor.lock.assertLive(),
           );
         } else if (fault === "reread-home-release-unconfirmed") {
-          const failure = observeWorkHostFailure(f.fixture.input, result);
-          assert.equal(failure?.recoveryId, f.ref);
-          assert.equal(failure?.dockerHome?.recoveryId, f.recoveryId);
+          const original = retainedLocks.get(homeLock);
+          assert.ok(original);
+          assert.deepEqual(fs.readFileSync(homeLock), original);
           assert.equal(
-            failure?.dockerHome?.reference.name,
-            path.basename(homeLock),
+            JSON.stringify(result).includes(
+              JSON.parse(original.toString()).generation,
+            ),
+            false,
           );
-          assert.equal(
-            failure.dockerHome.reference.generation,
-            JSON.parse(fs.readFileSync(homeLock, "utf8")).generation,
-          );
-          assert.equal(failure.physical, null);
         } else assertAbsent(homeLock);
       } finally {
         removeMock.mock.restore();
@@ -4105,6 +4133,7 @@ test("分割Docker未発行回復は物理HostとHomeの解放不明を再認可
   assert.equal(await f.releaseHost(), true);
   let allowed = true;
   const rm = fs.rmSync;
+  const retainedLocks = new Map<string, Buffer>();
   const fail = t.mock.method(
     fs,
     "rmSync",
@@ -4114,6 +4143,7 @@ test("分割Docker未発行回復は物理HostとHomeの解放不明を再認可
         name.startsWith("executor.provider-home.") ||
         name.startsWith("coordinator.host-operation.")
       ) {
+        retainedLocks.set(String(file), fs.readFileSync(file));
         allowed = false;
         throw Error("synthetic_physical_release_unknown");
       }
@@ -4139,18 +4169,16 @@ test("分割Docker未発行回復は物理HostとHomeの解放不明を再認可
   }
   assert.equal(result?.status, "blocked");
   assert.equal(result.recoveryId, null);
-  const recording = { ...f.fixture.input, recordingCurrent: () => allowed };
-  assert.equal(observeWorkHostFailure(recording, result), null);
-  allowed = true;
-  const evidence = observeWorkHostFailure(recording, result);
-  assert.equal(evidence?.recoveryId, f.ref);
-  assert.equal(evidence.dockerHome?.recoveryId, f.recoveryId);
-  assert.ok(evidence.physical?.generation);
-  assert.ok(evidence.dockerHome?.reference.generation);
-  assert.notEqual(
-    evidence.physical.generation,
-    evidence.dockerHome.reference.generation,
-  );
+  assert.equal(retainedLocks.size, 2);
+  const generations = new Set<string>();
+  for (const [file, original] of retainedLocks) {
+    assert.deepEqual(fs.readFileSync(file), original);
+    const generation = JSON.parse(original.toString()).generation;
+    assert.ok(generation);
+    assert.equal(JSON.stringify(result).includes(generation), false);
+    generations.add(generation);
+  }
+  assert.equal(generations.size, 2);
   assert.equal(fs.existsSync(f.owned.root), false);
   assert.equal(f.finishFixture().status, "settled");
 });
@@ -4255,9 +4283,11 @@ async function stopFixtureRecoveryOwner(
   try {
     const result = await Promise.race([
       closed,
-      delay(timeout, undefined, { signal: timer.signal }).then(() => {
-        throw Error("fixture_recovery_owner_close_unconfirmed");
-      }),
+      waitForWorkTimer(timeout, undefined, { signal: timer.signal }).then(
+        () => {
+          throw Error("fixture_recovery_owner_close_unconfirmed");
+        },
+      ),
     ]);
     assert.deepEqual(result, expected);
   } finally {
@@ -4392,11 +4422,9 @@ test("Host Windows: 分割回復CLIは実Ownerの終了後に元のHostと試行
         };
         assert.equal(pid, child.pid);
         assert.notEqual(pid, process.pid);
-        assert.equal(
+        assert.match(
           taskId,
-          mode === "auth"
-            ? "auth-create-verification"
-            : "stopped-recovery-owner",
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
         );
         assert.match(hostRecoveryId, /^host-operation\.OP-[0-9]{6,}$/u);
         assert.equal(Boolean(dockerRecoveryId), mode !== "host");
@@ -4407,6 +4435,13 @@ test("Host Windows: 分割回復CLIは実Ownerの終了後に元のHostと試行
         const queue = path.join(area, "workspaces", "direct", "queue.json");
         const beforeTask = fs.readFileSync(task);
         const savedTask = JSON.parse(beforeTask.toString());
+        assert.equal(savedTask.id, taskId);
+        assert.equal(
+          savedTask.title,
+          mode === "auth"
+            ? "auth-create-verification"
+            : "stopped-recovery-owner",
+        );
         assert.equal(savedTask.attempts[0].id, attemptId);
         assert.equal(savedTask.attempts[0].state, "dispatching");
         assert.equal(
@@ -4417,7 +4452,10 @@ test("Host Windows: 分割回復CLIは実Ownerの終了後に元のHostと試行
         const beforeQueue = fs.readFileSync(queue);
         const operationId = hostRecoveryId.slice("host-operation.".length);
         const hostRoot = path.join(fixture.parent, operationId);
-        const hostRecord = path.join(recovery, `${hostRecoveryId}.json`);
+        const hostRecord = path.join(
+          recovery,
+          `host-operation.${taskId}.${operationId}.json`,
+        );
         const stateFiles = [hostRecord];
         const lockRequests = [
           {
@@ -4427,16 +4465,27 @@ test("Host Windows: 分割回復CLIは実Ownerの終了後に元のHostと試行
           },
         ];
         if (dockerRecoveryId) {
-          const parts =
-            /^docker-task\.([a-f0-9]{64})\.([a-f0-9]{64})\.[a-f0-9]{64}$/u.exec(
-              dockerRecoveryId,
+          const reference = parseDockerTaskRecoveryId(dockerRecoveryId);
+          assert.ok(reference);
+          const candidates = fs
+            .readdirSync(recovery)
+            .filter(
+              (name) =>
+                name.startsWith(
+                  `docker-task.${taskId}.${reference.operationNonce}.`,
+                ) && name.endsWith(".json"),
             );
-          assert.ok(parts);
-          const [, home, nonce] = parts;
-          assert.ok(home && nonce);
-          stateFiles.push(
-            path.join(recovery, `docker-task.${nonce}.${home}.json`),
-          );
+          assert.equal(candidates.length, 1);
+          const candidate = candidates[0];
+          assert.ok(candidate);
+          const recordPath = path.join(recovery, candidate);
+          const saved = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+          assert.equal(saved.operation.recoveryId, dockerRecoveryId);
+          const home = JSON.parse(
+            saved.operation.identityJson,
+          ).stableLogicalHomeBindingHash;
+          assert.match(home, /^[a-f0-9]{64}$/u);
+          stateFiles.push(recordPath);
           lockRequests.push({
             directory: path.join(local, ...PROVIDER_HOME_ROOT_SEGMENTS),
             name: `executor.provider-home.${home}.lock`,
@@ -4833,6 +4882,7 @@ test("分割Host回復CLIは終了した元の起動を中断として同じ試�
     );
     assert.equal(changedAfterRelease, true);
     assert.equal(replaced.status, "recovered");
+    assert.equal("confirmation" in replaced, false);
     assert.equal(
       "taskRecoveryCompleted" in replaced && replaced.taskRecoveryCompleted,
       false,
@@ -4850,7 +4900,6 @@ test("分割Host回復CLIは終了した元の起動を中断として同じ試�
     windowsHide: true,
   }).trim();
   const otherWorkspace = "04000000-0000-4000-8000-000000000011";
-  const otherTask = "concurrent-recovery-task";
   const access = {
     root: { directory: f.fixture.root },
     principalId: "test-owner",
@@ -4870,29 +4919,32 @@ test("分割Host回復CLIは終了した元の起動を中断として同じ試�
     ).status,
     "completed",
   );
-  assert.equal(
-    createAuthorizedWorkDefinition(
-      access,
-      {
-        kind: "task",
-        id: otherTask,
-        objectiveId: null,
-        definition: {
-          instruction: "別の試行",
-          acceptanceCriteria: ["別の結果"],
-          allowedPaths: ["result.txt"],
-          readPaths: [],
-        },
+  const created = createAuthorizedWorkDefinition(
+    access,
+    {
+      kind: "task",
+      title: "別Workspaceで回復中のTask",
+      objectiveId: null,
+      definition: {
+        instruction: "別の試行",
+        acceptanceCriteria: ["別の結果"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
       },
-      access.revalidate,
-    ).status,
-    "created",
+    },
+    access.revalidate,
   );
-  const admission = admitAuthorizedWorkAttempt(access, {
-    kind: "task",
-    taskId: otherTask,
-    workspaceId: otherWorkspace,
-  });
+  assert.equal(created.status, "created");
+  const otherTask = created.id;
+  const admission = admitAuthorizedWorkAttempt(
+    access,
+    {
+      kind: "task",
+      taskId: otherTask,
+      workspaceId: otherWorkspace,
+    },
+    () => true,
+  );
   assert.equal(admission.status, "queued");
   const other = await prepareAuthorizedWorkHandoff(
     { ...access, confirmWorkspace: () => true },
@@ -5032,7 +5084,13 @@ fs.rmSync = (file, ...options) => {
   assert.notEqual(retainedGeneration, f.handoff.launch.reference.generation);
   assert.equal(
     JSON.parse(
-      fs.readFileSync(path.join(f.recovery, `${workRecoveryId}.json`), "utf8"),
+      fs.readFileSync(
+        path.join(
+          f.recovery,
+          workWriteRecoveryFixtureName(workRecoveryId, `t-${f.attempt.taskId}`),
+        ),
+        "utf8",
+      ),
     ).locks[0].generation,
     retainedGeneration,
   );
@@ -5151,7 +5209,7 @@ test("分割Task Host回復は発行前でも同じHostの確定Docker記録と�
     run,
   } = await prepareTaskHostRecoveryFixture(t);
   const fixed = createResourceOperationFixture().identity;
-  const registered = registerWorkHostDockerIntent(
+  const registered = await registerWorkHostDockerIntent(
     owned,
     ({ operationId, repositoryBinding }) =>
       `${JSON.stringify({ ...fixed, operationId, repositoryBinding, recoveryCorrelationId: attempt.attemptId })}\n`,
@@ -5160,7 +5218,7 @@ test("分割Task Host回復は発行前でも同じHostの確定Docker記録と�
   assert.equal(registered.status, "saved");
   const dock = path.join(
     recovery,
-    `docker-task.${fixed.operationNonce}.${fixed.stableLogicalHomeBindingHash}.json`,
+    `docker-task.${attempt.taskId}.${fixed.operationNonce}.${fixed.stableLogicalHomeBindingHash.slice(0, 32)}.json`,
   );
   assert.equal(
     JSON.parse(fs.readFileSync(dock, "utf8")).operation.recoveryId,
@@ -5243,10 +5301,7 @@ test("分割Task Host回収は同じ終端途中版だけを元の回復参照�
   const { result, previous, pendingPath, pending } =
     await interruptHostTerminalPublication(t, f);
   const peer = await preparePeerRecoveryFixture(t, fixture);
-  const evidence = observeWorkHostFailure(fixture.input, result);
-  assert.equal(evidence?.recoveryId, ref);
-  assert.ok(evidence?.record);
-  assert.equal(observeWorkHostFailure(fixture.input, { ...result }), null);
+  assert.equal(result.recoveryId, ref);
   assert.deepEqual(observeDispatch(), dispatch);
   assert.equal(handoff.launch.assertLive(), true);
   const operationId = path.basename(owned.root);
@@ -5302,14 +5357,15 @@ test("分割Task Host回収は同じ終端途中版だけを元の回復参照�
     );
     assert.equal(blocked.status, "blocked");
     assert.equal(blocked.recoveryId, ref);
-    const evidence = observeRecordedRecoveryReadFailure(f.root, blocked);
-    assert.equal(evidence?.recoveryId, ref);
+    assert.ok(
+      "discloseReadRetention" in blocked &&
+        typeof blocked.discloseReadRetention === "function",
+    );
+    const evidence = blocked.discloseReadRetention?.(f.root);
+    assert.equal(evidence?.targetId, ref);
     assert.equal(evidence?.locks.length, 1);
     assert.equal(evidence?.locks[0]?.name, path.basename(recordLock));
-    assert.equal(
-      observeRecordedRecoveryReadFailure(f.root, { ...blocked }),
-      null,
-    );
+    assert.equal({ ...blocked }.discloseReadRetention, undefined);
     assert.deepEqual(fs.readFileSync(record), previous);
     assert.deepEqual(fs.readFileSync(pendingPath), pending);
   } finally {
@@ -5422,9 +5478,6 @@ test("分割Task Host回収は終端確定後の親差し替えを回収済み�
         assert.deepEqual(fs.readFileSync(saved), pending);
         assert.throws(() => fs.lstatSync(pendingPath), { code: "ENOENT" });
         assert.deepEqual(fs.readdirSync(parent), []);
-        const failure = observeWorkHostFailure(f.fixture.input, result);
-        assert.equal(failure?.recoveryId, f.ref);
-        assert.equal(failure?.record?.publication, "confirmed");
       } finally {
         hook.mock.restore();
         if (replaced) {
@@ -5442,10 +5495,97 @@ test("分割Task Host回収は終端確定後の親差し替えを回収済み�
     });
 });
 
+/** 物理回収後も、確認済みの解放と現在認可が揃わなければ中断確定の根拠を渡さない。 @trace ERB-IT-004 */
+test("分割Task Hostの回収確認は元ロックの解放と現在認可が揃う場合だけ渡す", async (t) => {
+  for (const mode of [
+    "confirmed",
+    "release_unconfirmed",
+    "revoked_after_release",
+  ] as const) {
+    await t.test(mode, async (testCase) => {
+      const f = await prepareTaskHostRecoveryFixture(testCase);
+      assert.equal(await f.releaseHost(), true);
+      const repository = borrowCoordinatorRecoveryRepository(f.root);
+      assert.ok(repository);
+      const dispatch = f.observeDispatch();
+      const lock = path.join(f.area, "lock", `coordinator.${f.ref}.lock`);
+      const remove = fs.rmSync;
+      let current = true;
+      let generationAtRelease: string | undefined;
+      const release = testCase.mock.method(
+        fs,
+        "rmSync",
+        (...args: Parameters<typeof remove>) => {
+          if (args[0] !== lock) return remove(...args);
+          generationAtRelease = JSON.parse(
+            fs.readFileSync(lock, "utf8"),
+          ).generation;
+          if (mode === "release_unconfirmed")
+            throw Error("fixture_host_unlock_unconfirmed_after_cleanup");
+          remove(...args);
+          if (mode === "revoked_after_release") current = false;
+        },
+      );
+      try {
+        const { outcome, confirmation } = recoverWorkTaskHost(
+          {
+            ...repository,
+            revalidate: () => current && repository.revalidate(),
+          },
+          f.ref,
+          new AbortController().signal,
+        );
+        assert.ok(generationAtRelease);
+        assert.equal(fs.existsSync(f.owned.root), false);
+        const bytes = fs.readFileSync(f.record);
+        const saved = JSON.parse(bytes.toString());
+        assert.equal(saved.record.phase, "terminal");
+        assert.equal(saved.record.cleanup, "confirmed");
+        if (mode === "confirmed") {
+          assert.equal(outcome.status, "recovered");
+          assert.equal(outcome.hostCleanupCompleted, true);
+          assert.ok(confirmation);
+          assert.equal(confirmation.recoveryId, f.ref);
+          assert.equal(
+            confirmation.repositoryBinding,
+            repository.repositoryBinding,
+          );
+          assert.deepEqual(confirmation.attempt, f.attempt);
+          assert.deepEqual(confirmation.version, {
+            revision: saved.revision,
+            payloadSha256: createHash("sha256").update(bytes).digest("hex"),
+          });
+          assert.equal("confirmation" in outcome, false);
+        } else {
+          assert.equal(confirmation, undefined);
+          assert.deepEqual(outcome, {
+            status: "blocked",
+            reason:
+              mode === "release_unconfirmed"
+                ? "host_recovery_generation_release_unconfirmed"
+                : "coordinator_recovery_current_operation_unconfirmed",
+            recoveryId: f.ref,
+            hostCleanupCompleted: false,
+          });
+        }
+        if (mode === "release_unconfirmed") {
+          assert.equal(
+            JSON.parse(fs.readFileSync(lock, "utf8")).generation,
+            generationAtRelease,
+          );
+        } else assert.equal(fs.existsSync(lock), false);
+        assert.deepEqual(f.observeDispatch(), dispatch);
+        assert.equal(f.handoff.launch.assertLive(), true);
+      } finally {
+        release.mock.restore();
+      }
+    });
+  }
+});
+
 /** 回収・記録・ロック解放の失敗が重なっても、失効で元の内部根拠を失わない。 @trace ERB-IT-004 */
-test("分割Task Host回復は回収後段の保存不明と解放不明を同じ結果に保持する", async (t) => {
+test("分割Task Host回復は後段の保存不明と解放不明で元記録と世代を保全する", async (t) => {
   const {
-    fixture,
     root,
     owned,
     record,
@@ -5468,12 +5608,14 @@ test("分割Task Host回復は回収後段の保存不明と解放不明を同�
   const remove = fs.rmSync;
   const rename = fs.renameSync;
   let current = true;
+  let retainedLock: Buffer | undefined;
   const rejectRemoval = t.mock.method(
     fs,
     "rmSync",
     (...args: Parameters<typeof remove>) => {
       if (args[0] === owned.root) throw Error("fixture_host_remove_failed");
       if (args[0] === lockPath) {
+        retainedLock = fs.readFileSync(lockPath);
         current = false;
         throw Error("fixture_host_lock_release_unknown");
       }
@@ -5493,12 +5635,13 @@ test("分割Task Host回復は回収後段の保存不明と解放不明を同�
     },
   );
   try {
-    const result = recoverWorkTaskHost(
+    const { outcome: result, confirmation } = recoverWorkTaskHost(
       { ...repository, revalidate: () => current && repository.revalidate() },
       ref,
       new AbortController().signal,
     );
     assert.equal(current, false);
+    assert.equal(confirmation, undefined);
     assert.equal(result.status, "blocked");
     assert.equal(result.recoveryId, ref);
     assert.equal(
@@ -5515,29 +5658,11 @@ test("分割Task Host回復は回収後段の保存不明と解放不明を同�
       JSON.parse(fs.readFileSync(`${record}.pending`, "utf8")).record.cleanup,
       "unknown",
     );
-    assert.equal(
-      observeWorkHostFailure(
-        { ...fixture.input, recordingCurrent: () => false },
-        result,
-      ),
-      null,
-    );
-    const retained = observeWorkHostFailure(fixture.input, result);
-    assert.equal(retained?.recoveryId, ref);
-    assert.ok(retained?.record);
-    assert.ok(retained.physical);
-    assert.equal(
-      path.join(retained.physical.directory, retained.physical.name),
-      lockPath,
-    );
-    assert.equal(
-      JSON.parse(fs.readFileSync(lockPath, "utf8")).generation,
-      retained.physical.generation,
-    );
-    assert.equal(
-      JSON.stringify(result).includes(retained.physical.generation),
-      false,
-    );
+    assert.ok(retainedLock);
+    assert.deepEqual(fs.readFileSync(lockPath), retainedLock);
+    const generation = JSON.parse(retainedLock.toString()).generation;
+    assert.ok(generation);
+    assert.equal(JSON.stringify(result).includes(generation), false);
     assert.deepEqual(observeDispatch(), dispatch);
     assert.equal(handoff.launch.assertLive(), true);
   } finally {
@@ -5806,7 +5931,9 @@ test("分割Probeは同じHost一件で保存・清掃・回復照会を閉じ�
     const inspected = readRecordedRecovery(ref, root, signal, fixture.root);
     assert.equal(inspected.observationState, "recorded");
     assert.equal(inspected.dockerResourcesObserved, false);
-    const before = fs.readFileSync(path.join(area, "recovery", `${ref}.json`));
+    const before = fs.readFileSync(
+      path.join(area, "recovery", probeRecoveryRecordName(ref)),
+    );
     if (scenario === "complete") {
       const beforeLocks = fs.readdirSync(path.join(area, "lock")).sort();
       const wrongRef = ref.replace(/.$/u, (last) => (last === "0" ? "1" : "0"));
@@ -5830,7 +5957,9 @@ test("分割Probeは同じHost一件で保存・清掃・回復照会を閉じ�
         beforeLocks,
       );
       assert.deepEqual(
-        fs.readFileSync(path.join(area, "recovery", `${ref}.json`)),
+        fs.readFileSync(
+          path.join(area, "recovery", probeRecoveryRecordName(ref)),
+        ),
         before,
       );
     }
@@ -5845,7 +5974,9 @@ test("分割Probeは同じHost一件で保存・清掃・回復照会を閉じ�
     );
     assert.equal(recovered.status, "recovered");
     assert.deepEqual(
-      fs.readFileSync(path.join(area, "recovery", `${ref}.json`)),
+      fs.readFileSync(
+        path.join(area, "recovery", probeRecoveryRecordName(ref)),
+      ),
       before,
     );
   }
@@ -5877,7 +6008,12 @@ test("ProbeのHost清掃が未確認でも元の保存先が現行なら同じ�
   const fixture = createHostNamespaceFixture(t);
   const owned = createDoctorIsolationOperation(fixture.input.root);
   const ref = getOwnedHostRecoveryId(owned);
-  const record = path.join(fixture.root, ".crdd", "recovery", `${ref}.json`);
+  const record = path.join(
+    fixture.root,
+    ".crdd",
+    "recovery",
+    probeRecoveryRecordName(ref),
+  );
   const original = fs.readFileSync(record);
   const lstat = fs.lstatSync;
   let refuseHostObservation = false;
@@ -5916,7 +6052,7 @@ test("Probe受付後に保存先の実体を失った場合は発行せず元の
   const area = path.join(fixture.root, ".crdd");
   const owned = createDoctorIsolationOperation(fixture.input.root);
   const ref = getOwnedHostRecoveryId(owned);
-  const record = path.join(area, "recovery", `${ref}.json`);
+  const record = path.join(area, "recovery", probeRecoveryRecordName(ref));
   const original = fs.readFileSync(record);
   const planned = createResourceBookFixture(
     "crdd.coordinator.runtime=0123456789abcdef",
@@ -5971,7 +6107,7 @@ test("Probe受付後に保存先の実体を失った場合は発行せず元の
   }
 });
 
-test("分割Probe回復は解放不明になった実ロックを同じ結果へ非公開で結び付ける", async (t) => {
+test("分割Probe回復は解放不明になった実ロックを保全し取得世代を公開しない", async (t) => {
   const fixture = createHostNamespaceFixture(t);
   const root = fixture.input.root;
   const owned = createDoctorIsolationOperation(root);
@@ -5985,12 +6121,14 @@ test("分割Probe回復は解放不明になった実ロックを同じ結果へ
   );
   const rm = fs.rmSync;
   let removalAttempts = 0;
+  let retainedLock: Buffer | undefined;
   const failRelease = t.mock.method(
     fs,
     "rmSync",
     (target: fs.PathLike, options?: fs.RmOptions) => {
       if (target === lockPath) {
         removalAttempts++;
+        retainedLock = fs.readFileSync(lockPath);
         throw Error("fixture_release_unconfirmed");
       }
       return rm(target, options);
@@ -6008,23 +6146,12 @@ test("分割Probe回復は解放不明になった実ロックを同じ結果へ
       result.reason,
       "docker_recovery_host_generation_release_unconfirmed",
     );
-    const observe = (current: boolean, failure: unknown) =>
-      observeWorkHostFailure(
-        { root, recordingCurrent: () => current },
-        failure,
-      );
-    const retained = observe(true, result);
-    assert.equal(retained?.recoveryId, recoveryId);
-    const lock = retained?.physical;
-    assert.ok(lock);
-    assert.equal(path.join(lock.directory, lock.name), lockPath);
-    assert.equal(
-      JSON.parse(fs.readFileSync(lockPath, "utf8")).generation,
-      lock.generation,
-    );
-    assert.equal(JSON.stringify(result).includes(lock.generation), false);
-    assert.equal(observe(true, { ...result }), null);
-    assert.equal(observe(false, result), null);
+    assert.equal(result.recoveryId, recoveryId);
+    assert.ok(retainedLock);
+    assert.deepEqual(fs.readFileSync(lockPath), retainedLock);
+    const generation = JSON.parse(retainedLock.toString()).generation;
+    assert.ok(generation);
+    assert.equal(JSON.stringify(result).includes(generation), false);
   } finally {
     failRelease.mock.restore();
   }
@@ -6037,12 +6164,41 @@ test("分割Probe回復受付の解放が重なって失敗しても元の両ロ
   const recoveryId = getOwnedHostRecoveryId(owned);
   cleanupOwnedOperationDirectories(owned);
   const directory = path.join(fixture.root, ".crdd", "lock");
+  const recordPath = path.join(
+    fixture.root,
+    ".crdd",
+    "recovery",
+    probeRecoveryRecordName(recoveryId),
+  );
+  const before = fs.readFileSync(recordPath);
+  const pending = `${recordPath}.pending`;
+  const open = fs.openSync;
+  const rename = fs.renameSync;
+  let writes = 0;
+  let publications = 0;
+  const recordWrites = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (args[0] === pending && args[1] === "wx") writes++;
+      return open(...args);
+    },
+  );
+  const recordPublications = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      if (args[1] === recordPath) publications++;
+      return rename(...args);
+    },
+  );
   const operationId = recoveryId.slice("host-operation.".length);
   const physical = path.join(
     directory,
     `coordinator.host-operation.${operationId}.lock`,
   );
   const remove = fs.rmSync;
+  const retained = new Map<string, string>();
   const hook = t.mock.method(
     fs,
     "rmSync",
@@ -6052,8 +6208,13 @@ test("分割Probe回復受付の解放が重なって失敗しても元の両ロ
         typeof target === "string" &&
         path.dirname(target) === directory &&
         fs.existsSync(physical)
-      )
+      ) {
+        retained.set(
+          target,
+          JSON.parse(fs.readFileSync(target, "utf8")).generation,
+        );
         throw Error("fixture_release_unknown");
+      }
       return remove(...args);
     },
   );
@@ -6065,30 +6226,33 @@ test("分割Probe回復受付の解放が重なって失敗しても元の両ロ
     );
     assert.equal(result.status, "blocked");
     assert.equal(result.reason, "docker_probe_recovery_failed");
-    const observed = observeWorkHostFailure(fixture.input, result);
-    assert.equal(observed?.recoveryId, recoveryId);
-    assert.equal(observed?.record?.publication, "not_issued");
-    const names = [observed?.record?.lockReference, observed?.physical].map(
-      (lock) => {
-        assert.ok(lock);
-        assert.equal(lock.directory, directory);
-        const file = path.join(directory, lock.name);
-        assert.equal(
-          JSON.parse(fs.readFileSync(file, "utf8")).generation,
-          lock.generation,
-        );
-        assert.equal(JSON.stringify(result).includes(lock.generation), false);
-        return lock.name;
-      },
+    assert.equal(retained.size, 2);
+    assert.ok(retained.has(physical));
+    const names = [...retained.keys()].map((file) => path.basename(file));
+    assert.ok(
+      names.some((name) => name.startsWith("execution-model.host-record.")),
     );
-    assert.equal(new Set(names).size, 2);
+    for (const [file, generation] of retained) {
+      assert.ok(generation);
+      assert.equal(
+        JSON.parse(fs.readFileSync(file, "utf8")).generation,
+        generation,
+      );
+      assert.equal(JSON.stringify(result).includes(generation), false);
+    }
     assert.deepEqual(fs.readdirSync(directory).sort(), names.sort());
+    assert.equal(writes, 0);
+    assert.equal(publications, 0);
+    assert.deepEqual(fs.readFileSync(recordPath), before);
+    assert.throws(() => fs.lstatSync(pending), { code: "ENOENT" });
   } finally {
     hook.mock.restore();
+    recordPublications.mock.restore();
+    recordWrites.mock.restore();
   }
 });
 
-test("分割Probeの生存Host回収で終端保存の短期ロック世代を元結果に保全する", async (t) => {
+test("分割Probeの生存Host回収で終端保存と元の短期ロック世代を保全する", async (t) => {
   const fixture = createHostNamespaceFixture(t);
   const root = fixture.input.root;
   const area = path.join(fixture.root, ".crdd");
@@ -6125,7 +6289,7 @@ console.log(getOwnedHostRecoveryId(owned));
   // 試験が生成した唯一の所有者が終了済み。元の物理ロックだけ処置済みとする。
   fs.rmSync(path.join(lockDirectory, previousLock));
   const remove = fs.rmSync;
-  let shortLockPath: string | undefined;
+  let shortLock: { file: string; generation: string } | undefined;
   const hook = t.mock.method(
     fs,
     "rmSync",
@@ -6137,7 +6301,10 @@ console.log(getOwnedHostRecoveryId(owned));
         path.basename(target).startsWith("execution-model.host-record.") &&
         !fs.existsSync(hostRoot)
       ) {
-        shortLockPath = target;
+        shortLock = {
+          file: target,
+          generation: JSON.parse(fs.readFileSync(target, "utf8")).generation,
+        };
         throw Error("fixture_terminal_lock_retained");
       }
       return remove(...args);
@@ -6152,27 +6319,23 @@ console.log(getOwnedHostRecoveryId(owned));
     assert.equal(result.status, "blocked");
     assert.equal(result.reason, "host_recovery_failed");
     assert.equal(fs.existsSync(hostRoot), false);
-    assert.ok(shortLockPath);
-    const observed = observeWorkHostFailure(fixture.input, result);
-    assert.equal(observed?.recoveryId, recoveryId);
-    assert.equal(observed?.physical, null);
-    assert.equal(observed?.record?.publication, "confirmed");
-    const lock = observed?.record?.lockReference;
-    assert.ok(lock);
-    assert.equal(path.join(lock.directory, lock.name), shortLockPath);
+    assert.ok(shortLock?.generation);
+    assert.deepEqual(fs.readdirSync(lockDirectory), [
+      path.basename(shortLock.file),
+    ]);
     assert.equal(
-      JSON.parse(fs.readFileSync(shortLockPath, "utf8")).generation,
-      lock.generation,
+      JSON.parse(fs.readFileSync(shortLock.file, "utf8")).generation,
+      shortLock.generation,
     );
-    assert.equal(JSON.stringify(result).includes(lock.generation), false);
-    assert.equal(observeWorkHostFailure(fixture.input, { ...result }), null);
+    assert.equal(JSON.stringify(result).includes(shortLock.generation), false);
     const record = JSON.parse(
       fs.readFileSync(
-        path.join(area, "recovery", `${recoveryId}.json`),
+        path.join(area, "recovery", probeRecoveryRecordName(recoveryId)),
         "utf8",
       ),
     );
     assert.equal(record.record.phase, "terminal");
+    assert.equal(record.record.recoveryId, recoveryId);
     assert.equal(record.record.cleanup, "confirmed");
   } finally {
     hook.mock.restore();
@@ -6223,11 +6386,16 @@ test("分割Probe初回の回復IDは公開時も元の保存先に限る", asyn
           () => createDoctorIsolationOperation(root),
           (error) => {
             assert.ok(recoveryName);
+            const digest =
+              /^work-write\.repository\.([a-f0-9]{64})\.json$/u.exec(
+                recoveryName,
+              )?.[1];
+            assert.ok(digest, recoveryName);
             const failure = classifyDoctorOperationInitializationFailure(error);
             assert.equal(failure?.manualRecoveryRequired, true);
             assert.equal(
               failure.hostRecoveryId,
-              replace ? null : recoveryName.slice(0, -5),
+              replace ? null : `work-write.${digest}`,
             );
             return true;
           },

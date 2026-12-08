@@ -253,6 +253,8 @@ Google方式では、Hostの明示確認、管理者と本人紐付けの同時�
 
 対象項目は検証項目表の RFD-UT-031、RFD-UT-032、RFD-UT-033、RFD-IT-031、RFD-IT-032、RFD-IT-033、RFD-IT-034 を参照する。
 
+`RFD-IT-033`：Cookieを持たない試験要求で、外部ログインとGit連携の戻り先がHEADを405と `Allow: GET` で拒否し、本文と新規Cookieを返さないことを確認する。無効な既存Cookieの消去とは区別する。未設定のログイン提供元と不正なクエリの組合せは400、未登録のGit連携先はクエリを評価する前に404とする。全体上限では、本人の既存枠を使えない要求をログイン開始・戻りで503にする。有効な本人セッションからの再ログインは同じ本人の枠を置き換え、他の利用者の既存セッションは維持する。
+
 `crdd-server:integration:mcp-oauth` では現行のMCP入口で、有効なOAuth資格がないと操作一覧を返さず、提示された値も応答へ出さないことを確認する。旧初回資格と廃止済みの接続確認メソッドに固有の試験は現行の検証根拠から外し、初回保存・回復の検証義務は維持する。
 
 以下の旧接続鍵に関する導出は変更経緯であり、現行の外部ログイン・OAuthの受入条件には用いない。
@@ -289,7 +291,7 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 
 ### Workspaceの実Git Lifecycle
 
-導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・観測・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/worktree/crud.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/repository/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
+導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/worktree/crud.ts)、対象解決・観測は[作業ツリーの対象解決](../../../40_Develop/version-control/src/repository/worktree-target.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/repository/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
 
 `RFD-IT-029`では、利用者が指定したIsolationを明示的に破棄し、専用作業ツリー・Git登録・専用ブランチを確認する。未コミット・未追跡・無視対象の変更も破棄範囲に含む。実行中、Gitのロック、対象不一致・観測不能では処置を発行しない。作業ツリーだけを削除したところでブランチ削除が失敗した場合は、同じ破棄で確認できた残りだけを処置する。既に取り込んだコミット、別作業領域、他の用途のファイルは保全する。採否記録・期限付き保留、利用者が送る期待HEADは条件としない。Commit Objectの即時消去は求めない。下位の実Git試験だけで公開操作を含む項目全体をPassとしない。
 

@@ -1,5 +1,6 @@
 /**
  * 一つのコミットに記録されたサブモジュールの参照と宣言を対応付ける。
+ * @responsibility 同じコミットのgitlinkと設定を照合し、固定参照を観測する。
  * @packageDocumentation
  * @trace ARCH-000002
  * @trace ARCH-000009

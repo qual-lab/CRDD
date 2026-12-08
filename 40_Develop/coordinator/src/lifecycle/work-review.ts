@@ -51,7 +51,9 @@ export function runWorkReview<Result>(
   first: StartedReviewStage<Result>,
   allowance: ReviewAllowance,
   signal: AbortSignal,
-  start: (stage: WorkReviewStage) => NextReviewStage<Result>,
+  start: (
+    stage: WorkReviewStage,
+  ) => NextReviewStage<Result> | Promise<NextReviewStage<Result>>,
   finish: (
     reference: object,
     outcome: "completed" | "failed" | "cancelled" | "paused",
@@ -102,7 +104,7 @@ export function runWorkReview<Result>(
           next = { role: "executor", round: step.round };
         }
 
-        const following = start(next);
+        const following = await start(next);
         if (following.status === "unconfirmed") return following.result;
         if (following.status === "not_started")
           return settle(reference, signal.aborted ? "cancelled" : "failed");

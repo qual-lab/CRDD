@@ -2,9 +2,9 @@
 
 ## 停止を伴わない通常起動
 
-`startDockerEnvironment(request, settings)`は、上位の現在境界と取消を確認し、Engineがreadyなら起動しない。既知の利用不能時だけ既存Desktop排他を取得し、公式CLIのstatusがstoppedの場合に一度だけstartする。runningでは追加発行せず、unknownでは停止する。stop・restart・repair・Container作成は発行しない。
+`startDockerEnvironment(request, settings)`は、上位の現在境界と取消を確認し、固定Linux Engineで `docker container ls --quiet --last 1 --no-trunc` が応答するのを待つ。コンテナ一覧は既存の資源を変更せず、休止中のVMを復帰させる。`version` のキャッシュ応答は利用可能の根拠にしない。元CLIが非0で終了し固定パイプの不存在も確認できた場合だけ既存Desktop排他を取得し、公式CLIのstatusがstoppedの場合に一度だけstartする。runningでは追加発行せず、期限切れや観測不能を停止済みとは扱わない。stop・restart・repair・コンテナ作成は発行しない。
 
-startの正常終了は起動要求の受理であり、Engine利用可能の証明ではない。既存と同じ90秒／2秒のEngine待機、元CLIの終了と排他解放、現在境界の成立まで確認してreadyを返す。取消は待機Timerも終了させる。要求の未発行／発行／不明、Engine応答、cleanup確認を別々に返す。新しい保存台帳や自動再送は追加しない。
+startの正常終了は起動要求の受理であり、Engine利用可能の証明ではない。最初の観測から全体で90秒、各一覧は最大30秒で残り時間以内とする。既知の利用不能が続く間は残り時間内で2秒間隔で再観測する。期限・取消でも元CLIは既存手順で終了を確認し、排他解放と現在境界が揃うまでreadyを返さない。要求の未発行／発行／不明、Engine応答、後片付け確認を別々に返す。新しい保存台帳や自動再送は追加しない。診断と再起動の受動的な状態照会、および修復の専用観測は、VMを起こすこの通常起動の照会に切り替えない。
 
 通常起動にRequest／Result各1型を公開し、Executorは同じ関数と型を直接再公開する。従来の再起動は停止を伴うため通常起動に流用できず、この追加は人間が最小変更として承認した。有限代役の検証を実Desktopの成立へ一般化しない。
 
@@ -69,6 +69,8 @@ Tmpfsを要求していない場合、取得に成功したHostConfig内のTmpfs
 乱数のBuffer／exact長検査、Providerに対応する資源名の生成、認証Home環境の構成はExecutorの準備責務へ移す。DIでは三関数と戻り値専用型を撤去し、Rootへ公開しない。DIのRequest捕捉・資源Identity文法・固定Image・Mount・Processの技術検査は維持し、上位が生成した値を無検査で信頼しない。固定資産とDIの一般的な入力検査はDIに維持する。CRDD固有の五資源名・Label・Digestの開始前検査は、生成OwnerのExecutorが所有する。用途固有のinit条件はExecutorへ移し、既存の適用条件を維持する。
 
 共通通知はonObserved(step, result: IsolationCommandResult)で元観測・elapsedMs・errorCode・classification・exitClassを一つの不変結果Objectとして渡す。onCompletedも同じ包絡を使用し、その時点では元観測が非nullである。DIが同じ元観測から一度だけ生成し、上位は再分類しない。観測通知と完了通知の時点差・同期void契約は維持する。分類の優先順、Receipt更新→同期通知→Process終了確認→技術失敗判定の順序は維持する。nullはdeadline、出力超過はSignalより優先し、終了値分類はSignalを数値終了より優先する。固定エラー分類はこれらとは別軸で、相互に書き換えない。分類二関数のRoot公開は撤去するが、内部の純粋判定と有限試験は維持する。 例外分類もDI内部に限定する。有効Preparedの開始時再検証はCompletion内のEffect前に行い、失敗を同じIsolationExecutionResult.failureで搬送する。一回使用のtakeとforeign Preparedの拒否は同期で維持し、二重使用を未開始成功へ変換しない。
+
+取消と終端処理が同じ子プロセスを止める場合は、操作内だけで同じ終了待ちを共有し、停止要求を繰り返さない。締切後に回収のため停止した子の終了Signalを元コマンドの応答へ昇格させない。終了確認を済ませた子の終了待ちは解放し、未確認の場合も操作の終了を越えて終了待ちを保持しない。
 
 回収・照合の低位10値と、外部製品利用のない関連14型はRootから除去する。回収configのIdentity・CLI・取消・実体照合・出力上限の正本は内部に維持し、共通入口から同じ実装へ接続する。createDockerResourceRecoveryExecutorは製品で使わない無処置guard付きFactoryだったためtests/support/cleanup.tsへ移す。共有createRecoveryExecutorはOperation Factoryの本番経路が使い続け、Rootへは公開しない。検証は同じ低位実装へ明示接続し、mock登録後に必要なModuleを読み込む順序を維持する。
 
@@ -553,7 +555,7 @@ Socket自動回収を独立Capabilityとして維持するのではなく、固�
 
 2026-10-17の自己生成Host試験では、異常終了した試験子のAF_UNIX端点が残り、raw tag `0x80000023`、Node Direntのlink=true、lstatのEACCESを観測した。Node unlink後の明示不存在と専用試験Root不存在を確認した。正常closeでは端点自体が消え、sandbox内のbindは拒否されたため、これらを残存端点の削除成功とは数えない。この実測は方式選択の根拠に限り、製品Driver・保存前後・三用途全体・実Docker修復の成立根拠ではない。
 
-回収進捗の純粋値は、元修復とは別の`DockerRuntimeRepairDisposalCheckpoint`とし、Domain Modelの`attempt/repair-validation.ts`が局所遷移を所有する。DI Rootは既存の型・decoder・値上終端predicateを維持し、MachineはDomain Rootの一用途遷移検査へ直接接続する。保存先や新しい管理機構を追加しない。
+回収進捗の値は、元修復とは別の`DockerRuntimeRepairDisposalCheckpoint`とする。Docker Isolationは自パッケージの `docker-desktop/validation.ts` で値を検査する。実行モデルの `recovery/transition.ts` は保存側の局所遷移を扱い、Docker Isolationはその実装を直接参照しない。保存先や新しい管理機構を追加しない。
 
 | 固定三用途それぞれのfield | 値と意味 |
 |---|---|
@@ -726,7 +728,7 @@ Docker CLIとDesktopプラグインの同一性用SHA-256は、実行ファイ�
 
 Desktop停止・起動・待機・補助Process回収は、取得からreleaseまで一つの下位固定操作へ閉じる。Coordinatorは[再起動要求の現在状態契約](../coordinator/01_Architecture.md#再起動要求の現在状態と下位の短命状態)に従い、既存exact操作の単一要求記録と現在の許可／Scope確認だけを所有する。下位は生Session、停止／起動の個別phase、任意argvやOS処置callbackを上位へ公開しない。要求発行直前の耐久checkpointが不成立ならHost要求0とし、同じ稼働Ownerの受付／完了通知、取消と補助資源回収を区別する。fresh再入場は過去の要求を再発行せず、現在観測を過去成功へ変換しない。この契約は移管先の完成条件であり、上位Caller／Writerは接続済みだが、接続だけを実境界・Package完成の根拠にしない。
 
-Engine観測の実処理は`docker-desktop/engine.ts`へ置く。公開環境診断はinspectDockerEnvironmentへ統合し、これらの低位観測をRootへ公開しない。内部の固定観測は再起動用途の`observeDockerEngine(settings)`と、上位が検証した構成領域を受ける修復用途の`observeDockerRepairEngine(configurationRoot, settings)`だけとする。前者はconfigなし・16,384 bytes、後者は同一Rootのconfig／Home・4,096 bytesを固定し、5秒の観測期限、実行物の前後同一性、既存の状態分類を維持する。修復用途のTimeoutは一時的な未起動として保持し、pipe不存在と観測不能・close不明を区別する。公開結果は共通状態と観測資源のcleanupだけで、生出力・Process・pipe・Pathを返さない。上位は操作ごとのclosureでcleanup不明を保持し、以後の観測0と最終blockedを保証する。元のexact IDとNative helper固有cleanup値は変更しない。再試行・待機は既存運用の責務であり、観測だけから修復や再起動の完了を主張しない。旧修復判定seamは既存試験依存の整理対象で、新しい本番観測の根拠にしない。
+Engine観測の実処理は`docker-desktop/engine.ts`へ置き、低位観測は公開しない。診断と再起動が使う受動観測`inspectDockerEngine(settings)`、上位が検証した構成領域を受ける修復専用の`observeDockerRepairEngine(configurationRoot, settings)`は、5秒の観測期限、実行物の前後同一性と既存の状態分類を維持する。通常起動だけは、冒頭のコンテナ一覧による観測を使う。修復用途のTimeoutは一時的な未起動として保持し、固定パイプの不存在と観測不能・終了不明を区別する。公開結果は共通状態と観測資源の後片付け結果だけで、生出力・Process・パイプ・パスは返さない。元の回復参照と既存の修復・再起動の終了条件は変えない。
 
 Docker実行物の固定パスと操作内での同一性の確認は `docker-cli/trust.ts` に集約する。`describeDockerCliTrustContract()` と固定Probe記述の `dockerCliTrust: "fixed_path_and_operation_identity"` は現在の確認条件を説明するだけで、実体確認の成功、発行元の真正性、実行許可を示さない。操作間のDocker更新は許容し、操作中は同じ実体とハッシュを照合する。
 

@@ -1,6 +1,7 @@
 /**
  * Lock受付をファイルシステムに触れずに検証する。
- * @trace ERB-UT-040 ARCH-000008
+ * @responsibility 不正なロック取得要求をファイルの操作前に拒否することを確認する。
+ * @trace ERB-UT-040
  * @level UT
  * @boundary ファイルシステムの代役。ファイルと記述子を作らない。
  */

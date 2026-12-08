@@ -1,4 +1,8 @@
-/** Serverの公開経路型を、同一オリジンに送るパスへ変換する。 @trace ARCH-000012 */
+/**
+ * Serverの公開経路を同一オリジンの要求に組み立てる。
+ * @responsibility 経路の置換・識別子の検査・パスの符号化を揃える。
+ * @trace ARCH-000012
+ */
 import type { WorkbenchHttpRoute } from "@qual-lab/crdd-server";
 
 export const RESOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;

@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { setImmediate } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
 import { captureIsolationRequest } from "../../../docker-isolation/src/execution/preparation.ts";
 import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
@@ -303,7 +303,8 @@ test("認証の実行中取消は終了確認と未確認を分ける", async (t
       f.processTermination = termination;
       const started = executor.start({});
       assert.ok(started.status === "started");
-      for (let i = 0; i < 30 && f.startedCalls === 0; i++) await setImmediate();
+      for (let i = 0; i < 30 && f.startedCalls === 0; i++)
+        await timers.setImmediate();
       assert.ok(f.startedCalls > 0);
       const cancelled = await executor.cancel();
       const result = await started.completion;

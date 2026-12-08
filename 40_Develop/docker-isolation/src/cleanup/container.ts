@@ -289,7 +289,7 @@ function captureExpectation(
  * @failure 例外・Signal・出力失敗を保持する。
  * @invariant shellと親環境を使わない。
  */
-function run(
+function runDockerRecoveryCommand(
   binding: DockerContainerBinding,
   argv: readonly string[],
 ): DockerRecoveryCommandResult {
@@ -323,7 +323,7 @@ function run(
  * @input binding: 同じCLI接続、expected: 元構成。
  * @returns 一致時のRunning肯定、又はnull。
  * @effect fresh inspectとMount realpath。
- * @failure 欠測・構成差・観測不能はnull。
+ * @failure 対象の指定が不正ならCLI要求前に例外。観測後の欠測・構成差・観測不能はnull。
  * @invariant falseを不存在に変換しない。
  */
 export function inspectDockerContainer(
@@ -343,7 +343,7 @@ export function inspectDockerContainer(
       : captureExpectation(expected);
   const captured = configuration ?? identity(expected);
   const observed = inspectObservedDockerResource(
-    (argv) => run(binding, argv),
+    (argv) => runDockerRecoveryCommand(binding, argv),
     "container",
     captured.id,
   );
@@ -398,7 +398,7 @@ export function observeDockerContainerAbsence(
     `name=^/${c.name}$`,
     `label=${c.ownershipLabel}`,
   ].map((filter) =>
-    run(binding, [
+    runDockerRecoveryCommand(binding, [
       "container",
       "ls",
       "--all",
@@ -455,7 +455,7 @@ export function cleanupDockerContainer(
   if (
     !dockerResourceIdentityMatches(
       inspectObservedDockerResource(
-        (argv) => run(binding, argv),
+        (argv) => runDockerRecoveryCommand(binding, argv),
         "container",
         captured.id,
       ),
@@ -477,7 +477,7 @@ export function cleanupDockerContainer(
       reason: "docker_resource_cleanup_cancelled",
     });
   const confirmed = removeObservedDockerResource(
-    (argv) => run(binding, argv),
+    (argv) => runDockerRecoveryCommand(binding, argv),
     "container",
     captured.id,
     () =>

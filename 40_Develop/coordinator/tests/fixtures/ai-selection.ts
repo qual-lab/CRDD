@@ -9,10 +9,12 @@ import {
   resolveCheckedExecutionSelection,
   resolveTaskExecutionSelections,
 } from "../../src/lifecycle/selection.ts";
-import type { AiSelectionChoice } from "@qual-lab/crdd-configuration-model";
 import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
-import { validateAiSelectionConfig } from "@qual-lab/crdd-configuration-model";
+import {
+  type AiSelectionChoice,
+  validateAiSelectionConfig,
+} from "@qual-lab/crdd-configuration-model";
 
 /** 合成設定を正式な設定検査へ通し、本番選定が受け取る断面を作る。 @trace RCM-UT-001 */
 export function resolveFixtureExecutionSelection(

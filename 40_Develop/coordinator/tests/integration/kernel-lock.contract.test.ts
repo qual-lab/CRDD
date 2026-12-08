@@ -1,5 +1,6 @@
 /**
  * Home・Host世代を既存Owner所在の共通wxへ接続する。
+ * @responsibility 複数のリポジトリから共有する排他の競合と、Hostの世代が異なる場合の独立性を確認する。
  * @trace ERB-IT-003
  * @level IT
  * @boundary 新品Repository-local領域と実Node子Process。AI・Dockerなし。
@@ -17,8 +18,8 @@ import { acquireLock } from "@qual-lab/crdd-lock";
 import {
   acquireHostOperationLock,
   acquireProviderHomeLock,
+  isHostOperationRootAbsent,
 } from "../../src/lifecycle/host.ts";
-import { isHostOperationRootAbsent } from "../../src/lifecycle/host.ts";
 
 function fixture(t: TestContext) {
   const parent = fileURLToPath(

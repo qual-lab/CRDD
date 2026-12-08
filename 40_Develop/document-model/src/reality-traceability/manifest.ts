@@ -4,6 +4,15 @@
  * @responsibility RealitySymbolKindを中心とする実装、型および境界を同じModuleで所有する。
  * @trace ARCH-000008
  */
+import path from "node:path";
+
+import type { DocumentIssue, ParseResult } from "../artifact/types.ts";
+import {
+  createRealityDomainIssue,
+  invalidDomainLocationIssue,
+  isSafeDomainLocation,
+} from "./issue.ts";
+
 export const realitySymbolKinds = [
   "package",
   "module",
@@ -89,15 +98,6 @@ export type LoadedRealitySymbolManifest = Readonly<{
   directoryPaths?: readonly string[];
   manifest: RealitySymbolManifest;
 }>;
-
-import path from "node:path";
-
-import type { DocumentIssue, ParseResult } from "../artifact/types.ts";
-import {
-  createRealityDomainIssue,
-  invalidDomainLocationIssue,
-  isSafeDomainLocation,
-} from "./issue.ts";
 
 const SUBSYSTEM_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const SYMBOL_ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/u;

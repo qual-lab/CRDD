@@ -13,7 +13,6 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { compileFunction } from "node:vm";
 import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
-import { inspectTaskRunRequest } from "../../../src/lifecycle/validation.ts";
 
 /**
  * 現行の試行が二役の選定に同じ設定を一度だけ読むことを確認する。
@@ -126,87 +125,4 @@ test("試行の二役は同じリポジトリの設定から一度だけ解決�
     () => run(root, request),
     (error) => error === failure,
   );
-});
-
-/**
- * 固定ContextとmodeごとのPath条件を照合する。
- * @responsibility 作業指示のPathを技術的ACLや任意Root許可にしない。
- * @trace PRL-UT-006
- * @precondition 合成の非秘密入力だけを使う。
- * @stimulus mode、対象、同意、余剰field、getterとProxyを変更する。
- * @observation 閉じたSnapshot又はnullとgetter呼出し0。
- * @oracle 明示した入力だけを受理し、未定義の操作・項目を拒否する。
- * @cleanup Process内値だけ。
- * @boundary 公開要求値の固定。
- */
-test("単発Taskの入力は越境・未定義の操作・余剰値を拒否する", () => {
-  const command = {
-    requestId: "request-fixture-7940",
-    mode: "workspace_edit",
-    workType: null,
-    prompt: "合成入力",
-    contextReferences: ["PROJECT_CONTEXT.md"],
-    allowedPaths: ["source.txt"],
-    workspaceId: null,
-  };
-  assert.ok(inspectTaskRunRequest(command));
-  const choice = inspectTaskRunRequest({
-    ...command,
-    choice: { effort: "medium", model: "synthetic", provider: "codex" },
-  });
-  assert.ok(choice?.choice);
-  assert.equal(Object.isFrozen(choice.choice), true);
-  assert.deepEqual(Object.keys(choice.choice), ["provider", "model", "effort"]);
-  assert.deepEqual(
-    choice,
-    inspectTaskRunRequest({
-      ...command,
-      choice: { provider: "codex", model: "synthetic", effort: "medium" },
-    }),
-  );
-  assert.ok(
-    inspectTaskRunRequest({ ...command, prompt: "合成".repeat(16001) }),
-  );
-  assert.ok(
-    inspectTaskRunRequest({
-      ...command,
-      mode: "workspace_edit",
-      allowedPaths: Array.from(
-        { length: 1025 },
-        (_, index) => `src/file-${index}.ts`,
-      ),
-    }),
-  );
-  assert.ok(
-    inspectTaskRunRequest({
-      ...command,
-      mode: "workspace_edit",
-      allowedPaths: ["src/file.ts"],
-    }),
-  );
-  for (const invalid of [
-    { ...command, mode: "unknown_operation" },
-    { ...command, extra: undefined },
-    { ...command, extra: "unknown" },
-    { ...command, contextReferences: ["secret.txt"] },
-    { ...command, allowedPaths: [] },
-    { ...command, mode: "workspace_edit", allowedPaths: ["../other"] },
-    { ...command, mode: "workspace_edit", allowedPaths: ["C:/other"] },
-    { ...command, mode: "workspace_edit", allowedPaths: ["src", "src"] },
-    { ...command, workspaceId: "wrong" },
-    { ...command, choice: { provider: "codex" } },
-    new Proxy(command, {}),
-  ])
-    assert.equal(inspectTaskRunRequest(invalid), null);
-  let reads = 0;
-  const getter = { ...command };
-  Object.defineProperty(getter, "prompt", {
-    enumerable: true,
-    get: () => {
-      reads++;
-      return "not_read";
-    },
-  });
-  assert.equal(inspectTaskRunRequest(getter), null);
-  assert.equal(reads, 0);
 });

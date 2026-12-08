@@ -50,7 +50,7 @@ Taskの内部Stageも既存要求受付の成功型を直接使用し、受付�
 
 現在のObjectiveの受付・進行は分割保存へ接続する。再試行は、失敗・取消・中断が確定した末尾の同じTaskを対象とし、新しい試行を登録する。旧再試行・部分再計画の保存経路と未接続の分類器は撤去し、自動再計画や暗黙の定義変更は行わない。
 
-旧受付Fileの全体改名ではなく、実行判断・共有型・Task入力変換を実Ownerへ分配する。`execute.ts`から具体依存組立てへの値逆依存を作らない。型専用の`types.ts`は新しいRuntime初期化や副作用を持たない。
+実行判断・共有型・Task入力変換はそれぞれの所有者に置く。試行の引渡しを担う `lifecycle/workspace.ts` から上位の公開入口や通信の組立てへ逆依存させない。共有型の `lifecycle/types.ts` は実行や初期化を行わない。
 
 判断は公開入口から分割保存へ接続する。旧単一保存の判断を呼び出す経路は設けず、状態の照会は読み取りとして区別する。
 
@@ -117,7 +117,19 @@ Package Rootの`src/index.ts`は、`src/api.ts`にある正式操作を明示公
 
 活動履歴の保持設定は実行知の履歴処理で使う。Host記録の保存・回復には履歴の書込みや保持設定を要求しない。
 
+明示診断の初回準備で元の初期化ロックなどの保全が必要な場合は、回復記録を作れなくても手動回復が必要と案内する。確認できた回復IDだけを表示し、IDがなくてもProbe Hostを発行しない。
+
+Hostの観測が不明になったことは内部のエラー型で判定し、確定できないまま後続処理を進めない。未知の例外のプロパティやプロトタイプを評価して分類しない。Hostの失敗を包み直す際にも、元の例外に結び付く別責務のDocker回復情報は失わない。公開結果に旧Hostの付帯台帳は持たず、解放を確認できなかったロックと元の保存記録を保全する。回復の利用者は、現在の認可と元の回復参照で保存された記録を照会する。
+
+Host作成の失敗は、元の例外と後片付けの結果をエラー自身に保持する。作成に失敗しただけでは、保存やロック解放を観測できなかったとは判定しない。観測の不明が元の例外にある場合だけ引き継ぐ。
+
+通常のHost清掃結果は、元の操作と所有者を照合するための情報を結果自身に保持する。清掃前に捕捉した照合は、清掃に伴い管理権限が失効しても元の結果だけを受け入れる。別Host、複製した結果、Proxyは清掃確定の根拠にしない。Host単独の終端確認も、元の清掃結果にのみ結び付け、公開の結果には含めない。
+
 分割保存のDocker技術回復はHost、Provider Homeの順に排他を取る。途中で取れなければ、取得済みの分だけを逆順で解放する。両方の取得後に元の回復記録を読み直せなかった場合は、記録の更新や資源の回収を始めない。Homeの解放が不明でもHostの解放を試み、不明な分は元の回復参照とロック世代を保全する。技術回復だけを根拠に実行枠や試行を終了させない。
+
+分割試行のマウントの現在性確認は、その試行のHostの内部状態にだけ置く。回復で取得したHost世代は、元の回復参照の非公開フィールドに保持する。参照を複製しても世代は移らない。解放では元の世代を一回だけ取り出して失効させ、失効後に同じ参照から状態を読んだりロックを解放し直したりしない。永続記録や公開結果にこれらの内部値を追加しない。
+
+認証準備、Docker再起動準備、是正許可、Hostの操作、Taskパケット、外部送信方針の各参照は、`lifecycle/capability.ts` の弱参照表一つで、元のオブジェクトと用途の組に結び付ける。参照の複製や別用途では取得できず、呼び出し側が手放した参照を表だけで保持しない。Hostの関連参照とTaskパケットの制御・使用参照は、それぞれ同じ失効状態を共有し、別名の一覧を持たない。一回消費は対象との照合後に行い、照合中に同じ参照が消費・失効・差替えされた場合は取得を拒否する。認可、送信範囲、回収の確定は引き続き各操作の所有者が確認する。
 
 分割試行のDocker資源通知は、発行前・作成受領・再観測のいずれも、外側の値を評価せずに取得してから保存へ渡す。資源の中身は実行モデルが検査する。不正な値は元の記録を変更せずに拒否し、同じ操作の後続の正しい通知を妨げない。
 
@@ -129,16 +141,16 @@ Task・試行・作業領域の相関は分割保存と`lifecycle/workspace.ts`�
 
 REST・MCP・単発TaskのCLIは同じ分割試行に接続する。Coordinatorは開始時の試行を完了待機中に置き換えず、下位の完了と実資源の回収を、取消応答とは別に照合する。試行の結果を確定できない場合は元の回復参照を保全し、結果を開示できる場合だけ返す。
 
-公開作業領域の入力・認可・Gitへの接続はCRDD Serverの `service/workspace.ts` が担う。作業領域の作成・更新・削除は実行モデルの `work/storage.ts` が[分割保存](../execution-model/03_Repository_Storage.md#分割保存)へ確定する。現行の作業領域操作は旧単一保存へ書き込まない。試行の終端と技術記録の整理は別であり、利用側別の受領集合や受領待ちの区画は持たない。保存側は短期ロック内で対象と現在の版を照合し、書込み・読戻し・解放を確認する。値の検査だけでは処置の成功としない。旧形式の移行は製品が実行しない。
+公開作業領域の入力・認可・Gitへの接続はCRDD Serverの `service/workspace.ts` が担う。作業領域の作成・更新・削除は実行モデルの `workspace/crud.ts` が[分割保存](../execution-model/03_Repository_Storage.md#分割保存)へ確定する。現行の作業領域操作は旧単一保存へ書き込まない。試行の終端と技術記録の整理は別であり、利用側別の受領集合や受領待ちの区画は持たない。保存側は短期ロック内で対象と現在の版を照合し、書込み・読戻し・解放を確認する。値の検査だけでは処置の成功としない。旧形式の移行は製品が実行しない。
 
 作業領域の実行側は、元の試行と回復参照を技術処理へ渡す。資源の観測・回収は既存のExecutorとDocker隔離、回収後の試行確定は実行モデルの分割保存へ接続する。回収と終端を利用側の受領待ちや履歴で判定しない。
 
 | Architecture定義 | この領域が具体化する責務 | Relation状態 |
 |---|---|---|
-| [ARCH-000004](../../Definitions/ARCH-000004/architecture_definition.md) | ObjectiveをTaskへ変換し、実行、判断待ち、取消、RecoveryのProject-level lifecycleを所有する。 | Covered |
-| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | Task、Queue、Decision、Recoveryの現在状態を根拠付きProject Stateへ投影し、Objective Acceptance Decision Port／Recordで明示された受入・差戻し・判断待ちだけを記録する。 | Covered |
-| [ARCH-000007](../../Definitions/ARCH-000007/architecture_definition.md) | Execution IntelligenceのReader Portを呼び、読取り専用の実行事実・評価候補を返す。 | Partial |
-| [ARCH-000012](../../Definitions/ARCH-000012/architecture_definition.md) | Transport非依存のPublic Application Contractを所有し、MCP等へ同じ意味を提供する。 | Covered |
+| [ARCH-000004](../../Definitions/ARCH-000004/architecture_definition.md) | Objectiveの所属と依存から同じ作業領域でTaskを調停し、試行の引渡し、判断待ち、取消、技術回復をつなぐ。 | Covered |
+| [ARCH-000005](../../Definitions/ARCH-000005/architecture_definition.md) | 試行の完了とObjectiveの成果受入を区別し、明示判断の回答・適用を実行モデルの分割保存に接続する。 | Covered |
+| [ARCH-000007](../../Definitions/ARCH-000007/architecture_definition.md) | 実行知の履歴を出所付きで読む。現在の試行状態や判断の正本にはしない。 | Partial |
+| [ARCH-000012](../../Definitions/ARCH-000012/architecture_definition.md) | ServerのRESTとMCPが同じ意味で利用できる実行・判断の操作を提供する。通信の処理はServerが担当する。 | Covered |
 
 Relation状態は、この領域が担当する責務断面に対する状態である。複数領域で同じARCH-IDを実現する場合、各領域の断面を合成して基本設計全体を閉じる。
 
@@ -150,12 +162,12 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 | Interface Model | Required | Coordinator、保存、実行知、人間判断の担当と閉じた操作結果を固定する。 | [§4](#4-port) |
 | Data Flow | Required | ObjectiveからTask状態と公開結果までの意味伝播を示す。 | [§7](#7-公開アプリケーション契約) |
 | State Model | Required | Task、Decision、Lease、RecoveryとEffect状態を分ける。 | [§6](#6-状態authority資源) |
-| Sequence | Required | 要求、状態更新、Execution Port、結果投影の順序を固定する。 | [§7](#7-公開アプリケーション契約) |
+| Sequence | Required | 受付・引渡しの確定、実行と通知、回収、終端・公開の順序を固定する。 | [§7](#7-公開アプリケーション契約) |
 | Failure／Recovery | Required | Effect不明、判断待ち、取消競合、回復待ちを保持する。 | [§6](#6-状態authority資源) |
 | Deployment | Required | 独立packageと公開入口、既存CLIからの配送先を示す。 | [§2](#2-package境界) |
 | Observability | Required | 公開入口から状態、理由、Recovery Identityを観測できるようにする。 | [§10](#10-完成境界) |
 | Security Boundary | Required | CoreがHost AuthorityやProvider Credentialを生成しない。 | [§6](#6-状態authority資源) |
-| Implementation Structure | Required | Port具象、状態依存、Task構成、資源Ownerおよび外部実行境界を固定する。 | [§11](#11-implementation-structure) |
+| Implementation Structure | Required | 所有者間の接続、状態依存、Task構成、資源の所有者および外部実行境界を固定する。 | [§11](#11-implementation-structure) |
 
 `N/A`は未検討を意味しない。対象外にできるArchitecture上の理由を記載する。
 
@@ -163,8 +175,8 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 | Concern | Result | Rationale | Evidence／Related ID |
 |---|---|---|---|
-| Concurrency | PASS | Project、Queue、Task、DecisionのLock順序とownerGenerationを固定する。 | [正本節](#6-状態authority資源) |
-| Timing | PASS | 観測時点、lease期限、取消待機、再接続を分ける。 | [正本節](#6-状態authority資源) |
+| Concurrency | PASS | 対象記録の短期ロックと作業領域の実行枠を分け、元の起動世代に限って処置する。 | [正本節](#6-状態authority資源) |
+| Timing | PASS | 観測時点、取消と回収の待機、同じ回復参照による再入場を分ける。経過時間だけで枠を回収しない。 | [正本節](#6-状態authority資源) |
 | Resource Lifecycle | PASS | Task、Attempt、Lease、Queue、Decision、Recovery義務のOwnerを定義する。 | [正本節](#6-状態authority資源) |
 | External Boundary | PASS | 実行、保存、実行知を各担当の公開APIから利用し、結果と観測不能を区別する。 | [正本節](#4-port) |
 | Failure／Recovery | PASS | Effectなし／済み／不明、判断待ち、取消競合、回復待ちを分ける。 | [正本節](#6-状態authority資源) |
@@ -190,10 +202,10 @@ Relation状態は、この領域が担当する責務断面に対する状態で
 
 ## 現行実装との照合
 
-現行Sourceと既存試験は本詳細設計の正式入力ではない。本設計候補を固定した後、成立済み能力を失わないよう`Covered`、`Partial`、`Missing`、`Legacy`または`Implementation Detail`へ分類する。
+現行の公開入口、下位の接続、試験を、以下の責務と[詳細設計の接続表](04_Task_Detailed_Design.md#12-実装検証への接続)に照合する。既存試験の成功だけでは、未検証の実行環境や公開境界の成立を意味しない。
 
 担当責任者: Qual-Lab
-最終更新日: 2026-10-07
+最終更新日: 2026-12-07
 
 Related:
 - [責務再編の計画](../../../99_Roadmap/Changes/CHG-000082/Evidence/261007_develop-responsibility-mapping.md)
@@ -204,7 +216,7 @@ Related:
 
 ## 1. 目的と責務
 
-Coordinatorは、人間が許可したObjectiveの受付・Task実行・判断・統合・受入・回復を調停し、MCP／WorkbenchへTransport非依存の完成操作を提供する。状態・遷移・保存はExecution Model、設定はConfiguration Model、Provider差はAI Adapter、単一試行はExecutor、Docker技術操作はDI、共通の実行観測記録はEIが所有する。独立したOrchestrator Packageや退役PAを経由しない。
+Coordinatorは、人間が許可したObjectiveの調停、Task試行の進行、判断と技術回復の接続を担い、通信方式に依存しない操作を提供する。状態・遷移・保存は実行モデル、設定は設定モデル、提供元の差はAI Adapter、各実行段階はExecutor、Docker技術操作はDocker隔離、実行観測記録は実行知が所有する。作業領域管理とGit操作はServerとVersion Controlが担う。
 
 純粋な状態・遷移判定はI/Oから独立させる。上位ConsumerはCoordinatorの完成操作へ要求と必要な観測通知を渡す。下位が上位型をimportする逆依存、Port注入Framework、汎用Event Busは追加しない。
 
@@ -221,15 +233,7 @@ Objectiveの成果受入は、Project運営者の明示判断だけを受け付�
 │  ├ index.ts
 │  ├ api.ts
 │  ├ cli/
-│  ├ configuration/
-│  ├ decision/
-│  ├ execution/
-│  ├ input/
-│  ├ objective/
-│  ├ selection/
-│  ├ state/
-│  ├ task/
-│  └ workspace/
+│  └ lifecycle/
 └ tests/
    ├ unit/
    ├ integration/
@@ -246,21 +250,20 @@ Objectiveの成果受入は、Project運営者の明示判断だけを受け付�
 
 ### 内部ブロック図
 
-矢印は依存・呼出しを示す。業務操作は下位の公開APIを直接呼ぶ。状態判定自身はI/Oを呼ばず、下位はCoordinatorへ依存しない。
+矢印は依存・呼出しを示す。作業領域管理や試行照会はServerが下位の公開操作へ直接接続する。Coordinatorは上位のServerを読み込まない。
 
 ```text
 CLI / MCP Server / Workbench Server
                    ↓ 公開入口
               Coordinator
-              ├─ Objective・Task・Queue
-              ├─ State・Decision・Candidate
-              ├→ 純粋な遷移・相関判定
-              ├→ Executor／AI Adapter／DI：単一試行と技術操作
-              ├→ Execution Model：状態・遷移・保存
+              ├─ Objectiveの調停・試行の引渡しと段階管理
+              ├─ 判断・技術回復・活動照会への接続
+              ├→ Executor／AI Adapter／Docker隔離：実行段階と技術操作
+              ├→ Execution Model：Objective・Task・試行・判断・待ち行列の保存と遷移
               ├→ Configuration Model：設定
               ├→ Document Model：文書の完成受付
               ├→ 共通Lock：物理排他
-              ├→ Version Control：Revision・採用
+              ├→ Version Control：リポジトリと作業領域のGit観測
               └→ Execution Intelligence：Execution／Groupの観測記録
 ```
 
@@ -269,35 +272,37 @@ CLI / MCP Server / Workbench Server
 | 層 | 所有するもの | 所有しないもの |
 |---|---|---|
 | 公開契約 | Objective／Decision要求、Project結果、読み取り専用投影、closed schema | MCP envelope、CLI option、Provider result、OS Path |
-| 業務操作 | Objective受付、Task Graph、実行順、再計画、判断移送、統合、受入、Recoveryの調停 | Provider差、Docker資源制御、下位の内部実装 |
+| 業務操作 | Objective受付と調停、Task試行の引渡しと段階管理、判断と技術回復の接続 | 自動再計画、Gitマージ、提供元の差、Docker資源制御 |
 | 純粋な判定 | 状態機械、不変条件、Identity相関、選択・遷移・投影 | I/O、時刻取得、乱数取得、外部待機 |
-| 状態保存 | Project StateのSchema・改訂・Queue・判断・未解決参照、保存確定の順序 | 共通Filesystem原語、Coordinatorの実行状態 |
+| 状態保存 | Objective・Taskの試行・判断・作業領域の待ち行列・技術回復記録、保存確定の順序（実行モデル） | 共通Filesystem原語、Coordinatorの進行中の段階 |
 | 下位公開API | 各Ownerが定める必要能力と閉じた結果型 | Coordinatorへの逆依存、fallback、暗黙Authority |
 
 純粋な判定はI/Oを発行しない。業務操作は下位の閉じた結果だけを解釈し、例外、欠落、時刻超過またはProcess終了から成功を推定しない。
 
-## 4. Port
+<a id="4-port"></a>
 
-このアンカーは旧文書の参照解決用に保持する。新設計の実体は次の公開操作境界であり、Port Frameworkの実装を要求しない。旧型名の保持と依存方向の保持は別である。
+## 4. 所有者間の接続
 
-| Port | 必要能力 | 主な実装所有者 |
+各所有者の公開操作へ直接接続する。接続のためだけに別の抽象層や権限を発行しない。
+
+| 接続 | 必要な保証 | 主な実装所有者 |
 |---|---|---|
-| Execution Port | narrowed Task Authorityで一つのTask Attemptを実行し、exact Identity付き結果を返す | Coordinator公開実行API |
+| 試行の引渡しと実行 | 元の作業領域・Task・試行・起動世代を照合し、一件の結果または元の回復参照を返す | Coordinatorの公開実行操作とExecutor |
 | Task相関と現在許可の確認 | 耐久的な開始準備の後、取消・現在のTask／用途の許可を確認してExecutionへ渡す。別の署名資格を発行せず、署名成功・Commit／Hash一致だけから許可を作らない | Coordinator内のTask Dispatch／単一実行Owner |
-| State Port | expected generation付きProject State／Queueの読取り・更新 | Coordinatorの保存接続、EMの状態・履歴保存 |
-| Objective Acceptance Decision Port | 対象Identity、根拠Revision、Project運営者の明示Authorityを検証し、受入・差戻し・判断待ちだけを一度記録する。読取りProjection、Task作成およびProvider Effectとは分離する | Coordinatorの判断操作・EMへの保存接続 |
-| Leaseの取得・終結 | Project Operation、State、Adoptionの取得・settlementを観測する | CoordinatorのHost処理、共通Lock、EM |
-| Workspace操作 | 作業領域を解決し、通常コミットは明示マージへ渡す。不要Refの回収は記録済みの実体と期待OIDを確認する | 管理と判断はCoordinatorのworkspace Owner、Git操作はVC。単一実行Ownerは解決済み実行対象だけを受け取る |
-| Decision Port | 一回限りCapabilityの発行、prepare、finalize、失効およびRecovery | Coordinatorの判断の意味、EM保存と既存OwnerのNode.js実体検査 |
+| 分割保存の照会・書込み | 保存先の実体と現在の認可を確認する。書込みでは対象の版と短期ロックを保存側で照合し、利用者が送る世代条件は要求しない | 実行モデルの保存と、Server／Coordinatorの利用側 |
+| Objectiveの成果受入 | 終了した同じ調停、根拠の試行、受入条件、認可された本人の回答と明示適用を照合する。Taskの起動やGitマージは行わない | Coordinatorの判断入口と実行モデルの判断保存 |
+| 作業領域の実行枠 | 元の作業領域・試行に限って取得・解放し、確認不能なら同じ起動の枠を保全する | 実行モデルの引渡し、共通Lock、Coordinatorの回収接続 |
+| 作業領域とGit | 管理とGit操作はServerの作業領域操作へ接続し、Coordinatorは同じ実行対象の配置を確認する | Server、Version Control、実行モデル |
+| Taskの継続判断 | 回答者、元の停止試行、保存された判断を照合する。回答だけで起動せず、適用も元の試行だけを進める | Coordinatorの判断入口、実行モデルの保存・送達、Serverの起動接続 |
 | 実行環境の観測 | Repository Root、principal、owner、Process、cleanup、Recoveryの必要観測 | VC、Coordinatorの用途別処理、Executor／DI |
 | Execution Intelligence Query Port | 許可された実行記録を読取り、observed／not_observed／unknown、時間的出所、事実と非Authority評価候補を分けて返す | 実行知Reader Adapter |
 | 相関ID・内容Hash | 既存のprefix・入力順・区切り・桁数で純粋に生成する。未使用のClock操作は持たない | `lifecycle/validation.ts`のIdentity領域 |
-| Process安全状態 | 現在のProcess世代、cleanup不明時の再利用禁止、exact Recovery Identityの生成と照合を一つのModuleで所有する | `lifecycle/host.ts`の実関数 |
-| Task回復の接続 | Owner喪失時は元Rootを再観測し、保存済みの回復IDを使って具体回復Ownerへ直接要求し、同じTask・Attempt・Operation・回復参照を確認する。 | Objectiveの実行調停と既存回復Owner。現行の活動診断とは別 |
+| プロセスの観測と分類 | 観測した元プロセスの起動世代から、生存・中断・観測不能を区別する | OS観測は `lifecycle/execution-process.ts`、状態への分類は実行モデルの `attempt/transition.ts` |
+| Task回復の接続 | 元の保存先・試行・操作・回復参照を照合し、対象が確認できない場合に別の実行を始めない | Coordinatorの用途別回復入口と、実行モデル・Docker隔離の各技術記録。単発試行も対象で、活動照会とは別 |
 
 下位APIは要求、受理、Effect、完了、観測および耐久的確定を区別した結果を返す。未知fieldまたは不明状態を成功・不存在・空集合へ畳まない。必要な実時刻は各Ownerが既存Node.js APIを使い、相関ID・内容Hashは同じ純粋関数へ直接接続する。Clock／ProcessのPort・Factory又は時刻だけのためのHost抽象Frameworkは設けない。
 
-Workspace IDと通常コミットを、取込先の現在のブランチおよびGitのマージ結果に結び付ける。Coordinatorの品質受入はマージとは別に行う。候補専用のコミット固定・採否は行わない。保存済みの結果契約Identityは改名せず維持する。
+Gitのコミット・マージは[作業領域の操作契約](05_Workspace.md)を参照する。Objectiveの成果受入はマージ結果を要件としない。
 
 ## 5. 許可する依存
 
@@ -350,14 +355,14 @@ Coordinatorの純粋判定はOS固有のPath、principal、Filesystem保護、Lo
 
 | 主責務 | File集合 | 境界 |
 |---|---|---|
-| 純粋判定・値契約 | `lifecycle/validation.ts`、`lifecycle/types.ts`、`lifecycle/work-review.ts` | 入力、観測値、レビューの検査。保存・技術実行・権限発行を所有しない。 |
-| 業務操作 | `lifecycle/query.ts`、`lifecycle/external-send-policy.ts` | 照会と外部送信方針の照合。保存と通信制限は専門の所有者へ委譲する。 |
+| 純粋判定・値契約 | `lifecycle/capability.ts`、`lifecycle/validation.ts`、`lifecycle/types.ts`、`lifecycle/work-review.ts` | 入力、観測値、レビューの検査、プロセス内の参照の用途照合。参照を現在認可の代わりにしない。保存・技術実行は行わない。 |
+| 業務操作 | `lifecycle/query.ts`、`lifecycle/external-send-policy.ts`、`lifecycle/retry.ts` | 照会、外部送信方針の照合、終端保存の継続と読み戻しの方針。短期ロックの競合の判定・待ち直しは実行モデルを使う。 |
 | 接続・組立て | `lifecycle/workspace.ts`、`lifecycle/selection.ts` | 分割試行の受付・引渡し・調停・段階処理と、選定・計画の組立て。 |
 | 環境・Host技術接続 | `lifecycle/authentication.ts`、`lifecycle/environment.ts`、`lifecycle/host.ts`、`lifecycle/execution-process.ts` | 認証、実行プロセス、技術記録、回収・回復の接続と実観測。 |
-| CLI | `cli/command.ts`、`cli/task.ts` | 引数・入力・取消・結果の搬送と、通常の単発Taskへの接続。 |
+| 管理CLI | `cli/command.ts` | 診断・認証・回復・保守の引数、取消通知と結果の搬送。Task実行には接続しない。 |
 | 公開入口 | `index.ts`、`api.ts` | 宣言済みの操作と値契約を公開する。内部の補助処理を公開しない。 |
 
-設定の型と検査は設定モデルの `ai-selection/types.ts`・`ai-selection/validation.ts`、固定済み実行選定の型と検査は実行モデルの `selection.ts` が所有する。保存値の検査を、新規選定・認証・実行許可と混同しない。
+設定の型と検査は設定モデルの `ai-selection/types.ts`・`ai-selection/validation.ts`、固定済み実行選定の型と検査は実行モデルの `task/selection.ts` が所有する。保存値の検査を、新規選定・認証・実行許可と混同しない。
 
 分割試行のHost作成を確認する試験では、専用領域の一部が作られた地点で失敗させる。回収が確定した場合は未開始の失敗とし、回収が不明な場合は元の実体・回復参照・実行枠を保全する。両方でマウント準備が拒否され、Docker開始の記録がないことを確認する。
 
@@ -391,7 +396,7 @@ Coordinatorの純粋判定はOS固有のPath、principal、Filesystem保護、Lo
 | 操作／現在Symbol | 入力と結果 | 主な利用側 | Authority／Effect |
 |---|---|---|---|
 | Objectiveの調停 | リポジトリ・Objective・作業領域のID → 受付・進行状況 | Workbench、REST、MCP | 分割保存を使い、Task完了とObjectiveの成果受入を区別する。単一スナップショットの調停は現行の利用者入口に接続しない。 |
-| `startWorkspaceWorkAttempt` | 作業領域ID・Task ID・試行ID → 同じ試行の結果または回復参照 | CLIの `run task`、Workbench Server | 分割保存から試行を引き渡し、現在の認可を確認して開始する。受付の確定と実行の結果を区別する。 |
+| `startWorkspaceWorkAttempt` | 作業領域ID・Task ID・試行ID → 同じ試行の結果または回復参照 | Workbench Server | 分割保存から試行を引き渡し、現在の認可を確認して開始する。受付の確定と実行の結果を区別する。 |
 | 登録済み作業領域の操作 | リポジトリと作業領域のID、操作ごとの入力 → 変更一覧・差分またはGit操作結果 | Workbench、許可済みMCP操作 | 分割保存と[作業領域の操作契約](05_Workspace.md)に従う。通常コミットとマージは別操作。 |
 | `executeRepositoryWorkDecision` | 現在の認可と判断の一覧／照会／要求／回答／適用／終了 → 分割保存の判断結果 | Workbench Server（REST／MCP） | 成果の受入とTaskの継続判断を種別で区別する。回答と適用は別の操作とし、適用時は保存済みの対象・根拠を照合する。旧単一Snapshotへは戻らない。 |
 | 試行とObjectiveの進捗照会 | リポジトリとTask・AttemptまたはObjectiveのID → 保存済みの試行・調停の進捗 | MCP、Workbench Server | 読取りのみ。不存在を未開始・成功へ読み替えない。活動履歴は別に読む。 |
@@ -402,16 +407,47 @@ Coordinatorの純粋判定はOS固有のPath、principal、Filesystem保護、Lo
 
 | 境界 | 必要な順序・観測 | 反証と終了条件 |
 |---|---|---|
-| Task開始 | Intent・Authority結合保存 → Coordinator呼出し → exact開始通知の検査 → 対応Task状態保存 | Handle返却だけではrunningにしない。状態保存失敗は元の失敗として保持し、実資源の取消・回収を別に観測する。 |
+| Task開始 | 引渡しで `dispatching` と起動世代を先に保存 → 実行基盤の準備と現在認可の確認 → 同じ試行の開始観測 | 保存や制御参照の返却だけでは起動したとは扱わない。起動の観測、回収、終端保存を区別する。 |
 | 登録ハンドラー | Execution所有の通知型をTaskが同じOperation・Attemptへ結合する | 下位は上位の状態型を知らない。ハンドラー完了は耐久保存完了を意味しない。 |
-| 遅延・重複 | 現在世代・Operation・通知Identityを再検査し、既処置の通知で二重遷移しない | 旧Attemptの通知で新Attemptを更新しない。不正・観測不能は成功化しない。 |
+| 遅延・重複 | 元の試行・起動世代・操作と現在の段階を照合する | 遅延通知や再送を別試行の起動・終端の根拠にしない。不正・観測不能を成功にしない。 |
 | 取消 | 要求を記録 → Coordinatorへ通知 → 未使用許可失効・Process停止・資源回収を観測 → 上位状態保存 | cancel要求、Promise解決、Transport切断をcancelledの根拠にしない。保存不明とcleanup不明を別軸に残す。 |
 | 親Process喪失 | fresh Owner観測とexact未解決参照で再入場する | PIDや経過時間だけでOwnerを奪取しない。旧Attemptを再実行せず、通常受付は回復確定後に別Identityで行う。 |
 | 終了 | 下位の終了観測、Primary Failure、cleanup、上位保存結果を別々に確定する | cleanup失敗で最初の失敗を上書きしない。終了通知だけでQueue・Lease・slotを解放しない。 |
 
+分割保存の引渡し後、認可が有効なうちに回収のための確認を結び付け、Host作成にはまだ着手していない場合、元の保存先と実行枠を照合して終端を保存し、実行枠を解放する。取消信号が届いていれば `cancelled`、それ以外は `failed` とし、失効した呼出元には結果や回復参照を返さない。回収のための確認を結び付ける前に失効した場合は、既存の未確定の終端処理で元の実行枠を保全し、終端確定や回収済みとは扱わない。
+
+通常の試行では、引渡しの後、Hostを作る前に[Docker環境の通常起動](../docker-isolation/01_Architecture.md#停止を伴わない通常起動)を一度呼ぶ。受付時の認可に基づき、起動の境界では取消・現在の実行先・元の実行枠を確認する。起動待ちに短期保存ロックを持ち越さない。Dockerが利用可能になった後に本人を再確認し、別の待機を挟まず実行先と実行枠を再確認してHostを作る。
+
+利用可能にならなかった場合は下位の固定理由で止め、利用可能でも現在の境界が成立しなければ `docker_environment_start_boundary_unconfirmed` で止める。認可を失った呼出元には詳細を開示しない。いずれもHostは作らず、上記の既存の終端処理を使う。Docker側の後片付けが未確認、または起動要求を未発行と確認できないときは、Taskの終端と別に手動確認が必要とする。この処置に新しい回復IDは作らない。Doctorと明示回復は環境を勝手に変えないよう、通常起動の対象にしない。
+
+Dockerの開始記録・途中記録・Home解放の保存では、[実行モデルの短期ロック待ち](../execution-model/03_Repository_Storage.md#分割保存)を使う。短期ロックは待つ前に放し、開始記録は最初に組み立てた内容、途中記録とHome解放は元の通知と保存版を使う。発行前の通知は保存が確定するまで外部操作へ進めない。発行済み資源の受領・回収とHome解放の保存は利用者の取消で中断せず、Home解放の保存が確定するまで次段階の起動やHost清掃へ進まない。版の衝突、認可失効、書込み・解放の結果不明は短期競合として再試行しない。
+
+試行内のDocker開始記録は、未保存、保存中、保存確定、結果不明を区別する。書込み前の拒否が確定した場合だけ元の段階に戻す。結果不明は未保存に戻さず、元の回復参照を維持する。保存確定だけではExecutorを起動できず、元の作業領域と送信方針を再確認する。起動前の読戻しで結果不明になった場合は、その確認結果を元の記録に対応付け、起動しない。
+
+試行は、処理中の段階と、その段階に必要な元の情報を一組（`AttemptRun`）として保持する。段階間の移行で、試行IDや実行枠を取り直さない。
+
+| 段階 | 外部への効果 | 後始末・終端 | 実行枠 |
+| --- | --- | --- | --- |
+| 引渡し済み → 本人確認済み | 起動境界を確認してDockerの利用を待つ。本人の再確認は待機後に行う | Hostが未発行なら、その事実を使って失敗・取消を確定する。確かめられない場合は保全する | 保持 |
+| Host作成着手 → Host作成済み → マウント着手 → マウント確定 | 元の実行先へHostとマウントを一度だけ結び付ける | 着手前の拒否と着手後の不明を区別する。Dockerが未発行なら、Hostだけを清掃して終端へ進む | 保持 |
+| Docker開始記録の保存 → 起動準備・受付 → 編集・レビュー・是正・再レビュー | 最初の開始記録と最新の保存版を区別する。同じ準備から二度起動せず、開始通知の接続とExecutorによる受付を区別する | 取消は元の受付を確認した制御先へ一度だけ届ける。記録不明・観測不能では起動しない | 保持 |
+| 実行資源の回収 → 段階のHome解放 | 同じ通知と保存版から回収結果を記録する | Home解放が確定してから、次のレビュー・是正の起動またはHost清掃へ進む。同じレビュー結果からの是正の使用は一度に限る | 段階間も保持 |
+| Host清掃済み → Docker終端確定 | Hostを清掃し、元のDocker終端を確定する | 清掃済みの段階はマウントと物理Hostの回復参照を持たない。読戻しに使う元の完了だけを残し、清掃をやり直さない | 保持 |
+| 試行保存済み、または保全 | 元の結果を保存する。継続判断待ちの保存も含む | 終端保存が確定しないときは元の試行を保全する。回復参照は未解決のDocker、未回収のHost、試行終端の順。認可失効は後始末を止めず、参照の公開だけを止める | 確定時に解放、不明なら保全 |
+
+Dockerの保存応答には現在の保存版との照合を保持し、新しい保存応答で前のものを失効させる。終結用の参照には元の通知、Home解放の保存結果、終端の状態を保持する。いずれも複製した応答では代用できない。Hostは次の段階の開始記録を保存する間、前段階のHome解放をHost清掃の根拠に使わない。保存しなかったことを確認できる拒否では前段の解放を復元し、保存が不明なときは復元しない。これらはプロセス内の状態であり、回復と再照会の正本は既存の保存記録とする。
+
+Docker記録が未確認なら、元のHostで受け取った実行モデルの結果を、その処理の未確認結果に保持する。開始記録の再確認で失敗した場合は、以前の成功結果を変えず、今回の確認結果を使う。回復参照は同じHostと現在認可のもとで、元の結果から[保存契約](../execution-model/03_Repository_Storage.md)に従って確認する。結果別の登録表は置かず、複製や公開応答を回復参照の根拠にしない。
+
+試行の終端保存は、短期ロックが競合した場合に限り、直ちに一度確認した後で同じ間隔を使う。サーバーが待機を持つ場合だけ、以後も1秒間隔で、競合が解消するかサーバーが停止するまで元の結果を待ち直す。利用者の取消は終端保存の待機を止めない。確定が不明なDocker終端の読戻しはこの競合待ちと分け、元の終端記録だけを短い猶予で確認する。いずれも起動や清掃をやり直さない。
+
+Objectiveの後続を選ぶための試行ID・実行世代と作業領域の照合は、元の試行が完了として確定したときだけ、その結果から調停へ直接渡す。調停は後続を選ぶ前に、元の作業領域・現在の認可・調停の取消を確かめる。失敗・取消・判断待ち・確定不明から後続を起動せず、単発試行の公開結果に調停用の情報は含めない。
+
+後続の保存を呼び出す前の取消は、待ち直しと新しい受付を止める。保存中に取り消された場合は同じTask・Queueへの登録を閉じ、後続は起動しない。認可や元の保存先が確認できない場合は、保存側の既存の中断・保全および開示の規則に従う。
+
 Coordinator内Executionは技術実行、TaskはAttempt進行の事実をExecution Intelligenceへ記録する。同じEventを両側で再発行せず、現在状態・分析履歴・正式Evidenceの目的と保持Ownerを分ける。
 
-上位の`running`は、同じAttemptに結合したProvider接続用実行Processの開始を観測し、その事実を耐久保存した状態とする。下位の開始観測の保証範囲は[Coordinator通知契約](../coordinator/01_Architecture.md#coordinator-task-notification)に従い、AI内部の要求受理を主張しない。登録した上位Operationと下位Runtime Operationを混同せず、初回Executor通知だけで状態を保存する。同じ通知の重複で二重遷移せず、別Identity・旧世代・終端後の通知では現在状態を変更しない。Handle返却後の即時受付確認は実開始通知の代替にしない。正常Fixtureも開始通知を明示し、完了結果だけを上位の実開始根拠にしない。実接続と反証試験は未完了である。
+`dispatching` は引渡しが保存された状態で、提供元のプロセス開始を示さない。開始が確認された場合の通知は同じ試行の観測として扱い、Taskの保存状態を更新しない。通知の保証範囲は[Coordinator通知契約](01_Architecture.md#coordinator-task-notification)に従い、制御参照の返却や提供元の内部応答の推測を開始の根拠にしない。終端は資源の回収と元の保存先を確認して確定する。
 
 <a id="work-attempt-independent-review"></a>
 
@@ -455,16 +491,16 @@ Serverが対象リポジトリと現在の読取り権限を確認し、そのPr
 
 ## 8. 構成Root
 
-`template/tools/crdd-coordinator.ts` は同じCoordinatorの起動入口を一回読み込む。`run task` と診断・認証・回復・保守をCLIからCoordinatorの用途別APIへ接続する。Objectiveの調停はWorkbench・REST・MCPから行う。Coordinatorは上位の通信処理を参照しない。
+`template/tools/crdd-coordinator.ts` は同じCoordinatorの起動入口を一回読み込む。診断・認証・回復・保守をCLIからCoordinatorの用途別APIへ接続する。TaskとObjectiveはRESTとMCPで作成する。Workbenchの実行操作は、登録済みの対象を選び同じServerへ接続する。Coordinatorは上位の通信処理を参照しない。
 
-Task実行のCLIは `src/cli/command.ts` が標準入力・表示・取消を所有し、`src/cli/task.ts` が通常の分割定義の登録、即時受付、既存の試行実行と終端照会をつなぐ。通常の受付と同じTaskを保存し、同一の未引渡し試行だけを再受付する。引渡し前の取消は同じ試行の起動世代がない場合に限り、引渡し後は実行の完了を待つ。CLIは後続の取出しや常時監視を行わない。Task入力は128KiB以下、厳格なUTF-8、重複キーのないJSONとする。旧起動モードの互換配送や作業領域の暗黙のDirect指定は行わない。
+Taskの作成・試行の受付と結果照会はサーバーが扱う。管理CLIは診断・認証・回復・保守に限り、Taskを受け付けない。試行の取消はサーバーから同じ試行へ届ける。管理CLIの終了や取消の検証は、サーバーによる試行の取消の根拠としない。
 
 ```text
-配布CLI → Coordinator公開API
-MCP Server → Coordinator公開API
-Workbench Server → Coordinator公開API
-                  ├ 業務の調停（Objective／Task／Decision／State）
-                  └ 単一実行の調停（Execution → Executor／AI Adapter／DI）
+配布CLI（診断・認証・回復・保守） → Coordinator公開API
+REST／MCP → Serverの共通サービス
+             ├ 試行の引渡し・実行／調停／判断 → Coordinator公開API
+             └ 照会・定義や作業領域の操作 → 実行モデル／Version Control
+Coordinator → 実行モデル・Executor・AI Adapter・Docker隔離
 ```
 
 Coordinatorは必要な下位公開APIを既存Ownerで構成する。Transport、外部端末、認可済み利用側の配送は各入口が所有し、独立常駐Serverや余計なLauncherは追加しない。CLI／MCPの入力・出力と取消契約は維持する。
@@ -473,7 +509,7 @@ Coordinatorは必要な下位公開APIを既存Ownerで構成する。Transport�
 
 初回の書込みは、現行の分割保存がなければ通常の初回準備を行う。単発Taskの受付は同じ未引渡し試行がある場合だけ再受付し、新しい試行とは区別する。Objectiveの調停を一時停止から戻す操作は別である。旧保存は製品が検出・変換せず、必要な引継ぎは[切替手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
 
-単体試験は状態とApplication判断、結合試験は各Portと実Adapter、総合試験はCLI／MCP stdioの公開入口を確認する。正常だけでなく、判断待ち、再計画、取消、Port拒否、Identity不一致、cleanup不明、Recovery再入場およびStore障害を含める。試験カタログはCoordinator変更からMCP、Workbench、下位技術Owner、実行知、traceabilityおよびRuntime実行Identityの利用側を逆向きに選択する。
+単体試験は状態と判定、結合試験は所有者間の接続と実ファイル、総合試験はCLI／MCP stdio／RESTの公開入口を確認する。正常だけでなく、判断待ち、取消、現在認可の失効、対象の不一致、回収不明、同じ回復参照による再入場、保存の競合や観測不能を含める。試験台帳はCoordinator変更からServer、Workbench、下位技術所有者、実行知の利用側を逆向きに選択する。
 
 ## 10. 完成境界
 
@@ -484,11 +520,11 @@ Package作成、純粋な判定の試験合格または安全な拒否だけで�
 | 観点 | 適用 | 判定理由 | 成立させる構造 | 局所責務・不変条件 | 失敗・変更時の影響 | Qualityへの導出キー |
 |---|---|---|---|---|---|---|
 | Variation | Required | 公開入口と実行、保存、OS観測の違いが存在する。 | Transport差は各Server、Provider差はAI Adapter、OS差は既存技術Ownerの用途固定Node.js処理へ閉じる。Coordinatorは公開結果を解釈する。 | 純粋な判定は具象Runtime、Transport、OS、保存方式を知らない。 | 個別入口だけがAuthorityや結果意味を変更する。 | `orchestrator.public-application` |
-| Common Contract | Required | 複数入口が同じObjective・判断・状態操作を利用する。 | 公開DTOと検査関数、Identity・結果・回復義務を共通化し、同じCoordinator APIへ配送する。 | 共通契約をPort注入Frameworkの採用理由にしない。 | 新入口だけが異なるAuthority、完了、RetryまたはRecovery意味を持つ。 | `orchestrator.public-application`<br>`orchestrator.task-lifecycle`<br>`orchestrator.acceptance-decision` |
+| Common Contract | Required | 複数入口が同じObjective・判断・状態操作を利用する。 | REST・MCPは共通サービスから、操作に応じて同じ所有者の公開操作へ接続する。試行の引渡しと実行はCoordinator、照会・定義・作業領域は§8の接続に従う。 | 共通契約のためだけに汎用の接続層を作らない。 | 入口ごとに認可・完了・再試行・回復の意味が変わる。 | `orchestrator.public-application`<br>`orchestrator.task-lifecycle`<br>`orchestrator.acceptance-decision` |
 | Creation／Selection | Required | Objective要求の分類・明示選択、Authorityと現在状態の照合が必要である。 | Coordinatorは初回だけRepository設定から役割別選定を固定し、再受付は保存値との相関を検査する。下位の技術五項目・実Home排他・開始／取消は各Ownerで評価する。 | 任意Adapterを本番から注入せず、読取り操作から実行能力を構成しない。 | 入力が黙って別選定へ畳まれるか、設定再読で既存選定が変わる。 | `orchestrator.public-application` |
-| State-dependent Behavior | Required | この観点を成立させる構造と責務が存在するため。 | Task、Decision、Lease、Recovery、Effect状態が許可する遷移をCoreが所有する。 | 下位完了やProjectionから上位Authorityを生成しない。 | 分散した状態分岐が二重実行や受入推定を起こす。 | `orchestrator.task-lifecycle`、`orchestrator.acceptance-decision` |
+| State-dependent Behavior | Required | 保存上の状態と実行中の段階が別に進むため。 | 実行モデルはTask・判断・作業領域の保存と遷移を所有する。Coordinatorは試行内の段階を進め、回収の結果を保存の所有者へつなぐ。 | 下位完了や読取り投影から新しい権限を生成しない。 | 別試行への適用や二重実行、下位の完了からの成果受入推定が起こる。 | `orchestrator.task-lifecycle`、`orchestrator.acceptance-decision` |
 | Composition／Recursion | Required | Objectiveが所属Taskの依存と停止条件を調停する。 | 所属Taskを同じ作業領域で引き渡す。Milestoneはロードマップ上の区切りであり、実行の親ではない。 | Taskの完了をObjectiveの成果受入へ自動昇格せず、循環依存を作らない。 | 一部のTaskの完了をObjective全体の完成と誤認する。 | `orchestrator.task-lifecycle`、`orchestrator.acceptance-decision` |
-| Lifecycle Ownership | Required | この観点を成立させる構造と責務が存在するため。 | Task、Attempt、Lease、Queue、Decision、Recovery義務を同じCoordinatorの実行Identityへ結ぶ。 | Owner移送、失効またはcleanup確認まで状態を完了にしない。 | LeaseやRecovery義務を失い、同じTaskへ再入場できない。 | `orchestrator.task-lifecycle` |
+| Lifecycle Ownership | Required | 実行プロセスが終わっても、判断・回復の責務が残るため。 | 試行、作業領域の待ち行列と実行枠、判断、回復記録はそれぞれの所有者へ置く。実行中は同じ試行IDと起動世代を照合する。 | 所有者の喪失や認可の失効だけでは完了にせず、回収・保存・実行枠の確認が不明なら元の義務を保全する。 | 別試行の資源を回収したり、同じ試行への再入場に必要な参照を失ったりする。 | `orchestrator.task-lifecycle` |
 | External Boundary | Required | 実行、保存、OS、採用の境界が存在する。 | 下位Ownerの公開APIを直接呼び、待機前後で結合・Authority・結果・cleanupを再検査する。 | 下位は上位Authorityを生成せず、通知を上位保存確定へ昇格しない。 | OS／Transport／Provider固有の都合が状態契約を変える。 | `orchestrator.public-application` |
 
 CLIとMCPの入口は共通の試行処理を使い、提供元とOSの差は下位の契約で扱う。Taskへの継続判断とObjectiveへの成果受入は対象と効果が異なる。Milestoneに実行結果の受入判断は設けない。

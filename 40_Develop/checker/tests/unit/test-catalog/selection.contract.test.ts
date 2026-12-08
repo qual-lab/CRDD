@@ -443,7 +443,7 @@ test("利用側静的検査は試験levelの絞込みと独立して選ぶ", () 
 
 /** ServerとUIの試験をOwner・段階別に選ぶ。 @trace CQS-UT-010 */
 test("WorkbenchのBrowser横断試験はUI所有のシステム試験として選ぶ", () => {
-  const changed = ["40_Develop/crdd-server/src/transport/api-server.ts"];
+  const changed = ["40_Develop/crdd-server/src/transport/http.ts"];
   const selected = selectRegressionTests(
     catalog,
     changed,

@@ -6,9 +6,9 @@
 import { startWorkspaceWorkAttempt } from "@qual-lab/crdd-coordinator";
 import {
   cancelAuthorizedWorkAttempt,
-  readAuthorizedWorkAttempt,
+  readWorkAttemptState,
 } from "@qual-lab/crdd-execution-model";
-import type { ResolvedDefinitionAccess } from "../../src/service/execution-definition.ts";
+import type { ResolvedWorkAccess } from "../../src/service/work-access.ts";
 
 type TrialTarget = Readonly<{
   taskId: string;
@@ -62,7 +62,7 @@ export function bindWorkspaceVerificationCancellation(
  * 起動済みなら元の完了を待つ。判断待ち・結果不明では片付けへ進まない。
  */
 export async function runWorkspaceTrialAttempt(
-  access: ResolvedDefinitionAccess,
+  access: ResolvedWorkAccess,
   target: TrialTarget,
   signal: AbortSignal,
   confirmPrincipal: () => boolean,
@@ -75,7 +75,7 @@ export async function runWorkspaceTrialAttempt(
   const unknown = { status: "unconfirmed" } as const;
   const readAttempt = () => {
     if (!confirmPrincipal()) return undefined;
-    const result = readAuthorizedWorkAttempt(
+    const result = readWorkAttemptState(
       { ...authority, revalidate: access.authorizeWorkRead },
       target.taskId,
       target.attemptId,
@@ -108,10 +108,9 @@ export async function runWorkspaceTrialAttempt(
           return { status: "terminal", attempt: existing } as const;
         if (existing?.state !== "accepted") return launch;
       }
-      const cancelled = cancelAuthorizedWorkAttempt(authority, {
-        ...target,
-        onlyBeforeDispatch: true,
-      });
+      const waiting = readAttempt();
+      if (waiting?.state !== "accepted") return launch ?? unknown;
+      const cancelled = cancelAuthorizedWorkAttempt(authority, target);
       if (cancelled.status === "unconfirmed") return cancelled;
       const attempt = readAttempt();
       return attempt?.state === "terminal" && attempt.outcome === "cancelled"

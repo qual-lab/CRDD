@@ -321,6 +321,7 @@ test("共通資源APIは固定DI入力と対象別の同期性を保持する", 
           return cleanup;
         },
         observeBackendState: unexpected,
+        inspectDockerEngine: unexpected,
         observeDockerEngine: unexpected,
         restartDesktop: unexpected,
         restartDockerEnvironment: (request: {

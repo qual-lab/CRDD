@@ -1,7 +1,8 @@
 /**
  * 固定Probeの非同期attach・取消・期限・終端joinを確認する。
  * @responsibility 生出力を保存せず、既存判定への搬送とHandle終了条件を反証する。
- * @trace ARCH-000008
+ * @trace ERB-IT-004
+ * @trace ERB-IT-014
  * @level IT
  * @scope 実DI本文と有限Process代役。Docker・外部AIを使わない。
  * @boundary DI実行Owner→所有attach Handle。
@@ -16,7 +17,7 @@ import { classifyDockerProbeExecution } from "../support/probe-result.ts";
 /**
  * 実関数の待機と終了処置を同じ有限Handleで検査する。
  * @responsibility 取消要求・実行分類・close成立を分ける。
- * @trace ARCH-000008
+ * @trace ERB-IT-004
  * @precondition 現行Sourceの二関数だけをVMへ抽出する。
  * @stimulus 通常、出力超過、期限、重複取消、終了不明、結果拒否。
  * @observation attach数、終端数、取消Listener、元分類。

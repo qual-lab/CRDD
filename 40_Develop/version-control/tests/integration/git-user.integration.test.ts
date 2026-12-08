@@ -1,5 +1,6 @@
 /**
  * Gitユーザー設定の実Git・公開bin境界を検証する。
+ * @responsibility Gitのincludeと主要・追加Worktreeで実効の本人を読み、欠測を別の値で補わないことを確認する。
  * @trace RFD-IT-001
  * @trace PRL-IT-012
  * @level IT

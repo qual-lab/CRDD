@@ -1,6 +1,7 @@
 /**
  * Gitの実行前に使うパス・ブランチ名の文法を検証する。
- * @trace RFD-UT-035 ARCH-000009
+ * @responsibility Gitを起動する前にパスとブランチ名を正規化し、不正な指定を拒否することを確認する。
+ * @trace RFD-UT-035
  * @level UT
  * @boundary 文字列の検査のみ。Gitもファイル操作も行わない。
  */

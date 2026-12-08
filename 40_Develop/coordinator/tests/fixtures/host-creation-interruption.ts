@@ -54,7 +54,7 @@ if (mode === "crash_after_root") {
 } else {
   mock.method(fs, "renameSync", (source: fs.PathLike, target: fs.PathLike) => {
     if (typeof source === "string" && typeof target === "string") {
-      const name = /^host-operation\.(OP-[0-9]{6,})\.json$/u.exec(
+      const name = /^host-operation\.repository\.(OP-[0-9]{6,39})\.json$/u.exec(
         path.basename(target),
       );
       const operationId = name?.[1];

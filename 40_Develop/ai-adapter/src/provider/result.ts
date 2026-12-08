@@ -11,14 +11,17 @@ import {
   evaluateProviderAuthentication,
   type ProviderAuthenticationResult,
 } from "../authentication/result.ts";
-import { normalizeClaudeStructuredResult } from "../claude/result.ts";
+import { parseClaudeProbeResult } from "../claude/result.ts";
 import {
   type CodexExecutionObservationResult,
   inspectCodexExecutionObservation,
 } from "../codex/observation.ts";
-import { normalizeCodexStructuredResult } from "../codex/result.ts";
+import { parseCodexProbeResult } from "../codex/result.ts";
 import { type AdviceResult, parseAdviceResult } from "./advice-result.ts";
-import { convertProviderError, type ProviderError } from "./error.ts";
+import {
+  classifyProviderNonzeroExit,
+  type ProviderExitClassification,
+} from "./error.ts";
 
 import { snapshotPlainArray, snapshotPlainRecord } from "./input.ts";
 import { parseUnambiguousJsonDocument } from "./json.ts";
@@ -149,7 +152,7 @@ export type ProviderResultParseResult<
     providerExecutionObservation?: NonNullable<CodexExecutionObservationResult>;
     providerTurnObservation?: Readonly<Record<string, unknown>>;
     turnCountDiagnostic?: TurnCountDiagnostic;
-    claudeFailureOutput?: ProviderError["claudeFailureOutput"];
+    claudeFailureOutput?: ProviderExitClassification["claudeFailureOutput"];
     reviewFindings?: readonly TaskReviewFinding[] | null;
     rawOutputReported?: false;
     untrustedProviderTextReported?: false;
@@ -170,6 +173,20 @@ export type ProviderResultParseResult<
       }
   )
 >;
+
+// 要約はExecutorが処置に使う検査済み本文で、通常の解析結果には含まれない。
+type ParsedExecutionWithReview<
+  K extends ProviderResultInput["purpose"] = ProviderResultInput["purpose"],
+> =
+  | (Extract<ProviderResultParseResult<K>, { status: "confirmed" }> &
+      Readonly<{ reviewSummary?: string }>)
+  | Extract<ProviderResultParseResult<K>, { status: "blocked" }>;
+
+type ProviderProcessObservation = Readonly<{
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+}>;
 
 /** 共通結果入口の用途と解釈済み結果の対応。
  * @trace ARCH-000015
@@ -260,8 +277,8 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
     else {
       const parsed =
         provider === "codex"
-          ? normalizeCodexStructuredResult(input.raw)
-          : normalizeClaudeStructuredResult(input.raw);
+          ? parseCodexProbeResult(input.raw)
+          : parseClaudeProbeResult(input.raw);
       if (parsed.status === "confirmed") value = parsed.normalizedResult;
       else
         reason =
@@ -337,26 +354,17 @@ export function extractProviderResult<const I extends ProviderEnvelopeInput>(
   ) as ProviderEnvelopeResult<I["purpose"]>;
 }
 
-const taskReviewSummaries = new WeakMap<object, string>();
-
-/** 内容検査済みの元レビュー結果からだけ、内部搬送する要約を取り出す。 */
-export function readProviderTaskReviewSummary(result: unknown): string | null {
-  return result && typeof result === "object"
-    ? (taskReviewSummaries.get(result) ?? null)
-    : null;
-}
-
 /**
- * Provider Task Structured 結果を固定Schemaへ正規化する。
+ * ProviderのTask出力を解析し、実行役・レビュー役の固定結果へ投影する。
  *
  * @responsibility Provider Task Structured 結果の入力検証、正規化規則、不正値の拒否境界を所有する。
  * @trace ARCH-000015
  * @input provider: unknown、taskRole: unknown、selectedEffort: unknown、raw: unknown、taskWorkload: unknown
  * @returns confirmed時のRole別結果又は固定理由付きblocked。拒否では内容を返さない。
- * @precondition 未信頼値を受け取り、Provider・Role・推論設定・容量・作業量を検査する。
+ * @precondition 未信頼値を受け取り、Provider・Role・推論設定・作業量を検査する。
  * @postcondition Envelope・Role別内容が成立した場合だけ正規形を返す。
  * @effect N/A: 解析結果の値を結合するのみ。
- * @failure 不正入力・Envelope・形・所見・Path・容量を固定理由で拒否する。
+ * @failure 不正入力・Envelope・ターンや費用の条件違反・不正な所見やパスを固定理由で拒否する。
  * @invariant 是正許可は固定Hostを通じCoordinatorが所有する。
  * @boundary 未信頼Provider出力から上位で扱う型付き結果への境界。
  * @security parseTaskContentはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
@@ -414,13 +422,16 @@ export function parseTaskContent(
   }
   const value = extracted.value;
   const result = inspectTaskResultContent(value, taskRole);
-  const parsed = result.normalizedResult
+  return result.normalizedResult
     ? Object.freeze({
         status: "confirmed" as const,
         provider,
         taskRole,
         reviewFindings:
           "reviewFindings" in result ? result.reviewFindings : null,
+        ...("reviewSummary" in result && {
+          reviewSummary: result.reviewSummary,
+        }),
         normalizedResult: result.normalizedResult,
         ...(provider === "codex" &&
         "codexExecutionObservation" in extracted &&
@@ -453,15 +464,6 @@ export function parseTaskContent(
         untrustedProviderTextReported: false,
         credentialAbsenceVerified: false,
       });
-  if (parsed.status === "confirmed" && "decision" in parsed.normalizedResult) {
-    // 内容検査が単独で確定した値にだけ結び付け、通常の結果欄には含めない。
-    const summary = snapshotPlainRecord(
-      value,
-      new Set(["decision", "summary", "findings"]),
-    )?.summary;
-    if (typeof summary === "string") taskReviewSummaries.set(parsed, summary);
-  }
-  return parsed;
 }
 
 /**
@@ -507,37 +509,33 @@ export function parseAdviceContent(
  * @responsibility Provider固有の解析を内部で完了し、生出力を返さない。
  * @trace ARCH-000010
  * @trace ARCH-000015
- * @input plan: 元の実行計画又は認証定義。observation: 終了値と出力。
- * @returns 検査済み内容、分類済み失敗、又は認証の三値。
+ * @input 元の実行計画又は認証定義、終了値と出力、必要な場合のみレビュー要約の明示指定。
+ * @returns 検査済み内容、分類済み失敗、又は認証の三値。要約は明示指定のある成功レビューだけに含める。
  * @effect N/A: 値の解析だけ。
  * @invariant 内容解析からProcess終了・取消・Cleanup成立を推定しない。
+ * @security 実行役・助言・Probe・認証・拒否にはレビュー要約を含めない。上位の公開可否の検査とは独立する。
  */
 export function parseProviderResult<K extends ProviderExecutionPurpose>(
   plan: ExecutionPlan<Provider, K>,
-  observation: Readonly<{
-    stdout: string;
-    stderr: string;
-    exitCode: number | null;
-  }>,
+  observation: ProviderProcessObservation,
+  detail: "with_review_summary",
+): ParsedExecutionWithReview<K>;
+
+export function parseProviderResult<K extends ProviderExecutionPurpose>(
+  plan: ExecutionPlan<Provider, K>,
+  observation: ProviderProcessObservation,
 ): ProviderResultParseResult<K>;
 
 export function parseProviderResult(
   plan: AuthenticationDefinition,
-  observation: Readonly<{
-    stdout: string;
-    stderr: string;
-    exitCode: number | null;
-  }>,
+  observation: ProviderProcessObservation,
 ): ProviderAuthenticationResult;
 
 export function parseProviderResult(
   plan: ExecutionPlan | AuthenticationDefinition,
-  observation: Readonly<{
-    stdout: string;
-    stderr: string;
-    exitCode: number | null;
-  }>,
-): ProviderResultParseResult | ProviderAuthenticationResult {
+  observation: ProviderProcessObservation,
+  detail?: "with_review_summary",
+): ParsedExecutionWithReview | ProviderAuthenticationResult {
   const blocked = Object.freeze({
     status: "blocked" as const,
     reason: "provider_result_input_invalid" as const,
@@ -646,7 +644,7 @@ export function parseProviderResult(
       return blocked;
   }
   if (output.exitCode !== 0) {
-    const { reason, claudeFailureOutput } = convertProviderError(
+    const { reason, claudeFailureOutput } = classifyProviderNonzeroExit(
       provider,
       { stdout: output.stdout, stderr: output.stderr },
       purpose === "advice",
@@ -666,13 +664,16 @@ export function parseProviderResult(
         : ["provider", "purpose", "taskRole", "selectedEffort"];
   const captured = snapshotPlainRecord(context, new Set(keys));
   if (!captured) return blocked;
-  return parseExecutionContent({
+  const parsed = inspectExecutionContent({
     ...captured,
     ...(provider === "claude" && purpose === "task"
       ? { taskWorkload: own(execution, "taskWorkload") }
       : {}),
     raw: output.stdout,
   } as ProviderResultInput);
+  return detail === "with_review_summary"
+    ? parsed
+    : projectProviderResultWithoutReviewSummary(parsed);
 }
 
 /** Provider応答を用途別に解析し、曖昧・不正内容を部分成功として返さない。 */
@@ -683,6 +684,26 @@ export function parseExecutionContent<const I extends ProviderResultInput>(
 export function parseExecutionContent(
   candidate: ProviderResultInput,
 ): ProviderResultParseResult {
+  return projectProviderResultWithoutReviewSummary(
+    inspectExecutionContent(candidate),
+  );
+}
+
+/**
+ * 通常の返却からレビュー要約だけを外す。要約を持たない結果はそのまま返す。
+ * 内容の再検査や上位利用側での公開可否は扱わない。
+ */
+function projectProviderResultWithoutReviewSummary(
+  result: ParsedExecutionWithReview,
+): ProviderResultParseResult {
+  if (!("reviewSummary" in result)) return result;
+  const { reviewSummary: _summary, ...observation } = result;
+  return Object.freeze(observation);
+}
+
+function inspectExecutionContent(
+  candidate: ProviderResultInput,
+): ParsedExecutionWithReview {
   const input =
     snapshotPlainRecord(candidate, new Set(["provider", "purpose", "raw"])) ??
     snapshotPlainRecord(

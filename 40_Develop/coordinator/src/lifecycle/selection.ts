@@ -21,16 +21,17 @@ import {
   readRepositoryAiSelection,
   validateAiSelectionConfig,
 } from "@qual-lab/crdd-configuration-model";
-import type {
-  ExecutionSelection,
-  TaskExecutionSelections,
+import {
+  type ExecutionSelection,
+  isResourceId,
+  type TaskExecutionSelections,
 } from "@qual-lab/crdd-execution-model";
-import { isResourceId } from "@qual-lab/crdd-execution-model";
 import { createExecutor, type ExecutorRequest } from "@qual-lab/crdd-executor";
 import {
   getRepository,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { CapabilityLifetime, createCapabilityKind } from "./capability.ts";
 import { consumeTaskRemediation, getIsolationSettings } from "./environment.ts";
 import { verifyExternalSendPolicy } from "./external-send-policy.ts";
 import {
@@ -443,7 +444,8 @@ export function verifyProviderOperationMount(
 }
 
 /** 未使用のTask実行指示の記録。 @trace ARCH-000015 */
-const packetRecords = new WeakMap<object, TaskPacketRecord>();
+const packetControls = createCapabilityKind<TaskPacketRecord>();
+const packetUses = createCapabilityKind<TaskPacketRecord>();
 
 const PACKET_KEYS = new Set([
   "objective",
@@ -540,8 +542,7 @@ type TaskPacketRecord = Readonly<{
   managementCapability: object;
   workExternalSend?: Readonly<{ policy: unknown; source: object }>;
   packet: TaskPacket;
-  controlCapability: object;
-  useCapability: object;
+  lifetime: CapabilityLifetime;
 }>;
 
 /** Task入力の上限・通常データ・秘密検査と既存Scope Hashを準備Ownerで保持する。
@@ -1265,11 +1266,10 @@ export function issueProviderTaskPacket(
         },
       }),
       packet,
-      controlCapability,
-      useCapability,
+      lifetime: new CapabilityLifetime(),
     });
-    packetRecords.set(controlCapability, record);
-    packetRecords.set(useCapability, record);
+    packetControls.issue(controlCapability, record, record.lifetime);
+    packetUses.issue(useCapability, record, record.lifetime);
     return Object.freeze({
       status: "issued" as const,
       taskPacketRef,
@@ -1306,12 +1306,8 @@ export function consumeProviderTaskPacket(
 ) {
   try {
     if (!useCapability || typeof useCapability !== "object") return null;
-    const record = packetRecords.get(useCapability);
-    if (
-      !record ||
-      record.useCapability !== useCapability ||
-      record.managementCapability !== managementCapability
-    )
+    const record = packetUses.read(useCapability);
+    if (!record || record.managementCapability !== managementCapability)
       return null;
     verifyOwnedOperationManagementCapability(managementCapability);
     if (
@@ -1322,12 +1318,12 @@ export function consumeProviderTaskPacket(
         record.workExternalSend.source,
       )
     ) {
-      packetRecords.delete(record.controlCapability);
-      packetRecords.delete(useCapability);
+      record.lifetime.revoke();
       return null;
     }
-    packetRecords.delete(record.controlCapability);
-    packetRecords.delete(useCapability);
+    if (!packetUses.take(useCapability, (current) => current === record))
+      return null;
+    record.lifetime.revoke();
     return Object.freeze({
       ...record.packet,
       taskWorkload: Object.freeze({
@@ -1368,15 +1364,10 @@ export function revokeProviderTaskPacket(
   try {
     if (!controlCapability || typeof controlCapability !== "object")
       return Object.freeze({ status: "blocked" as const });
-    const record = packetRecords.get(controlCapability);
-    if (
-      !record ||
-      record.controlCapability !== controlCapability ||
-      record.managementCapability !== managementCapability
-    )
+    const record = packetControls.read(controlCapability);
+    if (!record || record.managementCapability !== managementCapability)
       return Object.freeze({ status: "blocked" as const });
-    packetRecords.delete(controlCapability);
-    packetRecords.delete(record.useCapability);
+    record.lifetime.revoke();
     return Object.freeze({ status: "revoked" as const });
   } catch {
     return Object.freeze({ status: "blocked" as const });

@@ -76,10 +76,10 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "applyProjectOperationCandidateDecision",
     "compileQualitySemanticRelations",
     "compileSemanticIr",
+    "createDomainRealitySymbolGraph",
     "createFilesystemRepositoryObservationPort",
     "createMeetingOperations",
     "createPortfolioProjection",
-    "createRealitySymbolGraph",
     "createSemanticBundle",
     "createSemanticCoverageGraph",
     "createTopicOperations",
@@ -309,10 +309,10 @@ test("Package Rootは採用済みの固定公開集合だけを提供する", ()
     "applyProjectOperationCandidateDecision",
     "compileQualitySemanticRelations",
     "compileSemanticIr",
+    "createDomainRealitySymbolGraph",
     "createFilesystemRepositoryObservationPort",
     "createMeetingOperations",
     "createPortfolioProjection",
-    "createRealitySymbolGraph",
     "createSemanticBundle",
     "createSemanticCoverageGraph",
     "createTopicOperations",
@@ -717,7 +717,7 @@ test("RelationはArtifact Graphと中立Issueだけを公開する", () => {
  * @boundary RCM-UT-014=Direct Boundary: document-model Test Source→対象契約
  */
 test("Reality Traceabilityの宣言済み操作をRootから利用する", () => {
-  assert.equal(typeof domainLibrary.createRealitySymbolGraph, "function");
+  assert.equal(typeof domainLibrary.createDomainRealitySymbolGraph, "function");
   assert.equal(typeof domainLibrary.discoverRealitySymbols, "function");
   assert.equal(typeof domainLibrary.parseRealitySymbolManifest, "function");
   assert.equal("realitySymbolKinds" in domainLibrary, false);

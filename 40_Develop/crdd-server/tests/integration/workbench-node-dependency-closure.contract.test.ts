@@ -216,6 +216,11 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
     false,
   );
   const eager = new Set<string>();
+  const sharedOAuth = new Set(
+    ["mcp-oauth.ts", "mcp-oauth-store.ts"].map((name) =>
+      path.join(packageRoot, "src", "session", name),
+    ),
+  );
   // 統合CLIから分離した内部HTTP起動は、MCPを先行ロードしない。
   pending.push(path.join(packageRoot, "src", "app.ts"));
   while (pending.length > 0) {
@@ -224,8 +229,12 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
     if (eager.has(current)) continue;
     eager.add(current);
     assert.ok(
+      !sharedOAuth.has(current),
+      "standalone_http_must_not_eagerly_load_oauth",
+    );
+    assert.ok(
       path.dirname(current) !== path.join(packageRoot, "src", "transport") ||
-        !/^(?:mcp-|tools-)/u.test(path.basename(current)),
+        !/^(?:mcp(?:-|\.ts$)|tools-)/u.test(path.basename(current)),
       "standalone_http_must_not_eagerly_load_mcp",
     );
     for (const specifier of runtimeSpecifiers(current, false)) {
@@ -234,42 +243,46 @@ test("Workbench Node RuntimeはBrowser React value依存へ到達しない", () 
       else {
         const owned = resolveOwnedPackage(current, specifier);
         if (owned) pending.push(owned);
-        else assert.ok(!specifier.startsWith("@modelcontextprotocol/"));
+        else
+          assert.ok(
+            !specifier.startsWith("@modelcontextprotocol/") &&
+              !/^(?:openid-client|oidc-provider)(?:\/|$)/u.test(specifier),
+            `standalone_http_must_not_eagerly_load_${specifier}`,
+          );
       }
     }
   }
   const transport = path.join(packageRoot, "src", "transport");
-  const mcpEntries = ["mcp-server.ts", "mcp-http.ts", "mcp-stdio.ts"].map(
-    (name) => path.join(transport, name),
+  const mcpCore = path.join(transport, "mcp.ts");
+  const mcpWireEntries = ["mcp-http.ts", "mcp-stdio.ts"].map((name) =>
+    path.join(transport, name),
   );
-  const apiEntries = [
-    "api-server.ts",
-    "api-document.ts",
-    "api-execution.ts",
-    "api-outcome.ts",
-    "api-repository.ts",
-  ].map((name) => path.join(transport, name));
-  // 共有HTTP部品は利用できる。RESTの受付・操作はMCPから取り込まない。
-  for (const entry of mcpEntries) {
+  const restEntries = ["http.ts", "openapi.ts"].map((name) =>
+    path.join(transport, name),
+  );
+  const serverSource = `${path.join(packageRoot, "src")}${path.sep}`;
+  // MCPはカタログやサービスを経由してもREST受付・Swaggerを読み込まない。
+  for (const entry of [mcpCore, ...mcpWireEntries]) {
     assert.ok(visited.has(entry), path.basename(entry));
-    const lowerTransport = [entry];
-    const visitedTransport = new Set<string>();
+    const lowerSources = [entry];
+    const visitedSources = new Set<string>();
     for (
-      let current = lowerTransport.pop();
+      let current = lowerSources.pop();
       current !== undefined;
-      current = lowerTransport.pop()
+      current = lowerSources.pop()
     ) {
-      if (visitedTransport.has(current)) continue;
-      visitedTransport.add(current);
+      if (visitedSources.has(current)) continue;
+      visitedSources.add(current);
       for (const specifier of runtimeSpecifiers(current)) {
+        assert.ok(!/^swagger-ui-dist(?:\/|$)/u.test(specifier), specifier);
         if (!specifier.startsWith(".")) continue;
         const resolved = resolveLocalSource(current, specifier);
-        assert.ok(!mcpEntries.includes(resolved), path.basename(resolved));
-        assert.ok(!apiEntries.includes(resolved), path.basename(resolved));
-        if (path.dirname(resolved) === transport) lowerTransport.push(resolved);
+        assert.ok(!mcpWireEntries.includes(resolved), path.basename(resolved));
+        assert.ok(!restEntries.includes(resolved), path.basename(resolved));
+        if (resolved.startsWith(serverSource)) lowerSources.push(resolved);
       }
     }
-    assert.ok(visitedTransport.has(path.join(transport, "mcp-protocol.ts")));
+    assert.ok(visitedSources.has(mcpCore));
   }
 });
 
@@ -409,7 +422,7 @@ test("Serverの公開入口はCLIとクライアント向け型だけに限る",
       "RegisteredWorkspaceChanges",
       "RegisteredWorkspaceDiff",
       "RegisteredWorkspaceTree",
-      "ViewResponse",
+      "ServerViewResponse",
       "WorkAttemptReviewDetails",
       "WorkObjectivePage",
       "WorkObjectiveProgress",

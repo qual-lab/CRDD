@@ -13,7 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
+import * as http from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { createConnection } from "node:net";
 import path from "node:path";
@@ -25,11 +25,15 @@ import {
 } from "@modelcontextprotocol/client";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
+import {
+  closeRejectedSharedBody,
+  matchesPublicDeploymentHeaders,
+} from "../../src/transport/http.ts";
 import {
   createMcpServerFactory,
   readMcpServerConfiguration,
-} from "../../src/transport/mcp-server.ts";
+} from "../../src/transport/mcp.ts";
+import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
 import {
   fixtureMcpHttpAccess,
   startMcpAuthenticatedStreamableHttp,
@@ -444,6 +448,8 @@ test("共有MCPはHTTPS Origin以外の構成を拒否する", () => {
           }),
           {
             publicOrigin,
+            closeRejectedSharedBody,
+            matchesPublicDeploymentHeaders,
             reserveBody: () => assert.fail("配置拒否では受信枠を取得しない"),
           },
         ),
@@ -606,7 +612,7 @@ function sendRaw(
   body: Buffer,
 ) {
   return new Promise<number>((resolve, reject) => {
-    const request = httpRequest(
+    const request = http.request(
       url,
       { method: "POST", headers: requestHeaders },
       (response) => {

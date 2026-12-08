@@ -12,8 +12,10 @@ import {
   DEFAULT_NETWORK_POLICY,
   parseNetworkPolicyDocument,
 } from "./validation.ts";
-import { configurationPaths } from "../storage/store.ts";
-import { readStableFileSnapshot } from "../storage/store.ts";
+import {
+  configurationPaths,
+  readStableFileSnapshot,
+} from "../storage/store.ts";
 
 /**
  * 検証済みRootの現在設定を一回固定する。

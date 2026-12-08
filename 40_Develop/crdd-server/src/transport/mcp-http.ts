@@ -1,5 +1,6 @@
 /**
  * MCPのStreamable HTTP受付、Bearer照合、要求取消と接続終了を所有する。
+ * @responsibility 許可したHTTP要求をMCPへ渡し、受信枠と要求・接続の解放を管理する。
  * @packageDocumentation
  * @trace ARCH-000012
  */
@@ -19,25 +20,23 @@ import {
   ProtocolError,
 } from "@modelcontextprotocol/server";
 import { inspectServerPublicOrigin } from "../service/configuration.ts";
-import {
+import type {
   closeRejectedSharedBody,
   matchesPublicDeploymentHeaders,
-} from "./api-http.ts";
+} from "./http.ts";
 import {
   acceptMcpRequest,
   createUnsupportedProtocolVersionResponse,
   finishMcpSdkRequest,
   inspectProtocolRequest,
   isMcpPublicRequest,
+  type McpAuthenticatedHttpOptions,
+  type McpOAuthHttpAccess,
+  type McpResponse,
+  type McpServerFactory,
   mcpSdkFailure,
   protocolError,
-} from "./mcp-protocol.ts";
-import type {
-  McpAuthenticatedHttpOptions,
-  McpOAuthHttpAccess,
-  McpResponse,
-  McpServerFactory,
-} from "./mcp-types.ts";
+} from "./mcp.ts";
 import { parseUnambiguousJsonDocument } from "./parse-json.ts";
 
 const ENDPOINT = "/mcp";
@@ -312,6 +311,8 @@ export function createMcpHttpRequestHandler(
     Readonly<{
       resourceMetadataUrl?: URL;
       requiredScopes?: readonly string[];
+      closeRejectedSharedBody: typeof closeRejectedSharedBody;
+      matchesPublicDeploymentHeaders: typeof matchesPublicDeploymentHeaders;
       reserveBody: (auth: AuthInfo) => (() => void) | undefined;
     }>,
 ) {
@@ -319,6 +320,7 @@ export function createMcpHttpRequestHandler(
     throw new Error("mcp_http_configuration_invalid");
   const publicOrigin = inspectServerPublicOrigin(options.publicOrigin, "mcp");
   const metadata = options.resourceMetadataUrl?.href;
+  const { closeRejectedSharedBody, matchesPublicDeploymentHeaders } = options;
   if (
     (options.allowedOrigins ?? []).some(
       (origin) =>

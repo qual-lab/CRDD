@@ -360,7 +360,8 @@ function fixture(busy = false, providerOutput?: string) {
   assert.ok(plan);
   const owner = {};
   const reference = {
-    recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+    recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+    homeBinding: plan.stableLogicalHomeBindingHash,
     recoveryCapability: {},
   };
   const calls: string[] = [];

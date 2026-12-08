@@ -1,6 +1,7 @@
 /**
  * 公開診断が実体を確認した保存先を、診断と分割保存の照会へ結び付ける。
  * @packageDocumentation
+ * @responsibility 診断への入口で作業領域と認可を確認し、拒否後に後続の観測へ進まないことを確かめる。
  * @trace PRL-IT-013
  * @trace ERB-IT-014
  * @level IT

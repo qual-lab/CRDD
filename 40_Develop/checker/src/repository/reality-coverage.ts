@@ -1,4 +1,5 @@
 /**
+ * 台帳に登録された実装と試験の網羅範囲を照合する。
  * @packageDocumentation
  * @responsibility 台帳の宣言範囲をGitの追跡済み母集団と登録済み実装・試験に照合する。
  * @trace ARCH-000001

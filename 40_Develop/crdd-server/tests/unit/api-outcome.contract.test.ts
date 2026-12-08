@@ -1,7 +1,8 @@
 /**
  * REST書込みと分割試行の通信結果の固定コード対応を検証する。
- * @trace ARCH-000012
+ * @responsibility HTTPとMCPの固定理由を維持し、ロックの内部参照を公開しないことを確認する。
  * @trace RFD-UT-036
+ * @level UT
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -9,12 +10,10 @@ import {
   classifyAiSelectionFailure,
   classifyManagementWriteFailure,
   classifyRepositoryActionFailure,
-} from "../../src/transport/api-outcome.ts";
-import {
   projectWorkAttemptOutcome,
   projectWorkDecisionOutcome,
   projectWorkDefinitionOutcome,
-} from "../../src/transport/work-outcome.ts";
+} from "../../src/transport/outcome.ts";
 
 test("判断の既知競合・保存済み本文の公開不能・処置不明を区別する", () => {
   const blocked = { status: "blocked", reason: "workspace_busy" } as const;

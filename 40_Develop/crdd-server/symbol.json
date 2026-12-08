@@ -4,15 +4,15 @@
   "subsystem": "crdd-server",
   "symbols": [
     {
-      "symbolId": "crdd-server.git-host-configuration-failure",
+      "symbolId": "crdd-server.git-host-startup",
       "kind": "file",
-      "path": "src/service/git-host-configuration-error.ts",
+      "path": "src/git-host/configuration.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.operation-catalog",
       "kind": "file",
-      "path": "src/transport/operation-catalog.ts",
+      "path": "src/transport/catalog.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -24,25 +24,25 @@
     {
       "symbolId": "crdd-server.secret-comparison",
       "kind": "file",
-      "path": "src/service/secret.ts",
+      "path": "src/session/secret.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.login-providers",
       "kind": "file",
-      "path": "src/service/login-providers.ts",
+      "path": "src/session/login-providers.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.login-google",
       "kind": "file",
-      "path": "src/service/login-google.ts",
+      "path": "src/session/google.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.login",
       "kind": "file",
-      "path": "src/transport/login.ts",
+      "path": "src/session/login.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -70,7 +70,7 @@
     {
       "symbolId": "crdd-server.client-session",
       "kind": "file",
-      "path": "src/transport/api-session.ts",
+      "path": "src/session/api-session.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -78,19 +78,19 @@
     {
       "symbolId": "crdd-server.client-session.state",
       "kind": "file",
-      "path": "src/service/session.ts",
+      "path": "src/session/session.ts",
       "archIds": ["ARCH-000012", "ARCH-000013"]
     },
     {
       "symbolId": "crdd-server.mcp-authorization-store",
       "kind": "file",
-      "path": "src/transport/mcp-oauth-store.ts",
+      "path": "src/session/mcp-oauth-store.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.mcp-authorization",
       "kind": "file",
-      "path": "src/transport/mcp-oauth.ts",
+      "path": "src/session/mcp-oauth.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -98,7 +98,7 @@
     {
       "symbolId": "crdd-server.git-host",
       "kind": "file",
-      "path": "src/service/git-host.ts",
+      "path": "src/git-host/host.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -106,7 +106,7 @@
     {
       "symbolId": "crdd-server.shared-repository-scope",
       "kind": "file",
-      "path": "src/service/repository-scope.ts",
+      "path": "src/service/scope.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -114,7 +114,7 @@
     {
       "symbolId": "crdd-server.git-host-github",
       "kind": "file",
-      "path": "src/service/git-host-github.ts",
+      "path": "src/git-host/github.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -166,7 +166,8 @@
         "RFD-IT-033"
       ],
       "verifies": [
-        "crdd-server.client-session"
+        "crdd-server.client-session",
+        "crdd-server.operation-catalog"
       ]
     },
     {
@@ -247,10 +248,8 @@
         "workbench.application.ai-profile-surface",
         "workbench.application.runtime-activity",
         "orchestrator.activity.read",
-        "workbench.presentation.view-validation",
         "workbench.application.owner-artifact-surface",
         "workbench.application.project-plan-surface",
-        "workbench.application.quality-surface",
         "project-operation.application.topic-meeting",
         "workbench.http.repository",
         "workbench.http.record",
@@ -258,8 +257,7 @@
         "workbench.presentation.project",
         "workbench.http.assets",
         "workbench.http.repository-view",
-        "workbench.http.shared-view",
-        "workbench.presentation.view-url"
+        "workbench.http.shared-view"
       ]
     },
     {
@@ -336,6 +334,8 @@
       "qaIds": ["QA-000006"],
       "localTestIds": ["ERB-IT-021"],
       "verifies": [
+        "crdd-server.operation-catalog",
+        "crdd-server.api.openapi",
         "workbench.http.assets",
         "workbench.http.repository",
         "crdd-server.work-attempt.schema"
@@ -436,13 +436,13 @@
     {
       "symbolId": "crdd-server.request-identity",
       "kind": "file",
-      "path": "src/service/identity.ts",
+      "path": "src/transport/parse-json.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.operations.topic-meeting",
       "kind": "file",
-      "path": "src/service/records.ts",
+      "path": "src/service/record-access.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012",
@@ -452,49 +452,85 @@
     {
       "symbolId": "crdd-server.operations.topic",
       "kind": "file",
-      "path": "src/service/records.ts",
+      "path": "src/service/topic.ts",
       "archIds": ["ARCH-000006", "ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.operations.meeting",
       "kind": "file",
-      "path": "src/service/records.ts",
+      "path": "src/service/meeting.ts",
       "archIds": ["ARCH-000006", "ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.api.openapi",
       "kind": "file",
-      "path": "src/transport/api-document.ts",
+      "path": "src/transport/openapi.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.api.swagger",
       "kind": "file",
-      "path": "src/transport/api-document.ts",
+      "path": "src/transport/openapi.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.execution.runtime-definition",
       "kind": "file",
-      "path": "src/service/execution-definition.ts",
+      "path": "src/service/definition.ts",
       "archIds": ["ARCH-000008", "ARCH-000012", "ARCH-000013"]
+    },
+    {
+      "symbolId": "crdd-server.work-objective",
+      "kind": "file",
+      "path": "src/service/objective.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-task",
+      "kind": "file",
+      "path": "src/service/task.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-attempt-operation",
+      "kind": "file",
+      "path": "src/service/attempt-operation.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-access",
+      "kind": "file",
+      "path": "src/service/work-access.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.work-decision",
+      "kind": "file",
+      "path": "src/service/decision.ts",
+      "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.work-maintenance",
       "kind": "file",
-      "path": "src/service/work-maintenance.ts",
+      "path": "src/service/cycle.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.periodic-task",
+      "kind": "file",
+      "path": "src/service/timer.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.work-observation-scope",
       "kind": "file",
-      "path": "src/service/work-observation-scope.ts",
+      "path": "src/service/scope.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "mcp.runtime-definition",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000008",
         "ARCH-000012",
@@ -514,26 +550,26 @@
       "verifies": [
         "mcp.work-attempt.adapter",
         "mcp.runtime-definition",
-        "crdd-server.execution.runtime-definition",
+        "crdd-server.work-decision",
         "access-management.repository-access"
       ]
     },
     {
       "symbolId": "mcp.work-attempt.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-work-attempt.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.work-attempt.outcome",
       "kind": "file",
-      "path": "src/transport/work-outcome.ts",
+      "path": "src/transport/outcome.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.work-attempt.schema",
       "kind": "file",
-      "path": "src/transport/work-attempt-schema.ts",
+      "path": "src/transport/catalog.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -558,7 +594,7 @@
     {
       "symbolId": "mcp.configuration.server",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -584,7 +620,7 @@
     {
       "symbolId": "mcp.access-management.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -593,7 +629,7 @@
     {
       "symbolId": "mcp.request.discover",
       "kind": "file",
-      "path": "src/transport/mcp-protocol.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -602,7 +638,7 @@
     {
       "symbolId": "mcp.request.access-resolver",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000006",
@@ -654,7 +690,7 @@
     {
       "symbolId": "mcp.runtime-activity-adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000007",
@@ -664,7 +700,7 @@
     {
       "symbolId": "mcp.public-api",
       "kind": "module",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000012",
@@ -779,7 +815,7 @@
     {
       "symbolId": "mcp.source.src.adapters.application.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000012"
@@ -788,7 +824,7 @@
     {
       "symbolId": "mcp.source.src.adapters.project.context.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000012"
@@ -797,7 +833,7 @@
     {
       "symbolId": "mcp.source.src.adapters.orchestrator.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-server.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -805,7 +841,7 @@
     {
       "symbolId": "mcp.source.src.adapters.topic.meeting.adapter",
       "kind": "file",
-      "path": "src/transport/mcp-records.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"
@@ -814,7 +850,7 @@
     {
       "symbolId": "mcp.source.src.protocol.orchestrator.protocol",
       "kind": "file",
-      "path": "src/transport/mcp-protocol.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -822,7 +858,7 @@
     {
       "symbolId": "mcp.source.src.transports.request.handler",
       "kind": "file",
-      "path": "src/transport/mcp-types.ts",
+      "path": "src/transport/mcp.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -990,7 +1026,7 @@
     {
       "symbolId": "workbench.topic-meeting.action",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"
@@ -1009,7 +1045,7 @@
     {
       "symbolId": "workbench.management.operations",
       "kind": "file",
-      "path": "src/service/access.ts",
+      "path": "src/session/access.ts",
       "archIds": [
         "ARCH-000013"
       ]
@@ -1025,6 +1061,8 @@
         "ERB-IT-021"
       ],
       "verifies": [
+        "crdd-server.operation-catalog",
+        "mcp.work-attempt.adapter",
         "workbench.cli",
         "workbench.cli.command",
         "workbench.server",
@@ -1045,7 +1083,7 @@
     {
       "symbolId": "workbench.http.application",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1059,7 +1097,7 @@
     {
       "symbolId": "crdd-server.access.repository",
       "kind": "file",
-      "path": "src/service/access.ts",
+      "path": "src/session/access.ts",
       "archIds": ["ARCH-000012", "ARCH-000017"]
     },
     {
@@ -1071,7 +1109,7 @@
     {
       "symbolId": "workbench.http.workspace",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000017"
@@ -1080,7 +1118,7 @@
     {
       "symbolId": "workbench.http.management",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -1089,7 +1127,7 @@
     {
       "symbolId": "workbench.http.connection",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -1106,7 +1144,7 @@
     {
       "symbolId": "workbench.presentation.record",
       "kind": "file",
-      "path": "src/service/records.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"
@@ -1115,19 +1153,19 @@
     {
       "symbolId": "workbench.http.types",
       "kind": "file",
-      "path": "src/transport/api-types.ts",
+      "path": "src/transport/http.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.login-error",
       "kind": "file",
-      "path": "src/service/login-error.ts",
+      "path": "src/session/login.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "workbench.http.write-outcome",
       "kind": "file",
-      "path": "src/transport/api-outcome.ts",
+      "path": "src/transport/outcome.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -1141,7 +1179,7 @@
     {
       "symbolId": "workbench.http.lifecycle",
       "kind": "file",
-      "path": "src/transport/api-http.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1149,7 +1187,7 @@
     {
       "symbolId": "workbench.http.security",
       "kind": "file",
-      "path": "src/transport/api-http.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1157,7 +1195,7 @@
     {
       "symbolId": "crdd-server.shared-transport",
       "kind": "file",
-      "path": "src/transport/shared-server.ts",
+      "path": "src/app.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1180,7 +1218,7 @@
     {
       "symbolId": "workbench.presentation.client-model",
       "kind": "file",
-      "path": "src/transport/api-types.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000009",
@@ -1202,7 +1240,7 @@
     {
       "symbolId": "workbench.application.shared-access",
       "kind": "file",
-      "path": "src/service/access.ts",
+      "path": "src/session/access.ts",
       "archIds": [
         "ARCH-000013"
       ]
@@ -1219,7 +1257,7 @@
     {
       "symbolId": "workbench.application.runtime-activity",
       "kind": "file",
-      "path": "src/service/execution-activity.ts",
+      "path": "src/service/activity.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000007",
@@ -1229,13 +1267,13 @@
     {
       "symbolId": "crdd-server.execution.monitor-timing",
       "kind": "file",
-      "path": "src/service/execution-access-policy.ts",
+      "path": "src/service/attempt.ts",
       "archIds": ["ARCH-000012"]
     },
     {
       "symbolId": "crdd-server.test.unit.execution-access-scope",
       "kind": "test-suite",
-      "path": "tests/unit/execution-access-policy.test.ts",
+      "path": "tests/unit/execution-access-policy.contract.test.ts",
       "qaIds": ["QA-000007"],
       "localTestIds": ["RFD-UT-032"],
       "verifies": ["crdd-server.execution.monitor-timing", "crdd-server.execution.work-attempt"]
@@ -1243,7 +1281,7 @@
     {
       "symbolId": "crdd-server.execution.work-attempt",
       "kind": "file",
-      "path": "src/service/work-attempt-execution.ts",
+      "path": "src/service/attempt.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -1259,16 +1297,7 @@
     {
       "symbolId": "workbench.application.project-plan-surface",
       "kind": "file",
-      "path": "src/service/project-context.ts",
-      "archIds": [
-        "ARCH-000005",
-        "ARCH-000012"
-      ]
-    },
-    {
-      "symbolId": "workbench.application.quality-surface",
-      "kind": "file",
-      "path": "src/service/project-context.ts",
+      "path": "src/service/roadmap.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000012"
@@ -1354,7 +1383,7 @@
     {
       "symbolId": "workbench.http.repository",
       "kind": "file",
-      "path": "src/transport/api-repository.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000009",
         "ARCH-000012"
@@ -1363,7 +1392,7 @@
     {
       "symbolId": "workbench.http.record",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000006",
         "ARCH-000012"
@@ -1372,7 +1401,7 @@
     {
       "symbolId": "workbench.http.ai-selection",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000010",
         "ARCH-000012"
@@ -1381,7 +1410,7 @@
     {
       "symbolId": "workbench.presentation.state",
       "kind": "file",
-      "path": "src/transport/api-types.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1389,7 +1418,7 @@
     {
       "symbolId": "workbench.presentation.project",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013"
@@ -1398,7 +1427,7 @@
     {
       "symbolId": "workbench.http.assets",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012"
       ]
@@ -1406,7 +1435,7 @@
     {
       "symbolId": "workbench.http.repository-view",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000015"
@@ -1415,7 +1444,7 @@
     {
       "symbolId": "workbench.http.shared-view",
       "kind": "file",
-      "path": "src/transport/api-server.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000012",
         "ARCH-000013",
@@ -1434,7 +1463,7 @@
     {
       "symbolId": "workbench.runtime-definition",
       "kind": "file",
-      "path": "src/transport/api-execution.ts",
+      "path": "src/transport/http.ts",
       "archIds": [
         "ARCH-000008",
         "ARCH-000012",
@@ -1444,7 +1473,7 @@
     {
       "symbolId": "workbench.http.execution-runtime",
       "kind": "file",
-      "path": "src/transport/api-execution.ts",
+      "path": "src/transport/http.ts",
       "archIds": ["ARCH-000012"]
     },
     {
@@ -1465,10 +1494,16 @@
         "mcp.work-attempt.adapter",
         "workbench.runtime-definition",
         "crdd-server.execution.runtime-definition",
+        "crdd-server.work-access",
+        "crdd-server.work-attempt-operation",
+        "crdd-server.work-decision",
+        "crdd-server.work-objective",
+        "crdd-server.work-task",
         "workbench.http.workspace",
         "orchestrator.workspace.operations",
         "access-management.repository-access",
-        "execution-model.public-api"
+        "execution-model.public-api",
+        "execution-model.source.src.attempt.observation"
       ]
     },
     {
@@ -1586,10 +1621,10 @@
     {
       "symbolId": "workbench-server.test.integration.work-maintenance",
       "kind": "test-suite",
-      "path": "tests/integration/work-maintenance.contract.test.ts",
+      "path": "tests/integration/cycle.contract.test.ts",
       "qaIds": ["QA-000003"],
       "localTestIds": ["PRL-IT-013"],
-      "verifies": ["crdd-server.work-maintenance"]
+      "verifies": ["crdd-server.work-maintenance", "crdd-server.periodic-task"]
     },
     {
       "symbolId": "workbench-server.test.system.parallel-work-attempts",

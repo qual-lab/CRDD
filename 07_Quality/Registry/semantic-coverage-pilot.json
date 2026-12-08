@@ -276,7 +276,8 @@
         ],
         "implementationSymbolIds": [
           "coordinator.workspace.execution-target",
-          "execution-model.source.src.work.lifecycle"
+          "execution-model.source.src.work.objective",
+          "execution-model.source.src.objective.control"
         ],
         "implementationObservation": "observed",
         "qualityLocalIds": [

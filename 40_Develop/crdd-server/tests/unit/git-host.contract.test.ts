@@ -1,5 +1,7 @@
 /**
  * 合成GitHub応答で、本人の連携と対象Repositoryの権限確認を検証する。
+ * @responsibility Gitホスト別の連携と権限観測、固定された接続先、失効の分類を確認する。
+ * @trace RFD-UT-032
  * @level UT
  * @scope 実GitHubへの通信・Git操作は行わない。
  */
@@ -8,22 +10,27 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import {
   type GitHostRuntime,
-  configuredGitHosts,
   createGitHostConnections,
   createGitHostRuntime,
   type GitHostProvider,
   openGitHostExecutionAccess,
   defineGitHostProvider,
-} from "../../src/service/git-host.ts";
+} from "../../src/git-host/host.ts";
+import {
+  ConfiguredGitHosts,
+  configureGitHosts,
+} from "../../src/git-host/configuration.ts";
 
 function gitHubHost(
   providerData: unknown = { clientId: "fixture", clientSecret: "fixture" },
 ) {
-  const [configured] = configuredGitHosts([
-    { host: "github.com", provider: "github", providerData },
-  ]);
+  const [configured] = ConfiguredGitHosts.createHosts(
+    new ConfiguredGitHosts([
+      { host: "github.com", provider: "github", providerData },
+    ]),
+  );
   assert.ok(configured);
-  return createGitHostRuntime(configured);
+  return configured;
 }
 
 const fixtureHost = gitHubHost();
@@ -104,6 +111,23 @@ test("GitHubの失効要求は設定したAppの個別トークンだけを取�
   assert.equal(send.mock.callCount(), 2);
 });
 
+test("起動用の設定は入力配列のmapを使わず、全ホストを検査する", () => {
+  let mapCalls = 0;
+  const unconfigured = Object.assign(
+    [{ host: "unknown.example", provider: "fake" }],
+    {
+      map: () => {
+        mapCalls++;
+        return [];
+      },
+    },
+  );
+  assert.throws(() => new ConfiguredGitHosts(unconfigured), {
+    message: "git_hosts_configuration_invalid",
+  });
+  assert.equal(mapCalls, 0);
+});
+
 test("同じ提供元の二つのホストに独立した設定を結合し、別ホストへ資格を渡さない", async () => {
   const observations: unknown[] = [];
   let parses = 0;
@@ -144,22 +168,25 @@ test("同じ提供元の二つのホストに独立した設定を結合し、�
     }),
   };
   const registry = new Map([[provider.id, defineGitHostProvider(provider)]]);
-  const configured = configuredGitHosts(
-    ["first.example.test", "second.example.test"].map((host) => ({
-      host,
-      provider: "fixture",
-      apiBase: `https://${host}/api`,
-      providerData: host,
-    })),
-    (name) => (name === "first.example.test" ? "first-value" : "second-value"),
-    registry,
-  );
+  const source = ["first.example.test", "second.example.test"].map((host) => ({
+    host,
+    provider: "fixture",
+    apiBase: `https://${host}/api`,
+    providerData: host,
+  }));
+  const readSecret = (name: unknown) =>
+    name === "first.example.test" ? "first-value" : "second-value";
+  assert.throws(() => new ConfiguredGitHosts(source, readSecret), {
+    message: "git_hosts_configuration_invalid",
+  });
+  const configured = configureGitHosts(source, registry, readSecret);
   assert.equal(parses, 2);
-  const [one, two] = configuredGitHosts(
-    configured.map(({ configuration }) => configuration),
-    undefined,
-    registry,
-  ).map(createGitHostRuntime);
+  assert.throws(() => ConfiguredGitHosts.createHosts(configured), {
+    message: "git_hosts_configuration_invalid",
+  });
+  const [one, two] = configured.map(createGitHostRuntime);
+  const [another] = configured.map(createGitHostRuntime);
+  assert.notEqual(another, one);
   assert.equal(parses, 2);
   assert.ok(one && two);
   assert.notEqual(one.id, two.id);
@@ -205,11 +232,21 @@ const repositoryReference = {
 
 test("インストール資格の監視はリポジトリと利用者の安定IDを照合する", async (t) => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const observe = gitHubHost({
-    clientId: "App_fixture.example-1",
-    clientSecret: "fixture-only",
-    privateKey: privateKey.export({ format: "pem", type: "pkcs1" }).toString(),
-  }).observePermission;
+  const configured = new ConfiguredGitHosts([
+    {
+      host: "github.com",
+      provider: "github",
+      providerData: {
+        clientId: "App_fixture.example-1",
+        clientSecret: "fixture-only",
+        privateKey: privateKey
+          .export({ format: "pem", type: "pkcs1" })
+          .toString(),
+      },
+    },
+  ]);
+  const observe =
+    ConfiguredGitHosts.createHosts(configured)[0]?.observePermission;
   assert.ok(observe);
   const target = {
     reference: repositoryReference,
@@ -466,6 +503,14 @@ test("インストール資格の監視はリポジトリと利用者の安定ID
     repositoryName: "team/renamed",
   });
   assert.equal(minted, 2, "期限切れのインストール資格を再発行する");
+  const otherServer =
+    ConfiguredGitHosts.createHosts(configured)[0]?.observePermission;
+  assert.ok(otherServer);
+  assert.deepEqual(await otherServer(target), {
+    permission: "none",
+    repositoryName: "team/renamed",
+  });
+  assert.equal(minted, 3, "同じ起動設定でもServer間で観測資格を共有しない");
 });
 
 function connection() {
@@ -934,7 +979,7 @@ test("registration binds the observed GitHub HTTPS remote to a numeric repositor
   );
   assert.throws(
     () =>
-      configuredGitHosts([
+      new ConfiguredGitHosts([
         {
           host: "git.example",
           provider: "github",

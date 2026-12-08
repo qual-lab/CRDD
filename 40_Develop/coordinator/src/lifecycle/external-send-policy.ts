@@ -12,10 +12,11 @@ import {
 } from "@qual-lab/crdd-configuration-model";
 import {
   getRepository,
-  readCommitFile,
   type Repository,
+  readCommitFile,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { createCapabilityKind } from "./capability.ts";
 import {
   borrowRepositorySource,
   verifyOwnedOperationManagementCapability,
@@ -180,7 +181,7 @@ export function readRepositoryNetworkHosts(repositoryRoot: Repository) {
   });
 }
 
-const policies = new WeakMap<object, PolicyRecord>();
+const policies = createCapabilityKind<PolicyRecord>();
 
 /**
  * Identifierを安全条件の下で処理する。
@@ -471,7 +472,7 @@ export function resolveExternalSendPolicy(
       });
     }
     const capability = Object.freeze({});
-    policies.set(
+    policies.issue(
       capability,
       Object.freeze({
         managementCapability,
@@ -521,7 +522,7 @@ export function verifyExternalSendPolicy(
 ) {
   try {
     if (!capability || typeof capability !== "object") return null;
-    const record = policies.get(capability);
+    const record = policies.read(capability);
     if (
       !record ||
       record.managementCapability !== managementCapability ||

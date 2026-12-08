@@ -15,7 +15,7 @@ import { parseUnambiguousJsonDocument } from "../../../src/provider/json.ts";
 
 import {
   describeClaudeStructuredResultContract,
-  normalizeClaudeStructuredResult,
+  parseClaudeProbeResult,
 } from "../../../src/claude/result.ts";
 
 /**
@@ -90,7 +90,7 @@ test("共通JSON解析はProviderに依存せず曖昧な構文を拒否する",
  * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
  */
 test("Claude JSON Envelopeからexact boolean Resultだけを正規化する", () => {
-  const result = normalizeClaudeStructuredResult(`${createEnvelope()}\n`);
+  const result = parseClaudeProbeResult(`${createEnvelope()}\n`);
   assert.equal(result.status, "confirmed");
   assert.deepEqual(result.normalizedResult, { status: true });
   assert.equal(result.numberOfTurns, 2);
@@ -118,7 +118,7 @@ test("失敗Envelope、不正Turn metadataとbudget超過を拒否する", () =>
     createEnvelope({ num_turns: Number.MAX_SAFE_INTEGER + 1 }),
     createEnvelope({ total_cost_usd: 0.1000001 }),
   ]) {
-    assert.equal(normalizeClaudeStructuredResult(envelope).status, "blocked");
+    assert.equal(parseClaudeProbeResult(envelope).status, "blocked");
   }
 });
 
@@ -143,7 +143,7 @@ test("Structured Outputのfalse、余分なkeyと型差を拒否する", () => {
     null,
   ]) {
     assert.equal(
-      normalizeClaudeStructuredResult(
+      parseClaudeProbeResult(
         createEnvelope({ structured_output: structuredOutput }),
       ).status,
       "blocked",
@@ -173,7 +173,7 @@ test("重複key、複数document、BOMと不正JSONを曖昧入力として拒�
     "not-json",
     "",
   ]) {
-    assert.equal(normalizeClaudeStructuredResult(raw).status, "blocked");
+    assert.equal(parseClaudeProbeResult(raw).status, "blocked");
   }
 });
 
@@ -190,7 +190,7 @@ test("重複key、複数document、BOMと不正JSONを曖昧入力として拒�
  * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
  */
 test("metadata内のJSON全型とescapeを走査しnested重複も拒否する", () => {
-  const confirmed = normalizeClaudeStructuredResult(
+  const confirmed = parseClaudeProbeResult(
     createEnvelope({
       metadata: {
         emptyObject: {},
@@ -209,7 +209,7 @@ test("metadata内のJSON全型とescapeを走査しnested重複も拒否する",
   );
   assert.equal(confirmed.status, "confirmed");
   assert.equal(
-    normalizeClaudeStructuredResult(
+    parseClaudeProbeResult(
       createEnvelope({ metadata: JSON.parse('{"x":1,"nested":{"a":1}}') }),
     ).status,
     "confirmed",
@@ -218,10 +218,7 @@ test("metadata内のJSON全型とescapeを走査しnested重複も拒否する",
     '"structured_output":{"status":true}',
     '"metadata":{"x":1,"x":2},"structured_output":{"status":true}',
   );
-  assert.equal(
-    normalizeClaudeStructuredResult(nestedDuplicate).status,
-    "blocked",
-  );
+  assert.equal(parseClaudeProbeResult(nestedDuplicate).status, "blocked");
 });
 
 /**
@@ -254,8 +251,8 @@ test("不完全なstring、array、objectと数値tokenを例外なく拒否す�
     "-",
     ".1",
   ]) {
-    assert.doesNotThrow(() => normalizeClaudeStructuredResult(raw));
-    assert.equal(normalizeClaudeStructuredResult(raw).status, "blocked");
+    assert.doesNotThrow(() => parseClaudeProbeResult(raw));
+    assert.equal(parseClaudeProbeResult(raw).status, "blocked");
   }
 });
 
@@ -272,9 +269,9 @@ test("不完全なstring、array、objectと数値tokenを例外なく拒否す�
  * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
  */
 test("Envelope型、欠落field、非有限相当と0境界を区別する", () => {
-  assert.equal(normalizeClaudeStructuredResult(1).status, "blocked");
-  assert.equal(normalizeClaudeStructuredResult("[]").status, "blocked");
-  assert.equal(normalizeClaudeStructuredResult("null").status, "blocked");
+  assert.equal(parseClaudeProbeResult(1).status, "blocked");
+  assert.equal(parseClaudeProbeResult("[]").status, "blocked");
+  assert.equal(parseClaudeProbeResult("null").status, "blocked");
   for (const overrides of [
     { type: "message" },
     { num_turns: 0 },
@@ -286,19 +283,17 @@ test("Envelope型、欠落field、非有限相当と0境界を区別する", () 
     { total_cost_usd: null },
   ]) {
     assert.equal(
-      normalizeClaudeStructuredResult(createEnvelope(overrides)).status,
+      parseClaudeProbeResult(createEnvelope(overrides)).status,
       "blocked",
     );
   }
   assert.equal(
-    normalizeClaudeStructuredResult(
-      createEnvelope({ num_turns: 1, total_cost_usd: 0 }),
-    ).status,
+    parseClaudeProbeResult(createEnvelope({ num_turns: 1, total_cost_usd: 0 }))
+      .status,
     "confirmed",
   );
   assert.equal(
-    normalizeClaudeStructuredResult(createEnvelope({ total_cost_usd: 0.1 }))
-      .status,
+    parseClaudeProbeResult(createEnvelope({ total_cost_usd: 0.1 })).status,
     "confirmed",
   );
 });
@@ -319,9 +314,7 @@ test("公開契約は単一JSON、重複拒否、Turn metadataと$0.10上限を�
   const contract = describeClaudeStructuredResultContract();
   assert.equal(contract.contractRevision, 2);
   for (const num_turns of [1, 2, 3, 17, Number.MAX_SAFE_INTEGER]) {
-    const result = normalizeClaudeStructuredResult(
-      createEnvelope({ num_turns }),
-    );
+    const result = parseClaudeProbeResult(createEnvelope({ num_turns }));
     assert.equal(result.status, "confirmed");
     assert.equal(result.numberOfTurns, num_turns);
   }

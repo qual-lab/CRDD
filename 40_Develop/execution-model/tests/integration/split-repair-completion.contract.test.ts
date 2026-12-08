@@ -12,18 +12,15 @@ import test from "node:test";
 import {
   REPAIR_ACTIONS,
   REPAIR_DIRECTORIES,
-} from "../../src/attempt/validation.ts";
+} from "../../src/recovery/validation.ts";
+import { resumeWorkDockerRepair } from "../../src/recovery/docker-repair.ts";
 import {
-  observeWorkDockerRepairUncertainty,
-  resumeWorkDockerRepair,
-} from "../../src/work/docker-repair.ts";
-import {
-  confirmRepairFixtureOwner as owner,
-  createRepairCompletionFixture as setup,
+  confirmRepairFixtureOwner,
+  createRepairCompletionFixture,
 } from "../support/repair-completion.ts";
 
 function waitingForDisposition(t: test.TestContext) {
-  const f = setup(t, "retain");
+  const f = createRepairCompletionFixture(t, "retain");
   const { retention, ...record } = f.body.record;
   assert.ok(retention);
   f.write(f.file, {
@@ -143,7 +140,7 @@ test("分割修復の回収進捗は決定時刻や別用途を変更しない",
 });
 
 test("分割修復の後続清掃は元の失敗を保ち、回収の確認だけを進める", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   const failed = {
     ...f.body.record,
     checkpoint: {
@@ -255,7 +252,7 @@ test("分割修復の後続清掃は元の失敗を保ち、回収の確認だ�
 });
 
 test("分割修復の回収確定は同じ元版の新セッション開始だけで開き直せる", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   f.write(f.file, {
     ...f.body,
     record: { ...f.body.record, phase: "repairing", outcome: null },
@@ -295,11 +292,11 @@ test("分割修復の回収確定は同じ元版の新セッション開始だ�
 test("分割修復は通常回収・保持引渡し・全用途回収を終端にする", async (t) => {
   for (const disposition of ["normal", "retain", "discard"] as const) {
     await t.test(disposition, (local) => {
-      const f = setup(local, disposition);
+      const f = createRepairCompletionFixture(local, disposition);
       const before = f.read();
       assert.ok(before.status === "observed");
       assert.equal(before.completedAt, null);
-      assert.deepEqual(f.admit(f.nonce), {
+      assert.deepEqual(f.admit(), {
         status: "blocked",
         reason: "repair_active",
       });
@@ -316,12 +313,12 @@ test("分割修復は通常回収・保持引渡し・全用途回収を終端�
       const projected = f.publicRead();
       assert.ok(projected.status === "recorded");
       assert.equal(projected.record.phase, "terminal");
-      assert.deepEqual(f.admit(f.nonce), {
+      assert.deepEqual(f.newRepair(f.nonce).create(), {
         status: "blocked",
         reason: "already_exists",
       });
-      // 別nonceは修復の入口を通り、Hostの検査まで進む。Docker要求は発行しない。
-      assert.deepEqual(f.admit("f".repeat(64)), {
+      // 修復の履歴は通常のDocker操作UUIDを塞がず、Hostの検査まで進む。
+      assert.deepEqual(f.admit(), {
         status: "blocked",
         reason: "host_unavailable",
       });
@@ -331,7 +328,7 @@ test("分割修復は通常回収・保持引渡し・全用途回収を終端�
 });
 
 test("確定した分割修復記録の不正な項目は回収済みにも不存在にもせず、上書きしない", (t) => {
-  const f = setup(t, "retain");
+  const f = createRepairCompletionFixture(t, "retain");
   const before = f.read();
   assert.ok(before.status === "observed");
   const saved = f.save(before.version);
@@ -355,7 +352,7 @@ test("確定した分割修復記録の不正な項目は回収済みにも不�
 test("分割修復は未回収と取消を終端にせず、通常更新からも終端にできない", async (t) => {
   for (const disposition of ["unconfirmed", "cancelled"] as const) {
     await t.test(disposition, (local) => {
-      const f = setup(local, disposition);
+      const f = createRepairCompletionFixture(local, disposition);
       const before = f.read();
       assert.ok(before.status === "observed");
       assert.deepEqual(f.save(before.version), {
@@ -373,14 +370,14 @@ test("分割修復は未回収と取消を終端にせず、通常更新から�
       f.write(f.file, forged);
       const bytes = fs.readFileSync(f.file);
       assert.equal(f.publicRead().status, "unconfirmed");
-      assert.deepEqual(f.admit("f".repeat(64)), {
+      assert.deepEqual(f.admit(), {
         status: "blocked",
         reason: "storage_unavailable",
       });
       assert.deepEqual(fs.readFileSync(f.file), bytes);
     });
   }
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   const before = f.read();
   assert.ok(before.status === "observed");
   const { checkpoint, disposition, primaryFailure, outcome } = before.operation;
@@ -401,7 +398,7 @@ test("分割修復は未回収と取消を終端にせず、通常更新から�
 });
 
 test("中断した修復終端は同じ元版・本文・時刻の候補だけを再入場で確定する", (t) => {
-  const f = setup(t, "retain");
+  const f = createRepairCompletionFixture(t, "retain");
   const before = f.read();
   assert.ok(before.status === "observed");
   const initial = fs.readFileSync(f.file);
@@ -428,13 +425,13 @@ test("中断した修復終端は同じ元版・本文・時刻の候補だけ�
   };
   assert.deepEqual(fs.readFileSync(f.file), initial);
   assert.equal(f.publicRead().status, "unconfirmed");
-  assert.deepEqual(f.admit("f".repeat(64)), {
+  assert.deepEqual(f.admit(), {
     status: "blocked",
     reason: "storage_unavailable",
   });
   f.write(f.pending, badBase);
   assert.equal(
-    resumeWorkDockerRepair(f.access, f.id, owner).status,
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner).status,
     "unconfirmed",
   );
   assert.deepEqual(fs.readFileSync(f.file), initial);
@@ -458,13 +455,17 @@ test("中断した修復終端は同じ元版・本文・時刻の候補だけ�
   const altered = fs.readFileSync(f.pending);
   assert.equal(f.publicRead().status, "unconfirmed");
   assert.equal(
-    resumeWorkDockerRepair(f.access, f.id, owner).status,
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner).status,
     "unconfirmed",
   );
   assert.deepEqual(fs.readFileSync(f.file), initial);
   assert.deepEqual(fs.readFileSync(f.pending), altered);
   fs.writeFileSync(f.pending, candidate);
-  const saved = resumeWorkDockerRepair(f.access, f.id, owner);
+  const saved = resumeWorkDockerRepair(
+    f.access,
+    f.id,
+    confirmRepairFixtureOwner,
+  );
   assert.ok(saved.status === "saved");
   assert.equal(saved.completedAt, raw.completedAt);
   assert.deepEqual(fs.readFileSync(f.file), candidate);
@@ -472,7 +473,7 @@ test("中断した修復終端は同じ元版・本文・時刻の候補だけ�
 });
 
 test("初回の途中版では復号できるチェックポイントも受け付けない", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   assert.equal(f.read().status, "observed");
   const initialWithCheckpoint = { ...f.body, revision: 1, previous: null };
   // 正本として読める値で、初回の出版条件だけを反証する。
@@ -481,7 +482,7 @@ test("初回の途中版では復号できるチェックポイントも受け�
   fs.renameSync(f.file, f.pending);
   const before = fs.readFileSync(f.pending);
   assert.equal(
-    resumeWorkDockerRepair(f.access, f.id, owner).status,
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner).status,
     "unconfirmed",
   );
   assert.equal(fs.existsSync(f.file), false);
@@ -491,7 +492,7 @@ test("初回の途中版では復号できるチェックポイントも受け�
 test("修復の途中版確定は同じ内容の別実体に差し替えられたら成功しない", async (t) => {
   for (const cut of ["pending", "base", "after_rename"] as const) {
     await t.test(cut, (local) => {
-      const f = setup(local, "normal");
+      const f = createRepairCompletionFixture(local, "normal");
       const before = f.read();
       assert.ok(before.status === "observed");
       const rename = fs.renameSync;
@@ -563,7 +564,11 @@ test("修復の途中版確定は同じ内容の別実体に差し替えられ�
       );
       const result = (() => {
         try {
-          return resumeWorkDockerRepair(f.access, f.id, owner);
+          return resumeWorkDockerRepair(
+            f.access,
+            f.id,
+            confirmRepairFixtureOwner,
+          );
         } finally {
           publishing.mock.restore();
           closing.mock.restore();
@@ -596,7 +601,7 @@ test("修復の途中版確定は同じ内容の別実体に差し替えられ�
 });
 
 test("別修復は完了した元記録を期限前でも無上書きで退避して開始できる", (t) => {
-  const f = setup(t, "retain");
+  const f = createRepairCompletionFixture(t, "retain");
   const before = f.read();
   assert.ok(before.status === "observed");
   const other = f.newRepair("f".repeat(64));
@@ -615,14 +620,17 @@ test("別修復は完了した元記録を期限前でも無上書きで退避�
   assert.deepEqual(fs.readFileSync(f.archive), old);
   assert.equal(fs.lstatSync(f.archive).nlink, 1);
   assert.deepEqual(f.read(), { ...completed, status: "observed" });
-  assert.deepEqual(resumeWorkDockerRepair(f.access, f.id, owner), {
-    ...completed,
-    status: "observed",
-  });
+  assert.deepEqual(
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner),
+    {
+      ...completed,
+      status: "observed",
+    },
+  );
   assert.equal(f.newRepair(f.nonce).observe().status, "missing");
   assert.equal(f.newRepair(f.nonce).create().status, "blocked");
   assert.equal(other.observe().status, "recorded");
-  assert.equal(f.admit(f.nonce).status, "blocked");
+  assert.deepEqual(f.admit(), { status: "blocked", reason: "repair_active" });
   const works = path.join(path.dirname(path.dirname(f.file)), "works");
   fs.renameSync(works, `${works}.fixture`);
   fs.unlinkSync(f.file); // 退避記録だけ残った構成は、旧Snapshotの根拠にしない。
@@ -632,7 +640,7 @@ test("別修復は完了した元記録を期限前でも無上書きで退避�
 });
 
 test("退避先が先に作られても上書きせず、同値でも別実体なら退避を再開しない", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   const initial = f.read();
   assert.ok(initial.status === "observed");
   assert.equal(f.save(initial.version).status, "saved");
@@ -648,21 +656,29 @@ test("退避先が先に作られても上書きせず、同値でも別実体�
       return link(source, target);
     },
   );
+  let interrupted: ReturnType<typeof other.create>;
   try {
-    assert.deepEqual(other.create(), {
-      status: "unconfirmed",
-      publication: "unconfirmed",
-      recoveryId: f.id,
-    });
+    interrupted = other.create();
   } finally {
     intervening.mock.restore();
   }
-  assert.equal(other.create().status, "unconfirmed");
+  assert.deepEqual(other.create(), {
+    status: "unconfirmed",
+    publication: "not_issued",
+  });
+  assert.deepEqual(interrupted, {
+    status: "unconfirmed",
+    publication: "unconfirmed",
+  });
   assert.equal(fs.existsSync(f.pending), false);
   for (const name of [f.file, f.archive]) {
     assert.deepEqual(fs.readFileSync(name), original);
     assert.equal(fs.lstatSync(name).nlink, 1);
   }
+  assert.notEqual(
+    fs.lstatSync(f.file, { bigint: true }).ino,
+    fs.lstatSync(f.archive, { bigint: true }).ino,
+  );
 });
 
 test("退避の途中停止後も旧記録を失わず、新しい修復を未受付から再開できる", async (t) => {
@@ -674,7 +690,7 @@ test("退避の途中停止後も旧記録を失わず、新しい修復を未�
     await t.test(
       `${timing}:${exactResume ? "old_id" : "new_repair"}`,
       (local) => {
-        const f = setup(local, "discard");
+        const f = createRepairCompletionFixture(local, "discard");
         const before = f.read();
         assert.ok(before.status === "observed");
         const completed = f.save(before.version);
@@ -709,22 +725,25 @@ test("退避の途中停止後も旧記録を失わず、新しい修復を未�
         if (timing === "before_unlink") {
           assert.equal(f.publicRead().status, "unconfirmed");
           assert.equal(fs.lstatSync(f.file).nlink, 2);
-          assert.deepEqual(f.admit("f".repeat(64)), {
+          assert.deepEqual(f.admit(), {
             status: "blocked",
             reason: "storage_unavailable",
           });
         } else {
           assert.deepEqual(f.read(), { ...completed, status: "observed" });
-          assert.deepEqual(f.admit(f.nonce), {
+          assert.deepEqual(f.newRepair(f.nonce).create(), {
             status: "blocked",
             reason: "already_exists",
           });
         }
         if (exactResume) {
-          assert.deepEqual(resumeWorkDockerRepair(f.access, f.id, owner), {
-            ...completed,
-            status: "observed",
-          });
+          assert.deepEqual(
+            resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner),
+            {
+              ...completed,
+              status: "observed",
+            },
+          );
           assert.equal(fs.existsSync(f.file), false);
           assert.equal(fs.existsSync(f.pending), false);
           assert.equal(other.observe().status, "missing");
@@ -749,11 +768,15 @@ test("退避の途中停止後も旧記録を失わず、新しい修復を未�
         assert.deepEqual(f.read(), { ...completed, status: "observed" });
         assert.deepEqual(fs.readFileSync(f.archive), original);
         assert.equal(other.observe().status, "unconfirmed");
-        assert.deepEqual(f.admit("f".repeat(64)), {
+        assert.deepEqual(f.admit(), {
           status: "blocked",
           reason: "storage_unavailable",
         });
-        const accepted = resumeWorkDockerRepair(f.access, other.id, owner);
+        const accepted = resumeWorkDockerRepair(
+          f.access,
+          other.id,
+          confirmRepairFixtureOwner,
+        );
         assert.ok(
           accepted.status === "saved" && accepted.version.revision === 1,
         );
@@ -767,7 +790,7 @@ test("退避の途中停止後も旧記録を失わず、新しい修復を未�
 });
 
 test("所有者確認中に固定名が差し替わってもどちらの記録も消さない", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   const initial = f.read();
   assert.ok(initial.status === "observed");
   assert.equal(f.save(initial.version).status, "saved");
@@ -796,7 +819,7 @@ test("所有者確認中に固定名が差し替わってもどちらの記録�
 });
 
 test("退避確定後に新規書込み前の認可を失っても退避元の参照を保全する", (t) => {
-  const f = setup(t, "normal");
+  const f = createRepairCompletionFixture(t, "normal");
   const initial = f.read();
   assert.ok(initial.status === "observed");
   const completed = f.save(initial.version);
@@ -810,16 +833,178 @@ test("退避確定後に新規書込み前の認可を失っても退避元の�
       : true,
   );
   assert.deepEqual(interrupted, { status: "unconfirmed" });
-  const evidence = observeWorkDockerRepairUncertainty(f.access, interrupted);
-  assert.equal(evidence?.publication, "confirmed");
-  assert.equal(evidence?.recoveryId, f.id);
-  assert.equal(
-    observeWorkDockerRepairUncertainty(f.access, { ...interrupted }),
-    null,
-  );
   assert.deepEqual(fs.readFileSync(f.archive), original);
   assert.equal(fs.existsSync(f.file), false);
   assert.equal(fs.existsSync(f.pending), false);
   assert.equal(other.observe().status, "missing");
   assert.deepEqual(f.read(), { ...completed, status: "observed" });
+});
+
+test("前回の退避後に新しい修復記録を作れなければ退避元の参照だけを返す", (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  const completed = f.save(initial.version);
+  assert.ok(completed.status === "saved");
+  const original = fs.readFileSync(f.file);
+  const other = f.newRepair("f".repeat(64));
+  const open = fs.openSync;
+  let attempted = false;
+  const write = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (args[0] === f.pending && args[1] === "wx") {
+        attempted = true;
+        throw Error("fixture_new_repair_not_written");
+      }
+      return open(...args);
+    },
+  );
+  try {
+    assert.deepEqual(other.create(confirmRepairFixtureOwner), {
+      status: "unconfirmed",
+      publication: "unconfirmed",
+      recoveryId: f.id,
+    });
+  } finally {
+    write.mock.restore();
+  }
+  assert.equal(attempted, true);
+  assert.equal(fs.existsSync(f.file), false);
+  assert.equal(fs.existsSync(f.pending), false);
+  assert.deepEqual(fs.readFileSync(f.archive), original);
+  assert.deepEqual(f.read(), { ...completed, status: "observed" });
+  assert.deepEqual(other.observe(), { status: "missing" });
+});
+
+test("置換の結果が不明でも同じ修復IDの別の本文を候補とは認めない", (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  const rename = fs.renameSync;
+  let foreign: Buffer | undefined;
+  const replace = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      rename(...args);
+      if (args[1] === f.file && args[0] === f.pending) {
+        const value = JSON.parse(fs.readFileSync(f.file, "utf8"));
+        value.completedAt = new Date(
+          Date.parse(value.completedAt) + 1,
+        ).toISOString();
+        foreign = Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+        fs.writeFileSync(f.file, foreign);
+        throw Error("fixture_repair_replaced_before_confirmation");
+      }
+    },
+  );
+  try {
+    assert.deepEqual(f.save(initial.version), {
+      status: "unconfirmed",
+      publication: "unconfirmed",
+    });
+  } finally {
+    replace.mock.restore();
+  }
+  assert.ok(foreign);
+  assert.deepEqual(fs.readFileSync(f.file), foreign);
+  assert.equal(fs.existsSync(f.pending), false);
+});
+
+test("同じ本文でも元とは別のリンクを修復の退避先として扱わない", (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  assert.ok(f.save(initial.version).status === "saved");
+  const original = fs.readFileSync(f.file);
+  const foreign = `${f.archive}.fixture-peer`;
+  const other = f.newRepair("f".repeat(64));
+  const link = fs.linkSync;
+  const cut = t.mock.method(
+    fs,
+    "linkSync",
+    (source: fs.PathLike, target: fs.PathLike) => {
+      if (source !== f.file || target !== f.archive)
+        return link(source, target);
+      fs.writeFileSync(foreign, original, { flag: "wx" });
+      link(foreign, f.archive);
+      throw Error("fixture_archive_link_is_not_the_original_file");
+    },
+  );
+  try {
+    assert.deepEqual(other.create(confirmRepairFixtureOwner), {
+      status: "unconfirmed",
+      publication: "unconfirmed",
+    });
+  } finally {
+    cut.mock.restore();
+  }
+  assert.deepEqual(fs.readFileSync(f.file), original);
+  assert.deepEqual(fs.readFileSync(f.archive), original);
+  assert.deepEqual(fs.readFileSync(foreign), original);
+  const current = fs.lstatSync(f.file, { bigint: true });
+  const archived = fs.lstatSync(f.archive, { bigint: true });
+  assert.notEqual(current.ino, archived.ino);
+  assert.equal(archived.nlink, 2n);
+  assert.equal(fs.existsSync(f.pending), false);
+});
+
+test("正規の遷移ではない途中版を修復の回復参照として返さない", (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  const original = fs.readFileSync(f.file);
+  f.write(f.pending, {
+    ...f.body,
+    revision: initial.version.revision + 1,
+    previous: initial.version,
+  });
+  const pending = fs.readFileSync(f.pending);
+  for (const operation of [
+    () => f.read(),
+    () => f.save(initial.version),
+    () => resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner),
+  ]) {
+    assert.deepEqual(operation(), {
+      status: "unconfirmed",
+      publication: "not_issued",
+    });
+    assert.deepEqual(fs.readFileSync(f.file), original);
+    assert.deepEqual(fs.readFileSync(f.pending), pending);
+  }
+});
+
+test("真正な途中版でも今回の更新と違えば修復の回復参照を返さない", (t) => {
+  const f = createRepairCompletionFixture(t, "normal");
+  const initial = f.read();
+  assert.ok(initial.status === "observed");
+  const original = fs.readFileSync(f.file);
+  f.write(f.pending, {
+    ...f.body,
+    revision: initial.version.revision + 1,
+    previous: initial.version,
+    completedAt: "2026-10-18T00:00:00.000Z",
+  });
+  const pending = fs.readFileSync(f.pending);
+  assert.deepEqual(f.read(), {
+    status: "unconfirmed",
+    publication: "not_issued",
+    recoveryId: f.id,
+  });
+  assert.deepEqual(
+    f.save(initial.version, {
+      kind: "session_begin",
+      checkpoint: initial.operation.checkpoint,
+    }),
+    { status: "unconfirmed", publication: "not_issued" },
+  );
+  assert.deepEqual(fs.readFileSync(f.file), original);
+  assert.deepEqual(fs.readFileSync(f.pending), pending);
+  assert.equal(
+    resumeWorkDockerRepair(f.access, f.id, confirmRepairFixtureOwner).status,
+    "saved",
+  );
+  assert.equal(fs.existsSync(f.pending), false);
 });

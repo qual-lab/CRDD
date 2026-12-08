@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 import type { DockerResourceReceipts } from "../../../docker-isolation/tests/support/cleanup.ts";
-import type { DockerIsolationRuntimePlan } from "../support/isolation-execution.ts";
 import {
+  type DockerIsolationRuntimePlan,
   createDockerIsolationRuntime,
   createDockerIsolationRuntimeCandidate,
 } from "../support/isolation-execution.ts";

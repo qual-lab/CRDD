@@ -18,8 +18,10 @@ import {
   captureIsolationRequest,
   plannedResourceSnapshot,
 } from "../../../docker-isolation/src/execution/preparation.ts";
-import type { IsolationRequest } from "@qual-lab/crdd-docker-isolation";
-import { describeIsolationConfiguration } from "@qual-lab/crdd-docker-isolation";
+import {
+  type IsolationRequest,
+  describeIsolationConfiguration,
+} from "@qual-lab/crdd-docker-isolation";
 import { createIsolationFixture } from "../../../docker-isolation/tests/support/isolation.ts";
 import {
   applyResourceCleanup,

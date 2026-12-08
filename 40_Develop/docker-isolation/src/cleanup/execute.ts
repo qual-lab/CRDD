@@ -19,7 +19,11 @@ import {
 } from "../docker-cli/trust.ts";
 import { captureDockerProcessEnvironment } from "../process/environment.ts";
 import { cleanupDockerResource } from "./operations.ts";
-import type { DockerResourceExpectation } from "./types.ts";
+import type {
+  DockerResourceExpectation,
+  ResourceIdentity,
+  ResourceSnapshot,
+} from "./types.ts";
 import {
   type DockerRecoveryCommandResult,
   discoverSubmittedDockerResource,
@@ -27,7 +31,6 @@ import {
   observeIsolationIdentity,
   observeSubmittedDockerResourceAbsent,
 } from "./resource.ts";
-import type { ResourceIdentity, ResourceSnapshot } from "./types.ts";
 
 const DOCKER_CLI_EXECUTABLE =
   "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe";

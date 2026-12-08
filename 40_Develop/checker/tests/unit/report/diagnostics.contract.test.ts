@@ -12,8 +12,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { DocumentIssue } from "@qual-lab/crdd-document-model";
 import {
+  type DocumentIssue,
   inspectArchitectureConsistency,
   inspectArtifactPlacement,
   inspectChangePlacement,

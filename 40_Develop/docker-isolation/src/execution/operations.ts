@@ -410,7 +410,7 @@ function runIsolation(
   let observedErrorCode: "ETIMEDOUT" | "ENOBUFS" | "PROCESS_FAILURE" | null =
     null;
   const handles = new Set<OwnedCommandHandle>();
-  const terminations = new WeakMap<OwnedCommandHandle, Promise<boolean>>();
+  const terminations = new Map<OwnedCommandHandle, Promise<boolean>>();
   const connections = new Map<string, string[]>();
   const definitions = new Map(input.resources.map((r) => [r.key, r]));
   let signalCancellation: () => void = () => undefined;
@@ -543,6 +543,7 @@ function runIsolation(
     handles.add(handle);
     active = handle;
     let result: CommandObservation | null = null;
+    let exitedBeforeTermination = false;
     let acceptStartNotice = true;
     let startNotice: Promise<void> | null = null;
     let startNoticeFailed = false;
@@ -599,13 +600,21 @@ function runIsolation(
             : null;
     } finally {
       acceptStartNotice = false;
-      const closed = handle.closed() || (await terminate(handle));
+      const alreadyClosed = handle.closed();
+      exitedBeforeTermination = alreadyClosed && !terminations.has(handle);
+      const closed = alreadyClosed || (await terminate(handle));
       terminated &&= closed;
-      if (closed) handles.delete(handle);
+      if (closed) {
+        handles.delete(handle);
+        terminations.delete(handle);
+      }
       if (active === handle) active = null;
     }
-    if (result === null && handle.closed())
-      result = await handle.wait(1).catch(() => null);
+    if (result === null && handle.closed()) {
+      const after = await handle.wait(1).catch(() => null);
+      // 期限切れ・取消でこの処理が止めた子の終了Signalを、元コマンドの結果へ昇格しない。
+      result = !exitedBeforeTermination && after?.signal ? null : after;
+    }
     responseObserved ||= result !== null;
     return result;
   }
@@ -1156,7 +1165,10 @@ function runIsolation(
       for (const handle of handles) {
         const closed = await terminate(handle);
         terminated = terminated && closed;
-        if (handle.closed()) handles.delete(handle);
+        if (handle.closed()) {
+          handles.delete(handle);
+          terminations.delete(handle);
+        }
       }
       terminated &&= handles.size === 0;
       let outcome: IsolationExecutionResult["cleanup"];
@@ -1172,6 +1184,7 @@ function runIsolation(
       notices = null;
       finished = true;
       active = null;
+      terminations.clear();
       return Object.freeze({
         failure,
         resources: snapshot,

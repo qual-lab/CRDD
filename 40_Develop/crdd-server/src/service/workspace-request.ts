@@ -4,7 +4,7 @@
  * @trace ARCH-000012
  * @boundary 通信方式別の受付から専門Ownerへの接続。
  */
-import { GIT_OBJECT_ID, UUID } from "./identity.ts";
+import { GIT_OBJECT_ID, UUID } from "../transport/parse-json.ts";
 
 /** 独立作業領域の作成は空白・制御文字を含まないブランチを指定する。 */
 export const WORKSPACE_BASE_BRANCH = /^[^\u0000-\u0020\u007f]+$/u;
@@ -58,3 +58,20 @@ export const workspaceRegistrationRequired = [
   "baseBranch",
   "baseCommit",
 ] as const;
+
+/** Gitに一つの安全なリポジトリ相対Pathを渡す。 */
+export const workspaceIndexPathSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 4096,
+  pattern:
+    /^(?![-/]|[A-Za-z][A-Za-z0-9+.-]*:)(?![\s\S]*(?:^|\/)\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$(?![\s\S])/u
+      .source,
+} as const;
+
+/** HTTPとMCPがIndexを指定するコミット入力を共有する。 */
+export const workspaceCommitMessageSchema = {
+  type: "string",
+  maxLength: 4096,
+  pattern: /^(?=[\s\S]*\S)[^\u0000\u007f]+$(?![\s\S])/u.source,
+} as const;

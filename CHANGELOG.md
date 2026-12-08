@@ -19,8 +19,9 @@ The current HTTP and MCP contracts are in the [Workbench Server design](06_Archi
 - Breaking MCP and OpenAPI naming change: Objective and Task CRUD tools use `list`, `get`, `create`, `update`, and `delete` without `work_`; Objective coordination tools use the same `objective` name. Workspace writes use `crdd.create_workspace`, `crdd.update_workspace`, and `crdd.delete_workspace`. There are no aliases. HTTP URLs, payloads, and behavior are unchanged. Repository registration and unregistration still manage existing repositories, not their files.
 
 - The pinned Claude Code provider image uses official stable version 2.1.332. Executors and remediation can use Bash through CRDD's fixed isolation shell; independent reviewers remain read-only and do not have Bash.
-- Breaking CLI change: Removed `coordinator run objective`. Start and manage Objectives through Workbench, REST, or MCP. The `coordinator run task` invocation is unchanged.
-- `coordinator run task` now registers a visible standalone Task in split storage and waits for one attempt. `requestId` is the Task ID. Busy workspaces are rejected without queueing behind other work. Use `workType: null` and omit `choice`; the attempt uses the repository default executor.
+- Breaking API and storage change: Task and Objective creation now takes a display title and returns a server-generated UUID. Renaming does not change the definition, dependencies, queue, or attempts. Recovery records are scoped by owner; Docker recovery references use a short operation UUID. Resolve old split-storage records before switching.
+- Breaking CLI change: Removed `coordinator run task` and `coordinator run objective`. Create tasks through REST or MCP and run registered tasks through Workbench, REST, or MCP. The management CLI remains.
+- Restored automatic Docker Desktop startup for Task attempts. Before creating an execution host, the attempt waits for a read-only container listing that can wake a suspended VM, without relying on cached version responses. Doctor and explicit recovery do not start Docker automatically.
 - Breaking package API change: Removed `openTaskSession` and its session types. The manual workspace checks and Direct diagnostic use split-storage Task attempts. CLI invocations are unchanged.
 - Removed the legacy general-task and reviewer verification runners and their dedicated development command. Use the manual workspace check for either approved provider pairing, on Direct and Isolation. The fixed-worker recovery check remains separate.
 - Breaking CLI and package behavior: `coordinator recovery inspect` and `readRecovery` use split storage only. The recovery observation format is now `crdd-coordinator/recovery-observation/v2` and no longer includes `historyConfirmed`. Use the previous build to inspect legacy records before switching storage. In empty, uninitialized storage, inspection of Host and Docker recovery IDs reports no record without initializing storage.
@@ -50,7 +51,7 @@ The current HTTP and MCP contracts are in the [Workbench Server design](06_Archi
 - For a recorded split-storage attempt, `coordinator recovery inspect` distinguishes its matching Workspace lock, no lock, a different generation, and an inconclusive observation. It reports the file name and generation only for a match. Inspection does not authorize removal.
 - Removed the snapshot-based `/runs` REST endpoints and the matching MCP tools for starting, resuming, reading, and cancelling a run. Use Objective coordination and Task attempts instead. Decision operations and activity reads remain separate.
 - The REST activity endpoint and `crdd.get_execution_activity` now return execution history only. Use the Objective and Task attempt endpoints for current state; history cursors have not changed.
-- Breaking change: Removed built-in Workbench AI consultation, its REST endpoints, and Coordinator CLI `run advice`. Use an MCP client for interactive consultation. Standalone Task attempts and `run task` remain available for workspace edits.
+- Breaking change: Removed built-in Workbench AI consultation, its REST endpoints, and Coordinator CLI `run advice`. Use an MCP client for interactive consultation. Standalone Task attempts through the server remain available for workspace edits.
 - File trees now use `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` or `crdd.get_workspace_tree`. Use `direct` for the primary worktree. The repository-level `/worktree/tree` endpoint was removed.
 - `POST …/tasks/{taskId}/attempts/{attemptId}/cancel` with `{}` cancels a waiting or confirmed-paused standalone attempt. For a running attempt owned by this Server, HTTP 202 confirms that cancellation was requested, not that execution has stopped.
 - End Objective coordination from Workbench, with `POST …/objectives/{objectiveId}/end`, or with `crdd.end_objective`. This releases Workspace ownership only after all attempts in the current coordination have ended. It does not cancel attempts or change Task results or acceptance.
@@ -1087,8 +1088,9 @@ The following describes the historical v0.1.0 files and does not describe the cu
 
 - Claude Codeの固定実行イメージは公式安定版2.1.332を使います。実行役と是正はCRDDの固定隔離シェルを通してBashを使えます。独立レビュー役は読取り専用のままで、Bashを使いません。
 - Coordinatorの旧スナップショット用 `acceptResult`、`submitDecision`、`inspectCoordinatorDecisionRequest` と対応する公開型を撤去した。能力一覧は改訂13。判断はリポジトリ単位のREST・MCP操作を使う。
-- 互換性のないCLI変更：`coordinator run objective` を廃止しました。Objectiveの開始・管理はWorkbench・REST・MCPで行います。`coordinator run task` の呼び方は変更しません。
-- `coordinator run task` は分割保存に通常の単発Taskを登録し、一件の試行の完了を待ちます。`requestId` はTask IDです。先客がいれば待機行列に追加せず拒否します。`workType: null` を指定して `choice` を省略すると、リポジトリ既定の実行役を使います。個別の上書きは拒否します。
+- Task・Objectiveの作成で表示名を受け取り、サーバー採番のUUIDを返します。改名しても定義、依存、待機行列、試行は変わりません。回復記録はファイル名で所有対象を区別し、Dockerの回復参照は操作UUIDに短縮します。旧分割保存は切替前に処置してください。
+- 互換性のないCLI変更：`coordinator run task` と `coordinator run objective` を廃止しました。Task・Objectiveの作成はREST・MCP、登録済みの実行はWorkbench・REST・MCPから行い、診断・認証・回復・保守のCLIは残します。
+- Task試行でDocker Desktopの自動起動を復旧しました。休止中でもキャッシュされた版情報だけで進まず、読み取り専用のコンテナ一覧が応答してから試行のHostを作ります。Doctorと明示回復では自動起動しません。
 - 互換性のないパッケージAPI変更：`openTaskSession` とセッション型を廃止しました。作業領域の手動検証とDirect診断は分割保存のTask試行を使います。CLIの呼び方は変えません。
 - 旧一般Task・Reviewer検証ランナーと専用の開発コマンドを撤去しました。承認した提供元の組合せは、DirectとIsolationを対象にする作業領域の手動検証で確認します。固定ワーカーによる回復検証は引き続き別に実行できます。
 - 互換性のないCLI・パッケージの変更：`coordinator recovery inspect` と `readRecovery` は分割保存だけを使います。照会結果を `crdd-coordinator/recovery-observation/v2` に変更し、`historyConfirmed` を撤去しました。切替前に当時の版で旧記録を確認してください。未初期化で空の保存先では、Host・Dockerの回復参照の照会は、初期化せずに「記録なし」を返します。
@@ -1118,7 +1120,7 @@ The following describes the historical v0.1.0 files and does not describe the cu
 - 分割保存の元試行を `coordinator recovery inspect` で照会したとき、作業領域の実行枠を同じ世代・不存在・別世代・観測不能に分けて表示する。ロックのファイル名と世代を示すのは一致した場合だけで、削除可否は判定しない。
 - 旧スナップショットを使う `/runs` のREST経路と、対応するMCPの開始・再開・照会・取消ツールを撤去した。Objectiveの調停とTask試行を使う。判断操作と活動の照会は引き続き別の操作として提供する。
 - RESTの活動照会と `crdd.get_execution_activity` は実行履歴だけを返す。現在状態はObjectiveとTask試行の専用照会を使う。履歴の継続位置の形式は変更しない。
-- 互換性を壊す変更: Workbench内蔵のAI相談と専用REST経路、Coordinator CLIの `run advice` を撤去しました。会話を続ける相談はMCPクライアントを使います。作業領域を編集する単発Task試行と `run task` は残します。
+- 互換性を壊す変更: Workbench内蔵のAI相談と専用REST経路、Coordinator CLIの `run advice` を撤去しました。会話を続ける相談はMCPクライアントを使います。作業領域を編集する単発Task試行はWorkbench・REST・MCPから利用できます。
 - ファイルツリーは `GET /api/repositories/{repositoryId}/workspaces/{workspaceId}/tree` または `crdd.get_workspace_tree` を使う。正本側の作業ツリーは `direct` と指定する。リポジトリ直下の旧 `/worktree/tree` は撤去した。
 - `POST …/tasks/{taskId}/attempts/{attemptId}/cancel` に `{}` を送ると、待機中または停止確認済みの単発試行を取り消せる。このServerが所有する実行中の試行に取消を通知した場合、HTTP 202は通知だけを示し、停止の確定を意味しない。
 - Workbench、`POST …/objectives/{objectiveId}/end`、`crdd.end_objective` から調停を終了できる。今回の試行がすべて終端済みの場合だけWorkspaceの所有を解放し、試行の取消、Task結果の書換え、成果の受入は行わない。

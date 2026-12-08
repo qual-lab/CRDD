@@ -7,7 +7,10 @@
 import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { cleanCommitTemporary } from "./commit.ts";
-import { createWorktreeGitContext } from "../worktree/crud.ts";
+import {
+  createWorktreeGitContext,
+  readWorktreeCreationDirty,
+} from "./worktree-target.ts";
 import path from "node:path";
 import { executeGit } from "../git/execute.ts";
 import {
@@ -21,7 +24,6 @@ import {
   resolveVerifiedRepositoryRoot,
   type Repository,
 } from "./location.ts";
-import { readWorktreeCreationDirty } from "./working-directory.ts";
 import type { ReferenceRemoveRequest, ReferenceResult } from "./types.ts";
 
 /** 通常Fileとして存在するRef祖先だけを許し、packed Refの不存在とは区別する。 @trace ARCH-000009 */

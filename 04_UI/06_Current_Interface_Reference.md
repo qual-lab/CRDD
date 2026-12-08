@@ -26,7 +26,7 @@
 | 接点 | 現行の入力・操作 | 表示と次の行動 | 保持する境界 |
 |---|---|---|---|
 | 案内・診断 | `help`、`capabilities --json`、`doctor`、`doctor --isolation` | 対応操作、診断理由、対象と次の処置を確認する | 構文受付・能力一覧から実行権限やDocker利用可能性を生成しない |
-| 単一Task | `run task --request-stdin --json --principal-id <local.email.address>` | 標準入力で構造化要求を渡し、標準出力のJSON終端結果を読む | 呼出し側がWorkspaceと主体を明示。Task結果のstdoutは非TTYを要求し、直接の人間向け表示は上位Clientが所有する |
+| 単発Task | REST・MCPで作成し、Workbench・REST・MCPで登録済みTaskと作業領域を指定して実行する | タイトルと試行の状態を確認し、対象の試行だけを取り消す | 一覧での表示名と、照会・実行に使う採番済みUUIDを分ける |
 | Objective | Workbench・REST・MCPからObjectiveと作業領域を指定して開始する | 進行状況を確認し、一時停止・継続・終了を操作する | 個別のTask試行や技術回復とは別の操作として扱う |
 | 現在のマイルストーン | Workbenchで選択中のリポジトリのロードマップを参照する | 計画の節でID、成果、前提、対象外を確認する。同じマイルストーンへの補足リリース計画があれば併記する | 補足計画の有無にかかわらず表示する。現在指定なしと取得不能を区別する |
 | Provider認証 | `auth status codex\|claude [--json]`、`auth login codex\|claude` | 状態確認と公式対話ログインを区別する | Loginだけはstdin／stdoutを直接端末へ接続し、JSON出力を受け付けない。生対話をTask本文・診断・Snapshotへ保存しない |
@@ -39,9 +39,9 @@
 
 ## 3. 状態の認識と操作条件
 
-通常Task／ProjectはJSON要求・結果の機械向け入口である。構文不正、主体不正、Node版・出力条件の不一致では受付を拒否する。CoordinatorがGit利用者情報を勝手に補完することはなく、ローカルCLIの主体は入口が確定して引数で渡す。Workbench／MCPはそれぞれの認証済み主体を伝播する。
+Taskの作成と照会はREST・MCPの公開入口が扱う。Workbenchで登録済みのTaskを選び、同じサーバーから試行を開始できる。選択欄は表示名を使い、同名が並ぶ場合だけUUIDを併記する。
 
-Taskの要求本文はstdin、結果はstdoutへ分離する。認証Loginの公式対話とは異なる。旧PAの端末writer／reader、確認コード入力、初回同意の対話Runtimeは現在の接続ではない。送信・実行の許可をCLI起動、モデル選定または保存成功から推定しない。
+管理CLIの構文・出力とProviderの公式認証対話は区別する。送信・実行の許可を管理CLIの起動、モデル選定または保存成功から推定しない。
 
 | 状態 | 表示上の意味 | 次の行動 |
 |---|---|---|
@@ -51,7 +51,7 @@ Taskの要求本文はstdin、結果はstdoutへ分離する。認証Loginの公
 | 終了・回収不明 | 残存や未確定処置を否定できない | 返された回復参照と記録を保持し、自動再試行しない |
 | 認証状態・Login結果 | Providerの状態観測または公式対話の結果 | 対話の完了、認証結果、資源回収を区別する |
 
-通常Task CLIは`status === "completed"`かつ`cleanupConfirmed === true`で終了コード0とし、それ以外の操作結果は2、引数等の受付不正は64を返す。取消Listener解除が確認できなければ元結果を保持しつつunknownと二次失敗を搬送する。詳しい相関は[Task受付](../40_Develop/coordinator/src/cli/command.ts)と[取消接続](../40_Develop/coordinator/src/cli/command.ts)が所有する。
+試行の受付と終端は別の結果として表示する。取消要求の受付は停止の確定ではない。作業の結果は元のTask・試行IDで読み直し、管理CLIの終了状態からは推定しない。
 
 ## 4. 現行表示の参照と表現方針
 

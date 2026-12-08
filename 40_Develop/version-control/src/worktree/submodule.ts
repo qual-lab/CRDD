@@ -1,5 +1,6 @@
 /**
  * 専用Worktreeのサブモジュールを固定版で用意し、同じ所有物だけを解除する。
+ * @responsibility ローカルのGitオブジェクトから固定コミットを展開し、展開済みの資源を片付ける。
  * @packageDocumentation
  * @trace ARCH-000009
  * @boundary ローカルGit。公開操作と作業領域の利用調停は上位が所有する。

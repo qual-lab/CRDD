@@ -5,14 +5,15 @@
  * @boundary 上位の現在判断と下位の固定環境操作。
  */
 
-import { setTimeout } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { types } from "node:util";
-import type { IsolationSettings } from "../docker-cli/environment.ts";
-import { captureIsolationSettings } from "../docker-cli/environment.ts";
+import {
+  captureIsolationSettings,
+  type IsolationSettings,
+} from "../docker-cli/environment.ts";
 import { observeBackendState } from "./backend.ts";
 import { acquireDesktopOperations } from "./command.ts";
-import type { EngineObservation } from "./engine.ts";
-import { observeDockerEngine } from "./engine.ts";
+import { inspectDockerEngine, observeDockerEngine } from "./engine.ts";
 import { runRepairSession } from "./repair-session.ts";
 import { restartDesktop } from "./restart.ts";
 import type {
@@ -46,10 +47,13 @@ export function startDockerEnvironment(
 ): Promise<EnvironmentStartResult> {
   const owned = captureIsolationSettings(settings);
   return startDockerEnvironmentUsing(input, {
-    acquire: (signal) => acquireDesktopOperations(owned, signal),
-    observe: () => observeDockerEngine(owned),
+    acquire: (signal, withinBudget) =>
+      acquireDesktopOperations(owned, signal, withinBudget),
+    observe: (signal, remaining, current) =>
+      observeDockerEngine(owned, signal, remaining, current),
     now: () => performance.now(),
-    wait: (signal) => setTimeout(2_000, undefined, { signal }),
+    wait: (signal, milliseconds) =>
+      timers.setTimeout(milliseconds, undefined, { signal }),
   });
 }
 
@@ -65,10 +69,17 @@ export function startDockerEnvironment(
 async function startDockerEnvironmentUsing(
   input: EnvironmentStartRequest,
   dependencies: Readonly<{
-    acquire: (signal: AbortSignal) => DesktopAcquisition;
-    observe: () => EngineObservation;
+    acquire: (
+      signal: AbortSignal,
+      withinBudget: () => boolean,
+    ) => DesktopAcquisition;
+    observe: (
+      signal: AbortSignal,
+      remaining: () => number,
+      current: () => boolean,
+    ) => ReturnType<typeof observeDockerEngine>;
     now: () => number;
-    wait: (signal: AbortSignal) => Promise<void>;
+    wait: (signal: AbortSignal, milliseconds: number) => Promise<void>;
   }>,
 ): Promise<EnvironmentStartResult> {
   const invalid: EnvironmentStartResult = Object.freeze({
@@ -106,6 +117,12 @@ async function startDockerEnvironmentUsing(
   } catch {
     return invalid;
   }
+  const caller = signal;
+  const budget = AbortSignal.timeout(90_000);
+  signal = AbortSignal.any([caller, budget]);
+  const deadline = dependencies.now() + 90_000;
+  const remaining = () => deadline - dependencies.now();
+  const withinBudget = () => !signal.aborted && remaining() > 0;
   let requestState: EnvironmentStartResult["requestState"] = "not_issued";
   let engineReady = false,
     cleanupConfirmed = true;
@@ -113,7 +130,7 @@ async function startDockerEnvironmentUsing(
   let desktop: DesktopOperations | null = null;
   const live = (withDesktop = true) => {
     try {
-      if (signal.aborted) return false;
+      if (!withinBudget()) return false;
       const checked = verify();
       if (types.isPromise(checked))
         void Promise.prototype.then.call(
@@ -121,32 +138,40 @@ async function startDockerEnvironmentUsing(
           () => {},
           () => {},
         );
-      return checked === true && (!withDesktop || !desktop || desktop.verify());
+      return (
+        checked === true &&
+        (!withDesktop || !desktop || desktop.verify()) &&
+        withinBudget()
+      );
     } catch {
       return false;
     }
   };
-  const observe = () => {
+  const observe = async () => {
     if (!live()) return "unknown";
-    const observed = dependencies.observe();
+    const observed = await dependencies.observe(signal, remaining, live);
     cleanupConfirmed &&= observed.cleanup === "confirmed";
-    return observed.state;
+    return live() ? observed.state : "unknown";
   };
+  const observationReason = (state: Awaited<ReturnType<typeof observe>>) =>
+    state === "timed_out"
+      ? "docker_environment_start_timeout"
+      : "docker_environment_start_observation_unknown";
   const run = async () => {
     if (!live()) {
       reason = "docker_environment_start_boundary_unconfirmed";
       return;
     }
-    const initial = observe();
+    const initial = await observe();
     if (initial === "ready") {
       engineReady = true;
       return;
     }
     if (initial !== "known_unavailable" || !cleanupConfirmed) {
-      reason = "docker_environment_start_observation_unknown";
+      reason = observationReason(initial);
       return;
     }
-    const acquisition = dependencies.acquire(signal);
+    const acquisition = dependencies.acquire(signal, withinBudget);
     cleanupConfirmed &&= acquisition.cleanupConfirmed;
     desktop = acquisition.operations;
     if (!desktop || !cleanupConfirmed || !live()) {
@@ -164,13 +189,13 @@ async function startDockerEnvironmentUsing(
       reason = "docker_environment_start_observation_unknown";
       return;
     }
-    const current = observe();
+    const current = await observe();
     if (current === "ready") {
       engineReady = true;
       return;
     }
     if (current !== "known_unavailable" || !cleanupConfirmed) {
-      reason = "docker_environment_start_observation_unknown";
+      reason = observationReason(current);
       return;
     }
     if (status.status === "stopped") {
@@ -197,22 +222,18 @@ async function startDockerEnvironmentUsing(
         return;
       }
     }
-    const deadline = dependencies.now() + 90_000;
     while (live()) {
-      const state = observe();
+      const state = await observe();
       if (state === "ready") {
         engineReady = true;
         return;
       }
       if (state !== "known_unavailable" || !cleanupConfirmed) {
-        reason = "docker_environment_start_observation_unknown";
+        reason = observationReason(state);
         return;
       }
-      if (dependencies.now() >= deadline) {
-        reason = "docker_environment_start_timeout";
-        return;
-      }
-      await dependencies.wait(signal);
+      if (!live()) break;
+      await dependencies.wait(signal, Math.min(2_000, remaining()));
     }
     reason = "docker_environment_start_boundary_unconfirmed";
   };
@@ -232,7 +253,9 @@ async function startDockerEnvironmentUsing(
       }
     }
   }
-  if (!reason && signal.aborted) reason = "docker_environment_start_cancelled";
+  if (caller.aborted) reason = "docker_environment_start_cancelled";
+  else if (budget.aborted || remaining() <= 0)
+    reason = "docker_environment_start_timeout";
   if (!reason && !cleanupConfirmed)
     reason = "docker_environment_start_cleanup_unconfirmed";
   if (!reason && !live(false))
@@ -266,7 +289,7 @@ export function inspectDockerEnvironment(
 ): DockerEnvironmentStatus {
   return Object.freeze({
     backend: observeBackendState(settings),
-    engine: observeDockerEngine(settings),
+    engine: inspectDockerEngine(settings),
   });
 }
 

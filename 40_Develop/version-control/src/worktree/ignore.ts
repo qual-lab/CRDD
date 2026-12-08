@@ -20,7 +20,7 @@ import {
   type Repository,
   resolveVerifiedRepositoryRoot,
 } from "../repository/location.ts";
-import { observeWorkspaceGitTarget } from "./crud.ts";
+import { observeWorkspaceGitTarget } from "../repository/worktree-target.ts";
 
 const userStart = "# ---- user ----";
 const userEnd = "# ---- end user ----";

@@ -17,6 +17,7 @@ import { createRepositoryTestDirectory } from "../../../execution-model/tests/su
 import {
   captureOwnedOperationCleanupVerification,
   getOwnedHostRecoveryId,
+  readOwnedHostOnlyCleanupReceipt,
   verifyOwnedOperationCleanupOutcome,
   verifyOwnedOperationManagementCapability,
 } from "../../src/lifecycle/host.ts";
@@ -107,4 +108,27 @@ test("Host清掃結果はOwner失効後も元操作だけへ結合する", async
     verifyOwnedOperationCleanupOutcome({ ...firstOutcome }, first),
     null,
   );
+  const copied = Object.defineProperties(
+    {},
+    Object.getOwnPropertyDescriptors(firstOutcome),
+  );
+  assert.equal(verifyCleanup(copied), null);
+  assert.equal(verifyOwnedOperationCleanupOutcome(copied, first), null);
+  assert.ok(readOwnedHostOnlyCleanupReceipt(firstOutcome, first));
+  assert.equal(readOwnedHostOnlyCleanupReceipt(secondOutcome, first), null);
+  assert.equal(readOwnedHostOnlyCleanupReceipt(copied, first), null);
+  const wrapped = new Proxy(firstOutcome, {
+    get: () => assert.fail("清掃結果のProxyを評価しない"),
+    getPrototypeOf: () => assert.fail("清掃結果のProxyの型を評価しない"),
+    getOwnPropertyDescriptor: () =>
+      assert.fail("清掃結果のProxyの記述子を評価しない"),
+  });
+  assert.equal(verifyCleanup(wrapped), null);
+  assert.equal(verifyOwnedOperationCleanupOutcome(wrapped, first), null);
+  assert.equal(readOwnedHostOnlyCleanupReceipt(wrapped, first), null);
+  assert.equal(Object.isFrozen(firstOutcome), true);
+  assert.deepEqual(firstOutcome, { kind: "owned_operation_cleanup_outcome" });
+  assert.deepEqual(JSON.parse(JSON.stringify(firstOutcome)), {
+    ...firstOutcome,
+  });
 });

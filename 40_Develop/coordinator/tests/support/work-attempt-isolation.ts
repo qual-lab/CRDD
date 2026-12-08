@@ -70,6 +70,20 @@ export async function installWorkAttemptIsolationFixture({
   mock.module("@qual-lab/crdd-docker-isolation", {
     namedExports: {
       ...di,
+      startDockerEnvironment: async ({
+        verifyBoundary,
+      }: Parameters<typeof di.startDockerEnvironment>[0]) => {
+        const ready = verifyBoundary() === true;
+        return {
+          status: ready ? "ready" : "blocked",
+          reason: ready
+            ? "docker_environment_ready"
+            : "docker_environment_start_boundary_unconfirmed",
+          requestState: "not_issued",
+          engineReady: ready,
+          cleanupConfirmed: true,
+        };
+      },
       prepareIsolation: (
         request: IsolationRequest,
         settings: Parameters<typeof di.prepareIsolation>[1],

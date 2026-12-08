@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { convertProviderError } from "../../../src/provider/error.ts";
+import { classifyProviderNonzeroExit } from "../../../src/provider/error.ts";
 
 test("Claude助言の非0終了を固定の出力形式だけで識別する", () => {
   const failure = {
@@ -32,7 +32,7 @@ test("Claude助言の非0終了を固定の出力形式だけで識別する", (
     ],
   ] as const) {
     assert.deepEqual(
-      convertProviderError("claude", { stdout, stderr: "" }, true),
+      classifyProviderNonzeroExit("claude", { stdout, stderr: "" }, true),
       {
         provider: "claude",
         reason: "provider_process_exit_nonzero",
@@ -41,7 +41,7 @@ test("Claude助言の非0終了を固定の出力形式だけで識別する", (
     );
   }
   assert.deepEqual(
-    convertProviderError(
+    classifyProviderNonzeroExit(
       "claude",
       {
         stdout: JSON.stringify({
@@ -83,24 +83,31 @@ test("大きい異常出力も既知理由を保持し同量未知出力は一�
             .fill(JSON.stringify({ type: "error", message }))
             .join("\n");
     assert.deepEqual(
-      convertProviderError(provider, { stdout: wrap(known), stderr: "" }),
+      classifyProviderNonzeroExit(provider, {
+        stdout: wrap(known),
+        stderr: "",
+      }),
       { provider, reason: "provider_authentication_expired" },
     );
     assert.equal(
-      convertProviderError(provider, { stdout: wrap(unknown), stderr: "" })
+      classifyProviderNonzeroExit(provider, {
+        stdout: wrap(unknown),
+        stderr: "",
+      }).reason,
+      "provider_process_exit_nonzero",
+    );
+    assert.equal(
+      classifyProviderNonzeroExit(provider, { stdout: "", stderr: known })
+        .reason,
+      "provider_authentication_expired",
+    );
+    assert.equal(
+      classifyProviderNonzeroExit(provider, { stdout: "", stderr: unknown })
         .reason,
       "provider_process_exit_nonzero",
     );
     assert.equal(
-      convertProviderError(provider, { stdout: "", stderr: known }).reason,
-      "provider_authentication_expired",
-    );
-    assert.equal(
-      convertProviderError(provider, { stdout: "", stderr: unknown }).reason,
-      "provider_process_exit_nonzero",
-    );
-    assert.equal(
-      convertProviderError(provider, {
+      classifyProviderNonzeroExit(provider, {
         stdout: wrap(known),
         stderr: "quota exceeded",
       }).reason,
@@ -134,11 +141,11 @@ test("Codex非0終了は構造化エラーだけを分類する", () => {
     `${JSON.stringify({ type: "thread.started", thread_id: "synthetic" })}\n${failed}\n`,
   ])
     assert.equal(
-      convertProviderError("codex", { stdout, stderr: "" }).reason,
+      classifyProviderNonzeroExit("codex", { stdout, stderr: "" }).reason,
       "provider_invocation_rejected",
     );
   assert.equal(
-    convertProviderError("codex", {
+    classifyProviderNonzeroExit("codex", {
       stdout: failed,
       stderr: "authentication failed",
     }).reason,
@@ -157,27 +164,27 @@ test("Codex非0終了は構造化エラーだけを分類する", () => {
     `${error}\0`,
   ])
     assert.equal(
-      convertProviderError("codex", { stdout, stderr: "" }).reason,
+      classifyProviderNonzeroExit("codex", { stdout, stderr: "" }).reason,
       "provider_process_exit_nonzero",
     );
   for (const stderr of ["\0"])
     assert.equal(
-      convertProviderError("codex", { stdout: error, stderr }).reason,
+      classifyProviderNonzeroExit("codex", { stdout: error, stderr }).reason,
       "provider_process_exit_nonzero",
     );
   assert.equal(
-    convertProviderError("claude", { stdout: error, stderr: "" }).reason,
+    classifyProviderNonzeroExit("claude", { stdout: error, stderr: "" }).reason,
     "provider_process_exit_nonzero",
   );
   assert.equal(
-    convertProviderError("claude", {
+    classifyProviderNonzeroExit("claude", {
       stdout: JSON.stringify({ type: "result", subtype: "error_max_turns" }),
       stderr: "",
     }).reason,
     "provider_turn_limit_exceeded",
   );
   for (const provider of ["codex", "claude"] as const) {
-    const result = convertProviderError(provider, {
+    const result = classifyProviderNonzeroExit(provider, {
       stdout: "synthetic-secret",
       stderr: "authentication failed synthetic-secret",
     });
@@ -213,7 +220,7 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
     ["HTTP 503", "provider_service_unavailable"],
     ["unclassified failure", "provider_process_exit_nonzero"],
   ] as const) {
-    const result = convertProviderError("claude", {
+    const result = classifyProviderNonzeroExit("claude", {
       stdout: encode([`${message} synthetic-secret`]),
       stderr: "",
     });
@@ -222,14 +229,14 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
     assert.equal(JSON.stringify(result).includes("synthetic-secret"), false);
   }
   assert.equal(
-    convertProviderError("claude", {
+    classifyProviderNonzeroExit("claude", {
       stdout: encode(["authentication failed", "quota exceeded"]),
       stderr: "",
     }).reason,
     "provider_subscription_quota_exhausted",
   );
   assert.equal(
-    convertProviderError("claude", {
+    classifyProviderNonzeroExit("claude", {
       stdout: encode(["quota exceeded"]),
       stderr: "authentication failed",
     }).reason,
@@ -244,7 +251,7 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
     ],
   ] as const)
     assert.equal(
-      convertProviderError("claude", {
+      classifyProviderNonzeroExit("claude", {
         stdout: encode(["quota exceeded"], subtype),
         stderr: "authentication failed",
       }).reason,
@@ -253,12 +260,14 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
   const prefix = "authentication failed";
   const message = prefix + "x".repeat(8_192 - Buffer.byteLength(prefix));
   assert.equal(
-    convertProviderError("claude", { stdout: encode([message]), stderr: "" })
-      .reason,
+    classifyProviderNonzeroExit("claude", {
+      stdout: encode([message]),
+      stderr: "",
+    }).reason,
     "provider_authentication_expired",
   );
   assert.equal(
-    convertProviderError("claude", {
+    classifyProviderNonzeroExit("claude", {
       stdout: encode([
         prefix,
         "x".repeat(8_192 - Buffer.byteLength(prefix) - 1),
@@ -269,8 +278,10 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
   );
   const messages = [...Array(127).fill("x"), prefix];
   assert.equal(
-    convertProviderError("claude", { stdout: encode(messages), stderr: "" })
-      .reason,
+    classifyProviderNonzeroExit("claude", {
+      stdout: encode(messages),
+      stderr: "",
+    }).reason,
     "provider_authentication_expired",
   );
   const base = JSON.stringify({
@@ -286,11 +297,12 @@ test("Claude非0終了は実行失敗JSONを既存理由へ変換する", () => 
   );
   assert.equal(Buffer.byteLength(exact), 65_536);
   assert.equal(
-    convertProviderError("claude", { stdout: exact, stderr: "" }).reason,
+    classifyProviderNonzeroExit("claude", { stdout: exact, stderr: "" }).reason,
     "provider_authentication_expired",
   );
   assert.equal(
-    convertProviderError("claude", { stdout: ` ${exact}`, stderr: "" }).reason,
+    classifyProviderNonzeroExit("claude", { stdout: ` ${exact}`, stderr: "" })
+      .reason,
     "provider_authentication_expired",
   );
 });
@@ -322,7 +334,7 @@ test("Claude非0終了は成功ラベル付きの明示エラーを既存理由�
     ],
     ["unknown synthetic-secret", "provider_process_exit_nonzero"],
   ] as const) {
-    const result = convertProviderError(
+    const result = classifyProviderNonzeroExit(
       "claude",
       { stdout: encode({ result: message }), stderr: "" },
       true,
@@ -341,13 +353,15 @@ test("Claude非0終了は成功ラベル付きの明示エラーを既存理由�
     { result: "API Error: 403" },
   ]) {
     assert.equal(
-      convertProviderError("claude", { stdout: encode(changes), stderr: "" })
-        .reason,
+      classifyProviderNonzeroExit("claude", {
+        stdout: encode(changes),
+        stderr: "",
+      }).reason,
       "provider_process_exit_nonzero",
     );
   }
   assert.equal(
-    convertProviderError("claude", {
+    classifyProviderNonzeroExit("claude", {
       stdout: encode({ result: "API Error: 401" }),
       stderr: "quota exceeded",
     }).reason,
@@ -396,11 +410,11 @@ test("Claude非0終了は通常回答・未知形・不正なエラー説明を�
     `${"[".repeat(8_000)}0${"]".repeat(8_000)}`,
   ]) {
     assert.equal(
-      convertProviderError("claude", { stdout, stderr: "" }).reason,
+      classifyProviderNonzeroExit("claude", { stdout, stderr: "" }).reason,
       "provider_process_exit_nonzero",
     );
     assert.equal(
-      convertProviderError("claude", {
+      classifyProviderNonzeroExit("claude", {
         stdout,
         stderr: "authentication failed",
       }).reason,
@@ -409,7 +423,7 @@ test("Claude非0終了は通常回答・未知形・不正なエラー説明を�
   }
   for (const stderr of ["\0"])
     assert.equal(
-      convertProviderError("claude", {
+      classifyProviderNonzeroExit("claude", {
         stdout: JSON.stringify(envelope),
         stderr,
       }).reason,

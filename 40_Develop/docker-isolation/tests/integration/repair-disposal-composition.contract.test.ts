@@ -1,5 +1,6 @@
 /**
  * 修復後の観測・廃棄を実compositionと実codecで確認する。
+ * @responsibility 修復の完了確認を同じ対象の片付けに接続し、結果不明の場合は証拠を保つことを確認する。
  * @trace ERB-IT-001
  * @trace ERB-IT-002
  * @level IT

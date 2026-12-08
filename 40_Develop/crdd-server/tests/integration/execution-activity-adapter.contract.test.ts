@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
-import { getExecutionActivityToolDefinitions } from "../../src/transport/mcp-server.ts";
-import { EXECUTION_ACTIVITY_TOOL } from "../../src/transport/operation-catalog.ts";
+import { activityReadOperation } from "../../src/transport/catalog.ts";
 import {
   invokeMcpRequest,
+  isMcpInvalidArguments,
   MCP_COORDINATOR_PROTOCOL_VERSION,
   mcpToolErrorText,
 } from "../fixtures/sdk-request.ts";
@@ -69,7 +69,7 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
     /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "local", repositoryRoot/u,
   );
   const server = fs.readFileSync(
-    new URL("../../src/transport/mcp-server.ts", import.meta.url),
+    new URL("../../src/transport/mcp.ts", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -78,39 +78,34 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
   );
   assert.match(
     server,
-    /if \("repository" in dependencies\) \{\s*ownedObservation = await readRepositoryExecutionActivity\(/u,
+    /if \("repository" in dependencies\) \{\s*ownedObservation = await readExecutionActivity\(/u,
   );
   const activity = fs.readFileSync(
-    new URL("../../src/service/execution-activity.ts", import.meta.url),
+    new URL("../../src/service/activity.ts", import.meta.url),
     "utf8",
   );
   assert.match(
     activity,
-    /export async function readRepositoryExecutionActivity[\s\S]*?await readAuthorizedExecutionActivity\(/u,
+    /export async function readExecutionActivity[\s\S]*?await readActivityForTargets\(/u,
   );
   assert.match(
     activity,
-    /export async function readAuthorizedExecutionActivity[\s\S]*?const \{ queryActivity \} = await import\(\s*"@qual-lab\/crdd-coordinator"/u,
+    /async function readActivityForTargets[\s\S]*?const \{ queryActivity \} = await import\(\s*"@qual-lab\/crdd-coordinator"/u,
   );
 });
 
 /**
- * 実行状況Toolの現行名だけを公開・受付することを検証する。
- * @responsibility 通信名の変更と旧名でのReader非実行を確認する。
+ * 実行状況Toolのページ入力と認可済み出所を検証する。
+ * @responsibility 範囲外の要求によるReader実行と、別の出所からの応答を拒否する。
  * @trace EST-IT-014
  * @precondition 認可済み読取り依存と有効なMCP metadataを用意する。
- * @stimulus 一覧と新旧Tool名を確認し、読取り中に元のProject IDを書き換える。
- * @observation 公開名、旧名拒否、Reader呼出し数と新名の結果を観測する。
- * @oracle 旧名は-32601でReader零回、新名の結果は受付時のProject IDと照合する。
+ * @stimulus limitの境界を呼び出し、読取り中に元のRepository IDを書き換える。
+ * @observation 指定と既定の件数、Reader呼出し数、応答の出所を観測する。
+ * @oracle 範囲外ではReader零回、正しい範囲では受付時のRepository IDと結果の出所を照合する。
  * @cleanup N/A: 永続状態・外部資源を生成しない。
  * @boundary MCP公開名とCoordinator Readerの境界。
  */
 test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合する", async () => {
-  assert.equal(EXECUTION_ACTIVITY_TOOL, "crdd.get_execution_activity");
-  assert.deepEqual(
-    getExecutionActivityToolDefinitions().map((tool) => tool.name),
-    ["crdd.get_execution_activity"],
-  );
   let reads = 0;
   const limits: number[] = [];
   const dependencies = {
@@ -129,23 +124,26 @@ test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合�
     },
   };
   /**
-   * Tool名だけが異なる同一条件の要求を構築する。
-   * @responsibility 改名以外の入力条件を固定する。
+   * 同じ対象に対してページの件数指定だけを変える。
+   * @responsibility 受付条件を揃えてページ指定を比較する。
    * @trace EST-IT-014
-   * @precondition Tool名を指定する。
+   * @precondition ページの件数指定は省略できる。
    * @stimulus 固定metadataとrepositoryIdを付与する。
    * @observation 返された要求をRoutingへ渡す。
-   * @oracle Tool名以外の要求内容は同一である。
+   * @oracle 件数以外の要求内容は同一である。
    * @cleanup N/A: 値だけを構築する。
    * @boundary 試験入力の構築境界。
    */
-  const request = (name: string) => ({
+  const request = (limit?: number) => ({
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
     params: {
-      name,
-      arguments: { repositoryId: "fixture-repository" },
+      name: "crdd.get_execution_activity",
+      arguments: {
+        repositoryId: "fixture-repository",
+        ...(limit === undefined ? {} : { limit }),
+      },
       _meta: {
         "io.modelcontextprotocol/protocolVersion":
           MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -154,29 +152,27 @@ test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合�
     },
   });
   const signal = new AbortController().signal;
-  for (const oldName of [
-    "crdd.get_runtime_activity",
-    "crdd.get_execution_status",
-  ]) {
-    const old = await invokeMcpRequest(request(oldName), dependencies, signal);
-    assert.ok("error" in old);
-    assert.equal(old.error.code, -32602);
+  for (const badLimit of [0, 51]) {
+    const rejected = await invokeMcpRequest(
+      request(badLimit),
+      dependencies,
+      signal,
+    );
+    assert.ok(isMcpInvalidArguments(rejected, activityReadOperation.tool));
     assert.equal(reads, 0);
   }
-  const current = await invokeMcpRequest(
-    request("crdd.get_execution_activity"),
-    dependencies,
-    signal,
-  );
+  const current = await invokeMcpRequest(request(), dependencies, signal);
   assert.ok("result" in current);
-  assert.equal(reads, 1);
-  assert.deepEqual(limits, [20]);
+  const lastPage = await invokeMcpRequest(request(50), dependencies, signal);
+  assert.ok("result" in lastPage);
+  assert.equal(reads, 2);
+  assert.deepEqual(limits, [20, 50]);
 
   for (const returnedRepositoryId of [
     "fixture-repository",
     "other-repository",
   ]) {
-    const input = request(EXECUTION_ACTIVITY_TOOL);
+    const input = request();
     let requested: string | undefined;
     const result = await invokeMcpRequest(
       input,
@@ -211,7 +207,7 @@ test("実行状況MCPはRepositoryを入力に取り、Readerの出所を照合�
     }
   }
   const malformed = await invokeMcpRequest(
-    request(EXECUTION_ACTIVITY_TOOL),
+    request(),
     {
       executionActivity: {
         read: async () => ({ privateDiagnostic: "fixture-internal-detail" }),
@@ -253,7 +249,7 @@ test("Runtime活動MCPは開始済みReaderをjoinしてから取消を返す", 
     id: 1,
     method: "tools/call",
     params: {
-      name: EXECUTION_ACTIVITY_TOOL,
+      name: activityReadOperation.tool,
       arguments: {},
       _meta: {
         "io.modelcontextprotocol/protocolVersion":

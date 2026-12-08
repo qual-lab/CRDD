@@ -1,5 +1,6 @@
 /**
  * document-modelの完成操作と値契約を公開する。
+ * @packageDocumentation
  * @responsibility モデル固有の責務だけを公開し、他モデルを再exportしない。
  * @trace ARCH-000008
  * @boundary 他モデルへの直接依存を持たないPackage境界。
@@ -190,7 +191,7 @@ export {
   type RealitySymbolDiscoverySource,
 } from "./reality-traceability/discover.ts";
 export {
-  createRealitySymbolGraph,
+  createDomainRealitySymbolGraph,
   type RealitySymbolGraph,
 } from "./reality-traceability/graph.ts";
 export type {

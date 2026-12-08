@@ -13,14 +13,15 @@ import path from "node:path";
 import test, { after, before, mock } from "node:test";
 import {
   inspectWorkDockerRestartScope,
+  observeWorkHostRecord,
   readExecutionStorageBinding,
+  readWorkAttemptState,
   registerDockerOperation,
   saveWorkDockerRestartCheckpoint,
-  saveWorkHostRecord,
 } from "@qual-lab/crdd-execution-model";
 import type { DockerEnvironmentRestartEvent } from "@qual-lab/crdd-executor";
+import { observeLockGeneration } from "@qual-lab/crdd-lock";
 import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import {
   acquireHostOperationLock,
   acquireProviderHomeLock,
@@ -33,6 +34,7 @@ import {
   prepareFixtureRecovery,
   useFixtureProviderHomeDirectory,
 } from "../support/recovery-repository.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 let environment: typeof import("../../src/lifecycle/environment.ts");
 const attempts: string[] = [];
@@ -168,6 +170,8 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
       const { identity } = createResourceOperationFixture();
       const operationId = identity.operationId;
       const hostFiles = new Map<string, string[]>();
+      const recoveryTaskId = (op: string) =>
+        `00000000-0000-4000-8000-${op.slice(3).padStart(12, "0")}`;
       const register = (entry: typeof identity) => {
         const operationId = entry.operationId;
         const hostAccess = {
@@ -176,20 +180,56 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
             operation === "operation.record" &&
             target.operationId === operationId,
         };
-        const preparing = {
+        const taskId = recoveryTaskId(operationId);
+        const attemptId =
+          entry.recoveryCorrelationId ?? `fixture-${operationId}`;
+        const workspaceId = "direct";
+        const launchGeneration = `fixture-${operationId}`;
+        const recoveryId = `host-operation.${operationId}`;
+        const writeFixtureRecord = (file: string, value: unknown) =>
+          fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, {
+            flag: "wx",
+          });
+        // 再起動の前提として、同じ試行に結び付いた保存済みHostを合成する。
+        // Hostの発行や予約はこの試験の対象に含めない。
+        writeFixtureRecord(
+          path.join(root, ".crdd", "works", "tasks", `${taskId}.json`),
+          {
+            id: taskId,
+            title: "回復試験のTask",
+            objectiveId: null,
+            definition: {
+              instruction: "合成の試行",
+              acceptanceCriteria: ["確認"],
+              allowedPaths: ["result.txt"],
+              readPaths: [],
+            },
+            attempts: [
+              {
+                id: attemptId,
+                workspaceId,
+                launchGeneration,
+                origin: "task",
+                state: "dispatching",
+              },
+            ],
+          },
+        );
+        const attempt = readWorkAttemptState(
+          { ...storage, principalId: "fixture" },
+          taskId,
+          attemptId,
+        );
+        assert.equal(attempt.status, "available", JSON.stringify(attempt));
+        const hostFields = {
           kind: "host_operation",
           operationId,
-          recoveryId: `host-operation.${operationId}`,
+          recoveryId,
           purpose: "task",
           resources: null,
           createdAt: "2026-12-01T00:00:00.000Z",
-          phase: "preparing",
-          rootIdentity: null,
-          childIdentities: {},
           cleanup: "not_requested",
         } as const;
-        const created = saveWorkHostRecord(hostAccess, preparing, null);
-        assert.equal(created.status, "saved");
         const childNames = {
           events: "events",
           management: "management",
@@ -215,7 +255,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           hostFiles.set(operationId, [hostDirectory]);
         }
         const host = {
-          ...preparing,
+          ...hostFields,
           phase: "active",
           rootIdentity:
             mode === "two-scope-members"
@@ -239,9 +279,23 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
             }),
           ),
         };
+        writeFixtureRecord(
+          path.join(
+            root,
+            ".crdd",
+            "recovery",
+            `host-operation.${taskId}.${operationId}.json`,
+          ),
+          {
+            binding,
+            revision: 2,
+            record: host,
+            attempt: { taskId, attemptId, workspaceId, launchGeneration },
+          },
+        );
         assert.equal(
-          saveWorkHostRecord(hostAccess, host, created.version).status,
-          "saved",
+          observeWorkHostRecord(hostAccess, recoveryId).status,
+          "observed",
         );
         const saved = registerDockerOperation(
           {
@@ -253,14 +307,14 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           },
           `${JSON.stringify({ ...entry, repositoryBinding: binding })}\n`,
         );
-        assert.equal(saved.status, "saved");
+        assert.equal(saved.status, "saved", JSON.stringify(saved));
         return saved.record.operation.recoveryId;
       };
       const token = register(identity);
       const otherIdentity = {
         ...identity,
         operationId: "OP-123457",
-        operationNonce: "d".repeat(64),
+        operationNonce: "00000000-0000-4000-8000-dddddddddddd",
         recoveryCorrelationId: "task-operation-b",
         stableLogicalHomeBindingHash: "e".repeat(64),
         providerHomeIdentityHash: "9".repeat(64),
@@ -326,7 +380,11 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           ...fs
             .readdirSync(sibling.root)
             .map((name) => path.join(sibling.root, name)),
-          path.join(area, "recovery", `${sibling.hostRecoveryId}.json`),
+          path.join(
+            area,
+            "recovery",
+            `host-operation.repository.${path.basename(sibling.root)}.json`,
+          ),
           path.join(
             area,
             "lock",
@@ -350,8 +408,8 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
       const siblingBefore = observeSibling();
       const otherFiles = otherToken
         ? [
-            `docker-task.${otherIdentity.operationNonce}.${otherIdentity.stableLogicalHomeBindingHash}.json`,
-            `host-operation.${otherIdentity.operationId}.json`,
+            `docker-task.${recoveryTaskId(otherIdentity.operationId)}.${otherIdentity.operationNonce}.${otherIdentity.stableLogicalHomeBindingHash.slice(0, 32)}.json`,
+            `host-operation.${recoveryTaskId(otherIdentity.operationId)}.${otherIdentity.operationId}.json`,
           ].map((name) => path.join(root, ".crdd", "recovery", name))
         : [];
       const observeOther = () =>
@@ -412,7 +470,13 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
         if (mode === "verify_unknown") {
           const remove = fs.rmSync;
           const lockRoot = path.join(root, ".crdd", "lock");
-          let retained: string | undefined;
+          let retained:
+            | Readonly<{
+                file: string;
+                request: Parameters<typeof observeLockGeneration>[0];
+                generation: string;
+              }>
+            | undefined;
           const fault = t.mock.method(
             fs,
             "rmSync",
@@ -425,7 +489,20 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
                   .basename(file)
                   .startsWith("execution-model.docker-admission.")
               ) {
-                retained = file;
+                assert.equal(retained, undefined);
+                const name = path.basename(file);
+                const request = {
+                  directory: lockRoot,
+                  name,
+                  identity: `${binding}:${name}`,
+                };
+                const observation = observeLockGeneration(request);
+                assert.equal(observation.status, "present");
+                retained = {
+                  file,
+                  request,
+                  generation: observation.generation,
+                };
                 throw Error("synthetic_split_restart_lock_release");
               }
               return remove(...args);
@@ -437,7 +514,15 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
             fault.mock.restore();
           }
           assert.ok(retained);
-          remove(retained);
+          assert.deepEqual(observeLockGeneration(retained.request), {
+            status: "present",
+            generation: retained.generation,
+          });
+          // 試験が作った元ロックだけを片付けても、同じ起動要求は許可に戻らない。
+          remove(retained.file);
+          assert.deepEqual(observeLockGeneration(retained.request), {
+            status: "missing",
+          });
           assert.equal(input.verifyBoundary(), false);
           assert.throws(
             () => input.onRequesting(),
@@ -628,22 +713,14 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
         assert.equal(refused.cleanupConfirmed, false);
         assert.equal(fs.existsSync(marker), false);
         assert.equal(effects, 0);
-        const evidence = environment.observeDockerRestartPublicationFailure(
-          repository,
-          refused,
-        );
-        assert.equal(evidence?.recoveryId, token);
-        assert.equal(evidence?.locks.length, 1);
-        assert.equal(
-          environment.observeDockerRestartPublicationFailure(repository, {
-            ...refused,
-          }),
-          null,
-        );
-        assert.equal(
-          environment.observeDockerRestartPublicationFailure({}, refused),
-          null,
-        );
+        assert.equal(refused.recoveryId, token);
+        for (const key of ["locks", "publication", "generation"])
+          assert.equal(Object.hasOwn(refused, key), false, key);
+        const after = observed();
+        assert.equal(after.status, "observed");
+        assert.equal(after.requestId, beforeRestart.requestId);
+        assert.deepEqual(after.members, beforeRestart.members);
+        assert.deepEqual(after.checkpoint, beforeRestart.checkpoint);
       } else if (mode === "pending") {
         const previous = observed();
         assert.equal(previous.status, "observed");
@@ -654,7 +731,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           (...args: Parameters<typeof rename>) => {
             if (
               String(args[1]).endsWith(
-                `.${identity.stableLogicalHomeBindingHash}.json`,
+                `.${identity.stableLogicalHomeBindingHash.slice(0, 32)}.json`,
               )
             )
               throw Error("synthetic_split_restart_pending");
@@ -736,7 +813,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
           root,
           ".crdd",
           "recovery",
-          `host-operation.${operationId}.json`,
+          `host-operation.${recoveryTaskId(operationId)}.${operationId}.json`,
         );
         const hostBefore = fs.readFileSync(hostFile);
         const report = await execute();
@@ -802,7 +879,7 @@ test("分割保存の再起動入口は実記録を発行前に確定し、再�
             root,
             ".crdd",
             "recovery",
-            `docker-task.${identity.operationNonce}.${identity.stableLogicalHomeBindingHash}.json`,
+            `docker-task.${recoveryTaskId(operationId)}.${identity.operationNonce}.${identity.stableLogicalHomeBindingHash.slice(0, 32)}.json`,
           );
           const homeRoot = environment.providerHomesDirectoryCandidate();
           assert.ok(homeRoot);

@@ -14,8 +14,10 @@ import { compileFunction } from "node:vm";
 import { planExecution, type Provider } from "@qual-lab/crdd-ai-adapter";
 import { isResourceId } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import type { TestAttemptPlan } from "../../../executor/tests/support/executor-test.ts";
-import { prepareAttempt } from "../../../executor/tests/support/executor-test.ts";
+import {
+  type TestAttemptPlan,
+  prepareFixtureAttempt,
+} from "../../../executor/tests/support/executor-test.ts";
 import {
   createExecutor,
   type Executor,
@@ -125,7 +127,7 @@ export function createAttemptPreparation<P extends Provider>(
         },
       };
     };
-    const plan = prepareAttempt(
+    const plan = prepareFixtureAttempt(
       {
         randomBytes(size) {
           const value = random.randomBytes(size);

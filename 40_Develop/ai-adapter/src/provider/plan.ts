@@ -41,7 +41,7 @@ import {
 } from "../claude/plan.ts";
 
 import {
-  parseAdviceReferences,
+  validateAdviceReferences,
   describeAdviceResultSchema,
 } from "./advice-result.ts";
 
@@ -495,7 +495,7 @@ export function planExecution(
   if (purpose === "advice") {
     if ("input" in snapshot || !("allowedReferences" in snapshot))
       return reject("provider_execution_input_invalid");
-    const references = parseAdviceReferences(snapshot.allowedReferences);
+    const references = validateAdviceReferences(snapshot.allowedReferences);
     if (references.status !== "confirmed")
       return reject("workbench_ai_advice_references_invalid");
     const schema = describeAdviceResultSchema();

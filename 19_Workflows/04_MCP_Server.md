@@ -80,7 +80,7 @@ GitHub Appは、組織が所有する非公開AppをServerごとに一つ登録�
 
 運用者は `CRDD_SHARED_REPOSITORY_ROOTS` に、共有してよい作業ツリーを置く既存ディレクトリの絶対パスをJSON配列で設定する（例: `["C:/CRDD/shared-repositories"]`）。Windowsではドライブ名を含む絶対パスかUNCパスを指定する。共有するリポジトリはこのディレクトリの配下に置く。未設定または不正な場合は共有Serverを起動せず、`shared_repository_roots_invalid` を表示する。既存登録でも、パスの実体が許可外なら内容は利用できない。登録やファイルは自動で移動・削除しない。単体モードではこの設定を使わない。
 
-共有Workbenchのブラウザーセッション上限は、`CRDD_SHARED_SESSION_LIMIT`（全体、既定128）と `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT`（本人ごと、既定4）で設定する。いずれも1〜10,000の整数で、本人ごとの値は全体を超えないようにする。不正な設定では共有Serverは `shared_session_limits_invalid` で停止する。満杯なら他の利用者を追い出さず、ログイン開始または認証の戻りで503と `Retry-After` を返す。後者では案内に従ってWorkbenchに戻り、しばらくして再試行する。セッションは発行から30分で失効し、操作を続けても延長されない。ログイン途中とMCP同意前の記録上限は、この設定では変わらない。
+共有Workbenchのブラウザーセッション上限は、`CRDD_SHARED_SESSION_LIMIT`（全体、既定128）と `CRDD_SHARED_SESSION_LIMIT_PER_ACCOUNT`（本人ごと、既定4）で設定する。いずれも1〜10,000の整数で、本人ごとの値は全体を超えないようにする。不正な設定では共有Serverは `shared_session_limits_invalid` で停止する。全体が満杯の場合、新しい枠が必要なログインは開始時または認証の戻りで503と `Retry-After` を返す。有効なセッションから同じ本人が再ログインし、その本人の枠を置き換えられる場合は続行できる。他の利用者は追い出さない。認証の戻りで断られた場合は、案内に従ってWorkbenchに戻り、しばらくして再試行する。セッションは発行から30分で失効し、操作を続けても延長されない。ログイン途中とMCP同意前の記録上限は、この設定では変わらない。
 
 ```json
 [
@@ -185,11 +185,11 @@ Objectiveの進行状況は `crdd.get_objective_progress`、個別の試行は `
 
 Objectiveは `crdd.start_objective` で開始し、一時停止した調停は `crdd.resume_objective` で継続する。単発Taskの未引渡し試行は、同じTaskと作業領域を指定して開始すると再搬送できる。受付結果が不明なら、現在の進捗または試行を確認し、自動再送しない。
 
-Objectiveの削除には所属Taskとその試行も含まれる。応答が不明なら自動再送せず、`crdd.list_objectives` またはWorkbenchの実行目標一覧を読み直す。削除中の行を確認したら、同じ `crdd.delete_objective` に元の `repositoryId` と `objectiveId` を指定して残りを削除できる。同じIDを作り直した後は現在の対象を指すため、古い要求を自動再送しない。
+Objectiveの削除には所属Taskとその試行も含まれる。応答が不明なら自動再送せず、`crdd.list_objectives` またはWorkbenchの実行目標一覧を読み直す。削除中の行を確認したら、同じ `crdd.delete_objective` に元の `repositoryId` と `objectiveId` を指定して残りを削除できる。同じ表示名で作り直しても新しいUUIDになるため、完了済みの削除要求が新しいObjectiveを指すことはない。
 
 判断は `crdd.request_decision`（要求）、`crdd.answer_decision`（回答）、`crdd.apply_decision`（適用）、`crdd.close_decision`（閉鎖）を使う。本人の判断は `crdd.list_decisions` と `crdd.get_decision` で照会できる。HTTPでは `/api/repositories/{repositoryId}/decisions` またはその判断ID配下の `/answers`、`/apply`、`/close` に、同一OriginのJSONと `X-CRDD-Action-Token` を添えて `POST` する。要求は対象と根拠の試行を指定し、元の起動世代や改訂は指定しない。回答しただけでは実行を再開しない。
 
-共有モードでも、実行状態の照会と判断操作を使える。WorkbenchではGoogleでログインしてGitHubを連携し、MCPでは連携済みのブラウザーから接続を許可する。照会には登録済みの対象に対する本人の読み取り権限、判断の変更には書き込み権限が必要。GitHubの場合はAppの権限も確認する。利用できるセッションまたはMCPのOAuthトークンがなければ拒否する。判断後に応答を確認できないときは保存されていないと決めつけず、認可を回復して現在状態を確認する。
+共有モードでも、実行状態の照会と判断操作を使える。WorkbenchではGoogleでログインしてGitHubを連携し、MCPでは連携済みのブラウザーから接続を許可する。照会には登録済みの対象に対する本人の読み取り権限、判断の変更には書き込み権限が必要。GitHubの場合はAppの権限も確認する。利用できるセッションまたはMCPのOAuthトークンがなければ拒否する。判断後に応答を確認できないときは保存されていないと決めつけず、認可を回復して現在状態を確認する。Task作成の応答がなければ自動再送せず、`crdd.list_tasks` で登録を確認する。登録済みなら元のTaskを使い、未登録と確認できた場合だけ作り直す。一覧は複数ページに分かれることがあり、表示名も重複し得る。
 
 継続判断は停止した試行のTask、成果受入はObjectiveだけを対象にする。Objective配下でも継続判断にはTaskを指定し、根拠のTask IDも同じIDにする。v0.22開発中の旧形式でObjectiveに付けた継続判断は、新形式へ自動変換しない。該当ファイルが照会を妨げる場合はServerを停止し、対象リポジトリの `.crdd/works/decisions/` で該当する確定済みの判断だけを運用者が確認し、必要なら退避してから再起動する。適用中・観測不明のものは消さず、対象Task／Attemptの状態と回復要否を確認する。
 
@@ -265,11 +265,11 @@ Workbenchでは「作業領域」を使います。作成時は基点を確認�
 
 競合はマージ先の作業ツリーに残ります。手作業、またはObjectiveに属さない通常の単発Taskで解消してください。単発Taskの起動時に専用モードは不要です。解消したファイルを通常どおりステージし、コミットするとマージが完了します。試行だけではコミットされません。
 
-まず `crdd.create_objective` または `POST /api/repositories/{repositoryId}/objectives` でObjectiveを作る。所属・依存はここでは指定しない。続いて `crdd.create_task` または同じリポジトリの `POST …/tasks` で `objectiveId` を指定する。依存がある場合は、先に登録したTaskのIDを `requires` に並べる。Objective照会の `taskIds`・`dependencies` は、Serverが現在の所属・依存を返す欄である。
+まず `crdd.create_objective` または `POST /api/repositories/{repositoryId}/objectives` でObjectiveを作る。所属・依存はここでは指定しない。どちらの作成にも表示名 `title` が必要で、IDはサーバーが採番する。続いて `crdd.create_task` または同じリポジトリの `POST …/tasks` で、作成応答のUUIDを `objectiveId` に指定する。依存がある場合は、先に登録したTaskのIDを `requires` に並べる。Objective照会の `taskIds`・`dependencies` は、Serverが現在の所属・依存を返す欄である。
 
 分割保存のObjectiveを開始するには、`POST /api/repositories/{repositoryId}/objectives/{objectiveId}/start` に `workspaceId` だけを送る。MCPの `crdd.start_objective` には `repositoryId`、`objectiveId`、`workspaceId` を指定する。Serverが先頭Taskを選び、受付結果はそのTaskとAttemptを返す。RESTの202と `Location` は先頭試行の登録を示し、Objective全体の起動・進捗・完了は保証しない。応答不明時は自動再送せず進捗を確認する。`waiting` の間に同じWorkspaceへ開始を明示的に要求し直すと、元の先頭TaskとAttemptの受付を続ける。別Workspace・実行中・一時停止中の調停は、開始の再要求では変更しない。Objective由来の試行を単発の再開で起動することはできない。
 
-全体の進捗は `GET /api/repositories/{repositoryId}/objectives/{objectiveId}/progress` または `crdd.get_objective_progress`（`repositoryId` と `objectiveId`）で確認する。調停の状態と今回の各Task試行を分け、過去の調停・単発実行は含めない。調停の終了は、成果の達成を意味しない。
+全体の進捗は `GET /api/repositories/{repositoryId}/objectives/{objectiveId}/progress` または `crdd.get_objective_progress`（`repositoryId` と `objectiveId`）で確認する。調停の状態と所属TaskのID・表示名・今回の試行が分かる。過去の調停・単発実行は含めない。調停の終了は、成果の達成を意味しない。
 
 Workbenchでは現在の実行状況から実行目標を選び、書込みが許可されていれば開始・一時停止・継続と、表示した試行への取消要求・再試行を操作できる。開始時のDirectまたはIsolationのIDは明示して選ぶ。画面の「受け付けました」「取消を要求しました」は開始・停止の確定ではない。操作結果が確認できない場合は、同じ操作を繰り返す前に画面で読み直した進捗を確認する。
 

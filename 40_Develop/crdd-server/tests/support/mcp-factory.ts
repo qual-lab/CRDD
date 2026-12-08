@@ -3,22 +3,21 @@
  * @responsibility 合成の例外・取消・遅延完了を、要求別のFactoryから既存Transportへ搬送する。
  * @trace ARCH-000012
  */
+
+import type { Readable, Writable } from "node:stream";
 import {
   type CallToolResult,
   type ListToolsResult,
   ProtocolError,
   Server,
 } from "@modelcontextprotocol/server";
-import type { Readable, Writable } from "node:stream";
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
-} from "../../src/transport/mcp-protocol.ts";
+  type McpResponse,
+  type McpServerFactory,
+} from "../../src/transport/mcp.ts";
 import { runMcpStdio } from "../../src/transport/mcp-stdio.ts";
-import type {
-  McpResponse,
-  McpServerFactory,
-} from "../../src/transport/mcp-types.ts";
 
 type SyntheticMcpHandler = (
   raw: unknown,

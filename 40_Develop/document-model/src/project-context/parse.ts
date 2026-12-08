@@ -230,11 +230,10 @@ function projectionContractInvalid(
  * @trace ARCH-000005
  * @boundary 文書の宣言とRepositoryを観測する利用側の境界。
  */
-function captureArtifactReferences(artifact: ArtifactModel) {
-  const references: Readonly<{
-    relativePath: string;
-    sourceSection: string | null;
-  }>[] = [];
+function captureArtifactReferences(
+  artifact: ArtifactModel,
+): readonly ProjectContextArtifactReference[] {
+  const references: ProjectContextArtifactReference[] = [];
   for (const link of artifact.bodyInlineLinks) {
     const relativePath = link.target.split("#", 1)[0] ?? "";
     if (
@@ -251,6 +250,26 @@ function captureArtifactReferences(artifact: ArtifactModel) {
   }
   return Object.freeze(references);
 }
+
+type ProjectContextArtifactReference = Readonly<{
+  relativePath: string;
+  sourceSection: string | null;
+}>;
+
+/** Contextの部分モデルと、Manifest照合に使う文書内の宣言。 */
+export type RepositoryProjectContextParseResult =
+  ParseResult<RepositoryProjectContext> &
+    Readonly<{
+      source: ArtifactSource;
+      artifact: ArtifactModel;
+      artifactReferences: readonly ProjectContextArtifactReference[];
+      manifestIdentity: Readonly<{
+        projectId: string;
+        repositoryId: string;
+        repositoryRole: string;
+      }>;
+    }>;
+
 /**
  * Project Contextを内容モデルと文書単体の診断へ受け付ける。
  * @responsibility 単体条件と解析失敗を保持し、外部Manifest照合や認可を行わない。
@@ -266,17 +285,7 @@ export function parseRepositoryProjectContextMarkdown(
     mode?: "template" | "evaluated";
     sourcePath?: string;
   }> = {},
-): ParseResult<RepositoryProjectContext> &
-  Readonly<{
-    source: ArtifactSource;
-    artifact: ArtifactModel;
-    artifactReferences: ReturnType<typeof captureArtifactReferences>;
-    manifestIdentity: Readonly<{
-      projectId: string;
-      repositoryId: string;
-      repositoryRole: string;
-    }>;
-  }> {
+): RepositoryProjectContextParseResult {
   const source = {
     path: options.sourcePath ?? "PROJECT_CONTEXT.md",
     content: markdown,

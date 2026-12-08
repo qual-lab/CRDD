@@ -15,8 +15,6 @@ import test, { type TestContext } from "node:test";
 import {
   configurationPaths,
   observeConfigurationDirectory,
-} from "../../src/storage/store.ts";
-import {
   readStableFileSnapshot,
   sameStableFileIdentity,
 } from "../../src/storage/store.ts";

@@ -5,6 +5,10 @@
 対象: `40_Develop/domain-model`と本番・試験・Script・配布ひな型の利用側
 更新日: 2026-11-12
 
+本書は分離時点の計画・実装・検証の履歴であり、本文のソースパス、型名、単一保存の説明は各作業時点の構成を示す。現行の実行モデルの構成と保存契約は[責務と公開契約](../../../06_Architecture/Details/execution-model/01_Architecture.md)と[保存詳細](../../../06_Architecture/Details/execution-model/03_Repository_Storage.md)を参照する。統一設計の決定 R-8 により、後段の棚卸しに挙げた5候補は完了扱いとし、本書から現行の未実装項目として引き継がない。
+
+本文の文書モデル公開名 `createRealitySymbolGraph` は当時の名称である。現行の名称とCheckerとの責務境界は[文書モデルの設計](../../../06_Architecture/Details/document-model/01_Architecture.md)を参照する。
+
 <a id="document-layering"></a>
 ## 文書モデルの層構造整理 — 2026-11-15
 
@@ -3798,7 +3802,7 @@ History CRUDのsaveRecoveryHistoryが、既存Reader/単一Writerによる最大
 
 Coordinator製品/試験の型検査、対象の整形、差分空白確認は成功。Lintはerror/warningなし（既存同型block等の情報提案のみ）。独立した試験/品質レビューは必須残指摘0。既存試験ファイル・同じQA項目内の整理であり、台帳の新規項目は増やしていない。全体回帰・実AI・Docker・過去保持物の操作はせず、製品SourceとRoot公開93項目は不変。今回の変更は未Commit。
 
-### 公開補助IF・検査依存の後続棚卸し — 未実装
+### 公開補助IF・検査依存の後続棚卸し — 当時の候補
 
 本番Consumerと入力の由来を照合すると、今回の対象をRootから隠すだけで安全に削減できる公開物は特定できなかった。未信頼入力の検査と、受付済みの同じ値の再検査を区別する。
 

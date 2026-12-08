@@ -1,5 +1,6 @@
 /**
  * Quality成果物の共通Artifactと文書別の完成Parseを所有する。
+ * @responsibility 品質の分析・定義・統合・センター文書を種別ごとのモデルに変換する。
  * @packageDocumentation
  * @trace ARCH-000008
  */

@@ -15,7 +15,7 @@ import fs, { mkdtempSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { validateTopicMeetingListInput } from "../../src/activity/operations.ts";
 import {
   createMeetingOperations,
@@ -934,14 +934,14 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
               "Lock取得前に第一子が終了しない",
             );
             assert.ok(Date.now() < deadline, "Lock取得通知の期限");
-            await setTimeout(10);
+            await timers.setTimeout(10);
           }
           assert.equal(fs.readFileSync(ready, "utf8"), "lock_acquired");
           assert.ok(fs.lstatSync(lock).isFile());
         } else {
           while (!observed.closed) {
             assert.ok(Date.now() < deadline, "第二子closeの期限");
-            await setTimeout(10);
+            await timers.setTimeout(10);
           }
           assert.deepEqual(
             await observed.done,
@@ -964,7 +964,7 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
       const deadline = Date.now() + 10000;
       while (!first.closed) {
         assert.ok(Date.now() < deadline, "第一子closeの期限");
-        await setTimeout(10);
+        await timers.setTimeout(10);
       }
       assert.deepEqual(
         await first.done,
@@ -1007,7 +1007,8 @@ fs.writeFileSync(result, JSON.stringify(outcome), { flag: "wx" });
         }
       }
       const deadline = Date.now() + 10000;
-      while (!observed.closed && Date.now() < deadline) await setTimeout(10);
+      while (!observed.closed && Date.now() < deadline)
+        await timers.setTimeout(10);
       if (!observed.closed)
         cleanupErrors.push(new Error(`fixture_child_join_unknown:${scope}`));
       else await observed.done;

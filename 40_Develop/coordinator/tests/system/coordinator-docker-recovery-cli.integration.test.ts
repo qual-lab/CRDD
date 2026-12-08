@@ -25,18 +25,17 @@ import { getRepository } from "@qual-lab/crdd-version-control";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import {
   parseDoctorArguments,
   renderDockerRecoveryDoctorReport,
   renderRecoveryObservation,
 } from "../../src/cli/command.ts";
 import { readRecovery } from "../../src/index.ts";
-import { observeRecordedRecoveryReadFailure } from "../../src/lifecycle/query.ts";
 import { readExecutionCancellation } from "../../src/lifecycle/validation.ts";
 import { withUnsignedRuntimeFixture } from "../support/unsigned-distribution-fixture.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
-const recoveryId = `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`;
+const recoveryId = "docker-task.11111111-2222-4333-8444-555555555555";
 const hostRecoveryId = "host-operation.OP-123456";
 
 test("正式回復照会は先頭未決で書かれたObjective受付の対象を表示する", (t) => {
@@ -55,7 +54,7 @@ test("正式回復照会は先頭未決で書かれたObjective受付の対象�
   assert.deepEqual(prepareFixtureWorkStorage(access), {
     status: "ready",
   });
-  const objectiveId = "objective-a";
+  const objectiveId = "00000000-0000-4000-8000-000000def001";
   const workspaceId = "direct";
   const admissionHash = createHash("sha256").update(workspaceId).digest("hex");
   const lock = path.join(
@@ -75,11 +74,15 @@ test("正式回復照会は先頭未決で書かれたObjective受付の対象�
   );
   const result = (() => {
     try {
-      return admitAuthorizedWorkAttempt(access, {
-        kind: "objective",
-        objectiveId,
-        workspaceId,
-      });
+      return admitAuthorizedWorkAttempt(
+        access,
+        {
+          kind: "objective",
+          objectiveId,
+          workspaceId,
+        },
+        () => true,
+      );
     } finally {
       fault.mock.restore();
     }
@@ -128,7 +131,25 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
     { status: "ready" },
   );
   const area = path.join(root, ".crdd");
-  const file = path.join(area, "recovery", `${hostRecoveryId}.json`);
+  const taskId = "00000000-0000-4000-8000-000000def002";
+  const operationId = "OP-123456";
+  const fixed = createResourceOperationFixture();
+  const attempt = {
+    taskId,
+    attemptId: fixed.identity.recoveryCorrelationId,
+    workspaceId: "direct",
+    launchGeneration: "fixture-generation",
+  };
+  const publicAttempt = {
+    taskId,
+    attemptId: attempt.attemptId,
+    workspaceId: attempt.workspaceId,
+  };
+  const file = path.join(
+    area,
+    "recovery",
+    `host-operation.${taskId}.${operationId}.json`,
+  );
   const binding = readExecutionStorageBinding(root);
   assert.ok(binding);
   const run = (id = hostRecoveryId) => {
@@ -161,9 +182,10 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
   const host = {
     binding,
     revision: 1,
+    attempt,
     record: {
       kind: "host_operation",
-      operationId: "OP-123456",
+      operationId,
       recoveryId: hostRecoveryId,
       purpose: "task",
       resources: null,
@@ -186,24 +208,24 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
     phase: "preparing",
     hostCleanup: "not_requested",
     outcome: null,
+    attempt: publicAttempt,
     resources: null,
   });
   assert.equal(saved.stdout.includes(binding), false);
   fs.writeFileSync(`${file}.pending`, bytes);
   assert.equal(run().value.observationState, "unknown");
   fs.unlinkSync(`${file}.pending`);
-  const fixed = createResourceOperationFixture();
   const identityJson = `${JSON.stringify({ ...fixed.identity, repositoryBinding: binding })}\n`;
   const identitySha256 = createHash("sha256")
     .update(identityJson)
     .digest("hex");
   const { stableLogicalHomeBindingHash: home, operationNonce: nonce } =
     fixed.identity;
-  const dockerId = `docker-task.${home}.${nonce}.${identitySha256}`;
+  const dockerId = `docker-task.${nonce}`;
   const dockerFile = path.join(
     area,
     "recovery",
-    `docker-task.${nonce}.${home}.json`,
+    `docker-task.${taskId}.${nonce}.${home.slice(0, 32)}.json`,
   );
   assert.equal(run(dockerId).value.observationState, "not_recorded");
   const activeHost = {
@@ -253,6 +275,7 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
     lease: "held",
     hostCleanup: "not_requested",
     outcome: null,
+    attempt: publicAttempt,
     resources: null,
   });
   assert.doesNotMatch(
@@ -263,53 +286,69 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
   assert.equal(repository.status, "completed");
   const remove = fs.rmSync;
   const lockDirectory = path.join(area, "lock");
-  let lockFile: string | undefined;
-  const fault = t.mock.method(
-    fs,
-    "rmSync",
-    (...args: Parameters<typeof remove>) => {
-      const target = args[0];
-      if (
-        typeof target === "string" &&
-        path.dirname(target) === lockDirectory &&
-        path.basename(target).startsWith("execution-model.docker-home.")
-      ) {
-        lockFile = target;
-        throw Error("fixture_docker_inspection_release_failed");
-      }
-      return remove(...args);
-    },
-  );
-  let uncertain: ReturnType<typeof readRecovery>;
-  try {
-    uncertain = readRecovery(
-      { recoveryId: dockerId },
-      { rootCapability: repository.capability },
-      new AbortController().signal,
+  for (const cancelDuringRelease of [false, true]) {
+    const controller = new AbortController();
+    let lockFile: string | undefined;
+    const fault = t.mock.method(
+      fs,
+      "rmSync",
+      (...args: Parameters<typeof remove>) => {
+        const target = args[0];
+        if (
+          typeof target === "string" &&
+          path.dirname(target) === lockDirectory &&
+          path.basename(target).startsWith("execution-model.docker-home.")
+        ) {
+          lockFile = target;
+          if (cancelDuringRelease) controller.abort();
+          throw Error("fixture_docker_inspection_release_failed");
+        }
+        return remove(...args);
+      },
     );
-  } finally {
-    fault.mock.restore();
+    let uncertain: ReturnType<typeof readRecovery>;
+    try {
+      uncertain = readRecovery(
+        { recoveryId: dockerId },
+        { rootCapability: repository.capability },
+        controller.signal,
+      );
+    } finally {
+      fault.mock.restore();
+    }
+    assert.equal(uncertain.observationState, "unknown");
+    assert.equal(
+      uncertain.reason,
+      cancelDuringRelease
+        ? "coordinator_recovery_observation_cancelled"
+        : "coordinator_recovery_observation_unknown",
+    );
+    assert.equal(uncertain.lockReleased, false);
+    assert.equal(uncertain.record, null);
+    assert.ok(uncertain.discloseReadRetention);
+    const retained = uncertain.discloseReadRetention(repository.capability);
+    assert.ok(retained);
+    assert.equal(retained.targetId, dockerId);
+    assert.ok(lockFile);
+    assert.equal(retained.locks.length, 1);
+    assert.equal(retained.locks[0]?.name, path.basename(lockFile));
+    assert.equal(
+      retained.locks[0]?.generation,
+      JSON.parse(fs.readFileSync(lockFile, "utf8")).generation,
+    );
+    assert.equal(uncertain.discloseReadRetention({}), null);
+    assert.equal({ ...uncertain }.discloseReadRetention, undefined);
+    const copied = Object.defineProperties(
+      {},
+      Object.getOwnPropertyDescriptors(uncertain),
+    );
+    assert.equal(
+      uncertain.discloseReadRetention.call(copied, repository.capability),
+      null,
+    );
+    assert.doesNotMatch(JSON.stringify(uncertain), /generation|docker-home\./u);
+    fs.unlinkSync(lockFile);
   }
-  assert.equal(uncertain.observationState, "unknown");
-  assert.equal(uncertain.lockReleased, false);
-  assert.equal(uncertain.record, null);
-  const retained = observeRecordedRecoveryReadFailure(
-    repository.capability,
-    uncertain,
-  );
-  assert.ok(retained);
-  assert.equal(retained.recoveryId, dockerId);
-  assert.ok(lockFile);
-  assert.equal(
-    retained.locks[0]?.generation,
-    JSON.parse(fs.readFileSync(lockFile, "utf8")).generation,
-  );
-  assert.equal(
-    observeRecordedRecoveryReadFailure(repository.capability, { ...uncertain }),
-    null,
-  );
-  assert.doesNotMatch(JSON.stringify(uncertain), /generation|docker-home\./u);
-  fs.unlinkSync(lockFile);
   fs.writeFileSync(`${file}.pending`, activeHostBytes);
   assert.equal(run(dockerId).value.observationState, "unknown");
   fs.unlinkSync(`${file}.pending`);
@@ -404,11 +443,11 @@ test("回復照会CLIは現行HostとDockerを照会し、途中記録を不存�
   assert.equal(unreleasedRepair.observationState, "unknown");
   assert.equal(unreleasedRepair.lockReleased, false);
   assert.equal(unreleasedRepair.record, null);
-  const repairLockEvidence = observeRecordedRecoveryReadFailure(
+  assert.ok(unreleasedRepair.discloseReadRetention);
+  const repairLockEvidence = unreleasedRepair.discloseReadRetention(
     repository.capability,
-    unreleasedRepair,
   );
-  assert.equal(repairLockEvidence?.recoveryId, repairId);
+  assert.equal(repairLockEvidence?.targetId, repairId);
   assert.equal(
     repairLockEvidence?.locks[0]?.generation,
     JSON.parse(fs.readFileSync(repairLock, "utf8")).generation,
@@ -437,7 +476,7 @@ test("Docker記録だけが残る場合は同じ回復参照で停止する", as
       });
       const area = path.join(root, ".crdd");
       const recovery = path.join(area, "recovery");
-      const name = `docker-task.${parsed.operationNonce}.${parsed.stableLogicalHomeBindingHash}${suffix}`;
+      const name = `docker-task.aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.${parsed.operationNonce}.${"1".repeat(32)}${suffix}`;
       const file = path.join(recovery, name);
       fs.mkdirSync(recovery, { recursive: true });
       const record = "{}\n";
@@ -835,7 +874,7 @@ test("回復照会はTask・Repair・HostとProbe用途の保存観測を分離�
     readExecutionCancellation,
     borrowCoordinatorRecoveryRepository: () => storage,
     recoveryStorageInput: () => storage,
-    retainWorkRecoveryReadFailure: (value: unknown) => value,
+    withRecoveryReadRetention: (value: unknown) => value,
     readWorkWriteRecovery: (repository: unknown, id: string) => {
       assert.equal(repository, storage);
       assert.equal(id, objectiveRecoveryId);
@@ -1226,7 +1265,7 @@ test("現在CLIは正式APIを一度待機しRootと取消を結合する", asyn
           scenario === "root"
             ? { status: "blocked" }
             : { status: "completed", capability: controllerRoot },
-        bindTaskCliCancellationSignals: (cancel: () => void) => {
+        bindCliCancellationSignals: (cancel: () => void) => {
           if (scenario === "cancel") cancel();
           return {
             status: scenario === "binding" ? "blocked" : "bound",
@@ -1580,9 +1619,7 @@ test("修復の公開投影は内部保存checkpointを返さない", () => {
   const body = stripTypeScriptTypes(
     source.slice(start, end < 0 ? undefined : end).replace("export ", ""),
   );
-  const project = runInNewContext(`${body};projectDockerRepairObservation`, {
-    dockerRepairPublicationFailures: new WeakMap(),
-  });
+  const project = runInNewContext(`${body};projectDockerRepairObservation`, {});
   const value = project(
     {
       status: "blocked",

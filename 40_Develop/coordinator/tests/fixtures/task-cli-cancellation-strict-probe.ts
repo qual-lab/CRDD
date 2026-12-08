@@ -10,7 +10,7 @@
  */
 import { EventEmitter } from "node:events";
 
-import { bindTaskCliCancellationSignalsToPort } from "../../src/cli/command.ts";
+import { bindCliCancellationSignalsToPort } from "../../src/cli/command.ts";
 
 const scenario = process.argv[2];
 if (
@@ -21,7 +21,7 @@ if (
 let cancellationEffects = 0;
 let outputCount = 0;
 const signals = new EventEmitter();
-const binding = bindTaskCliCancellationSignalsToPort(
+const binding = bindCliCancellationSignalsToPort(
   {
     on: (signal, listener) => signals.on(signal, listener),
     removeListener: (signal, listener) =>

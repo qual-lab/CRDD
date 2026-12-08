@@ -19,6 +19,11 @@ import {
   validateWorkObjectiveProgress,
   validateWorkTaskAttempt,
   validateWorkWorkspacePage,
+  isFederatedProject,
+  validateExecutionActivity,
+  validateGitHostConnections,
+  validateManagementResponse,
+  validateViewResponse,
 } from "../../src/api/response.ts";
 import {
   readViewResponse,
@@ -101,16 +106,30 @@ test("中断の観測と確定を区別し、観測段階の試行操作とプ�
   ])
     assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
   const progress = {
-    objectiveId: "objective-one",
+    objectiveId: "00000000-0000-4000-8000-000000000001",
     coordinationState: "running",
     workspaceId: "direct",
     availableActions: ["pause"],
-    tasks: [{ taskId: "task-one", attempt: summary }],
+    tasks: [
+      {
+        taskId: "00000000-0000-4000-8000-000000000002",
+        title: "Taskの表示名",
+        attempt: summary,
+      },
+    ],
   };
   assert.deepEqual(
-    validateWorkObjectiveProgress(progress, "objective-one"),
+    validateWorkObjectiveProgress(progress, progress.objectiveId),
     progress,
   );
+  for (const title of [undefined, "", "改行\nを含む"]) {
+    assert.throws(() =>
+      validateWorkObjectiveProgress(
+        { ...progress, tasks: [{ ...progress.tasks[0], title }] },
+        progress.objectiveId,
+      ),
+    );
+  }
   for (const invalid of [
     { ...summary, availableActions: ["cancel"] },
     { ...summary, state: "terminal", outcome: "interrupted" },
@@ -120,9 +139,9 @@ test("中断の観測と確定を区別し、観測段階の試行操作とプ�
       validateWorkObjectiveProgress(
         {
           ...progress,
-          tasks: [{ taskId: "task-one", attempt: invalid }],
+          tasks: [{ ...progress.tasks[0], attempt: invalid }],
         },
-        "objective-one",
+        progress.objectiveId,
       ),
     );
   }
@@ -164,11 +183,17 @@ test("個別試行だけが最終レビューの本文を受け付ける", () =>
     assert.deepEqual(validateWorkTaskAttempt(value, "task-one"), value);
   }
   const progress = {
-    objectiveId: "objective-one",
+    objectiveId: "00000000-0000-4000-8000-000000000001",
     coordinationState: "running",
     workspaceId: "direct",
     availableActions: [],
-    tasks: [{ taskId: "task-one", attempt }],
+    tasks: [
+      {
+        taskId: "00000000-0000-4000-8000-000000000002",
+        title: "Taskの表示名",
+        attempt,
+      },
+    ],
   };
   assert.deepEqual(
     validateWorkObjectiveProgress(progress, progress.objectiveId),
@@ -190,7 +215,7 @@ test("個別試行だけが最終レビューの本文を受け付ける", () =>
       validateWorkObjectiveProgress(
         {
           ...progress,
-          tasks: [{ taskId: "task-one", attempt: invalid }],
+          tasks: [{ ...progress.tasks[0], attempt: invalid }],
         },
         progress.objectiveId,
       ),
@@ -202,7 +227,7 @@ test("個別試行だけが最終レビューの本文を受け付ける", () =>
         ...progress,
         tasks: [
           {
-            taskId: "task-one",
+            ...progress.tasks[0],
             attempt: { ...attempt, reviewDetails: details },
           },
         ],
@@ -290,11 +315,17 @@ test("レビュー停止理由は変更要求で終えた失敗だけに表示�
     review: { decision: "changes_requested", findingCount: 1, roundCount: 3 },
   };
   const progress = {
-    objectiveId: "objective-one",
+    objectiveId: "00000000-0000-4000-8000-000000000001",
     coordinationState: "paused",
     workspaceId: "direct",
     availableActions: ["resume"],
-    tasks: [{ taskId: "task-one", attempt }],
+    tasks: [
+      {
+        taskId: "00000000-0000-4000-8000-000000000002",
+        title: "Taskの表示名",
+        attempt,
+      },
+    ],
   };
   const standalone = {
     ...attempt,
@@ -319,7 +350,7 @@ test("レビュー停止理由は変更要求で終えた失敗だけに表示�
     availableActions: [],
     tasks: [
       {
-        taskId: "task-one",
+        ...progress.tasks[0],
         attempt: {
           attemptId: "attempt-one",
           state: "paused",
@@ -462,13 +493,6 @@ test("管理画面はAMの操作許可を使い、欠落や不正な許可から
 });
 
 import test from "node:test";
-import {
-  isFederatedProject,
-  validateExecutionActivity,
-  validateGitHostConnections,
-  validateManagementResponse,
-  validateViewResponse,
-} from "../../src/api/response.ts";
 
 /** 管理画面は各正常結果を受け付け、秘密項目・相関違反を描画へ渡さない。 @trace ERB-IT-021 */
 test("管理の応答は操作別の閉形式と改訂の相関を守る", () => {

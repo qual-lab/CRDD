@@ -116,11 +116,16 @@ const allModules = discoverCoordinatorModules();
 // Folder名ではなく現行ArchitectureのFile責務を全数固定する。
 const SOURCE_ROLES = {
   pure: [
+    "lifecycle/capability.ts",
     "lifecycle/validation.ts",
     "lifecycle/types.ts",
     "lifecycle/work-review.ts",
   ],
-  workflow: ["lifecycle/query.ts", "lifecycle/external-send-policy.ts"],
+  workflow: [
+    "lifecycle/query.ts",
+    "lifecycle/external-send-policy.ts",
+    "lifecycle/retry.ts",
+  ],
   adapter: ["lifecycle/workspace.ts", "lifecycle/selection.ts"],
   technicalExecution: [
     "lifecycle/authentication.ts",
@@ -128,7 +133,7 @@ const SOURCE_ROLES = {
     "lifecycle/execution-process.ts",
     "lifecycle/host.ts",
   ],
-  runtimeCli: ["cli/command.ts", "cli/task.ts"],
+  maintenanceCli: ["cli/command.ts"],
   entry: ["index.ts", "api.ts"],
 } as const;
 const SOURCE_PREFIX = "40_Develop/coordinator/src/";
@@ -145,10 +150,10 @@ const coreModules = SOURCE_ROLES.pure.map((file) => `${SOURCE_PREFIX}${file}`);
  * @cleanup N/A: 同期の値検査のみ。
  * @boundary Task共有の純粋契約。
  */
-test("Task共有型は現行の実行依頼を所有し技術Moduleへ依存しない", () => {
+test("Task共有型は借用する実行対象の契約を所有し技術Moduleへ依存しない", () => {
   const module = `${SOURCE_PREFIX}lifecycle/types.ts`;
   const source = readRuntimeSource(module);
-  assert.match(source, /export type TaskRunRequest = Readonly</u);
+  assert.match(source, /export type BorrowedExecutionTarget = Readonly</u);
   assert.doesNotThrow(() =>
     assertPureImportEdges(module, { isConsistent: true, edges: [] }),
   );
@@ -186,12 +191,12 @@ test("Task共有型は現行の実行依頼を所有し技術Moduleへ依存し�
     {
       specifier: "./validation.ts",
       typeOnly: true,
-      names: ["TaskRunRequest"],
+      names: ["BorrowedExecutionTarget"],
     },
     {
       specifier: "../../../execution-model/src/index.ts",
       typeOnly: true,
-      names: ["TaskRunRequest"],
+      names: ["BorrowedExecutionTarget"],
     },
     { specifier: "./validation.ts", typeOnly: false, names: ["validIdentity"] },
   ])
@@ -267,7 +272,8 @@ function assertPureImportEdges(
   if (module === `${SOURCE_PREFIX}lifecycle/types.ts`) {
     assert.ok(
       scan.edges.every(
-        (edge) => edge.typeOnly && !edge.names.includes("TaskRunRequest"),
+        (edge) =>
+          edge.typeOnly && !edge.names.includes("BorrowedExecutionTarget"),
       ),
       "private type dependency",
     );
@@ -754,7 +760,7 @@ test("import走査は解釈できない取り込み構文をFail Closedで検出
     'import { randomUUID as random } from "node:crypto";',
     'import { readCurrentCoordinatorState } from "../storage/state.ts";',
     'import { queryActivity } from "./query.ts";',
-    'import type { TaskRunRequest } from "./types.ts";',
+    'import type { BorrowedExecutionTarget } from "./types.ts";',
     'import type { T } from "../storage/state.ts";',
     'import type { Stats } from "node:fs";',
     'import type { T } from "../index.ts";',

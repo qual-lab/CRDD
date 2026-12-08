@@ -1,5 +1,6 @@
 /**
  * CRDD Serverの公開起動オプションとProcessの寿命を所有する。
+ * @responsibility 起動設定から提供する通信経路を選び、待受の開始と終了を管理する。
  * @packageDocumentation
  * @trace ARCH-000012
  * @trace ARCH-000013
@@ -14,32 +15,32 @@ import {
 } from "@qual-lab/crdd-access-management";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startCrddServer, startWorkbench } from "../app.ts";
-import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
-import { readGitHostConfigurationFailure } from "../service/git-host-configuration-error.ts";
-import { UUID_V4 } from "../service/identity.ts";
-import { loginFailure, readLoginFailure } from "../service/login-error.ts";
+import { readGitHostConfigurationFailure } from "../git-host/host.ts";
 import {
-  configuredLoginProviders,
-  isLoginProviderId,
-  type LoginProviderId,
-  loginProviderRegistry,
-} from "../service/login-providers.ts";
+  createWorkAttemptRuns,
+  type WorkAttemptRuns,
+} from "../service/attempt.ts";
+import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
+import { UUID_V4 } from "../transport/parse-json.ts";
 import {
   readLocalProjectContextDocument,
   readLocalProjectPortfolio,
 } from "../service/project-context.ts";
-import { createLocalRecords } from "../service/records.ts";
+import { createLocalRecordOperations } from "../service/record-access.ts";
 import { captureLocalRepositoryFilesTarget } from "../service/repository.ts";
 import {
-  createWorkAttemptRuns,
-  type WorkAttemptRuns,
-} from "../service/work-attempt-execution.ts";
-import type { WorkbenchHandle } from "../transport/api-types.ts";
+  configureLoginProviders,
+  isLoginProviderId,
+  type LoginProviderId,
+  loginProviderRegistry,
+} from "../session/login-providers.ts";
+import { loginFailure, readLoginFailure } from "../session/login.ts";
+import type { WorkbenchHandle } from "../transport/http.ts";
 import {
   createMcpServerFactory,
   type McpServerDependencies,
   readMcpServerConfiguration,
-} from "../transport/mcp-server.ts";
+} from "../transport/mcp.ts";
 import { runMcpStdio } from "../transport/mcp-stdio.ts";
 import {
   consumeOAuthEnvironment,
@@ -188,7 +189,7 @@ async function createLocalMcpDependencies(
         ),
     },
     topicMeeting: (signal) =>
-      createLocalRecords(repositoryRoot, undefined, signal),
+      createLocalRecordOperations(repositoryRoot, undefined, signal),
   };
 }
 
@@ -205,7 +206,7 @@ async function startShared(
   const root = input && readExistingHostRoot(input);
   if (!root) throw new Error("workbench_host_configuration_unavailable");
   if (!oauth) throw new Error("mcp_oauth_configuration_required");
-  const loginProviders = configuredLoginProviders(oauth.loginProviders);
+  const loginProviders = configureLoginProviders(oauth.loginProviders);
   const initialization = readHostInitializationState(root, {
     acceptsAdministratorIssuer: (issuer) =>
       loginProviders.some((provider) => provider.acceptsIssuer(issuer)),

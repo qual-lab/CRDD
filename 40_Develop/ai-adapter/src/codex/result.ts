@@ -37,7 +37,7 @@ function blocked() {
 }
 
 /**
- * Codexのboolean Probe結果を正規化する。
+ * Codexの真偽値の確認用出力を解析する。
  *
  * @responsibility 16KiB以内の単一JSONとstatus=trueの照合を所有する。
  * @trace ARCH-000015
@@ -45,14 +45,14 @@ function blocked() {
  * @returns confirmedの最小結果又はblocked。
  * @precondition rawを未信頼値として文字列・容量・JSON形を本処理で検査する。
  * @postcondition 返却値を現在の認証、実行成功又は資源回収の証明としない。
- * @effect N/A: normalizeCodexStructuredResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @effect N/A: parseCodexProbeResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure 非文字列、容量超過、曖昧JSON、余剰field、falseを拒否する。
  * @invariant 計画・解析・宣言の範囲に限り、起動・送信同意・Authorityを代行しない。
  * @boundary Provider固有条件と共通AI Adapter APIの内部境界。
- * @security normalizeCodexStructuredResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: normalizeCodexStructuredResultは共有非同期状態を持たない同期処理である。
+ * @security parseCodexProbeResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @concurrency N/A: parseCodexProbeResultは共有非同期状態を持たない同期処理である。
  */
-export function normalizeCodexStructuredResult(raw: unknown) {
+export function parseCodexProbeResult(raw: unknown) {
   if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > 16_384) {
     return blocked();
   }

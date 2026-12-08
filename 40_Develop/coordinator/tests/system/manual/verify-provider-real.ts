@@ -11,6 +11,7 @@ import { fork } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { registerHooks } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -70,13 +71,17 @@ registerHooks({
 
 const { resolveModelSelection } = await import("@qual-lab/crdd-ai-adapter");
 
-const { describeIsolationConfiguration } = await import(
-  "@qual-lab/crdd-docker-isolation"
-);
+const {
+  describeIsolationConfiguration,
+  initializeIsolation,
+  startDockerEnvironment,
+} = await import("@qual-lab/crdd-docker-isolation");
 
-const { validateResourceBook, ExecutionStorageBlockedError } = await import(
-  "@qual-lab/crdd-execution-model"
-);
+const {
+  validateResourceBook,
+  ExecutionStorageBlockedError,
+  parseDockerTaskRecoveryId,
+} = await import("@qual-lab/crdd-execution-model");
 const {
   ensureRepositoryRuntimeDataArea,
   requireReadyRepositoryRuntimeDataArea,
@@ -103,9 +108,8 @@ const TRIAL_CANCELLATION_GRACE_MS = 5_000;
 const { describeAdviceResultSchema, parseAdviceResult: normalizeAdviceResult } =
   await import("../../../../ai-adapter/src/provider/advice-result.ts");
 
-const { createStandaloneProviderAttemptHost } = await import(
-  "../../support/provider-attempt-host.ts"
-);
+const { createStandaloneProviderAttemptHost, providerTrialRecoveryId } =
+  await import("../../support/provider-attempt-host.ts");
 
 const {
   describeTaskTrial,
@@ -631,11 +635,7 @@ function trialResult(
       (typeof v.reason === "string" && /^[a-z0-9_]{1,160}$/u.test(v.reason))
     ) ||
     !(
-      v.recoveryId === null ||
-      (typeof v.recoveryId === "string" &&
-        /^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
-          v.recoveryId,
-        ))
+      v.recoveryId === null || parseDockerTaskRecoveryId(v.recoveryId) !== null
     ) ||
     !(
       v.resultSha256 === null ||
@@ -777,7 +777,7 @@ export function cleanupStandaloneTrialRoot(
       !provider ||
       path.dirname(root).toLowerCase() !== expectedParent.toLowerCase() ||
       fs.realpathSync(root).toLowerCase() !== root.toLowerCase() ||
-      result.recoveryId?.split(".")[2] !== digest(root)
+      result.recoveryId !== providerTrialRecoveryId(root)
     )
       return false;
     const names = fs.readdirSync(root);
@@ -1218,6 +1218,62 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
       fs.realpathSync(scriptRoot).toLowerCase() !== repository.toLowerCase()
     )
       throw Error("trial_repository_invalid");
+    const settings = initializeIsolation({
+      windowsDirectory: process.env.SystemRoot ?? "",
+      userHomeDirectory: os.userInfo().homedir,
+      ...(process.env.LOCALAPPDATA && {
+        desktop: { userDataDirectory: process.env.LOCALAPPDATA },
+      }),
+    });
+    const area = observeRepositoryRuntimeDataArea(verified.capability, "tests");
+    if (!settings || area.status !== "ready" || area.directory !== parent)
+      throw Error("trial_environment_invalid");
+    const signal = cancellation.signal;
+    const verifyBoundary = () => {
+      if (signal.aborted) return false;
+      const current = observeRepositoryRuntimeDataArea(
+        verified.capability,
+        "tests",
+      );
+      if (
+        current.status !== "ready" ||
+        current.directory !== parent ||
+        current.boundaryIdentity !== area.boundaryIdentity
+      )
+        return false;
+      try {
+        fs.lstatSync(root);
+        return false;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ENOENT";
+      }
+    };
+    const startup = await startDockerEnvironment(
+      { signal, verifyBoundary },
+      settings,
+    );
+    if (startup.status !== "ready" || !verifyBoundary()) {
+      // 子も個別試験領域もまだ作っていない。未生成の回復参照や保持先を出さない。
+      process.stdout.write(
+        `${JSON.stringify({
+          status: "blocked",
+          reason:
+            startup.status !== "ready"
+              ? startup.reason
+              : "trial_start_boundary_unconfirmed",
+          provider: spec.provider,
+          mode,
+          runId,
+          recoveryId: null,
+          fixtureRoot: null,
+          reviewAfter: null,
+          startupCleanupConfirmed: startup.cleanupConfirmed,
+          manualRecoveryRequired:
+            !startup.cleanupConfirmed || startup.requestState !== "not_issued",
+        })}\n`,
+      );
+      return 2;
+    }
     const nonce = randomBytes(32).toString("hex"),
       specHash = digest(JSON.stringify(spec));
     const environment: Record<string, string> = {};
@@ -1294,11 +1350,7 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
           Object.keys(v).length === 3 &&
           identity !== null &&
           knownRecoveryId === null &&
-          typeof v.recoveryId === "string" &&
-          /^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
-            v.recoveryId,
-          ) &&
-          v.recoveryId.split(".")[2] === digest(root)
+          v.recoveryId === providerTrialRecoveryId(root)
         ) {
           knownRecoveryId = v.recoveryId;
           recoveryAckIssued = true;
@@ -1387,11 +1439,7 @@ export async function runStandaloneProviderTrialCli(args: readonly string[]) {
           const v = saved as Record<string, unknown>;
           if (
             v.kind === "recovery_opened" &&
-            typeof v.recoveryId === "string" &&
-            /^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
-              v.recoveryId,
-            ) &&
-            v.recoveryId.split(".")[2] === digest(root)
+            v.recoveryId === providerTrialRecoveryId(root)
           )
             knownRecoveryId = v.recoveryId;
           if (

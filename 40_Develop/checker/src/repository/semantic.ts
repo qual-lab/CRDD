@@ -15,8 +15,10 @@ import {
   type SemanticCoverageGraph,
   type SemanticIr,
 } from "@qual-lab/crdd-document-model";
-import type { Repository } from "@qual-lab/crdd-version-control";
-import { resolveVerifiedRepositoryRoot } from "@qual-lab/crdd-version-control";
+import {
+  type Repository,
+  resolveVerifiedRepositoryRoot,
+} from "@qual-lab/crdd-version-control";
 import { mapSemanticDomainIssueToDiagnostic } from "../report/semantic.ts";
 import type { SemanticCoverageDiagnostic } from "../report/types.ts";
 

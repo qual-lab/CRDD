@@ -14,8 +14,10 @@ import type { TaskResult } from "../../../ai-adapter/src/provider/task-result.ts
 import { prepareAttempt } from "../../src/lifecycle/attempt.ts";
 import type { AttemptRequest } from "../../src/lifecycle/types.ts";
 import { attemptPlan, attemptTarget } from "../fixtures/attempt-plan.ts";
-import type { ExecutorTestDependencies } from "../support/executor-test.ts";
-import { createExecutorTestCandidate } from "../support/executor-test.ts";
+import {
+  type ExecutorTestDependencies,
+  createExecutorTestCandidate,
+} from "../support/executor-test.ts";
 import { bindIsolationSteps } from "../support/isolation-steps.ts";
 
 /** 全体読取りはReviewer限定で、既存の空ソースを実行コンテナにだけ渡す。 @trace ERB-UT-023 */
@@ -149,7 +151,7 @@ test("レビュー所見は清掃後の同一完了結果で返し、Executorは
       ...prepared,
       taskAttempt: mode === "rereview" ? (1 as const) : (0 as const),
     };
-    const recoveryId = `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`;
+    const recoveryId = "docker-task.00000000-0000-4000-8000-dddddddddddd";
     const events: string[] = [];
     const review = {
       decision: mode === "approved" ? "approved" : "changes_requested",

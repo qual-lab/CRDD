@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { types } from "node:util";
 import * as versionControl from "@qual-lab/crdd-version-control";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
@@ -81,7 +81,7 @@ async function renameFixtureDirectory(from: string, to: string) {
         attempt === 5
       )
         throw error;
-      await delay(50 * (attempt + 1));
+      await waitForWorkTimer(50 * (attempt + 1));
     }
   }
 }

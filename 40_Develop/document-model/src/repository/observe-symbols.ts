@@ -7,8 +7,10 @@
 
 import type { DocumentIssue } from "../artifact/types.ts";
 import { discoverRealitySymbols } from "../reality-traceability/discover.ts";
-import type { LoadedRealitySymbolManifest } from "../reality-traceability/manifest.ts";
-import { parseRealitySymbolManifest } from "../reality-traceability/manifest.ts";
+import {
+  type LoadedRealitySymbolManifest,
+  parseRealitySymbolManifest,
+} from "../reality-traceability/manifest.ts";
 import {
   inspectTestCatalog,
   observeCatalogPath,

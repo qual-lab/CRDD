@@ -9,6 +9,7 @@
  * @boundary 同じ検証Tool内の要求・観測・終了。Task進行のAuthorityを生成しない。
  */
 import type { Writable } from "node:stream";
+import { parseDockerTaskRecoveryId } from "@qual-lab/crdd-execution-model";
 import {
   isTaskStageRound,
   type ProviderBoundaryDiagnosticNotice,
@@ -152,9 +153,7 @@ export function captureWorkspaceTaskDiagnostic(stream: Writable) {
             typeof value.recoveryCorrelationId !== "string" ||
             !attemptIdPattern.test(value.recoveryCorrelationId) ||
             typeof value.recoveryId !== "string" ||
-            !/^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(
-              value.recoveryId,
-            ) ||
+            parseDockerTaskRecoveryId(value.recoveryId) === null ||
             !booleanKeys.every((key) => typeof value[key] === "boolean") ||
             ![
               "zero",

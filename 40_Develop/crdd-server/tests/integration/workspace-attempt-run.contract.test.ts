@@ -1,5 +1,6 @@
 /**
  * 合成Workspace検証の起動・取消・終了待ちが同じ試行に限られることを確認する。
+ * @responsibility 同じ試行への待機・取消の伝播と、結果不明の試行を再発行しないことを確認する。
  * @trace ERB-IT-021
  * @level IT
  * @boundary 実Provider、Docker、外部通信を起動しない代役で接続順を確認する。
@@ -8,7 +9,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import type { ResolvedDefinitionAccess } from "../../src/service/execution-definition.ts";
+import type { ResolvedWorkAccess } from "../../src/service/work-access.ts";
 
 test("手動検証の分割試行は同じ完了を待ち、不明を再起動しない", async (t) => {
   const target = {
@@ -21,7 +22,7 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
     principalId: "local.email.test@example.invalid",
     authorizeWorkWrite: () => true,
     authorizeWorkRead: () => true,
-  } as ResolvedDefinitionAccess;
+  } as ResolvedWorkAccess;
   let principalCurrent = true;
   const confirmPrincipal = () => principalCurrent;
   let scenario:
@@ -115,14 +116,14 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
         assert.equal(authority.root, access.root);
         assert.equal(authority.principalId, access.principalId);
         assert.equal(authority.revalidate, access.authorizeWorkWrite);
-        assert.deepEqual(request, { ...target, onlyBeforeDispatch: true });
+        assert.deepEqual(request, target);
         if (scenario === "cancel-throws")
           throw Error("synthetic_cancel_failure");
         return scenario === "cancel-unknown"
           ? { status: "unconfirmed", recoveryId: "cancel-recovery" }
           : { status: "cancelled" };
       },
-      readAuthorizedWorkAttempt(
+      readWorkAttemptState(
         authority: { revalidate: () => boolean },
         taskId: string,
         attemptId: string,
@@ -135,7 +136,12 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
           return { status: "blocked", reason: "storage_unavailable" };
         if (scenario === "read-missing") return { status: "missing" };
         if (
-          scenario === "cancel-after-blocked-start" &&
+          (scenario === "cancel-after-blocked-start" ||
+            scenario === "cancel" ||
+            scenario === "cancel-unknown" ||
+            scenario === "cancel-throws" ||
+            scenario === "cancel-other-attempt" ||
+            scenario === "cancel-not-settled") &&
           !calls.includes("cancel")
         )
           return {
@@ -230,7 +236,7 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
       attempt: { ...target, state: "terminal", outcome: "cancelled" },
     },
   );
-  assert.deepEqual(calls.splice(0), ["cancel", "read"]);
+  assert.deepEqual(calls.splice(0), ["read", "cancel", "read"]);
 
   scenario = "already-cancelled";
   const interruptedStart = new AbortController();
@@ -280,7 +286,7 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
     ),
     { status: "unconfirmed", recoveryId: "cancel-recovery" },
   );
-  assert.deepEqual(calls.splice(0), ["cancel"]);
+  assert.deepEqual(calls.splice(0), ["read", "cancel"]);
 
   for (const variant of [
     { scenario: "start-throws", calls: ["start"] },
@@ -290,15 +296,15 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
     { scenario: "other-task", calls: ["start", "read"] },
     { scenario: "other-attempt", calls: ["start", "read"] },
     { scenario: "other-workspace", calls: ["start", "read"] },
-    { scenario: "cancel-throws", calls: ["cancel"], aborted: true },
+    { scenario: "cancel-throws", calls: ["read", "cancel"], aborted: true },
     {
       scenario: "cancel-other-attempt",
-      calls: ["cancel", "read"],
+      calls: ["read", "cancel", "read"],
       aborted: true,
     },
     {
       scenario: "cancel-not-settled",
-      calls: ["cancel", "read"],
+      calls: ["read", "cancel", "read"],
       aborted: true,
     },
   ] as const) {
@@ -340,7 +346,7 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
     assert.deepEqual(
       calls.splice(0),
       variant === "cancel-after-blocked-start"
-        ? ["start", "read", "cancel", "read"]
+        ? ["start", "read", "read", "cancel", "read"]
         : ["start", "read"],
     );
   }

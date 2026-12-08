@@ -19,7 +19,7 @@ import {
   observeExecutionStorageRepository,
   observeOperationRepository,
   observeWorkRecoveryRepository,
-} from "../../src/storage/lock.ts";
+} from "../../src/store/lock.ts";
 import {
   createRepositoryTestDirectory,
   prepareFixtureRecovery,
@@ -295,7 +295,7 @@ test("四用途は同じ実体結合を使いながら現在性条件を混同�
  */
 test("継承したthenはgetterを評価せずRoot照合前に拒否する", () => {
   const source = fs.readFileSync(
-    new URL("../../src/storage/lock.ts", import.meta.url),
+    new URL("../../src/store/lock.ts", import.meta.url),
     "utf8",
   );
   const context = vm.createContext({ types });

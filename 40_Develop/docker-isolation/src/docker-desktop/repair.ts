@@ -6,9 +6,11 @@
  * @boundary Package内部。CLI取得・終了、上位状態・Path・保存実装は所有しない。
  */
 import type { RepairCheckpoint } from "./types.ts";
-import { decodeRepairCheckpoint } from "./validation.ts";
+import {
+  decodeRepairCheckpoint,
+  validateRepairCheckpointTransition,
+} from "./validation.ts";
 import { types } from "node:util";
-import { validateRepairCheckpointTransition } from "./validation.ts";
 import type { DockerRepairEngineState } from "./engine.ts";
 
 const actions = [

@@ -17,7 +17,6 @@ import {
   isWorkspaceDisplayName,
   renameAuthorizedWorkWorkspace,
   observeAuthorizedWorkspaceRegistration,
-  observeWorkWorkspaceMutationUncertainty,
   runAuthorizedWorkWorkspaceMutation,
 } from "@qual-lab/crdd-execution-model";
 import {
@@ -46,10 +45,11 @@ import {
 } from "@qual-lab/crdd-version-control";
 import {
   prepareRepositoryWorkDirectory,
-  type ResolvedDefinitionAccess,
-} from "./execution-definition.ts";
-import { GIT_OBJECT_ID, identifyDirectory, UUID } from "./identity.ts";
+  type ResolvedWorkAccess,
+} from "./work-access.ts";
+import { GIT_OBJECT_ID, UUID } from "../transport/parse-json.ts";
 import { readWorkspaceGitStatus } from "./repository.ts";
+import { readDirectoryIdentity } from "./scope.ts";
 import {
   isWorkspaceDiffPath,
   WORKSPACE_BASE_BRANCH,
@@ -249,12 +249,30 @@ export function deleteWorkspace(
   );
 }
 
+/** 取得可能な本文、対象外、機密または取得不能を区別する。 */
+export type WorkspaceFileResult =
+  | Readonly<{ status: "missing" }>
+  | Readonly<{
+      status: "blocked";
+      reason: "workspace_file_secret_detected" | "workspace_unavailable";
+    }>
+  | Readonly<{
+      status: "available";
+      value: Readonly<{
+        kind: "file";
+        workspaceId: string;
+        path: string;
+        encoding: "utf-8" | "base64";
+        content: string;
+      }>;
+    }>;
+
 /** 通信とは独立して、作業領域の本文を既存の機密検査にかける。 */
 export function readWorkspaceFileContents(
   repository: Repository,
   workspaceId: string,
   path: string,
-) {
+): WorkspaceFileResult {
   const missing = { status: "missing" } as const;
   if (path.split("/").some((part) => /^\.(?:git|crdd)$/iu.test(part)))
     return missing;
@@ -294,8 +312,6 @@ export function readWorkspaceFileContents(
     return { status: "blocked", reason: "workspace_unavailable" } as const;
   }
 }
-
-export type WorkspaceFileResult = ReturnType<typeof readWorkspaceFileContents>;
 
 type RegisteredWorkspaceRead =
   | Readonly<{ kind: "details" }>
@@ -375,7 +391,7 @@ export function projectWorkspaceStagingDiff(
 
 /** 除外の参照・編集を、同じ認可済み作業領域への操作として扱う。 @trace ARCH-000005, ARCH-000012 */
 export function executeRegisteredWorkspaceIgnore(
-  access: ResolvedDefinitionAccess,
+  access: ResolvedWorkAccess,
   workspaceId: string,
   request: WorkspaceIgnoreRequest,
 ):
@@ -463,7 +479,7 @@ export function executeRegisteredWorkspaceIgnore(
 
 /** 登録済みのDirect・Isolationの変更をGitから読む。Gitにも保存にも書かない。 @trace ARCH-000005, ARCH-000012 */
 export function readRegisteredWorkspace(
-  access: ResolvedDefinitionAccess,
+  access: ResolvedWorkAccess,
   repositoryId: string,
   workspaceId: string,
   request: RegisteredWorkspaceRead,
@@ -534,9 +550,7 @@ export function readRegisteredWorkspace(
         };
       }
       const directory = path.join(root, target.relativePath);
-      const identity = identifyDirectory(
-        fs.lstatSync(directory, { bigint: true }),
-      );
+      const identity = readDirectoryIdentity(directory);
       if (!identity || fs.realpathSync.native(directory) !== directory)
         throw Error("registered_workspace_unconfirmed");
       const result = getWorktree(repo.capability, target, "target");
@@ -744,39 +758,6 @@ type WorkspaceRegistrationOutcome =
       recoveryId?: string;
     }>;
 
-const workspaceRegistrationSources = new WeakMap<object, readonly object[]>();
-
-/** 公開応答には含めず、現在認可された技術回復に元の結果を渡す。 @trace ARCH-000005 */
-export function observeWorkspaceRegistrationUncertainty(
-  access: unknown,
-  outcome: object,
-) {
-  const sources = workspaceRegistrationSources.get(outcome);
-  if (!sources?.length) return null;
-  const observed = sources.map((source) =>
-    observeWorkWorkspaceMutationUncertainty(access, source),
-  );
-  const first = observed.findIndex((value) => value !== null);
-  const primarySource = sources[first];
-  if (!primarySource) return null;
-  const primary =
-    sources.length === 1
-      ? observed[first]
-      : observeWorkWorkspaceMutationUncertainty(access, primarySource);
-  if (!primary) return null;
-  const others = observed.filter(
-    (value, index) => value !== null && index !== first,
-  );
-  const relatedReferences = [
-    ...(primary.relatedReferences ?? []),
-    ...others.flatMap((value) => [
-      ...(value?.reference ? [value.reference] : []),
-      ...(value?.relatedReferences ?? []),
-    ]),
-  ];
-  return relatedReferences.length ? { ...primary, relatedReferences } : primary;
-}
-
 /** 旧保存を経由せず、同じリポジトリの登録済みIsolationからDirectへ通常マージする。 @trace ARCH-000012 */
 function mergeWorkspaceRegistration(
   access: WorkspaceRegistrationWriteAccess,
@@ -813,14 +794,13 @@ function mergeWorkspaceRegistration(
       ? rejected
       : unavailable;
   const directory = access.root.directory;
-  let isolatedFailure: object | undefined;
   // 対象の順は常に正本→Isolation。既存の実行枠は待たずに取れなければ止める。
   const result = runAuthorizedWorkWorkspaceMutation(
     directory,
     "direct",
     authorize,
-    (directCurrent) => {
-      const isolated = runAuthorizedWorkWorkspaceMutation(
+    (directCurrent) =>
+      runAuthorizedWorkWorkspaceMutation(
         directory,
         workspaceId,
         authorize,
@@ -851,22 +831,13 @@ function mergeWorkspaceRegistration(
             ? unavailable
             : merge;
         },
-      );
-      if (isolated.status === "unconfirmed") isolatedFailure = isolated;
-      return isolated;
-    },
+      ),
   );
-  const hide = (...original: object[]) => {
-    const value = { ...unavailable };
-    workspaceRegistrationSources.set(value, original);
-    return value;
-  };
   if (result.status === "blocked") return result;
-  if (result.status === "unconfirmed")
-    return hide(result, ...(isolatedFailure ? [isolatedFailure] : []));
+  if (result.status === "unconfirmed") return unavailable;
   const isolated = result.value;
   if (isolated.status === "blocked") return isolated;
-  if (isolated.status === "unconfirmed") return hide(isolated);
+  if (isolated.status === "unconfirmed") return unavailable;
   if (!authorize() || !source.current() || !destination.current())
     return unavailable;
   const merge = isolated.value;
@@ -972,24 +943,20 @@ function changeWorkspaceRegistration(
         : deleteWorkspace(directory, workspaceId, authorized);
     if (result.status === "blocked" && result.reason === "not_authorized")
       return rejected;
-    const remember = <T extends object>(outcome: T): T => {
-      workspaceRegistrationSources.set(outcome, [result]);
-      return outcome;
-    };
-    if (!authorized()) return remember(changed());
+    if (!authorized()) return changed();
     if (result.status === "unconfirmed") {
       const recoveryId =
         "recoveryId" in result && typeof result.recoveryId === "string"
           ? result.recoveryId
           : undefined;
-      return remember(recoveryId ? { ...unknown(), recoveryId } : unknown());
+      return recoveryId ? { ...unknown(), recoveryId } : unknown();
     }
     if (result.status === "blocked") return blocked(result.reason);
     if (result.value.status === "blocked") return blocked(result.value.reason);
     const git = result.value.git;
     if (git.status !== "completed") {
       if (!git.effectIssued) return blocked(git.reason);
-      return remember(unknown());
+      return unknown();
     }
     return {
       status: operation === "create" ? "created" : "discarded",
@@ -1009,7 +976,7 @@ function changeWorkspaceRegistration(
 }
 
 type WorkspaceRegistrationWriteAccess = Pick<
-  ResolvedDefinitionAccess,
+  ResolvedWorkAccess,
   "root" | "principalId" | "authorizeWorkWrite"
 >;
 
@@ -1053,15 +1020,12 @@ export function executeWorkspaceRegistrationMutation(
       access.authorizeWorkWrite,
     );
     if (result.status === "blocked") return result;
-    if (result.status === "unconfirmed") {
-      const outcome = {
+    if (result.status === "unconfirmed")
+      return {
         status: "unconfirmed",
         reason: "workspace_unavailable",
         workspaceId,
       } as const;
-      workspaceRegistrationSources.set(outcome, [result]);
-      return outcome;
-    }
     return result.value.status === "missing"
       ? ({ status: "blocked", reason: "workspace_missing" } as const)
       : result.value;
@@ -1080,10 +1044,7 @@ export function executeWorkspaceRegistrationMutation(
 
 /** 明示的な書込み拒否は固定理由だけ返し、それ以外は公開直前の認可を要する。 @trace ARCH-000012 */
 export function canPublishWorkspaceRegistrationResult(
-  access: Pick<
-    ResolvedDefinitionAccess,
-    "authorizeWorkRead" | "authorizeWorkWrite"
-  >,
+  access: Pick<ResolvedWorkAccess, "authorizeWorkRead" | "authorizeWorkWrite">,
   mode: "read" | "write",
   result:
     | ReturnType<typeof readRegisteredWorkspace>

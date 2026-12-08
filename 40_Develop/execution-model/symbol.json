@@ -4,43 +4,157 @@
   "subsystem": "execution-model",
   "symbols": [
     {
+      "symbolId": "execution-model.source.src.definition.write",
+      "kind": "file",
+      "path": "src/definition/write.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.definition.types",
+      "kind": "file",
+      "path": "src/definition/types.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.crud",
+      "kind": "file",
+      "path": "src/objective/crud.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.task.crud",
+      "kind": "file",
+      "path": "src/task/crud.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.validation",
+      "kind": "file",
+      "path": "src/attempt/validation.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.observation",
+      "kind": "file",
+      "path": "src/attempt/observation.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.task.record",
+      "kind": "file",
+      "path": "src/task/record.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.record",
+      "kind": "file",
+      "path": "src/objective/record.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.membership",
+      "kind": "file",
+      "path": "src/objective/membership.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.member-creation",
+      "kind": "file",
+      "path": "src/objective/member-creation.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.workspace.queue",
+      "kind": "file",
+      "path": "src/workspace/queue.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.workspace.prepare",
+      "kind": "file",
+      "path": "src/workspace/prepare.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.store.records",
+      "kind": "file",
+      "path": "src/store/records.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.store.access",
+      "kind": "file",
+      "path": "src/store/access.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.store.read-retention",
+      "kind": "file",
+      "path": "src/store/read-retention.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.transition",
+      "kind": "file",
+      "path": "src/attempt/transition.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.state-types",
+      "kind": "file",
+      "path": "src/attempt/types.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
       "symbolId": "execution-model.source.src.selection",
       "kind": "file",
-      "path": "src/selection.ts",
+      "path": "src/task/selection.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.test.unit.work-selection",
       "kind": "test-suite",
-      "path": "tests/unit/work/selection.contract.test.ts",
+      "path": "tests/unit/task/selection.contract.test.ts",
       "qaIds": ["QA-000003"],
       "localTestIds": ["PRL-UT-006"],
       "verifies": ["execution-model.source.src.selection"]
     },
     {
-      "symbolId": "execution-model.source.src.work.seal",
+      "symbolId": "execution-model.source.src.store.capability",
       "kind": "file",
-      "path": "src/work/seal.ts",
+      "path": "src/store/capability.ts",
       "archIds": ["ARCH-000008"]
     },
     {
-      "symbolId": "execution-model.test.unit.work-seal",
+      "symbolId": "execution-model.source.src.store.observation",
+      "kind": "file",
+      "path": "src/store/observation.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.store.retry",
+      "kind": "file",
+      "path": "src/store/retry.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.unit.store-capability",
       "kind": "test-suite",
-      "path": "tests/unit/work/seal.contract.test.ts",
+      "path": "tests/unit/store/capability.contract.test.ts",
       "qaIds": ["QA-000003"],
       "localTestIds": ["PRL-UT-007"],
-      "verifies": ["execution-model.source.src.work.seal"]
+      "verifies": ["execution-model.source.src.store.capability"]
     },
     {
       "symbolId": "execution-model.source.src.work.identity",
       "kind": "file",
-      "path": "src/work/identity.ts",
+      "path": "src/workspace/identity.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.test.unit.work-identity",
       "kind": "test-suite",
-      "path": "tests/unit/work/identity.contract.test.ts",
+      "path": "tests/unit/workspace/identity.contract.test.ts",
       "qaIds": ["QA-000003"],
       "localTestIds": ["PRL-UT-007"],
       "verifies": ["execution-model.source.src.work.identity"]
@@ -48,13 +162,13 @@
     {
       "symbolId": "execution-model.source.src.work.graph",
       "kind": "file",
-      "path": "src/work/graph.ts",
+      "path": "src/objective/graph.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.test.unit.work-graph",
       "kind": "test-suite",
-      "path": "tests/unit/work/graph.contract.test.ts",
+      "path": "tests/unit/objective/graph.contract.test.ts",
       "qaIds": ["QA-000003"],
       "localTestIds": ["PRL-UT-007"],
       "verifies": ["execution-model.source.src.work.graph"]
@@ -62,25 +176,25 @@
     {
       "symbolId": "execution-model.source.src.work.codec",
       "kind": "file",
-      "path": "src/work/codec.ts",
+      "path": "src/store/codec.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.docker-home",
       "kind": "file",
-      "path": "src/work/docker-home.ts",
+      "path": "src/recovery/docker-home.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.docker-repair",
       "kind": "file",
-      "path": "src/work/docker-repair.ts",
+      "path": "src/recovery/docker-repair.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.docker-restart-admission",
       "kind": "file",
-      "path": "src/work/docker-restart-admission.ts",
+      "path": "src/recovery/docker-restart-admission.ts",
       "archIds": ["ARCH-000008"]
     },
     {
@@ -95,7 +209,8 @@
         "execution-model.source.src.work.docker-restart-admission",
         "execution-model.source.src.work.host-record",
         "execution-model.source.src.work.storage",
-        "execution-model.source.src.work.technical-retention"
+        "execution-model.source.src.work.technical-retention",
+        "execution-model.source.src.store.read-retention"
       ]
     },
     {
@@ -112,8 +227,31 @@
     {
       "symbolId": "execution-model.source.src.work.host-record",
       "kind": "file",
-      "path": "src/work/host-record.ts",
+      "path": "src/recovery/host-record.ts",
       "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.store.recovery-record-name",
+      "kind": "file",
+      "path": "src/store/recovery-record-name.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.recovery.completion-reasons",
+      "kind": "file",
+      "path": "src/recovery/completion-reasons.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.test.integration.work-identity-cutover",
+      "kind": "test-suite",
+      "path": "tests/integration/work-identity-cutover.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-013"],
+      "verifies": [
+        "execution-model.source.src.work.definition",
+        "execution-model.source.src.store.recovery-record-name"
+      ]
     },
     {
       "symbolId": "execution-model.test.integration.split-host-record",
@@ -129,38 +267,50 @@
     {
       "symbolId": "execution-model.source.src.work.objective",
       "kind": "file",
-      "path": "src/work/objective.ts",
+      "path": "src/objective/coordination.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.lifecycle",
       "kind": "file",
-      "path": "src/work/lifecycle.ts",
+      "path": "src/attempt/settlement.ts",
       "archIds": ["ARCH-000004", "ARCH-000008"],
       "implements": ["orchestrator.queue-lease-lifecycle"]
     },
     {
       "symbolId": "execution-model.source.src.work.technical-retention",
       "kind": "file",
-      "path": "src/work/technical-retention.ts",
+      "path": "src/recovery/technical-retention.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.recovery.work-write",
+      "kind": "file",
+      "path": "src/recovery/work-write.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.storage",
       "kind": "file",
-      "path": "src/work/storage.ts",
+      "path": "src/workspace/crud.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.lock",
       "kind": "file",
-      "path": "src/work/lock.ts",
+      "path": "src/store/lock.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.work.outcome",
+      "kind": "file",
+      "path": "src/store/outcome.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.handoff",
       "kind": "file",
-      "path": "src/work/handoff.ts",
+      "path": "src/attempt/handoff.ts",
       "archIds": ["ARCH-000004", "ARCH-000008"],
       "implements": ["orchestrator.queue-lease-lifecycle"]
     },
@@ -172,9 +322,14 @@
       "localTestIds": ["PRL-IT-011", "PRL-IT-013"],
       "verifies": [
         "execution-model.source.src.work.handoff",
+        "execution-model.source.src.store.retry",
+        "execution-model.source.src.work.outcome",
         "execution-model.source.src.work.codec",
         "execution-model.source.src.work.objective",
         "execution-model.source.src.work.lifecycle",
+        "execution-model.source.src.attempt.delivery",
+        "execution-model.source.src.attempt.query",
+        "execution-model.source.src.objective.control",
         "execution-model.source.src.work.storage",
         "execution-model.source.src.work.lock",
         "execution-model.source.src.work.admission",
@@ -184,26 +339,50 @@
     {
       "symbolId": "execution-model.source.src.work.admission",
       "kind": "file",
-      "path": "src/work/admission.ts",
+      "path": "src/attempt/crud.ts",
       "archIds": ["ARCH-000004", "ARCH-000008"],
       "implements": ["orchestrator.task-authority-narrowing"]
     },
     {
+      "symbolId": "execution-model.source.src.attempt.continuation",
+      "kind": "file",
+      "path": "src/attempt/continuation.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.delivery",
+      "kind": "file",
+      "path": "src/attempt/delivery.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.attempt.query",
+      "kind": "file",
+      "path": "src/attempt/query.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.control",
+      "kind": "file",
+      "path": "src/objective/control.ts",
+      "archIds": ["ARCH-000004", "ARCH-000008"]
+    },
+    {
       "symbolId": "execution-model.source.src.work.definition",
       "kind": "file",
-      "path": "src/work/definition.ts",
+      "path": "src/definition/crud.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.objective-deletion",
       "kind": "file",
-      "path": "src/work/objective-deletion.ts",
+      "path": "src/objective/deletion.ts",
       "archIds": ["ARCH-000008"]
     },
     {
       "symbolId": "execution-model.source.src.work.decision",
       "kind": "file",
-      "path": "src/work/decision.ts",
+      "path": "src/decision/crud.ts",
       "archIds": [
         "ARCH-000005",
         "ARCH-000008"
@@ -227,16 +406,32 @@
       "verifies": [
         "execution-model.source.src.work.definition",
         "execution-model.source.src.work.objective-deletion",
+        "execution-model.source.src.definition.write",
+        "execution-model.source.src.objective.crud",
+        "execution-model.source.src.task.crud",
         "execution-model.source.src.work.decision",
         "execution-model.source.src.work.admission",
+        "execution-model.source.src.attempt.continuation",
+        "execution-model.source.src.attempt.delivery",
+        "execution-model.source.src.attempt.query",
+        "execution-model.source.src.objective.control",
         "execution-model.source.src.work.lock",
+        "execution-model.source.src.store.access",
+        "execution-model.source.src.store.observation",
+        "execution-model.source.src.attempt.validation",
+        "execution-model.source.src.task.record",
+        "execution-model.source.src.objective.record",
+        "execution-model.source.src.objective.membership",
+        "execution-model.source.src.workspace.prepare",
+        "execution-model.source.src.workspace.queue",
+        "execution-model.source.src.store.records",
         "execution-model.source.src.work.storage"
       ]
     },
     {
       "symbolId": "coordinator.state-storage.restart-checkpoint",
       "kind": "file",
-      "path": "src/attempt/validation.ts",
+      "path": "src/recovery/validation.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -244,7 +439,7 @@
     {
       "symbolId": "coordinator.test.unit.restart-checkpoint",
       "kind": "test-suite",
-      "path": "tests/unit/attempt/restart-checkpoint.contract.test.ts",
+      "path": "tests/unit/recovery/restart-checkpoint.contract.test.ts",
       "qaIds": [
         "QA-000003"
       ],
@@ -259,7 +454,7 @@
     {
       "symbolId": "execution-model.source.src.attempt.repair",
       "kind": "file",
-      "path": "src/attempt/repair.ts",
+      "path": "src/recovery/repair.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -267,7 +462,7 @@
     {
       "symbolId": "docker-isolation.test.unit.repair-checkpoint",
       "kind": "test-suite",
-      "path": "tests/unit/attempt/repair-state.contract.test.ts",
+      "path": "tests/unit/recovery/repair-state.contract.test.ts",
       "qaIds": [
         "QA-000006"
       ],
@@ -282,7 +477,7 @@
     {
       "symbolId": "domain-model.attempt.repair-types",
       "kind": "file",
-      "path": "src/attempt/types.ts",
+      "path": "src/recovery/types.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -290,7 +485,7 @@
     {
       "symbolId": "domain-model.attempt.repair-validation",
       "kind": "file",
-      "path": "src/attempt/validation.ts",
+      "path": "src/recovery/validation.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -298,7 +493,7 @@
     {
       "symbolId": "docker-isolation.cleanup.recovery-identity",
       "kind": "file",
-      "path": "src/attempt/validation.ts",
+      "path": "src/recovery/validation.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -306,7 +501,7 @@
     {
       "symbolId": "coordinator.source.src.execution.types",
       "kind": "file",
-      "path": "src/attempt/types.ts",
+      "path": "src/recovery/types.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -330,7 +525,7 @@
     {
       "symbolId": "execution-model.source.src.identity",
       "kind": "file",
-      "path": "src/identity/validation.ts",
+      "path": "src/store/value.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -339,7 +534,7 @@
     {
       "symbolId": "execution-model.source.src.record-values",
       "kind": "file",
-      "path": "src/record/values.ts",
+      "path": "src/store/value.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008",
@@ -349,7 +544,7 @@
     {
       "symbolId": "execution-model.source.src.record-types",
       "kind": "file",
-      "path": "src/record/types.ts",
+      "path": "src/store/value.ts",
       "archIds": [
         "ARCH-000008",
         "ARCH-000014"
@@ -358,7 +553,7 @@
     {
       "symbolId": "execution-model.source.src.storage-blocked-error",
       "kind": "file",
-      "path": "src/storage/blocked-error.ts",
+      "path": "src/store/blocked-error.ts",
       "archIds": [
         "ARCH-000011"
       ]
@@ -381,13 +576,21 @@
         "execution-model.source.src.record-values",
         "execution-model.source.src.storage-blocked-error",
         "domain-model.src.repository.path",
-        "execution-model.source.src.attempt.operations"
+        "execution-model.source.src.attempt.operations",
+        "execution-model.source.src.attempt.transition",
+        "execution-model.source.src.work.docker-home",
+        "execution-model.source.src.work.docker-repair",
+        "execution-model.source.src.work.docker-restart-admission",
+        "execution-model.source.src.work.host-record",
+        "execution-model.source.src.work.technical-retention",
+        "execution-model.source.src.recovery.work-write",
+        "execution-model.source.src.store.observation"
       ]
     },
     {
       "symbolId": "coordinator.source.src.storage.lock",
       "kind": "file",
-      "path": "src/storage/lock.ts",
+      "path": "src/store/lock.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -396,7 +599,7 @@
     {
       "symbolId": "domain-model.storage.runtime-kernel-lock",
       "kind": "file",
-      "path": "src/storage/lock.ts",
+      "path": "src/store/lock.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -405,7 +608,7 @@
     {
       "symbolId": "domain-model.storage.runtime-repository",
       "kind": "file",
-      "path": "src/storage/lock.ts",
+      "path": "src/store/lock.ts",
       "archIds": [
         "ARCH-000004",
         "ARCH-000008"
@@ -483,7 +686,7 @@
     {
       "symbolId": "domain-model.src.repository.path",
       "kind": "file",
-      "path": "src/repository/path.ts",
+      "path": "src/store/layout.ts",
       "archIds": [
         "ARCH-000004"
       ]
@@ -502,14 +705,6 @@
       "path": "tests/support/repository-test-directory.ts",
       "archIds": [
         "ARCH-000004"
-      ]
-    },
-    {
-      "symbolId": "execution-model.source.tests.support.work-storage-fixture",
-      "kind": "file",
-      "path": "tests/support/work-storage-fixture.ts",
-      "archIds": [
-        "ARCH-000008"
       ]
     },
     {
@@ -537,7 +732,7 @@
     {
       "symbolId": "execution-model.source.src.attempt.operations",
       "kind": "file",
-      "path": "src/attempt/transition.ts",
+      "path": "src/recovery/transition.ts",
       "archIds": [
         "ARCH-000008"
       ]
@@ -545,7 +740,7 @@
     {
       "symbolId": "execution-model.test.unit.attempt-checkpoint",
       "kind": "test-suite",
-      "path": "tests/unit/attempt/checkpoint.contract.test.ts",
+      "path": "tests/unit/recovery/checkpoint.contract.test.ts",
       "qaIds": [
         "QA-000003",
         "QA-000006"

@@ -61,11 +61,11 @@ foreach ($package in @('lock', 'version-control', 'configuration-model', 'docume
 
 意味IR・Relation・Coverageの対象は実行側が明示する。`--architecture <subsystem>=<Root相対文書Path>`を一つ以上、`--quality <Root相対文書Path>`を必要なだけ指定する。Checkerは製品名・Architecture文書・QA IDを固定しない。Qualityを省略した場合はQuality入力0件であり、必要な検証関係がある場合のDomain診断を省略しない。対象不足や未指定を全体検査の成功へ読み替えない。
 
-CRDD自身の従来二領域を検査する例を示す。これは適用先製品の既定対象ではない。
+CRDD自身のCoordinatorと調停を、意味カバレッジの対応表を持つ品質定義と照合する例を示す。これは適用先製品の既定対象ではない。
 
 ```powershell
 $semanticInputs = @('--architecture', 'coordinator=06_Architecture/Details/coordinator/01_Architecture.md', '--architecture', 'orchestrator=06_Architecture/Details/coordinator/04_Task_Detailed_Design.md')
-$qualityIds = @('QA-000003', 'QA-000004', 'QA-000005', 'QA-000006', 'QA-000010')
+$qualityIds = @('QA-000003', 'QA-000004', 'QA-000005', 'QA-000006')
 foreach ($id in $qualityIds) { $semanticInputs += @('--quality', "07_Quality/Definitions/$id/quality_definition.md") }
 node 40_Develop/checker/bin/checker.ts --semantic --root . @semanticInputs
 ```

@@ -13,8 +13,10 @@ import { stripTypeScriptTypes } from "node:module";
 import { runInNewContext } from "node:vm";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { parseDesktopStatus } from "../../src/docker-desktop/command.ts";
-import type { acquireDesktopOperations } from "../../src/docker-desktop/command.ts";
+import {
+  parseDesktopStatus,
+  type acquireDesktopOperations,
+} from "../../src/docker-desktop/command.ts";
 import type { OwnedCommandHandle } from "../../src/process/start.ts";
 
 const desktopSessionId = "00000000-0000-4000-8000-000000000001";

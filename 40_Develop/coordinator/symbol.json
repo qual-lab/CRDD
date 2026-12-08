@@ -34,10 +34,10 @@
       "implements": ["coordinator.candidate-review-boundary"]
     },
     {
-      "symbolId": "coordinator.cli.task",
+      "symbolId": "coordinator.lifecycle.retry",
       "kind": "file",
-      "path": "src/cli/task.ts",
-      "archIds": ["ARCH-000004", "ARCH-000008"]
+      "path": "src/lifecycle/retry.ts",
+      "archIds": ["ARCH-000005"]
     },
     {
       "symbolId": "coordinator.execution-process",
@@ -600,18 +600,6 @@
       ]
     },
     {
-      "symbolId": "coordinator.test.integration.file-snapshot",
-      "kind": "test-suite",
-      "path": "tests/integration/file-snapshot.contract.test.ts",
-      "qaIds": [
-        "QA-000007"
-      ],
-      "localTestIds": [
-        "RFD-IT-008"
-      ],
-      "verifies": ["coordinator.source.src.cli.file-snapshot"]
-    },
-    {
       "symbolId": "coordinator.test.integration.development-package-scripts",
       "kind": "test-suite",
       "path": "tests/integration/development-package-scripts.contract.test.ts",
@@ -948,8 +936,7 @@
         "ERB-IT-003"
       ],
       "verifies": [
-        "coordinator.source.src.core.task.cli.cancellation",
-        "coordinator.cli.task"
+        "coordinator.source.src.core.task.cli.cancellation"
       ]
     },
     {
@@ -1389,6 +1376,7 @@
         "PRL-UT-014"
       ],
       "verifies": [
+        "coordinator.capability-registry",
         "coordinator.source.src.security.claude.execution.plan",
         "coordinator.source.src.security.execution.environment",
         "coordinator.source.src.security.provider.task.packet.runtime",
@@ -1785,6 +1773,14 @@
       "path": "tests/support/verification-safety.ts",
       "archIds": [
         "ARCH-000014"
+      ]
+    },
+    {
+      "symbolId": "coordinator.capability-registry",
+      "kind": "file",
+      "path": "src/lifecycle/capability.ts",
+      "archIds": [
+        "ARCH-000008"
       ]
     },
     {
@@ -2202,14 +2198,6 @@
       ],
       "verifies": [
         "coordinator.source.src.security.external.send.policy.runtime"
-      ]
-    },
-    {
-      "symbolId": "coordinator.source.src.cli.file-snapshot",
-      "kind": "file",
-      "path": "src/cli/command.ts",
-      "archIds": [
-        "ARCH-000014"
       ]
     },
     {

@@ -196,7 +196,7 @@ async function createSourceObservationFixture(readMutation = "") {
     if (readMutation) {
       const needle = "const count = readSync(";
       assert.equal(compiled.split(needle).length, 2);
-      compiled = `import { writeFileSync as changeFile } from "node:fs"; let sourceReads = 0;\n${compiled.replace(needle, `const count = ((...args) => { const result = readSync(...args); if (++sourceReads === 1) { ${readMutation} } return result; })(`)}`;
+      compiled = `import * as fixtureFiles from "node:fs"; let sourceReads = 0;\n${compiled.replace(needle, `const count = ((...args) => { const result = readSync(...args); if (++sourceReads === 1) { ${readMutation} } return result; })(`)}`;
     }
     const loaded = (await import(
       `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
@@ -581,7 +581,7 @@ if (process.argv[2] !== "--probe") {
    */
   test("development source snapshot rejects a change between observations", async () => {
     const fixture = await createSourceObservationFixture(
-      'changeFile(path.join(sourceRoot, "40_Develop", "version-control", "src", "entry.ts"), "export const value = 2;\\n");',
+      'fixtureFiles.writeFileSync(path.join(sourceRoot, "40_Develop", "version-control", "src", "entry.ts"), "export const value = 2;\\n");',
     );
     try {
       assert.equal(fixture.observe(), null);
@@ -722,27 +722,10 @@ if (process.argv[2] !== "--probe") {
       }
     };
     const source = readFileSync(script, "utf8");
-    const mainStart = source.indexOf("async function main() {");
-    const mainEnd = source.indexOf(
-      "\nif (path.resolve(process.argv[1]",
-      mainStart,
+    assert.doesNotMatch(
+      source,
+      /resolveVerifiedRepositoryRootFromWorkingDirectory|runDevelopmentProviderMeasurement|executeLocalTask|runTaskCommand/u,
     );
-    assert.ok(mainStart >= 0 && mainEnd > mainStart);
-    const body = source.slice(mainStart, mainEnd);
-    const needles = [
-      'process.argv[2] === "--describe-source"',
-      "    return;",
-      "resolveVerifiedRepositoryRootFromWorkingDirectory(process.cwd())",
-      'JSON.parse(fs.readFileSync(inputPath, "utf8"))',
-      "await runDevelopmentProviderMeasurement(",
-    ];
-    const positions = needles.map((needle) => {
-      assert.equal(body.split(needle).length, 2, needle);
-      return body.indexOf(needle);
-    });
-    assert.ok((positions[0] as number) < (positions[1] as number));
-    for (const position of positions.slice(2))
-      assert.ok((positions[1] as number) < position);
     const before = inventory();
     const { observeDevelopmentSource } = await import(
       "../../scripts/benchmark.ts"
@@ -771,20 +754,21 @@ if (process.argv[2] !== "--probe") {
       releaseAuthorityConferred: false,
       providerEffectIssued: false,
     });
-    const rejected = spawnSync(
-      process.execPath,
-      [script, "--describe-source", root],
-      {
+    for (const args of [["--describe-source", root], []]) {
+      const rejected = spawnSync(process.execPath, [script, ...args], {
         cwd: fixture.path,
         encoding: "utf8",
         timeout: 15_000,
         shell: false,
         windowsHide: true,
-      },
-    );
-    assert.equal(rejected.error, undefined);
-    assert.equal(rejected.status, 2);
-    assert.equal(JSON.parse(rejected.stdout).status, "blocked");
-    assert.deepEqual(inventory(), before);
+      });
+      assert.equal(rejected.error, undefined);
+      assert.equal(rejected.status, 2);
+      assert.deepEqual(JSON.parse(rejected.stdout), {
+        status: "blocked",
+        reason: "measurement_arguments_invalid",
+      });
+      assert.deepEqual(inventory(), before);
+    }
   });
 }

@@ -15,9 +15,13 @@ const target = document.getElementById("activity-fixture");
 if (!target) throw Error("activity_fixture_missing");
 const container: HTMLElement = target;
 const root = createRoot(container);
-const a = "objective-a";
-const b = "objective-b";
-const c = "objective-c";
+const a = "00000000-0000-4000-8000-00000000000a";
+const b = "00000000-0000-4000-8000-00000000000b";
+const c = "00000000-0000-4000-8000-00000000000c";
+const taskOf = (objectiveId: string) =>
+  `00000000-0010-4000-8000-${objectiveId.slice(-12)}`;
+const taskTitleOf = (objectiveId: string) =>
+  `所属Task ${objectiveId.slice(-1)}`;
 const isolation = "12345678-0000-4000-8000-000000000001";
 let candidates: string[] | null = [a, b];
 let delayed: ((response: Response) => void) | undefined;
@@ -37,7 +41,9 @@ let objectiveDeleting = false;
 let standaloneTrial = "accepted";
 let standaloneInterrupted = false;
 const standaloneRequests: { path: string; body: string }[] = [];
-const standaloneId = "task-standalone";
+const standaloneId = "00000000-0010-4000-8000-00000000000d";
+const sameTitleTaskId = "00000000-0010-4000-8000-00000000000e";
+const standaloneTitle = "同じ名前の単発Task";
 const standaloneAttempt = "attempt-standalone";
 let latestStandaloneAttempt = standaloneAttempt;
 let standaloneWorkspace = "direct";
@@ -59,6 +65,7 @@ const view = (id: string) => ({
 });
 const listView = (id: string) => ({
   ...view(id),
+  title: id === c ? "次の実行目標" : "同じ名前の実行目標",
   ...(id === a
     ? { milestoneId: "Phase1" }
     : id === b
@@ -85,7 +92,8 @@ const progress = (id: string) =>
         : [],
     tasks: [
       {
-        taskId: `task-of-${id}`,
+        taskId: taskOf(id),
+        title: taskTitleOf(id),
         attempt:
           operating && id === b
             ? trial?.state === "dispatching"
@@ -110,8 +118,9 @@ window.fetch = async (input, options) => {
   if (kind === "tasks" && !id && options?.method !== "POST") {
     return Response.json({
       tasks: [
-        { taskId: "task-owned", objectiveId: b },
-        { taskId: standaloneId, objectiveId: null },
+        { taskId: taskOf(b), title: "所属Task", objectiveId: b },
+        { taskId: standaloneId, title: standaloneTitle, objectiveId: null },
+        { taskId: sameTitleTaskId, title: standaloneTitle, objectiveId: null },
       ],
       continuation: null,
     });
@@ -163,6 +172,18 @@ window.fetch = async (input, options) => {
       }
       return new Response(null, { status: 400 });
     }
+    if (!action)
+      return Response.json({
+        kind: "task",
+        id,
+        title: standaloneTitle,
+        objectiveId: null,
+        definition: {
+          instruction: "試験用の作業を行う",
+          acceptanceCriteria: ["試験用の作業を完了する"],
+        },
+        availableActions: standaloneTrial === "terminal" ? ["start"] : [],
+      });
     return Response.json({
       taskId: id,
       attemptId: latestStandaloneAttempt,
@@ -320,11 +341,11 @@ window.fetch = async (input, options) => {
     sent.push({ path: url.pathname.slice(prefix.length), body });
     const ack = (attemptId: string) =>
       Response.json(
-        { status: "queued", taskId: `task-of-${b}`, attemptId },
+        { status: "queued", taskId: taskOf(b), attemptId },
         {
           status: 202,
           headers: {
-            location: `${prefix}/tasks/task-of-${b}/attempts/${attemptId}`,
+            location: `${prefix}/tasks/${taskOf(b)}/attempts/${attemptId}`,
           },
         },
       );
@@ -452,7 +473,11 @@ window.fetch = async (input, options) => {
       : {
           objectives: candidates.map((objectiveId) =>
             objectiveDeleting && objectiveId === b
-              ? { objectiveId, deleting: true }
+              ? {
+                  objectiveId,
+                  title: listView(objectiveId).title,
+                  deleting: true,
+                }
               : listView(objectiveId),
           ),
           continuation: candidates.length === 2 ? b : null,
@@ -479,8 +504,10 @@ const render = (
   );
 };
 const choose = (objectiveId: string) => {
-  const input = container.querySelector("select");
-  if (!input) throw Error("activity_selection_missing");
+  const input = container
+    .querySelector(`option[value="${objectiveId}"]`)
+    ?.closest("select");
+  if (!input) throw Error(`activity_selection_missing:${objectiveId}`);
   flushSync(() => {
     input.value = objectiveId;
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -498,21 +525,28 @@ const click = (label: string) => {
     throw new Error(`workbench_action_not_available:${label}`);
   flushSync(() => control.click());
 };
-async function until(check: () => boolean) {
+async function until(check: () => boolean, stage = "observe") {
   for (let attempt = 0; attempt < 80; attempt++) {
     if (check()) return;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 15));
   }
-  throw new Error(`activity_fixture_timeout:${container.textContent}`);
+  throw new Error(`activity_fixture_timeout:${stage}:${container.textContent}`);
 }
 
 async function exercise() {
   render("1");
   await until(
-    () => !!container.querySelector("select") && includes("履歴記録"),
+    () =>
+      !!container.querySelector(`option[value="${a}"]`) && includes("履歴記録"),
+    "objective-page",
   );
+  for (const id of [a, b]) {
+    const label = container.querySelector(`option[value="${id}"]`)?.textContent;
+    if (!label?.includes(listView(id).title) || !label.includes(id))
+      throw Error("objective_title_not_disambiguated");
+  }
   choose(a);
-  await until(() => !!delayed);
+  await until(() => !!delayed, "first-objective-request");
   await until(() =>
     Array.from(container.querySelectorAll("option")).some(
       (option) => option.value === b && option.textContent?.includes("⚠"),
@@ -525,33 +559,36 @@ async function exercise() {
   )
     throw Error("known_milestone_warned");
   choose(b);
-  await until(() => includes(`task-of-${b}`));
+  await until(() => includes(taskTitleOf(b)), "second-objective-progress");
   await until(() => includes("版 Stage1 はロードマップの一覧にありません。"));
   delayed?.(progress(a));
   await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
-  const selectionKept = includes(`task-of-${b}`) && !includes(`task-of-${a}`);
+  const selectionKept = includes(taskTitleOf(b)) && !includes(taskTitleOf(a));
   const endedIsNotAchievement = includes("調停終了") && !includes("達成済み");
   const nextPage = [...container.querySelectorAll("button")].find(
     (button) => button.textContent === "次の実行目標",
   );
   if (!nextPage) throw new Error("missing_objective_page_link");
   flushSync(() => nextPage.click());
-  await until(() => includes(`task-of-${c}`));
+  await until(() => includes(taskTitleOf(c)), "second-page-progress");
   if (includes("⚠")) throw Error("unassigned_milestone_warned");
   const staleResponseHidden =
-    selectionKept && !includes(`task-of-${a}`) && !includes(`task-of-${b}`);
+    selectionKept && !includes(taskTitleOf(a)) && !includes(taskTitleOf(b));
   const back = [...container.querySelectorAll("button")].find(
     (button) => button.textContent === "実行目標の一覧の先頭へ",
   );
   if (!back) throw new Error("missing_objective_page_reset");
   flushSync(() => back.click());
-  await until(() => container.querySelector("select")?.options.length === 3);
+  await until(
+    () => !!container.querySelector(`option[value="${a}"]`),
+    "first-page-restored",
+  );
   choose(a);
-  await until(() => includes(`task-of-${a}`));
+  await until(() => includes(taskTitleOf(a)));
   candidates = [b];
   render("2");
   await until(() => includes("選択した実行目標は現在の一覧にありません。"));
-  const notSubstituted = !includes(`task-of-${a}`) && !includes(`task-of-${b}`);
+  const notSubstituted = !includes(taskTitleOf(a)) && !includes(taskTitleOf(b));
   candidates = null;
   render("3");
   await until(() => includes("保存先が未準備か、現在確認できません"));
@@ -562,7 +599,7 @@ async function exercise() {
   operating = true;
   candidates = [b];
   render("5");
-  await until(() => includes(`task-of-${b}: 未試行`));
+  await until(() => includes(`${taskTitleOf(b)}: 未試行`));
   const readOnlyHidesActions =
     !button("Objectiveを開始") && workspaceReads === 0;
   render("6", "repository-a", true);
@@ -687,15 +724,17 @@ async function exercise() {
         .slice(0, 2)
         .every(
           (message) =>
-            message.includes(b) && message.includes("所属するすべてのTask"),
+            message.includes(b) &&
+            message.includes(listView(b).title) &&
+            message.includes("所属するすべてのTask"),
         ) &&
       confirmations
         .slice(2)
         .every(
           (message) =>
             message.includes(b) &&
-            message.includes("残りの所属Task") &&
-            message.includes("現在のObjectiveとその所属Taskが削除されます"),
+            message.includes(listView(b).title) &&
+            message.includes("残りの所属Task"),
         ) &&
       JSON.stringify(objectiveDeletes) ===
         JSON.stringify([
@@ -733,7 +772,7 @@ async function exercise() {
     sent.map(({ path, body }) => `${path}:${body}`).join("\n") ===
     [
       `/objectives/${b}/start:{"workspaceId":"direct"}`,
-      `/tasks/task-of-${b}/attempts/attempt-first/cancel:{}`,
+      `/tasks/${taskOf(b)}/attempts/attempt-first/cancel:{}`,
       `/objectives/${b}/resume:{}`,
       `/objectives/${b}/pause:{}`,
       `/objectives/${b}/resume:{}`,
@@ -768,11 +807,18 @@ async function exercise() {
   await until(
     () => !!container.querySelector(`option[value="${standaloneId}"]`),
   );
+  for (const id of [standaloneId, sameTitleTaskId]) {
+    const label = container.querySelector(`option[value="${id}"]`)?.textContent;
+    if (!label?.includes(standaloneTitle) || !label.includes(id))
+      throw Error("task_title_not_disambiguated");
+  }
   selectStandalone();
   await until(() => includes(`受付済み / ${standaloneAttempt}`));
   const standaloneReadOnly =
     !button("Taskを開始") &&
-    !container.querySelector('option[value="task-owned"]');
+    container.querySelector("h4")?.textContent ===
+      `${standaloneTitle}の最新試行` &&
+    !container.querySelector(`option[value="${taskOf(b)}"]`);
   renderStandalone(true);
   await until(() => !!button("Taskを開始"));
   click("Taskを開始");

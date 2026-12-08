@@ -1,0 +1,32 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// コーディング規約 §3.2。副作用型、名前空間、属性付きの宣言は混ぜない。
+pattern binding_import($module) {
+  JsImport(import_clause=$clause) as $declaration where {
+    $clause <: not JsImportBareClause(),
+    $clause <: not JsImportNamespaceClause(),
+    $clause <: not JsImportCombinedClause(specifier=JsNamespaceImportSpecifier()),
+    $clause <: not and {
+      JsImportNamedClause(),
+      contains JsNamedImportSpecifiers(specifiers=[])
+    },
+    $declaration <: not contains JsImportAssertion(),
+    $declaration <: contains JsModuleSource() as $source,
+    // 参照文字列の引用符だけを除き、パス解決やエスケープ展開は行わない。
+    $source <: r"^.(.*).$"($module)
+  }
+}
+
+binding_import($module) as $declaration where {
+  $declaration <: within JsModule(items=$items),
+  $items <: some binding_import($other_module) as $candidate where {
+    $module == $other_module,
+    not $candidate == $declaration
+  },
+  register_diagnostic(
+    span = $declaration,
+    message = "同じ参照先のimportを一つにまとめ、型だけの参照にはtypeを付けてください。",
+    severity = "error"
+  )
+}

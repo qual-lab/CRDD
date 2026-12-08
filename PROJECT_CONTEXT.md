@@ -10,6 +10,8 @@ Repository Role: `crdd-standard`
 
 ## 1. 今どうなっているか
 
+v0.22の切替では、TaskとObjectiveにサーバー採番のUUIDと独立した表示名を用いる。Task実行はWorkbench・REST・MCPに一本化し、管理CLIだけを残す。回復記録の所有者をファイル名で区別する。旧分割保存の処置は[切替手順](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
+
 Task・Workspaceごとに保存を分ける実装では、認可と実Worktreeを確認する内部取出し、Isolationの内部作成・破棄、および分割Dockerの終結保存を接続した。実行先は引渡し時の同じHEAD・Git実体に結び付け、元のAttemptと実行枠でHostを準備・回収する。DirectへのGit書込みは取出しと同じ排他を使う。内部破棄は同一Workspaceの受付と排他し、未搬送・一時停止も確認する。[現在の接続範囲](06_Architecture/Details/coordinator/01_Architecture.md)を参照する。
 
 登録済みIsolationは、REST・MCP・Workbenchから指定のコミットを正本へ通常マージできる。競合は正本の作業ツリーに残し、専用記録や順番待ちは作らない。Workbenchの作業領域管理は登録画面に一本化した。現在の登録・マージ・破棄と通常の手動検証は分割保存を使う。[変更の範囲](99_Roadmap/Changes/CHG-000082/change.md#登録済み作業領域のマージ)を参照する。
@@ -26,13 +28,13 @@ Task IDとAttempt IDを指定した内部引渡しでは、Workspace内の待ち
 
 v0.22では保存配置を変える案を採らず、現行の分割保存を維持したまま内部設計を統一する。ロック名・取得・競合判定を共通化し、書込み前の競合と、確定したTaskのQueue未反映を区別する。分割試行はRESTとMCPで同じ対象解決、結果分類、公開直前の現在認可を使う。Workbenchの起動入口は単体・共有とも `GET /api/session`。内蔵の相談入口とCoordinatorの相談専用処理・設定は撤去した。相談の会話はMCPクライアント、作業領域の編集はTask試行、AI選定は専用APIに分ける。下層の読取り専用実行は維持する。
 
-Objectiveは所属・依存を入力せず、空の状態で作成する。Taskを既存Objectiveへ追加する際に依存を指定でき、Serverは所属索引と依存を先に保存する。索引だけが残ったTaskは表示・調停に出さない。[統一方針](99_Roadmap/Changes/CHG-000082/change.md)を参照する。
+Objectiveは所属・依存を入力せず、空の状態で作成する。Taskを既存Objectiveへ追加する際に依存を指定でき、Serverは所属索引と依存をTask本体より先に公開する。索引だけが残ったTaskは定義表示から除く。安全に取り消せず所属Taskの欠落が残る場合、調停・終了・成果受入は確認不能で止まる。[統一方針](99_Roadmap/Changes/CHG-000082/change.md)を参照する。
 
 元のTask・AttemptからWorkspaceを解決する。Queueへの受付が確定するまでは通信の取消を受け、受付後はServerが実行を引き継ぐ。接続の切断では止めず、明示取消と共有権限の失効を監視する。
 
 旧スナップショットに依存するRunの公開RESTとMCPは撤去し、Objectiveの調停とTask試行の経路へ切り替えた。判断はリポジトリ直下で扱い、Coordinatorの旧判断・成果受入APIも公開から撤去した（能力一覧は改訂13）。活動照会は履歴とその出所だけを返す。Serverの旧起動と子プロセス、Coordinatorの旧Host保存接続、実行モデルの旧単一保存本体と専用試験は撤去した。現行の保存・回復・排他を確認し、旧形式の存在や不読だけを個別に検査しない。検証の現在値は[回帰と独立確認](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認)を参照する。
 
-単体・共有のTask試行はRESTとMCPから同じCoordinator起動へ接続する。登録後はServerが試行を引き継ぎ、通信の取消をTaskの取消にしない。単体の `run task` は同じ分割保存に単発Taskを登録して一件の試行を自ら実行し、先客がいる場合は並ばない。Objectiveの開始CLIと一括計画からTask要求を組み立てる旧処理、単一保存向け定義の公開CRUD・専用書込み、旧Queueの作成・照会と旧保存の初期化の公開入口は撤去済み。旧判断、試行・技術回復とその試験用の準備処理、旧パッケージAPIは撤去した。
+単体・共有のTask試行はRESTとMCPから同じCoordinator起動へ接続する。登録後はServerが試行を引き継ぎ、通信の取消をTaskの取消にしない。単発TaskのCLI実行も撤去し、作成はREST・MCP、実行は同じServerへ接続するWorkbenchを含む入口に分ける。Objectiveの開始CLIと一括計画からTask要求を組み立てる旧処理、単一保存向け定義の公開CRUD・専用書込み、旧Queueの作成・照会と旧保存の初期化の公開入口は撤去済み。旧判断、試行・技術回復とその試験用の準備処理、旧パッケージAPIは撤去した。
 
 Doctorの新規診断と保存の準備表示は分割保存へ切り替えた。表示だけでは試行の受付・回復の完了・資源の不存在を保証しない。作業領域の手動検証と専用の直接診断も分割保存を使う。直接診断は同じ試行の保存とExecutorの終了通知を照合し、明示承認済みの端末だけに説明文を表示する。公開の明示回復は現行の記録だけを対象にし、旧保存へ戻らない。旧回復と専用試験は、現行の回復処理を確認する試験と分離して撤去した。実Provider・実Dockerにおける動作は別途承認を得て確認する。[検証の範囲](19_Workflows/01_Coordinator_Runtime.md#作業領域の検証で確認できる範囲)と[分割保存への切替手順](19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)を参照する。
 
@@ -350,7 +352,7 @@ Version ControlのWorktree管理に続き、名前付きCandidateの明示固定
 
 | 残件 | 影響・処置 | Owner Relation |
 |---|---|---|
-| 回帰 | 2026-12-06の通常回帰は全15パッケージで成功した。Windows実行ゲートも通過し、実Dockerを使う通常回帰の2入口は対象外。先行のBrowser失敗や原因未確定の結果は、当時の記録として区別する | [現在の回帰と独立確認](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
+| 回帰 | 2026-12-06の固定差分は、全15パッケージの通常回帰と許可されたWindows実行ゲートを通過した。統一設計の追加変更後は再確認中で、先行の成功・未実施と区別する | [現在の回帰と独立確認](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
 | 文書・工程の全体検査 | リポジトリCheckerのエラー・警告は0件。文書・台帳の整合の結果であり、正式QAや実境界の成立とは区別する | [現在の検査結果](99_Roadmap/Changes/CHG-000082/change.md#現在の回帰と独立確認) |
 | 整理後の実境界接続 | 先行の限定確認では、上位接続の整理を確認した。自動破棄保存前の中断から明示保持し、同じstateで新Taskへ接続する限定Caseと同File全16件が成功。新しい共有State・Registry・Lock・Recovery Frameworkは追加しない | [隔離設計](06_Architecture/Details/docker-isolation/01_Architecture.md)、[保存設計](06_Architecture/Details/execution-model/03_Repository_Storage.md) |
 | 実境界 | 実Docker五資源・未起動認証構成・fresh回収・認証create不明の限定終了・公式Imageの版／三Hash／隔離を確認。009はWSL保守後に同ID正式終了。030は実Ctrl+Cとreviewer準備中の親喪失を元IDの回収・待ち0まで確認。Windows自動削除・汎用WSL fallback・executor実行中の親喪失・実Provider全E2Eは主張しない | [検証計画](99_Roadmap/Changes/CHG-000082/second-stage-plan.md)、[実行手順](19_Workflows/01_Coordinator_Runtime.md) |

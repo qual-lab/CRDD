@@ -1,5 +1,6 @@
 /**
  * Coordinatorのパッケージ公開入口と、MCPのメタデータ・エラー応答を確認する。
+ * @responsibility 実MCP SDKとの呼出し境界で、未知のメタデータと不正なエンベロープを区別することを確認する。
  * @trace PPR-IT-002
  * @trace PRL-IT-012
  * @level IT

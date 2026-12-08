@@ -7,6 +7,42 @@
  * @effect 同Origin表示APIの一回読取りと非秘密Modelの検査。
  * @security 資格・認可Authorityを新設せず、既存の秘密非搬送と受理条件を維持する。
  */
+
+import type { TopicMeetingListQuery } from "@qual-lab/crdd-document-model";
+import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
+import type {
+  RegisteredWorkspaceChanges,
+  RegisteredWorkspaceDiff,
+} from "@qual-lab/crdd-server";
+import { requestAiSelection } from "./ai-selection.ts";
+import { requestWorkbench } from "./connection.ts";
+import { workbenchPath } from "./path.ts";
+import { readWorkbenchQuery } from "./queries.ts";
+import {
+  type MainViewResponse,
+  type ViewResponse,
+  isFederatedProject,
+  isGitHostLinkRequired,
+  validateArtifactResource,
+  validateCurrentMilestone,
+  validateExecutionActivity,
+  validateMilestoneIds,
+  validateOwnerArtifactCatalog,
+  validateProjectPage,
+  validateRecordPage,
+  validateRecordResource,
+  validateRegisteredWorkspaceChanges,
+  validateRegisteredWorkspaceDiff,
+  validateViewResponse,
+  validateWorkbenchSession,
+  validateWorkObjectivePage,
+  validateWorkObjectiveProgress,
+  validateWorkspaceGitStatus,
+  validateWorkTaskAttempt,
+  validateWorkTaskPage,
+  validateWorkWorkspacePage,
+} from "./response.ts";
+
 /**
  * 現在の画面URLから検索欄・継続導線の表示値を組み立てる。
  * @trace ARCH-000012
@@ -56,40 +92,6 @@ export function createRepositoryContextUrl(
     repositoryId,
   });
 }
-
-import type { TopicMeetingListQuery } from "@qual-lab/crdd-document-model";
-import { recordIdPatterns } from "@qual-lab/crdd-document-model/record-identity";
-import type {
-  RegisteredWorkspaceChanges,
-  RegisteredWorkspaceDiff,
-} from "@qual-lab/crdd-server";
-import { requestAiSelection } from "./ai-selection.ts";
-import { requestWorkbench } from "./connection.ts";
-import { workbenchPath } from "./path.ts";
-import { readWorkbenchQuery } from "./queries.ts";
-import type { MainViewResponse, ViewResponse } from "./response.ts";
-import {
-  isFederatedProject,
-  isGitHostLinkRequired,
-  validateArtifactResource,
-  validateCurrentMilestone,
-  validateExecutionActivity,
-  validateMilestoneIds,
-  validateOwnerArtifactCatalog,
-  validateProjectPage,
-  validateRecordPage,
-  validateRecordResource,
-  validateRegisteredWorkspaceChanges,
-  validateRegisteredWorkspaceDiff,
-  validateViewResponse,
-  validateWorkbenchSession,
-  validateWorkObjectivePage,
-  validateWorkObjectiveProgress,
-  validateWorkspaceGitStatus,
-  validateWorkTaskAttempt,
-  validateWorkTaskPage,
-  validateWorkWorkspacePage,
-} from "./response.ts";
 
 const workbenchSessionPath = workbenchPath(["GET", "/api/session"]);
 

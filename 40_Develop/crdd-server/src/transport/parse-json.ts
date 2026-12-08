@@ -1,10 +1,11 @@
 /**
- * RESTとMCPが共用する、曖昧でないJSON構文解析を所有する。
+ * 要求のJSON構文と識別子の文字列形式を定義する。
  *
- * @responsibility 重複key・不正文法・末尾データを拒否し、各ProtocolのEnvelope判定と分離する。
+ * @responsibility JSONの重複キー・不正文法・末尾データを拒否し、受付・スキーマが共有する識別子の書式を所有する。
  * @trace ARCH-000012
- * @boundary 未信頼JSON文字列から構造化値への純粋解析境界。
+ * @boundary 未信頼入力の純粋な解析・書式確認。対象の実体・認可は確認しない。
  */
+
 /**
  * JSON走査の次位置とnested重複keyの検出結果を保持する。
  *
@@ -21,8 +22,29 @@ type ScanResult = Readonly<{
   hasDuplicateKey: boolean;
 }>;
 
+export const RESOURCE_ID_SOURCE = "[A-Za-z0-9][A-Za-z0-9._-]{0,127}";
+export const RESOURCE_ID = new RegExp(`^${RESOURCE_ID_SOURCE}$`, "u");
+
+export const UUID_V4_SOURCE =
+  "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+export const UUID_V4 = new RegExp(`^${UUID_V4_SOURCE}$`, "u");
+// 受付時の起動ID・作業領域IDは書式を確認し、バージョンまでは要求しない。
+export const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
+export const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+
 const JSON_WHITESPACE = new Set([" ", "\t", "\r", "\n"]);
 const HEX_DIGIT = /^[0-9a-f]$/iu;
+
+/** 未知のキーや必須キーの欠測がある本文は受け付けない。 @trace ARCH-000012 */
+export function hasExactRequestFields(
+  input: Record<string, unknown>,
+  ...keys: string[]
+): boolean {
+  return (
+    Object.keys(input).length === keys.length &&
+    keys.every((key) => Object.hasOwn(input, key))
+  );
+}
 
 /**
  * JSONで許可する空白だけを読み飛ばす。

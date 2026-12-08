@@ -9,8 +9,10 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseDockerNetworkPolicy } from "../../../src/network/policy.ts";
-import { prepareDockerNetworkPolicy } from "../../../src/network/policy.ts";
+import {
+  parseDockerNetworkPolicy,
+  prepareDockerNetworkPolicy,
+} from "../../../src/network/policy.ts";
 
 /**
  * 同じ実効集合のHashとProvider別固定Hostを検証する。

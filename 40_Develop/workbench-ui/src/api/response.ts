@@ -32,7 +32,7 @@ import type {
   ProjectPageResponse,
   RegisteredWorkspaceChanges,
   RegisteredWorkspaceDiff,
-  ViewResponse as ServerViewResponse,
+  ServerViewResponse,
   WorkAttemptReviewDetails,
   WorkObjectivePage,
   WorkObjectiveProgress,
@@ -196,20 +196,19 @@ export function validateWorkObjectivePage(
     if (
       !isRecord(objective) ||
       typeof objective.objectiveId !== "string" ||
+      !UUID_V4.test(objective.objectiveId) ||
+      !isWorkTitle(objective.title) ||
       objective.objectiveId <= previous
     )
       throw new Error("workbench_objective_page_invalid");
     const keys = Object.keys(objective).sort().join(",");
     if ("deleting" in objective) {
-      if (
-        keys !== "deleting,objectiveId" ||
-        !RESOURCE_ID.test(objective.objectiveId) ||
-        objective.deleting !== true
-      )
+      if (keys !== "deleting,objectiveId,title" || objective.deleting !== true)
         throw new Error("workbench_objective_page_invalid");
     } else if (
-      (keys !== "coordinationState,objectiveId,workspaceId" &&
-        (keys !== "coordinationState,milestoneId,objectiveId,workspaceId" ||
+      (keys !== "coordinationState,objectiveId,title,workspaceId" &&
+        (keys !==
+          "coordinationState,milestoneId,objectiveId,title,workspaceId" ||
           !isMilestoneId(objective.milestoneId))) ||
       !isWorkObjectiveSummary(
         objective.objectiveId,
@@ -252,6 +251,14 @@ export function validateMilestoneIds(
   return ids;
 }
 
+function isWorkTitle(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    !/[\u0000-\u001f\u007f\u2028\u2029]/u.test(value)
+  );
+}
+
 export function validateWorkTaskPage(
   value: unknown,
   cursor: string,
@@ -267,14 +274,14 @@ export function validateWorkTaskPage(
   for (const task of value.tasks) {
     if (
       !isRecord(task) ||
-      Object.keys(task).sort().join(",") !== "objectiveId,taskId" ||
+      Object.keys(task).sort().join(",") !== "objectiveId,taskId,title" ||
       typeof task.taskId !== "string" ||
-      !RESOURCE_ID.test(task.taskId) ||
+      !UUID_V4.test(task.taskId) ||
+      !isWorkTitle(task.title) ||
       task.taskId <= previous ||
       !(
         task.objectiveId === null ||
-        (typeof task.objectiveId === "string" &&
-          RESOURCE_ID.test(task.objectiveId))
+        (typeof task.objectiveId === "string" && UUID_V4.test(task.objectiveId))
       )
     )
       throw Error("workbench_task_page_invalid");
@@ -444,6 +451,7 @@ export function validateWorkObjectiveProgress(
   if (
     !isRecord(value) ||
     value.objectiveId !== objectiveId ||
+    !UUID_V4.test(objectiveId) ||
     !Array.isArray(value.tasks) ||
     !Array.isArray(value.availableActions) ||
     new Set(value.availableActions).size !== value.availableActions.length ||
@@ -463,9 +471,10 @@ export function validateWorkObjectiveProgress(
   for (const task of value.tasks) {
     if (
       !isRecord(task) ||
-      Object.keys(task).sort().join(",") !== "attempt,taskId" ||
+      Object.keys(task).sort().join(",") !== "attempt,taskId,title" ||
       typeof task.taskId !== "string" ||
-      !RESOURCE_ID.test(task.taskId) ||
+      !UUID_V4.test(task.taskId) ||
+      !isWorkTitle(task.title) ||
       taskIds.has(task.taskId)
     )
       throw new Error("workbench_objective_progress_invalid");
@@ -1949,7 +1958,7 @@ function isWorkbenchModelCatalog(value: unknown): boolean {
  * @security 任意Methodを呼ばない。
  * @concurrency N/A: 同期検査だけ。
  */
-function record(value: unknown): Record<string, unknown> | null {
+function readPlainRecord(value: unknown): Record<string, unknown> | null {
   try {
     if (
       !value ||
@@ -1992,7 +2001,7 @@ export function validateManagementResponse(
   value: unknown,
   view: ManagementView | "mutation",
 ): ManagementResult {
-  const result = record(value);
+  const result = readPlainRecord(value);
   if (!result) throw new Error("workbench_management_result_invalid");
   const keys = Object.keys(result).sort().join(",");
   /**
@@ -2153,7 +2162,7 @@ export function validateManagementResponse(
     isManagementRevision(result.revision)
   ) {
     if (view === "current") {
-      const user = record(result.user);
+      const user = readPlainRecord(result.user);
       valid =
         keys === "revision,status,user" &&
         user !== null &&
@@ -2167,7 +2176,7 @@ export function validateManagementResponse(
         keys === ["status", "revision", field].sort().join(",") &&
         Array.isArray(result[field]) &&
         result[field].every((entry: unknown) => {
-          const item = record(entry);
+          const item = readPlainRecord(entry);
           if (!item) return false;
           const fields = Object.keys(item).sort().join(",");
           return view === "users"
@@ -2181,7 +2190,9 @@ export function validateManagementResponse(
         new Set(
           result[field].map(
             (entry: unknown) =>
-              record(entry)?.[view === "users" ? "userId" : "repositoryId"],
+              readPlainRecord(entry)?.[
+                view === "users" ? "userId" : "repositoryId"
+              ],
           ),
         ).size === result[field].length;
     }

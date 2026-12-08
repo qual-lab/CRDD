@@ -45,7 +45,7 @@ AI Adapterが内部検査を終えた観測は、Executorの`CompletionResult`�
 
 | 境界 | 所有者と確認 |
 |---|---|
-| 公開入口 | Serverがリポジトリ、主体、作業領域を認可する。HTTPとMCPは同じ業務操作を呼ぶ。単体CLIの単発Taskも同じ試行処理を使うが、調停や認可監視を常駐させない。 |
+| 公開入口 | Serverがリポジトリ、主体、作業領域を認可する。HTTPとMCPは同じ業務操作を呼ぶ。管理CLIは診断・認証・回復・保守に限り、単発Taskの試行を受け付けない。 |
 | 対象の配置 | Version Controlが登録と作業ツリーを照合する。保存先のリポジトリと実際に編集する作業ツリーは分け、Coordinatorは確認済みの対象へだけ引き渡す。 |
 | 定義と試行 | 実行モデルがObjective、Task、試行、待機行列、判断と保存上の回復を扱う。 |
 | 実行と回復 | CoordinatorがTaskの引渡し、調停、段階の順序、同じ操作への回復を扱い、ExecutorとDocker隔離がProcess・環境・資源を実際に処置する。 |
@@ -129,11 +129,11 @@ Objectiveが同じ作業領域で論理的な所有権を保持していても�
 
 | 境界 | 実装担当 | 対応する試験 |
 |---|---|---|
-| 定義、受付、引渡しと排他 | 実行モデルの `work/definition.ts`、`work/admission.ts`、`work/handoff.ts`、`work/lock.ts` | [受付と再入場](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[引渡し](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[ファイルの排他](../../../40_Develop/lock/tests/integration/file-lock.contract.test.ts) |
-| 判断の要求・回答・適用・照会 | 実行モデルの `work/admission.ts` が判断の受付と継続判断の適用を、`work/decision.ts` が判断記録・回答・成果受入の適用・閉鎖・照会を担う。Coordinatorは現在認可した操作を渡す。 | [同じ回答の再送と待機行列の不明](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[HTTPの契約](../../../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
+| 定義、受付、引渡しと排他 | 実行モデルの `definition/crud.ts`、`attempt/crud.ts`、`attempt/handoff.ts`、`store/lock.ts` | [受付と再入場](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[引渡し](../../../40_Develop/execution-model/tests/integration/work-handoff.contract.test.ts)、[ファイルの排他](../../../40_Develop/lock/tests/integration/file-lock.contract.test.ts) |
+| 判断の要求・回答・適用・照会 | 実行モデルの `decision/crud.ts` が判断の受付・記録・回答・成果受入の適用・閉鎖・照会を、`attempt/continuation.ts` が継続判断の適用を担う。Coordinatorは現在認可した操作を渡す。 | [同じ回答の再送と待機行列の不明](../../../40_Develop/execution-model/tests/integration/work-admission.contract.test.ts)、[HTTPの契約](../../../40_Develop/crdd-server/tests/integration/http-execution-definition.contract.test.ts) |
 | 試行と調停、レビュー、取消 | Coordinatorの `lifecycle/workspace.ts`、`lifecycle/work-review.ts` | [試行、判断待ち、回収](../../../40_Develop/coordinator/tests/integration/work-attempt-execution.contract.test.ts)、[公開入口から並行試行](../../../40_Develop/crdd-server/tests/system/work-attempt-parallel.integration.test.ts) |
-| 回復・診断 | Coordinatorの `lifecycle/environment.ts`、`lifecycle/query.ts`、実行モデルの `work/lifecycle.ts` | [回復・応答不明](../../../40_Develop/coordinator/tests/integration/docker-probe-completion.contract.test.ts)、[回復の公開操作](../../../40_Develop/coordinator/tests/system/recovery-matrix.contract.test.ts)、[段階通知](../../../40_Develop/crdd-server/tests/integration/workspace-task-diagnostic.contract.test.ts) |
-| Workbench、HTTP、MCPの共通入口 | CRDD Serverの `service/work-attempt-execution.ts` と各通信入口 | [MCPの契約](../../../40_Develop/crdd-server/tests/integration/mcp-protocol.contract.test.ts)、[stdioの公開操作](../../../40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts) |
+| 回復・診断 | Coordinatorの `lifecycle/environment.ts`、`lifecycle/query.ts`、実行モデルの `attempt/settlement.ts` | [回復・応答不明](../../../40_Develop/coordinator/tests/integration/docker-probe-completion.contract.test.ts)、[回復の公開操作](../../../40_Develop/coordinator/tests/system/recovery-matrix.contract.test.ts)、[段階通知](../../../40_Develop/crdd-server/tests/integration/workspace-task-diagnostic.contract.test.ts) |
+| Workbench、HTTP、MCPの共通入口 | CRDD Serverの `service/attempt.ts` と各通信入口 | [MCPの契約](../../../40_Develop/crdd-server/tests/integration/mcp-protocol.contract.test.ts)、[stdioの公開操作](../../../40_Develop/crdd-server/tests/system/stdio-transport.integration.test.ts) |
 | 作業領域とGit操作 | CRDD Server、Version Control | [作業領域の公開操作](../../../40_Develop/crdd-server/tests/integration/workspace-operation.contract.test.ts)、[作業ツリーの実Git試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts) |
 
 ## 13. 完了条件

@@ -10,9 +10,9 @@ import type { LockResult } from "@qual-lab/crdd-lock";
 import * as boundary from "../../src/lifecycle/attempt.ts";
 import { PURPOSES } from "../../src/lifecycle/attempt.ts";
 import {
-  rememberAttemptResourcesClosed,
-  rememberReleasedAttemptCompletion,
-  settleAttemptHomeLease,
+  confirmAttemptResourcesClosed,
+  finalizeAttemptCompletion,
+  releaseAttemptHome,
 } from "../../src/lifecycle/cleanup.ts";
 import type {
   AttemptCompletionResult,
@@ -24,7 +24,7 @@ import { attemptPlan } from "./attempt-plan.ts";
 
 /** 資源の観測だけを代役にし、渡された元のHome Leaseを本番と同じ接続で解放する。 */
 export function prepareFixtureAttemptHomeRelease(
-  before: AttemptTerminalObservation,
+  observation: AttemptTerminalObservation,
   lease: HomeLease,
   homeBinding: string,
   status: "completed" | "cancelled" = "cancelled",
@@ -32,9 +32,9 @@ export function prepareFixtureAttemptHomeRelease(
   reviewFindings: AttemptCompletionResult["reviewFindings"] = null,
   reviewSummary?: string,
 ) {
-  rememberAttemptResourcesClosed(before, lease, homeBinding);
-  return () => {
-    const after = settleAttemptHomeLease(lease, before, homeBinding, true);
+  const before = confirmAttemptResourcesClosed(observation, lease, homeBinding);
+  const release = () => {
+    const after = releaseAttemptHome(before);
     const completion = boundary.createCompletionResult({
       ...after,
       status,
@@ -50,9 +50,12 @@ export function prepareFixtureAttemptHomeRelease(
       reviewFindings,
       subscriptionAuthConfirmed: false,
     });
-    rememberReleasedAttemptCompletion(completion, after, reviewSummary);
-    return { after, completion };
+    return {
+      after,
+      completion: finalizeAttemptCompletion(completion, after, reviewSummary),
+    };
   };
+  return { before, release };
 }
 
 /** 本番と同じ入力構築を実行し、共通DIだけを有限代役へ置換する。
@@ -340,7 +343,8 @@ export function createAttemptExecutionFixture(
   };
   const management = {};
   const reference = {
-    recoveryId: `docker-task.${plan.stableLogicalHomeBindingHash}.${"b".repeat(64)}.${"c".repeat(64)}`,
+    recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+    homeBinding: plan.stableLogicalHomeBindingHash,
     recoveryCapability: {},
   };
   let currentControl: unknown = null;

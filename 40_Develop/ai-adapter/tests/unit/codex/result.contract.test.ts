@@ -1,23 +1,25 @@
-import { inspectCodexExecutionObservation } from "../../support/ai-adapter-test.ts";
-import { parseExecutionContent } from "../../../src/provider/result.ts";
-import { extractProviderResult } from "../../../src/provider/result.ts";
 /**
- * ai-adapter:unit:codex-structured-resultの検証範囲を定義する。
+ * Codexの構造化出力から試行結果を取り出す契約を確認する。
  *
  * @packageDocumentation
- * @responsibility ai-adapter:unit:codex-structured-resultが所有する検証責務を実行する。
+ * @responsibility 出力の形式、完了の観測、有効な結果と拒否の分類を照合する。
  * @trace ERB-UT-032
  * @level UT
  * @scope codex、structured、result
  * @boundary ERB-UT-032=N/A: Provider結果の純粋解析・変換であり外部実行境界を持たない。
  */
+import { inspectCodexExecutionObservation } from "../../support/ai-adapter-test.ts";
+import {
+  extractProviderResult,
+  parseExecutionContent,
+} from "../../../src/provider/result.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
 import {
   describeCodexStructuredResultContract,
-  normalizeCodexStructuredResult,
+  parseCodexProbeResult,
 } from "../../../src/codex/result.ts";
 
 /**
@@ -426,7 +428,7 @@ test("既知Warning文面は補助一致だけを返し未知のerrorを警告�
  * @boundary ERB-UT-032=N/A: AI Adapter内の純粋解析・変換。
  */
 test("Codexの単一exact Resultだけを正規化する", () => {
-  const result = normalizeCodexStructuredResult('{"status":true}\n');
+  const result = parseCodexProbeResult('{"status":true}\n');
   assert.equal(result.status, "confirmed");
   assert.deepEqual(result.normalizedResult, { status: true });
   assert.equal(result.rawOutputReported, false);
@@ -452,7 +454,7 @@ test("false・余分なkey・重複key・複数documentを拒否する", () => {
     '{"status":true}{"status":true}',
     "not-json",
   ]) {
-    assert.equal(normalizeCodexStructuredResult(raw).status, "blocked");
+    assert.equal(parseCodexProbeResult(raw).status, "blocked");
   }
 });
 
@@ -493,7 +495,7 @@ test("Codex結果は16KiBを含む上限以下だけを受理する", () => {
   for (const bytes of [16_383, 16_384, 16_385]) {
     const input = document + " ".repeat(bytes - Buffer.byteLength(document));
     assert.equal(Buffer.byteLength(input, "utf8"), bytes);
-    const result = normalizeCodexStructuredResult(input);
+    const result = parseCodexProbeResult(input);
     assert.deepEqual(result, {
       status: bytes <= 16_384 ? "confirmed" : "blocked",
       normalizedResult: bytes <= 16_384 ? { status: true } : null,

@@ -6,15 +6,10 @@
  * @boundary CLIと既存の正式API。importだけでは受付・実行しない。
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
-import {
-  isPrincipalId,
-  parseDockerTaskRecoveryId,
-} from "@qual-lab/crdd-execution-model";
+import { parseDockerTaskRecoveryId } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
@@ -35,77 +30,48 @@ import {
   retainRepair,
 } from "../api.ts";
 import { classifyDoctorOperationInitializationFailure } from "../lifecycle/environment.ts";
-import {
-  inspectTaskRunRequest,
-  parseUnambiguousJsonDocument,
-  snapshotPlainArray,
-} from "../lifecycle/validation.ts";
-import { executeLocalTask } from "./task.ts";
+import { snapshotPlainArray } from "../lifecycle/validation.ts";
 
 /**
- * file-snapshotで使用するStable File Identityの値契約を定義する。
+ * 管理CLIで使用するCli Signalの値契約を定義する。
  *
- * @responsibility Stable File IdentityのProperty、Identity、状態制約を型境界として所有する。
- * @trace ARCH-000014
- * @shape StableFileIdentityが表すProperty、識別子およびRelationを型として固定する。
- * @invariant StableFileIdentityで宣言した値と責務の対応を維持する。
- * @boundary N/A: StableFileIdentityの宣言は外部境界を開かない。
- * @security StableFileIdentityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @compatibility StableFileIdentityの利用側は宣言済みPropertyと型制約だけへ依存する。
- */
-export type StableFileIdentity = Readonly<{
-  dev: bigint;
-  ino: bigint;
-  birthtimeNs: bigint;
-  ctimeNs: bigint;
-  mtimeNs: bigint;
-  size: bigint;
-  mode: bigint;
-}>;
-
-/**
- * task-cli-cancellationで使用するTask Cli Signalの値契約を定義する。
- *
- * @responsibility Task Cli SignalのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility Cli SignalのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000004
- * @shape TaskCliSignalが表すProperty、識別子およびRelationを型として固定する。
- * @invariant TaskCliSignalで宣言した値と責務の対応を維持する。
- * @boundary N/A: TaskCliSignalの宣言は外部境界を開かない。
- * @security N/A: TaskCliSignalはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility TaskCliSignalの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape CliSignalが表すProperty、識別子およびRelationを型として固定する。
+ * @invariant CliSignalで宣言した値と責務の対応を維持する。
+ * @boundary N/A: CliSignalの宣言は外部境界を開かない。
+ * @security N/A: CliSignalはAuthority、秘密値または信頼判断を扱わない。
+ * @compatibility CliSignalの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-type TaskCliSignal = (typeof taskCliSignals)[number];
+type CliSignal = (typeof cliSignals)[number];
 
 /**
- * task-cli-cancellationで使用するTask Cli Signal Listenerの値契約を定義する。
+ * 管理CLIで使用するCli Signal Listenerの値契約を定義する。
  *
- * @responsibility Task Cli Signal ListenerのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility Cli Signal ListenerのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000004
- * @shape TaskCliSignalListenerが表すProperty、識別子およびRelationを型として固定する。
- * @invariant TaskCliSignalListenerで宣言した値と責務の対応を維持する。
- * @boundary N/A: TaskCliSignalListenerの宣言は外部境界を開かない。
- * @security N/A: TaskCliSignalListenerはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility TaskCliSignalListenerの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape CliSignalListenerが表すProperty、識別子およびRelationを型として固定する。
+ * @invariant CliSignalListenerで宣言した値と責務の対応を維持する。
+ * @boundary N/A: CliSignalListenerの宣言は外部境界を開かない。
+ * @security N/A: CliSignalListenerはAuthority、秘密値または信頼判断を扱わない。
+ * @compatibility CliSignalListenerの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-type TaskCliSignalListener = () => void;
+type CliSignalListener = () => void;
 
 /**
- * task-cli-cancellationで使用するTask Cli Signal Portの値契約を定義する。
+ * 管理CLIで使用するCli Signal Portの値契約を定義する。
  *
- * @responsibility Task Cli Signal PortのProperty、Identity、状態制約を型境界として所有する。
+ * @responsibility Cli Signal PortのProperty、Identity、状態制約を型境界として所有する。
  * @trace ARCH-000004
- * @shape TaskCliSignalPortが表すProperty、識別子およびRelationを型として固定する。
- * @invariant TaskCliSignalPortで宣言した値と責務の対応を維持する。
- * @boundary N/A: TaskCliSignalPortの宣言は外部境界を開かない。
- * @security N/A: TaskCliSignalPortはAuthority、秘密値または信頼判断を扱わない。
- * @compatibility TaskCliSignalPortの利用側は宣言済みPropertyと型制約だけへ依存する。
+ * @shape CliSignalPortが表すProperty、識別子およびRelationを型として固定する。
+ * @invariant CliSignalPortで宣言した値と責務の対応を維持する。
+ * @boundary N/A: CliSignalPortの宣言は外部境界を開かない。
+ * @security N/A: CliSignalPortはAuthority、秘密値または信頼判断を扱わない。
+ * @compatibility CliSignalPortの利用側は宣言済みPropertyと型制約だけへ依存する。
  */
-type TaskCliSignalPort = Readonly<{
-  on: (signal: TaskCliSignal, listener: TaskCliSignalListener) => void;
-  removeListener: (
-    signal: TaskCliSignal,
-    listener: TaskCliSignalListener,
-  ) => void;
+type CliSignalPort = Readonly<{
+  on: (signal: CliSignal, listener: CliSignalListener) => void;
+  removeListener: (signal: CliSignal, listener: CliSignalListener) => void;
 }>;
 
 /**
@@ -147,11 +113,9 @@ export class UsageError extends Error {
   readonly usage = true;
 }
 
-const MAXIMUM_TASK_REQUEST_BYTES = 128 * 1024;
-
 const intrinsicPromiseThen = Promise.prototype.then;
 
-const taskCliSignals = ["SIGINT", "SIGTERM"] as const;
+const cliSignals = ["SIGINT", "SIGTERM"] as const;
 
 /**
  * responseを決定する。
@@ -320,213 +284,22 @@ export function parseDoctorArguments(
 }
 
 /**
- * Bounded Task Request From Stdinを読み取る。
+ * Cli Cancellation Latchを構築する。
  *
- * @responsibility Bounded Task Request From Stdinの読取り元、上限、読取不能時の結果境界を所有する。
- * @trace ARCH-000004
- * @input N/A: 実行時引数を受け取らない。
- * @returns readBoundedTaskRequestFromStdinの計算結果を返す。
- * @precondition 「N/A: 実行時引数を受け取らない。」がreadBoundedTaskRequestFromStdinの入力契約を満たす。
- * @postcondition readBoundedTaskRequestFromStdinの責務を完了した結果だけを返す。
- * @effect readBoundedTaskRequestFromStdinはFilesystemの読取りまたは書込みを実行する。
- * @failure readBoundedTaskRequestFromStdinは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant readBoundedTaskRequestFromStdinは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security N/A: readBoundedTaskRequestFromStdinはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: readBoundedTaskRequestFromStdinは共有非同期状態を持たない同期処理である。
- */
-export function readBoundedTaskRequestFromStdin() {
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-  const buffer = Buffer.alloc(8 * 1024);
-  for (;;) {
-    const readBytes = fs.readSync(0, buffer, 0, buffer.length, null);
-    if (readBytes === 0) break;
-    totalBytes += readBytes;
-    if (totalBytes > MAXIMUM_TASK_REQUEST_BYTES) {
-      throw new UsageError("task_request_too_large");
-    }
-    chunks.push(Buffer.from(buffer.subarray(0, readBytes)));
-  }
-  let source: string;
-  try {
-    source = new TextDecoder("utf-8", { fatal: true }).decode(
-      Buffer.concat(chunks, totalBytes),
-    );
-  } catch {
-    throw new UsageError("task_request_invalid_utf8");
-  }
-  const parsed = parseUnambiguousJsonDocument(source);
-  if (!parsed) throw new UsageError("task_request_invalid_json");
-  return parsed;
-}
-
-/**
- * identityを決定する。
- *
- * @responsibility identityの導出に必要な入力、判定規則、返却結果の境界を所有する。
- * @trace ARCH-000014
- * @input metadata: fs.BigIntStats
- * @returns identityの計算結果を返す。
- * @precondition 「metadata: fs.BigIntStats」がidentityの入力契約を満たす。
- * @postcondition identityの責務を完了した結果だけを返す。
- * @effect N/A: identityは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure identityは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant identityは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: identityはProcess内の同一Subsystemで完結する。
- * @security identityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: identityは共有非同期状態を持たない同期処理である。
- */
-function identity(metadata: fs.BigIntStats) {
-  const ino = normalizeFileId(metadata.ino);
-  if (
-    !metadata.isFile() ||
-    metadata.isSymbolicLink() ||
-    typeof ino !== "bigint" ||
-    metadata.dev <= 0n ||
-    ino <= 0n ||
-    metadata.birthtimeNs <= 0n ||
-    metadata.size <= 0n
-  )
-    throw new Error("file_snapshot_invalid");
-  return Object.freeze({
-    dev: metadata.dev,
-    ino,
-    birthtimeNs: metadata.birthtimeNs,
-    ctimeNs: metadata.ctimeNs,
-    mtimeNs: metadata.mtimeNs,
-    size: metadata.size,
-    mode: metadata.mode,
-  });
-}
-
-/**
- * Windowsの符号付き64bit File IDを同じ実体の符号なし表現に揃える。
- * @responsibility Readerと保存Writerの同一性比較で同じ表現規則を使う。
- * @trace ARCH-000014
- * @input ino: OSから観測したFile ID。
- * @returns Windowsの有効な負の64bit表現だけを正規化する。
- * @precondition 呼出し側がFile Identity全体の妥当性を検査する。
- * @postcondition 同じ64bit IDの意味を変えず、範囲外の値を補正しない。
- * @effect N/A: 入力値だけを変換する。
- * @failure N/A: 不正値の拒否は呼出し側が所有する。
- * @invariant Windows以外と他のIdentity項目を変更しない。
- * @boundary Process内の保存部品。
- * @security 異なるFile IDを同一と扱わない。
- * @concurrency N/A: 共有状態を持たない。
- */
-function normalizeFileId(ino: bigint): bigint {
-  return process.platform === "win32" &&
-    typeof ino === "bigint" &&
-    ino >= -(1n << 63n) &&
-    ino < 0n
-    ? BigInt.asUintN(64, ino)
-    : ino;
-}
-
-/**
- * Stable File Identityが同一かを判定する。
- *
- * @responsibility Stable File Identityの同一性Propertyと一致／不一致境界を所有する。
- * @trace ARCH-000014
- * @input left: StableFileIdentity、right: StableFileIdentity
- * @returns sameStableFileIdentityの計算結果を返す。
- * @precondition 「left: StableFileIdentity、right: StableFileIdentity」がsameStableFileIdentityの入力契約を満たす。
- * @postcondition sameStableFileIdentityの責務を完了した結果だけを返す。
- * @effect N/A: sameStableFileIdentityは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: sameStableFileIdentityは独自の失敗分岐を所有しない。
- * @invariant sameStableFileIdentityは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: sameStableFileIdentityはProcess内の同一Subsystemで完結する。
- * @security sameStableFileIdentityはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: sameStableFileIdentityは共有非同期状態を持たない同期処理である。
- */
-export function sameStableFileIdentity(
-  left: StableFileIdentity,
-  right: StableFileIdentity,
-) {
-  return (
-    left.dev === right.dev &&
-    normalizeFileId(left.ino) === normalizeFileId(right.ino) &&
-    left.birthtimeNs === right.birthtimeNs &&
-    left.ctimeNs === right.ctimeNs &&
-    left.mtimeNs === right.mtimeNs &&
-    left.size === right.size &&
-    left.mode === right.mode
-  );
-}
-
-/**
- * Stable File Snapshotを読み取る。
- *
- * @responsibility Stable File Snapshotの読取り元と読取不能時の結果境界を所有する。
- * @trace ARCH-000014
- * @input file: string
- * @returns readStableFileSnapshotの計算結果を返す。
- * @precondition 「file: string」がreadStableFileSnapshotの入力契約を満たす。
- * @postcondition readStableFileSnapshotの責務を完了した結果だけを返す。
- * @effect Filesystemを読み取り、読取り用descriptorを開閉する。書込みは行わない。
- * @failure readStableFileSnapshotは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant readStableFileSnapshotは宣言した境界以外へEffectを拡張しない。
- * @boundary FilesystemとProcess内Domain処理の境界。
- * @security readStableFileSnapshotはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: readStableFileSnapshotは共有非同期状態を持たない同期処理である。
- */
-export function readStableFileSnapshot(file: string) {
-  if (!path.isAbsolute(file)) throw new Error("file_snapshot_invalid");
-  const resolved = path.resolve(file);
-  const before = identity(fs.lstatSync(resolved, { bigint: true }));
-  if (fs.realpathSync.native(resolved) !== resolved)
-    throw new Error("file_snapshot_invalid");
-  const descriptor = fs.openSync(resolved, fs.constants.O_RDONLY);
-  try {
-    const opened = identity(fs.fstatSync(descriptor, { bigint: true }));
-    if (!sameStableFileIdentity(before, opened))
-      throw new Error("file_snapshot_changed");
-    const chunks: Buffer[] = [];
-    const buffer = Buffer.allocUnsafe(64 * 1024);
-    let byteLength = 0;
-    while (true) {
-      const count = fs.readSync(descriptor, buffer, 0, buffer.length, null);
-      if (count === 0) break;
-      byteLength += count;
-      chunks.push(Buffer.from(buffer.subarray(0, count)));
-    }
-    const after = identity(fs.fstatSync(descriptor, { bigint: true }));
-    const pathAfter = identity(fs.lstatSync(resolved, { bigint: true }));
-    if (
-      byteLength !== Number(opened.size) ||
-      !sameStableFileIdentity(opened, after) ||
-      !sameStableFileIdentity(opened, pathAfter) ||
-      fs.realpathSync.native(resolved) !== resolved
-    )
-      throw new Error("file_snapshot_changed");
-    return Object.freeze({
-      path: resolved,
-      identity: opened,
-      bytes: Buffer.concat(chunks, byteLength),
-    });
-  } finally {
-    fs.closeSync(descriptor);
-  }
-}
-
-/**
- * Task Cli Cancellation Latchを構築する。
- *
- * @responsibility Task Cli Cancellation Latchの構築入力、生成結果、不正入力の拒否境界を所有する。
+ * @responsibility Cli Cancellation Latchの構築入力、生成結果、不正入力の拒否境界を所有する。
  * @trace ARCH-000004
  * @input requestCancellation: () => Promise<unknown>
- * @returns createTaskCliCancellationLatchの計算結果を返す。
- * @precondition 「requestCancellation: () => Promise<unknown>」がcreateTaskCliCancellationLatchの入力契約を満たす。
- * @postcondition createTaskCliCancellationLatchの責務を完了した結果だけを返す。
- * @effect N/A: createTaskCliCancellationLatchは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure createTaskCliCancellationLatchは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant createTaskCliCancellationLatchは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: createTaskCliCancellationLatchはProcess内の同一Subsystemで完結する。
- * @security N/A: createTaskCliCancellationLatchはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency createTaskCliCancellationLatchは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @returns createCliCancellationLatchの計算結果を返す。
+ * @precondition 「requestCancellation: () => Promise<unknown>」がcreateCliCancellationLatchの入力契約を満たす。
+ * @postcondition createCliCancellationLatchの責務を完了した結果だけを返す。
+ * @effect N/A: createCliCancellationLatchは入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @failure createCliCancellationLatchは入力不正または下位処理の失敗を呼出し側へ返す。
+ * @invariant createCliCancellationLatchは入力から導いた結果以外の共有状態を変更しない。
+ * @boundary N/A: createCliCancellationLatchはProcess内の同一Subsystemで完結する。
+ * @security N/A: createCliCancellationLatchはAuthority、秘密値または信頼判断を扱わない。
+ * @concurrency createCliCancellationLatchは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
-export function createTaskCliCancellationLatch(
+export function createCliCancellationLatch(
   requestCancellation: () => Promise<unknown>,
 ) {
   let cancellationPromise: Promise<unknown> | null = null;
@@ -543,7 +316,7 @@ export function createTaskCliCancellationLatch(
         Object.getPrototypeOf(observed) !== Promise.prototype ||
         Object.getOwnPropertyDescriptor(observed, "then") !== undefined
       )
-        throw new Error("task_cli_cancellation_promise_invalid");
+        throw new Error("cli_cancellation_promise_invalid");
       cancellationPromise = observed;
     } catch (error) {
       cancellationPromise = Promise.reject(error);
@@ -557,7 +330,7 @@ export function createTaskCliCancellationLatch(
       );
     } catch {
       cancellationPromise = Promise.reject(
-        new Error("task_cli_cancellation_observer_failed"),
+        new Error("cli_cancellation_observer_failed"),
       );
       void intrinsicPromiseThen.call(
         cancellationPromise,
@@ -575,33 +348,33 @@ export function createTaskCliCancellationLatch(
 }
 
 /**
- * Task Cli Cancellation Signals To PortをIdentityへ結合する。
+ * Cli Cancellation Signals To PortをIdentityへ結合する。
  *
- * @responsibility Task Cli Cancellation Signals To Portの結合条件、相関Identity、不一致の拒否境界を所有する。
+ * @responsibility Cli Cancellation Signals To Portの結合条件、相関Identity、不一致の拒否境界を所有する。
  * @trace ARCH-000004
- * @input port: TaskCliSignalPort、requestCancellation: () => Promise<unknown>
- * @returns bindTaskCliCancellationSignalsToPortの計算結果を返す。
- * @precondition 「port: TaskCliSignalPort、requestCancellation: () => Promise<unknown>」がbindTaskCliCancellationSignalsToPortの入力契約を満たす。
- * @postcondition bindTaskCliCancellationSignalsToPortの責務を完了した結果だけを返す。
+ * @input port: CliSignalPort、requestCancellation: () => Promise<unknown>
+ * @returns bindCliCancellationSignalsToPortの計算結果を返す。
+ * @precondition 「port: CliSignalPort、requestCancellation: () => Promise<unknown>」がbindCliCancellationSignalsToPortの入力契約を満たす。
+ * @postcondition bindCliCancellationSignalsToPortの責務を完了した結果だけを返す。
  * @effect 指定Portへ同一Listenerを登録し、Signal時に取消を要求する。登録失敗時は登録済みListenerを解除する。
  * @failure 登録・解除の失敗は非成功で返し、取消の同期throw・rejectは既存Latchで観測する。
  * @invariant 重複Signalを一回の取消と同じPromiseへ収束し、解除不明を成功へ畳まない。
  * @boundary CLI Signalの登録先と単発実行の取消境界。
- * @security N/A: bindTaskCliCancellationSignalsToPortはAuthority、秘密値または信頼判断を扱わない。
+ * @security N/A: bindCliCancellationSignalsToPortはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency Signal登録中の通知・重複通知・取消待機とfinally解除を同じLatchに結合する。
  */
-export function bindTaskCliCancellationSignalsToPort(
-  port: TaskCliSignalPort,
+export function bindCliCancellationSignalsToPort(
+  port: CliSignalPort,
   requestCancellation: () => Promise<unknown>,
 ) {
-  const cancellation = createTaskCliCancellationLatch(requestCancellation);
+  const cancellation = createCliCancellationLatch(requestCancellation);
   const cancel = () => void cancellation.request();
-  const registered = new Set<TaskCliSignal>();
+  const registered = new Set<CliSignal>();
   let isReleaseAttempted = false;
 
   const removeRegisteredListeners = () => {
-    const failures: TaskCliSignal[] = [];
-    for (const signal of taskCliSignals) {
+    const failures: CliSignal[] = [];
+    for (const signal of cliSignals) {
       if (!registered.has(signal)) continue;
       try {
         port.removeListener(signal, cancel);
@@ -618,7 +391,7 @@ export function bindTaskCliCancellationSignalsToPort(
   };
 
   try {
-    for (const signal of taskCliSignals) {
+    for (const signal of cliSignals) {
       port.on(signal, cancel);
       registered.add(signal);
     }
@@ -651,7 +424,7 @@ export function bindTaskCliCancellationSignalsToPort(
     listener: cancel,
     rollback: Object.freeze({
       status: "released" as const,
-      failedSignals: Object.freeze([] as TaskCliSignal[]),
+      failedSignals: Object.freeze([] as CliSignal[]),
     }),
     unbind: () => {
       if (isReleaseAttempted)
@@ -667,25 +440,25 @@ export function bindTaskCliCancellationSignalsToPort(
 }
 
 /**
- * Task Cli Cancellation SignalsをIdentityへ結合する。
+ * Cli Cancellation SignalsをIdentityへ結合する。
  *
- * @responsibility Task Cli Cancellation Signalsの結合条件、相関Identity、不一致の拒否境界を所有する。
+ * @responsibility Cli Cancellation Signalsの結合条件、相関Identity、不一致の拒否境界を所有する。
  * @trace ARCH-000004
  * @input requestCancellation: () => Promise<unknown>
- * @returns bindTaskCliCancellationSignalsの計算結果を返す。
- * @precondition 「requestCancellation: () => Promise<unknown>」がbindTaskCliCancellationSignalsの入力契約を満たす。
- * @postcondition bindTaskCliCancellationSignalsの責務を完了した結果だけを返す。
- * @effect bindTaskCliCancellationSignalsは外部ProcessまたはRuntime境界の操作を呼び出す。
- * @failure N/A: bindTaskCliCancellationSignalsは独自の失敗分岐を所有しない。
- * @invariant bindTaskCliCancellationSignalsは宣言した境界以外へEffectを拡張しない。
+ * @returns bindCliCancellationSignalsの計算結果を返す。
+ * @precondition 「requestCancellation: () => Promise<unknown>」がbindCliCancellationSignalsの入力契約を満たす。
+ * @postcondition bindCliCancellationSignalsの責務を完了した結果だけを返す。
+ * @effect bindCliCancellationSignalsは外部ProcessまたはRuntime境界の操作を呼び出す。
+ * @failure N/A: bindCliCancellationSignalsは独自の失敗分岐を所有しない。
+ * @invariant bindCliCancellationSignalsは宣言した境界以外へEffectを拡張しない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
- * @security N/A: bindTaskCliCancellationSignalsはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: bindTaskCliCancellationSignalsは共有非同期状態を持たない同期処理である。
+ * @security N/A: bindCliCancellationSignalsはAuthority、秘密値または信頼判断を扱わない。
+ * @concurrency N/A: bindCliCancellationSignalsは共有非同期状態を持たない同期処理である。
  */
-export function bindTaskCliCancellationSignals(
+export function bindCliCancellationSignals(
   requestCancellation: () => Promise<unknown>,
 ) {
-  return bindTaskCliCancellationSignalsToPort(
+  return bindCliCancellationSignalsToPort(
     Object.freeze({
       on: (signal, listener) => process.on(signal, listener),
       removeListener: (signal, listener) =>
@@ -815,6 +588,13 @@ function plainRecord(value: unknown): Readonly<Record<string, unknown>> | null {
  * @security N/A: plainArrayはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency N/A: plainArrayは共有非同期状態を持たない同期処理である。
  */
+function isTechnicalExecutionRecoveryId(value: string) {
+  return (
+    parseDockerTaskRecoveryId(value) !== null ||
+    /^host-operation\.OP-[0-9]{6,39}$/u.test(value)
+  );
+}
+
 function plainArray(value: unknown): readonly unknown[] {
   return Array.isArray(value) && !types.isProxy(value) ? value : [];
 }
@@ -1027,14 +807,14 @@ export function renderDockerRecoveryDoctorReport(
           throw new Error("diagnostic_failed");
       } else {
         if (typeof value !== "string") throw new Error("diagnostic_failed");
+        if (key === "recoveryId" && !isTechnicalExecutionRecoveryId(value))
+          throw new Error("diagnostic_failed");
         const pattern =
-          key === "recoveryId"
-            ? /^(?:docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}|host-operation\.OP-[0-9]{6,39})$/u
-            : key === "workRecoveryId"
-              ? /^work-write\.[a-f0-9]{64}$/u
-              : key === "contract"
-                ? null
-                : /^[a-z0-9_]{1,160}$/u;
+          key === "workRecoveryId"
+            ? /^work-write\.[a-f0-9]{64}$/u
+            : key === "contract" || key === "recoveryId"
+              ? null
+              : /^[a-z0-9_]{1,160}$/u;
         if (pattern && !pattern.test(value))
           throw new Error("diagnostic_failed");
       }
@@ -1115,9 +895,7 @@ export function renderDockerRecoveryDoctorReport(
     lines.push(`- 理由: ${reportValue.reason}`);
   if (
     typeof reportValue.recoveryId === "string" &&
-    /^(?:host-operation\.OP-[0-9]{6,}|docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64})$/u.test(
-      reportValue.recoveryId,
-    )
+    isTechnicalExecutionRecoveryId(reportValue.recoveryId)
   ) {
     lines.push(`- 回復ID: ${reportValue.recoveryId}`);
     if (reportValue.manualRecoveryRequired === true) {
@@ -1237,9 +1015,7 @@ export async function runAuthenticationCommand(
     return;
   }
   const controller = new AbortController();
-  const binding = bindTaskCliCancellationSignals(async () =>
-    controller.abort(),
-  );
+  const binding = bindCliCancellationSignals(async () => controller.abort());
   let result: Readonly<Record<string, unknown>>;
   let signalsReleased = false;
   try {
@@ -1338,7 +1114,7 @@ export async function runDoctorCommand(
       return;
     } else if (options.action === "finish-direct-initialization") {
       const controller = new AbortController();
-      const binding = bindTaskCliCancellationSignals(async () =>
+      const binding = bindCliCancellationSignals(async () =>
         controller.abort(),
       );
       if (binding.status !== "bound")
@@ -1364,7 +1140,7 @@ export async function runDoctorCommand(
       return;
     } else if (options.action === "check" || options.action === "isolation") {
       const controller = new AbortController();
-      const binding = bindTaskCliCancellationSignals(async () =>
+      const binding = bindCliCancellationSignals(async () =>
         controller.abort(),
       );
       cliCleanupConfirmed = false;
@@ -1397,7 +1173,7 @@ export async function runDoctorCommand(
       )
         throw new UsageError("doctor_arguments_invalid");
       const controller = new AbortController();
-      const binding = bindTaskCliCancellationSignals(async () =>
+      const binding = bindCliCancellationSignals(async () =>
         controller.abort(),
       );
       let result: Readonly<Record<string, unknown>> = {
@@ -1483,114 +1259,6 @@ export async function runDoctorCommand(
 }
 
 /**
- * 単発TaskのCLIを実行Ownerと上位の対象解決へ接続する。
- * @responsibility 明示した作業領域、取消、元の試行結果の表示。
- * @trace ARCH-000004
- * @trace ARCH-000012
- * @input --request-stdin --json --principal-idと単発Taskの要求。
- * @returns 終端を一回出力する。
- * @effect 既存Ownerの受付・保存・AI実行。入力拒否では開始しない。
- * @failure 対象省略、旧Task形式、Root／Context不明は開始前停止。
- * @invariant Workspace選択をCoordinatorへ委譲せず、未指定をDirect化しない。
- * @boundary 配布CLIからCoordinator。新しい台帳・Lock・Recoveryなし。
- */
-export async function runTaskCommand(args: readonly string[]) {
-  if (
-    args.length !== 5 ||
-    args[0] !== "task" ||
-    args[1] !== "--request-stdin" ||
-    args[2] !== "--json" ||
-    args[3] !== "--principal-id" ||
-    !isPrincipalId(args[4]) ||
-    !args[4].startsWith("local.email.")
-  ) {
-    process.stdout.write(
-      `${JSON.stringify({ command: "task", status: "blocked", reason: "task_arguments_invalid" }, null, 2)}\n`,
-    );
-    process.exitCode = 64;
-    return;
-  }
-  let cancellation: ReturnType<typeof bindTaskCliCancellationSignals> | null =
-    null;
-  const controller = new AbortController();
-  let report: Record<string, unknown> = {
-    command: "task",
-    status: "blocked",
-    reason: "task_entry_unconfirmed",
-  };
-  try {
-    const command = inspectTaskRunRequest(readBoundedTaskRequestFromStdin());
-    if (command?.mode !== "workspace_edit")
-      throw new UsageError("task_workspace_request_required");
-    const root = resolveVerifiedRepositoryRootFromWorkingDirectory(
-      process.cwd(),
-    );
-    const verified = getRepository(root);
-    if (verified.status !== "completed")
-      throw new UsageError("task_repository_configuration_unavailable");
-    const contextIntake = parseRepositoryProjectContextMarkdown(
-      readStableFileSnapshot(
-        path.join(root, "PROJECT_CONTEXT.md"),
-      ).bytes.toString("utf8"),
-    );
-    const context = contextIntake.result;
-    if (context === null)
-      throw new Error(
-        contextIntake.issues.find(
-          (issue) =>
-            issue.kind === "artifact.project-context.projection-model-invalid",
-        )?.reason ?? "project_context_scene_invalid",
-      );
-    cancellation = bindTaskCliCancellationSignals(async () =>
-      controller.abort(),
-    );
-    if (cancellation.status !== "bound")
-      throw new UsageError("task_cancellation_binding_failed");
-    report = {
-      command: "task",
-      ...(await executeLocalTask(
-        verified.capability,
-        args[4],
-        command,
-        controller.signal,
-      )),
-    };
-  } catch (error) {
-    report = {
-      ...report,
-      command: "task",
-      status: typeof report.requestId === "string" ? "unknown" : "blocked",
-      cleanupConfirmed: false,
-      reason:
-        error instanceof UsageError ? error.message : "task_entry_unconfirmed",
-    };
-  } finally {
-    let released = cancellation === null;
-    try {
-      released =
-        cancellation === null || cancellation.unbind().status === "released";
-    } catch {
-      released = false;
-    }
-    if (!released) {
-      report = {
-        ...report,
-        status: "unknown",
-        secondaryFailures: [
-          ...(Array.isArray(report.secondaryFailures)
-            ? report.secondaryFailures
-            : []),
-          "task_cancellation_release_unconfirmed",
-        ],
-      };
-    }
-  }
-  process.stdout.write(`${JSON.stringify(report)}\n`);
-  process.exitCode =
-    report.status === "completed" && report.state === "terminal" ? 0 : 2;
-}
-
-/**
  * 通常Commandの文法と端末条件を実行前に確認する。
  * @responsibility 起動モードの別名を持たず、対象・操作を一意に解決する。
  * @trace ARCH-000004
@@ -1624,11 +1292,10 @@ export function resolveCoordinatorLaunch(
     )
   )
     return blocked("coordinator_launch_arguments_invalid");
-  const [target, action, ...tail] = args;
+  const [target, action] = args;
   if (
     !target ||
     ![
-      "run",
       "doctor",
       "recovery",
       "maintenance",
@@ -1642,20 +1309,6 @@ export function resolveCoordinatorLaunch(
     return blocked("coordinator_launch_mode_invalid");
   if (!observation.stdoutWritable)
     return blocked("coordinator_launch_terminal_output_required");
-  if (target === "run") {
-    if (
-      action !== "task" ||
-      tail.length !== 4 ||
-      tail[0] !== "--request-stdin" ||
-      tail[1] !== "--json" ||
-      tail[2] !== "--principal-id" ||
-      !isPrincipalId(tail[3]) ||
-      !tail[3].startsWith("local.email.")
-    )
-      return blocked("coordinator_launch_arguments_invalid");
-    if (observation.stdoutIsTty)
-      return blocked("coordinator_launch_machine_output_required");
-  }
   if (
     target === "auth" &&
     action === "login" &&
@@ -1751,7 +1404,6 @@ export async function runCoordinatorCommand(
       process.stdout.write(`${JSON.stringify(getCapabilities())}\n`);
       process.exitCode = 0;
     } else if (target === "auth") await runAuthenticationCommand(rest);
-    else if (target === "run") await runTaskCommand(rest);
     else await runDoctorCommand(plan.forwardedArgs);
   } catch {
     process.stderr.write(

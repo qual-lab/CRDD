@@ -18,6 +18,7 @@ import {
   type AttemptDiagnosticNotice,
   type AttemptTerminalObservation,
   type CancelResult,
+  readReleasedAttemptReviewSummary,
   verifyAttemptHomeRelease,
   verifyAttemptResourcesClosed,
   verifyReleasedAttemptCompletion,
@@ -25,8 +26,8 @@ import {
 import * as boundary from "../../src/lifecycle/attempt.ts";
 import { PURPOSES } from "../../src/lifecycle/attempt.ts";
 import {
-  settleAttemptHomeLease,
-  rememberReleasedAttemptCompletion,
+  finalizeAttemptCompletion,
+  releaseAttemptHome,
 } from "../../src/lifecycle/cleanup.ts";
 import { createAttemptExecutionFixture } from "../fixtures/attempt-execution.ts";
 import { sourceDeclaration } from "../support/source-declaration.ts";
@@ -167,8 +168,8 @@ test("Executor外側の未知例外はDIとして再分類せず生値を公開�
     {
       createConfigurationNotice: () => ({}),
       createCompletionResult: (value: unknown) => value,
-      settleAttemptHomeLease,
-      rememberReleasedAttemptCompletion,
+      releaseAttemptHome,
+      finalizeAttemptCompletion,
     },
   );
   let reads = 0;
@@ -437,11 +438,24 @@ test("資源終了通知とHome解放と最終通知の三段順序を維持す�
 });
 
 test("通常のExecutor通知は元のHome解放が成功した場合だけ証拠になる", async () => {
+  const clone = (value: object) =>
+    Object.defineProperties({}, Object.getOwnPropertyDescriptors(value));
+  const proxy = (value: object) =>
+    new Proxy(value, {
+      get: () => assert.fail("reference check must not read the Proxy"),
+      getPrototypeOf: () =>
+        assert.fail("reference check must not read the Proxy"),
+      getOwnPropertyDescriptor: () =>
+        assert.fail("reference check must not read the Proxy"),
+    });
   for (const released of [false, true]) {
     const f = createAttemptExecutionFixture();
     const home = f.plan.stableLogicalHomeBindingHash;
     let before: AttemptTerminalObservation | undefined;
     let after: AttemptTerminalObservation | undefined;
+    let notifiedCompletion: unknown;
+    let notifiedObservation: unknown;
+    let releases = 0;
     const checks: boolean[] = [];
     const result = await f.run(
       {
@@ -463,6 +477,16 @@ test("通常のExecutor通知は元のHome解放が成功した場合だけ証�
               home,
             ),
           );
+          for (const alternate of [clone, proxy]) {
+            checks.push(
+              verifyAttemptResourcesClosed(
+                alternate(notice),
+                notice.operationId,
+                notice.recoveryId,
+                home,
+              ),
+            );
+          }
         },
         onCleanupCompleted: (notice) => {
           after = notice;
@@ -485,17 +509,97 @@ test("通常のExecutor通知は元のHome解放が成功した場合だけ証�
             ),
           );
         },
+        onCompleted: (completion, observation) => {
+          notifiedCompletion = completion;
+          notifiedObservation = observation;
+        },
       },
       () => ({
         status: "acquired",
-        lock: { assertLive: () => true, release: () => released },
+        lock: {
+          assertLive: () => true,
+          release: () => {
+            releases++;
+            return released;
+          },
+        },
       }),
     );
-    assert.deepEqual(checks, [true, false, released, false]);
+    assert.deepEqual(checks, [true, false, false, false, released, false]);
+    assert.ok(before);
+    assert.ok(after);
+    assert.equal(
+      verifyAttemptResourcesClosed(
+        before,
+        before.operationId,
+        before.recoveryId,
+        home,
+      ),
+      false,
+    );
+    assert.equal(Object.getPrototypeOf(before), Object.prototype);
+    assert.equal(Object.getPrototypeOf(after), Object.prototype);
+    assert.equal(Object.getPrototypeOf(result), Object.prototype);
+    assert.ok(
+      Object.isFrozen(before) &&
+        Object.isFrozen(after) &&
+        Object.isFrozen(result),
+    );
     assert.equal(result.homeLeaseReleased, released);
+    assert.equal(notifiedCompletion, result);
+    assert.equal(notifiedObservation, after);
+    assert.equal(releaseAttemptHome(before).homeLeaseReleased, false);
+    assert.equal(releases, 1);
     assert.equal(verifyReleasedAttemptCompletion(result, after), released);
     assert.equal(verifyReleasedAttemptCompletion({ ...result }, after), false);
     assert.equal(verifyReleasedAttemptCompletion(result, { ...after }), false);
+    const summary = "Synthetic review summary.";
+    const reviewed = finalizeAttemptCompletion(
+      {
+        ...result,
+        normalizedResult: {
+          decision: "approved",
+          findingCount: 0,
+          findingDiagnostics: [],
+        },
+      },
+      after,
+      summary,
+    );
+    assert.equal(
+      readReleasedAttemptReviewSummary(reviewed, after),
+      released ? summary : null,
+    );
+    assert.equal(Object.hasOwn(reviewed, "reviewSummary"), false);
+    assert.equal(JSON.stringify(reviewed).includes(summary), false);
+    for (const alternate of [clone, proxy]) {
+      assert.equal(
+        verifyAttemptHomeRelease(
+          alternate(after),
+          before,
+          after.operationId,
+          after.recoveryId,
+          home,
+        ),
+        false,
+      );
+      assert.equal(
+        verifyReleasedAttemptCompletion(alternate(result), after),
+        false,
+      );
+      assert.equal(
+        verifyReleasedAttemptCompletion(result, alternate(after)),
+        false,
+      );
+      assert.equal(
+        readReleasedAttemptReviewSummary(alternate(reviewed), after),
+        null,
+      );
+      assert.equal(
+        readReleasedAttemptReviewSummary(reviewed, alternate(after)),
+        null,
+      );
+    }
   }
 });
 
@@ -843,7 +947,8 @@ test("資源Identityの不正はHome取得・DI要求より前に拒否する", 
       { ...plan, ...change },
       {},
       {
-        recoveryId: `docker-task.${plan.stableLogicalHomeBindingHash}.${"b".repeat(64)}.${"c".repeat(64)}`,
+        recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+        homeBinding: plan.stableLogicalHomeBindingHash,
         recoveryCapability: {},
       },
     );

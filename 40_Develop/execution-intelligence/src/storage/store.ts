@@ -18,7 +18,7 @@ import type {
 import {
   assertId,
   assertRecordFields,
-  recordObject,
+  requireRecordObject,
   snapshot,
   validateExecution,
   validateGroup,
@@ -52,7 +52,10 @@ function exists(file: string): boolean {
 }
 /** 明示Storeの所在・非リンク実体・固定File集合を確認する。親の作成や未知残存の削除はしない。 */
 function directory(store: StoreOptions): fs.BigIntStats {
-  assertRecordFields(recordObject(store), ["directory", "retentionDays"]);
+  assertRecordFields(requireRecordObject(store), [
+    "directory",
+    "retentionDays",
+  ]);
   if (
     !Number.isSafeInteger(store.retentionDays) ||
     store.retentionDays < 1 ||
@@ -165,7 +168,7 @@ function readHistory(store: StoreOptions): Records {
     const row = snapshot(JSON.parse(line)) as Row;
     if (row.contract !== CONTRACT)
       throw Error("store_schema_migration_required");
-    assertRecordFields(recordObject(row), ["contract", "kind", "value"]);
+    assertRecordFields(requireRecordObject(row), ["contract", "kind", "value"]);
     let id: string;
     if (row.kind === "execution") {
       validateExecution(row.value);

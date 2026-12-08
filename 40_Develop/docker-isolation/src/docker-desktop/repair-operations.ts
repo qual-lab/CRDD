@@ -5,9 +5,8 @@
  * @trace ARCH-000008
  * @boundary DI内部。保存Owner・Root・上位の復旧判断を所有しない。
  */
-import type { RepairCheckpoint } from "./types.ts";
+import type { DesktopOperations, RepairCheckpoint } from "./types.ts";
 import { decodeRepairCheckpoint } from "./validation.ts";
-import type { DesktopOperations } from "./types.ts";
 import type { createDockerDesktopRepairDirectoryAccess } from "./directory.ts";
 
 import type { executeRepairSteps } from "./repair.ts";

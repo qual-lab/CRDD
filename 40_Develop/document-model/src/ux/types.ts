@@ -3,7 +3,7 @@
  * @responsibility 取得済み内容・出典と局所条件を所有し、外部観測を行わない。
  * @trace ARCH-000008
  */
-import type { parseDiagramDisposition } from "../artifact/phase-diagrams.ts";
+import type { DiagramDispositionParseResult } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactModel,
   ArtifactSource,
@@ -22,7 +22,7 @@ import type { UxHandoffModel } from "./handoff.ts";
  * @invariant failure=nullは構造検査だけの成立であり、品質Passや認可を意味しない。
  */
 export type UxDocument = Readonly<{
-  diagramContract: ReturnType<typeof parseDiagramDisposition> | null;
+  diagramContract: DiagramDispositionParseResult | null;
   artifact: ArtifactModel;
   source: ArtifactSource;
   tableRows: readonly DocumentTableRow[];

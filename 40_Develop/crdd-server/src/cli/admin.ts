@@ -1,5 +1,6 @@
 /**
  * Host対話による初回管理者の設定・再紐付け。
+ * @responsibility 対話用の受付で本人確認を完了し、確認済みの主体を初回設定や再紐付けへ渡す。
  * @trace ARCH-000013
  * @boundary 保存は行わず、ループバックを閉じてからHostへ確認候補だけを渡す。
  */
@@ -19,14 +20,17 @@ import {
   resolveHostRootInput,
   linkAccountFromHost,
 } from "@qual-lab/crdd-access-management";
-import { createLogin, type LoginFlow } from "../transport/login.ts";
-import { loginFailure } from "../service/login-error.ts";
 import {
-  isLoginProviderName,
   type LoginProviderId,
   loginProviderRegistry,
+} from "../session/login-providers.ts";
+import {
+  createLogin,
+  isLoginProviderName,
+  loginFailure,
+  type LoginFlow,
   type PublicLoginProvider,
-} from "../service/login-providers.ts";
+} from "../session/login.ts";
 
 export const hostAdministratorCallbackPath = "/api/session/host-admin/callback";
 type Proof = Readonly<{

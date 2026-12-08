@@ -12,11 +12,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CommandObservation } from "../../src/execution/result.ts";
 import type { DockerResourceReceipts } from "../support/cleanup.ts";
-import type {
-  DockerExecutionCallbacks,
-  DockerIsolationCommand,
-} from "../support/session.ts";
 import {
+  type DockerExecutionCallbacks,
+  type DockerIsolationCommand,
   describeDockerCommandSessionContract,
   startDockerCommandSessionCandidate,
 } from "../support/session.ts";

@@ -272,16 +272,6 @@ export interface CompletionCallbacks<
 }
 
 /**
- * 通常実行と回収で観測した技術資源を通知する。
- * @responsibility 同期回収APIと通常実行の既存通知順序を維持する。
- * @trace ARCH-000008
- * @shape 実IDと二段階終了観測。
- * @invariant 回収APIの同期通知は保存完了後にreturnする。
- * @boundary 技術回収と上位保存Owner。
- * @security 通知だけで不存在・Home解放を証明しない。
- * @compatibility 通常実行の終了通知はPromise完了を待つ。
- */
-/**
  * 通常実行と再入場の資源観測通知。
  * @responsibility 元技術資源の値と観測条件を所有し、上位の保存・採用判断を持たない。
  * @trace ARCH-000008
@@ -290,6 +280,7 @@ export interface CompletionCallbacks<
  * @boundary DIの技術事実からExecutorと上位記録。
  * @security 保存方法・許可を返す操作ではなく、生出力も渡さない。
  * @compatibility 既存の資源値・通知同期性・保存Schemaを維持する。
+ * 通常実行では必要な終了通知の完了を待ち、同期回収で必要な記録はハンドラーから戻る前に終える。
  */
 export interface ResourceCleanupCallbacks<Observation> {
   onResourceIdentified?(
@@ -327,16 +318,6 @@ type TaskReviewFinding = NonNullable<
   ExecutionResult<"task">["reviewFindings"]
 >[number];
 
-/**
- * 通常Attemptの必須通知と受動完了通知を定義する。
- * @responsibility 用途に実在する通知引数と完了条件だけを所有する。
- * @trace ARCH-000008
- * @shape 共通完了通知と用途固有のイベントハンドラー。
- * @invariant 必須通知の失敗後は後続Effectを停止する。
- * @boundary 技術実行と上位の記録・観測。
- * @security Credential・生出力を通知へ追加しない。
- * @compatibility 必須通知の既存同期性と任意完了通知の非待機を維持する。
- */
 /** 同じDI準備から保存へ渡す非秘密断面。実IDの正本はSnapshotだけに置く。 */
 export type ResourcePreparation = Readonly<{
   snapshot: ResourceSnapshot;
@@ -349,6 +330,16 @@ export type ResourcePreparation = Readonly<{
   >;
 }>;
 
+/**
+ * 通常Attemptの必須通知と受動完了通知を定義する。
+ * @responsibility 用途に実在する通知引数と完了条件だけを所有する。
+ * @trace ARCH-000008
+ * @shape 共通完了通知と用途固有のイベントハンドラー。
+ * @invariant 必須通知の失敗後は後続Effectを停止する。
+ * @boundary 技術実行と上位の記録・観測。
+ * @security Credential・生出力を通知へ追加しない。
+ * @compatibility 必須通知の既存同期性と任意完了通知の非待機を維持する。
+ */
 export interface AttemptCallbacks
   extends ResourceCleanupCallbacks<AttemptTerminalObservation>,
     CompletionCallbacks<AttemptCompletionResult, [AttemptTerminalObservation]> {
@@ -420,6 +411,7 @@ export type AttemptState = Readonly<{
  */
 export type AttemptReference = Readonly<{
   recoveryId: string;
+  homeBinding: string;
   recoveryCapability: object;
 }>;
 

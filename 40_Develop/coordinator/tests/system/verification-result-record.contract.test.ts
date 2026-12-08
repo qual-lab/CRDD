@@ -13,8 +13,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { TestContext } from "node:test";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "../support/verification-result-reasons.ts";
@@ -211,7 +210,7 @@ const failure = () => ({
  */
 test("既知値だけ保存し、自由文・秘密風文字列・getter・proxyを実行しない", () => {
   let wasGetterCalled = false;
-  const id = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+  const id = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
   const projected = projectVerificationResult({
     status: "completed",
     reason: "secret_password_value",
@@ -524,7 +523,7 @@ test("固定Host参照とTaskの回復IDを値を変えずに記録し旧Token�
   const manyIds = Array.from(
     { length: 17 },
     (_, index) =>
-      `docker-task.${digest}.${digest}.${index.toString(16).padStart(64, "0")}`,
+      `docker-task.00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
   );
   const many = projectVerificationResult({ dockerRecoveryIds: manyIds });
   assert.deepEqual(many.dockerRecoveryIds, manyIds);
@@ -534,7 +533,7 @@ test("固定Host参照とTaskの回復IDを値を変えずに記録し旧Token�
   for (const id of [
     probe,
     "host-operation.OP-654321",
-    `docker-task.${digest}.${digest}.${digest}`,
+    `docker-task.00000000-0000-4000-8000-${digest.slice(0, 12)}`,
   ]) {
     const result = projectVerificationResult({ recoveryId: id });
     assert.equal(result.recoveryId, id);
@@ -966,7 +965,7 @@ test("終了記録のflush失敗は保存成功にせず、大容量正常記録
   const ids = Array.from(
     { length: 16 },
     (_value, i) =>
-      `docker-task.${i.toString(16).padStart(64, "0")}.${"b".repeat(64)}.${"c".repeat(64)}`,
+      `docker-task.00000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`,
   );
   const large = await runRecordedVerification(
     "recovery",

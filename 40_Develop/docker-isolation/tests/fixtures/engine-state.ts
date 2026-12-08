@@ -140,7 +140,7 @@ const dockerInternalOperations = await import(
 );
 const observed =
   purpose === "runtime"
-    ? dockerInternalOperations.observeDockerEngine(ISOLATION_SETTINGS)
+    ? dockerInternalOperations.inspectDockerEngine(ISOLATION_SETTINGS)
     : purpose === "repair"
       ? dockerInternalOperations.observeDockerRepairEngine(
           configurationRoot,

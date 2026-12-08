@@ -4,28 +4,31 @@
  * @trace ARCH-000004, ARCH-000005
  */
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import {
   advanceAuthorizedWorkObjective,
   type ExecutionSelection,
+  isStorageContention,
   type ObjectiveCoordination,
   prepareAuthorizedWorkHandoff,
   publishPausedWorkReviewDecision,
   readAuthorizedWorkObjectiveContinuation,
   resumeAuthorizedWorkObjectiveAttempt,
+  retryWhile,
+  STORAGE_CONTENTION,
   type TaskExecutionSelections,
   type WorkAttemptCompletion,
   type WorkHandoffAccess,
   type WorkObjectiveTarget,
 } from "@qual-lab/crdd-execution-model";
-import type {
-  AttemptTerminalObservation,
-  CompletionResult,
-  Executor,
-  ExecutorCallbacks,
-  StartResult,
+import {
+  type AttemptTerminalObservation,
+  type CompletionResult,
+  type Executor,
+  type ExecutorCallbacks,
+  type StartResult,
+  startDockerEnvironment,
 } from "@qual-lab/crdd-executor";
 import {
   getRepository,
@@ -35,6 +38,7 @@ import {
 } from "@qual-lab/crdd-version-control";
 import {
   createLifecycleNoticeReporter,
+  getIsolationSettings,
   inspectWindowsProviderHomeCandidate,
   prepareWorkAttemptActivityRecording,
   registerTaskRemediation,
@@ -50,7 +54,9 @@ import {
   captureExecutionDirectory,
   classifyOwnedOperationDirectoryCreationFailure,
   cleanupOwnedOperationDirectories,
+  confirmWorkDockerStartRecord,
   createOwnedOperationDirectories,
+  discloseWorkDockerRetention,
   finishWorkDockerResources,
   finishWorkDockerStageResources,
   inspectBorrowedExecutionTarget,
@@ -58,8 +64,6 @@ import {
   isWorkDockerTerminalRecorded,
   isWorkHostObservationUnconfirmed,
   type OwnedOperationDirectories,
-  observeWorkDockerRecordFailure,
-  observeWorkHostFailure,
   persistWorkDockerCheckpoint,
   poisonExecutionProcessAfterCleanupUnknown,
   prepareReviewerWorkspace,
@@ -70,8 +74,8 @@ import {
   verifyOwnedOperationCleanupOutcome,
   verifyOwnedOperationManagementCapability,
   verifyWorkDockerResourcesClosed,
-  verifyWorkDockerStartRecord,
 } from "./host.ts";
+import { retryTerminalSave, TERMINAL_READBACK } from "./retry.ts";
 import {
   issueProviderTaskPacket,
   prepareProviderAttempt,
@@ -82,6 +86,7 @@ import type { BorrowedExecutionTarget, ProviderHome } from "./types.ts";
 import {
   containsRecognizedSecretMaterial,
   containsRecognizedSecretText,
+  coordinatorTaskPublicReasons,
   createTaskStageDiagnostic,
   readExecutionCancellation,
   snapshotPlainRecord,
@@ -156,11 +161,124 @@ function reportWorkStage(
   }
 }
 
-// 正常完了の実行世代は同じProcessの調停にだけ渡し、単発起動の公開結果に加えない。
-const workAttemptCompletions = new WeakMap<
-  object,
-  Readonly<{ attempt: WorkAttemptCompletion; placementCurrent: () => boolean }>
->();
+type CompletedObjectiveAttempt = Readonly<{
+  attempt: WorkAttemptCompletion;
+  placementCurrent: () => boolean;
+}>;
+
+type WorkHostBinding = Readonly<{
+  signal: AbortSignal;
+  repository: NonNullable<ReturnType<typeof getRepository>["capability"]>;
+}>;
+type WorkExecutionMount = NonNullable<
+  ReturnType<typeof prepareWorkExecutionMount>
+>;
+type ActiveAttemptRun =
+  | Readonly<{ kind: "handed_off" | "principal_checked" }>
+  | (Readonly<{ binding: WorkHostBinding }> &
+      (
+        | Readonly<{ kind: "host_requested"; recoveryId: string | null }>
+        | Readonly<{
+            kind: "host_open" | "mount_attempted";
+            owned: OwnedOperationDirectories;
+            recoveryId: string | null;
+          }>
+        | Readonly<{
+            kind: "mounted";
+            owned: OwnedOperationDirectories;
+            recoveryId: string | null;
+            mount: WorkExecutionMount;
+            docker: AttemptDockerStage;
+          }>
+        | Readonly<{
+            kind: "docker_host_cleaned";
+            owned: OwnedOperationDirectories;
+            docker: CleanedDockerStage;
+          }>
+        | Readonly<{ kind: "host_only_cleaned"; receipt: object | null }>
+      ));
+type AttemptRun =
+  | ActiveAttemptRun
+  | Readonly<{ kind: "retained"; previous: ActiveAttemptRun }>
+  | Readonly<{
+      kind: "settled_without_docker";
+      beforeHost: boolean;
+    }>;
+
+type WorkDockerStart = Awaited<ReturnType<typeof registerWorkDockerStart>>;
+type WorkDockerStartReadFailure = Extract<
+  ReturnType<typeof confirmWorkDockerStartRecord>,
+  { status: "unconfirmed" }
+>;
+type WorkDockerStagePlan = Readonly<{
+  role: "executor" | "reviewer";
+  round: number;
+  withheldFileCount: number;
+}>;
+type PreparedStageExecution = Readonly<{
+  executor: Executor<"attempt">;
+  operationId: string;
+  provider: ExecutionSelection["provider"];
+  homeCurrent: () => boolean;
+  stage?: WorkDockerStagePlan;
+}>;
+type ReleasedStageExecution = WorkDockerStagePlan &
+  Readonly<{
+    token: object;
+    reference: object;
+    after: object;
+    completion: CompletionResult<"attempt">;
+    reviewed: boolean;
+  }> & { remediation: "available" | "issued" };
+type WorkDockerStageRecord = Readonly<{
+  mode: "single" | "reviewed";
+  startRecord: Extract<WorkDockerStart, { record: unknown }>;
+  target: "unchecked" | "confirmed";
+  readFailure?: WorkDockerStartReadFailure;
+  checkpoint: Extract<WorkDockerStart, { record: unknown }>;
+  sendCurrent: () => boolean;
+}>;
+type StableDockerStage =
+  | Readonly<{ kind: "unrecorded" }>
+  | Readonly<{
+      kind: "publication_unconfirmed";
+      startRecord: WorkDockerStart;
+      readFailure?: WorkDockerStartReadFailure;
+    }>
+  | (WorkDockerStageRecord &
+      (
+        | Readonly<{ kind: "recorded" | "start_consumed" }>
+        | Readonly<{ kind: "prepared"; execution: PreparedStageExecution }>
+        | Readonly<{ kind: "notifications_bound" | "executing" }>
+        | Readonly<{ kind: "settlement_prepared"; token: object }>
+        | Readonly<{
+            kind: "home_released";
+            mode: "reviewed";
+            token: object;
+            release: ReleasedStageExecution;
+          }>
+      ));
+type CleanedDockerStage = Pick<WorkDockerStageRecord, "mode" | "startRecord"> &
+  Readonly<{
+    kind: "host_cleaned" | "settled";
+    token: object;
+    release?: ReleasedStageExecution;
+  }>;
+type AttemptDockerStage =
+  | StableDockerStage
+  | Readonly<{
+      kind: "recording";
+      previous: Extract<
+        StableDockerStage,
+        { kind: "unrecorded" | "home_released" }
+      >;
+    }>;
+type StageExecutionControl =
+  | Readonly<{ kind: "awaiting_start" | "cancel_sent" | "ended" }>
+  | Readonly<{
+      kind: "running";
+      started: Extract<StartResult<"attempt">, { status: "started" }>;
+    }>;
 
 /** 同じWorkspace実行枠の中で実Worktreeを確認してから元のAttemptを取り出す。 @trace ARCH-000005 */
 export async function prepareWorkspaceWorkAttempt(
@@ -248,7 +366,6 @@ export async function prepareWorkspaceWorkAttempt(
       },
       (text) => !containsRecognizedSecretText(text),
     );
-  let host: OwnedOperationDirectories | null = null;
   const hostCleanup = bindCleanup(
     () => repositoryCurrent?.() === true && workspaceCurrent?.() === true,
   );
@@ -269,52 +386,71 @@ export async function prepareWorkspaceWorkAttempt(
   }>;
   const finishWithoutDocker = async (
     save: () => ReturnType<NonNullable<typeof hostCleanup>["settleBeforeHost"]>,
+    beforeHost = false,
   ) => {
-    const terminal = await retryWorkTerminalSave(
+    const terminal = await retryTerminalSave(
       save(),
       (result) => result.contended,
       save,
       stopSettlement,
     );
-    return terminal.contended
-      ? handoff.settle({ cleanup: "unconfirmed" })
-      : terminal.result;
+    if (terminal.contended) return retainExecutionSlot();
+    if (terminal.result.status === "settled")
+      attemptRun = { kind: "settled_without_docker", beforeHost };
+    if (terminal.result.status === "unconfirmed") markRetained();
+    return terminal.result;
   };
-  let hostSignal: AbortSignal | undefined;
-  let hostStarted = false;
-  let mountAttempted = false;
-  let executionMount: ReturnType<typeof prepareWorkExecutionMount> = null;
-  let taskSendCurrent: (() => boolean) | undefined;
+  let attemptRun: AttemptRun = { kind: "handed_off" };
+  const readRunForRecovery = () =>
+    attemptRun.kind === "retained" ? attemptRun.previous : attemptRun;
+  const readHostBinding = (run = attemptRun) =>
+    "binding" in run ? run.binding : undefined;
+  const readHost = (run = attemptRun) => ("owned" in run ? run.owned : null);
+  const readMount = () => ("mount" in attemptRun ? attemptRun.mount : null);
+  const readHostOnlyReceipt = () =>
+    attemptRun.kind === "host_only_cleaned" ? attemptRun.receipt : null;
   let lifecycleBusy = false;
-  let hostCleanupUnknown = false;
-  let hostOnlyCleanupReceipt: object | null = null;
   let hostFailure: unknown;
-  let hostRecoveryId: string | null = null;
-  let exactRepository: ReturnType<typeof getRepository>["capability"] = null;
-  let dockerStart: ReturnType<typeof registerWorkDockerStart> = null;
-  let dockerStartRecordAttempted = false;
-  let dockerCheckpoint: ReturnType<typeof persistWorkDockerCheckpoint> = null;
+  const unrecordedDocker = { kind: "unrecorded" } as const;
+  const readDockerTransition = (
+    run = attemptRun,
+  ): AttemptDockerStage | CleanedDockerStage =>
+    "docker" in run ? run.docker : unrecordedDocker;
+  const changeDockerStage = (next: AttemptDockerStage) => {
+    if (attemptRun.kind !== "mounted")
+      throw Error("attempt_docker_without_mount");
+    attemptRun = { ...attemptRun, docker: next };
+  };
+  const changeCleanedDockerStage = (next: CleanedDockerStage) => {
+    if (attemptRun.kind !== "docker_host_cleaned")
+      throw Error("attempt_docker_host_cleanup_required");
+    attemptRun = { ...attemptRun, docker: next };
+  };
+  const readDockerStage = (run = attemptRun) => {
+    const stage = readDockerTransition(run);
+    return stage.kind === "recording" ? stage.previous : stage;
+  };
+  const readDockerStart = (run = attemptRun) => {
+    const stage = readDockerStage(run);
+    return stage.kind === "unrecorded" ? null : stage.startRecord;
+  };
+  const readReleasedStage = (run = attemptRun) => {
+    const stable = readDockerStage(run);
+    return "release" in stable ? stable.release : undefined;
+  };
+  const readDockerCheckpoint = () => {
+    const stage = readDockerTransition();
+    return "checkpoint" in stage ? stage.checkpoint : null;
+  };
+  const taskSendIsCurrent = () => {
+    const stage = readDockerTransition();
+    return "sendCurrent" in stage && stage.sendCurrent() === true;
+  };
   let dockerFailure: unknown;
-  let dockerTargetReady = false;
   let workSettlementContended = false;
-  let dockerSettlement: object | undefined;
-  let reviewStages = false;
   let latestReview: ReviewedSettlement["review"];
   let latestReviewDetails: ReviewedSettlement["details"];
-  const remediationIssued = new WeakSet<object>();
   let stageSelections: TaskExecutionSelections | undefined;
-  let releasedStage:
-    | Readonly<{
-        token: object;
-        reference: object;
-        after: object;
-        completion: CompletionResult<"attempt">;
-        role: "executor" | "reviewer";
-        round: number;
-        reviewed: boolean;
-        withheldFileCount: number;
-      }>
-    | undefined;
   let recordTerminalActivity: ReturnType<
     typeof prepareWorkAttemptActivityRecording
   > = null;
@@ -331,6 +467,7 @@ export async function prepareWorkspaceWorkAttempt(
   };
   const recoveryCurrent = () => {
     try {
+      const exactRepository = readHostBinding(readRunForRecovery())?.repository;
       return (
         !!exactRepository &&
         resolveVerifiedRepositoryRoot(exactRepository) === directory &&
@@ -342,48 +479,81 @@ export async function prepareWorkspaceWorkAttempt(
       return false;
     }
   };
-  const observeHostRecoveryId = () =>
-    recoveryCurrent() ? hostRecoveryId : null;
+  const observeHostRecoveryId = () => {
+    if (!recoveryCurrent()) return null;
+    const run = readRunForRecovery();
+    if (run.kind === "host_requested") return run.recoveryId;
+    return "owned" in run && run.kind !== "docker_host_cleaned"
+      ? run.recoveryId
+      : null;
+  };
   const cleanupHost = () => {
-    if (!host) return true;
+    const current = attemptRun;
+    if (!("owned" in current)) return true;
+    const host = current.owned;
     try {
       if (!hostCleanup?.isCurrent()) return false;
       const cleanup = cleanupOwnedOperationDirectories(host);
       if (verifyOwnedOperationCleanupOutcome(cleanup, host) !== "completed")
         return false;
-      hostOnlyCleanupReceipt = readOwnedHostOnlyCleanupReceipt(cleanup, host);
-      host = null;
-      hostRecoveryId = null;
+      attemptRun = {
+        kind: "host_only_cleaned",
+        binding: current.binding,
+        receipt: readOwnedHostOnlyCleanupReceipt(cleanup, host),
+      };
       return true;
     } catch (error) {
       hostFailure = error;
       return false;
     }
   };
+  const markRetained = () => {
+    const current = attemptRun;
+    if (
+      current.kind !== "retained" &&
+      current.kind !== "settled_without_docker" &&
+      !(
+        current.kind === "docker_host_cleaned" &&
+        current.docker.kind === "settled"
+      )
+    )
+      attemptRun = { kind: "retained", previous: current };
+  };
+  const retainExecutionSlot = () => {
+    markRetained();
+    return handoff.settle({ cleanup: "unconfirmed" });
+  };
   const retainHostFailure = () => {
-    hostCleanupUnknown = true;
     return {
       status: "unconfirmed",
-      settlement: handoff.settle({ cleanup: "unconfirmed" }),
+      settlement: retainExecutionSlot(),
       recoveryId: observeHostRecoveryId(),
     } as const;
   };
   // このWriterは外から任意計画を受け取らない。下の保存Task準備だけが呼ぶ。
-  const savePreparedTaskStart = (
+  const savePreparedTaskStart = async (
     plan: Parameters<typeof registerWorkDockerStart>[0],
     sendCurrent: () => boolean,
     staged: boolean,
   ) => {
-    if (hostCleanupUnknown)
+    if (attemptRun.kind === "retained")
       return {
         status: "blocked",
         reason: "work_docker_preparation_unavailable",
       } as const;
-    const predecessor = releasedStage?.token;
+    const host = readHost();
+    const hostSignal = readHostBinding()?.signal;
+    const predecessor = readReleasedStage()?.token;
+    const stage = readDockerTransition();
+    const previous =
+      stage.kind === "unrecorded" || stage.kind === "home_released"
+        ? stage
+        : null;
     if (
       !host ||
       lifecycleBusy ||
-      (dockerStart && (!staged || !reviewStages || !predecessor))
+      !previous ||
+      (previous.kind === "home_released" && (!staged || !predecessor))
     )
       return stageInvalid;
     lifecycleBusy = true;
@@ -398,49 +568,68 @@ export async function prepareWorkspaceWorkAttempt(
           status: "blocked",
           reason: "work_execution_target_unavailable",
         } as const;
-      dockerStartRecordAttempted = true;
-      const next = registerWorkDockerStart(plan, host, predecessor);
+      changeDockerStage({ kind: "recording", previous });
+      const next = await registerWorkDockerStart(plan, host, predecessor);
       if (
         next?.status === "unconfirmed" ||
         (next?.status === "blocked" &&
           (next.reason === "already_exists" ||
             next.reason === "storage_unavailable"))
       ) {
-        dockerStart = next;
+        changeDockerStage({
+          kind: "publication_unconfirmed",
+          startRecord: next,
+        });
         return retainHostFailure();
       }
       if (next?.status !== "saved") {
         // この分岐はWriterが発行しなかったと確定した拒否だけ。
-        dockerStartRecordAttempted = dockerStart !== null;
+        changeDockerStage(previous);
         return {
           status: "blocked",
           reason: "work_docker_start_record_rejected",
         } as const;
       }
-      dockerStart = next;
-      reviewStages = staged;
-      releasedStage = undefined;
-      dockerSettlement = undefined;
-      dockerCheckpoint = null;
-      dockerTargetReady = false;
-      taskSendCurrent = sendCurrent;
+      const recorded = {
+        kind: "recorded",
+        startRecord: next,
+        target: "unchecked",
+        mode: staged ? "reviewed" : "single",
+        checkpoint: next,
+        sendCurrent,
+      } as const;
+      changeDockerStage(recorded);
       if (
         hostSignal?.aborted ||
         !observeExecutionTarget() ||
-        !taskSendCurrent() ||
+        !taskSendIsCurrent() ||
         hostSignal?.aborted
       )
         return {
           status: "blocked",
           reason: "work_execution_target_changed_after_docker_record",
         } as const;
-      dockerCheckpoint = dockerStart;
-      dockerTargetReady = true;
+      changeDockerStage({ ...recorded, target: "confirmed" });
       return {
         status: "recorded",
-        recoveryId: dockerStart.record.operation.recoveryId,
+        recoveryId: next.record.operation.recoveryId,
       } as const;
     } catch (error) {
+      const stage = readDockerTransition();
+      if (stage.kind === "recording") {
+        const { previous } = stage;
+        changeDockerStage({
+          kind: "publication_unconfirmed",
+          ...(previous.kind === "unrecorded"
+            ? { startRecord: null }
+            : {
+                startRecord: previous.startRecord,
+                ...(previous.readFailure && {
+                  readFailure: previous.readFailure,
+                }),
+              }),
+        });
+      }
       hostFailure = error;
       return retainHostFailure();
     } finally {
@@ -451,26 +640,24 @@ export async function prepareWorkspaceWorkAttempt(
     ...preparedHandoff,
     observeExecutionTarget,
     observeHostRecoveryId,
-    /** 元のHost処置に結び付いた保存段階・排他の内部観測。 */
-    observeHostUncertainty() {
-      try {
-        if (!exactRepository || !observeHostRecoveryId()) return null;
-        return observeWorkHostFailure(
-          {
-            root: exactRepository,
-            recordingCurrent: () => observeHostRecoveryId() !== null,
-          },
-          hostFailure,
-        );
-      } catch {
-        return null;
-      }
-    },
     /** 元のAttemptにだけHostを作成する。マウントや実行権限は発行しない。 */
-    openHost(signal: AbortSignal) {
-      if (lifecycleBusy || hostStarted) return stageInvalid;
+    openHost(signal: AbortSignal, confirmPrincipal?: () => boolean) {
+      if (
+        lifecycleBusy ||
+        (attemptRun.kind !== "handed_off" &&
+          attemptRun.kind !== "principal_checked")
+      )
+        return stageInvalid;
       lifecycleBusy = true;
       try {
+        // Docker起動待ちの後に本人を確認し、Host発行まで別の待機を挟まない。
+        try {
+          if (confirmPrincipal && confirmPrincipal() !== true)
+            return { status: "blocked", reason: "not_authorized" } as const;
+        } catch {
+          return { status: "blocked", reason: "not_authorized" } as const;
+        }
+        attemptRun = { kind: "principal_checked" };
         if (
           readExecutionCancellation(signal) !== false ||
           !observeExecutionTarget()
@@ -491,11 +678,10 @@ export async function prepareWorkspaceWorkAttempt(
             status: "blocked",
             reason: "work_execution_target_unavailable",
           } as const;
-        exactRepository = repository.capability;
-        hostSignal = signal;
-        hostStarted = true;
+        const binding = { repository: repository.capability, signal };
+        attemptRun = { kind: "host_requested", binding, recoveryId: null };
         try {
-          host = createOwnedOperationDirectories({
+          const owned = createOwnedOperationDirectories({
             root: repository.capability,
             purpose: "task",
             workAttempt: {
@@ -510,7 +696,12 @@ export async function prepareWorkspaceWorkAttempt(
             recoveryCurrent,
             signal,
           });
-          hostRecoveryId = host.hostRecoveryId;
+          attemptRun = {
+            kind: "host_open",
+            binding,
+            owned,
+            recoveryId: owned.hostRecoveryId,
+          };
           if (signal.aborted || !observeExecutionTarget())
             return cleanupHost()
               ? ({
@@ -518,13 +709,20 @@ export async function prepareWorkspaceWorkAttempt(
                   reason: "work_execution_target_unavailable",
                 } as const)
               : retainHostFailure();
-          return { status: "opened", recoveryId: hostRecoveryId } as const;
+          return {
+            status: "opened",
+            recoveryId: owned.hostRecoveryId,
+          } as const;
         } catch (error) {
           hostFailure = error;
           const failure = classifyOwnedOperationDirectoryCreationFailure(error);
-          hostRecoveryId = failure?.cleanupConfirmed
+          const recoveryId = failure?.cleanupConfirmed
             ? null
             : (failure?.hostRecoveryId ?? null);
+          attemptRun =
+            attemptRun.kind === "host_open"
+              ? { ...attemptRun, recoveryId }
+              : { kind: "host_requested", binding, recoveryId };
           if (failure?.cleanupConfirmed)
             return {
               status: "blocked",
@@ -538,39 +736,42 @@ export async function prepareWorkspaceWorkAttempt(
     },
     /** 元の作業ツリーに実行用マウントを結び付ける。外部実行はまだ開始しない。 */
     prepareExecutionMount() {
-      if (hostSignal?.aborted || hostCleanupUnknown)
+      const current = attemptRun;
+      const hostSignal = readHostBinding()?.signal;
+      if (hostSignal?.aborted || attemptRun.kind === "retained")
         return {
           status: "blocked",
           reason: "work_execution_mount_unavailable",
         } as const;
-      if (
-        !host ||
-        !hostSignal ||
-        lifecycleBusy ||
-        mountAttempted ||
-        dockerStart
-      )
+      if (current.kind !== "host_open" || lifecycleBusy || readDockerStart())
         return stageInvalid;
       lifecycleBusy = true;
       try {
         const target = observeExecutionTarget();
-        if (!target || hostSignal.aborted)
+        if (!target || current.binding.signal.aborted)
           return {
             status: "blocked",
             reason: "work_execution_mount_unavailable",
           } as const;
-        mountAttempted = true;
-        executionMount = prepareWorkExecutionMount(
-          host,
+        attemptRun = { ...current, kind: "mount_attempted" };
+        const mount = prepareWorkExecutionMount(
+          current.owned,
           target,
           observeExecutionTarget,
         );
-        return executionMount
-          ? ({ status: "prepared", ...executionMount } as const)
-          : ({
-              status: "blocked",
-              reason: "work_execution_mount_unavailable",
-            } as const);
+        if (mount) {
+          attemptRun = {
+            ...current,
+            kind: "mounted",
+            mount,
+            docker: unrecordedDocker,
+          };
+          return { status: "prepared", ...mount } as const;
+        }
+        return {
+          status: "blocked",
+          reason: "work_execution_mount_unavailable",
+        } as const;
       } catch (error) {
         hostFailure = error;
         if (isWorkHostObservationUnconfirmed(error)) return retainHostFailure();
@@ -583,46 +784,78 @@ export async function prepareWorkspaceWorkAttempt(
       }
     },
     /** 保存不明の元結果を、実行枠停止後も現在の回復認可で観測する。 */
-    observeDockerUncertainty() {
-      return recoveryCurrent()
-        ? (observeWorkDockerRecordFailure(host, dockerFailure ?? hostFailure) ??
-            observeWorkDockerRecordFailure(host, dockerStart))
-        : null;
+    discloseDockerRetention() {
+      if (!recoveryCurrent()) return null;
+      const run = readRunForRecovery();
+      const host = readHost(run);
+      const start = readDockerStage(run);
+      return (
+        discloseWorkDockerRetention(host, dockerFailure ?? hostFailure) ??
+        discloseWorkDockerRetention(
+          host,
+          start.kind === "unrecorded"
+            ? null
+            : (("readFailure" in start ? start.readFailure : undefined) ??
+                start.startRecord),
+        )
+      );
     },
     observeDockerRecoveryId() {
       if (!recoveryCurrent()) return null;
+      const run = readRunForRecovery();
+      const host = readHost(run);
+      const stage = readDockerTransition(run);
       if (
         host &&
-        dockerSettlement &&
-        isWorkDockerTerminalRecorded(host, dockerSettlement)
+        "token" in stage &&
+        isWorkDockerTerminalRecorded(host, stage.token)
       )
         return null;
-      return dockerStart?.status === "saved"
-        ? dockerStart.record.operation.recoveryId
+      const start = readDockerStart(run);
+      return start?.status === "saved"
+        ? start.record.operation.recoveryId
         : null;
     },
     /** 同じDocker操作の確定版だけに、Executorが観測した途中経過を保存する。 */
-    recordDockerCheckpoint(
+    async recordDockerCheckpoint(
       update: Parameters<typeof persistWorkDockerCheckpoint>[2],
-    ): boolean {
+    ): Promise<boolean> {
+      const host = readHost();
+      const hostSignal = readHostBinding()?.signal;
+      const current = readDockerTransition();
       if (
         !host ||
-        !dockerTargetReady ||
         lifecycleBusy ||
-        dockerSettlement ||
+        (current.kind !== "notifications_bound" &&
+          current.kind !== "executing") ||
+        current.target !== "confirmed" ||
         dockerFailure
       )
         return false;
+      const owned = host;
+      const expected = current.checkpoint;
       lifecycleBusy = true;
       try {
-        const result = persistWorkDockerCheckpoint(
-          host,
-          dockerCheckpoint,
-          update,
+        const save = () => persistWorkDockerCheckpoint(owned, expected, update);
+        const result = await retryWhile(
+          save(),
+          STORAGE_CONTENTION,
+          isStorageContention,
+          save,
+          update.kind === "resource" || update.kind === "provider_submitting"
+            ? hostSignal
+            : undefined,
         );
         if (result?.status === "unconfirmed") dockerFailure = result;
         if (result?.status !== "saved") return false;
-        dockerCheckpoint = result;
+        const latest = readDockerStage();
+        if (
+          (latest.kind !== "notifications_bound" &&
+            latest.kind !== "executing") ||
+          latest.checkpoint !== expected
+        )
+          return false;
+        changeDockerStage({ ...latest, checkpoint: result });
         return true;
       } finally {
         lifecycleBusy = false;
@@ -630,11 +863,14 @@ export async function prepareWorkspaceWorkAttempt(
     },
     /** Home解放前の真正なExecutor通知を、現在のDocker保存版に結び付ける。 */
     prepareDockerSettlement(before: unknown): boolean {
+      const host = readHost();
+      const current = readDockerTransition();
       if (
         !host ||
-        !dockerTargetReady ||
         lifecycleBusy ||
-        dockerSettlement ||
+        (current.kind !== "notifications_bound" &&
+          current.kind !== "executing") ||
+        current.target !== "confirmed" ||
         dockerFailure
       )
         return false;
@@ -643,46 +879,63 @@ export async function prepareWorkspaceWorkAttempt(
         if (!hostCleanup?.isCurrent()) return false;
         const token = prepareWorkDockerSettlement(
           host,
-          dockerCheckpoint,
+          current.checkpoint,
           before,
         );
         if (!token) return false;
-        dockerSettlement = token;
+        changeDockerStage({ ...current, kind: "settlement_prepared", token });
         return true;
       } finally {
         lifecycleBusy = false;
       }
     },
     /** 元の解放・完了を確認し、Docker終端の確定後にだけTaskを終端する。 */
-    finishDocker(
+    async finishDocker(
       after: object,
       completion: object,
       reviewed?: ReviewedSettlement,
     ) {
       workSettlementContended = false;
-      const token = dockerSettlement;
+      const savedRun = readRunForRecovery();
+      const host = readHost(savedRun);
+      const current = readDockerTransition(savedRun);
       const blocked = {
         status: "blocked",
         reason: "work_docker_terminal_unavailable",
       } as const;
       if (
         !host ||
-        !token ||
+        !("token" in current) ||
         lifecycleBusy ||
         !hostCleanup ||
-        reviewStages !== (reviewed !== undefined)
+        (current.mode === "reviewed") !== (reviewed !== undefined)
       )
         return stageInvalid;
       lifecycleBusy = true;
       try {
-        const resources = finishWorkDockerResources(
+        const resources = await finishWorkDockerResources(
           host,
-          token,
+          current.token,
           after,
           completion,
-          hostCleanup.isCurrent,
+          // 保全後も元の完了の同一性を下位で確認するが、回収や保存を再発行しない。
+          () => attemptRun.kind !== "retained" && hostCleanup.isCurrent(),
           () => {
-            hostRecoveryId = null;
+            // 物理清掃後も、元のDocker終端の読戻しに使うHost参照は保持する。
+            if (attemptRun.kind !== "mounted")
+              throw Error("attempt_docker_without_mount");
+            attemptRun = {
+              kind: "docker_host_cleaned",
+              owned: attemptRun.owned,
+              binding: attemptRun.binding,
+              docker: {
+                kind: "host_cleaned",
+                mode: current.mode,
+                startRecord: current.startRecord,
+                token: current.token,
+                ...("release" in current && { release: current.release }),
+              },
+            };
           },
         );
         switch (resources.status) {
@@ -723,6 +976,14 @@ export async function prepareWorkspaceWorkAttempt(
             )
           : hostCleanup.settleDocker(resources.terminal);
         workSettlementContended = terminal.contended;
+        if (terminal.result.status === "settled")
+          changeCleanedDockerStage({
+            kind: "settled",
+            mode: current.mode,
+            startRecord: current.startRecord,
+            token: current.token,
+            ...("release" in current && { release: current.release }),
+          });
         const outcome =
           reviewed?.outcome ??
           resources.terminal.record.operation.outcome?.status;
@@ -730,15 +991,6 @@ export async function prepareWorkspaceWorkAttempt(
           terminal.result.status === "settled" &&
           terminal.result.state === "terminal"
         ) {
-          if (outcome === "completed")
-            workAttemptCompletions.set(terminal.result, {
-              attempt: {
-                ...handoff.item,
-                launchGeneration: handoff.launch.reference.generation,
-              },
-              placementCurrent: () =>
-                repositoryCurrent?.() === true && workspaceCurrent?.() === true,
-            });
           if (
             outcome === "completed" ||
             outcome === "blocked" ||
@@ -748,6 +1000,20 @@ export async function prepareWorkspaceWorkAttempt(
             recordTerminalActivity?.(
               outcome === "blocked" ? "failed" : outcome,
             );
+          if (
+            reviewed?.outcome === "completed" &&
+            typeof requiredOrigin === "object"
+          ) {
+            const objectiveContinuation: CompletedObjectiveAttempt = {
+              attempt: {
+                ...handoff.item,
+                launchGeneration: handoff.launch.reference.generation,
+              },
+              placementCurrent: () =>
+                repositoryCurrent?.() === true && workspaceCurrent?.() === true,
+            };
+            return { ...terminal.result, objectiveContinuation };
+          }
         }
         return terminal.result;
       } finally {
@@ -760,54 +1026,77 @@ export async function prepareWorkspaceWorkAttempt(
       if (lifecycleBusy) return { status: "blocked", reason: "work_contended" };
       lifecycleBusy = true;
       try {
-        if (dockerStart?.status === "saved") return stageInvalid;
+        if (attemptRun.kind === "retained")
+          return readDockerStart(attemptRun.previous)?.status === "saved"
+            ? stageInvalid
+            : { status: "blocked", reason: "not_authorized" };
+        if (attemptRun.kind === "settled_without_docker") {
+          if (attemptRun.beforeHost && hostCleanup) {
+            const outcome =
+              input.cleanup === "confirmed" &&
+              (input.outcome === "failed" || input.outcome === "cancelled")
+                ? input.outcome
+                : signal?.aborted
+                  ? "cancelled"
+                  : "failed";
+            // 下位は確定済みと認可失効を区別し、再書込みしない。
+            return hostCleanup.settleBeforeHost(outcome).result;
+          }
+          return handoff.settle({ cleanup: "unconfirmed" });
+        }
+        const hostNotRequested =
+          attemptRun.kind === "handed_off" ||
+          attemptRun.kind === "principal_checked";
+        const host = readHost();
+        if (readDockerStart()?.status === "saved") return stageInvalid;
         if (
-          !hostStarted &&
+          hostNotRequested &&
           input.cleanup === "confirmed" &&
           (input.outcome === "failed" || input.outcome === "cancelled")
         ) {
           const outcome = input.outcome;
           return hostCleanup
-            ? await finishWithoutDocker(() =>
-                hostCleanup.settleBeforeHost(outcome),
+            ? await finishWithoutDocker(
+                () => hostCleanup.settleBeforeHost(outcome),
+                true,
               )
-            : handoff.settle({ cleanup: "unconfirmed" });
+            : retainExecutionSlot();
         }
         if (!handoff.launch.assertLive()) {
-          if (
-            hostStarted &&
-            !host &&
-            !hostOnlyCleanupReceipt &&
-            !hostCleanupUnknown
-          )
-            return handoff.settle({ cleanup: "unconfirmed" });
-          if (
-            (!host && !hostOnlyCleanupReceipt) ||
-            !hostCleanup ||
-            hostCleanupUnknown
-          )
+          if (hostNotRequested) {
+            if (!hostCleanup) return retainExecutionSlot();
+            // Hostの未発行はこの処理の状態から判定し、終端保存には元の実体だけを再確認する。
+            const outcome = signal?.aborted ? "cancelled" : "failed";
+            return await finishWithoutDocker(
+              () => hostCleanup.settleBeforeHost(outcome),
+              true,
+            );
+          }
+          if (!host && !readHostOnlyReceipt()) return retainExecutionSlot();
+          if (!hostCleanup)
             return { status: "blocked", reason: "not_authorized" };
           // 元Hostを回収する。呼出値は、認可失効後の結果や未発行の根拠に使わない。
           if (!cleanupHost()) return retainHostFailure().settlement;
-          if (!dockerStartRecordAttempted && hostOnlyCleanupReceipt) {
-            const receipt = hostOnlyCleanupReceipt;
-            const outcome = hostSignal?.aborted ? "cancelled" : "failed";
+          const receipt = readHostOnlyReceipt();
+          if (readDockerTransition().kind === "unrecorded" && receipt) {
+            const outcome = readHostBinding()?.signal.aborted
+              ? "cancelled"
+              : "failed";
             return await finishWithoutDocker(() =>
               hostCleanup.settleWithoutDocker(receipt, outcome),
             );
           }
-          return handoff.settle({ cleanup: "unconfirmed" });
+          return retainExecutionSlot();
         }
-        if (hostCleanupUnknown || input.cleanup !== "confirmed")
-          return handoff.settle({ cleanup: "unconfirmed" });
+        if (input.cleanup !== "confirmed") return retainExecutionSlot();
         if (!cleanupHost()) return retainHostFailure().settlement;
+        const receipt = readHostOnlyReceipt();
         if (
           hostCleanup &&
-          hostOnlyCleanupReceipt &&
-          !dockerStartRecordAttempted &&
+          receipt &&
+          readDockerTransition().kind === "unrecorded" &&
           (input.outcome === "failed" || input.outcome === "cancelled")
         ) {
-          const receipt = hostOnlyCleanupReceipt;
           const outcome = input.outcome;
           return await finishWithoutDocker(() =>
             hostCleanup.settleWithoutDocker(receipt, outcome),
@@ -817,7 +1106,7 @@ export async function prepareWorkspaceWorkAttempt(
           const result = handoff.settle(input);
           if (result.status === "blocked" && result.reason === "not_authorized")
             return {
-              result: handoff.settle({ cleanup: "unconfirmed" }),
+              result: retainExecutionSlot(),
               contended: false,
             };
           return {
@@ -837,22 +1126,8 @@ export async function prepareWorkspaceWorkAttempt(
     finishDocker,
     ...preparedAttempt
   } = operation;
-  let notificationsBound = false;
-  let preparedExecution:
-    | Readonly<{
-        executor: Executor<"attempt">;
-        operationId: string;
-        provider: ExecutionSelection["provider"];
-        homeCurrent: () => boolean;
-        stage?: Readonly<{
-          role: "executor" | "reviewer";
-          round: number;
-          withheldFileCount: number;
-        }>;
-      }>
-    | undefined;
   /** 元の保存定義・送信方針・マウントから編集段の技術計画を作って開始記録だけを保存する。 */
-  const prepareTaskDocker = (
+  const prepareTaskDocker = async (
     selection: ExecutionSelection,
     providerHome: ProviderHome,
     stage?: Readonly<{
@@ -864,7 +1139,11 @@ export async function prepareWorkspaceWorkAttempt(
       status: "blocked",
       reason: "work_task_docker_plan_unavailable",
     } as const;
-    if (hostSignal?.aborted || hostCleanupUnknown) return blocked;
+    const executionMount = readMount();
+    const hostSignal = readHostBinding()?.signal;
+    const dockerStart = readDockerStart();
+    const releasedStage = readReleasedStage();
+    if (hostSignal?.aborted || attemptRun.kind === "retained") return blocked;
     if (
       !executionMount ||
       !hostSignal ||
@@ -918,7 +1197,7 @@ export async function prepareWorkspaceWorkAttempt(
             latestReview?.decision !== "changes_requested" ||
             latestReview.findingCount === 0 ||
             prior.withheldFileCount !== 0 ||
-            remediationIssued.has(prior.reference))
+            prior.remediation === "issued")
       )
         return stageInvalid;
       if (role === "executor") correctionSource = prior;
@@ -952,7 +1231,7 @@ export async function prepareWorkspaceWorkAttempt(
       withheldFileCount = reviewerReadProjection?.withheldFileCount ?? 0;
       let remediation: ReturnType<typeof registerTaskRemediation> = null;
       if (correctionSource) {
-        const { completion, reference, round } = correctionSource;
+        const { completion, round } = correctionSource;
         const findings = completion.reviewFindings;
         if (!findings?.length || findings.length !== latestReview?.findingCount)
           return stageInvalid;
@@ -962,7 +1241,7 @@ export async function prepareWorkspaceWorkAttempt(
           findings,
         );
         if (!remediation) return stageInvalid;
-        remediationIssued.add(reference);
+        correctionSource.remediation = "issued";
       } else if (stage && !dockerStart && handoff.reviewResume) {
         const scope =
           verifyOwnedOperationManagementCapability(managementCapability);
@@ -1024,13 +1303,14 @@ export async function prepareWorkspaceWorkAttempt(
         );
       lifecycleBusy = false;
     }
-    const saved = savePreparedTaskStart(
+    const saved = await savePreparedTaskStart(
       plan.plan,
       sendCurrent,
       stage !== undefined,
     );
     if (saved.status === "recorded") {
-      notificationsBound = false;
+      const current = readDockerStage();
+      if (current.kind !== "recorded") return stageInvalid;
       // 次の是正を発行するなら、直前レビューはもう最終周ではない。
       if (role === "executor" && stage && stage.round > 0)
         latestReviewDetails = undefined;
@@ -1046,25 +1326,29 @@ export async function prepareWorkspaceWorkAttempt(
         providerHomeIdentityHash,
         stableLogicalHomeBindingHash,
       } = plan.plan;
-      preparedExecution = {
-        executor,
-        operationId: plan.plan.operationId,
-        provider,
-        ...(stage && {
-          stage: { role, round: stage.round, withheldFileCount },
-        }),
-        homeCurrent: () => {
-          const observed = inspectWindowsProviderHomeCandidate(provider);
-          const home = observed.providerHome;
-          return (
-            observed.status === "candidate" &&
-            home !== null &&
-            home.providerHomeSourcePath === providerHomeSourcePath &&
-            home.providerHomeIdentityHash === providerHomeIdentityHash &&
-            home.stableLogicalHomeBindingHash === stableLogicalHomeBindingHash
-          );
+      changeDockerStage({
+        ...current,
+        kind: "prepared",
+        execution: {
+          executor,
+          operationId: plan.plan.operationId,
+          provider,
+          ...(stage && {
+            stage: { role, round: stage.round, withheldFileCount },
+          }),
+          homeCurrent: () => {
+            const observed = inspectWindowsProviderHomeCandidate(provider);
+            const home = observed.providerHome;
+            return (
+              observed.status === "candidate" &&
+              home !== null &&
+              home.providerHomeSourcePath === providerHomeSourcePath &&
+              home.providerHomeIdentityHash === providerHomeIdentityHash &&
+              home.stableLogicalHomeBindingHash === stableLogicalHomeBindingHash
+            );
+          },
         },
-      };
+      });
       return stage ? { ...saved, withheldFileCount } : saved;
     }
     return saved;
@@ -1073,20 +1357,36 @@ export async function prepareWorkspaceWorkAttempt(
   const bindDockerNotifications = (
     verifyStart?: () => boolean,
     homeCurrent?: () => boolean,
-    stagePlan = preparedExecution?.stage,
+    requestedStage?: WorkDockerStagePlan,
   ) => {
-    if (!dockerTargetReady || notificationsBound || lifecycleBusy) return null;
-    const startRecord = dockerStart;
-    const staged = reviewStages;
+    const current = readDockerTransition();
+    if (
+      lifecycleBusy ||
+      (current.kind !== "prepared" && current.kind !== "start_consumed") ||
+      current.target !== "confirmed"
+    )
+      return null;
+    const startRecord = readDockerStart();
+    const staged = current.mode === "reviewed";
+    const stagePlan =
+      current.kind === "prepared" ? current.execution.stage : requestedStage;
     lifecycleBusy = true;
     try {
       if (
         !handoff.launch.assertLive() ||
-        !taskSendCurrent?.() ||
+        !taskSendIsCurrent() ||
         (verifyStart && !verifyStart())
       )
         return null;
-      notificationsBound = true;
+      changeDockerStage({
+        kind: "notifications_bound",
+        mode: current.mode,
+        startRecord: current.startRecord,
+        target: current.target,
+        checkpoint: current.checkpoint,
+        sendCurrent: current.sendCurrent,
+        ...(current.readFailure && { readFailure: current.readFailure }),
+      });
     } catch {
       return null;
     } finally {
@@ -1098,8 +1398,8 @@ export async function prepareWorkspaceWorkAttempt(
       if (!saved) throw Error("work_docker_checkpoint_unconfirmed");
     };
     const requireCurrentStage = () =>
-      requireSaved(dockerStart === startRecord && !releasedStage);
-    const saveResourceNotification = (
+      requireSaved(readDockerStart() === startRecord && !readReleasedStage());
+    const saveResourceNotification = async (
       event: "submission" | "identified" | "receipt",
       key: string,
       resources: unknown,
@@ -1111,21 +1411,19 @@ export async function prepareWorkspaceWorkAttempt(
       );
       requireSaved(
         captured !== null &&
-          recordDockerCheckpoint({
+          (await recordDockerCheckpoint({
             kind: event === "submission" ? "resource" : "resource_observation",
             value: { ...captured, event, key },
-          }),
+          })),
       );
     };
     const callbacks = Object.freeze({
-      onCommandSubmitting(purpose, resources) {
+      async onCommandSubmitting(purpose, resources) {
         requireCurrentStage();
         if (purpose === "start_subscription_auth_probe_attached")
-          requireSaved(
-            (!homeCurrent || homeCurrent()) && taskSendCurrent?.() === true,
-          );
+          requireSaved((!homeCurrent || homeCurrent()) && taskSendIsCurrent());
         if (purpose.startsWith("create_"))
-          saveResourceNotification("submission", purpose, resources);
+          await saveResourceNotification("submission", purpose, resources);
         if (
           homeCurrent &&
           (purpose === "create_subscription_auth_probe" ||
@@ -1133,51 +1431,53 @@ export async function prepareWorkspaceWorkAttempt(
         )
           requireSaved(homeCurrent());
       },
-      onResourceIdentified(key, resources) {
+      async onResourceIdentified(key, resources) {
         requireCurrentStage();
-        saveResourceNotification("identified", key, resources);
+        await saveResourceNotification("identified", key, resources);
       },
-      onResourceCreated(purpose, _dockerId, resources) {
+      async onResourceCreated(purpose, _dockerId, resources) {
         requireCurrentStage();
-        saveResourceNotification("receipt", purpose, resources);
+        await saveResourceNotification("receipt", purpose, resources);
       },
-      onCommandNotIssued(purpose) {
+      async onCommandNotIssued(purpose) {
         requireCurrentStage();
         if (purpose.startsWith("create_"))
           requireSaved(
-            recordDockerCheckpoint({
+            await recordDockerCheckpoint({
               kind: "resource_not_issued",
               value: purpose,
             }),
           );
       },
-      onProviderSubmitting() {
+      async onProviderSubmitting() {
         requireCurrentStage();
+        requireSaved((!homeCurrent || homeCurrent()) && taskSendIsCurrent());
         requireSaved(
-          (!homeCurrent || homeCurrent()) && taskSendCurrent?.() === true,
-        );
-        requireSaved(
-          recordDockerCheckpoint({
+          await recordDockerCheckpoint({
             kind: "provider_submitting",
             value: null,
           }),
         );
-        requireSaved(taskSendCurrent?.() === true);
+        requireSaved(taskSendIsCurrent());
       },
-      onResourcesClosed(before) {
+      async onResourcesClosed(before) {
         requireCurrentStage();
         requireSaved(
-          verifyWorkDockerResourcesClosed(host, dockerCheckpoint, before),
+          verifyWorkDockerResourcesClosed(
+            readHost(),
+            readDockerCheckpoint(),
+            before,
+          ),
         );
         requireSaved(
           before.resources !== null &&
-            recordDockerCheckpoint({
+            (await recordDockerCheckpoint({
               kind: "cleanup",
               value: {
                 snapshot: before.resourceSnapshot,
                 observations: before.resources,
               },
-            }),
+            })),
         );
         requireSaved(prepareDockerSettlement(before));
       },
@@ -1188,20 +1488,32 @@ export async function prepareWorkspaceWorkAttempt(
     } satisfies ExecutorCallbacks<"attempt">);
     return Object.freeze({
       callbacks,
-      finish(completion: object) {
+      async finish(completion: object) {
         const blocked = {
           status: "blocked",
           reason: "work_docker_completion_unavailable",
         } as const;
-        if (conflicting || !after || dockerStart !== startRecord)
+        if (
+          conflicting ||
+          !after ||
+          readDockerStart(readRunForRecovery()) !== startRecord
+        )
           return blocked;
         if (!staged) return finishDocker(after, completion);
-        const token = dockerSettlement;
-        if (!host || !hostCleanup || !token || !stagePlan || lifecycleBusy)
+        const current = readDockerStage();
+        const host = readHost();
+        if (
+          !host ||
+          !hostCleanup ||
+          !("token" in current) ||
+          !stagePlan ||
+          lifecycleBusy
+        )
           return blocked;
+        const { token } = current;
         lifecycleBusy = true;
         try {
-          const finished = finishWorkDockerStageResources(
+          const finished = await finishWorkDockerStageResources(
             host,
             token,
             after,
@@ -1209,6 +1521,7 @@ export async function prepareWorkspaceWorkAttempt(
             hostCleanup.isCurrent,
           );
           if (finished.status === "released") {
+            const releasedStage = readReleasedStage();
             if (releasedStage) {
               return releasedStage.completion === completion &&
                 releasedStage.after === after
@@ -1218,6 +1531,7 @@ export async function prepareWorkspaceWorkAttempt(
                   } as const)
                 : blocked;
             }
+            if (current.kind !== "settlement_prepared") return blocked;
             // 解放時に元通知と照合済みの結果だけを採用する。利用側は判定を指定しない。
             const result = completion as CompletionResult<"attempt">;
             const review =
@@ -1230,16 +1544,20 @@ export async function prepareWorkspaceWorkAttempt(
                 readWorkReviewDetails(result, after) ?? undefined;
             }
             const reference = Object.freeze({});
-            releasedStage = {
-              token,
-              reference,
-              after,
-              completion: result,
-              role: stagePlan.role,
-              round: stagePlan.round,
-              reviewed: !!review,
-              withheldFileCount: stagePlan.withheldFileCount,
-            };
+            changeDockerStage({
+              ...current,
+              kind: "home_released",
+              mode: "reviewed",
+              release: {
+                ...stagePlan,
+                token,
+                reference,
+                after,
+                completion: result,
+                reviewed: !!review,
+                remediation: "available",
+              },
+            });
             return { status: "stage_released", reference } as const;
           }
           if (finished.status === "release_unconfirmed")
@@ -1261,13 +1579,13 @@ export async function prepareWorkspaceWorkAttempt(
     prepareTaskDocker,
     publishReviewDecision,
     bindDockerNotifications: () => bindDockerNotifications(),
-    finishReviewedTask(
+    async finishReviewedTask(
       reference: object,
       outcome: ReviewedSettlement["outcome"],
       roundLimit?: number,
       reviewRejected?: true,
     ) {
-      const released = releasedStage;
+      const released = readReleasedStage(readRunForRecovery());
       if (
         released?.reference !== reference ||
         (outcome === "paused") !== (roundLimit !== undefined) ||
@@ -1319,7 +1637,7 @@ export async function prepareWorkspaceWorkAttempt(
           pause = { roundLimit, selections: stageSelections, findings };
         }
       }
-      const settled = finishDocker(released.after, released.completion, {
+      const settled = await finishDocker(released.after, released.completion, {
         outcome,
         ...(latestReview && { review: latestReview }),
         ...(latestReviewDetails && { details: latestReviewDetails }),
@@ -1342,35 +1660,49 @@ export async function prepareWorkspaceWorkAttempt(
     },
     /** 同じ保存版の技術実行を一度だけ開始し、元完了から終端保存へ進む。 */
     startTaskDocker() {
-      const prepared = preparedExecution;
-      const signal = hostSignal;
-      const mount = executionMount;
+      const stage = readDockerStage();
+      const binding = readHostBinding();
+      const signal = binding?.signal;
+      const mount = readMount();
       const blocked = (reason: string) => ({
         status: "blocked" as const,
         reason,
         recoveryId: operation.observeDockerRecoveryId(),
       });
-      const owned = host;
-      if (lifecycleBusy || notificationsBound)
+      const owned = readHost();
+      if (
+        lifecycleBusy ||
+        stage.kind === "notifications_bound" ||
+        stage.kind === "executing" ||
+        "token" in stage
+      )
         return blocked(stageInvalid.reason);
       if (
-        !prepared ||
+        stage.kind !== "prepared" ||
         !signal ||
         !mount ||
         !owned ||
-        !dockerTargetReady ||
-        dockerStart?.status !== "saved"
+        stage.target !== "confirmed"
       )
         return blocked("work_docker_start_unavailable");
-      const saved = dockerStart;
+      const saved = stage.startRecord;
+      const { execution: prepared, ...pending } = stage;
       const { executor, homeCurrent } = prepared;
       // 同じ保存版を二度起動しない。外部処置のない現在確認でも再入場を許さない。
-      preparedExecution = undefined;
+      changeDockerStage({ ...pending, kind: "start_consumed" });
       const notifications = bindDockerNotifications(
-        () =>
-          !signal.aborted &&
-          homeCurrent() &&
-          verifyWorkDockerStartRecord(owned, saved),
+        () => {
+          if (signal.aborted || !homeCurrent()) return false;
+          const checked = confirmWorkDockerStartRecord(owned, saved);
+          const current = readDockerTransition();
+          if (
+            checked.status === "unconfirmed" &&
+            current.kind === "start_consumed" &&
+            current.startRecord === saved
+          )
+            changeDockerStage({ ...current, readFailure: checked });
+          return checked.status === "confirmed";
+        },
         homeCurrent,
         prepared.stage,
       );
@@ -1378,6 +1710,7 @@ export async function prepareWorkspaceWorkAttempt(
         return blocked("work_docker_start_unavailable");
       const managementCapability = mount.managementCapability;
       const recoveryId = saved.record.operation.recoveryId;
+      const exactRepository = binding?.repository;
       if (exactRepository && requiredOrigin !== undefined) {
         recordTerminalActivity = prepareWorkAttemptActivityRecording(
           exactRepository,
@@ -1393,19 +1726,20 @@ export async function prepareWorkspaceWorkAttempt(
       }
       const reference = Object.freeze({
         recoveryId,
+        homeBinding: JSON.parse(saved.record.operation.identityJson)
+          .stableLogicalHomeBindingHash as string,
         recoveryCapability: Object.freeze({}),
       });
       let started: StartResult<"attempt"> | undefined;
-      let cancelDelivered = false;
-      let executionEnded = false;
+      let executionControl: StageExecutionControl = { kind: "awaiting_start" };
       // 同期の開始通知内で取消されても、元Controlを受け取った後に一度だけ配送する。
       const cancel = () => {
-        if (executionEnded || cancelDelivered || started?.status !== "started")
-          return;
-        cancelDelivered = true;
+        if (executionControl.kind !== "running") return;
+        const { controlCapability } = executionControl.started;
+        executionControl = { kind: "cancel_sent" };
         void executor
           .cancel({
-            controlCapability: started.controlCapability,
+            controlCapability,
             managementCapability,
           })
           .catch(() => {});
@@ -1425,7 +1759,7 @@ export async function prepareWorkspaceWorkAttempt(
               const stage = prepared.stage;
               if (
                 !stage ||
-                dockerStart !== saved ||
+                readDockerStart() !== saved ||
                 notice.operationId !== prepared.operationId ||
                 notice.provider !== prepared.provider ||
                 notice.taskRole !== stage.role ||
@@ -1454,23 +1788,33 @@ export async function prepareWorkspaceWorkAttempt(
           poisonExecutionProcessAfterCleanupUnknown();
         return blocked(started?.reason ?? "work_docker_start_unconfirmed");
       }
+      const bound = readDockerStage();
+      if (bound.kind === "notifications_bound")
+        changeDockerStage({ ...bound, kind: "executing" });
+      executionControl = { kind: "running", started };
       if (signal.aborted) cancel();
       const { finish } = notifications;
       type Settlement =
-        | Exclude<ReturnType<typeof finish>, { status: "stage_released" }>
-        | (Extract<ReturnType<typeof finish>, { status: "stage_released" }> & {
+        | Exclude<
+            Awaited<ReturnType<typeof finish>>,
+            { status: "stage_released" }
+          >
+        | (Extract<
+            Awaited<ReturnType<typeof finish>>,
+            { status: "stage_released" }
+          > & {
             result: CompletionResult<"attempt">;
           });
       let retry:
         | Readonly<{
             kind: "contention" | "docker_terminal";
-            save: () => Settlement;
+            save: () => Promise<Settlement>;
           }>
         | undefined;
-      const saveTerminal = (
+      const saveTerminal = async (
         result: CompletionResult<"attempt">,
-      ): Settlement => {
-        const settled = finish(result);
+      ): Promise<Settlement> => {
+        const settled = await finish(result);
         retry =
           workSettlementContended ||
           (settled.status === "blocked" && settled.reason === "work_contended")
@@ -1486,7 +1830,7 @@ export async function prepareWorkspaceWorkAttempt(
       };
       const completion = started.completion
         .finally(() => {
-          executionEnded = true;
+          executionControl = { kind: "ended" };
           signal.removeEventListener("abort", cancel);
         })
         .then(saveTerminal)
@@ -1495,13 +1839,17 @@ export async function prepareWorkspaceWorkAttempt(
         status: "started" as const,
         completion,
         isCancellable: () =>
-          !executionEnded && !cancelDelivered && !signal.aborted,
+          executionControl.kind === "running" && !signal.aborted,
         settlementRetryKind: () => retry?.kind,
         retrySettlement: () => retry?.save() ?? null,
       });
     },
     // 未確定ではTaskを終端せず、元の実行枠を閉じて回復参照を保全する。
-    retainExecutionSlot: () => handoff.settle({ cleanup: "unconfirmed" }),
+    retainExecutionSlot() {
+      return lifecycleBusy
+        ? ({ status: "blocked", reason: "work_contended" } as const)
+        : retainExecutionSlot();
+    },
   });
 }
 
@@ -1518,6 +1866,11 @@ export type ObserveObjectiveAttempt = (
   cancel: () => boolean,
 ) => (() => void) | undefined;
 
+type DockerEnvironmentStartReason = Extract<
+  (typeof coordinatorTaskPublicReasons)[number],
+  `docker_environment_start_${string}`
+>;
+
 type WorkAttemptStartRefusal =
   | Readonly<{
       status: "blocked";
@@ -1529,6 +1882,11 @@ type WorkAttemptStartRefusal =
         | "objective_paused"
         | "work_contended";
     }>
+  | Readonly<{
+      status: "blocked";
+      reason: DockerEnvironmentStartReason;
+      manualRecoveryRequired: boolean;
+    }>
   | Readonly<{ status: "unconfirmed"; recoveryId?: string }>;
 
 /** 起動の受付と、元の実行・回収が完了した後の結果を区別する。 @trace ARCH-000005 */
@@ -1539,6 +1897,20 @@ export type WorkAttemptStartResult =
       isCancellable: () => boolean;
       completion: Promise<
         Readonly<{ status: "settled" }> | WorkAttemptStartRefusal
+      >;
+    }>;
+
+type VerifiedWorkAttemptStartResult =
+  | WorkAttemptStartRefusal
+  | Readonly<{
+      status: "started";
+      isCancellable: () => boolean;
+      completion: Promise<
+        | Readonly<{
+            status: "settled";
+            objectiveContinuation?: CompletedObjectiveAttempt;
+          }>
+        | WorkAttemptStartRefusal
       >;
     }>;
 
@@ -1574,7 +1946,7 @@ async function startVerifiedWorkspaceWorkAttempt(
   signal: AbortSignal,
   requiredObjective?: WorkObjectiveTarget,
   checks?: WorkAttemptStartChecks,
-): Promise<WorkAttemptStartResult> {
+): Promise<VerifiedWorkAttemptStartResult> {
   const { taskId, attemptId, workspaceId } = target;
   const { revalidate, principalId } = access;
   const { directory } = access.root;
@@ -1675,7 +2047,7 @@ async function startVerifiedWorkspaceWorkAttempt(
   const observeAttemptRecovery = (settlement?: RecoverySettlement) => {
     try {
       return unconfirmed(
-        attempt.observeDockerUncertainty()?.recoveryId ??
+        attempt.discloseDockerRetention()?.recoveryId ??
           attempt.observeDockerRecoveryId() ??
           attempt.observeHostRecoveryId() ??
           (settlement?.status === "unconfirmed" &&
@@ -1700,7 +2072,10 @@ async function startVerifiedWorkspaceWorkAttempt(
     );
   };
   const finishWithoutStart = async (
-    blocked: typeof denied | typeof unavailable = unavailable,
+    blocked: Extract<
+      WorkAttemptStartRefusal,
+      { status: "blocked" }
+    > = unavailable,
   ) => {
     const result = await attempt.settle({
       cleanup: "confirmed",
@@ -1729,34 +2104,80 @@ async function startVerifiedWorkspaceWorkAttempt(
     };
     const plan = resumed ? resumedPlan() : firstPlan;
     if (!plan) return await finishWithoutStart();
+    // 引渡しの確定待ちで既に取り消された試行は、Dockerを観測せず元の取消経路で閉じる。
+    if (signal.aborted || checks?.stopSettlement?.aborted)
+      return await finishWithoutStart();
     const { selections, homes, allowance, round } = plan;
-    // 待機後の本人確認は短期保存ロックの外で行い、失効なら起動しない。
-    let principalCurrent = true;
+    // 対象の観測には現在の認可と元の実行枠の照合を含む。
+    // Docker自体の起動と終了確認を待つ間は、試行のHostを作らない。
+    const verifyBoundary = () =>
+      !signal.aborted &&
+      !checks?.stopSettlement?.aborted &&
+      !isExecutionProcessPoisoned() &&
+      attempt.observeExecutionTarget() !== null &&
+      !signal.aborted;
+    let settings: ReturnType<typeof getIsolationSettings>;
     try {
-      principalCurrent = checks?.confirmPrincipal?.() ?? true;
+      settings = getIsolationSettings();
     } catch {
-      principalCurrent = false;
+      // 設定を取得できなければDocker側へは一度も発行していない。
+      return await finishWithoutStart(
+        revalidate()
+          ? {
+              status: "blocked",
+              reason: "docker_environment_start_input_invalid",
+              manualRecoveryRequired: false,
+            }
+          : denied,
+      );
     }
-    if (!principalCurrent) return await finishWithoutStart(denied);
-    const host = attempt.openHost(signal);
+    const startup = await startDockerEnvironment(
+      { signal, verifyBoundary },
+      settings,
+    );
+    if (startup.status !== "ready" || !verifyBoundary()) {
+      if (!revalidate()) return await finishWithoutStart(denied);
+      const reason =
+        startup.status === "ready"
+          ? "docker_environment_start_boundary_unconfirmed"
+          : (coordinatorTaskPublicReasons.find(
+              (value): value is DockerEnvironmentStartReason =>
+                value === startup.reason &&
+                value.startsWith("docker_environment_start_"),
+            ) ?? "docker_environment_start_observation_unknown");
+      return await finishWithoutStart({
+        status: "blocked",
+        reason,
+        manualRecoveryRequired:
+          !startup.cleanupConfirmed || startup.requestState !== "not_issued",
+      });
+    }
+    const host = attempt.openHost(signal, checks?.confirmPrincipal);
     if (host.status === "unconfirmed")
       return observeAttemptRecovery(host.settlement);
-    if (host.status !== "opened") return await finishWithoutStart();
+    if (host.status !== "opened")
+      return await finishWithoutStart(
+        host.reason === "not_authorized" ? denied : undefined,
+      );
     const mount = attempt.prepareExecutionMount();
     if (mount.status === "unconfirmed")
       return observeAttemptRecovery(mount.settlement);
     if (mount.status !== "prepared") return await finishWithoutStart();
-    const startStage = (
+    const startStage = async (
       stage: WorkReviewStage,
       initialSelections?: TaskExecutionSelections,
     ) => {
       const home = homes[stage.role];
       if (signal.aborted || isExecutionProcessPoisoned())
         return { status: "not_started" } as const;
-      const prepared = attempt.prepareTaskDocker(selections[stage.role], home, {
-        round: stage.round,
-        ...(initialSelections && { initialSelections }),
-      });
+      const prepared = await attempt.prepareTaskDocker(
+        selections[stage.role],
+        home,
+        {
+          round: stage.round,
+          ...(initialSelections && { initialSelections }),
+        },
+      );
       if (prepared.status === "unconfirmed")
         return {
           status: "unconfirmed",
@@ -1772,13 +2193,13 @@ async function startVerifiedWorkspaceWorkAttempt(
         } as const;
       const completion = launched.completion.then(async (first) => {
         // 待ち直すのは元完了の保存だけ。起動や収集を繰り返さない。
-        const observed = await retryWorkspaceOperation(
+        const observed = await retryWhile(
           first,
-          [0, 25, 100],
+          TERMINAL_READBACK,
           () => launched.settlementRetryKind() === "docker_terminal",
           launched.retrySettlement,
         );
-        const result = await retryWorkTerminalSave(
+        const result = await retryTerminalSave(
           observed,
           () => launched.settlementRetryKind() === "contention",
           launched.retrySettlement,
@@ -1821,7 +2242,7 @@ async function startVerifiedWorkspaceWorkAttempt(
       return { status: "started", completion } as const;
     };
     const initial = { role: "executor", round } as const;
-    const first = startStage(initial, selections);
+    const first = await startStage(initial, selections);
     if (first.status === "not_started") return await finishWithoutStart();
     if (first.status === "unconfirmed") return first.result;
     const review = runWorkReview(
@@ -1839,9 +2260,9 @@ async function startVerifiedWorkspaceWorkAttempt(
             reviewRejected,
           );
         // 全段階の終端を同じ完了通知・清掃結果で読み戻す。再起動や再清掃はしない。
-        const observed = await retryWorkspaceOperation(
-          finish(),
-          [0, 25, 100],
+        const observed = await retryWhile(
+          await finish(),
+          TERMINAL_READBACK,
           (value) =>
             value.status === "unconfirmed" &&
             "reason" in value &&
@@ -1849,7 +2270,7 @@ async function startVerifiedWorkspaceWorkAttempt(
           finish,
           checks?.stopSettlement,
         );
-        const result = await retryWorkTerminalSave(
+        const result = await retryTerminalSave(
           observed,
           (value) =>
             value.status === "blocked" && value.reason === "work_contended",
@@ -1873,23 +2294,26 @@ async function startVerifiedWorkspaceWorkAttempt(
           )
             return observeAttemptRecovery();
           // 対象の決定済みIDで公開だけを待ち直す。試行も実行枠も取り直さない。
-          const published = await retryWorkspaceOperation<
+          const published = await retryWhile<
             ReturnType<typeof attempt.publishReviewDecision>
           >(
             { status: "blocked", reason: "lock_contended" },
-            [25, 100, 250, 500],
-            (value) =>
-              value.status === "blocked" && value.reason === "lock_contended",
+            STORAGE_CONTENTION,
+            isStorageContention,
             attempt.publishReviewDecision,
             checks?.stopSettlement,
           );
           if (published.status !== "saved" && published.status !== "created")
             return observeAttemptRecovery();
         }
-        const settled = Object.freeze({ status: "settled" } as const);
-        const completion = workAttemptCompletions.get(result);
-        if (completion) workAttemptCompletions.set(settled, completion);
-        return settled;
+        // 単発の公開結果へ、調停が使う世代や確認処理を渡さない。
+        return Object.freeze({
+          status: "settled" as const,
+          ...(requiredObjective &&
+            "objectiveContinuation" in result && {
+              objectiveContinuation: result.objectiveContinuation,
+            }),
+        });
       },
     );
     const started = Object.freeze({
@@ -1909,54 +2333,12 @@ async function startVerifiedWorkspaceWorkAttempt(
   }
 }
 
-async function retryWorkspaceOperation<T>(
-  first: T,
-  delays: Iterable<number>,
-  canRetry: (result: T, milliseconds: number) => boolean,
-  run: () => T | Promise<T> | null,
-  signal?: AbortSignal,
-): Promise<T> {
-  let result = first;
-  for (const milliseconds of delays) {
-    if (signal?.aborted || !canRetry(result, milliseconds)) break;
-    if (milliseconds > 0) {
-      try {
-        await delay(milliseconds, undefined, { signal });
-      } catch (error) {
-        if (!signal?.aborted) throw error;
-        break;
-      }
-    }
-    if (signal?.aborted) break;
-    const pending = run();
-    const retried = pending instanceof Promise ? await pending : pending;
-    if (retried === null) break;
-    result = retried;
-  }
-  return result;
-}
+const coordinationCancelled = {
+  status: "blocked",
+  reason: "cancelled",
+} as const;
 
-/** 元の結果だけを再保存する。待機所有者がいる場合はその終了通知まで待ち直す。 */
-function retryWorkTerminalSave<T>(
-  first: T,
-  isContended: (result: T) => boolean,
-  save: () => T | null,
-  stopSettlement?: AbortSignal,
-): Promise<T> {
-  function* delays() {
-    yield* [0, 25, 100, 250, 500];
-    if (stopSettlement) for (;;) yield 1000;
-  }
-  return retryWorkspaceOperation(
-    first,
-    delays(),
-    isContended,
-    save,
-    stopSettlement,
-  );
-}
-
-/** 新しい引渡しの待機だけを調停の取消で止める。 @trace ARCH-000005 */
+/** 調停の取消は待機と新規操作の入口だけで確認する。 @trace ARCH-000005 */
 async function retryCoordinationContention<
   T extends { status: string; reason?: string },
 >(
@@ -1974,23 +2356,22 @@ async function retryCoordinationContention<
   }
   const denied = { status: "blocked", reason: "not_authorized" } as const;
   const authorizedRun = () => {
+    if (signal.aborted) return coordinationCancelled;
     try {
       if (confirmPrincipal?.() === false) return denied;
     } catch {
       return denied;
     }
-    return run();
+    return signal.aborted ? coordinationCancelled : run();
   };
-  const result = await retryWorkspaceOperation(
+  const result = await retryWhile(
     await authorizedRun(),
     delays(),
     contended,
     authorizedRun,
     signal,
   );
-  return signal.aborted && contended(result)
-    ? ({ status: "blocked", reason: "cancelled" } as const)
-    : result;
+  return signal.aborted && contended(result) ? coordinationCancelled : result;
 }
 
 /** 確定した先頭から同じWorkspaceのTaskだけを順に起動する。 @trace ARCH-000005 */
@@ -1998,7 +2379,7 @@ export function coordinateWorkspaceObjective(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
   input: ObjectiveCoordination,
   signal: AbortSignal,
-  confirmNextStart: () => boolean = () => true,
+  confirmNextStart?: () => boolean,
   observeAttempt?: ObserveObjectiveAttempt,
   stopSettlement?: AbortSignal,
 ) {
@@ -2025,7 +2406,7 @@ export function continueWorkspaceObjective(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
   input: ObjectiveCoordination,
   signal: AbortSignal,
-  confirmNextStart: () => boolean = () => true,
+  confirmNextStart?: () => boolean,
   observeAttempt?: ObserveObjectiveAttempt,
   requestedAttempt?: RequestedObjectiveAttempt,
   stopSettlement?: AbortSignal,
@@ -2046,7 +2427,7 @@ async function runWorkspaceObjective(
   access: Omit<WorkHandoffAccess, "confirmWorkspace">,
   input: ObjectiveCoordination,
   cancellation: AbortSignal,
-  confirmNextStart: () => boolean,
+  confirmNextStart: (() => boolean) | undefined,
   mode: "start" | "continue",
   observeAttempt?: ObserveObjectiveAttempt,
   requestedAttempt?: RequestedObjectiveAttempt,
@@ -2066,12 +2447,6 @@ async function runWorkspaceObjective(
     principalId,
     revalidate: () => revalidate() && (placementCurrent?.() ?? true),
   };
-  const schedulingAccess = {
-    ...exactAccess,
-    // 調停の取消は後続の書込みを止める。開始済みAttemptの後処理へ持ち込まない。
-    revalidate: () => !signal.aborted && exactAccess.revalidate(),
-  };
-  const cancelled = { status: "blocked", reason: "cancelled" } as const;
   let item = first;
   const requested = requestedAttempt && {
     taskId: requestedAttempt.taskId,
@@ -2079,7 +2454,7 @@ async function runWorkspaceObjective(
   };
   const previousLaunchGeneration = requestedAttempt?.previousLaunchGeneration;
   if (mode === "continue") {
-    if (signal.aborted) return cancelled;
+    if (signal.aborted) return coordinationCancelled;
     const root = exactAccess.root.directory;
     const verifyRoot = captureExecutionDirectory(root);
     const verifyWorktree =
@@ -2095,10 +2470,7 @@ async function runWorkspaceObjective(
     else {
       const tail = await retryCoordinationContention(
         () =>
-          readAuthorizedWorkObjectiveContinuation(
-            schedulingAccess,
-            coordination,
-          ),
+          readAuthorizedWorkObjectiveContinuation(exactAccess, coordination),
         signal,
         ownerWaits,
         confirmNextStart,
@@ -2117,12 +2489,12 @@ async function runWorkspaceObjective(
             () =>
               seed.kind === "advance"
                 ? advanceAuthorizedWorkObjective(
-                    schedulingAccess,
+                    exactAccess,
                     coordination,
                     seed.completion,
                   )
                 : resumeAuthorizedWorkObjectiveAttempt(
-                    schedulingAccess,
+                    exactAccess,
                     coordination,
                     seed.item,
                   ),
@@ -2137,32 +2509,33 @@ async function runWorkspaceObjective(
     }
   }
   for (;;) {
-    if (signal.aborted) return cancelled;
+    if (signal.aborted) return coordinationCancelled;
     const target = { ...item, workspaceId };
     const cancellation = new AbortController();
     const attemptSignal = AbortSignal.any([signal, cancellation.signal]);
-    const started = confirmNextStart()
-      ? await startVerifiedWorkspaceWorkAttempt(
-          exactAccess,
-          target,
-          attemptSignal,
-          item === requested && previousLaunchGeneration === undefined
-            ? { ...coordination, firstLaunch: true }
-            : coordination,
-          {
-            confirmPrincipal: confirmNextStart,
-            stopSettlement,
-            ...(item === requested && {
-              previousLaunchGeneration,
-              reviewDecisionId: requestedAttempt?.reviewDecisionId,
-            }),
-          },
-        )
-      : ({ status: "blocked", reason: "not_authorized" } as const);
+    const started =
+      !confirmNextStart || confirmNextStart()
+        ? await startVerifiedWorkspaceWorkAttempt(
+            exactAccess,
+            target,
+            attemptSignal,
+            item === requested && previousLaunchGeneration === undefined
+              ? { ...coordination, firstLaunch: true }
+              : coordination,
+            {
+              ...(confirmNextStart && { confirmPrincipal: confirmNextStart }),
+              stopSettlement,
+              ...(item === requested && {
+                previousLaunchGeneration,
+                reviewDecisionId: requestedAttempt?.reviewDecisionId,
+              }),
+            },
+          )
+        : ({ status: "blocked", reason: "not_authorized" } as const);
     if (started.status !== "started")
       return started.status === "unconfirmed" || !signal.aborted
         ? started
-        : cancelled;
+        : coordinationCancelled;
     const isCancellable = () =>
       !attemptSignal.aborted && started.isCancellable();
     let unobserve: (() => void) | undefined;
@@ -2182,15 +2555,15 @@ async function runWorkspaceObjective(
       unobserve?.();
     }
     if (terminal.status !== "settled") return terminal;
-    if (signal.aborted) return cancelled;
-    const completion = workAttemptCompletions.get(terminal);
+    if (signal.aborted) return coordinationCancelled;
+    const completion = terminal.objectiveContinuation;
     if (!completion)
       return { status: "blocked", reason: "task_unsuccessful" } as const;
     placementCurrent ??= completion.placementCurrent;
     const next = await retryCoordinationContention(
       () =>
         advanceAuthorizedWorkObjective(
-          schedulingAccess,
+          exactAccess,
           coordination,
           completion.attempt,
         ),

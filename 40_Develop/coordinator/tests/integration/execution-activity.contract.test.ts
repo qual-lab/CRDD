@@ -16,7 +16,6 @@ import path from "node:path";
 import test from "node:test";
 import type { Execution } from "@qual-lab/crdd-execution-intelligence";
 import { getRepository } from "@qual-lab/crdd-version-control";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import { queryActivity } from "../../src/index.ts";
 import {
   ensureRepositoryExecutionDataArea,
@@ -28,6 +27,7 @@ import {
   activityId,
   storeFixtureExecution,
 } from "../fixtures/execution-intelligence.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 const projectId = "project-a";
 

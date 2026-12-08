@@ -33,6 +33,12 @@ import {
 } from "@qual-lab/crdd-executor";
 import { getRepository } from "@qual-lab/crdd-version-control";
 
+/** 単段試験の親子で同じ新規試験Rootを照合する。製品の採番には使わない。 */
+export function providerTrialRecoveryId(root: string) {
+  const value = createHash("sha256").update(root).digest("hex");
+  return `docker-task.${value.slice(0, 8)}-${value.slice(8, 12)}-4${value.slice(13, 16)}-8${value.slice(17, 20)}-${value.slice(20, 32)}`;
+}
+
 /** 元要求と同じRootに必要な通知を保存し、公開ExecutorのCompletionをjoinする。 @trace ERB-IT-004 */
 export function createStandaloneProviderAttemptHost(
   directory: string,
@@ -81,7 +87,7 @@ export function createStandaloneProviderAttemptHost(
   const hash = (value: string) =>
     createHash("sha256").update(value).digest("hex");
   const requestHash = hash(JSON.stringify(request));
-  const recoveryId = `docker-task.${request.target.stableLogicalHomeBindingHash}.${hash(root)}.${requestHash}`;
+  const recoveryId = providerTrialRecoveryId(root);
   const management = {},
     recovery = {};
   let sequence = 0,
@@ -277,7 +283,11 @@ export function createStandaloneProviderAttemptHost(
       }
       const started = runtime.start({
         managementCapability: management,
-        reference: { recoveryId, recoveryCapability: recovery },
+        reference: {
+          recoveryId,
+          recoveryCapability: recovery,
+          homeBinding: request.target.stableLogicalHomeBindingHash,
+        },
         callbacks,
       });
       if (started.status !== "started") return started;

@@ -412,13 +412,18 @@ test("本番の準備は上位計画を直接返し技術実行と記録投影�
     assert.strictEqual(prepared.plan, owned);
     const refused = owned.executor.start({
       managementCapability: fixture.managementCapability,
-      reference: { recoveryId: "invalid", recoveryCapability: {} },
+      reference: {
+        recoveryId: "invalid",
+        recoveryCapability: {},
+        homeBinding: "",
+      },
     });
     assert.equal(refused.status, "blocked");
     const duplicate = owned.executor.start({
       managementCapability: fixture.managementCapability,
       reference: {
-        recoveryId: `docker-task.${owned.stableLogicalHomeBindingHash}.${"1".repeat(64)}.${"2".repeat(64)}`,
+        recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+        homeBinding: owned.stableLogicalHomeBindingHash,
         recoveryCapability: {},
       },
     });
@@ -841,13 +846,18 @@ test("低推論選定を固定計画と元Executorの再開始拒否へ接続す
   );
   const firstStart = prepared.plan.executor.start({
     managementCapability: fixture.managementCapability,
-    reference: { recoveryId: "invalid", recoveryCapability: {} },
+    reference: {
+      recoveryId: "invalid",
+      recoveryCapability: {},
+      homeBinding: "",
+    },
   });
   assert.equal(firstStart.status, "blocked");
   const duplicateStart = prepared.plan.executor.start({
     managementCapability: fixture.managementCapability,
     reference: {
-      recoveryId: `docker-task.${prepared.plan.stableLogicalHomeBindingHash}.${"1".repeat(64)}.${"2".repeat(64)}`,
+      recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+      homeBinding: prepared.plan.stableLogicalHomeBindingHash,
       recoveryCapability: {},
     },
   });

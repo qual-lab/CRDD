@@ -1,6 +1,7 @@
 /**
  * 固定コミットのGitlinkと宣言の対応をローカル実Gitで反証する。
  * @packageDocumentation
+ * @responsibility 固定されたgitlinkの観測と、サブモジュールを展開・破棄する範囲を確認する。
  * @trace RFD-IT-029
  * @level IT
  * @boundary 合成リポジトリとVersion Control内部の読取り。
@@ -16,11 +17,8 @@ import { fileURLToPath } from "node:url";
 import { getRepository } from "../../src/repository/location.ts";
 import { registerRepositoryLocalIgnore } from "../../src/repository/ignore.ts";
 import { observeCommittedSubmodules } from "../../src/repository/submodule.ts";
-import {
-  createWorktree,
-  removeWorktree,
-  workspaceWorktreeTarget,
-} from "../../src/worktree/crud.ts";
+import { workspaceWorktreeTarget } from "../../src/repository/worktree-target.ts";
+import { createWorktree, removeWorktree } from "../../src/worktree/crud.ts";
 import { observeWorkspacePlacement } from "../../src/worktree/placement.ts";
 
 function fixture(t: TestContext) {

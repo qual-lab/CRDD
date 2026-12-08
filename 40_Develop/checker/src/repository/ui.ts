@@ -6,8 +6,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { UiDefinition } from "@qual-lab/crdd-document-model";
 import {
+  type UiDefinition,
   inspectUiConsistency,
   parseUiAnalysis,
   parseUiArea,

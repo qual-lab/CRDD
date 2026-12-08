@@ -8,7 +8,7 @@ import type {
   AccountAccessPrincipal,
   FilesystemStoreRoot,
 } from "@qual-lab/crdd-access-management";
-import type { createManagementSessionHandler } from "../../src/transport/api-server.ts";
+import type { createManagementSessionHandler } from "../../src/transport/http.ts";
 
 export async function startManagementHttpFixture(
   root: FilesystemStoreRoot,
@@ -17,10 +17,8 @@ export async function startManagementHttpFixture(
     Parameters<typeof createManagementSessionHandler>[5]
   >,
 ) {
-  const { createManagementSessionHandler: createHandler } = await import(
-    "../../src/transport/api-server.ts"
-  );
-  const { createApiServer } = await import("../../src/transport/api-http.ts");
+  const { createManagementSessionHandler: createHandler, createApiServer } =
+    await import("../../src/transport/http.ts");
   const transport = createApiServer();
   const { server } = transport;
   const cookie = "fixture-management=session";

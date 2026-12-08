@@ -109,7 +109,7 @@ export function createResourceOperationFixture() {
   const ownershipLabel = "crdd.coordinator.runtime=0123456789abcdef";
   const identity = {
     schema: "crdd-coordinator/operation-identity/v6",
-    operationNonce: "b".repeat(64),
+    operationNonce: "00000000-0000-4000-8000-bbbbbbbbbbbb",
     provider: "claude",
     consumer: "coordinator",
     operationId: "OP-123456",
@@ -139,7 +139,7 @@ export function createResourceOperationFixture() {
   // 一つの既知入力だけを宣言する。任意Identityから保存候補を作るHelperではない。
   const identityJson = `${JSON.stringify(identity)}\n`;
   const identitySha256 =
-    "697a04ea51581261d2844676b7b3998a6ca157b9bc4cdd0f09af0c1bd7031570";
+    "1fca7999c636088dc75b276f17483a7ec98fb3e1f8067c420620aa2010ea923b";
   assert.equal(
     createHash("sha256").update(identityJson).digest("hex"),
     identitySha256,
@@ -184,7 +184,7 @@ export function createResourceOperationFixture() {
     outcome: null,
     phase: "executing",
     primaryFailure: null,
-    recoveryId: `docker-task.${"c".repeat(64)}.${"b".repeat(64)}.${identitySha256}`,
+    recoveryId: `docker-task.${identity.operationNonce}`,
     resources: null,
   } as const;
   return {

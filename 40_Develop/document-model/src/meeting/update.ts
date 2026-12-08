@@ -1,5 +1,6 @@
 /**
  * MeetingのOutcome処置で更新するMarkdownを構成する。
+ * @responsibility 指定したOutcome行へ処置を反映した候補を返し、保存は行わない。
  * @packageDocumentation
  * @trace ARCH-000008
  */

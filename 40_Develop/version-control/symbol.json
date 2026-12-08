@@ -98,6 +98,12 @@
       ]
     },
     {
+      "symbolId": "version-control.worktree-target",
+      "kind": "file",
+      "path": "src/repository/worktree-target.ts",
+      "archIds": ["ARCH-000009"]
+    },
+    {
       "symbolId": "version-control.workspace-ignore",
       "kind": "file",
       "path": "src/worktree/ignore.ts",
@@ -125,6 +131,7 @@
         "version-control.repository.submodule",
         "version-control.worktree.submodule",
         "version-control.git-worktree-management",
+        "version-control.worktree-target",
         "version-control.workspace-placement"
       ]
     },
@@ -146,6 +153,7 @@
       ],
       "verifies": [
         "version-control.git-worktree-management",
+        "version-control.worktree-target",
         "version-control.workspace-placement",
         "version-control.repository.commit",
         "version-control.repository.merge"

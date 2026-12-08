@@ -1,6 +1,7 @@
 /**
  * Host管理者の本人確認はloopbackで完結し、確認候補をブラウザーと端末へ分ける。
- * @trace ARCH-000013
+ * @responsibility 管理用の一時待受で同じブラウザーの確認を要求し、終了時に待受を閉じることを確認する。
+ * @trace RFD-IT-031
  * @level IT
  * @scope Google応答は合成。Host保存、実Googleとは分離する。
  */
@@ -184,7 +185,9 @@ test("Host CLIは確認済みアカウントを端末だけに表示してから
   const label = "terminal-fixture@example.test";
   const subject = "terminal-fixture-subject";
   const binding = "b".repeat(43);
+  const loginOwner = new URL("../../src/session/login.ts", import.meta.url);
   const loginModule = `data:text/javascript,${encodeURIComponent(`
+    export { isLoginProviderName, loginFailure } from ${JSON.stringify(loginOwner.href)};
     export async function createLogin(_provider, { callback, chooseAccount, accountLabel }) {
       if (!chooseAccount || !accountLabel) throw new Error('expected account selection and label');
       return {
@@ -203,7 +206,7 @@ test("Host CLIは確認済みアカウントを端末だけに表示してから
     resolve(specifier, context, next) {
       if (
         context.parentURL === adminModule.href &&
-        specifier === "../transport/login.ts"
+        specifier === "../session/login.ts"
       )
         return { url: loginModule, shortCircuit: true };
       return next(specifier, context);

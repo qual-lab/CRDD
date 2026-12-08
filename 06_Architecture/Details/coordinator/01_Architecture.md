@@ -39,11 +39,11 @@ Graph実行と単発試行の契約は各操作の実際の結果で確認する
 
 Host未発行・Host回収済み・Docker終端確定済みのいずれも、試行の終端保存が短期ロックの混雑だけで止まった場合は、同じ結果の保存だけを待ち直す。短期ロックを保持して待たず、Git・Host・Dockerの処置は再発行しない。待ち直しは直後、25・100・250・500ミリ秒。待機の終了通知を持つServer所有の実行では、その後も1秒ごとに待ち直す。利用者の取消・認可失効は待ち直しを打ち切らない。Server終了時、または待機を管理する所有者が通知を渡さず所定回数で終了するときは、元の実行枠と回復参照を保全する。
 
-CLIの回復照会は保存記録の観測を表示し、Hostの絶対Pathを照会結果や処置入力にしない。Task CLIは取消の解放が未確認なら、元の実行結果に含まれる回復参照と理由を維持したまま状態を未確認とし、解放未確認の理由を追加する。
+CLIの回復照会は保存記録の観測を表示し、Hostの絶対Pathを照会結果や処置入力にしない。Taskの取消と回復参照の応答はサーバーが同じ試行に結び付ける。
 
 回収不明時の新規実行停止は `lifecycle/host.ts` の一つのProcess内状態で記録する。停止への遷移と読取りは同期で、同じProcess内に解除経路を設けず、別Processへ保存・搬送しない。
 
-分割保存の試行とDoctorは、`lifecycle/host.ts` で元の作成失敗から清掃状態と回復参照を確認する。観測できない例外を回収済みにせず、回復参照はその保存先の現在性を確認できる場合に限り公開する。Doctorは旧実行専用の失敗判定を経由しない。
+分割保存の試行とDoctorは、`lifecycle/host.ts` で元の作成失敗から清掃状態と回復参照を確認する。観測できない例外を回収済みにせず、回復参照はその保存先の現在性を確認できる場合に限り公開する。Doctorの初期化に失敗した場合は、元の例外を内部の原因として保持し、固定理由と公開が許された回復参照だけを返す。
 
 JSON文字列の構文と重複キー、入力値の独立捕捉、相対Path・取消入力の受付、認識済み機密の検査は `lifecycle/validation.ts` にまとまる。保存用の符号化、認可、Git／Filesystem観測は扱わない。Workbenchの診断用読込みは従来どおり明示承認と対話端末の確認後に限る。
 
@@ -137,7 +137,7 @@ Objective配下の試行の技術回復は、保存済みの回復IDを使い、
 | 対象 | 所有する処理 | 持たない処理 |
 | --- | --- | --- |
 | `lifecycle/authentication.ts` | Provider認証・Home排他と認証回復記録 | 自作Profile／Registry、人工的な許可ID、Local許可元cache、独立した起動Authorityの発行 |
-| `scripts/benchmark.ts` | 通常runTask二回の外側計測・期限Signal・Source前後観測 | 専用Session・予約・呼出し会計・段階別Timing・Operationへの開発Context結合 |
+| `scripts/benchmark.ts` | Workbench Serverの開発計測が使うソース範囲とハッシュの観測 | 専用Session・予約・呼出し会計・段階別Timing・Operationへの開発Context結合 |
 | `lifecycle/environment.ts` | DI起動設定・Provider Home観測・環境診断と隔離Probe・Docker環境の明示修復と保持・修復結果の公開投影 | 未接続の合成claim専用Plan／Evaluator |
 | `lifecycle/host.ts` | Cleanup不明後の不可逆poisonとfresh Processの識別 | 本番の開始経路がないdrain、解除token・WeakSet・件数 |
 
@@ -233,9 +233,9 @@ Docker Task、Docker修復、Host（診断を含む）は、検証済みReposito
 
 ## 単発依頼の実行IDと再送
 
-CLIの `run task` は、呼出し元が指定した `requestId` で通常の単発Taskを登録し、分割保存の試行を一件だけ起動する。同じIDの再送は定義と作業領域を照合し、元の未引渡し試行だけを同じIDで再受付する。別の試行が存在する場合や引渡し済みの場合は、どの試行も起動し直さない。終端結果は元の実行枠と回復記録を区別して返す。操作と入力は[Coordinator手順書](../../../19_Workflows/01_Coordinator_Runtime.md)を参照。
+単発Taskの作成と実行はWorkbench Serverの共通入口を使う。クライアントはサーバーが採番したTask IDで操作し、Coordinator CLIは診断・認証・回復・保守に限る。
 
-Objectiveの調停はWorkbench・REST・MCPから開始する。CLIの単発Task受付とObjectiveの調停開始は別操作とする。
+Objectiveの調停と単発Taskの試行開始は別操作として、Workbench・REST・MCPから扱う。
 
 ## Workspace接続試験の共有準備 — 2026-11-14
 
@@ -380,7 +380,6 @@ Runtime専用のNative観測呼出し、Root CapabilityのWeakMapと保護Hash�
 
 ```text
 node 40_Develop/version-control/bin/version-control.ts read-git-user --json
-node template/tools/crdd-coordinator.ts run task --request-stdin --json --principal-id local.email.alice@example.invalid
 ```
 
 メールは例であり、実際には取得した値を使う。CoordinatorのCLIはローカル形式のIDだけを受け付け、Git設定やOS情報を自動取得しない。引数は秘密のCredentialではないがメールを含む。Workbench／MCPの単体構成は各入口がVCを直接利用する。AM構成は従来の認証・認可済みユーザーIDを渡し、Gitメールへfallbackしない。旧`observeClientPrincipal()`と固定`local-*-user`による補完は撤去する。
@@ -455,6 +454,8 @@ Home Lock、Recovery在庫の種類、exact参照、再入場可否、保存Sche
 
 再起動の技術呼出しはExecutorの`restartDockerEnvironment`を使用する。Coordinatorは対象・現在認可とHost→Homeの物理排他を結び、分割領域では実行モデルでDocker・Hostの両方の版を再照合する。発行前に結果不明の記録を確定し、解放後に元版と結果を照合して終端を保存する。発行不明・発行済み・結果ありの要求は再発行しない。同じ回復IDの途中版や印の処置が必要な場合は、現認可のもとで保存だけを回復して停止する。対象の現行記録を確認できなければ再起動しない。旧領域の存在・本文は判定に使わない。
 
+発行前に短期排他の解放を確認できなかった要求は、同じ処理内で再起動の発行を許可しない。利用側には元の回復参照と後片付けの結果を既存形式で返し、解放の観測に使ったロック世代や保存段階を再取得する専用の照会口は設けない。
+
 環境の読取り窓口は[Executor詳細](../executor/01_Architecture.md#host実行環境の窓口)へ集約する。認証の技術処理と環境修復・固定Directory処置もExecutor窓口へ接続し、Home排他・許可・保存・保持判断をCoordinatorに残す。doctorの固定合成ProbeはExecutorの既存入口へ接続し、作成・実行・回収の技術ループをCoordinatorから撤去する。実行モデルの状態保存ロックはリポジトリ単位であり、別リポジトリを含むHost全体の排他は行わない。
 
 ## Probe記録の保存Owner
@@ -489,7 +490,7 @@ TaskとAdviceは、単段Executorとの共通接続が返す記録付き開始�
 
 TaskではCoordinatorが`PreparationInput`の試行番号とHome四値を捕捉し、現在OperationとTask Packetの相関を照合する。完全選定は消費したTask Packetから取得し、Executorの計画準備へ渡す。準備候補のStore・利用token・別の消費操作は持たない。耐久記録とexact回復参照の引渡し後に、同じ参照と通知だけを試行専用Executorへ渡す。Control aliasは元試行の取消配送だけに使い、回復Capabilityへ読み替えない。終端でaliasを失効させ、実解放不明時は元回復参照と終了義務を保持する。
 
-初回レビューの検査済み所見は固定Host callbackから既存の操作・復帰済み試行と照合し、`lifecycle/selection.ts`の一つのWeakMapへ次試行許可を登録する。同一操作・初回レビューだけを対象とし、一回消費する。二回目レビュー・別操作・コピー・消費済み参照は許可しない。登録不能時もレビュー内容の完了は維持するが、許可なしで是正試行を開始しない。永続終了保存と現在のAuthority・送信範囲範囲・Workspace整合性を省略しない。
+レビューの検査済み所見は固定Host callbackから既存の操作・復帰済み試行と照合する。`lifecycle/environment.ts`が是正許可を発行し、`lifecycle/capability.ts`の共通表の是正用途で元の参照を保持する。同じ操作・対象周回に対してのみ一回消費でき、別操作・別周回・コピー・消費済み参照は許可しない。登録不能時もレビュー内容の完了は維持するが、許可なしで是正試行を開始しない。永続終了保存と現在の権限・送信範囲・作業領域の照合を省略しない。
 
 ## 実行完了とSurface表示の検証分離 — 2026-10-30
 
@@ -529,7 +530,7 @@ Coordinatorは呼出し側が具体化したTaskを調停し、文書のロー�
 |---|---|---|
 | 仕事の進行 | 分割保存のObjective・Task・判断の操作 | Workbench・REST・MCPから利用する。単一保存のパッケージAPIは提供しない |
 | 読取り | Objective詳細は `getRepositoryWorkObjectiveDetail`、試行・Objective進捗は実行モデルの照会、実行活動は `queryActivity` | 定義・現在状態と活動履歴を分離する。旧スナップショットの状態照会は提供しない |
-| 単発Taskの実行 | CLIの `run task`、分割保存の `startWorkspaceWorkAttempt` | CLIは元の試行の最終結果まで待機する。Serverの受付・監視は別の責務 |
+| 単発Taskの実行 | Workbench Server、分割保存の `startWorkspaceWorkAttempt` | 受付・監視はServerが担当し、Coordinatorは元の試行の実行と終端を扱う |
 | 活動照会 | `queryActivity` | 認可済みリポジトリの活動履歴と出所の照会。Task・Objectiveの現在状態は専用の照会を使う |
 | Repository設定 | `readRepositoryNetworkHosts` | 外部送信方針に用いる現在の追加Hostを `lifecycle/external-send-policy.ts` で取得する。AI選択の取得・保存はConfig Modelが所有し、Coordinatorの公開操作には含めない |
 | 環境・回復 | `readRecovery`、`diagnoseEnvironment`、`recoverExecution`、`restartDockerForRecovery`、`repairDockerRuntime`、`retainRepair` | Executionの既存照会・回復組立て |
@@ -548,7 +549,7 @@ src/
 └ lifecycle/query.ts            現在のProject・Workspace状態の照会
 ```
 
-CLIは `run task`、`doctor`／`doctor --isolation`、`recovery inspect`／`recovery resume`／`recovery resume --restart-docker`、`maintenance repair`／`maintenance repair --retain`、`auth status`／`auth login` を受け付ける。ObjectiveはWorkbench・REST・MCPで操作し、相談の会話はMCPクライアント側で扱う。検証スクリプトは開発用途の直接入口で、CLIから配送しない。Task実行は機械向けJSON、ログインは直接接続した対話端末を要求する。
+CLIは `doctor`／`doctor --isolation`、`recovery inspect`／`recovery resume`／`recovery resume --restart-docker`、`maintenance repair`／`maintenance repair --retain`、`auth status`／`auth login` を受け付ける。ObjectiveはWorkbench・REST・MCPで操作し、相談の会話はMCPクライアント側で扱う。検証スクリプトは開発用途の直接入口で、CLIから配送しない。ログインは直接接続した対話端末を要求する。
 
 既定の`doctor`はHost操作領域・回復Namespace・記録・Lockを作らない。Git／所在／Provider候補と認証変数名の既存観測だけを行い、未実施の隔離を成立扱いしない。`doctor --isolation`だけは診断用一時領域と実隔離資源を作るため、診断全体を一律にEffect 0とは表示しない。runDoctor／正式診断API／CLIは同じ診断の完了・終了整理を非同期で待って結果を返す。Promise自体を結果Objectへ展開せず、拒否時は後続照会へ進まない。合成Probeの技術接続は既存createExecutorの対象別要求を利用する。CLIの既存取消を同じSignalへ伝え、Executorの技術回収まで待機する。保存・Host終了・最終Fake判定はCoordinatorに残し、技術結果だけで全体成功にしない。回復の内部相関・所在解決を新しいinspect APIとして公開しない。Rootは現在Repositoryから検証し、修復の内部checkpoint・所在・保存Writerを公開しない。CLIのListener解除不明で一次理由や既確認結果を上書きしない。
 
@@ -564,11 +565,11 @@ CLIは `run task`、`doctor`／`doctor --isolation`、`recovery inspect`／`reco
 
 `cli/command.ts`が受付・既存操作への配送、引数検査、非秘密のJSON／人向け表示、Signalと取消の一回接続を所有する。回復の照会は `lifecycle/query.ts`、分割保存の技術回復は `lifecycle/environment.ts` の既存処置へ検証済みのリポジトリと元の回復参照を渡す。保存先のパスだけでは処置を許可しない。
 
-診断のOperation生成・下位観測・readiness・回収とNode版の実行条件は`lifecycle/environment.ts`が所有する。診断初期化の元Error登録と分類は同じ私有WeakMapへ結合し、CLI失敗表示がその分類だけを使用する。診断からCLI表示を逆参照せず、表示の都合で結果や回復参照を再生成しない。Report版・固定理由・表示byte・未実施／不明の意味は配置変更で変えない。
+診断のOperation生成・下位観測・readiness・回収とNode版の実行条件は`lifecycle/environment.ts`が所有する。診断初期化の失敗分類と回復参照は、元の `DoctorOperationInitializationError` の非公開フィールドに保持し、CLI失敗表示は同じエラーから分類を受け取る。診断からCLI表示を逆参照せず、表示の都合で結果や回復参照を再生成しない。Report版・固定理由・表示byte・未実施／不明の意味は配置変更で変えない。
 
 専用送信同意の端末接続は廃止した。通常TaskはConsole readerを取得しない。Platform Accessの一般的な端末入力・終了確認の技術契約は別に維持し、Taskの取消・Process終了・回復保証と混同しない。
 
-単発Taskの入力検査は `lifecycle/validation.ts`、登録・受付・一件の完了待ちは `cli/task.ts` が所有する。実行と独立レビューはHTTP・MCPと同じ `lifecycle/workspace.ts` の分割試行に委ねる。内蔵のAI相談は提供しない。
+単発Taskの登録・受付はサーバーのREST・MCPが扱う。登録済みのTaskはWorkbenchからも実行できる。実行と独立レビューは `lifecycle/workspace.ts` の分割試行が担う。管理CLIにTaskの作成・実行入口はなく、内蔵のAI相談も提供しない。
 
 Coordinatorの結果処理は、元の完了通知を待ち、表示通知を搬送する。技術実行の終端の照合と保存は既存のExecutor・回復・EMの境界で行い、表示通知やそのコピーから技術結果を復元しない。Root公開、永続状態、実行許可は追加しない。
 
@@ -650,7 +651,7 @@ Doctorは未使用の子Process環境を組み立ててフィルタ成功を表�
 
 ### 修復と明示保持の保存契約
 
-`lifecycle/environment.ts` が検証済みのリポジトリと現在の認可、元の修復参照を結び付ける。物理処置はExecutor経由でDocker隔離に委譲し、修復記録は実行モデルの `work/docker-repair.ts` が扱う。Taskの回復参照で明示再起動する場合も、技術再起動と元の試行の回復完了を区別する。
+`lifecycle/environment.ts` が検証済みのリポジトリと現在の認可、元の修復参照を結び付ける。物理処置はExecutor経由でDocker隔離に委譲し、修復記録は実行モデルの `recovery/docker-repair.ts` が扱う。Taskの回復参照で明示再起動する場合も、技術再起動と元の試行の回復完了を区別する。
 
 | 場面 | 確認と処置 |
 |---|---|
@@ -779,7 +780,7 @@ Taskの選定・計画は `lifecycle/selection.ts`、入力・結果の観測は
 
 単発TaskとObjective配下のTaskは、`lifecycle/workspace.ts` の分割試行で、元のExecutorの制御参照への取消搬送と、終了待機・監視解除を行う。技術通知は同じ作業領域・試行・回復参照に結び付き、取消の返値を資源回収の根拠にはしない。技術記録と回収は `lifecycle/environment.ts` などの所有者に委譲し、回収の確定と試行終端の保存を区別する。
 
-公開入口はCoordinatorの `src/index.ts` と `bin/coordinator.ts` とし、再export専用の中継は作らない。業務進行・判断と単発実行は同じパッケージ内の別責務であり、MCP・Workbenchは共通APIへ接続する。Task実行のCLIは `cli/command.ts` が配送する。実行処理からTask／Objectiveの管理へ逆依存せず、単一パッケージであることを実境界の検証完了とみなさない。
+公開入口はCoordinatorの `src/index.ts` と `bin/coordinator.ts` とし、再export専用の中継は作らない。業務進行・判断と単発実行は同じパッケージ内の別責務であり、MCP・Workbenchは共通APIへ接続する。`cli/command.ts` は管理操作を配送し、Task作成・実行は扱わない。実行処理からTask／Objectiveの管理へ逆依存せず、単一パッケージであることを実境界の検証完了とみなさない。
 
 同入口は既存のProcess世代参照、回復参照の生成・照合、終了不明時の実行停止操作も公開する。Process安全状態は従来のHost Ownerが一つだけ保持する。時刻・識別子組立ては既存のNode.js利用へ接続する。指定した回復IDによる技術回復は元Rootの再観測を経て既存の具体回復Ownerへ直接接続し、Repository結合の転送AdapterやProject固有の回復Port型は持たない。これらの公開を新しい外部Transportや回復Authorityの発行へ拡張しない。
 
@@ -808,13 +809,13 @@ Coordinator ─×→ Orchestrator / Workbench Server / MCP Server
 
 | command | 利用目的 | 主なEffect |
 |---|---|---|
-| `run task --request-stdin --json --principal-id <local-principal-id>` | 一般Taskの委譲・独立確認・限定是正 | Provider送信、隔離候補作成 |
 | `doctor` | 診断、Docker Task回復、Docker Desktop最終復旧 | 既定は観測。明示復旧だけ限定Effect |
 | `capabilities --json` | 現行Profileと公開Capabilityの機械確認 | Effectなし |
+| `recovery`、認証、`maintenance` | サーバー外での回復・資格確認・保守 | 選択した操作と認可に限る |
 
 Local Personalは永続的なRuntime有効化状態、Platform Provisioningまたは事前Activation Recordを持たない。削除済みの有効化・無効化・準備commandは、parser、help、実装、互換shimまたは失敗専用入口として残さない。
 
-利用者向けの安定入口`template/tools/crdd-coordinator.ts`は薄い配送を所有する。Task／projectはOrchestratorの既存受付へ、doctor／capabilities等は同じ改訂版の`bin/coordinator.ts`へ接続する。旧Coordinatorのbinへ直接渡したTaskは上位入口を案内して拒否し、実行対象を推測しない。Coordinator libraryへ上位依存を残すための転送ではない。
+利用者向けの安定入口`template/tools/crdd-coordinator.ts`は、管理操作を同じ改訂版の`bin/coordinator.ts`へ配送する。実行依頼はサーバーへ送る。管理CLIは実行対象を推測・受付しない。
 
 `cli/command.ts`が起動用途・Node版・stdio・引数・通常Commandの単一受付を所有し、`bin/coordinator.ts`はその受付を一度待機するだけとする。旧`cli/launch.ts`は統合して残さない。受付Moduleはimportだけでは実行せず、既存の直接Command実行はmain guardで維持する。固定Scriptへは同じProcessでargvを配送し、Scriptのmain guardを成立させる。binは一Fileを維持し、新しいShell、cwd変更、stdin／stdout横取り、子Processまたはsignal ownerを作らない。通常helpと単独`--help`、直Commandとlaunch modeのNode／TTY拒否・終了値の違いを維持する。MCP Serverは独立入口から同じ下位・上位公開APIを利用する。
 
@@ -1014,7 +1015,7 @@ Host Operation
 
 資源名・Label・Imageの技術文法は、Executorが生成・開始時に検査する。CoordinatorはDIの個別Identity validatorへ依存せず、同じ保存対象をDomainの既存Snapshot候補生成で検査する。候補をNative Home観測より前に構築し、不正Identity・重複資源名ではNative観測・耐久Intent保存へ進まない。Host／Repositoryの読取りがHome観測より前になるが、保存Writerの元版・現在性検査とHost開始前の再照合は維持する。
 
-Taskの清掃候補の入力照合と回復結果の公開投影は`src/lifecycle/validation.ts`が所有する。上位の結果・参照相関を検査するだけで、Docker操作や処置の権限を発行しない。現在入場の保存状態は既存の回復処理が実行モデルを通じて観測する。Task回復IDの固定文法は実行モデルの`attempt/validation.ts`へ集約し、現在状態、CLI、回復Callerと結果公開が同じ公開解析を用いる。配置変更を理由に公開理由・DTO・ID文法・清掃条件を変更しない。
+Taskの清掃候補の入力照合と回復結果の公開投影は`src/lifecycle/validation.ts`が所有する。上位の結果・参照相関を検査するだけで、Docker操作や処置の権限を発行しない。現在入場の保存状態は既存の回復処理が実行モデルを通じて観測する。Task回復IDの固定文法は実行モデルの`recovery/validation.ts`へ集約し、現在状態、CLI、回復Callerと結果公開が同じ公開解析を用いる。配置変更を理由に公開理由・DTO・ID文法・清掃条件を変更しない。
 
 Repository読取り、外部送信、Provider起動、候補書込み、候補export、Docker復旧は別Authorityである。RoleはAuthorityを意味しない。
 
@@ -1115,19 +1116,19 @@ Workbenchの内蔵相談は廃止した。相談の対話はMCPクライアン�
 
 この節は旧相談で用いた下位の隔離条件を示す。Coordinatorで新たに相談を開始するための契約ではない。旧相談は未改造の公式Codex CLIを使い、Codex内部のToolPolicyを変更せず、Docker境界でアクセス・変更・通信範囲を制限していた。Promptと公開設定による操作抑制は、Docker隔離の代替または操作不存在の証明ではない。
 
-通常Taskの公式0.149.1は変更せず、助言の移行対象は公式0.159.2と同版の公式Code Mode Hostとする。公式配布物の検証済みHashを使用し、Codex本体のSource Build、起動Patch、試験Patchおよび専用linkerを新方式に要求しない。Dockerの配置用Imageは公式実行物を収める包装であり、Codexの改造版ではない。
+通常Taskと下位の読み取り用途で使う公式Codex CLI・Code Mode Hostは、[Docker Isolationの静的資産](../docker-isolation/01_Architecture.md#隔離用の静的資産)が実行時の版・パスと取得検証の入力を区別して所有する。Docker Imageは公式実行物を配置するもので、Codex本体のビルド、起動・試験パッチ、専用リンカーは用いない。
 
-| 境界 | 新方式で保持する条件 |
+| 境界 | 下位の読み取り用実行で保持する条件 |
 |---|---|
 | 入力 | 許可済みProjectionだけを標準入力で渡す。Repository／Workspaceを共有しない |
 | 隔離 | 固定Image、非root、読取り専用root filesystem、既存のmount・権限・通信制限を保持する |
 | 設定 | ユーザー設定・Hook・MCP・Plugin等を継承せず、approval never、read-only等の公式設定で操作を抑制する。設定だけから完全なTool禁止を主張しない |
 | 出力 | 公式JSONLの既知Itemを最終助言本文と分離する。内部計算の通知だけで拒否せず、Error、不正形式、複数最終本文と助言Schema不適合を拒否する。生通知を公開しない |
 | 終了 | init、timeout、取消、Process終了、Container／Network回収、cleanup確定後の結果公開とexact Recovery Identityを保持する |
-| 配布切替 | 新Imageの実Digestを取得し、計画・Effect直前検査・終了後検査・Recoveryへ一括接続する。旧専用Digestを公式Imageの値として流用しない |
-| 未準備 | 実Image・局所確認・現在認可・固定入口・必要Artifact同一性・隔離境界確認が未成立の間、新方式を実行可能またはE2E合格と表示しない。旧RecoveryのIdentityは書き換えない |
+| 配布 | 配置用Imageの識別値を計画・実行前検査・終了後検査・回復で照合する |
+| 未準備 | 実Image、現在認可、固定入口、必要な実体と隔離条件を確認できない場合は起動しない。局所確認を実Providerとの結合確認に置き換えない |
 
-旧方式のSource Build、起動Patch、試験Patchと専用linkerは新規実行の入力から外す。過去の内部試験と旧配布Identityは変更履歴で追跡し、新方式の保証へ流用しない。未解決の旧exact Recoveryだけは旧Imageのinit構成を照合できるように維持する。
+回復は元の記録と実行資源を照合する。配布の変更を理由に以前の回復記録を書き換えず、過去の試験を現在の配布・起動の根拠にしない。
 
 Qualityでは公式配布一致、公開設定、標準入力とDocker隔離、有限な通知分類、唯一の結果、取消・Process喪失・資源回収を確認する。公式CLI内部のTool登録拒否やJS能力不存在をCRDDの保証として要求しない。局所確認と実Provider E2Eを分け、後者が未実施なら完成を表示しない。
 
@@ -1188,7 +1189,7 @@ Source観測も同じScriptが所有する。Scopeは`crdd-development-source-sn
 | 責務 | 現在採用した契約 | 所有しない保証 |
 |---|---|---|
 | 通常実行 | Coordinatorは現在の要求・送信許可、Repository／用途、選択Checkout／Packageと固定入口を確認し、Docker Isolationへ技術実行を依頼する。CRDD独自署名と署名Runtime Capabilityを必須にしない | 署名・Hash・Commitから実行許可を生成しない |
-| 出所・同一性の追跡 | 選択したSourceの基準Commit／Tree、実際の作業Treeとの差、必要なNative・CLI・Image・設定のIdentity／Hashを用途に応じて相関する。必要な元値との不一致・観測不能では当該Effect前に停止する | Hash一致からPublisher真正性、途中の変更不能、悪意ある同一OS利用者への完全防御を推定しない |
+| 出所・同一性の追跡 | 選択したSourceの基準Commit／Tree、実際の作業Treeとの差、必要なCLI・Image・設定のIdentity／Hashを用途に応じて相関する。必要な元値との不一致・観測不能では当該Effect前に停止する | Hash一致からPublisher真正性、途中の変更不能、悪意ある同一OS利用者への完全防御を推定しない |
 | 正式配布の真正性 | 必要な配布単位だけRelease／QA Ownerが評価する。署名機能の利用自体は任意で、v0.22通常Runtimeの完成Gateにしない | 通常Taskの一回Capability、Docker／Recovery Authorityを発行・失効しない |
 
 署名済みReleaseを未署名として表示したり、未確認Publisherを真正と表示したりしない。必要な公式CLI／Imageの出所確認と実体検査は維持するが、CRDD独自署名Frameworkとは別の専門Ownerの責務であり、新しい組織Trust Policy Frameworkを追加しない。Coordinator専用機構に続き、2026-10-19に一般の`artifact-signing`も廃止した。正式配布の将来判断と現在の通常実行を分ける。
@@ -1207,8 +1208,6 @@ Workbench助言、Task、CLI、Workbench候補実行およびOrchestratorから�
 
 Local Personalの自作許可元は退役する。起動時は元の管理参照が現在の実Operationへ結合していることと、Provider・Mount・固定選定・Packetの相関を実行受付で直接確認する。署名、人工ID、内容Hash、cacheや更新期限を別の実行資格へ変換せず、新たな管理状態・排他・回復は追加しない。
 
-Git改訂の単一Native出所照合は、追跡／任意配布の読取りとして維持し、通常Adapterの実行Gateにはしない。この読取りは選択Rootの最寄りの検証済みRepositoryと相対prefix・固定Native Pathを使い、捕捉した改訂のBlobについてmode `100644`・bytes長・SHA-256を実物へ照合し、終了前にもRepositoryとNativeを再確認する。NativeがHEADと異なれば、このGit照合は引き続き拒否する。一方、通常Adapterは採用済みBootstrap Hashと同token前後観測を使うため、Git欠落・未Commit更新だけを理由に停止しない。どちらも署名、Publisher真正性、全Checkout一致、実行許可は発行しない。
-
 現行のProvider Home観測は用途固定のNode.js処理で、非対応OS・不正Providerは実体の読取り前に拒否する。旧PAのBootstrap確認を実行経路へ接続しない。Node.jsの局所観測と、実Docker／Providerの成立は別に確認する。
 
 Orchestrator実Provider検証Toolは、公開MCPの起動要求前と発行後の不明を区別する。起動引数の構築を終えてspawn要求を発行する直前に、当該Process内だけの発行状態を固定する。未発行で停止した場合は`verification_not_started`と`no_effect`を標準出力だけへ返し、回復・再起動・結果保存・fixture書戻しを要求しない。ここでのjoin／清掃成立は子資源を生成せず回収義務がない意味であり、実子の終了観測を意味しない。発行後の例外は、同期spawn例外も含め既存の不明結果と保存を維持する。通常の試験Directory作成は結果保存直前まで遅らせる。これは署名依存切替の前段是正であり、同Toolの旧署名依存撤去や実Provider E2Eの成立を示さない。
@@ -1217,11 +1216,7 @@ Orchestrator実Provider検証Toolは、公開MCPの起動要求前と発行後�
 
 結果改訂12は作業対象の`executionIdentity`と実行Sourceの`runtimeSource`を分離する。後者はScope・内容Hash・Commit／Tree・入口文字列Hash・固定観測状態・署名不要の七項目だけを再構築し、実体Hash・時刻・絶対Root・未知fieldを公開しない。旧`distributionIdentity`や署名Manifestを新版の根拠へ流用せず、歴史Evidenceは不変更。正常二経路・取消・親喪失・同じRequestの再入場・公開受付世代取得・fixture復元を維持し、Source観測の成功だけをそれらの実成立と表示しない。
 
-旧署名資格の発行・消費・失効API、そのWeakMap・5秒寿命・同一性Record・試験専用factoryは撤去した。資格を一回消費する旧保証は退役し、別資格へ置換しない。TaskのProcess poison拒否とExternal Sendの現在許可は、それぞれ現在の入口で確認する。旧APIへのProxy読取り試験はTask入力のget・ownKeys・descriptor読取り0の直接反証へ移し、旧資格だけの試験は公開namespaceから四入口が消えたことの反証へ置換した。Coordinator専用の署名Script・配布Identity・Manifest／Tree検証・固定AST graphと専用試験は物理撤去した。現在Treeの固定旧18Pathの明示不存在と通常入口・Task回復・Nativeの非依存を専用試験で確認する。汎用artifact-signingも廃止する一方、固定Native／公式CLI／Imageの検証は維持し、歴史Evidenceは変更しない。撤去後の全体回帰・実境界・最終独立レビューの完了は別に確認する。
-
-Coordinator固有の署名・準備コピー・Manifest昇格・巨大閉包検査は退役対象とし、2026-10-19に汎用`artifact-signing`も廃止した。正式配布署名の将来採用は具体的Consumerから別途判断する。Nativeの単一Git出所観測、必要Artifact Hash、公式CLI／Image、現在認可、Docker隔離・取消・回収はこの退役へ含めない。先行して共通Launcherの`sign-release`／`promote-release`をmode集合・dispatch・help・端末条件から削除し、旧modeは引数・端末条件を問わず既存`coordinator_launch_mode_invalid`／exit64で対象Tool読込み前に拒否する。通常Task・対話・自動処理・経路検証・回復検証・Claude認証の入口は維持する。旧Script本体・graph・配布Identity・専用試験と設定の物理撤去は別に閉じ、Launcher撤去だけでFramework全体の退役完了としない。
-
-単一NativeのGit出所照合は`scripts/native-git-provenance.ts`が所有し、旧配布全体の`platform-access/release-identity.ts`から分離する。対応する実Git・Blob差・読取り中差替え・Windows junctionのITも同名の専用Suiteへ移し、処理本文と試験本文は変更しない。旧配布Tree／署名閉包の試験をNative観測の根拠へ混在させず、Source／Test Symbol・台帳・Host Profile・coverage対象も同じOwnerへ接続する。これはGit出所観測を通常Nativeの必須Gateへ戻すものではなく、固定Bootstrap Hashと同じtokenの要求前後確認は現行方式を維持する。
+旧署名資格の発行・消費・失効は退役しており、新しい資格へ置き換えない。Taskの実行許可・外部送信許可は現在の入口で確認し、公式CLI・Imageの同一性検証は維持する。退役した専用API、スクリプト、固定構造の検査およびその根拠はGit履歴と変更記録で追跡する。
 
 現行のレシピ・Provider設定・ビルド入力の照合値は、署名配布graphと独立した資産相関として維持する。準備手順は[Docker Isolationの設計](../docker-isolation/01_Architecture.md#隔離用の静的資産)を正本とし、Coordinatorには専用準備入口を置かない。`isolation-assets.contract.test.ts`は現在の資産同士を照合し、未知状態のEffect拒否、公式実行物の検証、実Buildまたは実Docker隔離の証明へ拡張しない。検証義務の限定範囲はQA-000006を正本とする。
 
@@ -1229,14 +1224,14 @@ Coordinator固有の署名・準備コピー・Manifest昇格・巨大閉包検�
 
 専用署名・準備コピー・Manifest昇格の実装、検証本文、利用入口は現行の契約・開発残件に含めない。当時の設計と結果はGit履歴と既存変更記録で追跡する。現在の内容同一性・認可・隔離・結果搬送・回復はそれぞれの既存Ownerが維持する。
 
-作業対象のExecution Commit／Treeは変更候補を作るRepositoryのIdentityであり、Executor候補の`baseCommit`／`baseTree`はこれへ一致しなければならない。CRDD自身のDogfoodingと、親RepositoryがCRDDをsubmoduleとして利用する場合を同じIdentityへ畳み込まない。
+実行先は対象リポジトリに属する元の作業領域に結び付ける。CRDD自身を対象にする場合と、CRDDをサブモジュールとして利用する親リポジトリを対象にする場合は区別する。
 
-作業対象Commitから外部送信Policy等の明示ファイルだけを読む場合、Git object readerは許可された読取り投影へ到達するTreeと対象fileだけを処理する。投影外の通常file、symlinkまたはgitlinkは作業対象へ含めず、親Repositoryが別位置にCRDD等のsubmoduleを持つことだけで対象fileの読取りを拒否しない。ただし、選択Path自体またはその祖先がsymlink／gitlink／未対応modeである場合と、Commit全体を隔離候補へ展開する場合は従来どおり拒否する。限定投影を、gitlink配下の横断読取りや全体展開の許可へ拡張しない。
+作業対象コミットから外部送信ポリシーなどの明示ファイルだけを読む場合は、許可されたファイルへ到達するGitツリーだけを処理する。対象またはその祖先がシンボリックリンク、gitlink、未対応の種類なら拒否する。投影外にサブモジュールがあるだけで読み取りを拒否せず、限定投影をgitlink配下の閲覧許可へ広げない。
 
 <a id="task-result-transport"></a>
 <a id="task-turn-budget"></a>
 
-## 10. Provider実行と候補
+## 10. Provider実行と結果
 
 Reviewerへの結果指示は、選択肢を一つの文字列へ連結した疑似値をJSON例として示さない。承認時と変更要求時の具体的な閉じたObject形を別々に示し、余分なkeyを禁止する。Provider CLIのSchema機能に既知の複合配列不具合がある経路では、Schema強制を成立済みと推定せず、通常JSON EnvelopeをCRDD所有Validatorで厳密検証する。拒否時は生Provider本文、未知key名、SummaryまたはFinding本文を公開せず、Top-level key、decision、summary、findings、個別findingおよびdecision整合のどの構造条件で停止したかだけを固定Reasonへ分類する。同じRole／Providerで一回成功したことを後続応答の形式保証へ昇格しない。
 
@@ -1254,17 +1249,17 @@ Process、Workerまたは対話入力Readerの生成を所有する本番leafは
 
 上限付きプロセス（Bounded Process）は、固定argv、環境、入出力、時間および成果物Identityを制限した内部Process境界を指す。通常のProcess Adapterは、現在の用途別実行許可・固定入口・必要Artifact／Provider Identity、artifact／Provider Identity、Authority、Repository／Revision、Provider Home、Egress、隔離および終了確認を実装・検証するまでProcessを起動しない。入力Pathまたはhelper Processより前に`blocked`へ閉じる。上限付きProcessを、Root保護、Authority、CapabilityまたはEffectの成立へ流用しない。
 
-Executorは上位で解決した現在Tree（Direct）または独立Worktree（Isolated）を編集する。Coordinatorは対象を借用するだけで、Workspaceの登録・検索・作成・採否・Git統合・削除を所有しない。変更Path、実行開始時の内容、構造化結果を照合し、allowedPathsは事後の変更範囲観測であって書込みACLではない。Directの既存dirtyと変更は失敗・取消後も自動rollbackしない。Git管理領域・内部状態の保護と技術資源の回収は既存Docker境界で維持する。
+Executorは上位が選んだDirectまたはIsolationの作業領域を編集する。Coordinatorは対象を借用するだけで、Workspaceの登録・検索・作成・Git統合・削除を所有しない。変更パスはExecutorの申告であり、実測した`changedPaths`は`null`（未観測）とする。`allowedPaths`は実行指示で、書込みACLや実測ではない。Directに既にあった未コミット変更も、実行による変更も、失敗・取消後に自動で戻さない。Git管理領域・内部状態の保護と技術資源の回収は既存Docker境界で維持する。
 
-Reviewerへ渡す本文と候補の関係は[Taskの読取り境界](03_Task_Architecture.md#実行時の変更観測とreviewer読取り)を正本とする。Reviewerは選択済みWorkspaceを読み取り専用で参照する。独自容量・File数の上限は設けず、既知の機密は開始前に遮蔽する。必要な遮蔽や読取りの確認ができない場合は起動しない。Reviewerは参照した本文を指示や権限の根拠にしない。Reviewerが返す自由文もそのまま修正指示へ昇格させない。
+Reviewerへ渡す本文と作業領域の関係は[Taskの読取り境界](03_Task_Architecture.md#実行時の変更観測とreviewer読取り)を正本とする。Reviewerは選択済みWorkspaceを読み取り専用で参照する。独自容量・File数の上限は設けず、既知の機密は開始前に遮蔽する。必要な遮蔽や読取りの確認ができない場合は起動しない。Reviewerは参照した本文を指示や権限の根拠にしない。Reviewerが返す自由文もそのまま修正指示へ昇格させない。
 
 一般Taskの検証Toolは自己生成する固定BaseのWorktreeを既存Version Controlで用意する。Toolだけが成果の実Byte・末尾LF・Hashと上位の明示終了を所有する。作成済み対象はTask結果の任意fieldから再構成せず、元UUIDを失敗・取消・結果欠測でも保持する。終端・技術回収・非再起動・未解決回復なし・元対象一致を共同確認できた場合だけ専用WorktreeとBranchを除去し、不明なら保持する。Task一次失敗、上位の作業領域回収失敗、Source終了観測を別に記録する。取消ACKだけを完了とせず、元completionとのjoin・Signal解除後に既存の固定Source範囲を再照合する。新Registry、共有State、Lock又はRecovery Frameworkは追加しない。
 
-Provider実行とReviewer判定は、最終4経路E2Eで初めて結合してはならない。固定候補では、CodexとClaudeをExecutorおよびReviewerの双方で一回ずつ使用し、Role別Tool／Approval、stdin搬送、隔離Workspaceの実変更、変更Path申告、候補捕捉、現在RuntimeのSource・必要Artifact・用途の相関、候補内容投影、構造化判定、必要な一回是正、Provider終了、候補処置、資源不存在および安全な結果記録までを明示実行の二経路結合試験として先に確認する。起動失敗、非ゼロ終了、timeout、取消、不正結果、申告差、投影失敗およびcleanup不明は、同じ実Process／Docker境界へ決定論的に注入して反証する。通常回帰は外部Provider Effectを発行しない。実Reviewerが拒否した場合は、生の応答や自由文を公開せず、判定、Finding件数、severity／path／category／criterion、message Hash、投影Hash、対象fileのbyte長／Hashおよび是正有無だけを保持し、投影不一致とProvider判断を切り分けられる状態にする。
+Provider実行とReviewer判定はE2Eの前に結合確認する。CodexとClaudeを実行役・レビュー役で相互に使い、役割ごとのツールと許可、標準入力、選択した作業領域の実変更と変更申告、実行コード・必要な実体・用途の対応、機密を除いた読取り投影、構造化判定、必要な是正と再レビュー、終了後の資源と結果保存を確認する。起動失敗、非ゼロ終了、時間切れ、取消、不正結果、申告の不一致、投影失敗、回収不明は個別の反例にする。通常回帰では代役を使い、実Providerでの確認とは区別する。生の応答は診断に残さず、最後のレビューの公開結果は[試行の結果保存](03_Task_Architecture.md#分割試行の独立レビュー)に従う。
 
 CLI optionは個別の存在だけでなく、同時指定する全optionの組合せと実Workspace変更を固定Binaryの実境界で反証する。Codex Executorは、外側のDocker境界と固定CLIの内部bubblewrapを共同で成立させる。固定CLIには`--approve-for-me`を指定し、内部Sandboxを無効化しない。Dockerは非root user、read-only root、Capability全削除、限定Workspace mount、Network proxyおよび終了後資源不存在を所有する。Codex ExecutorとCodex ReviewerのContainerは、Moby既定seccompを基礎に`clone`、`clone3`、`mount`、`pivot_root`、`unshare`、`umount2`を追加許可し、`mknod`・`mknodat`の許可を外した用途拘束された固定profileを使用する。この追加集合は内部bubblewrapのnamespace構築に限定し、`seccomp=unconfined`または`CAP_SYS_ADMIN`へ拡張しない。内部SandboxはWorkspaceの許可範囲とProvider HomeのCommand非到達を所有する。profileのPath、byte長またはSHA-256が同じ操作で確認した必要Artifact Identityと一致しない場合はProvider Effect前に停止する。固定profileのPathと実体はDI planner内の非公開Resolverだけが観測する。AdapterのCommand生成とDocker Effect側のCommand再検証は同じ期待Identityから固定実物を再観測し、同一commandを要求する。上位へ固定Host Pathを返すAPIは持たない。既存Contextの清掃は元Owner・plan identityで照合し、新しいArtifact観測を条件にしない。ConsumerがPathまたはoption列を独自に再構成しない。Codex Reviewerは`approval_policy="never"`を維持し、Homeと通信を拒否する名前付き権限で読取り専用Workspaceの検索・読取りを行う。
 
-固定Codex CLIの正常終了と構造化結果だけでは、書込みToolを試さなかった状態、拒否された状態、完了した状態および候補捕捉の失敗を区別できない。固定CLI `0.149.1`ではJSON Linesの実行Eventを内部搬送に使用し、Command実行とFile変更について開始・完了・失敗・拒否の件数、Command終了code、Tool系統、既知の失敗分類およびTurn完了だけを非Authority診断へ投影する。Tool系統はPython、POSIX text、Gitおよび`apply_patch`の閉じた区分とし、失敗は権限、read-only Filesystem、Path不存在、Command不存在、構文、Sandboxおよび未分類の区分とする。Command本文、対象Path、生Event、生出力およびProvider本文は公開しない。この診断は候補Filesystemの実差分を置換せず、Provider申告、実行Eventおよび候補捕捉のどこで不一致が始まったかを切り分けるためだけに用いる。CLI版またはEvent契約が変わる場合は、同じTransportとして推定せず再検証する。
+固定Codex CLIの正常終了と構造化結果だけでは、書込みを試さなかった状態、拒否された状態、処理が完了した状態を区別できない。JSON Linesの実行通知から、コマンド実行とファイル変更の開始・完了・失敗・拒否の件数、終了コード、ツール系統、既知の失敗分類、ターン完了を診断に使う。コマンド本文、対象パス、生の通知・出力、Providerの応答本文は公開しない。この診断は作業ツリーの実差分に代わらない。Providerの申告と実際の編集の不一致を判別する補助に限る。CLI版または通知契約が変わる場合は再検証する。
 
 <a id="7-cleanup依存順"></a>
 <a id="22-docker-desktop最終復旧時の起動環境"></a>
@@ -1531,7 +1526,7 @@ Coordinatorは元の回復参照と対象全体のDocker・Hostの保存版を�
 
 #### Docker実行の操作識別情報
 
-保存する固定操作情報は`crdd-coordinator/operation-identity/v6`とする。必須項目はschema、operationNonce、provider、consumer、operationId、executionSelection、taskAttempt、stableLogicalHomeBindingHash、providerHomeIdentityHash、repositoryBinding、ownershipLabel、operationMode、workspaceMountModeであり、条件付きでworkspaceProtected／workspaceProtectionとrecoveryCorrelationIdを保持する。HostのIntent・Receiptは同じoperationIdの`host_operation`を参照し、IdentityへHost本文・Token・Pathを複製しない。選択ユーザー、五資源の名前・Imageと実IDも重複保存せず、実資源はResourceSnapshotと資源Book、Homeの実排他はExecutorのHome Leaseが所有する。RepositoryやHomeのHashを認可・保護・解放の証明へ読み替えない。現行の記録形式とRepositoryの結合を確認する。回復IDの三Hash書式を維持し、第三Hashは受付時のv6本文の元bytesから導出する。
+保存する固定操作情報は`crdd-coordinator/operation-identity/v6`とする。必須項目はschema、operationNonce、provider、consumer、operationId、executionSelection、taskAttempt、stableLogicalHomeBindingHash、providerHomeIdentityHash、repositoryBinding、ownershipLabel、operationMode、workspaceMountModeであり、条件付きでworkspaceProtected／workspaceProtectionとrecoveryCorrelationIdを保持する。HostのIntent・Receiptは同じoperationIdの`host_operation`を参照し、IdentityへHost本文・Token・Pathを複製しない。選択ユーザー、五資源の名前・Imageと実IDも重複保存せず、実資源はResourceSnapshotと資源Book、Homeの実排他はExecutorのHome Leaseが所有する。公開するDocker回復参照は `docker-task.<操作UUID>` とする。名前による絞り込みは[実行モデルの保存設計](../execution-model/03_Repository_Storage.md#分割保存)に従い、照合では固定操作情報と現在のリポジトリの結合、完全なHomeハッシュを検査する。回復参照、リポジトリやHomeのハッシュから認可・保護・解放を推定しない。
 
 `prepareRepositoryDockerOperationIdentity`は、現在Repository結合・元Operation ID・固定選定・Provider／Homeの技術相関からv6の固定Identityを組み立てる。Hostは同じOperation IDのEM正本を参照し、Token・Host本文・PathをIdentityへ複製しない。組立て後のRepository再確認とEM受付を通した元bytesだけを開始Writerへ渡す。この関数は保存・Home Lease取得・Docker要求を発行しない。実Homeの観測と排他はExecutor、作成前Host IntentとReceiptの保存は同じHost Ownerが担当する。局所入力の成立を全Producerの実境界成立へ換算しない。
 
@@ -1579,7 +1574,7 @@ Hostを通常状態へ戻す判断は、最終Completionより前に必要とな
 
 同じ照会で分割Work領域のDocker Task記録も扱う。元回復IDの完全一致とHomeの短期ロックを使い、Docker記録の検証に使った同じHost記録から清掃状態を取り出す。別のHost観測や履歴で補わず、Docker資源の現在状態も調べない。Docker修復記録の照会はこの接続では変更しない。
 
-分割Host／Dockerの照会は、ロックを解放した後にも保存領域の実体を確認する。照会自身のロック解放が不明な場合は、発行元の操作とは別に元のロック世代を同じ照会結果へ内部結合する。現在の回復認可を確認した同一Processの利用側からだけ観測でき、公開結果にはロック参照を含めない。 `recovery inspect` は追加の保存や回収を行わず、照会結果からロック世代を回復処置へ引き継がない。
+分割Host／Docker／修復の照会は、ロックを解放した後にも保存領域の実体を確認する。照会自身のロック解放が不明な場合は、発行元の操作とは別に元のロック世代を同じ照会結果へ内部結合する。読取り後に取り消された場合も元のロックを保全する。情報は、現在の回復認可を確認できる元の結果からだけ参照できる。別の登録表は置かず、公開結果にもロック参照を含めない。`recovery inspect` は追加の保存や回収を行わず、照会結果からロック世代を回復処置へ引き継がない。
 
 明示的な `recovery resume` は、分割保存の元の回復IDから元Host、Homeの順で物理排他を取る。Dockerへの要求が未発行なら、元記録の実行権限を閉じ、Hostを清掃して技術終端だけを保存する。発行意図が残れば、元の実行権限を閉じ、既存Executorで元の資源を観測・回収する。新たに観測した実IDを削除より前に保存し、各回収コマンドの直前にも同じ所有者と両記録の版を確認する。子の終了と管理設定の片付けのどちらかが確認できなければ、元の回復参照とHomeの排他を保全する。
 
@@ -1587,7 +1582,9 @@ Hostを通常状態へ戻す判断は、最終Completionより前に必要とな
 
 同じDocker回復要求では、技術終了後に元のプロセスの中断を別途観測し、実行モデルに元の試行の中断確定を依頼する。短期ロックの外で元プロセスを確認し、物理親の実体と現在認可を確定前に再確認する。既存の実行枠が残っていれば強制解放しない。試行を再実行せず、技術回収の完了と試行結果の確定は別々に返す。
 
-Host単独の回復も、技術回収済みで、元の起動と確定済みのHost記録を照合でき、Dockerの確定版・途中版がない場合は同じ中断確定を使う。Dockerの回復とは別のIDを作らず、既存のHost回復IDで照会・再入場する。
+Dockerの技術回復の計画や、技術回収後の中断確定が未確認になった場合は、同じ回復要求の結果に元の未確認結果を内部で保持する。公開結果に短期ロックの参照や内部処理を加えず、公開照会自身のロック解放が不明な場合の保全とは分ける。
+
+Host単独の回復も、技術回収済みで、元の起動と確定済みのHost記録を照合でき、Dockerの確定版・途中版がない場合は同じ中断確定を使う。物理回収で確認した元の記録・起動・親領域は内部結果で渡す。元のHostロックの解放と現在の回復認可が確認できない場合は、この情報を中断確定に渡さない。Dockerの回復とは別のIDを作らず、既存のHost回復IDで照会・再入場する。
 
 分割Workの内部取出しでは、同じリポジトリの現在認可とWorkspace実行枠を結び付ける。短期保存ロックの外で、Directはマージ中でないこと、Isolationは固定パス・ブランチで登録されたWorktreeが存在しロックされていないことを確認する。取出しと終了保存は元の権限・実体を再確認し、取出しだけではHostを作成せず、起動も許可しない。DirectのGit書込みとIsolationの内部破棄は同じWorkspace実行枠に接続した。公開のWorkspace管理はまだ切り替えていない。
 
@@ -1605,7 +1602,7 @@ Windowsで引渡し元のCoordinatorプロセスを観測する処理は、作�
 
 起動・終端が未確定で元の取出し・Host・Dockerの回復IDを確認できるときは、現在も認可された内部利用側へそのIDだけを渡す。認可失効時は参照を応答から除き、技術記録の保全とは分ける。公開REST・MCPの保存受付と、その後の起動・終端は別結果とし、受付結果を後から書き換えない。
 
-Queueの一時競合からの待ち直しは、[実行モデルの取出し契約](../execution-model/03_Repository_Storage.md)に従う。Coordinatorは同じ取出しが確定するまでHost準備を始めず、待機に入力された既存の要求・Server終了等の停止通知は次のQueue取得を止める。個別Attemptの取消操作は従来どおり起動済みの試行へ結び付ける。元Attemptの受付や取出しを最初からやり直さない。単体の場合は、待機後のHost発行前にも元のGit本人を短期ロック外で確認する。
+Queueの一時競合からの待ち直しは、[実行モデルの取出し契約](../execution-model/03_Repository_Storage.md)に従う。試行の取出しを記録する前は要求の取消で止める。記録した後は取消やServerの停止通知でQueue行の除去を打ち切らない。再試行は10秒を上限とし、除去を確認できなければ元の試行と実行枠を保全する。除去が確定して初めて起動側へ渡し、取消済みならHostを作らずに同じ試行の取消を保存する処置へ進む。終端保存を確認できなければ、元の実行枠と回復参照を保全する。元Attemptの受付・取出しはやり直さない。単体の場合は、起動待機後のHost発行前にも元のGit本人を短期ロック外で確認する。
 
 元完了を保持しているDocker技術記録自体の終端が不明なら、即時・25・100ミリ秒で同じ版を照合する。この技術記録の再確認は、Task短期保存ロックの混雑を待つ処理とは別とし、外部実行や資源処置を再発行しない。
 
@@ -1921,7 +1918,7 @@ CodexとClaudeの計画・出力変換はAI Adapter内の共通契約へ揃え�
 
 ## 16.1. 現行Sourceの責務
 
-公開入口は `bin/coordinator.ts` と `src/index.ts`。`api.ts` は認可済みの操作と内部処理を接続する。Serverは公開要求の受付後の引継ぎと認可の監視を担当し、CLIの単発Taskは一件の実行だけを担当する。
+公開入口は `bin/coordinator.ts` と `src/index.ts`。`api.ts` は認可済みの操作と内部処理を接続する。Serverは公開要求の受付後の引継ぎと認可の監視を担当する。CLIは診断・認証・回復・保守を担当する。
 
 | 所在 | 担当 |
 |---|---|

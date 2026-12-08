@@ -15,7 +15,7 @@ import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { setTimeout } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import type { CommandExecution } from "../../src/execution/result.ts";
 import { startOwnedWindowsProcess } from "../../src/process/start.ts";
@@ -666,7 +666,7 @@ test("認証Processは許可喪失後に元CLIへ一回停止要求しcloseを�
   const resultPromise = runtime.execute(command, () => live);
   fixture.child.emit("spawn");
   live = false;
-  await setTimeout(300);
+  await timers.setTimeout(300);
   assert.equal(fixture.calls.length, 1);
   assert.deepEqual(fixture.killSignals, ["SIGKILL"]);
   fixture.child.emit("close", null, "SIGTERM");

@@ -156,11 +156,11 @@ export function readRepositorySubmodules(
  * @responsibility Repository Entriesの観測対象、取得根拠、観測不能結果の境界を所有する。
  * @trace ARCH-000002
  * @input scopeRoot: string
- * @returns | Readonly<{ status: "completed"; entries: readonly RepositoryEntryObservation[]; nestedRepositoryObservationComplete: boolean; repositoryPathReported: false; }> | Readonly<{ status: "unavailable"; reason: string; entries: readonly RepositoryEntryObservation[]; repositoryPathReported: false; }>を返す。
+ * @returns ファイル一覧、入れ子リポジトリの観測可否、確認できた追跡パス。観測不能時は固定理由を返す。
  * @precondition 「scopeRoot: string」がreadRepositoryEntriesの入力契約を満たす。
  * @postcondition readRepositoryEntriesの責務を完了した結果だけを返す。
  * @effect ローカルGit子Processで対象Entryを観測する。書込み・外部送信は行わない。
- * @failure N/A: readRepositoryEntriesは独自の失敗分岐を所有しない。
+ * @failure リポジトリ・対象境界・ファイル一覧を確認できなければ unavailable。インデックスの詳細だけを確認できない場合は、入れ子の観測を未確認としてファイル一覧を返す。
  * @invariant readRepositoryEntriesは入力から導いた結果以外の共有状態を変更しない。
  * @boundary FilesystemとProcess内Domain処理の境界。
  * @security N/A: readRepositoryEntriesはAuthority、秘密値または信頼判断を扱わない。

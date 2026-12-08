@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,7 +31,7 @@ import {
   getOwnedHostRecoveryId,
   persistWorkDockerCheckpoint,
   registerWorkHostDockerIntent,
-  verifyWorkDockerStartRecord,
+  confirmWorkDockerStartRecord,
 } from "../../src/lifecycle/host.ts";
 import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
 import { executionSelection } from "./ai-selection.ts";
@@ -63,16 +63,17 @@ assert.equal(fs.lstatSync(expectedRoot).isSymbolicLink(), false);
 const profile = path.join(root, ".crdd", "fixture-profile");
 assert.equal(process.env.LOCALAPPDATA, profile);
 
-const taskId = "auth-create-verification";
+const title = "auth-create-verification";
 const workspaceId = "direct";
 const { owned, repository, handoff } = await startFixtureTaskHost(
   root,
-  taskId,
+  title,
   [], // 終端を代行せず、子の停止後に親が現行の回復を呼ぶ。
   undefined,
   workspaceId,
   captureExecutionProcess,
 );
+const { taskId } = handoff.item;
 assert.equal(resolveVerifiedRepositoryRoot(repository), root);
 assert.ok(owned.directories);
 const directories = owned.directories;
@@ -105,12 +106,12 @@ assert.equal(fs.realpathSync.native(homeDir), homeDir);
 const home = acquireProviderHomeLock(homeBinding, homeDir);
 assert.equal(home.status, "acquired");
 
-const started = registerWorkHostDockerIntent(
+const started = await registerWorkHostDockerIntent(
   owned,
   ({ operationId, repositoryBinding }) =>
     JSON.stringify({
       schema: "crdd-coordinator/operation-identity/v6",
-      operationNonce: randomBytes(32).toString("hex"),
+      operationNonce: randomUUID(),
       provider: "codex",
       consumer: "coordinator",
       operationId,
@@ -167,7 +168,7 @@ function verifyIntent() {
   assert.equal(resolveVerifiedRepositoryRoot(repository), root);
   assert.equal(handoff.launch.assertLive(), true);
   assert.equal(lock.assertLive(), true);
-  assert.equal(verifyWorkDockerStartRecord(owned, intent), true);
+  assert.equal(confirmWorkDockerStartRecord(owned, intent).status, "confirmed");
   const current = readIntent();
   assert.deepEqual(current.operation, published);
   assert.equal(current.operation.execution.providerStart, "not_started");

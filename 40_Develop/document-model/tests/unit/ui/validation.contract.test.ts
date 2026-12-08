@@ -20,6 +20,11 @@ import {
   parseUiComponent,
   parseUiHandoff,
   parseUiVisualBaseline,
+  parseUiAnalysis,
+  parseUiDefinition,
+  parseUiDetailIndex,
+  parseUiIndex,
+  parseUiScreen,
 } from "../../../src/index.ts";
 import { uiChecklistItems } from "../../../src/ui/validation.ts";
 
@@ -325,14 +330,6 @@ test("UI分析は正式入力の不一致と欠測を消さない", () => {
   );
   assert.deepEqual(parsed.result?.unresolved, []);
 });
-
-import {
-  parseUiAnalysis,
-  parseUiDefinition,
-  parseUiDetailIndex,
-  parseUiIndex,
-  parseUiScreen,
-} from "../../../src/index.ts";
 
 /**
  * 旧Screen抽出試験をUIモデルへ移し、対象UI欠測でも行の情報を残す。

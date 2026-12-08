@@ -19,12 +19,12 @@ import {
   describeDockerProviderExecutionLocations,
 } from "../../../docker-isolation/src/image/assets.ts";
 import { prepareDockerNetworkPolicy } from "../../../docker-isolation/src/network/policy.ts";
-import type { TestAttemptPlan } from "../support/executor-test.ts";
 import {
+  type TestAttemptPlan,
   bindTestIsolationRuntime,
   isAttemptPlanValid,
   planIdentity,
-  prepareAttempt,
+  prepareFixtureAttempt,
   resolveIsolationCommandInput,
   resolveProviderExecution,
   resolveValidatedPlan,
@@ -159,13 +159,13 @@ test("共通基本検査と完全構成照合を通った計画だけをSession�
   const temporary = "C:/synthetic/tmp";
   const random = { randomBytes: (size: number) => Buffer.alloc(size, 1) };
   const target = attemptTarget(synthetic, "C:/synthetic/work", temporary);
-  const probe = prepareAttempt(random, {
+  const probe = prepareFixtureAttempt(random, {
     kind: "attempt",
     purpose: "probe",
     selection: synthetic.executionSelection,
     target,
   });
-  const codex = prepareAttempt(random, {
+  const codex = prepareFixtureAttempt(random, {
     kind: "attempt",
     purpose: "probe",
     selection: {
@@ -376,7 +376,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
             provider,
           },
         };
-        const plan = prepareAttempt(
+        const plan = prepareFixtureAttempt(
           { randomBytes: (size) => Buffer.alloc(size, 1) },
           request,
         );
@@ -387,7 +387,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
         assert.deepEqual(plan.additionalHosts, additionalHosts);
         const random = { randomBytes: (size: number) => Buffer.alloc(size, 1) };
         assert.equal(
-          prepareAttempt(random, {
+          prepareFixtureAttempt(random, {
             ...request,
             command: {},
             commandHash: "a".repeat(64),
@@ -399,7 +399,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
         const { additionalHosts: omitted, ...legacyRequest } = request;
         void omitted;
         assert.equal(
-          prepareAttempt(random, legacyRequest as AttemptRequest),
+          prepareFixtureAttempt(random, legacyRequest as AttemptRequest),
           null,
         );
         const otherPolicy = prepareDockerNetworkPolicy(
@@ -409,7 +409,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
         assert.equal(otherPolicy.status, "ready");
         if (otherPolicy.status === "ready")
           assert.equal(
-            prepareAttempt(random, {
+            prepareFixtureAttempt(random, {
               ...request,
               additionalHosts: Object.freeze(["https://invalid"]),
             }),
@@ -417,7 +417,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
           );
         if (additionalHosts) {
           const mutable = [...additionalHosts];
-          const captured = prepareAttempt(random, {
+          const captured = prepareFixtureAttempt(random, {
             ...request,
             additionalHosts: mutable,
           });
@@ -453,7 +453,7 @@ test("助言の内部構築は両Providerの既存技術条件を維持する", 
         ];
         for (const change of changes)
           assert.equal(
-            prepareAttempt(
+            prepareFixtureAttempt(
               { randomBytes: (size) => Buffer.alloc(size, 1) },
               {
                 ...request,

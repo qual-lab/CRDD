@@ -1,6 +1,8 @@
 /**
  * 現行の管理保存形式と初期化の整合を確認する。
+ * @responsibility 保存レコードの未知の項目、不正な初期状態、不正なUTF-8を拒否することを確認する。
  * @trace RFD-UT-028
+ * @level UT
  */
 import assert from "node:assert/strict";
 import test from "node:test";

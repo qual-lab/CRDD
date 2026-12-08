@@ -3,7 +3,6 @@
  * @responsibility 本文と出典を捕捉し、Stable版との比較はReleaseの完成比較へ委ねる。
  * @trace ARCH-000008
  */
-import type { RepositoryReleaseProjection } from "./types.ts";
 import {
   captureDocumentSections,
   captureDocumentTableRows,
@@ -22,6 +21,7 @@ import type {
   Changelog,
   ChangelogRelease,
   Readme,
+  RepositoryReleaseProjection,
 } from "./types.ts";
 import { validateCanonicalDocument, validateChangelog } from "./validation.ts";
 

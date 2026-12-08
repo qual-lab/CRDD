@@ -7,7 +7,7 @@
  * @scope 固定Hashだけ。
  * @boundary 今回試験のProcessと既存OS排他。
  */
-import { acquireWorkPreparationLock } from "../../src/storage/lock.ts";
+import { acquireWorkPreparationLock } from "../../src/store/lock.ts";
 
 const lock = acquireWorkPreparationLock(process.argv[2], process.argv[3] ?? "");
 if (lock.status !== "acquired") process.exit(2);

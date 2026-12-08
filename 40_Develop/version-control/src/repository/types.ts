@@ -5,12 +5,36 @@
  * @trace ARCH-000009
  */
 
-import type { WorktreeTarget } from "../worktree/types.ts";
 import type { REPOSITORY_LOCATION_CONTRACT } from "./location.ts";
 import type {
   LOCAL_CHANGE_SET_CONTRACT,
   LOCAL_CHANGE_SET_CONTRACT_REVISION,
 } from "./working-directory.ts";
+
+export type WorktreeTarget = Readonly<{ relativePath: string; branch: string }>;
+/** Worktree登録・実Directory・BranchとHEAD・Lock・dirtyの個別観測。 */
+export type WorktreeObservation = Readonly<{
+  registered: boolean;
+  directoryPresent: boolean;
+  branchHead: string | null;
+  head: string | null;
+  locked: boolean;
+  prunable: boolean;
+  dirty: boolean | null;
+}>;
+/** Worktree操作の発行有無、部分削除、実体観測と停止理由。 */
+export type WorktreeResult = Readonly<{
+  status: "completed" | "blocked";
+  reason: string;
+  relativePath: string | null;
+  branch: string | null;
+  expectedCommit: string | null;
+  effectIssued: boolean;
+  worktreeRemoved: boolean | null;
+  branchRemoved: boolean | null;
+  parentDirectoryRetained: boolean | null;
+  observation: WorktreeObservation | null;
+}>;
 
 /** Git設定の読取り結果。未設定と観測不能を区別し、認証主体とは扱わない。 */
 export type GitUserResult =

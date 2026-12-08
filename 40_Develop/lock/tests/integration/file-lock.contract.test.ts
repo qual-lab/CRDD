@@ -1,5 +1,6 @@
 /**
  * wx排他を新品Repository-local領域と協調する実Node子Processで確認する。
+ * @responsibility 実プロセス間の排他と、所有者の世代を確認できないときにロックを保全することを確認する。
  * @trace ERB-IT-003
  * @level IT
  * @scope wx、所有確認、単一Host、協調Process、停止下再入場

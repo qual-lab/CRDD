@@ -69,11 +69,59 @@ if (splitSurrogate) {
 const coordinatorUrl = new URL(
   import.meta.resolve("@qual-lab/crdd-coordinator"),
 );
-const coordinator = await import(coordinatorUrl.href);
+const coordinator: typeof import("@qual-lab/crdd-coordinator") = await import(
+  coordinatorUrl.href
+);
+const attemptCalls: string[] = [];
 const workspaceCalls: unknown[] = [];
 await mock.module(coordinatorUrl.href, {
   namedExports: {
     ...coordinator,
+    createRepositoryWorkDefinition:
+      loseCancelResponse || loseCreateResponse || principalLost
+        ? (
+            ...args: Parameters<
+              typeof coordinator.createRepositoryWorkDefinition
+            >
+          ) => {
+            attemptCalls.push("create");
+            const result = coordinator.createRepositoryWorkDefinition(...args);
+            if (principalLost) {
+              assert.equal(result.status, "created");
+              const {
+                root: { directory },
+              } = args[0] as { root: { directory: string } };
+              const [trial, kind, mode, ...extra] = path
+                .relative(tests, directory)
+                .split(path.sep);
+              assert.match(trial ?? "", /^workspace-ai-[a-z0-9]+$/iu);
+              assert.equal(kind, "edit");
+              assert.equal(mode, "direct");
+              assert.deepEqual(extra, []);
+              assert.equal(fs.realpathSync.native(directory), directory);
+              execFileSync(
+                "git",
+                [
+                  "-C",
+                  directory,
+                  "config",
+                  "user.email",
+                  "other@example.invalid",
+                ],
+                {
+                  stdio: "ignore",
+                  windowsHide: true,
+                },
+              );
+            }
+            if (!loseCreateResponse) return result;
+            assert.equal(result.status, "created");
+            return {
+              status: "unconfirmed",
+              recoveryId: `work-write.${"a".repeat(64)}`,
+            } as const;
+          }
+        : coordinator.createRepositoryWorkDefinition,
     startWorkspaceWorkAttempt:
       splitSurrogate && !principalLost
         ? coordinator.startWorkspaceWorkAttempt
@@ -81,12 +129,11 @@ await mock.module(coordinatorUrl.href, {
   },
 });
 const attemptsUrl = new URL(
-  "../../src/service/execution-definition.ts",
+  "../../src/service/attempt-operation.ts",
   import.meta.url,
 );
-const attempts: typeof import("../../src/service/execution-definition.ts") =
+const attempts: typeof import("../../src/service/attempt-operation.ts") =
   await import(attemptsUrl.href);
-const attemptCalls: string[] = [];
 if (loseCancelResponse || loseCreateResponse || principalLost)
   await mock.module(attemptsUrl.href, {
     namedExports: {
@@ -99,38 +146,6 @@ if (loseCancelResponse || loseCreateResponse || principalLost)
         if (args[1].kind !== "cancel") return result;
         assert.equal(result.status, "cancelled");
         return { status: "unconfirmed" } as const;
-      },
-      executeWorkDefinitionOperation: async (
-        ...args: Parameters<typeof attempts.executeWorkDefinitionOperation>
-      ) => {
-        attemptCalls.push(args[1].kind);
-        const result = await attempts.executeWorkDefinitionOperation(...args);
-        if (principalLost && args[1].kind === "create") {
-          assert.equal(result.status, "created");
-          const directory = args[0].root.directory;
-          const [trial, kind, mode, ...extra] = path
-            .relative(tests, directory)
-            .split(path.sep);
-          assert.match(trial ?? "", /^workspace-ai-[a-z0-9]+$/iu);
-          assert.equal(kind, "edit");
-          assert.equal(mode, "direct");
-          assert.deepEqual(extra, []);
-          assert.equal(fs.realpathSync.native(directory), directory);
-          execFileSync(
-            "git",
-            ["-C", directory, "config", "user.email", "other@example.invalid"],
-            {
-              stdio: "ignore",
-              windowsHide: true,
-            },
-          );
-        }
-        if (!loseCreateResponse || args[1].kind !== "create") return result;
-        assert.equal(result.status, "created");
-        return {
-          status: "unconfirmed",
-          recoveryId: `work-write.${"a".repeat(64)}`,
-        } as const;
       },
     },
   });

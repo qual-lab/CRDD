@@ -6,7 +6,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { UxAnalysisModel } from "@qual-lab/crdd-document-model";
 import {
   inspectDiscoveryCoverage,
   inspectUxConsistency,
@@ -20,6 +19,7 @@ import {
   parseUxPersonas,
   parseUxQualityExpectations,
   parseUxServiceBlueprint,
+  type UxAnalysisModel,
 } from "@qual-lab/crdd-document-model";
 import {
   mapDiscoveryDomainIssueToFinding,

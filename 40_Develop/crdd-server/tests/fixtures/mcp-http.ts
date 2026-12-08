@@ -4,17 +4,19 @@ import {
   OAuthError,
   OAuthErrorCode,
 } from "@modelcontextprotocol/server";
+import { mcpScope, verifyMcpBearer } from "../../src/session/mcp-oauth.ts";
 import {
+  closeRejectedSharedBody,
   createApiServer,
   createSharedBodyAdmission,
-} from "../../src/transport/api-http.ts";
+  matchesPublicDeploymentHeaders,
+} from "../../src/transport/http.ts";
+import {
+  createOAuthMcpAccess,
+  type McpAuthenticatedHttpOptions,
+  type McpServerFactory,
+} from "../../src/transport/mcp.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
-import { mcpScope, verifyMcpBearer } from "../../src/transport/mcp-oauth.ts";
-import { createOAuthMcpAccess } from "../../src/transport/mcp-server.ts";
-import type {
-  McpAuthenticatedHttpOptions,
-  McpServerFactory,
-} from "../../src/transport/mcp-types.ts";
 
 const ENDPOINT = "/mcp";
 const MCP_COORDINATOR_STREAMABLE_HTTP_CONTRACT =
@@ -123,6 +125,8 @@ export async function startMcpAuthenticatedStreamableHttp(
     fixtureMcpHttpAccess(resolver),
     {
       ...options,
+      closeRejectedSharedBody,
+      matchesPublicDeploymentHeaders,
       reserveBody: (auth) =>
         reserve(
           typeof auth.extra?.subject === "string"

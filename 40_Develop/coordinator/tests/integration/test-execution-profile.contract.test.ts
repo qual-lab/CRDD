@@ -18,7 +18,7 @@ const gateFiles = [
   {
     file: "integration/work-attempt-execution.contract.test.ts",
     prefixOccurrences: 2,
-    expandedCases: 45,
+    expandedCases: 66,
     expansion: /test\("Host Windows:/,
   },
   {
@@ -224,6 +224,10 @@ test("Portable試験とHost Windows試験は同じ実環境専用の閉集合を
         "cancel_termination_unknown",
         "cancel_cleanup_unknown",
         "process_cleanup_unknown",
+        "handoff_cancel_during_queue_retry",
+        "objective_advance_cancelled_during_record",
+        "objective_advance_revoked_during_record",
+        "start_readback_unconfirmed",
       ])
         assert.ok(names.includes(name), name);
     }
@@ -288,7 +292,7 @@ test("Portable試験とHost Windows試験は同じ実環境専用の閉集合を
     gateCount += expandedCases;
     assert.match(scripts["test:host-windows"] ?? "", new RegExp(file));
   }
-  assert.equal(gateCount, 86);
+  assert.equal(gateCount, 107);
 });
 
 /**

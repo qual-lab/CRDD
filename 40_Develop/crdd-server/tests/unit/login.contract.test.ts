@@ -1,6 +1,7 @@
 /**
  * 実OIDCクライアントに合成Google応答を返し、本人確認の境界を反証する。
- * @trace ARCH-000013
+ * @responsibility ログイン応答の署名とブラウザー相関を検査し、再送・不正な応答を拒否することを確認する。
+ * @trace RFD-UT-031
  * @level UT
  * @scope 実Google接続、CRDD認可および管理セッション発行は対象外。
  */
@@ -8,17 +9,17 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import {
-  loginFailure,
-  readLoginFailure,
-} from "../../src/service/login-error.ts";
+  configureLoginProviders,
+  loginProviderRegistry,
+} from "../../src/session/login-providers.ts";
 import {
-  configuredLoginProviders,
+  createLogin,
   defineLoginProvider,
   isLoginProviderName,
+  loginFailure,
   type LoginProviderDefinition,
-  loginProviderRegistry,
-} from "../../src/service/login-providers.ts";
-import { createLogin } from "../../src/transport/login.ts";
+  readLoginFailure,
+} from "../../src/session/login.ts";
 
 /** @trace ARCH-000012 */
 test("ログイン診断は既知の例外型だけから固定コードを取得する", () => {
@@ -340,17 +341,17 @@ test("外部本人確認は同じブラウザーだけ、一度だけ完了し�
   });
   assert.throws(
     () =>
-      configuredLoginProviders(
+      configureLoginProviders(
         { [fixture.id]: { ...fixtureSettings, tenants: [] } },
         registry,
       ),
     /login_configuration_invalid/u,
   );
   assert.throws(
-    () => configuredLoginProviders({ [fixture.id]: fixtureSettings }),
+    () => configureLoginProviders({ [fixture.id]: fixtureSettings }),
     /login_configuration_invalid/u,
   );
-  const [google, profile] = configuredLoginProviders(
+  const [google, profile] = configureLoginProviders(
     {
       google: { clientId, clientSecret: "synthetic-client-secret" },
       [fixture.id]: fixtureSettings,

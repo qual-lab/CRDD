@@ -24,6 +24,7 @@ import {
   cleanupOwnedOperationDirectories,
   getOwnedHostRecoveryId,
 } from "../../src/lifecycle/host.ts";
+import { hostRecoveryFixtureName } from "../support/contract-assertions.ts";
 import {
   createHostNamespaceFixture,
   prepareFixtureRecovery,
@@ -132,9 +133,9 @@ if (!liveOwner) {
 }
 const workOwner = liveOwner ? prepareWorkProbe(input, scenario) : null;
 const recoveryId = workOwner?.recoveryId ?? finishedOwner.recoveryId;
-const stateFile = path.join(root, ".crdd", "recovery", recoveryId + ".json");
+const operationId = recoveryId.slice("host-operation.".length);
+const stateFile = path.join(root, ".crdd", "recovery", "host-operation.repository." + operationId + ".json");
 const owned = workOwner?.owned ?? (() => {
-  const operationId = recoveryId.slice("host-operation.".length);
   const directory = path.join(root, ".crdd", "coordinator", operationId);
   return { root: directory, directories: { management: path.join(directory, "management") } };
 })();
@@ -236,14 +237,21 @@ if (scenario === "probe_reentry") {
   const before = borrow(recoveryId, first);
   try {
     assert.equal(borrow(recoveryId, {}), null);
+    const copied = { ...first };
+    const proxy = new Proxy(first, { get() { assert.fail("foreign recovery reference invoked a getter"); } });
+    assert.equal(borrow(recoveryId, copied), null);
+    assert.equal(borrow(recoveryId, proxy), null);
+    assert.equal(hostOperations.releaseHostOperationRecoveryGeneration(copied), false);
+    assert.equal(hostOperations.releaseHostOperationRecoveryGeneration(proxy), false);
     assert.equal(borrow(foreign, first), null);
-    assert.equal(hostOperations.recoverOwnedOperationDirectories(foreign, first).status, "blocked");
+    assert.equal(hostOperations.recoverOwnedHostDirectories(foreign, first).outcome.status, "blocked");
     assert.equal(before?.directory, managementPath);
     assert.equal(before.assertCurrent(), true);
   } finally {
     assert.equal(await hostOperations.releaseHostOperationRecoveryGeneration(first), true);
   }
   assert.equal(before.assertCurrent(), false);
+  assert.equal(hostOperations.releaseHostOperationRecoveryGeneration(first), false);
   const second = acquire();
   assert.ok(second);
   try {
@@ -695,16 +703,15 @@ test("Host Windows: 分割Hostの作成中断では元の回復参照と実体�
         ? identity(path.join(directory, "workspace"))
         : null;
       const recovery = path.join(root, ".crdd", "recovery");
-      const file = path.join(recovery, `${recoveryId}.json`);
+      const name = hostRecoveryFixtureName(recoveryId, "repository");
+      const file = path.join(recovery, name);
       const candidate = `${file}.pending`;
       assert.deepEqual(
         fs
           .readdirSync(recovery)
           .filter((name) => name.startsWith("host-operation."))
           .sort(),
-        pending
-          ? [`${recoveryId}.json`, `${recoveryId}.json.pending`]
-          : [`${recoveryId}.json`],
+        pending ? [name, `${name}.pending`] : [name],
       );
       const stored = fs.readFileSync(file);
       const { record } = JSON.parse(stored.toString("utf8"));

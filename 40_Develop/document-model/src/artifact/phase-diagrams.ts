@@ -51,6 +51,11 @@ export type DiagramDisposition = Readonly<{
   missingItems: readonly string[];
 }>;
 
+/** 図表の部分モデルと不足の診断を同時に保持する。 */
+export type DiagramDispositionParseResult = ParseResult<DiagramDisposition> & {
+  result: DiagramDisposition;
+};
+
 /**
  * 取得済み基本図表を工程側の期待条件と照合する。
  * @responsibility raw・節／行境界・後勝ちと既存Issueの構築だけを所有する。
@@ -70,7 +75,7 @@ export function parseDiagramDisposition(
   source: ArtifactSource,
   expectedDiagrams: readonly string[],
   initialMissingItems: readonly string[] = [],
-): ParseResult<DiagramDisposition> & { result: DiagramDisposition } {
+): DiagramDispositionParseResult {
   const expectedHeaders = [
     "基本図",
     "対象",

@@ -1,4 +1,10 @@
-/** 協調する単一Hostのwx排他契約。生存監視・自動回復は提供しない。 */
+/**
+ * 協調する単一ホストのファイル排他を表す型。
+ * @responsibility 排他要求・取得世代・競合・解放不明を区別する値契約を定義する。
+ * @trace ARCH-000008
+ * @trace ARCH-000011
+ * @boundary 生存監視や自動回復の権限は提供しない。
+ */
 /** 単一Hostの協調File排他の入力・取得世代・結果を定義する。 */
 export type LockRequest = Readonly<{
   directory: string;

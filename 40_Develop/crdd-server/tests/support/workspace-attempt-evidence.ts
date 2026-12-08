@@ -10,9 +10,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { readCoordinatorConfig } from "@qual-lab/crdd-configuration-model";
 import {
-  readLocalTaskRequestAttempt,
+  readAuthorizedWorkDefinition,
+  readWorkAttemptState,
   readWorkDockerRecovery,
   readWorkHostRecovery,
+  readWorkWriteRecovery,
 } from "@qual-lab/crdd-execution-model";
 import {
   type Repository,
@@ -91,15 +93,17 @@ export function verifyWorkspaceAttemptEvidence(
   assert.deepEqual(host.attempt, expected);
   const hash = (bytes: Buffer) =>
     createHash("sha256").update(bytes).digest("hex");
-  const hostName = `${hostId}.json`;
+  const hostName = `host-operation.${expected.taskId}.${host.record.operationId}.json`;
   assert.equal(
     hash(fs.readFileSync(path.join(records, hostName))),
     receipt.hostPayloadSha256,
   );
   const docker = new Map(
     names
-      .filter((name) =>
-        /^docker-task\.[a-f0-9]{64}\.[a-f0-9]{64}\.json$/u.test(name),
+      .filter(
+        (name) =>
+          name.startsWith(`docker-task.${expected.taskId}.`) &&
+          name.endsWith(".json"),
       )
       .map((name) => {
         const bytes = fs.readFileSync(path.join(records, name));
@@ -175,9 +179,18 @@ export function verifyWorkspaceAttemptEvidence(
  */
 export function verifySettledWorkspaceTrial(
   repository: Repository,
-  access: unknown,
+  access: Readonly<{
+    root: unknown;
+    principalId: string;
+    revalidate: () => boolean;
+  }>,
   target: Omit<TrialLaunch, "launchGeneration">,
-  definition: Parameters<typeof readLocalTaskRequestAttempt>[3],
+  definition: Readonly<{
+    instruction: string;
+    acceptanceCriteria: readonly string[];
+    allowedPaths: readonly string[];
+    readPaths: readonly string[];
+  }>,
   expectedOutcome: "completed" | "failed",
   roles: TrialRoles,
 ) {
@@ -189,15 +202,56 @@ export function verifySettledWorkspaceTrial(
   const file = path.join(tasks, `${target.taskId}.json`);
   assert.equal(fs.lstatSync(file).isFile(), true);
   const bytes = fs.readFileSync(file);
+  const saved = readAuthorizedWorkDefinition(
+    access,
+    "task",
+    target.taskId,
+    () => true,
+  );
+  if (saved.status !== "available") return { status: "unconfirmed" } as const;
+  assert.equal(saved.value.kind, "task");
+  assert.equal(saved.value.objectiveId, null);
+  assert.deepEqual(saved.value.definition, definition);
+  const recover = () => {
+    const records = path.join(directory, ".crdd", "recovery");
+    if (
+      !fs.lstatSync(records).isDirectory() ||
+      fs.realpathSync.native(records) !== records
+    )
+      return { status: "unconfirmed" } as const;
+    const scope = `work-write.t-${target.taskId}.`;
+    for (const name of fs.readdirSync(records)) {
+      if (!name.startsWith(scope)) continue;
+      const digest = /^([a-f0-9]{64})\.json(?:\.pending)?$/u.exec(
+        name.slice(scope.length),
+      )?.[1];
+      if (!digest) return { status: "unconfirmed" } as const;
+      const id = `work-write.${digest}`;
+      const recoveryAccess = prepareFixtureRecovery(repository);
+      if (!recoveryAccess || !access.revalidate())
+        return { status: "unconfirmed" } as const;
+      const observed = readWorkWriteRecovery(
+        {
+          ...recoveryAccess,
+          revalidate: () => access.revalidate() && recoveryAccess.revalidate(),
+        },
+        id,
+      );
+      if (observed.status !== "recorded")
+        return { status: "unconfirmed" } as const;
+      if (
+        observed.attempt?.taskId === target.taskId &&
+        observed.attempt.attemptId === target.attemptId
+      )
+        return { status: "unconfirmed", recoveryId: id } as const;
+    }
+    return null;
+  };
+  const uncertain = recover();
+  if (uncertain) return uncertain;
   const read = () =>
-    readLocalTaskRequestAttempt(
-      access,
-      target.taskId,
-      target.workspaceId,
-      definition,
-    );
+    readWorkAttemptState(access, target.taskId, target.attemptId);
   const current = read();
-  if (current.status === "unconfirmed") return current;
   assert.equal(current.status, "available", "workspace_trial_unconfirmed");
   assert.equal(current.value.taskId, target.taskId);
   assert.equal(current.value.attemptId, target.attemptId);
@@ -235,7 +289,8 @@ export function verifySettledWorkspaceTrial(
     stages,
   );
   const rechecked = read();
-  if (rechecked.status === "unconfirmed") return rechecked;
+  const finalRecovery = recover();
+  if (finalRecovery) return finalRecovery;
   assert.deepEqual(rechecked, current);
   assert.deepEqual(fs.readFileSync(file), bytes);
   return {

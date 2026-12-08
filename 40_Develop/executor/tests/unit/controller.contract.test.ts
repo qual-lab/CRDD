@@ -149,7 +149,7 @@ test("公開開始は解決済み計画を渡し同じ終了結果を通知す�
       terminal = {};
     const callbacks = Object.freeze({ onCompleted: () => undefined });
     const reference = Object.freeze({
-      recoveryId: `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`,
+      recoveryId: "docker-task.00000000-0000-4000-8000-bbbbbbbbbbbb",
       recoveryCapability: Object.freeze({}),
     });
     const random = { randomBytes: () => Buffer.alloc(1) };

@@ -1,10 +1,10 @@
 /**
- * 通常Taskの開発計測と固定Source観測を所有する。
- * @responsibility 製品の実行制御を複製せず、明示した二要求の外側時間だけを計測する。
+ * 開発計測で参照する固定Sourceを観測する。
+ * @responsibility 製品の実行を起動せず、対象範囲の読取りだけを担う。
  * @trace ARCH-000004
  */
 import { createHash } from "node:crypto";
-import fs, {
+import {
   type BigIntStats,
   closeSync,
   constants,
@@ -16,320 +16,8 @@ import fs, {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
-import {
-  ExecutionStorageBlockedError,
-  isPrincipalId,
-} from "@qual-lab/crdd-execution-model";
-import {
-  getRepository,
-  type RepositoryResult,
-  resolveVerifiedRepositoryRootFromWorkingDirectory,
-} from "@qual-lab/crdd-version-control";
-import { readStableFileSnapshot } from "../src/cli/command.ts";
-import { executeLocalTask } from "../src/cli/task.ts";
-import {
-  RepositoryDataBlockedError,
-  ensureRepositoryExecutionDataArea,
-  requireReadyRepositoryExecutionDataArea,
-} from "../src/lifecycle/host.ts";
-import {
-  inspectTaskRunRequest,
-  snapshotPlainArray,
-  snapshotPlainRecord,
-} from "../src/lifecycle/validation.ts";
 import { assertSupportedCoordinatorNodeRuntime } from "../src/lifecycle/environment.ts";
-
-/**
- * 通常Task二件を外側から計測するための局所依存。
- * @responsibility 実行・観測・時計・期限だけを既存Ownerへ接続する。
- * @trace ARCH-000004
- * @shape 通常の単発Task実行と固定Source観測、時計、Timer。
- * @boundary 開発Scriptだけの試験接続。製品Rootへ公開しない。
- * @security 新しいAuthorityやSessionを発行しない。
- */
-type MeasuredTaskResult = Awaited<ReturnType<typeof executeLocalTask>>;
-
-type Dependencies = Readonly<{
-  executeTask: typeof executeLocalTask;
-  getRepository: (candidate: unknown) => RepositoryResult;
-  readProjectId: (root: string) => string | null;
-  observeSource: typeof observeDevelopmentSource;
-  now: () => number;
-  wallNow: () => number;
-  setTimer: typeof setTimeout;
-  clearTimer: typeof clearTimeout;
-}>;
-
-const productionDependencies: Dependencies = Object.freeze({
-  executeTask: executeLocalTask,
-  getRepository,
-  readProjectId: (root) =>
-    parseRepositoryProjectContextMarkdown(
-      readStableFileSnapshot(
-        path.join(root, "PROJECT_CONTEXT.md"),
-      ).bytes.toString("utf8"),
-    ).result?.projectId ?? null,
-  observeSource: observeDevelopmentSource,
-  now: () => performance.now(),
-  wallNow: Date.now,
-  setTimer: setTimeout,
-  clearTimer: clearTimeout,
-});
-
-/**
- * 明示した通常Task二件を順に実行し、元の最終結果を保持する。
- * @responsibility 外側の時間・取消と、通常Taskの完了待機を区別する。
- * @trace ARCH-000004
- * @input 明示Project・Principal・期限・Source期待値・通常Task二件、検証済みRootと取消。
- * @returns 各Taskの元結果、経過時間、Source前後観測と計測状態。
- * @precondition 起動できるローカル利用者が通常操作の入力を明示する。
- * @postcondition 元の試行の終了・取消を待ち、TimerとListenerを解放する。
- * @effect 通常の単発Taskの保存・実行だけを発行する。再送・自動回復は追加しない。
- * @failure 不正入力は実行前拒否。開始後例外・回収不明は後続を停止する。
- * @invariant 計測成功を採用・公開・品質保証へ拡張しない。
- * @boundary 開発Scriptと通常Taskの完成操作。
- * @security 主体・Workspace・Task IDを推測生成せず、Promptを別途記録しない。
- * @concurrency 期限・外部取消は同じAbortControllerへ配送し、早期完了しない。
- */
-async function executeMeasurement(
-  configuration: unknown,
-  repositoryRoot: string,
-  signal: AbortSignal,
-  dependencies: Dependencies,
-) {
-  const results: Array<
-    Readonly<{ elapsedMs: number | null; result: MeasuredTaskResult }>
-  > = [];
-  let before: ReturnType<typeof observeDevelopmentSource> = null;
-  let after: ReturnType<typeof observeDevelopmentSource> = null;
-  let reason: string | null = null;
-  let cleanupConfirmed = true;
-  let started = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const cancellation = new AbortController();
-  const cancel = () => cancellation.abort();
-  try {
-    const fixed = snapshotPlainRecord(
-      configuration,
-      new Set([
-        "projectId",
-        "principalId",
-        "expiresAtMs",
-        "expectedSourceSha256",
-        "tasks",
-      ]),
-    );
-    const tasks = fixed ? snapshotPlainArray<unknown>(fixed.tasks, 2) : null;
-    const remaining =
-      fixed && typeof fixed.expiresAtMs === "number"
-        ? fixed.expiresAtMs - dependencies.wallNow()
-        : NaN;
-    if (
-      !fixed ||
-      Object.keys(fixed).length !== 5 ||
-      typeof fixed.projectId !== "string" ||
-      !fixed.projectId ||
-      !isPrincipalId(fixed.principalId) ||
-      !fixed.principalId.startsWith("local.email.") ||
-      !Number.isSafeInteger(fixed.expiresAtMs) ||
-      !Number.isFinite(remaining) ||
-      remaining <= 0 ||
-      remaining > 3_600_000 ||
-      typeof fixed.expectedSourceSha256 !== "string" ||
-      !/^[a-f0-9]{64}$/u.test(fixed.expectedSourceSha256) ||
-      tasks?.status !== "ok" ||
-      tasks.value.length !== 2
-    )
-      throw new Error("measurement_input_invalid");
-    const [first, second] = tasks.value.map(inspectTaskRunRequest);
-    if (
-      !first ||
-      !second ||
-      first.requestId === second.requestId ||
-      [first, second].some(
-        (command) => command.workType !== null || command.choice !== undefined,
-      )
-    )
-      throw new Error("measurement_input_invalid");
-    const repository = dependencies.getRepository(repositoryRoot);
-    if (repository.status !== "completed" || !repository.capability)
-      throw new Error("measurement_repository_invalid");
-    if (dependencies.readProjectId(repositoryRoot) !== fixed.projectId)
-      throw new Error("measurement_project_unconfirmed");
-    before = dependencies.observeSource();
-    if (!before || before.sourceSha256 !== fixed.expectedSourceSha256)
-      throw new Error("measurement_source_unconfirmed");
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) cancel();
-    timer = dependencies.setTimer(
-      cancel,
-      Math.max(0, (fixed.expiresAtMs as number) - dependencies.wallNow()),
-    );
-    for (const command of [first, second]) {
-      if (
-        cancellation.signal.aborted ||
-        dependencies.wallNow() >= (fixed.expiresAtMs as number)
-      ) {
-        reason = "measurement_cancelled_or_expired";
-        break;
-      }
-      const startedAt = dependencies.now();
-      started = true;
-      const result = await dependencies.executeTask(
-        repository.capability,
-        fixed.principalId,
-        command,
-        cancellation.signal,
-      );
-      started = false;
-      cleanupConfirmed = cleanupConfirmed && result.status !== "unknown";
-      let elapsedMs: number | null = null;
-      try {
-        const elapsed = dependencies.now() - startedAt;
-        if (Number.isFinite(elapsed)) elapsedMs = Math.max(0, elapsed);
-      } catch {
-        // 時計の失敗で、既に得たTask結果・回復参照を失わせない。
-      }
-      results.push(
-        Object.freeze({
-          elapsedMs,
-          result,
-        }),
-      );
-      if (elapsedMs === null) {
-        reason = "measurement_timing_unavailable";
-        break;
-      }
-      if (
-        !cleanupConfirmed ||
-        "recoveryId" in result ||
-        result.status === "cancelled" ||
-        result.status === "paused"
-      ) {
-        reason = "measurement_task_unsettled";
-        break;
-      }
-      // cleanな不成功は別IDの二件目と比較できる。同じTaskの再送はしない。
-    }
-    after = dependencies.observeSource();
-    if (
-      !after ||
-      after.sourceSha256 !== before.sourceSha256 ||
-      after.sourceIdentitySha256 !== before.sourceIdentitySha256
-    )
-      reason ??= "measurement_source_changed_or_unavailable";
-  } catch {
-    reason ??= started
-      ? "measurement_execution_unconfirmed"
-      : "measurement_input_or_observation_invalid";
-    if (started) cleanupConfirmed = false;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    if (timer !== undefined) dependencies.clearTimer(timer);
-  }
-  const completedCount = results.filter(
-    (entry) => entry.result.status === "completed",
-  ).length;
-  return Object.freeze({
-    contract: "crdd-coordinator/development-provider-measurement",
-    contractRevision: 5,
-    status:
-      reason === null && completedCount === 2 && cleanupConfirmed
-        ? "completed"
-        : "blocked",
-    reason:
-      reason ??
-      (completedCount === 2
-        ? "measurement_completed"
-        : "measurement_tasks_not_completed"),
-    executionSourceKind: "normal_task",
-    releaseAuthorityConferred: false,
-    completedCount,
-    results: Object.freeze(results),
-    sourceBefore:
-      before === null
-        ? null
-        : Object.freeze({
-            scope: before.scope,
-            sourceSha256: before.sourceSha256,
-            fileCount: before.fileCount,
-            totalBytes: before.totalBytes,
-          }),
-    sourceAfter:
-      after === null
-        ? null
-        : Object.freeze({
-            scope: after.scope,
-            sourceSha256: after.sourceSha256,
-            fileCount: after.fileCount,
-            totalBytes: after.totalBytes,
-          }),
-    cleanupConfirmed,
-    recoveryIds: Object.freeze([
-      ...new Set(
-        results.flatMap(({ result }) =>
-          "recoveryId" in result ? [result.recoveryId] : [],
-        ),
-      ),
-    ]),
-    manualRecoveryRequired:
-      !cleanupConfirmed || results.some(({ result }) => "recoveryId" in result),
-    taskRetryAllowed: false,
-    timeToHumanAcceptedResultMeasured: false,
-  });
-}
-
-/**
- * 通常Task二件の最終返却までを計測する。
- * @responsibility 本番の既存Task Ownerだけを使用する。
- * @trace ARCH-000004
- * @input 明示計測入力、Repository Root、取消Signal。
- * @returns 外側計測結果。
- * @effect 通常Taskへの依頼と既存保存・実行。
- * @failure executeMeasurementの閉じた失敗分類を返す。
- * @boundary 開発Script。Root公開や新Runtimeを追加しない。
- * @security ローカル入口の明示主体をそのまま伝播する。
- * @concurrency 二Taskを逐次awaitし、取消でも終了を待つ。
- */
-export function runDevelopmentProviderMeasurement(
-  configuration: unknown,
-  repositoryRoot: string,
-  signal: AbortSignal,
-) {
-  return executeMeasurement(
-    configuration,
-    repositoryRoot,
-    signal,
-    productionDependencies,
-  );
-}
-
-/**
- * 外部実行なしで計測Scriptの拒否・取消・結果保全を反証する。
- * @responsibility 既存の試験接続だけを構成する。
- * @trace ARCH-000004
- * @input 局所試験依存。
- * @returns run。
- * @effect 試験依存以外を呼ばない。
- * @boundary Script内部の試験接続。
- * @security 本番Authorityを発行しない。
- */
-export function createIsolatedDevelopmentProviderMeasurementCandidate(
-  dependencies: Dependencies,
-) {
-  return Object.freeze({
-    productionAuthority: false,
-    run: (
-      configuration: unknown,
-      repositoryRoot: string,
-      signal: AbortSignal,
-    ) =>
-      executeMeasurement(configuration, repositoryRoot, signal, dependencies),
-  });
-}
 
 const SOURCE_SCOPE = "crdd-development-source-snapshot/v6";
 
@@ -731,63 +419,22 @@ export function observeAdditionalDevelopmentSource<Scope extends string>(
 }
 
 /**
- * Development Measurement Entry 失敗を公開結果へ投影する。
- *
- * @responsibility Development Measurement Entry 失敗の公開field、秘匿境界、投影不能時の結果境界を所有する。
- * @trace ARCH-000004
- * @input error: unknown
- * @returns projectDevelopmentMeasurementEntryFailureの計算結果を返す。
- * @precondition 「error: unknown」がprojectDevelopmentMeasurementEntryFailureの入力契約を満たす。
- * @postcondition projectDevelopmentMeasurementEntryFailureの責務を完了した結果だけを返す。
- * @effect N/A: projectDevelopmentMeasurementEntryFailureは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: projectDevelopmentMeasurementEntryFailureは独自の失敗分岐を所有しない。
- * @invariant projectDevelopmentMeasurementEntryFailureは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: projectDevelopmentMeasurementEntryFailureはProcess内の同一Subsystemで完結する。
- * @security N/A: projectDevelopmentMeasurementEntryFailureはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency N/A: projectDevelopmentMeasurementEntryFailureは共有非同期状態を持たない同期処理である。
- */
-export function projectDevelopmentMeasurementEntryFailure(error: unknown) {
-  return Object.freeze(
-    error instanceof ExecutionStorageBlockedError ||
-      error instanceof RepositoryDataBlockedError
-      ? {
-          status: "blocked" as const,
-          reason: error.reason,
-          effectIssued: error.effectIssued,
-          effectStateUnknown: error.effectStateUnknown,
-          cleanupConfirmed: error.cleanupConfirmed,
-          retryAllowed: error.retryAllowed,
-          recoveryReference: error.recoveryReference,
-        }
-      : {
-          status: "blocked" as const,
-          reason: "measurement_entry_failed_closed",
-          effectIssued: false,
-          effectStateUnknown: true,
-          cleanupConfirmed: false,
-          retryAllowed: false,
-          recoveryReference: null,
-        },
-  );
-}
-
-/**
  * benchmarkのCommand処理を開始する。
  *
  * @responsibility benchmarkの引数受付、終了Code、診断出力境界を所有する。
  * @trace ARCH-000004
- * @input 引数なしは既存実測、--describe-sourceは固定Sourceの読取りだけを行う。
+ * @input --describe-sourceのみを受け付け、固定Sourceを読み取る。
  * @returns N/A: mainは戻り値を返さない。
- * @precondition 実測は既存の明示入力を使用し、Source照会は追加引数を許さない。
+ * @precondition Source照会は追加引数を許さない。
  * @postcondition mainの責務を完了して呼出し元へ制御を戻す。
- * @effect mainはFilesystemの読取りまたは書込みを実行する。
+ * @effect mainはFilesystemを読み取り、観測結果を標準出力へ返す。
  * @failure mainは入力不正または下位処理の失敗を呼出し側へ返す。
  * @invariant mainは宣言した境界以外へEffectを拡張しない。
  * @boundary FilesystemとProcess内Domain処理の境界。
  * @security N/A: mainはAuthority、秘密値または信頼判断を扱わない。
- * @concurrency mainは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @concurrency 同期のSource観測だけを行う。
  */
-async function main() {
+function main() {
   assertSupportedCoordinatorNodeRuntime(process.versions.node);
   if (process.argv.length === 3 && process.argv[2] === "--describe-source") {
     const observation = observeDevelopmentSource();
@@ -814,98 +461,15 @@ async function main() {
     process.exitCode = observation ? 0 : 2;
     return;
   }
-  if (process.argv.length !== 2)
-    throw new Error("measurement_arguments_invalid");
-  const root = resolveVerifiedRepositoryRootFromWorkingDirectory(process.cwd());
-  const verifiedRuntimeRoot = getRepository(root);
-  if (verifiedRuntimeRoot.status !== "completed")
-    throw new Error("measurement_runtime_data_path_invalid");
-  const testsArea = requireReadyRepositoryExecutionDataArea(
-    ensureRepositoryExecutionDataArea(verifiedRuntimeRoot.capability, "tests"),
-    "measurement_runtime_data_path_invalid",
-  );
-  const directory = path.join(testsArea.directory, "development-measurement");
-  const identities = [];
-  for (const target of [directory]) {
-    const metadata = fs.lstatSync(target);
-    if (
-      !metadata.isDirectory() ||
-      metadata.isSymbolicLink() ||
-      fs.realpathSync.native(target) !== target
-    )
-      throw new Error("measurement_directory_invalid");
-    identities.push({
-      target,
-      dev: metadata.dev,
-      ino: metadata.ino,
-      birthtimeMs: metadata.birthtimeMs,
-    });
-  }
-  const inputPath = path.join(
-    directory,
-    "development-measurement-request.json",
-  );
-  const metadata = fs.lstatSync(inputPath);
-  if (!metadata.isFile() || metadata.isSymbolicLink())
-    throw new Error("measurement_request_invalid");
-  const configuration: unknown = JSON.parse(fs.readFileSync(inputPath, "utf8"));
-  const abort = new AbortController();
-  const cancel = () => abort.abort();
-  process.on("SIGINT", cancel);
-  process.on("SIGTERM", cancel);
-  try {
-    const result = await runDevelopmentProviderMeasurement(
-      configuration,
-      root,
-      abort.signal,
-    );
-    let outputUnconfirmed = false;
-    try {
-      for (const identity of identities) {
-        const current = fs.lstatSync(identity.target);
-        if (
-          current.isSymbolicLink() ||
-          !current.isDirectory() ||
-          current.dev !== identity.dev ||
-          current.ino !== identity.ino ||
-          current.birthtimeMs !== identity.birthtimeMs ||
-          fs.realpathSync.native(identity.target) !== identity.target
-        )
-          throw new Error("measurement_output_directory_changed");
-      }
-      fs.writeFileSync(
-        path.join(
-          directory,
-          `development-measurement-result-${Date.now()}-${process.pid}.json`,
-        ),
-        `${JSON.stringify(result, null, 2)}\n`,
-        { encoding: "utf8", flag: "wx", mode: 0o600 },
-      );
-    } catch {
-      outputUnconfirmed = true;
-    }
-    const report = outputUnconfirmed
-      ? Object.freeze({
-          ...result,
-          status: "blocked" as const,
-          outputConfirmed: false,
-          secondaryFailures: ["measurement_output_unconfirmed"],
-        })
-      : result;
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-    process.exitCode = report.status === "completed" ? 0 : 2;
-  } finally {
-    process.off("SIGINT", cancel);
-    process.off("SIGTERM", cancel);
-  }
+  throw new Error("measurement_arguments_invalid");
 }
 
 if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   try {
-    await main();
-  } catch (error) {
+    main();
+  } catch {
     process.stdout.write(
-      `${JSON.stringify(projectDevelopmentMeasurementEntryFailure(error))}\n`,
+      `${JSON.stringify({ status: "blocked", reason: "measurement_arguments_invalid" })}\n`,
     );
     process.exitCode = 2;
   }

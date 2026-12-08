@@ -16,9 +16,9 @@ import {
   type AiSelectionCatalog,
   readRepositoryAiSelection,
   saveRepositoryAiSelection,
+  validateAiSelectionConfig,
 } from "../../src/index.ts";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
-import { validateAiSelectionConfig } from "../../src/index.ts";
 
 const LEGACY_SELECTION_BYTES = 1024 * 1024;
 const fixtureCatalog = {

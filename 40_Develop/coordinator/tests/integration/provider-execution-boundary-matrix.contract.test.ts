@@ -1,3 +1,14 @@
+/**
+ * 実行役・レビュー役の提供元との接続を、ケース表と実際の判定で照合する。
+ *
+ * @packageDocumentation
+ * @responsibility 提供元の応答を観測した結果と、その結果で実行・停止を選ぶ境界の対応を確認する。
+ * @trace ERB-IT-004
+ * @trace PRL-IT-005
+ * @level IT
+ * @scope provider、executor、reviewer、lifecycle、coverage
+ * @boundary ERB-IT-004=Direct Boundary: Observer→Effect Gate / PRL-IT-005=Related 2 Blocks: Task State→Authority Gate→Runtime
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,17 +17,6 @@ import {
   type ProviderEnvelopeInput,
   extractProviderResult,
 } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
-/**
- * coordinator:integration:provider-execution-boundary-matrixの検証範囲を定義する。
- *
- * @packageDocumentation
- * @responsibility coordinator:integration:provider-execution-boundary-matrixが所有する検証責務を実行する。
- * @trace ERB-IT-004
- * @trace PRL-IT-005
- * @level IT
- * @scope provider、executor、reviewer、lifecycle、coverage
- * @boundary ERB-IT-004=Direct Boundary: Observer→Effect Gate / PRL-IT-005=Related 2 Blocks: Task State→Authority Gate→Runtime
- */
 import { evaluateProviderTaskScope } from "../../../ai-adapter/src/provider/plan.ts";
 import {
   type ExecutionRequest,

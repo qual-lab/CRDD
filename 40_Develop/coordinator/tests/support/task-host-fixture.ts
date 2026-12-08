@@ -13,7 +13,7 @@ import {
   admitAuthorizedWorkAttempt,
   createAuthorizedWorkDefinition,
   prepareAuthorizedWorkHandoff,
-  readAuthorizedWorkAttempt,
+  readWorkAttemptState,
   type WorkHandoffAccess,
 } from "@qual-lab/crdd-execution-model";
 import {
@@ -36,7 +36,7 @@ type FixtureTaskDefinition = NonNullable<HostOperationInput["workDefinition"]>;
 /** 指定した作業領域の実試行を引き渡し、借用先を結ぶ前のHostを開く。 @trace ERB-IT-003 */
 export async function openFixtureTaskHost(
   root: string,
-  taskId: string,
+  title: string,
   onExit: (() => void)[],
   definition: FixtureTaskDefinition = {
     instruction: "作業領域とHostの準備を確認する",
@@ -65,7 +65,7 @@ export async function openFixtureTaskHost(
     access,
     {
       kind: "task",
-      id: taskId,
+      title,
       objectiveId: null,
       definition,
     },
@@ -77,11 +77,16 @@ export async function openFixtureTaskHost(
     "created",
     "reason" in created ? String(created.reason) : undefined,
   );
-  const admitted = admitAuthorizedWorkAttempt(access, {
-    kind: "task",
-    taskId,
-    workspaceId,
-  });
+  const taskId = created.id;
+  const admitted = admitAuthorizedWorkAttempt(
+    access,
+    {
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
+    () => true,
+  );
   assert.equal(admitted.status, "queued");
   const handoff = await prepareAuthorizedWorkHandoff(
     {
@@ -111,19 +116,16 @@ export async function openFixtureTaskHost(
       );
       settlement = "settled";
     }
-    assert.deepEqual(
-      readAuthorizedWorkAttempt(access, taskId, admitted.attemptId),
-      {
-        status: "available",
-        value: {
-          taskId,
-          attemptId: admitted.attemptId,
-          workspaceId,
-          state: "terminal",
-          outcome: "cancelled",
-        },
+    assert.deepEqual(readWorkAttemptState(access, taskId, admitted.attemptId), {
+      status: "available",
+      value: {
+        taskId,
+        attemptId: admitted.attemptId,
+        workspaceId,
+        state: "terminal",
+        outcome: "cancelled",
       },
-    );
+    });
     const { directory, name } = handoff.launch.reference;
     assert.throws(() => fs.lstatSync(path.join(directory, name)), {
       code: "ENOENT",
@@ -180,7 +182,7 @@ export async function openFixtureTaskHost(
 /** 作成したHostに、同じ試行の作業領域だけを結び付ける。 @trace ERB-IT-003 */
 export async function startFixtureTaskHost(
   root: string,
-  taskId: string,
+  title: string,
   onExit: (() => void)[],
   definition?: FixtureTaskDefinition,
   workspaceId = "direct",
@@ -188,7 +190,7 @@ export async function startFixtureTaskHost(
 ) {
   const host = await openFixtureTaskHost(
     root,
-    taskId,
+    title,
     onExit,
     definition,
     workspaceId,

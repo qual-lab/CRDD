@@ -11,8 +11,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { projectRepositoryActionResult } from "../../src/service/repository.ts";
-import { classifyRepositoryActionFailure } from "../../src/transport/api-outcome.ts";
-import { readRepositoryWrite } from "../../src/transport/api-repository.ts";
+import { readRepositoryWrite } from "../../src/transport/http.ts";
+import { classifyRepositoryActionFailure } from "../../src/transport/outcome.ts";
 
 /** 共有で作者の欠測を、書込み権限の拒否や結果不明と区別する。 @trace RFD-IT-014 */
 test("有効な共有資格のコミット名義欠測は個別の403になる", () => {

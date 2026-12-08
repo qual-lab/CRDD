@@ -18,7 +18,6 @@ import {
   getRepositoryFromWorkingDirectory,
   readRepositoryLocation,
 } from "@qual-lab/crdd-version-control";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
 import {
   bindOwnedIsolationProbe,
   checkRepositoryRuntimeDataProtectionDirectory,
@@ -35,6 +34,8 @@ import {
   verifyOwnedOperationCleanupOutcome,
 } from "../../src/lifecycle/host.ts";
 import { startWorkspaceWorkAttempt } from "../../src/lifecycle/workspace.ts";
+import { hostRecoveryFixtureName } from "../support/contract-assertions.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 /** @trace PRL-IT-013 未解決のRootを別の作業領域に置き換えず、起動前に拒否する。 */
 test("分割試行は相対Rootのまま保存領域を作らず起動を拒否する", async (t) => {
@@ -215,7 +216,11 @@ test("分割保存のHost清掃結果は別操作やコピーを受け入れな�
   assert.equal(verifyOwnedOperationCleanupOutcome({}, first), null);
   const recoveryId = getOwnedHostRecoveryId(first);
   assert.equal(firstProbe.read().record.recoveryId, recoveryId);
-  const record = path.join(f.internal, "recovery", `${recoveryId}.json`);
+  const record = path.join(
+    f.internal,
+    "recovery",
+    hostRecoveryFixtureName(recoveryId, "repository"),
+  );
   const lock = path.join(
     f.internal,
     "lock",

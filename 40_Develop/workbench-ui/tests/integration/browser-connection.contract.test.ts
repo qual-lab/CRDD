@@ -56,6 +56,14 @@ const invalidRouteExamples = () => {
   });
   // @ts-expect-error 既知のHTTPメソッドでも未登録の経路は指定できない。
   workbenchPath(["GET", "/api/workbench/not-registered"]);
+  // @ts-expect-error 外部ログインの戻り先はWorkbenchから呼ばない。
+  workbenchPath(["GET", "/api/session/login/:provider/callback"], {
+    provider: "google",
+  });
+  // @ts-expect-error Git連携の戻り先はWorkbenchから呼ばない。
+  workbenchPath(["GET", "/api/session/git/:hostConnectionId/callback"], {
+    hostConnectionId: "github",
+  });
   // @ts-expect-error 必須のパス引数は省略できない。
   workbenchPath(["POST", "/api/session/login/:provider"]);
 };

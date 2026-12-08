@@ -1,5 +1,6 @@
 /**
  * Topic正本を取得済みMarkdownから構造化する。
+ * @responsibility 識別子・状態・要約を取得し、Topicの読取りモデルにまとめる。
  * @packageDocumentation
  * @trace ARCH-000008
  */

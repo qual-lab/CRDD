@@ -6,31 +6,31 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parseDockerTaskRecoveryId } from "../../src/attempt/validation.ts";
-import { isResourceId } from "../../src/identity/validation.ts";
-import { snapshotStateRecord } from "../../src/record/values.ts";
+import { readWorkDockerTerminal } from "../../src/recovery/docker-home.ts";
+import { readWorkLaunchIdentity } from "../../src/recovery/host-record.ts";
 import {
-  executionStorageRoot,
-  observeWorkRecoveryRepository,
-} from "../../src/storage/lock.ts";
+  hostRecordName,
+  readDockerRecordName,
+} from "../../src/store/recovery-record-name.ts";
+import { parseDockerTaskRecoveryId } from "../../src/recovery/validation.ts";
 import {
   absent,
   readWorkRecord,
   sameWorkFile,
   workFileIdentity,
-} from "../../src/work/codec.ts";
-import { readWorkDockerTerminal } from "../../src/work/docker-home.ts";
-import { readWorkLaunchIdentity } from "../../src/work/host-record.ts";
+} from "../../src/store/codec.ts";
+import { executionStorageRoot } from "../../src/store/layout.ts";
+import { observeWorkRecoveryRepository } from "../../src/store/lock.ts";
 import {
-  dockerTaskRecordName,
-  type QueueItem,
-  sameWorkLaunch,
-} from "../../src/work/identity.ts";
-import {
-  loadTask,
   observeWorkRecords,
   observeWorkStorageLayout,
-} from "../../src/work/storage.ts";
+} from "../../src/store/observation.ts";
+import { isResourceId, snapshotStateRecord } from "../../src/store/value.ts";
+import { loadTask } from "../../src/task/record.ts";
+import {
+  type QueueItem,
+  sameWorkLaunch,
+} from "../../src/workspace/identity.ts";
 
 type TrialAttempt = QueueItem & Readonly<{ workspaceId: string }>;
 
@@ -41,7 +41,7 @@ const completionFields = new Set([
   "hostPayloadSha256",
   "docker",
 ]);
-const completionDockerFields = new Set(["recoveryId", "payloadSha256"]);
+const completionDockerFields = new Set(["recoveryId", "payloadSha256", "home"]);
 const completionDockerGroupFields = new Set(["scope", "records"]);
 
 /** 読取りだけの根拠。物理Docker・Git・試験ディレクトリの現在性は呼出し側が別途確認する。 */
@@ -69,20 +69,17 @@ export function observeClosedWorkTrialRecords(
     if (!isResourceId(expected.taskId) || !isResourceId(expected.attemptId))
       return false;
 
-    const dockerName = names.find((name) => dockerTaskRecordName.test(name));
-    const match = dockerName && dockerTaskRecordName.exec(dockerName);
-    if (!match || match[3] || !dockerName) return false;
+    const dockerName = names.find((name) => name.startsWith("docker-task."));
+    if (!dockerName) return false;
+    const match = readDockerRecordName(dockerName);
+    if (match.pending || match.taskId !== expected.taskId) return false;
     const dockerFile = path.join(recovery, dockerName);
     const docker = readWorkRecord(dockerFile);
     const recoveryId = (
       docker.value as { operation?: { recoveryId?: unknown } } | null
     )?.operation?.recoveryId;
     const identity = parseDockerTaskRecoveryId(recoveryId);
-    if (
-      !identity ||
-      identity.operationNonce !== match[1] ||
-      identity.stableLogicalHomeBindingHash !== match[2]
-    )
+    if (!identity || identity.operationNonce !== match.operationNonce)
       return false;
     const terminal = readWorkDockerTerminal(access, identity.token);
     if (
@@ -116,9 +113,9 @@ export function observeClosedWorkTrialRecords(
     )
       return false;
 
-    const hostId = `host-operation.${terminal.operationId}`;
+    const hostName = hostRecordName(expected.taskId, terminal.operationId);
     const completionName = `work-completion.${terminal.operationId}.json`;
-    const expectedNames = [dockerName, `${hostId}.json`];
+    const expectedNames = [dockerName, hostName];
     let completionCurrent = () => true;
     if (names.includes(completionName)) {
       expectedNames.push(completionName);

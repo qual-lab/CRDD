@@ -1328,6 +1328,142 @@ test("共通観測通知は出力分類と終了分類を保持し通知失敗�
 });
 
 /**
+ * 期限切れで停止した子の終了Signalを、元コマンドの終了分類へ昇格しないことを確認する。
+ * @responsibility 期限切れ後の停止Signalと、停止前に自ら終了した子の結果を区別する。
+ * @trace ERB-IT-004
+ * @precondition 有限Process代役だけを使い、期限を短縮する。
+ * @stimulus 期限内に終わらずこの処理が停止する子と、停止前に終了していた子を与える。
+ * @observation 同じ実行の観測通知の分類と回収結果。
+ * @oracle 停止した子はdeadline_exceeded、停止前に終了した子は元の終了値で分類する。
+ * @cleanup Completionまで待ち、有限代役を復元する。実Docker・AIなし。
+ * @boundary ERB-IT-004=Direct Boundary: 本番DIから有限Processへの接続。
+ */
+test("期限切れで停止した子の終了Signalを元コマンドの結果にしない", async (t) => {
+  const killed = Object.freeze({
+    status: null,
+    signal: "SIGKILL",
+    stdout: "",
+    stderr: "",
+    outputExceeded: false,
+  });
+  const exited = Object.freeze({ ...killed, status: 0, signal: null });
+  for (const c of [
+    {
+      name: "terminated_after_deadline",
+      exitsBefore: false,
+      category: "deadline_exceeded",
+    },
+    {
+      name: "exited_before_termination",
+      exitsBefore: true,
+      category: "completed",
+    },
+  ] as const)
+    await t.test(c.name, async (t) => {
+      const f = await createIsolationFixture(t);
+      let terminations = 0;
+      f.startFixtureProcess = (argv) => {
+        if (argv[0] !== "start") return null;
+        let handleClosed = false;
+        return {
+          started: async () => true,
+          closed: () => handleClosed,
+          wait: async (timeoutMs: number) => {
+            if (handleClosed) return c.exitsBefore ? exited : killed;
+            await new Promise((resolve) =>
+              setTimeout(resolve, Math.min(timeoutMs, 20)),
+            );
+            if (c.exitsBefore) handleClosed = true;
+            return null;
+          },
+          terminateAndWait: async () => {
+            terminations++;
+            handleClosed = true;
+            return true;
+          },
+        };
+      };
+      const steps = f.request.steps.map((s) =>
+        s.action === "run"
+          ? { ...s, timeoutMs: 20, deadlineOrigin: "request" as const }
+          : s,
+      );
+      const prepared = f.api.prepareIsolation(
+        { ...f.request, steps },
+        ISOLATION_SETTINGS,
+      );
+      assert.ok(prepared);
+      let category: string | null = null;
+      const result = await f.api.executeIsolation(prepared, {
+        onObserved: (step, commandResult) => {
+          if (step.key === "run")
+            category = commandResult.classification.category;
+        },
+      }).completion;
+      assert.equal(category, c.category);
+      assert.equal(terminations, c.exitsBefore ? 0 : 1);
+      assert.equal(result.cleanup.confirmed, true);
+      assert.equal(f.ids.size, 0);
+    });
+});
+
+/**
+ * @trace ERB-IT-004
+ * @precondition コンテナ作成の子は有限代役で、実Dockerを呼ばない。
+ * @stimulus 取消側の停止で、元の待機が終端へ入る直前に子が閉じる。
+ * @observation 作成通知の結果、元の子の停止と資源回収。
+ * @oracle 取消が起こした終了Signalを作成の応答にしない。
+ * @cleanup 元子の停止は確認し、応答のない発行済み作成は回収未確認と区別する。
+ */
+test("取消側が先に子を停止しても作成の応答として扱わない", async (t) => {
+  const f = await createIsolationFixture(t);
+  let cancel: (() => Promise<unknown>) | undefined;
+  let closed = false;
+  let killed = 0;
+  f.startFixtureProcess = (argv) =>
+    argv[0] !== "create"
+      ? null
+      : {
+          started: async () => true,
+          closed: () => closed,
+          wait: async () => {
+            if (closed)
+              return {
+                status: null,
+                signal: "SIGKILL",
+                stdout: "",
+                stderr: "",
+                outputExceeded: false,
+              };
+            assert.ok(cancel);
+            void cancel();
+            return new Promise<null>(() => {});
+          },
+          terminateAndWait: async () => {
+            killed++;
+            closed = true;
+            return true;
+          },
+        };
+  const prepared = f.api.prepareIsolation(f.request, ISOLATION_SETTINGS);
+  assert.ok(prepared);
+  const observations: unknown[] = [];
+  const active = f.api.executeIsolation(prepared, {
+    onObserved: (step, command) => {
+      if (step.action === "create") observations.push(command.observation);
+    },
+  });
+  cancel = () => active.cancel();
+  const completion = await active.completion;
+  assert.equal(completion.cancellationRequested, true);
+  assert.equal(killed, 1);
+  assert.deepEqual(observations, [null]);
+  assert.equal(completion.processTerminationConfirmed, true);
+  assert.equal(completion.cleanup.confirmed, false);
+  assert.equal(f.ids.size, 0);
+});
+
+/**
  * 新用途を既存技術構成で実行・回収できることを確認する。
  * @responsibility DIの用途一覧変更なしで安全な独自key・Name・Labelを処理する。
  * @trace ERB-IT-004

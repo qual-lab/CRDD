@@ -206,22 +206,15 @@ function rejected(reason: ResultMismatchReason) {
 }
 
 /**
- * executor 結果を決定する。
+ * 実行役の結果を検査し、変更パスと検証件数を投影する。
  *
- * @responsibility executor 結果の導出に必要な入力、判定規則、返却結果の境界を所有する。
+ * @responsibility 完了結果の必須項目、検証項目と変更パスの値・重複を検査する。
  * @trace ARCH-000015
- * @input value: Record<string, unknown>
- * @returns executorResultの計算結果を返す。
- * @precondition 「value: Record<string, unknown>」がexecutorResultの入力契約を満たす。
- * @postcondition executorResultの責務を完了した結果だけを返す。
- * @effect N/A: executorResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: executorResultは独自の失敗分岐を所有しない。
- * @invariant executorResultは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: executorResultはProcess内の同一Subsystemで完結する。
- * @security executorResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: executorResultは共有非同期状態を持たない同期処理である。
+ * @returns 検査済みの完了結果。説明本文は返さない。
+ * @effect N/A: 取得済みの値だけを検査する。
+ * @failure 形・状態・パス・検証項目が不正なら固定理由で拒否する。
  */
-function executorResult(value: Record<string, unknown>) {
+function inspectExecutorTaskContent(value: Record<string, unknown>) {
   const paths = snapshotPlainArray(value.changedPaths, Number.MAX_SAFE_INTEGER);
   const verification = snapshotPlainArray(
     value.verification,
@@ -256,22 +249,15 @@ function executorResult(value: Record<string, unknown>) {
 }
 
 /**
- * reviewer 結果を決定する。
+ * レビュー役の結果を検査し、判定と読み取った所見を投影する。
  *
- * @responsibility reviewer 結果の導出に必要な入力、判定規則、返却結果の境界を所有する。
+ * @responsibility 結果の必須項目と、報告された判定と所見の整合を確認する。
  * @trace ARCH-000015
- * @input value: Record<string, unknown>
- * @returns reviewerResultの計算結果を返す。
- * @precondition 「value: Record<string, unknown>」がreviewerResultの入力契約を満たす。
- * @postcondition reviewerResultの責務を完了した結果だけを返す。
+ * @returns 検査済みの判定・要約・所見。上位への開示可否はここでは判定しない。
  * @effect N/A: 検査済み所見と内容の値を返すだけである。
- * @failure N/A: reviewerResultは独自の失敗分岐を所有しない。
- * @invariant reviewerResultは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: reviewerResultはProcess内の同一Subsystemで完結する。
- * @security reviewerResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: reviewerResultは共有非同期状態を持たない同期処理である。
+ * @failure 余剰項目、不正な判定・要約・所見、判定と所見の不一致をそれぞれ固定理由で拒否する。
  */
-function reviewerResult(value: Record<string, unknown>) {
+function inspectReviewerTaskContent(value: Record<string, unknown>) {
   const snapshot = snapshotPlainArray(value.findings, Number.MAX_SAFE_INTEGER);
   value = {
     ...value,
@@ -339,6 +325,7 @@ function reviewerResult(value: Record<string, unknown>) {
   if (value.decision === "changes_requested" && findings.length === 0)
     return rejected("provider_task_reviewer_decision_inconsistent");
   return Object.freeze({
+    reviewSummary: value.summary,
     reviewFindings: Object.freeze([...(findings as TaskReviewFinding[])]),
     normalizedResult: Object.freeze({
       decision: value.decision as "approved" | "changes_requested",
@@ -401,5 +388,7 @@ export function inspectTaskResultContent(
         ? "provider_task_executor_shape_invalid"
         : "provider_task_reviewer_keys_invalid",
     );
-  return role === "executor" ? executorResult(record) : reviewerResult(record);
+  return role === "executor"
+    ? inspectExecutorTaskContent(record)
+    : inspectReviewerTaskContent(record);
 }

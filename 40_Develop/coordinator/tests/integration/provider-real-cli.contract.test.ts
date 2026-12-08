@@ -16,7 +16,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
-import type { OperationResources } from "@qual-lab/crdd-execution-model";
+import {
+  type OperationResources,
+  parseDockerTaskRecoveryId,
+} from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../executor/tests/support/source-declaration.ts";
 
 /**
@@ -37,11 +40,17 @@ test("単段検証結果Readerは旧4,096件上限を再適用しない", () => 
   );
   const capture = compileFunction(
     `return (${stripTypeScriptTypes(sourceDeclaration(source, "trialResult"))});`,
-    ["validFixtureReceipt", "beforeRecoveryFailure", "isTrialDiagnostic"],
+    [
+      "validFixtureReceipt",
+      "beforeRecoveryFailure",
+      "isTrialDiagnostic",
+      "parseDockerTaskRecoveryId",
+    ],
   )(
     () => true,
     () => false,
     () => true,
+    parseDockerTaskRecoveryId,
   ) as (value: unknown, mode: string) => unknown;
   const result = {
     mode: "review",
@@ -53,7 +62,7 @@ test("単段検証結果Readerは旧4,096件上限を再適用しない", () => 
       fileChangeStartedCount: 4097,
     },
     reason: null,
-    recoveryId: `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`,
+    recoveryId: "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa",
     cleanupConfirmed: true,
     releaseConfirmed: true,
     terminalSaved: true,
@@ -543,7 +552,7 @@ test("単段CLI子は製品Executorの排他・再観測・取消・保持を確
  * @cleanup 代役子しか存在しない自己生成Rootだけ内容確認後に回収する。
  * @boundary 実子のclose意味はNode契約と後続実境界で別確認する。
  */
-test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する", () => {
+test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する", async (t) => {
   const url = (value: string) => new URL(value, import.meta.url).href;
   for (const group of [
     "protocol",
@@ -551,20 +560,24 @@ test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する",
     "temporary",
     "temporary-tree",
     "codex-temporary",
-  ] as const) {
-    const child = spawnSync(
-      process.execPath,
-      [
-        "--experimental-test-module-mocks",
-        "--input-type=module",
-        "-e",
-        `
+  ] as const)
+    await t.test(group, () => {
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--experimental-test-module-mocks",
+          "--input-type=module",
+          "-e",
+          `
     import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {createHash,randomUUID} from 'node:crypto';import {EventEmitter} from 'node:events';import {PassThrough} from 'node:stream';import cp from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';import {mock} from 'node:test';
     const platform=await import(${JSON.stringify(url("../../../executor/tests/support/provider-home.ts"))});const domain=await import(${JSON.stringify(import.meta.resolve("@qual-lab/crdd-execution-model"))});
     const report=await import(${JSON.stringify(url("../../../executor/tests/support/report.ts"))});
     const awaitTaskApi=await import(${JSON.stringify(url("../../../executor/tests/support/task-trial.ts"))});
     const createResourceRecords = ${createResourceRecords.toString()};
-    let mode='normal',forks=0,cancelCount=0,output=[],gitCalls=0,beforeWait=null;
+    const expectedRecoveryId=(root)=>{const hex=createHash('sha256').update(root).digest('hex');return 'docker-task.'+[hex.slice(0,8),hex.slice(8,12),'4'+hex.slice(13,16),'8'+hex.slice(17,20),hex.slice(20,32)].join('-');};
+    let mode='normal',forks=0,cancelCount=0,output=[],gitCalls=0,beforeWait=null,startupCalls=0,startupBlocked=false,trialRoot=null;
+    const isolation=await import(${JSON.stringify(import.meta.resolve("@qual-lab/crdd-docker-isolation"))});
+    mock.module(${JSON.stringify(import.meta.resolve("@qual-lab/crdd-docker-isolation"))},{namedExports:{...isolation,initializeIsolation:settings=>settings,startDockerEnvironment:async ({signal,verifyBoundary})=>{startupCalls++;assert.equal(signal.aborted,false);assert.equal(verifyBoundary(),true);assert.equal(fs.existsSync(trialRoot),false);await new Promise(resolve=>setImmediate(resolve));assert.equal(forks,0);assert.equal(fs.existsSync(trialRoot),false);return {status:startupBlocked?'blocked':'ready',reason:startupBlocked?'docker_environment_start_timeout':'docker_environment_ready',requestState:'not_issued',engineReady:!startupBlocked,cleanupConfirmed:true};}}});
     Object.defineProperty(process.stdin,'isTTY',{value:false,configurable:true});Object.defineProperty(process.stdout,'isTTY',{value:false,configurable:true});
     mock.method(process.stdout,'write',function(value,...rest){const text=String(value);assert.equal(/この端末に|入力してください/.test(text),false);if(text.startsWith('{'))output.push(JSON.parse(text));const callback=rest.find(v=>typeof v==='function');if(callback)callback(null);return true;});
     mock.module(${JSON.stringify(url("../../../executor/tests/support/provider-home.ts"))},{namedExports:{...platform,
@@ -586,7 +599,7 @@ test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する",
         else if(message.kind==='root_ack'){
           assert.equal(message.nonce,input.nonce);
           if(mode.startsWith('preparation_failed')){beforeWait=[];emitter.emit('message',{kind:'result',nonce:input.nonce,result:{mode:input.mode,fixtureReceipt:null,cancellationConfirmed:false,reviewToolObservation:null,status:'blocked',reason:mode==='preparation_failed_null'?null:mode==='preparation_failed_unknown'?'synthetic_internal_failure':'trial_lease_acquisition_unknown',recoveryId:null,cleanupConfirmed:false,releaseConfirmed:false,terminalSaved:false,operationCleanupConfirmed:true,contentConfirmed:false,resultSha256:null,resultBytes:0,diagnostic:null}});emitter.connected=false;emitter.emit('close',0,null);return true;}
-          const recoveryId='docker-task.'+'d'.repeat(64)+'.'+createHash('sha256').update(root).digest('hex')+'.'+'f'.repeat(64);
+          const recoveryId=expectedRecoveryId(root);
           const taskApi=awaitTaskApi;const fixtureReceipt=input.mode==='advice'?null:taskApi.createTaskTrialFixture(root,input.mode);if(fixtureReceipt&&input.mode==='edit')fs.writeFileSync(path.join(root,'work','source.txt'),taskApi.TASK_TRIAL_TEXT);
           const resources=['create_provider','create_proxy','create_subscription_auth_probe','create_internal_network','create_egress_network'].map((purpose,index)=>({purpose,plannedResourceName:'crdd-'+[input.provider,'proxy','auth','internal','egress'][index]+'-'+'a'.repeat(16),dockerId:String(index+1).repeat(64),observation:'absent'}));
           if(mode.startsWith('tmp_')){const p=path.join(root,'tmp',mode==='tmp_unknown'?'unexpected':'claude-65534');if(mode==='tmp_file')fs.writeFileSync(p,'synthetic');else{fs.mkdirSync(p);if(mode==='tmp_nonempty')fs.writeFileSync(path.join(p,'keep.txt'),'synthetic');if(mode.startsWith('tmp_tree')){fs.mkdirSync(path.join(p,'nested'));fs.mkdirSync(path.join(p,'empty'));fs.writeFileSync(path.join(p,'nested','runtime.bin'),'runtime data');}}}
@@ -625,18 +638,25 @@ test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する",
     });syncBuiltinESMExports();
     const api=await import(${JSON.stringify(url("../system/manual/verify-provider-real.ts"))});
     const originalLstat=fs.lstatSync,originalRmdir=fs.rmdirSync,originalRealpath=fs.realpathSync,originalOpen=fs.opendirSync,originalUnlink=fs.unlinkSync;let temporaryReads=0,ancestorReads=0,childRemovals=0,leafReads=0,inventoryReads=0,temporaryEffects=0,rootInventoryReads=0;
+    if(${JSON.stringify(group)}==='protocol'){
+      const runId='fixture-'+randomUUID();trialRoot=path.join(repository,'.crdd','tests','executor-real-claude-'+runId);startupBlocked=true;
+      assert.equal(await api.runStandaloneProviderTrialCli(['--run','claude',runId,'edit']),2);
+      assert.equal(startupCalls,1);assert.equal(forks,0);assert.equal(fs.existsSync(trialRoot),false);
+      const stopped=output.at(-1);assert.equal(stopped.reason,'docker_environment_start_timeout');assert.equal(stopped.recoveryId,null);assert.equal(stopped.fixtureRoot,null);assert.equal(stopped.reviewAfter,null);assert.equal(stopped.startupCleanupConfirmed,true);startupBlocked=false;
+    }
     mock.method(fs,'unlinkSync',(p,...args)=>{if(root&&String(p).startsWith(path.join(root,'tmp')+path.sep))temporaryEffects++;if(mode==='tmp_tree_remove_failure'&&String(p).endsWith('runtime.bin'))throw Error('synthetic_unlink_failure');return originalUnlink(p,...args);});
     mock.method(fs,'realpathSync',(p,...args)=>mode==='tmp_tree_realpath'&&String(p).endsWith('runtime.bin')?path.join(root,'outside'):originalRealpath(p,...args));
     mock.method(fs,'opendirSync',(p,...args)=>{if(mode==='tmp_tree_root_inventory'&&String(p)===root&&++rootInventoryReads===2)fs.writeFileSync(path.join(root,'late-entry.txt'),'synthetic late entry');if(mode==='tmp_tree_read_failure'&&String(p).endsWith('nested'))throw Error('synthetic_read_failure');if(mode==='tmp_tree_limit'&&String(p).endsWith('nested')){let count=0;return {readSync:()=>++count<=10001?{name:'entry-'+count}:null,closeSync:()=>{}};}const directory=originalOpen(p,...args);if(mode==='tmp_tree_inventory'&&String(p).endsWith('claude-65534')&&++inventoryReads>1){let added=false;const read=directory.readSync.bind(directory);directory.readSync=()=>{const entry=read();if(entry)return entry;if(!added){added=true;return {name:'late-entry'};}return null;};}return directory;});
     mock.method(fs,'rmdirSync',(p,...args)=>{if(root&&String(p).startsWith(path.join(root,'tmp')+path.sep))temporaryEffects++;if(String(p).endsWith(path.join('tmp','claude-65534')))childRemovals++;return originalRmdir(p,...args);});
     mock.method(fs,'lstatSync',(p,options)=>{const s=originalLstat(p,options);if(String(p).endsWith('runtime.bin')){const leaf={...s,isFile:()=>s.isFile(),isDirectory:()=>s.isDirectory(),isSymbolicLink:()=>s.isSymbolicLink()};if(mode==='tmp_tree_link')return {...leaf,isSymbolicLink:()=>true};if(mode==='tmp_tree_special')return {...leaf,isDirectory:()=>false,isFile:()=>false};if(mode==='tmp_tree_nlink')return {...leaf,nlink:options?.bigint?2n:2};if(options?.bigint&&++leafReads>1){if(mode==='tmp_tree_changed')return {...leaf,ino:s.ino+1n};if(mode==='tmp_tree_size')return {...leaf,size:s.size+1n};if(mode==='tmp_tree_mtime')return {...leaf,mtimeNs:s.mtimeNs+1n};}}if(String(p).endsWith(path.join('codex-bwrap-synthetic-mount-targets-65534','lock'))){if(mode==='codex_tmp_link')return {...s,isFile:()=>true,isSymbolicLink:()=>true};if(mode==='codex_tmp_nlink')return {...s,nlink:options?.bigint?2n:2,isFile:()=>true,isSymbolicLink:()=>false};}if(String(p)===path.join(root??'','tmp')&&options?.bigint&&++ancestorReads>1){if(mode==='tmp_parent_link')return {...s,isDirectory:()=>true,isSymbolicLink:()=>true};if(mode==='tmp_parent_changed')return {...s,ino:s.ino+1n,isDirectory:()=>true,isSymbolicLink:()=>false};}if(String(p).endsWith(path.join('tmp','claude-65534'))){if(mode==='tmp_link')return {...s,isDirectory:()=>true,isSymbolicLink:()=>true};if(mode==='tmp_changed'&&options?.bigint&&++temporaryReads>1)return {...s,ino:s.ino+1n,isDirectory:()=>true,isSymbolicLink:()=>false};}return s;});
     for(mode of ['normal','wrong_nonce','duplicate_result','nonzero_close','stdout','close_unknown','disconnected_no_close','cancel_completed','result_lost','late_close','missing_recovery','ack_late','ack_error','ack_missing','failed_diag','process_failure_diag','raw_diag','bad_planned_name','mixed_label','duplicate_purpose','bad_provider_name','bad_absence_name','tmp_empty','tmp_codex','tmp_unknown','tmp_file','tmp_nonempty','tmp_link','tmp_changed','tmp_parent_link','tmp_parent_changed','tmp_tree','tmp_tree_link','tmp_tree_nlink','tmp_tree_special','tmp_tree_realpath','tmp_tree_read_failure','tmp_tree_limit','tmp_tree_changed','tmp_tree_size','tmp_tree_mtime','tmp_tree_inventory','tmp_tree_remove_failure','tmp_tree_root_inventory','task_edit','task_review','task_cancel','task_cancel_completed','task_review_cancelled','task_cancel_partial','task_wrong_mode','codex_tmp_none','codex_tmp_daemon','codex_tmp_empty','codex_tmp_lock','codex_tmp_both','codex_tmp_nonzero','codex_tmp_extra','codex_tmp_link','codex_tmp_nlink','preparation_failed','preparation_failed_null','preparation_failed_unknown'].filter(value=>${JSON.stringify(group)}==='temporary'?/^tmp_/.test(value)&&!value.startsWith('tmp_tree'):${JSON.stringify(group)}==='temporary-tree'?value.startsWith('tmp_tree'):${JSON.stringify(group)}==='codex-temporary'?value.startsWith('codex_tmp_'):${JSON.stringify(group)}==='fixture'?/^(task_|preparation_)/.test(value):!/^(tmp_|codex_tmp_|task_|preparation_)/.test(value))){
-      forks=0;cancelCount=0;gitCalls=0;output=[];root=null;timeoutDelay=null;beforeWait=null;
+      forks=0;cancelCount=0;gitCalls=0;output=[];root=null;timeoutDelay=null;beforeWait=null;startupCalls=0;
       temporaryReads=0;ancestorReads=0;childRemovals=0;leafReads=0;inventoryReads=0;temporaryEffects=0;rootInventoryReads=0;
       const trialMode=mode.startsWith('preparation_failed')||mode.startsWith('codex_tmp_')?'edit':mode.startsWith('task_')?(mode.includes('cancel')&&!mode.includes('review')?'cancel':mode.includes('review')?'review':'edit'):'advice';
-      const code=await api.runStandaloneProviderTrialCli(['--run',(mode.startsWith('tmp_')&&mode!=='tmp_codex')||trialMode==='review'?'claude':'codex','fixture-'+randomUUID(),trialMode]);const result=output.at(-1);
+      const provider=(mode.startsWith('tmp_')&&mode!=='tmp_codex')||trialMode==='review'?'claude':'codex';const runId='fixture-'+randomUUID();trialRoot=path.join(repository,'.crdd','tests','executor-real-'+provider+'-'+runId);
+      const code=await api.runStandaloneProviderTrialCli(['--run',provider,runId,trialMode]);const result=output.at(-1);
       const success=['normal','ack_late','tmp_empty','tmp_codex','tmp_unknown','tmp_file','tmp_nonempty','tmp_tree','task_edit','task_review','task_cancel','codex_tmp_none','codex_tmp_daemon','codex_tmp_empty','codex_tmp_lock','codex_tmp_both','codex_tmp_nonzero','codex_tmp_extra'].includes(mode);
-      assert.equal(code,success?0:2,mode);assert.equal(forks,1,mode);
+      assert.equal(code,success?0:2,mode);assert.equal(forks,1,mode);assert.equal(startupCalls,1,mode);
       assert.equal(gitCalls,0,mode+': repository identity requires no Git subprocess');
       assert.equal(result.fixtureCleanupConfirmed,success,mode);assert.ok(timeoutDelay>10000);
       if(mode==='failed_diag'||mode==='process_failure_diag'){assert.equal(result.reason,'docker_process_controller_cleanup_unconfirmed');assert.equal(result.result.diagnostic.primaryFailure.stage,'command_wait');assert.equal(result.result.diagnostic.cleanupConfirmed,false);if(mode==='process_failure_diag')assert.equal(result.result.diagnostic.primaryFailure.exceptionCode,'PROCESS_FAILURE');assert.match(result.recoveryId,/^docker-task\\./);}
@@ -644,7 +664,7 @@ test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する",
       if(success)assert.equal(fs.existsSync(root),false);else{
         if(mode.startsWith('tmp_')){assert.equal(childRemovals,0,mode);if(mode==='tmp_tree_remove_failure'){assert.ok(temporaryEffects>0,mode);assert.equal(fs.existsSync(path.join(root,'tmp','claude-65534','empty')),false);assert.equal(fs.existsSync(path.join(root,'tmp','claude-65534','nested','runtime.bin')),true);}else assert.equal(temporaryEffects,0,mode);for(const [name,bytes] of beforeWait){if(bytes!==null)assert.equal(fs.readFileSync(path.join(root,name)).toString('base64'),bytes,mode+':'+name);}}
         assert.equal(fs.existsSync(root),true);assert.equal(result.fixtureRoot,root);assert.equal(result.retentionRecordConfirmed,!['close_unknown','disconnected_no_close'].includes(mode));
-        if(mode.startsWith('preparation_failed')){assert.equal(result.recoveryId,null);if(mode==='preparation_failed')assert.equal(result.result.reason,'trial_lease_acquisition_unknown');else assert.equal(result.result,null);assert.equal(JSON.parse(fs.readFileSync(path.join(root,'outcome.json'),'utf8')).protocolFailure,mode!=='preparation_failed');}else assert.equal(result.recoveryId,'docker-task.'+'d'.repeat(64)+'.'+createHash('sha256').update(root).digest('hex')+'.'+'f'.repeat(64));
+        if(mode.startsWith('preparation_failed')){assert.equal(result.recoveryId,null);if(mode==='preparation_failed')assert.equal(result.result.reason,'trial_lease_acquisition_unknown');else assert.equal(result.result,null);assert.equal(JSON.parse(fs.readFileSync(path.join(root,'outcome.json'),'utf8')).protocolFailure,mode!=='preparation_failed');}else assert.equal(result.recoveryId,expectedRecoveryId(root));
         if(['close_unknown','disconnected_no_close'].includes(mode)){assert.equal(result.childCloseObserved,false);assert.deepEqual(fs.readdirSync(root).sort().map(name=>[name,fs.lstatSync(path.join(root,name)).isFile()?fs.readFileSync(path.join(root,name)).toString('base64'):null]),beforeWait);}
         if(mode.startsWith('task_')||mode.startsWith('codex_tmp_')){const work=path.join(root,'work');assert.equal(fs.lstatSync(work).isSymbolicLink(),false);for(const n of ['source.txt'])fs.unlinkSync(path.join(work,n));fs.rmdirSync(path.join(work,'.git'));fs.rmdirSync(path.join(work,'.crdd'));fs.rmdirSync(work);}
         if(mode.startsWith('codex_tmp_')){for(const child of fs.readdirSync(path.join(root,'tmp'))){const target=path.join(root,'tmp',child);assert.equal(originalLstat(target).isSymbolicLink(),false);for(const name of fs.readdirSync(target)){assert.ok(['lock','extra'].includes(name));fs.unlinkSync(path.join(target,name));}originalRmdir(target);}}
@@ -655,13 +675,13 @@ test("単段CLI親は端末入力なしでIPC・終了・清掃を分離する",
       if(['wrong_nonce','duplicate_result','close_unknown','cancel_completed','late_close','missing_recovery'].includes(mode))assert.equal(cancelCount,1,mode);
     }
   `,
-      ],
-      { encoding: "utf8", timeout: 30000, windowsHide: true },
-    );
-    assert.equal(child.error, undefined, `synthetic_group:${group}`);
-    assert.equal(child.signal, null);
-    assert.equal(child.status, 0, child.stderr);
-  }
+        ],
+        { encoding: "utf8", timeout: 30000, windowsHide: true },
+      );
+      assert.equal(child.error, undefined, `synthetic_group:${group}`);
+      assert.equal(child.signal, null);
+      assert.equal(child.status, 0, child.stderr);
+    });
 });
 
 /**

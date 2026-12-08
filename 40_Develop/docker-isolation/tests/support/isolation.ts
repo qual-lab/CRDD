@@ -212,10 +212,8 @@ export async function createIsolationFixture(
         const argv = [...input].slice(4);
         calls.push(argv);
         beforeCommand?.(argv);
-        if (argv[0] === "start") {
-          const fixtureProcess = startFixtureProcess?.(argv);
-          if (fixtureProcess) return fixtureProcess;
-        }
+        const fixtureProcess = startFixtureProcess?.(argv);
+        if (fixtureProcess) return fixtureProcess;
         let stdout = "",
           status = 0;
         if (dynamic) {
@@ -546,14 +544,17 @@ export async function createIsolationFixture(
     realpath = fs.realpathSync.native;
   const readdir = fs.readdirSync,
     rmdir = fs.rmdirSync;
-  t.mock.method(fs, "statSync", (source: fs.PathLike, ...options: unknown[]) =>
-    String(source).startsWith("C:\\fixture\\") ||
-    String(source) === configDirectory ||
-    String(source) === request.managementDirectory
-      ? { isDirectory: () => true }
-      : Reflect.apply(stat, fs, [source, ...options]),
+  const observeStat = t.mock.method(
+    fs,
+    "statSync",
+    (source: fs.PathLike, ...options: unknown[]) =>
+      String(source).startsWith("C:\\fixture\\") ||
+      String(source) === configDirectory ||
+      String(source) === request.managementDirectory
+        ? { isDirectory: () => true }
+        : Reflect.apply(stat, fs, [source, ...options]),
   );
-  t.mock.method(
+  const observeRealpath = t.mock.method(
     fs.realpathSync,
     "native",
     (source: fs.PathLike, ...options: unknown[]) =>
@@ -563,7 +564,7 @@ export async function createIsolationFixture(
         ? String(source)
         : Reflect.apply(realpath, fs.realpathSync, [source, ...options]),
   );
-  t.mock.method(
+  const observeEntries = t.mock.method(
     fs,
     "readdirSync",
     (source: fs.PathLike, ...options: unknown[]) =>
@@ -572,7 +573,7 @@ export async function createIsolationFixture(
         ? []
         : Reflect.apply(readdir, fs, [source, ...options]),
   );
-  t.mock.method(
+  const removeDirectory = t.mock.method(
     fs,
     "rmdirSync",
     (source: fs.PathLike, ...options: unknown[]) => {
@@ -584,7 +585,7 @@ export async function createIsolationFixture(
     },
   );
   const lstat = fs.lstatSync;
-  t.mock.method(
+  const observeLink = t.mock.method(
     fs,
     "lstatSync",
     (value: fs.PathLike, ...options: unknown[]) => {
@@ -649,6 +650,17 @@ export async function createIsolationFixture(
     calls,
     protectedIdentities,
     inputBodies,
+    /** 複数のケースで同じ代役を使うとき、判定に使わないファイル操作の履歴だけを解放する。 */
+    resetFilesystemMockCalls() {
+      for (const operation of [
+        observeStat,
+        observeRealpath,
+        observeEntries,
+        removeDirectory,
+        observeLink,
+      ])
+        operation.mock.resetCalls();
+    },
     useRequest,
     addExistingResource(
       id: string,

@@ -369,6 +369,16 @@ test("成果物本文は選択Rootと現在認可に拘束される", async (t) 
     assert.equal(statusProjection.milestone.milestoneId, "v2.0.0");
     assert.equal(statusProjection.plan.state, "available");
     assert.equal(statusProjection.plan.projection.targetVersion, "v2.0.0");
+    for (const [path, status] of [
+      [milestoneUrl, 200],
+      [statusUrl, 200],
+      [`${milestoneUrl}/v1.0.0`, 200],
+      [`${milestoneUrl}/v9.9.9`, 404],
+    ] as const) {
+      const head = await fetch(path, { method: "HEAD", headers });
+      assert.equal(head.status, status);
+      assert.equal(await head.text(), "");
+    }
     fs.writeFileSync(
       roadmapPath,
       roadmap.replace(

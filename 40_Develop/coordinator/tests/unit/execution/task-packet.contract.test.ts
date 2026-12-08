@@ -28,6 +28,10 @@ import { createRepositoryTestDirectory } from "../../../../execution-model/tests
 import * as externalSendPolicy from "../../../src/lifecycle/external-send-policy.ts";
 
 import {
+  CapabilityLifetime,
+  createCapabilityKind,
+} from "../../../src/lifecycle/capability.ts";
+import {
   bindWorkExternalSendPolicySource,
   readWorkExternalSendDefinition,
   verifyOwnedOperationManagementCapability,
@@ -83,6 +87,65 @@ const codexReviewer = executionSelection("independent_reviewer", {
   provider: "codex",
   model: "gpt-5.5",
   effort: "medium",
+});
+
+test("登録は元の参照と用途に結び付き、他用途を失効させない", () => {
+  const control = createCapabilityKind<{ label: string }>();
+  const use = createCapabilityKind<{ label: string }>();
+  const reference = Object.freeze({ id: "same" });
+  const controlValue = { label: "control" };
+  const useValue = { label: "use" };
+  control.issue(reference, controlValue);
+  use.issue(reference, useValue);
+
+  assert.equal(control.read(reference), controlValue);
+  assert.equal(use.read(reference), useValue);
+  assert.equal(control.read({ ...reference }), undefined);
+  assert.equal(use.read(new Proxy(reference, {})), undefined);
+  assert.equal(control.revoke(reference), true);
+  assert.equal(control.read(reference), undefined);
+  assert.equal(use.read(reference), useValue);
+});
+
+test("一回消費は照合違いと再入を区別し、共有失効は更新した別名にも及ぶ", () => {
+  const control = createCapabilityKind<{ label: string }>();
+  const use = createCapabilityKind<{ label: string }>();
+  const controlReference = {};
+  const useReference = {};
+  const otherReference = {};
+  const controlValue = { label: "control" };
+  const useValue = { label: "use" };
+  const lifetime = new CapabilityLifetime();
+  control.issue(controlReference, controlValue, lifetime);
+  control.issue(controlReference, { label: "updated" });
+  use.issue(useReference, useValue, lifetime);
+  use.issue(otherReference, useValue);
+
+  assert.equal(
+    use.take(useReference, () => false),
+    undefined,
+  );
+  assert.equal(use.read(useReference), useValue);
+  assert.equal(
+    use.take(useReference, () => {
+      assert.equal(
+        use.take(useReference, () => true),
+        useValue,
+      );
+      lifetime.revoke();
+      return true;
+    }),
+    undefined,
+  );
+  assert.equal(
+    use.take(useReference, () => true),
+    undefined,
+  );
+  assert.equal(control.read(controlReference), undefined);
+  assert.throws(() => control.issue(controlReference, controlValue), {
+    message: "coordinator_capability_lifetime_invalid",
+  });
+  assert.equal(use.read(otherReference), useValue);
 });
 const claudeReviewer = executionSelection("independent_reviewer", {
   provider: "claude",
@@ -872,7 +935,7 @@ test("不正なTask定義は保存せず、保存できる大小文字違いの�
         access,
         {
           kind: "task",
-          id: "invalid-packet",
+          title: "不正なTask入力",
           objectiveId: null,
           definition: packetDefinition(malformed),
         },

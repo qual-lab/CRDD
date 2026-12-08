@@ -32,8 +32,6 @@ import {
   inspectWorkDockerRestartScope,
   isRepairCheckpointSettled,
   isRepairDisposalSettled,
-  observeDockerOperationUncertainty,
-  observeWorkDockerRepairUncertainty,
   observeWorkMaintenanceStorage,
   parseDockerTaskRecoveryId,
   prepareWorkMaintenanceStorage,
@@ -73,6 +71,7 @@ import {
   readRepositorySnapshot,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
+import { createCapabilityKind } from "./capability.ts";
 import { observeExecutionProcess } from "./execution-process.ts";
 import {
   acquireHostOperationLock,
@@ -83,8 +82,6 @@ import {
   borrowCoordinatorRecoveryRepository,
   borrowHostRecoveryManagementDirectory,
   canDiscloseWorkProbeRecovery,
-  carryWorkDockerRecoveryFailure,
-  carryWorkHostFailure,
   classifyOwnedOperationDirectoryCreationFailure,
   cleanupOwnedOperationDirectories,
   createOwnedOperationDirectories,
@@ -94,21 +91,21 @@ import {
   getOwnedHostRecoveryId,
   observeHostOperationAbsence,
   observeHostRecoveryRoot,
-  observeWorkTaskHostRecoveryProof,
   poisonExecutionProcessAfterCleanupUnknown,
   prepareExecutionStorageIgnore,
   RepositoryDataBlockedError,
   readIsolationProbeRecoveryOperation,
   recordHostRecoveryResources,
-  recoverOwnedOperationDirectories,
+  recoverOwnedHostDirectories,
   recoverWorkDocker,
   recoverWorkTaskHost,
   recoveryStorageInput,
   registerWorkHostDockerIntent,
   releaseHostOperationRecoveryGeneration,
   type WorkDockerResourceRecoveryDriver,
+  withWorkDockerRecoveryRetention,
 } from "./host.ts";
-import { retainWorkRecoveryReadFailure } from "./query.ts";
+import { withRecoveryReadRetention } from "./query.ts";
 import {
   isTaskStageRound,
   readExecutionCancellation,
@@ -156,7 +153,7 @@ export async function resumeWorkRecovery(
   rootCapability: unknown,
   signal: AbortSignal,
   confirmedDirectory?: string,
-) {
+): Promise<RecoveryResult> {
   const cancellation = readExecutionCancellation(signal);
   if (cancellation !== false) {
     if (recoveryId.startsWith("docker-repair."))
@@ -232,15 +229,14 @@ export async function resumeWorkRecovery(
             technicalRecoveryCompleted: false,
             taskRecoveryCompleted: false,
           };
-          carryWorkHostFailure(denied, technical);
-          if (interrupted.status === "unconfirmed")
-            carryWorkDockerRecoveryFailure(
-              repository,
-              access,
-              interrupted,
-              denied,
-            );
-          return denied;
+          return interrupted.status === "unconfirmed"
+            ? withWorkDockerRecoveryRetention(
+                repository,
+                access,
+                interrupted,
+                denied,
+              )
+            : denied;
         }
         if (interrupted.status === "unconfirmed") {
           const outcome = {
@@ -248,14 +244,12 @@ export async function resumeWorkRecovery(
             status: "blocked" as const,
             reason: "work_docker_interruption_storage_unconfirmed",
           };
-          carryWorkHostFailure(outcome, technical);
-          carryWorkDockerRecoveryFailure(
+          return withWorkDockerRecoveryRetention(
             repository,
             access,
             interrupted,
             outcome,
           );
-          return outcome;
         }
         if (interrupted.status === "recovered")
           return {
@@ -333,14 +327,13 @@ export async function resumeWorkRecovery(
       workHost.status === "terminal_pending" ||
       (workHost.status === "recorded" && workHost.record.purpose === "task")
     ) {
-      const recovered = recoverWorkTaskHost(
+      const { outcome: recovered, confirmation } = recoverWorkTaskHost(
         repository,
         recoveryId,
         signal,
         workHost.status === "terminal_pending",
       );
       if (recovered.status !== "recovered") return recovered;
-      const proof = observeWorkTaskHostRecoveryProof(recovered);
       const interrupted = await settleInterruptedWorkAttemptRecovery(
         recoveryStorageInput(repository),
         recoveryId,
@@ -349,7 +342,7 @@ export async function resumeWorkRecovery(
           observeProcess: observeExecutionProcess,
           observeHostAbsence: (operationId) =>
             observeHostOperationAbsence(repository.repositoryRoot, operationId),
-          ...(proof && { hostRecovery: proof }),
+          ...(confirmation && { hostRecovery: confirmation }),
         },
       );
       const contract =
@@ -364,7 +357,6 @@ export async function resumeWorkRecovery(
           technicalRecoveryCompleted: false,
           taskRecoveryCompleted: false,
         };
-        carryWorkHostFailure(denied, recovered);
         return denied;
       }
       return {
@@ -385,7 +377,7 @@ export async function resumeWorkRecovery(
         }),
       };
     }
-    return retainWorkRecoveryReadFailure(
+    return withRecoveryReadRetention(
       {
         status: "blocked",
         reason: "coordinator_recovery_current_operation_unconfirmed",
@@ -568,22 +560,6 @@ type ExecutionCompletionObservation<T = unknown> =
     }>
   | Readonly<{ status: "unknown"; error: unknown }>;
 
-const dockerRepairPublicationFailures = new WeakMap<object, object>();
-
-/** 元の結果と現在の同一Repository認可でだけ、修復保存の内部参照を取得する。 */
-export function observeDockerRepairPublicationFailure(
-  rootCapability: unknown,
-  result: object,
-) {
-  const original = dockerRepairPublicationFailures.get(result);
-  if (!original) return null;
-  const repository = borrowCoordinatorRecoveryRepository(rootCapability);
-  return observeWorkDockerRepairUncertainty(
-    recoveryStorageInput(repository),
-    original,
-  );
-}
-
 /**
  * 同じRoot・Revision・修復Identityで技術処置と保存を直列化する。
  * @responsibility 準備保存・各checkpoint・join後の最終保存を既存Writerへ渡す。
@@ -622,7 +598,6 @@ export async function executeDockerRepair(
   let retentionReviewAfter: string | null = null;
   let completionConfirmed = false;
   let workRecoveryId: string | undefined;
-  let splitPublicationFailure: object | null = null;
   const repository = borrowCoordinatorRecoveryRepository(
     rootCapability,
     confirmedDirectory,
@@ -650,11 +625,6 @@ export async function executeDockerRepair(
     status: "observed" | "blocked" = "blocked",
     technicalStatus?: string | null,
   ) => {
-    const finish = <T extends object>(result: T) => {
-      if (splitPublicationFailure)
-        dockerRepairPublicationFailures.set(result, splitPublicationFailure);
-      return Object.freeze(result);
-    };
     let disclose = repository === null;
     try {
       if (repository) disclose = repository.revalidate();
@@ -662,7 +632,7 @@ export async function executeDockerRepair(
       disclose = false;
     }
     if (!disclose)
-      return finish({
+      return Object.freeze({
         status: "blocked" as const,
         reason: "docker_repair_observation_unknown",
         recoveryId: requestedRecoveryId,
@@ -674,7 +644,7 @@ export async function executeDockerRepair(
         operationCleanupConfirmed: false,
         ...(technicalStatus !== undefined && { technicalStatus: null }),
       });
-    return finish({
+    return Object.freeze({
       status,
       reason,
       recoveryId,
@@ -771,7 +741,6 @@ export async function executeDockerRepair(
         recordOwner,
       );
       if (result.status !== "saved") {
-        if (result.status === "unconfirmed") splitPublicationFailure = result;
         if (change.kind === "create")
           recoveryId =
             result.status === "unconfirmed"
@@ -1049,7 +1018,6 @@ export async function executeDockerRepair(
         requestedRecoveryId,
         currentOwner,
       );
-      if (found.status === "unconfirmed") splitPublicationFailure = found;
       if (
         (found.status !== "observed" && found.status !== "saved") ||
         !currentOwner()
@@ -1392,7 +1360,7 @@ export async function executeDockerRepair(
 export function projectDockerRepairObservation(
   result: Awaited<ReturnType<typeof executeDockerRepair>>,
   expectedRecoveryId: string | null,
-) {
+): DockerRepairResult {
   if (expectedRecoveryId !== null && result.recoveryId !== expectedRecoveryId)
     return Object.freeze({
       status: "blocked" as const,
@@ -1405,7 +1373,7 @@ export function projectDockerRepairObservation(
       completionConfirmed: false,
       operationCleanupConfirmed: false,
     });
-  const observation = Object.freeze({
+  return Object.freeze({
     status: result.status,
     reason: result.reason,
     recoveryId: result.recoveryId,
@@ -1418,9 +1386,6 @@ export function projectDockerRepairObservation(
     completionConfirmed: result.completionConfirmed,
     operationCleanupConfirmed: result.operationCleanupConfirmed,
   });
-  const original = dockerRepairPublicationFailures.get(result);
-  if (original) dockerRepairPublicationFailures.set(observation, original);
-  return observation;
 }
 
 /** 起動元の値を現在の候補として読み、既存Windows Path文法で確認する。 */
@@ -1898,11 +1863,10 @@ export function isSupportedPosixAbsolutePathCandidate(
 export function getCapabilities() {
   return Object.freeze({
     contract: "crdd-coordinator/capabilities",
-    contractRevision: 13,
+    contractRevision: 14,
     profile: "local_personal",
     commands: Object.freeze(
       [
-        "run task --request-stdin --json --principal-id <local.email.address>",
         "doctor [--isolation] [--json]",
         "recovery resume <id> [--restart-docker] [--json]",
         "recovery finish-direct-initialization [--json]",
@@ -1961,10 +1925,26 @@ type DoctorOperationInitializationFailure = Readonly<{
   hostRecoveryId: string | null;
 }>;
 
-const doctorOperationInitializationFailures = new WeakMap<
-  object,
-  DoctorOperationInitializationFailure
->();
+/** 診断の初期化失敗を公開用に分類する情報は、元のエラーだけに保持する。 @trace ARCH-000004 */
+class DoctorOperationInitializationError extends Error {
+  readonly #details: DoctorOperationInitializationFailure;
+
+  constructor(cause: unknown, hostRecoveryId: string | null) {
+    super("doctor_operation_initialization_cleanup_unknown", { cause });
+    this.#details = Object.freeze({
+      reason: "doctor_operation_initialization_cleanup_unknown",
+      manualRecoveryRequired: true,
+      hostRecoveryId,
+    });
+    Object.setPrototypeOf(this, Error.prototype);
+  }
+
+  static read(error: unknown) {
+    return error !== null && typeof error === "object" && #details in error
+      ? error.#details
+      : null;
+  }
+}
 
 /**
  * Doctor Operation Initialization 失敗を分類する。
@@ -1983,9 +1963,7 @@ const doctorOperationInitializationFailures = new WeakMap<
  * @concurrency N/A: classifyDoctorOperationInitializationFailureは共有非同期状態を持たない同期処理である。
  */
 export function classifyDoctorOperationInitializationFailure(error: unknown) {
-  return error && typeof error === "object"
-    ? (doctorOperationInitializationFailures.get(error) ?? null)
-    : null;
+  return DoctorOperationInitializationError.read(error);
 }
 
 /**
@@ -2008,18 +1986,7 @@ function throwDoctorOperationInitializationFailure(
   cause: unknown,
   hostRecoveryId: string | null,
 ): never {
-  const error = new Error("doctor_operation_initialization_cleanup_unknown", {
-    cause,
-  });
-  doctorOperationInitializationFailures.set(
-    error,
-    Object.freeze({
-      reason: "doctor_operation_initialization_cleanup_unknown",
-      manualRecoveryRequired: true,
-      hostRecoveryId,
-    }),
-  );
-  throw error;
+  throw new DoctorOperationInitializationError(cause, hostRecoveryId);
 }
 
 /**
@@ -2702,7 +2669,13 @@ export function createDoctorIsolationOperation(
       const error = Error("docker_probe_storage_unavailable");
       if ("recoveryId" in prepared && typeof prepared.recoveryId === "string")
         throwDoctorOperationInitializationFailure(error, prepared.recoveryId);
-      if ("recoveryHidden" in prepared)
+      if (
+        "recoveryHidden" in prepared ||
+        (prepared.status === "unconfirmed" &&
+          ("reference" in prepared ||
+            ("preparation" in prepared &&
+              prepared.preparation?.recoveryReference)))
+      )
         throwDoctorOperationInitializationFailure(error, null);
       throw error;
     }
@@ -2742,7 +2715,10 @@ export function createDoctorIsolationOperation(
  * @security 秘密値はReportへ含めず、取得済みOperationの所有境界を維持する。診断成功から実Providerの成立を推定しない。
  * @concurrency 同じOperationの隔離試験・終了整理を待機してから結果を返す。
  */
-export async function runDoctor(options: unknown = {}, signal?: AbortSignal) {
+export async function runDoctor(
+  options: unknown = {},
+  signal?: AbortSignal,
+): Promise<DoctorReport> {
   const normalizedOptions = normalizeDoctorOptions(options);
   const isIsolationActive = normalizedOptions.activeIsolation;
   const cwd = normalizedOptions.cwd;
@@ -3064,22 +3040,15 @@ function projectProbeExecutionFacts(
 }
 
 /**
- * 失敗を固定Schemaへ正規化する。
+ * Dockerの確認・回復で観測した失敗を、既知の固定理由へ分類する。
  *
- * @responsibility 失敗の入力検証、正規化規則、不正値の拒否境界を所有する。
+ * @responsibility 認識できない入力は呼出し側指定の固定理由とし、処置は発行しない。
  * @trace ARCH-000008
  * @input error: unknown、fallback
- * @returns stringを返す。
- * @precondition 「error: unknown、fallback」がnormalizeFailureの入力契約を満たす。
- * @postcondition normalizeFailureの責務を完了した結果だけを返す。
- * @effect N/A: normalizeFailureは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: normalizeFailureは独自の失敗分岐を所有しない。
- * @invariant normalizeFailureは入力から導いた結果以外の共有状態を変更しない。
- * @boundary N/A: normalizeFailureはProcess内の同一Subsystemで完結する。
- * @security normalizeFailureはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: normalizeFailureは共有非同期状態を持たない同期処理である。
+ * @returns 既知の理由、または明示した既定の理由。元のエラー本文はそのまま返さない。
+ * @effect N/A: 取得した値だけを分類する。
  */
-function normalizeFailure(
+function classifyDockerProbeFailure(
   error: unknown,
   fallback = "docker_isolation_probe_failed",
 ): string {
@@ -3395,7 +3364,7 @@ export async function runDockerIsolationProbe(
     }
   } catch (error) {
     result = isolationProbeBlocked(
-      normalizeFailure(error, "docker_isolation_probe_failed"),
+      classifyDockerProbeFailure(error, "docker_isolation_probe_failed"),
       probeId,
       true,
       recoveryId,
@@ -3538,21 +3507,22 @@ export async function recoverDockerIsolationProbe(
       )
         throw Error("docker_probe_cleanup_failed");
     }
-    const recovered = recoverOwnedOperationDirectories(recoveryId, generation);
+    const { outcome: recovered } = recoverOwnedHostDirectories(
+      recoveryId,
+      generation,
+    );
     result = {
       ...recovered,
       recoveryId: recovered.status === "recovered" ? null : recoveryId,
       hostCleanupCompleted: recovered.status === "recovered",
     };
-    carryWorkHostFailure(result, recovered);
   } catch (error) {
     result = {
       status: "blocked",
-      reason: normalizeFailure(error, "docker_probe_recovery_failed"),
+      reason: classifyDockerProbeFailure(error, "docker_probe_recovery_failed"),
       recoveryId,
       hostCleanupCompleted: false,
     };
-    carryWorkHostFailure(result, error);
   } finally {
     if (generation) {
       const releaseFailure = {
@@ -3561,8 +3531,7 @@ export async function recoverDockerIsolationProbe(
         recoveryId,
         hostCleanupCompleted: false,
       };
-      carryWorkHostFailure(releaseFailure, result);
-      if (!releaseHostOperationRecoveryGeneration(generation, releaseFailure))
+      if (!releaseHostOperationRecoveryGeneration(generation))
         result = releaseFailure;
     }
   }
@@ -3988,26 +3957,6 @@ type DockerRestartScope = Extract<
   ReturnType<typeof inspectWorkDockerRestartScope>,
   { status: "observed" }
 >;
-type DockerRestartPublicationFailure = Parameters<
-  typeof observeDockerOperationUncertainty
->[1];
-const dockerRestartPublicationFailures = new WeakMap<
-  object,
-  DockerRestartPublicationFailure
->();
-
-/** 現在認可を再取得できる同じ回復結果だけが、元の保存不明を照会できる。 @trace ARCH-000008 */
-export function observeDockerRestartPublicationFailure(
-  rootCapability: unknown,
-  result: object,
-) {
-  const original = dockerRestartPublicationFailures.get(result);
-  if (!original) return null;
-  return observeDockerOperationUncertainty(
-    recoveryStorageInput(borrowCoordinatorRecoveryRepository(rootCapability)),
-    original,
-  );
-}
 
 type DockerRestartPreparation = Readonly<{
   kind: "restart";
@@ -4030,13 +3979,10 @@ type DockerRestartPreparation = Readonly<{
   finalizationAttempted: boolean;
   scope: DockerRestartScope;
   checkpoint: RestartCheckpoint | null;
-  publicationFailure?: DockerRestartPublicationFailure;
 };
 
-const dockerRecoveryPreparations = new WeakMap<
-  object,
-  DockerRestartPreparation
->();
+const dockerRecoveryPreparations =
+  createCapabilityKind<DockerRestartPreparation>();
 
 /**
  * 現在保存値をAttempt回収の技術入力へ投影する。
@@ -4271,7 +4217,6 @@ export function prepareDockerRestart(
     Readonly<{ assertLive: () => boolean; release: () => boolean }>
   > = [];
   let observationCleanupConfirmed = true;
-  let publicationFailure: DockerRestartPublicationFailure | undefined;
   try {
     if (!parsed) throw new Error("docker_restart_id_invalid");
     const repository = borrowCoordinatorRecoveryRepository(
@@ -4328,7 +4273,7 @@ export function prepareDockerRestart(
       checkpoint: RestartCheckpoint | null,
     ) => {
       const capability = Object.freeze({});
-      dockerRecoveryPreparations.set(capability, {
+      dockerRecoveryPreparations.issue(capability, {
         kind: "restart",
         repository: Object.freeze(
           Object.defineProperty(
@@ -4383,11 +4328,9 @@ export function prepareDockerRestart(
           ownerCurrent,
         );
         if (resumed.status === "unconfirmed") {
-          publicationFailure = resumed;
           observationCleanupConfirmed =
-            resumed.reason !== "lock_unconfirmed" &&
-            observeDockerOperationUncertainty(storage, resumed)?.locks
-              .length === 0;
+            resumed.reason === "publication_unconfirmed" &&
+            repository.revalidate();
         }
         if (!repository.revalidate())
           throw Error("docker_restart_record_unconfirmed");
@@ -4398,7 +4341,6 @@ export function prepareDockerRestart(
         );
       }
       if (observed.status === "unconfirmed") {
-        publicationFailure = observed;
         observationCleanupConfirmed = false;
         throw Error("docker_restart_record_unconfirmed");
       }
@@ -4411,7 +4353,6 @@ export function prepareDockerRestart(
       acquire(observed.members);
       const current = inspectWorkDockerRestartScope(storage, parsed.token);
       if (current.status === "unconfirmed") {
-        publicationFailure = current;
         observationCleanupConfirmed = false;
       }
       if (
@@ -4463,7 +4404,7 @@ export function prepareDockerRestart(
         cleanupConfirmed = false;
       }
     }
-    const outcome = Object.freeze({
+    return Object.freeze({
       status: "blocked" as const,
       reason: cleanupConfirmed
         ? primaryFailure
@@ -4475,9 +4416,6 @@ export function prepareDockerRestart(
       cleanupConfirmed,
       recoveryId: parsed?.token ?? null,
     });
-    if (publicationFailure)
-      dockerRestartPublicationFailures.set(outcome, publicationFailure);
-    return outcome;
   }
 }
 
@@ -4498,7 +4436,7 @@ export function prepareDockerRestart(
  */
 export function verifyDockerRestartPreparation(capability: unknown): boolean {
   if (!capability || typeof capability !== "object") return false;
-  const record = dockerRecoveryPreparations.get(capability);
+  const record = dockerRecoveryPreparations.read(capability);
   if (record?.kind !== "restart" || record.closed || record.persistenceFailed)
     return false;
   try {
@@ -4512,7 +4450,6 @@ export function verifyDockerRestartPreparation(capability: unknown): boolean {
       record.recoveryId,
     );
     if (current.status === "unconfirmed") {
-      record.publicationFailure = current;
       record.cleanupUnknown = true;
       record.persistenceFailed = true;
     }
@@ -4548,7 +4485,7 @@ export function persistDockerRestartCheckpoint(
   checkpoint: RestartCheckpoint,
 ): boolean {
   if (!capability || typeof capability !== "object") return false;
-  const record = dockerRecoveryPreparations.get(capability as object);
+  const record = dockerRecoveryPreparations.read(capability as object);
   if (
     record?.kind !== "restart" ||
     record.closed ||
@@ -4571,16 +4508,12 @@ export function persistDockerRestartCheckpoint(
       checkpoint,
       assertOwner,
     );
-    if (saved.status === "unconfirmed") {
-      record.publicationFailure = saved;
-      const retained = observeDockerOperationUncertainty(storage, saved);
-      if (
-        saved.reason === "lock_unconfirmed" ||
-        !retained ||
-        retained.locks.length > 0
-      )
-        record.cleanupUnknown = true;
-    }
+    if (
+      saved.status === "unconfirmed" &&
+      (saved.reason !== "publication_unconfirmed" ||
+        !record.repository.revalidate())
+    )
+      record.cleanupUnknown = true;
     if (saved.status !== "saved" || !saved.scope || !assertOwner())
       return false;
     record.scope = saved.scope;
@@ -4609,7 +4542,7 @@ export function persistDockerRestartCheckpoint(
  */
 export function releaseDockerRestartPreparation(capability: unknown): boolean {
   if (!capability || typeof capability !== "object") return false;
-  const record = dockerRecoveryPreparations.get(capability);
+  const record = dockerRecoveryPreparations.read(capability);
   if (record?.kind !== "restart" || record.closed) return false;
   record.closed = true;
   record.releaseAttempted = true;
@@ -4651,7 +4584,7 @@ export function finalizeDockerRestartPreparation(
     cleanupConfirmed: false,
   });
   if (!capability || typeof capability !== "object") return refused;
-  const record = dockerRecoveryPreparations.get(capability);
+  const record = dockerRecoveryPreparations.read(capability);
   if (
     record?.kind !== "restart" ||
     !record.closed ||
@@ -4695,7 +4628,7 @@ export function finalizeDockerRestartPreparation(
   try {
     const assertOwner = () =>
       writing &&
-      dockerRecoveryPreparations.get(capability) === record &&
+      dockerRecoveryPreparations.read(capability) === record &&
       record.closed &&
       record.releaseAttempted &&
       record.finalizationAttempted &&
@@ -4715,11 +4648,10 @@ export function finalizeDockerRestartPreparation(
         lockReleased: true,
         cleanupConfirmed,
       });
-    if (saved.status === "unconfirmed") record.publicationFailure = saved;
     const locksConfirmed =
       saved.status !== "unconfirmed" ||
-      (saved.reason !== "lock_unconfirmed" &&
-        observeDockerOperationUncertainty(storage, saved)?.locks.length === 0);
+      (saved.reason === "publication_unconfirmed" &&
+        record.repository.revalidate());
     return Object.freeze({
       ...refused,
       lockReleased: locksConfirmed,
@@ -4772,16 +4704,13 @@ export async function executeDockerRestartForRecovery(
     signal,
   );
   if (preparation.status !== "prepared") {
-    const outcome = Object.freeze({
+    return Object.freeze({
       ...preparation,
       stopFailure: null,
       startFailure: null,
       restartCompleted: false,
       taskRecoveryCompleted: false,
     });
-    const original = dockerRestartPublicationFailures.get(preparation);
-    if (original) dockerRestartPublicationFailures.set(outcome, original);
-    return outcome;
   }
   const context = preparation.capability;
   let lockCleanupConfirmed = false;
@@ -4912,9 +4841,9 @@ export async function executeDockerRestartForRecovery(
     result.delivery !== "unknown" &&
     failure === null &&
     cleanupConfirmed;
-  const record = dockerRecoveryPreparations.get(context);
+  const record = dockerRecoveryPreparations.read(context);
   if (record?.kind === "restart" && !record.repository.revalidate()) {
-    const withheld = Object.freeze({
+    return Object.freeze({
       status: "blocked" as const,
       reason: "docker_restart_record_unconfirmed",
       primaryFailure: "docker_restart_record_unconfirmed",
@@ -4924,11 +4853,8 @@ export async function executeDockerRestartForRecovery(
       recoveryRequired: true,
       recoveryId: preparation.recoveryId,
     });
-    if (record.publicationFailure)
-      dockerRestartPublicationFailures.set(withheld, record.publicationFailure);
-    return withheld;
   }
-  const outcome = Object.freeze({
+  return Object.freeze({
     ...(result ?? {}),
     status: completed ? ("completed" as const) : ("blocked" as const),
     reason:
@@ -4946,15 +4872,12 @@ export async function executeDockerRestartForRecovery(
     recoveryRequired: !completed,
     recoveryId: preparation.recoveryId,
   });
-  if (record?.kind === "restart" && record.publicationFailure)
-    dockerRestartPublicationFailures.set(outcome, record.publicationFailure);
-  return outcome;
 }
 
 /** 分割保存の準備状態だけを診断する。受付、初期化、Docker資源の照会は行わない。 @trace ARCH-000008 */
 export function inspectWorkStorageAdmission(
   repository: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
-) {
+): WorkStorageAdmission {
   try {
     if (repository) {
       const layout = observeWorkMaintenanceStorage({
@@ -4981,6 +4904,433 @@ export function inspectWorkStorageAdmission(
     lockReleased: true as const,
   });
 }
+
+/** 診断が説明する提供元の方針。実行受付の権限を発行しない。 */
+export type ProviderLifecycleObservation = Readonly<{
+  contract: "crdd-coordinator/provider-lifecycle";
+  contractRevision: 8;
+  implementationState: "repository_owned_docker_fake_observation";
+  providers: readonly ["codex", "claude"];
+  modes: readonly ["login", "run"];
+  authPolicies: Readonly<{
+    codex: Readonly<{
+      provider: "codex";
+      loginPolicy: "existing_chatgpt_plan_subscription_oauth";
+      accountCardinality: 1;
+      billingMode: "subscription_only";
+      usageSource: "selected_chatgpt_plan_included_usage";
+      automaticPlanSwitchAllowed: false;
+      exactCliVersionRequired: true;
+      exactCliVersionConfigured: false;
+      quotaProbe: "not_implemented";
+      billingProbe: "not_implemented";
+      dedicatedHomeScope: "local_os_user_and_provider";
+      paidApiProfileSelected: false;
+    }>;
+    claude: Readonly<{
+      provider: "claude";
+      loginPolicy: "existing_subscription_oauth";
+      accountCardinality: 1;
+      billingMode: "subscription_only";
+      usageSource: "selected_subscription_included_usage";
+      selectedAccountOfferingObserved: false;
+      authenticatedServiceTermsIdentity: "unresolved";
+      automatedSubscriptionUsePermission: "unresolved";
+      humanAccountAuthorityConfirmed: false;
+      accountAuthorityBinding: "not_implemented";
+      automaticPlanSwitchAllowed: false;
+      exactCliVersionRequired: true;
+      exactCliVersionConfigured: false;
+      quotaProbe: "not_implemented";
+      billingProbe: "not_implemented";
+      dedicatedHomeScope: "local_os_user_and_provider";
+      paidApiProfileSelected: false;
+    }>;
+  }>;
+  authenticationPolicyState: "approved_policy_only";
+  dedicatedProviderHome: Readonly<{
+    contract: "crdd-coordinator/provider-home";
+    contractRevision: 8;
+    platform: "windows_local_user_target_only";
+    providers: readonly ["codex", "claude"];
+    requiredEffectRootSource: "upper_configured_provider_home_parent";
+    rootSegments: readonly string[];
+    providerDirectoryNames: Readonly<{ codex: "codex"; claude: "claude" }>;
+    scope: "canonical_provider_home_resource";
+    persistentAcrossOperations: true;
+    sharedAcrossRepositoriesForSameHome: true;
+    hostDefaultHomeImportAllowed: false;
+    hostCredentialImportAllowed: false;
+    operationTemporaryHomeImportAllowed: false;
+    otherProviderHomeSharingAllowed: false;
+    operationCleanupOwned: false;
+    symbolicLinkOrNoncanonicalPathAllowed: false;
+    stableRootIdentityRequired: true;
+    selectedLocalUserBindingRequired: false;
+    ownerAndDaclVerificationRequired: false;
+    osPermissions: "operator_precondition";
+    providerRefreshWriteTarget: "provider_specific_home_only";
+    tokenSessionOrPathReported: false;
+    bootstrapEntry: "explicit_login_only_target";
+    protectionEffect: "not_implemented";
+    protectionObservation: "node_physical_directory_observation_no_acl_verification";
+    selectedLocalUserBinder: "not_performed";
+    windowsAdapter: Readonly<{
+      contract: "crdd-coordinator/provider-home-windows-adapter";
+      contractRevision: 10;
+      platform: "windows";
+      providers: readonly string[];
+      locationSource: "upper_configuration";
+      observation: "node_lstat_realpath_and_physical_identity_twice";
+      nativePolicyVerification: false;
+      osPrincipalVerification: false;
+      credentialContentRead: false;
+      filesystemEffectIssued: false;
+      networkEffectIssued: false;
+      processEffectIssued: false;
+      runtimeAuthorityIssued: false;
+      operationCapabilityIssued: false;
+    }>;
+    authSessionProbe: "not_implemented";
+    logoutRevocationAndDeletion: "not_implemented_separate_bootstrap_lifecycle";
+    callerPathConfersAuthority: false;
+    filesystemEffectIssued: false;
+    runtimeAuthorityIssued: false;
+    operationCapabilityIssued: false;
+  }>;
+  limits: null;
+  fixedDigestImageRequired: true;
+  fixedDigestImageConfigured: false;
+  providerAutoUpdateAllowed: false;
+  providerSessionResumeAllowed: false;
+  telemetryDecision: "not_implemented";
+  realProviderSpawn: "blocked_before_spawn";
+  realProviderEgress: "not_implemented";
+  apiKeyAllowed: false;
+  additionalCreditPurchaseAllowed: false;
+  billingPolicy: Readonly<{
+    contract: "crdd-coordinator/provider-billing-policy";
+    contractRevision: 1;
+    defaultProfile: "subscription_only";
+    defaultPaidApiDisposition: "prohibited_and_unsupported";
+    paidApiCapability: "not_implemented_separate_opt_in_profile";
+    apiKeyConfigurationSurface: "not_implemented";
+    implicitFallbackAllowed: false;
+    quotaExhaustionFallbackAllowed: false;
+    additionalCreditPurchaseAllowed: false;
+    automaticPlanSwitchAllowed: false;
+    subscriptionCredentialReuseForPaidApiAllowed: false;
+    userConfigurationRequired: true;
+    userConfigurationEffect: "enables_separate_paid_api_policy_evaluation_only";
+    userConfigurationAloneIssuesExecutionAuthority: false;
+    futurePaidApiRequirements: readonly string[];
+    paidApiIsSubscriptionActivationBlocker: false;
+  }>;
+  rawAuthOutputRecorded: false;
+  oauthTokenReadByRuntime: false;
+  syntheticFakeObservationState: "retired";
+  dynamicFakeProviderObservation: Readonly<{
+    implementationState: "implemented_for_doctor_isolation_success_probe";
+    provenance: "repository_owned_docker_fake_provider";
+    normalExecution: "implemented_candidate";
+    exactResultNormalization: "implemented_candidate";
+    containerAndProcessTreeAbsence: "implemented_candidate_after_owned_cleanup";
+    timeoutAndOutputLimitClassification: "implemented";
+    inFlightCancellation: "not_implemented";
+    actualFailureScenarioVerification: "not_verified";
+    diagnosticDockerContainerEffectIssued: true;
+    diagnosticFilesystemEffectIssued: true;
+    providerNetworkEffectIssued: false;
+    runtimeAuthorityIssued: false;
+    operationCapabilityIssued: false;
+    realProviderReadiness: false;
+  }>;
+  fakeProviderExecution: "implemented_for_doctor_isolation_success_probe";
+  fakeProviderConfersRealProviderReadiness: false;
+  operationCapabilityIssued: false;
+}>;
+
+/** 隔離の方針、観測した強制状態と構成を分ける。 */
+export type DoctorFilesystemObservation = {
+  policy: {
+    coordinatorRuntime: { write: string[] };
+    repositoryAdapter: { write: string[] };
+    providerProcess: { write: string[]; deny: string[] };
+    credentialBroker: {
+      credentialStoreAccess: string;
+      exposeCredentialStorePathToProvider: boolean;
+    };
+  } | null;
+  enforcement: "blocked" | "confirmed" | "not_implemented" | "recovered";
+  profile: Readonly<{
+    backend: "docker_desktop_linux";
+    endpoint: "local_named_pipe";
+    dockerCliTrust: "fixed_path_and_operation_identity";
+    imagePinnedByDigest: true;
+    networkMode: "none";
+    dynamicFakeProviderProcessImplemented: true;
+    realProviderProcessesExecuted: false;
+  }> | null;
+};
+
+/** 代役の実行と回収の観測。実提供元の利用可能性を示さない。 */
+export type DoctorFakeProviderObservation =
+  | Readonly<{
+      status: "not_evaluated";
+      reason: "dynamic_fake_provider_not_requested";
+      provenance: "repository_owned_docker_fake_provider";
+      fakeProviderStartAttempted: false;
+      fakeProviderExecuted: false;
+      resultNormalizationVerified: false;
+      containerAbsenceVerified: false;
+      processTreeAbsenceVerified: false;
+      hostCleanupVerified: false;
+      elapsedMs: null;
+      stdoutBytes: 0;
+      stderrBytes: 0;
+      exitCode: null;
+      signal: null;
+      timedOut: false;
+      cancellationRequested: false;
+      cancellationObservation: "not_implemented";
+      diagnosticDockerContainerEffectIssued: false;
+      diagnosticFilesystemEffectIssued: false;
+      providerNetworkEffectIssued: false;
+      runtimeAuthorityIssued: false;
+      operationCapabilityIssued: false;
+      realProviderReadiness: false;
+    }>
+  | Readonly<{
+      status: "blocked" | "candidate" | "not_evaluated" | "verified";
+      reason: string;
+      provenance:
+        | "repository_owned_docker_fake_provider"
+        | "untrusted_execution_fixture";
+      fakeProviderStartAttempted: boolean;
+      fakeProviderExecuted: boolean;
+      resultNormalizationVerified: boolean;
+      containerAbsenceVerified: boolean;
+      processTreeAbsenceVerified: boolean;
+      hostCleanupVerified: boolean;
+      elapsedMs: number | null;
+      stdoutBytes: number;
+      stderrBytes: number;
+      exitCode: number | null;
+      signal: string | null;
+      timedOut: boolean;
+      cancellationRequested: false;
+      cancellationObservation: "not_implemented";
+      diagnosticDockerContainerEffectIssued: boolean;
+      diagnosticFilesystemEffectIssued: boolean;
+      providerNetworkEffectIssued: false;
+      runtimeAuthorityIssued: false;
+      operationCapabilityIssued: false;
+      realProviderReadiness: false;
+    }>;
+
+/** Doctor自身が観測する結果。受付可否は含めない。 */
+export type DoctorReport = {
+  reportVersion: number;
+  diagnosticMode: string;
+  status: string;
+  platform: NodeJS.Platform;
+  node: { version: string; supported: boolean };
+  repository: {
+    gitAvailable: boolean;
+    identityAvailable: boolean;
+    headCommit: string | null;
+    headTree: string | null;
+    workingState: string;
+    externalGitCliUsed: boolean;
+  };
+  credentials: {
+    detectedNames: readonly string[];
+    valuesRecorded: boolean;
+    isolationEnforcement: string;
+  };
+  filesystem: DoctorFilesystemObservation;
+  repositoryLocation: {
+    status: "blocked" | "completed";
+    contract: "crdd-version-control/repository-location/v1" | null;
+    pathReported: boolean;
+  };
+  providerLifecycle: ProviderLifecycleObservation;
+  fakeProviderLifecycle: DoctorFakeProviderObservation;
+  egress: {
+    providerAllowlist: string;
+    fakeProbeNetwork: string;
+    proxyTopology: Readonly<{
+      imageDigest: string;
+      containerPort: 8080;
+      runtimePullAllowed: false;
+      autoUpdateAllowed: false;
+    }>;
+  };
+  recovery:
+    | {
+        required: boolean;
+        recoveryId: string | null;
+        reason: string;
+        manualRecoveryRequired: boolean;
+      }
+    | {
+        recoveryId?: never;
+        reason?: never;
+        manualRecoveryRequired?: never;
+        required: boolean;
+      };
+  providers: Readonly<{
+    codex: Readonly<{
+      located: boolean;
+      candidateCount: number;
+      formats: readonly string[];
+      reason: string | null;
+    }>;
+    claude: Readonly<{
+      located: boolean;
+      candidateCount: number;
+      formats: readonly string[];
+      reason: string | null;
+    }>;
+  }>;
+  checks: DiagnosticCheck[];
+  blockers: { id: string | null; reason: string }[];
+};
+
+/** 診断時点での分割保存の利用可否。短期排他の所有を示さない。 */
+export type WorkStorageAdmission =
+  | Readonly<{
+      status: "available";
+      reason: "coordinator_current_admission_available";
+      lockReleased: true;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "coordinator_current_admission_unconfirmed";
+      lockReleased: true;
+    }>;
+
+/** 公開するDocker修復の結果と、元参照・回収の確定状態。 */
+export type DockerRepairResult =
+  | Readonly<{
+      status: "blocked";
+      reason: "docker_repair_boundary_unavailable";
+      recoveryId: string;
+      finalCheckpointConfirmed: false;
+      outcomeConfirmed: false;
+      retentionConfirmed: false;
+      retentionReviewAfter: null;
+      completionConfirmed: false;
+      operationCleanupConfirmed: false;
+    }>
+  | Readonly<{
+      status: "blocked" | "observed";
+      reason: string;
+      recoveryId: string | null;
+      workRecoveryId?: string;
+      finalCheckpointConfirmed: boolean;
+      outcomeConfirmed: boolean;
+      retentionConfirmed: boolean;
+      retentionReviewAfter: string | null;
+      completionConfirmed: boolean;
+      operationCleanupConfirmed: boolean;
+    }>;
+
+/** 公開回復結果。実資源の回収と試行結果の確定を区別する。 */
+export type RecoveryResult =
+  | Readonly<{
+      status: "blocked";
+      reason: "docker_repair_boundary_unavailable" | "docker_repair_cancelled";
+      recoveryId: string;
+      finalCheckpointConfirmed: false;
+      outcomeConfirmed: false;
+      retentionConfirmed: false;
+      retentionReviewAfter: null;
+      completionConfirmed: false;
+      operationCleanupConfirmed: false;
+    }>
+  | DockerRepairResult
+  | Readonly<{
+      status: string;
+      reason: string;
+      recoveryId: string | null;
+      hostCleanupCompleted: boolean;
+    }>
+  | {
+      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      recoveryId: string;
+      taskRecoveryCompleted: false;
+      status: "blocked";
+      reason: string;
+      technicalRecoveryCompleted: boolean;
+    }
+  | {
+      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      status: "blocked";
+      reason: string;
+      recoveryId: null;
+      technicalRecoveryCompleted: boolean;
+      taskRecoveryCompleted: boolean;
+    }
+  | {
+      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      recoveryId: string;
+      status: "recovered";
+      technicalRecoveryCompleted: true;
+      reason: string;
+      taskRecoveryCompleted: boolean;
+    }
+  | {
+      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      recoveryId: string;
+      taskRecoveryCompleted: false;
+      status: "recovered";
+      reason: string;
+      technicalRecoveryCompleted: true;
+      taskRecoveryReason: "work_docker_terminal_unconfirmed";
+      workRecoveryId: string;
+    }
+  | {
+      contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      recoveryId: string;
+      taskRecoveryCompleted: false;
+      status: "recovered";
+      reason: string;
+      technicalRecoveryCompleted: true;
+      taskRecoveryReason:
+        | "work_docker_dispatch_active"
+        | "work_docker_stage_is_not_attempt_outcome"
+        | "work_docker_task_contended"
+        | "work_docker_terminal_unconfirmed";
+    }
+  | {
+      contract: "crdd-coordinator/work-docker-task-recovery/v1";
+      status: "blocked" | "recovered";
+      reason: string;
+      recoveryId: string;
+      taskRecoveryCompleted: boolean;
+      workRecoveryId?: string;
+    }
+  | {
+      status: "recovered";
+      reason: "host_cleanup_recovered";
+      hostCleanupCompleted: boolean;
+      contract: "crdd-coordinator/work-host-technical-recovery/v1";
+      recoveryId: string;
+      technicalRecoveryCompleted: boolean;
+      taskRecoveryCompleted: boolean;
+      taskRecoveryReason?: string;
+      workRecoveryId?: string;
+    }
+  | ({
+      readonly contract: "crdd-coordinator/work-docker-technical-recovery/v1";
+      readonly recoveryId: string;
+      readonly taskRecoveryCompleted: false;
+    } & {
+      status: "recovered";
+      reason: string;
+      technicalRecoveryCompleted: true;
+    });
 
 export const HEX64 = /^[a-f0-9]{64}$/u;
 
@@ -5121,7 +5471,7 @@ export function encodeDockerOperationIdentity(
 }
 
 /** Work Taskの元Hostを確認して開始記録だけを保存する。Docker／終了権限は発行しない。 @trace ARCH-000008 */
-export function registerWorkDockerStart(
+export async function registerWorkDockerStart(
   plan: ProductionPlan,
   owned: unknown,
   predecessor?: object,
@@ -5136,7 +5486,7 @@ export function registerWorkDockerStart(
         ? encodeDockerOperationIdentity(
             plan,
             consumer,
-            randomBytes(32).toString("hex"),
+            randomUUID(),
             scope.repositoryBinding,
           )
         : null,
@@ -5158,24 +5508,24 @@ type ReviewFindings = NonNullable<
   CompletionResult<"attempt">["reviewFindings"]
 >;
 
-const reviewRemediations = new WeakMap<
-  object,
-  Readonly<{
-    operationId: string;
-    reviewRound: number;
-    findings: ReviewFindings;
-  }>
->();
+const reviewRemediations =
+  createCapabilityKind<
+    Readonly<{
+      operationId: string;
+      reviewRound: number;
+      findings: ReviewFindings;
+    }>
+  >();
 
 /**
  * レビューの所見を同じ操作の直後の是正へ結合する。
  * @responsibility 是正許可を操作と一つの周回に結び付けて保持する。
  * @trace ARCH-000015
  * @input operationId、reviewRound、固定実行Ownerが検査したfindings。
- * @returns 同じMapに登録した参照又はnull。
+ * @returns 是正の用途で発行した参照又はnull。
  * @precondition 呼出し元は元操作と復帰済み試行の相関を確認している。
  * @postcondition 有効な周回・非空所見以外へ許可を発行しない。
- * @effect Process内の一回使用Mapへの登録。
+ * @effect Process内の一回使用の登録。
  * @failure 対象外はnull。自動再発行しない。
  * @invariant 許可の登録だけで次Taskを開始しない。
  * @boundary Coordinatorの次試行許可内部。Root非公開。
@@ -5195,7 +5545,7 @@ export function registerTaskRemediation(
   )
     return null;
   const capability = Object.freeze({});
-  reviewRemediations.set(
+  reviewRemediations.issue(
     capability,
     Object.freeze({ operationId, reviewRound, findings }),
   );
@@ -5210,7 +5560,7 @@ export function registerTaskRemediation(
  * @returns 消費済み所見又はnull。
  * @precondition 呼出し元が是正実行の条件を検査する。
  * @postcondition 正常時は返却前に元登録を削除する。
- * @effect Process内の一回使用Mapからの削除。
+ * @effect Process内の登録からの一回消費。
  * @failure 不一致はnullで元登録を消費しない。
  * @invariant 次試行のAuthority・同意を代行しない。
  * @boundary Task Packet構築内部。Root非公開。
@@ -5223,14 +5573,13 @@ export function consumeTaskRemediation(
   remediationRound: number,
 ) {
   if (!capability || typeof capability !== "object") return null;
-  const record = reviewRemediations.get(capability);
-  if (
-    !record ||
-    record.operationId !== operationId ||
-    record.reviewRound + 1 !== remediationRound
-  )
-    return null;
-  reviewRemediations.delete(capability);
+  const record = reviewRemediations.take(
+    capability,
+    (current) =>
+      current.operationId === operationId &&
+      current.reviewRound + 1 === remediationRound,
+  );
+  if (!record) return null;
   return Object.freeze({
     status: "consumed" as const,
     findings: record.findings,

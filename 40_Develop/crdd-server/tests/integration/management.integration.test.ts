@@ -19,16 +19,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import {
-  type ClientRequest,
-  request as httpRequest,
-  ServerResponse,
-} from "node:http";
+import * as http from "node:http";
 import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { createConnection } from "node:net";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import {
   readAccount,
   registerRepository,
@@ -48,7 +44,7 @@ import { hostedContentFixture } from "../../../access-management/tests/integrati
 import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 import { storeFixtureExecution } from "../../../coordinator/tests/fixtures/execution-intelligence.ts";
 import { startWorkbench } from "../../src/app.ts";
-import { resolveTopicMeetingAccess } from "../../src/service/records.ts";
+import { resolveTopicMeetingAccess } from "../../src/service/record-access.ts";
 import { prepareAccessStore } from "../support/access-store.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
 import { observeRegistrationDirectory } from "../support/repository-registration.ts";
@@ -172,8 +168,8 @@ async function openIncompleteManagementBody({
   cookie,
 }: Awaited<
   ReturnType<typeof startManagementHttpFixture>
->): Promise<ClientRequest> {
-  const request = httpRequest(`${baseUrl}/api/users`, {
+>): Promise<http.ClientRequest> {
+  const request = http.request(`${baseUrl}/api/users`, {
     method: "POST",
     headers: {
       origin: baseUrl,
@@ -188,7 +184,7 @@ async function openIncompleteManagementBody({
       error ? reject(error) : resolve(),
     );
   });
-  await delay(50);
+  await waitForWorkTimer(50);
   return request;
 }
 
@@ -672,7 +668,7 @@ for (const mode of ["local", "shared"] as const) {
       );
       incomplete.destroy();
       await incompleteClosed;
-      await delay(50);
+      await waitForWorkTimer(50);
       assert.deepEqual(fs.readFileSync(current), beforeInvalid);
       const wrongOrigin = await invite({ origin: "https://invalid.example" });
       assert.equal(wrongOrigin.status, 403);
@@ -988,7 +984,9 @@ for (const mode of ["local", "shared"] as const) {
             const markdown = `# 保存後反例\n\n成果物種別: Topic\nTopic ID: \`${id}\`\nProject ID: \`project.fixture\`\n状態: \`open\`\n改訂: \`1\`\n維持責任者: \`試験担当\`\n\n## 1. 現在の論点\n\n### 結論\n\n保存後の失敗を未保存へ畳まない。\n`;
             const targetFile = path.join(target, "22_Topics", id, "topic.md");
             const data = JSON.stringify({ markdown });
-            const client: { request: ClientRequest | null } = { request: null };
+            const client: { request: http.ClientRequest | null } = {
+              request: null,
+            };
             let writes = 0;
             let successBodies = 0;
             let serverClosed = false;
@@ -996,12 +994,12 @@ for (const mode of ["local", "shared"] as const) {
             const closed = new Promise<void>((resolve) => {
               observeClose = resolve;
             });
-            const originalAssign = ServerResponse.prototype.assignSocket;
+            const originalAssign = http.ServerResponse.prototype.assignSocket;
             const assigned = t.mock.method(
-              ServerResponse.prototype,
+              http.ServerResponse.prototype,
               "assignSocket",
               function (
-                this: ServerResponse,
+                this: http.ServerResponse,
                 socket: Parameters<typeof originalAssign>[0],
               ) {
                 if (this.req.method === "POST" && this.req.url === topicPath)
@@ -1012,12 +1010,12 @@ for (const mode of ["local", "shared"] as const) {
                 return originalAssign.call(this, socket);
               },
             );
-            const originalEnd = ServerResponse.prototype.end;
+            const originalEnd = http.ServerResponse.prototype.end;
             const publication = t.mock.method(
-              ServerResponse.prototype,
+              http.ServerResponse.prototype,
               "end",
               function (
-                this: ServerResponse,
+                this: http.ServerResponse,
                 ...args: Parameters<typeof originalEnd>
               ) {
                 const url = new URL(this.req.url ?? "/", "http://127.0.0.1");
@@ -1062,7 +1060,7 @@ for (const mode of ["local", "shared"] as const) {
             try {
               if (failure === "cancel") {
                 await new Promise<void>((resolve, reject) => {
-                  const outgoing = httpRequest(`${recordBase}${topicPath}`, {
+                  const outgoing = http.request(`${recordBase}${topicPath}`, {
                     method: "POST",
                     agent: false,
                     headers: {
@@ -1223,17 +1221,58 @@ for (const mode of ["local", "shared"] as const) {
             records.meeting.getDocument("MTG-000099")?.markdown,
             meetingMarkdown,
           );
-          const firstOutcome = await writeRecord(
-            `${outcomes}/OUT-001/treat`,
-            "POST",
-            treatment,
+          // 成果処置が公開された後の対象失効では、成功を公開せず元の保存を保つ。
+          const meetingFile = path.join(
+            target,
+            "23_Meetings",
+            "MTG-000099",
+            "meeting.md",
           );
-          assert.equal(firstOutcome.status, 200);
-          assert.equal((await firstOutcome.json()).filesystemEffectCount, 1);
-          assert.equal(
-            records.meeting.getDocument("MTG-000099")?.record.state,
-            "recorded",
+          const renameMeeting = fs.renameSync;
+          let outcomesPublished = 0;
+          const publishOutcome = t.mock.method(
+            fs,
+            "renameSync",
+            (...args: Parameters<typeof fs.renameSync>) => {
+              renameMeeting(...args);
+              if (String(args[1]) !== meetingFile) return;
+              outcomesPublished += 1;
+              const manifest = JSON.parse(savedBeforeFailure.toString("utf8"));
+              fs.writeFileSync(
+                recordManifest,
+                JSON.stringify({
+                  ...manifest,
+                  displayName: "成果処置後に変更された試験対象",
+                }),
+              );
+            },
           );
+          syncBuiltinESMExports();
+          try {
+            const firstOutcome = await writeRecord(
+              `${outcomes}/OUT-001/treat`,
+              "POST",
+              treatment,
+            );
+            assert.equal(firstOutcome.status, 503);
+            assert.deepEqual(await firstOutcome.json(), {
+              error: "record_write_unconfirmed",
+              details: {
+                status: "unavailable",
+                reason: "record_publication_unconfirmed",
+                effectState: "unknown",
+              },
+            });
+            assert.equal(outcomesPublished, 1);
+          } finally {
+            publishOutcome.mock.restore();
+            syncBuiltinESMExports();
+            fs.writeFileSync(recordManifest, savedBeforeFailure);
+          }
+          const firstStored = records.meeting.getDocument("MTG-000099");
+          assert.ok(firstStored && "pendingOutcomeCount" in firstStored.record);
+          assert.equal(firstStored.record.pendingOutcomeCount, 1);
+          assert.equal(firstStored.record.state, "recorded");
           const closedMeeting = await writeRecord(
             `${outcomes}/OUT-002/treat`,
             "POST",
@@ -1567,14 +1606,16 @@ for (const mode of ["local", "shared"] as const) {
             fs.writeFileSync(historyPath, savedHistory);
           }
           for (const cancelStage of ["before", "during"] as const) {
-            const client: { request: ClientRequest | null } = { request: null };
+            const client: { request: http.ClientRequest | null } = {
+              request: null,
+            };
             const reads: string[] = [];
             let successBodies = 0;
             let cancelled = false;
             const originalClose = fs.closeSync;
             const originalOpen = fs.openSync;
             const historyHandles = new Map<number, string>();
-            const originalEnd = ServerResponse.prototype.end;
+            const originalEnd = http.ServerResponse.prototype.end;
             const selectedUrl = activityPath;
             const opened = t.mock.method(
               fs,
@@ -1623,9 +1664,7 @@ for (const mode of ["local", "shared"] as const) {
                       if (
                         !cancelled &&
                         specifier === "@qual-lab/crdd-coordinator" &&
-                        context.parentURL?.endsWith(
-                          "/src/service/execution-activity.ts",
-                        )
+                        context.parentURL?.endsWith("/src/service/activity.ts")
                       ) {
                         cancelled = true;
                         client.request?.destroy();
@@ -1645,11 +1684,11 @@ for (const mode of ["local", "shared"] as const) {
                 throw new Error("unexpected_activity_reader");
               });
             const publication = t.mock.method(
-              ServerResponse.prototype,
+              http.ServerResponse.prototype,
               "end",
               function (
-                this: ServerResponse,
-                ...args: Parameters<ServerResponse["end"]>
+                this: http.ServerResponse,
+                ...args: Parameters<http.ServerResponse["end"]>
               ) {
                 const url = new URL(this.req.url ?? "/", "http://127.0.0.1");
                 if (
@@ -1664,7 +1703,7 @@ for (const mode of ["local", "shared"] as const) {
             syncBuiltinESMExports();
             try {
               await new Promise<void>((resolve) => {
-                client.request = httpRequest(
+                client.request = http.request(
                   `${handle.baseUrl}${selectedUrl}`,
                   {
                     agent: false,
@@ -1678,7 +1717,7 @@ for (const mode of ["local", "shared"] as const) {
                 );
                 client.request.end();
               });
-              await delay(100);
+              await waitForWorkTimer(100);
               assert.equal(cancelled, true, cancelStage);
               assert.equal(client.request?.destroyed, true);
               assert.equal(
@@ -1709,7 +1748,7 @@ for (const mode of ["local", "shared"] as const) {
             }
             const next = await new Promise<ExecutionActivityObservation>(
               (resolve, reject) => {
-                const request = httpRequest(
+                const request = http.request(
                   `${handle.baseUrl}${selectedUrl}`,
                   {
                     agent: false,
@@ -1988,9 +2027,11 @@ for (const mode of ["local", "shared"] as const) {
           });
           await Promise.race([
             entered,
-            delay(5000, undefined, { signal: watchdog.signal }).then(() => {
-              throw new Error("started_content_read_not_observed");
-            }),
+            waitForWorkTimer(5000, undefined, { signal: watchdog.signal }).then(
+              () => {
+                throw new Error("started_content_read_not_observed");
+              },
+            ),
           ]);
         }
         const removal = managementFields();

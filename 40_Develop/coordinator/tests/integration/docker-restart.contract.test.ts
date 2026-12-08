@@ -20,6 +20,7 @@ import { restartDesktopForVerification } from "../../../docker-isolation/src/doc
 import { createDockerRestartMachineForVerification } from "../../../docker-isolation/src/docker-desktop/restart-state.ts";
 import { createResourceOperationFixture } from "../../../execution-model/tests/support/resource-operation.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
+import { createCapabilityKind } from "../../src/lifecycle/capability.ts";
 import { executeDockerRestartForRecovery } from "../../src/lifecycle/environment.ts";
 import { restartRequestIdFixture } from "../support/contract-assertions.ts";
 
@@ -294,8 +295,7 @@ async function compose(fault: string = "normal") {
     now: () => 0,
   };
   const context = {
-    dockerRecoveryPreparations: new WeakMap(),
-    dockerRestartPublicationFailures: new WeakMap(),
+    dockerRecoveryPreparations: createCapabilityKind(),
     getIsolationSettings: () =>
       Object.freeze({
         windowsDirectory: "C:\\Windows",

@@ -1,9 +1,5 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-import { extractProviderResult } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
-import { PROVIDER_ADVICE_OUTPUT_REASONS } from "../../../ai-adapter/src/provider/result.ts";
 /**
- * Workbench助言のProvider出力抽出契約を検証する。
+ * 読取り専用のAI実行結果を取り出す契約を確認する。
  *
  * @packageDocumentation
  * @responsibility Provider出力抽出と、発行する理由列をEM保存語彙へ結合し、未知通知・失敗・曖昧出力を拒否する。
@@ -12,6 +8,10 @@ import { PROVIDER_ADVICE_OUTPUT_REASONS } from "../../../ai-adapter/src/provider
  * @scope coordinator、contract、node_process
  * @boundary Provider固有Transportと共通助言Normalizerの局所境界。
  */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { extractProviderResult } from "../../../ai-adapter/tests/support/ai-adapter-test.ts";
+import { PROVIDER_ADVICE_OUTPUT_REASONS } from "../../../ai-adapter/src/provider/result.ts";
 import { dockerProcessControllerPublicCompletionReasons } from "@qual-lab/crdd-execution-model";
 // 実Producerの列そのものとのexact比較に限定した試験参照。製品向けの深い依存ではない。
 import { ATTEMPT_COMPLETION_REASONS } from "../../../executor/src/lifecycle/attempt.ts";

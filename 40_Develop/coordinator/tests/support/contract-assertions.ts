@@ -31,6 +31,26 @@ export const dockerTaskResourceKeys = [
   "create_subscription_auth_probe",
 ] as const;
 
+/** 公開Host参照と試験で既知の所有者から、保存名の期待値を構成する。 @trace ERB-IT-003 */
+export function hostRecoveryFixtureName(
+  recoveryId: string,
+  owner: string,
+): string {
+  const operation = /^host-operation\.(OP-[0-9]{6,39})$/u.exec(recoveryId)?.[1];
+  assert.ok(operation, recoveryId);
+  return `host-operation.${owner}.${operation}.json`;
+}
+
+/** 公開Work書込み参照を、試験で期待する所有範囲の保存名と区別する。 @trace ERB-IT-003 */
+export function workWriteRecoveryFixtureName(
+  recoveryId: string,
+  ownerScope: string,
+): string {
+  const digest = /^work-write\.([a-f0-9]{64})$/u.exec(recoveryId)?.[1];
+  assert.ok(digest, recoveryId);
+  return `work-write.${ownerScope}.${digest}.json`;
+}
+
 /** 有限のReader／Writer代役でのみ保存版の比較を観測する。製品の証拠は発行しない。 @trace ERB-IT-014 */
 export function fixtureVersionEvidence(source: string | Buffer) {
   const bytes =

@@ -18,6 +18,11 @@ import {
   inspectSpecConsistency,
   parseSpecBehavior,
   parseSpecDetailCorrespondence,
+  parseSpecAnalysis,
+  parseSpecDefinition,
+  parseSpecDefinitionCorrespondence,
+  parseSpecDetailIndex,
+  parseSpecIndex,
 } from "../../../src/index.ts";
 import { specChecklistItems } from "../../../src/spec/validation.ts";
 
@@ -396,14 +401,6 @@ test("SPEC定義モデルは条件と受入内容を位置付きで保持する"
   assert.match(model.unresolved[0]?.body.text ?? "", /未確定/u);
   assert.deepEqual(model.constraints, []);
 });
-
-import {
-  parseSpecAnalysis,
-  parseSpecDefinition,
-  parseSpecDefinitionCorrespondence,
-  parseSpecDetailIndex,
-  parseSpecIndex,
-} from "../../../src/index.ts";
 
 /**
  * Detailの表解析が後勝ち・最初の一致・重複出現を維持するか確認する。

@@ -63,7 +63,7 @@ export function snapshot<T>(value: T): T {
 }
 type ObjectValue = Record<string, unknown>;
 /** 非null・非配列Objectを要求する。安全な捕捉は先行するsnapshotが担当する。 */
-export function recordObject(value: unknown): ObjectValue {
+export function requireRecordObject(value: unknown): ObjectValue {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw Error("record_object_invalid");
   return value as ObjectValue;
@@ -112,7 +112,7 @@ function nonnegative(value: unknown) {
     throw Error("measurement_invalid");
 }
 function metadata(value: unknown) {
-  const v = recordObject(value);
+  const v = requireRecordObject(value);
   for (const [k, x] of Object.entries(v)) {
     if (
       !k.length ||
@@ -122,7 +122,7 @@ function metadata(value: unknown) {
   }
 }
 function observation(value: unknown, check: (v: unknown) => void) {
-  const v = recordObject(value);
+  const v = requireRecordObject(value);
   if (v.state === "observed") {
     assertRecordFields(v, ["state", "value", "source"]);
     text(v.source);
@@ -144,7 +144,7 @@ function context(value: ObjectValue) {
 }
 /** 新Schemaの必須field・相関を同じ検査で入力と履歴に適用する。 */
 export function validateExecution(value: Execution): void {
-  const v = recordObject(value);
+  const v = requireRecordObject(value);
   assertRecordFields(
     v,
     ["executionId", "startedAt", "state", "completion"],
@@ -155,7 +155,7 @@ export function validateExecution(value: Execution): void {
   context(v);
   const start = instant(v.startedAt);
   if (v.configuration !== undefined) {
-    const c = recordObject(v.configuration);
+    const c = requireRecordObject(v.configuration);
     assertRecordFields(
       c,
       [],
@@ -168,7 +168,7 @@ export function validateExecution(value: Execution): void {
   if (v.state === "open" && v.completion === null) return;
   if (v.state !== "closed" || v.completion === null)
     throw Error("execution_state_invalid");
-  const c = recordObject(v.completion);
+  const c = requireRecordObject(v.completion);
   assertRecordFields(
     c,
     ["endedAt", "elapsedMs", "outcome", "retention"],
@@ -180,7 +180,7 @@ export function validateExecution(value: Execution): void {
     observation(c.providerDurationMs, nonnegative);
   if (c.retention !== "standard" && c.retention !== "unresolved")
     throw Error("retention_invalid");
-  const outcome = recordObject(c.outcome);
+  const outcome = requireRecordObject(c.outcome);
   assertRecordFields(outcome, ["status"], ["failureCategory", "reason"]);
   if (
     !["completed", "failed", "blocked", "cancelled", "unknown"].includes(
@@ -193,7 +193,7 @@ export function validateExecution(value: Execution): void {
   if (c.diagnostic !== undefined) metadata(c.diagnostic);
   if (c.artifactRef !== undefined) text(c.artifactRef);
   if (c.usage !== undefined) {
-    const u = recordObject(c.usage);
+    const u = requireRecordObject(c.usage);
     assertRecordFields(
       u,
       [],
@@ -212,7 +212,7 @@ export function validateExecution(value: Execution): void {
           if (!Number.isSafeInteger(y)) throw Error("token_count_invalid");
           return;
         }
-        const cost = recordObject(y);
+        const cost = requireRecordObject(y);
         assertRecordFields(cost, ["amount", "unit", "kind", "source"]);
         nonnegative(cost.amount);
         text(cost.unit);
@@ -226,7 +226,7 @@ export function validateExecution(value: Execution): void {
 }
 /** Group自身の開始・終了相関を検査する。子の完了をGroup終了条件へ追加しない。 */
 export function validateGroup(value: ExecutionGroup): void {
-  const v = recordObject(value);
+  const v = requireRecordObject(value);
   assertRecordFields(
     v,
     ["groupId", "startedAt", "state", "completion"],
@@ -238,7 +238,7 @@ export function validateGroup(value: ExecutionGroup): void {
   if (v.state === "open" && v.completion === null) return;
   if (v.state !== "closed" || v.completion === null)
     throw Error("group_state_invalid");
-  const c = recordObject(v.completion);
+  const c = requireRecordObject(v.completion);
   assertRecordFields(c, ["endedAt", "status"]);
   if (
     instant(c.endedAt) < start ||

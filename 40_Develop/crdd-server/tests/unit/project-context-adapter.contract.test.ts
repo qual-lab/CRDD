@@ -11,12 +11,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PortfolioProjection } from "@qual-lab/crdd-document-model";
-import type { McpServerDependencies } from "../../src/transport/mcp-server.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
+import { projectContextOperations } from "../../src/transport/catalog.ts";
 import {
-  MCP_PROJECT_CONTEXT_GET_TOOL,
-  MCP_PROJECT_CONTEXT_LIST_TOOL,
-} from "../../src/transport/operation-catalog.ts";
+  createMcpServerFactory,
+  type McpServerDependencies,
+} from "../../src/transport/mcp.ts";
 import {
   invokeMcpRequest,
   MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -44,16 +43,16 @@ test("Project ContextはSDKで単体と共有の入力を区別する", async ()
   const shared = { projectContext: { readPortfolio, requireRepository: true } };
   const single = { projectContext: { readPortfolio } };
   for (const [tool, args, dependencies] of [
-    [MCP_PROJECT_CONTEXT_LIST_TOOL, { projectId: "PRJ-001" }, single],
-    [MCP_PROJECT_CONTEXT_GET_TOOL, { projectId: "invalid/id" }, single],
+    [projectContextOperations.list.tool, { projectId: "PRJ-001" }, single],
+    [projectContextOperations.read.tool, { projectId: "invalid/id" }, single],
     [
-      MCP_PROJECT_CONTEXT_GET_TOOL,
+      projectContextOperations.read.tool,
       { projectId: "PRJ-001", repositoryId: "REPO-001" },
       single,
     ],
-    [MCP_PROJECT_CONTEXT_GET_TOOL, { projectId: "PRJ-001" }, shared],
+    [projectContextOperations.read.tool, { projectId: "PRJ-001" }, shared],
     [
-      MCP_PROJECT_CONTEXT_GET_TOOL,
+      projectContextOperations.read.tool,
       { projectId: "PRJ-001", repositoryId: "invalid/id" },
       shared,
     ],
@@ -63,7 +62,7 @@ test("Project ContextはSDKで単体と共有の入力を区別する", async ()
   }
   assert.equal(reads, 0);
   const accepted = await invokeMcpRequest(
-    call(MCP_PROJECT_CONTEXT_GET_TOOL, {
+    call(projectContextOperations.read.tool, {
       projectId: "PRJ-001",
       repositoryId: "REPO-001",
     }),
@@ -189,7 +188,7 @@ function portfolio(): PortfolioProjection {
 test("Project Context MCP preserves the five canonical scenes", async () => {
   let reads = 0;
   const response = await invokeMcpRequest(
-    call(MCP_PROJECT_CONTEXT_GET_TOOL, { projectId: "PRJ-001" }),
+    call(projectContextOperations.read.tool, { projectId: "PRJ-001" }),
     {
       projectContext: {
         readPortfolio: async () => {
@@ -231,7 +230,7 @@ test("Project Context MCP preserves the five canonical scenes", async () => {
  */
 test("Project Context MCP lists only the supplied portfolio", async () => {
   const response = await invokeMcpRequest(
-    call(MCP_PROJECT_CONTEXT_LIST_TOOL, {}),
+    call(projectContextOperations.list.tool, {}),
     { projectContext: { readPortfolio: async () => portfolio() } },
   );
   const content = response.result as {
@@ -303,8 +302,8 @@ test("MCPはProjectの文脈と分割保存の操作を重複せずに公開す�
     tools.map((tool) => [tool.name, tool.annotations.readOnlyHint]),
   );
   assert.equal(all.size, tools.length);
-  assert.equal(all.get(MCP_PROJECT_CONTEXT_LIST_TOOL), true);
-  assert.equal(all.get(MCP_PROJECT_CONTEXT_GET_TOOL), true);
+  assert.equal(all.get(projectContextOperations.list.tool), true);
+  assert.equal(all.get(projectContextOperations.read.tool), true);
   assert.equal(all.get("crdd.list_decisions"), true);
   assert.equal(all.get("crdd.get_work_attempt"), true);
   for (const name of [
@@ -363,7 +362,7 @@ test("MCPのFactoryは未使用の起動設定を読まない", () => {
  */
 test("Project Context MCP does not disclose unavailable projects", async () => {
   const response = await invokeMcpRequest(
-    call(MCP_PROJECT_CONTEXT_GET_TOOL, { projectId: "PRJ-HIDDEN" }),
+    call(projectContextOperations.read.tool, { projectId: "PRJ-HIDDEN" }),
     { projectContext: { readPortfolio: async () => portfolio() } },
   );
   const serialized = JSON.stringify(response);

@@ -304,7 +304,8 @@ test("両Providerの通常Attemptは実Executorから実DIの共通Ownerと有�
         const started = executor.start({
           managementCapability: management,
           reference: {
-            recoveryId: `docker-task.${"d".repeat(64)}.${"e".repeat(64)}.${"f".repeat(64)}`,
+            recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+            homeBinding: "d".repeat(64),
             recoveryCapability: {},
           },
           callbacks: {

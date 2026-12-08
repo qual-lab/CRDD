@@ -33,7 +33,7 @@ const body = [
   "ownValue",
   "dynamicFakeLifecycleBlocked",
   "projectProbeExecutionFacts",
-  "normalizeFailure",
+  "classifyDockerProbeFailure",
   "isolationProbeBlocked",
   "finishPreSubmissionCleanup",
   "runDockerIsolationProbe",

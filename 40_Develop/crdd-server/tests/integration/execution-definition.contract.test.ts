@@ -10,13 +10,37 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
+import { executeWorkDecisionOperation } from "../../src/service/decision.ts";
+
+/** 判断の読取り・適用は、実装読込み後にも同じ権限を確認する。 @trace PRL-IT-012 */
+test("判断の読取りと適用は、読込み中に元の許可を失ったら処置へ進まない", async () => {
+  for (const kind of ["read", "apply"] as const) {
+    let checks = 0;
+    const current = () => ++checks === 1;
+    const wrongAuthority = () => assert.fail("different_authority_checked");
+    const access = {
+      root: { directory: "no-fixture-storage" },
+      principalId: "fixture",
+      projectId: "fixture",
+      prepareDirectory: () => assert.fail("storage_prepared"),
+      authorizeWorkRead: kind === "read" ? current : wrongAuthority,
+      authorizeWorkWrite: kind === "apply" ? current : wrongAuthority,
+      canOfferWorkActions: wrongAuthority,
+    };
+    const result = await executeWorkDecisionOperation(
+      access,
+      { kind, id: "00000000-0000-4000-8000-000000000001" },
+      () => assert.fail("attempt_queued"),
+      () => assert.fail("storage_observed"),
+    );
+    assert.deepEqual(result, { status: "blocked", reason: "not_authorized" });
+    assert.equal(checks, 2);
+  }
+});
 
 /** Workspace破棄の回復を、受付済みIDと読込み中の取消に結び付ける。 @trace PRL-IT-012 */
 test("Workspace破棄の回復は読込み前のIDを使い、取消と読込み失敗が重なれば処置しない", () => {
-  const adapter = new URL(
-    "../../src/transport/mcp-work-attempt.ts",
-    import.meta.url,
-  ).href;
+  const adapter = new URL("../../src/transport/mcp.ts", import.meta.url).href;
   for (const mode of ["capture", "cancel"]) {
     const output = execFileSync(
       process.execPath,
@@ -36,8 +60,10 @@ test("Workspace破棄の回復は読込み前のIDを使い、取消と読込み
         shortCircuit:true, url:"data:text/javascript,"+encodeURIComponent(source),
       });
       registerHooks({resolve(specifier, context, next){
-        if (context.parentURL === adapter && specifier === "../service/execution-definition.ts")
-          return replacement("export const executeWorkDefinitionOperation=()=>{}; export const isWorkAttemptRead=()=>false; export async function resolveDefinitionRequestAccess(){return {status:'ready',access:{authorizeWorkWrite:()=>true}}}");
+        if (context.parentURL === adapter && specifier === "../service/work-access.ts")
+          return replacement("export async function evaluateWorkRequestPermission(){return {status:'ready',access:{authorizeWorkWrite:()=>true}}}");
+        if (context.parentURL === adapter && specifier === "../service/attempt-operation.ts")
+          return replacement("export const isWorkAttemptRead=()=>false;");
         if (context.parentURL === adapter && specifier === "../service/workspace.ts") {
           control.loads++;
           if (mode === "cancel") {

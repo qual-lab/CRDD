@@ -15,7 +15,7 @@ import {
   getOwnedHostRecoveryId,
   persistWorkDockerCheckpoint,
   registerWorkHostDockerIntent,
-  verifyWorkDockerStartRecord,
+  confirmWorkDockerStartRecord,
 } from "../../src/lifecycle/host.ts";
 import { startFixtureTaskHost } from "../support/task-host-fixture.ts";
 import {
@@ -43,13 +43,13 @@ assert.ok(
     process.env.LOCALAPPDATA === path.join(root, ".crdd", "fixture-profile"),
 );
 
-const taskId =
+const title =
   mode === "auth" ? "auth-create-verification" : "stopped-recovery-owner";
 const workspaceId = "direct";
 // 通常完了の処置は意図的に呼ばず、実際のProcess終了まで元所有権を残す。
 const { owned, handoff } = await startFixtureTaskHost(
   root,
-  taskId,
+  title,
   [],
   {
     instruction: "試験",
@@ -60,6 +60,7 @@ const { owned, handoff } = await startFixtureTaskHost(
   workspaceId,
   captureExecutionProcess,
 );
+const { taskId } = handoff.item;
 const hostRecoveryId = getOwnedHostRecoveryId(owned);
 assert.ok(hostRecoveryId);
 let dockerRecoveryId: string | undefined;
@@ -77,7 +78,7 @@ if (mode !== "host") {
     homeDirectory,
   );
   assert.equal(home.status, "acquired");
-  const registered = registerWorkHostDockerIntent(
+  const registered = await registerWorkHostDockerIntent(
     owned,
     ({ operationId, repositoryBinding }) =>
       `${JSON.stringify({ ...identity, operationId, repositoryBinding, recoveryCorrelationId: handoff.item.attemptId })}\n`,
@@ -102,7 +103,10 @@ if (mode !== "host") {
       prepareWorkAuthCreateSubmission(request),
     );
     assert.equal(intent?.status, "saved");
-    assert.ok(verifyWorkDockerStartRecord(owned, intent));
+    assert.equal(
+      confirmWorkDockerStartRecord(owned, intent).status,
+      "confirmed",
+    );
     authIntentHash = intent.version.payloadSha256;
     preparedAuth = {
       event: "intent",

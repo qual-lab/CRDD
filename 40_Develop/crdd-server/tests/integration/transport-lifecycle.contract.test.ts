@@ -11,11 +11,11 @@
  */
 
 import assert from "node:assert/strict";
-import { request as httpRequest } from "node:http";
+import * as http from "node:http";
 import { createConnection } from "node:net";
 import { PassThrough, Readable, Writable } from "node:stream";
 import test from "node:test";
-import { setImmediate as nextTurn } from "node:timers/promises";
+import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import {
   fromJsonSchema,
   McpServer,
@@ -23,12 +23,16 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import {
+  closeRejectedSharedBody,
   createApiServer,
   createSharedBodyAdmission,
-} from "../../src/transport/api-http.ts";
+  matchesPublicDeploymentHeaders,
+} from "../../src/transport/http.ts";
+import {
+  createMcpServerFactory,
+  type McpServerFactory,
+} from "../../src/transport/mcp.ts";
 import { createMcpHttpRequestHandler } from "../../src/transport/mcp-http.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
-import type { McpServerFactory } from "../../src/transport/mcp-types.ts";
 import { fixtureMcpHttpAccess } from "../fixtures/mcp-http.ts";
 import { startMcpHttpFixture } from "../fixtures/sdk-request.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
@@ -695,7 +699,7 @@ test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復�
           closed = true;
           resultAtClose = ownerResult;
         });
-        await nextTurn();
+        await waitForWorkTimer("next_turn");
         assert.equal(closed, false);
         assert.equal(ownerResult, undefined);
         release.resolve();
@@ -735,7 +739,7 @@ test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復�
             },
           })}\n`,
         );
-        await nextTurn();
+        await waitForWorkTimer("next_turn");
         assert.equal(cancellationSourceObserved, false);
         input.write(
           `${JSON.stringify({
@@ -750,7 +754,7 @@ test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復�
             },
           })}\n`,
         );
-        await nextTurn();
+        await waitForWorkTimer("next_turn");
         assert.equal(cancellationSourceObserved, false);
         for (const extra of [
           {
@@ -768,7 +772,7 @@ test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復�
               params: { requestId: call.id, ...extra },
             })}\n`,
           );
-          await nextTurn();
+          await waitForWorkTimer("next_turn");
           assert.equal(cancellationSourceObserved, false);
         }
         input.write(
@@ -784,7 +788,7 @@ test("高水準MCP SDKはHTTP切断とstdio通知を実行側へ伝え、回復�
         await waitFor("取消通知が実行側へ届かない", cancelled.promise);
         assert.equal(cancellationSourceObserved, true);
         input.end();
-        await nextTurn();
+        await waitForWorkTimer("next_turn");
         assert.equal(ended, false);
         assert.equal(ownerResult, undefined);
         release.resolve();
@@ -988,7 +992,7 @@ test("HTTP blockはidle接続とlistenerをcloseで回収し、再接続を拒�
   });
   await assert.rejects(
     new Promise<void>((resolve, reject) => {
-      const request = httpRequest(
+      const request = http.request(
         {
           host: server.host,
           port: server.port,
@@ -1107,6 +1111,8 @@ test("MCP HTTPは同じ本人の本文受信2枠が満杯なら503でToolを開�
         : null,
     ),
     {
+      closeRejectedSharedBody,
+      matchesPublicDeploymentHeaders,
       reserveBody: () => {
         const release = reserve("fixture-user");
         if (release) admitted[arrivals++]?.resolve();
@@ -1135,7 +1141,7 @@ test("MCP HTTPは同じ本人の本文受信2枠が満杯なら503でToolを開�
   const active = [];
   try {
     for (const ready of admitted) {
-      const req = httpRequest(endpoint, { method: "POST", headers });
+      const req = http.request(endpoint, { method: "POST", headers });
       const status = new Promise<number | undefined>((resolve, reject) => {
         req.once("response", (res) => {
           res.resume();

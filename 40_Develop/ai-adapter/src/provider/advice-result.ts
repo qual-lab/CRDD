@@ -149,7 +149,7 @@ export function parseAdviceResult(
   raw: unknown,
   allowedReferences: readonly string[],
 ) {
-  const references = parseAdviceReferences(allowedReferences);
+  const references = validateAdviceReferences(allowedReferences);
   const allowed =
     references.status === "confirmed" ? new Set(references.references) : null;
   if (typeof raw !== "string" || allowed === null)
@@ -222,7 +222,7 @@ export function describeAdviceResultContract() {
 
 /**
  * 助言で使用する許可参照を検査し、呼出し元から独立した値へ固定する。
- * @responsibility 参照数・文字列・重複の規則と不変な入力搬送を一箇所で所有する。
+ * @responsibility 非空・文字列・重複の規則と、元と独立した不変の配列への搬送を所有する。独自の件数上限は設けない。
  * @trace ARCH-000015
  * @input 未検査の参照配列。許可集合の選択自体は上位が所有する。
  * @returns confirmedと凍結配列、又はblockedと固定理由。
@@ -231,7 +231,9 @@ export function describeAdviceResultContract() {
  * @invariant getter・Proxyを評価せず、許可集合を拡張しない。
  * @boundary Executorの準備入力とAI Adapterの助言内容検査。
  */
-export function parseAdviceReferences(value: unknown): AdviceReferencesResult {
+export function validateAdviceReferences(
+  value: unknown,
+): AdviceReferencesResult {
   const snapshot = snapshotPlainArray(value, Number.MAX_SAFE_INTEGER);
   const references = snapshot.status === "ok" ? snapshot.value : null;
   if (

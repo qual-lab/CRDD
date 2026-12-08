@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { createMcpServerFactory } from "../../src/transport/mcp-server.ts";
+import { createMcpServerFactory } from "../../src/transport/mcp.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 
 /**
@@ -69,6 +69,15 @@ test("公式SDK Clientは公開stdioのdiscover・一覧・実行を利用でき
     assert.ok(listing.tools.some((tool) => tool.name === "crdd.list_projects"));
     const instructions = client.getInstructions();
     assert.ok(instructions);
+    assert.match(
+      instructions,
+      /応答がなければ、自動で再送せず.*crdd\.list_tasks.*登録済みなら元のTaskを使い、未登録と確認できた場合だけ作り直して/u,
+    );
+    assert.match(
+      listing.tools.find(({ name }) => name === "crdd.create_task")
+        ?.description ?? "",
+      /応答がなければ、自動で再送せずTask一覧.*登録済みなら元のTaskを使い、未登録と確認できた場合だけ作り直して/u,
+    );
     assert.match(instructions, /送信はWorkbenchで本人が行います/u);
     assert.doesNotMatch(instructions, /登録済みの送信先へ送ります/u);
     const advisedTools: readonly string[] =
@@ -325,10 +334,9 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
     );
     return response.structuredContent as Record<string, unknown>;
   };
-  const taskId = "stdio-task";
-  const attemptId = await withClient(async (client) => {
+  const { taskId, attemptId } = await withClient(async (client) => {
     const task = await call(client, "crdd.create_task", {
-      id: taskId,
+      title: "stdioのTask",
       objectiveId: null,
       definition: {
         instruction: "合成試験",
@@ -337,7 +345,8 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
         readPaths: [],
       },
     });
-    assert.deepEqual(task, { id: taskId });
+    assert.equal(typeof task.id, "string");
+    const taskId = task.id;
     assert.deepEqual(
       await call(client, "crdd.get_workspace", { workspaceId: "direct" }),
       {
@@ -364,7 +373,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
     assert.ok(typeof queued.attemptId === "string");
     assert.equal(Object.hasOwn(queued, "requestId"), false);
     assert.equal(Object.hasOwn(queued, "queueId"), false);
-    return queued.attemptId;
+    return { taskId, attemptId: queued.attemptId };
   });
   const target = { taskId, attemptId };
   const queue = path.join(area, "workspaces", "direct", "queue.json");
@@ -448,36 +457,46 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
   assert.equal(owner.attempts[0]?.outcome, "cancelled");
   assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
 
-  const objectiveId = "stdio-objective";
-  const objectiveTaskId = "stdio-objective-task";
-  const objectiveStart = { objectiveId, workspaceId: "direct" };
-  const objectiveAttempt = await withClient(async (client) => {
-    assert.deepEqual(
-      await call(client, "crdd.create_objective", {
-        id: objectiveId,
+  const { objectiveId, objectiveTaskId, objectiveAttempt } = await withClient(
+    async (client) => {
+      const objective = await call(client, "crdd.create_objective", {
+        title: "stdioのObjective",
         definition: {
           purpose: "合成試験",
           acceptanceCriteria: ["最初の試行が保存される"],
         },
-      }),
-      { id: objectiveId },
-    );
-    await call(client, "crdd.create_task", {
-      id: objectiveTaskId,
-      objectiveId,
-      definition: {
-        instruction: "登録済みTaskを処理する",
-        acceptanceCriteria: ["同じ試行を取得できる"],
-        allowedPaths: ["result.txt"],
-        readPaths: [],
-      },
-    });
-    const queued = await call(client, "crdd.start_objective", objectiveStart);
-    assert.equal(queued.status, "queued");
-    assert.equal(queued.taskId, objectiveTaskId);
-    assert.ok(typeof queued.attemptId === "string");
-    return { taskId: objectiveTaskId, attemptId: queued.attemptId };
-  });
+      });
+      assert.equal(typeof objective.id, "string");
+      const objectiveId = objective.id;
+      const task = await call(client, "crdd.create_task", {
+        title: "stdioの所属Task",
+        objectiveId,
+        definition: {
+          instruction: "登録済みTaskを処理する",
+          acceptanceCriteria: ["同じ試行を取得できる"],
+          allowedPaths: ["result.txt"],
+          readPaths: [],
+        },
+      });
+      assert.equal(typeof task.id, "string");
+      const objectiveTaskId = task.id;
+      const queued = await call(client, "crdd.start_objective", {
+        objectiveId,
+        workspaceId: "direct",
+      });
+      assert.equal(queued.status, "queued");
+      assert.equal(queued.taskId, objectiveTaskId);
+      assert.ok(typeof queued.attemptId === "string");
+      return {
+        objectiveId,
+        objectiveTaskId,
+        objectiveAttempt: {
+          taskId: objectiveTaskId,
+          attemptId: queued.attemptId,
+        },
+      };
+    },
+  );
   const objectiveFiles = [
     path.join(area, "works", "objectives", `${objectiveId}.json`),
     path.join(area, "works", "tasks", `${objectiveTaskId}.json`),
@@ -494,6 +513,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
         tasks: [
           {
             taskId: objectiveTaskId,
+            title: "stdioの所属Task",
             attempt: {
               attemptId: objectiveAttempt.attemptId,
               state: "accepted",
@@ -503,7 +523,10 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
       },
     );
     assert.deepEqual(
-      await call(client, "crdd.start_objective", objectiveStart),
+      await call(client, "crdd.start_objective", {
+        objectiveId,
+        workspaceId: "direct",
+      }),
       { status: "queued", ...objectiveAttempt },
     );
   });
@@ -718,6 +741,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
   const progressOutput = tools.find(
     ({ name }) => name === "crdd.get_objective_progress",
   )?.outputSchema;
+  assert.match(JSON.stringify(progressOutput ?? {}), /"title"/u);
   assert.doesNotMatch(JSON.stringify(progressOutput ?? {}), /"reviewDetails"/u);
   for (const [name, title, readOnly] of [
     ["crdd.list_objectives", "登録済みObjectiveの一覧を取得", true],

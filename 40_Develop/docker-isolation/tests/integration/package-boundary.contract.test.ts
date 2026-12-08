@@ -16,15 +16,16 @@ import { isBuiltin } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import type {
-  DockerEnvironmentRequest,
-  DockerEnvironmentResult,
-  IsolationExecution,
-  ResourceCleanupResult,
-  ResourceInspection,
-  ResourceTarget,
+import {
+  type DockerEnvironmentRequest,
+  type DockerEnvironmentResult,
+  type IsolationExecution,
+  type ResourceCleanupResult,
+  type ResourceInspection,
+  type ResourceTarget,
+  cleanupIsolation,
+  restartDockerEnvironment,
 } from "../../src/index.ts";
-import { cleanupIsolation, restartDockerEnvironment } from "../../src/index.ts";
 
 const ISOLATION_SETTINGS = Object.freeze({
   windowsDirectory: "C:\\Windows",
@@ -200,7 +201,7 @@ test("逆依存・PA内部参照・未知module・非literalの取りこぼし�
   }
   for (const specifier of [
     "../../platform-access/src/process/environment.ts",
-    "../../execution-model/src/attempt/validation.ts",
+    "../../execution-model/src/recovery/validation.ts",
     "../../../../outside.ts",
   ])
     assert.throws(
@@ -258,6 +259,7 @@ test("必要な隔離技術APIは公開し内部生成Primitiveは公開しな�
   for (const name of [
     "observeBackendState",
     "observeDockerEngine",
+    "inspectDockerEngine",
     "restartDesktop",
     "restartDesktopForVerification",
     "runRepairSession",

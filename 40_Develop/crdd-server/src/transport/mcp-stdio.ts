@@ -1,5 +1,6 @@
 /**
  * MCPの標準入出力フレーム、通常要求順と限定した実行制御、親終了時の取消・回収を所有する。
+ * @responsibility 入力のフレーム化と応答順を管理し、終了時に処理中の要求の停止を待つ。
  * @packageDocumentation
  * @trace ARCH-000012
  */
@@ -16,16 +17,14 @@ import {
   inspectMcpEnvelope,
   inspectProtocolRequest,
   isMcpPublicRequest,
+  type McpProtocolRequest,
+  type McpResponse,
+  type McpServerFactory,
   mcpSdkFailure,
   protocolError,
   readMcpProtocolVersion,
   readRequestRecord,
-} from "./mcp-protocol.ts";
-import type {
-  McpProtocolRequest,
-  McpResponse,
-  McpServerFactory,
-} from "./mcp-types.ts";
+} from "./mcp.ts";
 import { parseUnambiguousJsonDocument } from "./parse-json.ts";
 
 const MCP_COORDINATOR_STDIO_CONTRACT = "crdd-mcp/stdio-transport/v1" as const;

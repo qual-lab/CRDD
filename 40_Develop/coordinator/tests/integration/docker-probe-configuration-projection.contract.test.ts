@@ -112,7 +112,7 @@ test("Probe回復は元SnapshotをExecutorへ渡し不明時にHostを削除し�
         recordHostRecoveryResources: () => {
           saves++;
         },
-        recoverOwnedOperationDirectories: () => {
+        recoverOwnedHostDirectories: () => {
           hostCleanups++;
           throw Error("unexpected_host_cleanup");
         },
@@ -121,8 +121,7 @@ test("Probe回復は元SnapshotをExecutorへ渡し不明時にHostを削除し�
           releases++;
           return true;
         },
-        normalizeFailure: (error: Error) => error.message,
-        carryWorkHostFailure: () => {},
+        classifyDockerProbeFailure: (error: Error) => error.message,
       },
     ) as (
       id: string,

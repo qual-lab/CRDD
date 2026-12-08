@@ -12,7 +12,6 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { devNull } from "node:os";
 import path from "node:path";
-import { setImmediate as waitForSignalDelivery } from "node:timers/promises";
 import { getModelCatalog } from "@qual-lab/crdd-ai-adapter";
 import {
   readRepositoryAiSelection,
@@ -20,21 +19,22 @@ import {
 } from "@qual-lab/crdd-configuration-model";
 import { observeWorkspaceVerificationSource } from "../../support/verification-source.ts";
 import { isSupportedNodeVersion } from "../../../src/cli/node-version.ts";
+import { executeWorkAttemptOperation } from "../../../src/service/attempt-operation.ts";
+import { executeWorkDefinitionOperation } from "../../../src/service/definition.ts";
 import {
-  executeWorkAttemptOperation,
-  executeWorkDefinitionOperation,
-  resolveLocalDefinitionAccess,
-  type ResolvedDefinitionAccess,
-} from "../../../src/service/execution-definition.ts";
+  resolveLocalWorkAccess,
+  type ResolvedWorkAccess,
+} from "../../../src/service/work-access.ts";
 import {
   executeWorkspaceRegistrationMutation,
   readRegisteredWorkspace,
 } from "../../../src/service/workspace.ts";
-import { readLocalGitPrincipal } from "../../../src/service/repository-scope.ts";
+import { readLocalGitPrincipal } from "../../../src/service/scope.ts";
 import { selectionConfig } from "../../../../coordinator/tests/fixtures/ai-selection.ts";
 import {
   createLocalPrincipalId,
   observeWorkMaintenanceStorage,
+  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
@@ -63,7 +63,7 @@ import {
   runWorkspaceTrialAttempt,
 } from "../../support/workspace-attempt-run.ts";
 const projectId = "project.workspace-verification";
-const fixtureTaskId = "workspace-verification-task";
+const fixtureTaskTitle = "作業領域の合成試験";
 const fixtureEmail = "test@example.invalid";
 // 検証で承認する送信数は、従来と同じ初回2段階＋是正1周まで。
 const trialCoordinatorConfig = JSON.stringify({
@@ -213,7 +213,7 @@ function trialDefinition(expected: string) {
 
 /** 検証専用のTaskを現行の分割保存へ登録し、同じ作業領域に一件だけ受け付ける。 @trace ARCH-000015 */
 async function queueVerificationAttempt(
-  access: ResolvedDefinitionAccess,
+  access: ResolvedWorkAccess,
   workspaceId: string,
   expected: string,
   signal: AbortSignal,
@@ -224,25 +224,27 @@ async function queueVerificationAttempt(
     kind: "create",
     definition: {
       kind: "task",
-      id: fixtureTaskId,
+      title: fixtureTaskTitle,
       objectiveId: null,
       definition: trialDefinition(expected),
     },
   });
   if (created.status === "unconfirmed") return created;
   assert.equal(created.status, "created", "verification_task_not_created");
-  assert.equal(
-    created.id,
-    fixtureTaskId,
-    "verification_task_identity_mismatch",
-  );
   if (confirmPrincipal)
     assert.ok(confirmPrincipal(), "trial_principal_changed");
   assert.ok(!signal.aborted, "workspace_verification_cancelled");
-  return executeWorkAttemptOperation(access, {
+  const receipt = await executeWorkAttemptOperation(access, {
     kind: "admit",
-    input: { kind: "task", taskId: fixtureTaskId, workspaceId },
+    input: { kind: "task", taskId: created.id, workspaceId },
   });
+  if (receipt.status === "queued")
+    assert.equal(
+      receipt.taskId,
+      created.id,
+      "verification_task_identity_mismatch",
+    );
+  return receipt;
 }
 
 /**
@@ -332,10 +334,7 @@ async function verify(
   const initialIndex = hash(fs.readFileSync(path.join(root, ".git", "index")));
   try {
     const repositoryId = `repository.workspace-${mode}`;
-    const resolved = resolveLocalDefinitionAccess(
-      verified.capability,
-      repositoryId,
-    );
+    const resolved = resolveLocalWorkAccess(verified.capability, repositoryId);
     assert.ok(resolved, "trial_access_unconfirmed");
     const split = {
       ...resolved,
@@ -389,7 +388,6 @@ async function verify(
       if (receipt.status === "unconfirmed" && "recoveryId" in receipt)
         evidence.recoveryId = receipt.recoveryId;
       assert.equal(receipt.status, "queued", "trial_attempt_unconfirmed");
-      assert.equal(receipt.taskId, fixtureTaskId, "trial_attempt_mismatch");
       assert.notEqual("resumed" in receipt && receipt.resumed, true);
       const pair = {
         taskId: receipt.taskId,
@@ -437,7 +435,7 @@ async function verify(
         attemptOutcome,
         roles,
       );
-      if (completion.status === "unconfirmed")
+      if (completion.status === "unconfirmed" && "recoveryId" in completion)
         evidence.recoveryId = completion.recoveryId;
       assert.equal(
         completion.status,
@@ -478,7 +476,6 @@ async function verify(
       )
         evidence.recoveryId = receipt.recoveryId;
       assert.equal(receipt.status, "queued", "preflight_attempt_unconfirmed");
-      assert.equal(receipt.taskId, fixtureTaskId, "preflight_attempt_mismatch");
       assert.notEqual("resumed" in receipt && receipt.resumed, true);
       const pair = { taskId: receipt.taskId, attemptId: receipt.attemptId };
       evidence.preflightAttempt = { ...pair, workspaceId: target };
@@ -523,18 +520,14 @@ async function verify(
       const removed = await executeWorkDefinitionOperation(split, {
         kind: "delete",
         resource: "task",
-        id: fixtureTaskId,
+        id: pair.taskId,
       });
       assert.equal(
         removed.status,
         "deleted",
         "preflight_task_removal_unconfirmed",
       );
-      assert.equal(
-        removed.id,
-        fixtureTaskId,
-        "preflight_task_identity_mismatch",
-      );
+      assert.equal(removed.id, pair.taskId, "preflight_task_identity_mismatch");
       evidence.preflightAttempt = {
         ...pair,
         workspaceId: target,
@@ -593,7 +586,7 @@ async function verify(
       evidence.existingChangesPreserved = true;
     } else {
       step = "verify_isolated_worktree";
-      await waitForSignalDelivery();
+      await waitForWorkTimer("next_turn");
       assert.ok(permitted(), "workspace_verification_scope_changed");
       assertActive();
       const target = workspaceWorktreeTarget(workspaceId);
@@ -657,7 +650,7 @@ async function verify(
       );
 
       step = "merge_workspace";
-      await waitForSignalDelivery();
+      await waitForWorkTimer("next_turn");
       assertActive();
       // 正本の内容を変えずに分岐させ、通常のGitマージで二親を確認する。
       git(root, [
@@ -699,7 +692,7 @@ async function verify(
       evidence.mergeCommit = merge;
 
       step = "delete_workspace";
-      await waitForSignalDelivery();
+      await waitForWorkTimer("next_turn");
       assertActive();
       const discarded = executeWorkspaceRegistrationMutation(
         split,
@@ -824,11 +817,24 @@ function assessFixtureRemoval(
         );
       const works = path.join(area, "works");
       const records = ["decisions", "objectives", "tasks"];
-      assert.deepEqual(fs.readdirSync(works).sort(), records);
+      assert.deepEqual(fs.readdirSync(works).sort(), [
+        "decisions",
+        "format.json",
+        "objectives",
+        "tasks",
+      ]);
+      const pair = evidence.splitAttempt as
+        | { taskId: string; attemptId: string; workspaceId: string }
+        | undefined;
+      if (realTask)
+        assert.match(
+          pair?.taskId ?? "",
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
+        );
       for (const directory of records)
         assert.deepEqual(
           fs.readdirSync(path.join(works, directory)),
-          realTask && directory === "tasks" ? [`${fixtureTaskId}.json`] : [],
+          realTask && directory === "tasks" ? [`${pair?.taskId}.json`] : [],
         );
       assert.ok(
         splitRecovery &&
@@ -842,16 +848,12 @@ function assessFixtureRemoval(
           fs.readFileSync(path.join(paths.config, "coordinator.json"), "utf8"),
           trialCoordinatorConfig,
         );
-        const access = resolveLocalDefinitionAccess(
+        const access = resolveLocalWorkAccess(
           verifiedRoot.capability,
           `repository.workspace-${mode}`,
         );
         assert.ok(access, "fixture_access_unconfirmed");
         assert.equal(access.principalId, createLocalPrincipalId(fixtureEmail));
-        const pair = evidence.splitAttempt as
-          | { taskId: string; attemptId: string; workspaceId: string }
-          | undefined;
-        assert.equal(pair?.taskId, fixtureTaskId);
         assert.equal(
           pair?.workspaceId,
           mode === "direct" ? "direct" : evidence.workspaceId,
@@ -871,7 +873,7 @@ function assessFixtureRemoval(
           outcome,
           roles,
         );
-        if (completion.status === "unconfirmed")
+        if (completion.status === "unconfirmed" && "recoveryId" in completion)
           recoveryId = completion.recoveryId;
         assert.equal(completion.status, "settled");
         assert.deepEqual(completion, evidence.completion);
@@ -1098,7 +1100,7 @@ async function main() {
     }
     try {
       for (const mode of modes) {
-        await waitForSignalDelivery();
+        await waitForWorkTimer("next_turn");
         if (signal.aborted) break;
         const result = await verify(
           parent,
@@ -1123,7 +1125,7 @@ async function main() {
           ? message
           : "workspace_fixture_or_runtime_unavailable";
     }
-    await waitForSignalDelivery();
+    await waitForWorkTimer("next_turn");
     const cleanup =
       !signal.aborted &&
       results.length > 0 &&
@@ -1151,7 +1153,7 @@ async function main() {
         for (const mode of modes) {
           try {
             // 取消を受け取ってから、削除の現物照合を行う。
-            await waitForSignalDelivery();
+            await waitForWorkTimer("next_turn");
             assert.ok(!signal.aborted, "workspace_verification_cancelled");
             const evidence = results.find((result) => result.mode === mode);
             assert.ok(evidence, "fixture_result_missing");
@@ -1189,7 +1191,7 @@ async function main() {
     } catch {
       report.sourceUnchanged = false;
     }
-    await waitForSignalDelivery();
+    await waitForWorkTimer("next_turn");
     const signalsReleased = cancellation.release();
     if (signal.aborted) report.cancellationRequested = true;
     if (!signalsReleased) report.signalListenerCleanupUnconfirmed = true;

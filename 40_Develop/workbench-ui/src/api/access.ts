@@ -1,10 +1,29 @@
 /**
  * 管理画面へAMの表示許可を検査して渡す。
+ * @responsibility 同一オリジンのログイン要求と管理結果の読取りを接続し、表示契約を検査する。
  * @trace ARCH-000013
  * @boundary 同一オリジンのHTTP結果。実行の認可はサーバー側が持つ。
  */
 import { validateManagementResponse } from "./response.ts";
 import { workbenchPath, workbenchRequest } from "./path.ts";
+
+type AccessRoleLabel = "developer" | "manager" | "administrator";
+
+/** 管理画面に渡す利用者一覧と、行ごとの操作の表示許可。 */
+export type WorkbenchManagementUsers = {
+  formToken: string;
+  revision: number;
+  users: {
+    userId: string;
+    username: string;
+    role: AccessRoleLabel;
+    actions: {
+      rename: boolean;
+      changeRoles: readonly AccessRoleLabel[];
+      renewInvitation: boolean;
+    };
+  }[];
+};
 
 /** 同一Originでログインを開始し、満杯なら外部提供元へ遷移しない。 */
 export async function beginExternalLogin(
@@ -57,7 +76,6 @@ const closed = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key));
 
-type AccessRoleLabel = "developer" | "manager" | "administrator";
 function readRoles(value: unknown): readonly AccessRoleLabel[] {
   if (
     !Array.isArray(value) ||
@@ -109,7 +127,9 @@ export function readManagementPermissions(
   };
 }
 
-export function inspectWorkbenchManagementUsers(input: unknown) {
+export function inspectWorkbenchManagementUsers(
+  input: unknown,
+): WorkbenchManagementUsers {
   const value = object(input);
   const { formToken, users, ...result } = value;
   if (
@@ -149,10 +169,6 @@ export function inspectWorkbenchManagementUsers(input: unknown) {
     }),
   };
 }
-
-export type WorkbenchManagementUsers = ReturnType<
-  typeof inspectWorkbenchManagementUsers
->;
 
 export async function requestManagementUsers(signal: AbortSignal) {
   const response = await requestManagementView("users", signal);

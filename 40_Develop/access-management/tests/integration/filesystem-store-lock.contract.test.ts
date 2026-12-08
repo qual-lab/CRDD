@@ -1,5 +1,6 @@
 /**
  * Store Root境界と共通wx接続の正常・残存・解放不明を確認する。
+ * @responsibility 同じ保存先への排他と、許可されないパスや残存ロックへの非干渉を確認する。
  * @trace RFD-IT-021
  * @level IT
  * @scope filesystem-store-root、path-authority、wx-lock

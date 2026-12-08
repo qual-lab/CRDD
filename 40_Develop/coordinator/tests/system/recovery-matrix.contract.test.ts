@@ -173,7 +173,7 @@ test("回復Matrixは署名資格を要求せずNode境界と七形を保持す�
       run: () => Promise<Record<string, unknown>>;
       Failure: new (reason: string, id: string, manual: boolean) => Error;
     };
-    const id = `docker-task.${"a".repeat(64)}.${"b".repeat(64)}.${"c".repeat(64)}`;
+    const id = "docker-task.00000000-0000-4000-8000-aaaaaaaaaaaa";
     if (failure === "recovery")
       injected = new actual.Failure("fixed_recovery_failed", id, true);
     if (failure === "general") injected = new Error("not a public reason");

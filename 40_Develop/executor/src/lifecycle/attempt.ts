@@ -12,7 +12,6 @@ import {
   getAuthenticationDefinition,
   parseProviderResult,
   planExecution,
-  readProviderTaskReviewSummary,
   resolveModelSelection,
   type ExecutionResult,
   type ExecutionPlan,
@@ -29,10 +28,10 @@ import {
 } from "@qual-lab/crdd-docker-isolation";
 import { acquireLock, type LockResult } from "@qual-lab/crdd-lock";
 import {
-  rememberAttemptResourcesClosed,
-  rememberReleasedAttemptCompletion,
+  confirmAttemptResourcesClosed,
+  finalizeAttemptCompletion,
   releaseHomeLease,
-  settleAttemptHomeLease,
+  releaseAttemptHome,
 } from "./cleanup.ts";
 import { createLifecycleControl } from "./execute.ts";
 import type {
@@ -50,6 +49,7 @@ import type {
   AttemptRequest,
   AttemptResultReason,
   AttemptCompletionResult,
+  AttemptTerminalObservation,
   DockerIsolationCommandInput,
   DockerIsolationRuntimeOptions,
   ExecutionRecord,
@@ -301,7 +301,7 @@ async function executeAttempt(
       Array.isArray(providerResult.reviewFindings)
         ? (providerResult.reviewFindings as readonly TaskReviewFinding[])
         : null;
-    reviewSummary = readProviderTaskReviewSummary(providerResult);
+    reviewSummary = providerResult.reviewSummary ?? null;
     resultBytes = output.resultBytes;
     resultSha256 = output.resultSha256;
     return true;
@@ -628,9 +628,7 @@ async function executeAttempt(
   }
 
   let homeLeaseReleased = false;
-  let completedObservation:
-    | import("./types.ts").AttemptTerminalObservation
-    | null = null;
+  let completedObservation: AttemptTerminalObservation | null = null;
   let finalResult: AttemptCompletionResult;
   try {
     try {
@@ -742,7 +740,7 @@ async function executeAttempt(
         acceptProviderOutput(providerOutput);
       }
       providerOutput = null;
-      const observation = Object.freeze({
+      let observation: AttemptTerminalObservation = Object.freeze({
         operationId: plan.operationId,
         resourceSnapshot,
         recoveryId: recovery.recoveryId,
@@ -760,7 +758,7 @@ async function executeAttempt(
         networksAbsent;
       if (resourcesClosed) {
         try {
-          rememberAttemptResourcesClosed(
+          observation = confirmAttemptResourcesClosed(
             observation,
             record.homeLease,
             plan.stableLogicalHomeBindingHash,
@@ -771,12 +769,7 @@ async function executeAttempt(
         }
       }
       record.homeLeaseReleaseAttempted = resourcesClosed;
-      completedObservation = settleAttemptHomeLease(
-        record.homeLease,
-        observation,
-        plan.stableLogicalHomeBindingHash,
-        resourcesClosed,
-      );
+      completedObservation = releaseAttemptHome(observation);
       homeLeaseReleased = completedObservation.homeLeaseReleased;
       record.homeLeaseReleased = homeLeaseReleased;
       try {
@@ -857,7 +850,7 @@ async function executeAttempt(
   }
   try {
     if (completedObservation) {
-      rememberReleasedAttemptCompletion(
+      finalResult = finalizeAttemptCompletion(
         finalResult,
         completedObservation,
         reviewSummary ?? undefined,
@@ -914,7 +907,8 @@ export function start(
     !plan ||
     !isAttemptPlanValid(plan) ||
     !id ||
-    id.stableLogicalHomeBindingHash !== plan.stableLogicalHomeBindingHash ||
+    readOwnDataProperty(recovery, "homeBinding") !==
+      plan.stableLogicalHomeBindingHash ||
     !capability ||
     typeof capability !== "object"
   ) {
@@ -929,6 +923,7 @@ export function start(
   }
   const reference = Object.freeze({
     recoveryId: id.token,
+    homeBinding: plan.stableLogicalHomeBindingHash,
     recoveryCapability: capability,
   });
   let acquisition: LockResult<HomeLease> | null = null;
@@ -2274,15 +2269,13 @@ export function parseModelSelection(value: unknown): ModelSelection | null {
 function parseAttemptRecoveryReference(token: unknown) {
   if (typeof token !== "string") return null;
   const match =
-    /^docker-task\.([a-f0-9]{64})\.([a-f0-9]{64})\.([a-f0-9]{64})$/u.exec(
+    /^docker-task\.([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/u.exec(
       token,
     );
   return match
     ? {
         token,
-        stableLogicalHomeBindingHash: match[1],
-        operationNonce: match[2],
-        baseHash: match[3],
+        operationNonce: match[1],
       }
     : null;
 }
@@ -2410,20 +2403,20 @@ export function isAttemptFailureReason(
  * @effect N/A: メモリ内の内容検査とHash計算のみ。
  * @invariant 呼出しのタイミングと失敗の確定は実行Ownerが所有する。
  */
-export function parseAttemptOutput(
+function parseAttemptOutput(
   plan: AttemptPlan,
   execution: NonNullable<IsolationCommandResult["observation"]>,
   stdoutBytes: number,
-): Readonly<{
-  result: ExecutionResult<"task" | "advice" | "probe">;
-  resultSha256: string | null;
-  resultBytes: number;
-}> {
-  const result = parseProviderResult(plan.providerPlan, {
-    stdout: execution.stdout,
-    stderr: execution.stderr,
-    exitCode: execution.status,
-  });
+) {
+  const result = parseProviderResult(
+    plan.providerPlan,
+    {
+      stdout: execution.stdout,
+      stderr: execution.stderr,
+      exitCode: execution.status,
+    },
+    "with_review_summary",
+  );
   return Object.freeze({
     result,
     resultSha256:
@@ -2621,7 +2614,7 @@ export function createCompletionResult(
  * @precondition 「execution: NonNullable<IsolationCommandResult["observation"]> | null、purpose: string、provider: "codex" | "claude"」がconvertCommandResultの入力契約を満たす。
  * @postcondition convertCommandResultの責務を完了した結果だけを返す。
  * @effect N/A: convertCommandResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
- * @failure N/A: convertCommandResultは独自の失敗分岐を所有しない。
+ * @failure 技術分類に応じた固定の失敗理由を返す。非ゼロ終了なのに元の観測がなければ例外とする。
  * @invariant convertCommandResultは入力から導いた結果以外の共有状態を変更しない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
  * @security convertCommandResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。

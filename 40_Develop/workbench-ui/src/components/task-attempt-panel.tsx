@@ -1,5 +1,6 @@
 /**
  * 単発Taskの保存済み試行を照会し、利用者が選んだ実行操作だけを送る。
+ * @responsibility 試行状態・レビュー結果・実行可能な操作を表示し、明示された操作だけを送信する。
  * @packageDocumentation
  * @trace ARCH-000012
  * @boundary 同一オリジンの登録・実行API。別対象への切替や再送はしない。
@@ -348,7 +349,7 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
   const current = page?.scope === scope ? page : undefined;
   const tasks =
     current?.value?.tasks.filter((task) => task.objectiveId === null) ?? [];
-  const taskId = tasks.some((task) => task.taskId === selected) ? selected : "";
+  const chosen = tasks.find((task) => task.taskId === selected);
   const openPage = (next: string) => {
     setSelected("");
     setCursor(next);
@@ -366,13 +367,19 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
         <label>
           単発Task
           <select
-            value={taskId}
+            value={chosen?.taskId ?? ""}
             onChange={(event) => setSelected(event.target.value)}
           >
             <option value="">Taskを選択</option>
             {tasks.map((task) => (
               <option key={task.taskId} value={task.taskId}>
-                {task.taskId}
+                {task.title}
+                {tasks.some(
+                  (other) =>
+                    other.taskId !== task.taskId && other.title === task.title,
+                )
+                  ? ` (${task.taskId})`
+                  : ""}
               </option>
             ))}
           </select>
@@ -394,8 +401,13 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
       <button type="button" onClick={() => setRevision((value) => value + 1)}>
         Task一覧を更新
       </button>
-      {taskId && (
-        <StandaloneTaskAttempt key={taskId} {...props} taskId={taskId} />
+      {chosen && (
+        <StandaloneTaskAttempt
+          key={chosen.taskId}
+          {...props}
+          taskId={chosen.taskId}
+          title={chosen.title}
+        />
       )}
     </section>
   );
@@ -409,7 +421,8 @@ function StandaloneTaskAttempt({
   workspaceRefresh,
   generation,
   taskId,
-}: TaskPanelContext & { taskId: string }) {
+  title,
+}: TaskPanelContext & { taskId: string; title: string }) {
   const [revision, setRevision] = useState(0);
   const scope = JSON.stringify([revision, refresh]);
   const [attempt, setAttempt] = useState<{
@@ -494,7 +507,7 @@ function StandaloneTaskAttempt({
   };
   return (
     <section>
-      <h4>{taskId}の最新試行</h4>
+      <h4>{title}の最新試行</h4>
       {!current ? (
         <p>試行を確認しています。</p>
       ) : value === undefined ? (

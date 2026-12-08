@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync, sign as signData } from "node:crypto";
+import { generateKeyPairSync, sign } from "node:crypto";
 import fs, { existsSync } from "node:fs";
 import {
   lstat,
@@ -27,12 +27,13 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+// HTTPの待受とnode:netで空きポートを調べる同名の関数を区別する。
 import { createServer as createHttpServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import {
   closeOwnedBrowserProcessTree,
@@ -42,6 +43,7 @@ import { build } from "vite";
 import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selection.ts";
 // Serverの読取りを同一プロセスで観測する明示システム試験だけの接続。
 import { startWorkbench } from "../../../crdd-server/src/app.ts";
+import { ConfiguredGitHosts } from "../../../crdd-server/src/git-host/configuration.ts";
 import { prepareSharedAccessBrowserFixture } from "../../../crdd-server/tests/support/shared-access-browser.ts";
 
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
@@ -132,7 +134,7 @@ async function prepareBrowserLogin(t: test.TestContext, gitHost = false) {
         return Response.json({
           access_token: "synthetic-workbench-access-token",
           token_type: "Bearer",
-          id_token: `${payload}.${signData("sha256", Buffer.from(payload), keys.privateKey).toString("base64url")}`,
+          id_token: `${payload}.${sign("sha256", Buffer.from(payload), keys.privateKey).toString("base64url")}`,
         });
       }
       if (
@@ -376,7 +378,7 @@ test("Workbenchは実行目標の進捗を古い選択や別リポジトリか�
             returnByValue: true,
           },
         );
-      if (typeof result !== "string") await delay(100);
+      if (typeof result !== "string") await timers.setTimeout(100);
     }
     assert.equal(typeof result, "string");
     assert.deepEqual(JSON.parse(String(result)), {
@@ -506,7 +508,7 @@ async function readBrowserEndpoint(profile: string, child: ChildProcess) {
     } catch {
       /* 起動中の未完成Fileだけ再観測する。 */
     }
-    await delay(100);
+    await timers.setTimeout(100);
   }
   throw new Error("shared_access_browser_start_timeout");
 }
@@ -906,7 +908,7 @@ async function reloadBrowserDocument(
       )
         throw error;
     }
-    await delay(100);
+    await timers.setTimeout(100);
   }
   throw new Error("shared_access_browser_reload_ready_unconfirmed");
 }
@@ -930,7 +932,7 @@ async function waitForBrowserCondition(pageUrl: string, expression: string) {
       )
         throw error;
     }
-    await delay(100);
+    await timers.setTimeout(100);
   }
   throw new Error("browser_shared_session_condition_unconfirmed");
 }
@@ -1361,7 +1363,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
               port: browserLogin.port,
               loginProviders: browserLogin.loginProviders,
               sharedRepositoryRoots: [directory],
-              gitHosts: [
+              gitHosts: new ConfiguredGitHosts([
                 {
                   provider: "github",
                   host: "github.com",
@@ -1370,7 +1372,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
                     clientSecret: "synthetic-browser-git-secret",
                   },
                 },
-              ],
+              ]),
               mcpOAuth: createBrowserOAuthFixture(),
             },
             { issuer: googleIssuer, subject: browserLoginSubject },
@@ -1485,7 +1487,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             value.type === "page" && value.url === `${handle.baseUrl}/`,
         );
         pageUrl = target?.webSocketDebuggerUrl ?? null;
-        if (!pageUrl) await delay(100);
+        if (!pageUrl) await timers.setTimeout(100);
       }
       assert.ok(pageUrl, "shared_access_browser_page_unavailable");
       let browserSession: string | null = null;
@@ -1831,7 +1833,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           });
           status = session.status;
           await session.text();
-          if (status !== 401) await delay(100);
+          if (status !== 401) await timers.setTimeout(100);
         }
         assert.equal(status, 401);
         return;
@@ -2736,7 +2738,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           attempt < 10 && reloaded === undefined;
           attempt++
         ) {
-          await delay(250);
+          await timers.setTimeout(250);
           try {
             reloaded = await requestBrowser(pageUrl, "Runtime.evaluate", {
               expression: `(async()=>{const end=Date.now()+10000;while(Date.now()<end){if(document.querySelector('form[action="/api/session/login/google"]'))return{reconnect:true,bodyAbsent:!document.querySelector('#artifact-detail'),storageEmpty:localStorage.length===0&&sessionStorage.length===0};await new Promise(r=>setTimeout(r,40));}return{reconnect:false};})()`,

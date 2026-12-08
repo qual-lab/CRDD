@@ -24,11 +24,11 @@ import test from "node:test";
  */
 test("Workbenchの活動Readerは業務Ownerへ直接接続する", () => {
   const source = fs.readFileSync(
-    new URL("../../src/service/execution-activity.ts", import.meta.url),
+    new URL("../../src/service/activity.ts", import.meta.url),
     "utf8",
   );
   assert.match(
     source,
-    /export async function readAuthorizedExecutionActivity[\s\S]*?const \{ queryActivity \} = await import\(\s*"@qual-lab\/crdd-coordinator"/u,
+    /async function readActivityForTargets[\s\S]*?const \{ queryActivity \} = await import\(\s*"@qual-lab\/crdd-coordinator"/u,
   );
 });

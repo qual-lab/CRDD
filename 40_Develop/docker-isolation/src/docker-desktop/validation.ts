@@ -7,13 +7,15 @@
  * @boundary 技術入力・通知の値契約だけ。永続化と実資源観測は別Owner。
  */
 
-import type { RepairCheckpoint } from "./types.ts";
-import type { RepairAction } from "./types.ts";
-import type { RepairDisposalCheckpoint } from "./types.ts";
 import { types } from "node:util";
-import type { DirectoryIdentity } from "./types.ts";
-import type { DirectoryObservation } from "./types.ts";
-import type { RepairRetentionTargets } from "./types.ts";
+import type {
+  DirectoryIdentity,
+  DirectoryObservation,
+  RepairAction,
+  RepairCheckpoint,
+  RepairDisposalCheckpoint,
+  RepairRetentionTargets,
+} from "./types.ts";
 
 /**
  * 有限な修復checkpointを独立した凍結DTOへ復号する。

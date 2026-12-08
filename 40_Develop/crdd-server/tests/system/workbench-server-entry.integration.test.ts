@@ -22,6 +22,7 @@ import {
 } from "node:fs/promises";
 import {
   type ClientRequest,
+  // HTTPとHTTPSの同名の待受・要求関数を区別する。
   createServer as createHttpServer,
   request as httpRequest,
   type IncomingHttpHeaders,
@@ -40,13 +41,14 @@ import {
   readHostInitializationState,
 } from "@qual-lab/crdd-access-management";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
+import { startCrddServer, startWorkbench } from "../../src/app.ts";
+import { ConfiguredGitHosts } from "../../src/git-host/configuration.ts";
+import { inspectServerPublicOrigin } from "../../src/service/configuration.ts";
+import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import {
   prepareAccessStore,
   syntheticSharedEnvironment,
 } from "../support/access-store.ts";
-import { startCrddServer, startWorkbench } from "../../src/app.ts";
-import { inspectServerPublicOrigin } from "../../src/service/configuration.ts";
-import { MCP_COORDINATOR_PROTOCOL_VERSION } from "../fixtures/sdk-request.ts";
 import { asMcpFixtureFactory } from "../support/mcp-factory.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
 
@@ -121,14 +123,8 @@ async function verifyUnifiedMcpJoin(
   });
   const name = "crdd.test.unified-mcp-factory";
   const key = Symbol.for(name);
-  const realOAuth = new URL(
-    "../../src/transport/mcp-oauth.ts",
-    import.meta.url,
-  );
-  const sharedTransport = new URL(
-    "../../src/transport/shared-server.ts",
-    import.meta.url,
-  );
+  const realOAuth = new URL("../../src/session/mcp-oauth.ts", import.meta.url);
+  const app = new URL("../../src/app.ts", import.meta.url);
   const stub =
     "data:text/javascript," +
     encodeURIComponent(
@@ -150,10 +146,10 @@ async function verifyUnifiedMcpJoin(
   Reflect.set(globalThis, key, factory);
   const hooks = registerHooks({
     resolve(specifier, context, next) {
-      if (context.parentURL === sharedTransport.href) {
-        if (specifier === "./mcp-server.ts")
+      if (context.parentURL === app.href) {
+        if (specifier === "./transport/mcp.ts")
           return { url: stub, shortCircuit: true };
-        if (specifier === "./mcp-oauth.ts")
+        if (specifier === "./session/mcp-oauth.ts")
           return { url: oauthStub, shortCircuit: true };
       }
       return next(specifier, context);
@@ -189,7 +185,7 @@ async function verifyUnifiedMcpJoin(
       },
     },
     sharedRepositoryRoots: [workingDirectory],
-    gitHosts: [
+    gitHosts: new ConfiguredGitHosts([
       {
         host: "github.com",
         provider: "github",
@@ -198,7 +194,7 @@ async function verifyUnifiedMcpJoin(
           clientSecret: "synthetic-secret",
         },
       },
-    ],
+    ]),
     mcpOAuth: {
       clients: [
         { id: "synthetic", redirects: ["http://127.0.0.1:18443/callback"] },
@@ -1454,6 +1450,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
         try {
           const address = occupyingListener.address();
           assert.ok(address && typeof address !== "string");
+          const callerFetch = globalThis.fetch;
           await assert.rejects(
             startSharedFixture({
               workingDirectory: startup,
@@ -1462,6 +1459,7 @@ for (const mode of ["localhost", "public", "tls"] as const) {
             }),
             { code: "EADDRINUSE" },
           );
+          assert.equal(globalThis.fetch, callerFetch);
           await assert.rejects(readFile(serverLock), { code: "ENOENT" });
         } finally {
           await new Promise<void>((resolve, reject) =>

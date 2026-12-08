@@ -19,6 +19,7 @@ import {
   PROVIDER_AUTHENTICATION_INPUT_NOTICE,
 } from "../../src/lifecycle/authentication.ts";
 import {
+  // 内部実装のauthenticateProviderと、公開要求を受ける同名関数を区別する。
   authenticateProvider as authenticateFromApi,
   getAuthenticationStatus,
 } from "../../src/api.ts";

@@ -340,13 +340,18 @@ test("低推論選定を固定計画と元Executorの再開始拒否へ接続す
   );
   const firstStart = prepared.plan.executor.start({
     managementCapability: fixture.managementCapability,
-    reference: { recoveryId: "invalid", recoveryCapability: {} },
+    reference: {
+      recoveryId: "invalid",
+      recoveryCapability: {},
+      homeBinding: "",
+    },
   });
   assert.equal(firstStart.status, "blocked");
   const duplicateStart = prepared.plan.executor.start({
     managementCapability: fixture.managementCapability,
     reference: {
-      recoveryId: `docker-task.${prepared.plan.stableLogicalHomeBindingHash}.${"1".repeat(64)}.${"2".repeat(64)}`,
+      recoveryId: "docker-task.11111111-2222-4333-8444-555555555555",
+      homeBinding: prepared.plan.stableLogicalHomeBindingHash,
       recoveryCapability: {},
     },
   });

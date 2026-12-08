@@ -1,5 +1,6 @@
 /**
  * Architecture文書の共通値と各成果物固有の解析モデルを定義する。
+ * @responsibility 分析・定義・統合・詳細テンプレートの構造と検査要求を型で区別する。
  * @packageDocumentation
  * @trace ARCH-000008
  */

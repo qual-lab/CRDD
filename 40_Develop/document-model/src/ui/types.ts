@@ -3,7 +3,7 @@
  * @responsibility 取得済み文書の明示された内容と出典を保持する。
  * @trace ARCH-000008
  */
-import type { parseDiagramDisposition } from "../artifact/phase-diagrams.ts";
+import type { DiagramDispositionParseResult } from "../artifact/phase-diagrams.ts";
 import type {
   ArtifactModel,
   ArtifactSource,
@@ -94,7 +94,7 @@ export type UiAnalysis = UiDocument &
  * @trace ARCH-000008
  */
 export type UiIndex = Readonly<{
-  diagramContract: ReturnType<typeof parseDiagramDisposition>;
+  diagramContract: DiagramDispositionParseResult;
   artifact: ArtifactModel;
   source: ArtifactSource;
   tableRows: readonly DocumentTableRow[];

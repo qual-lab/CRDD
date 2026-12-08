@@ -79,6 +79,8 @@ export type {
   WorkingChanges,
   WorkingFile,
   WorkspaceMergeResult,
+  WorktreeResult,
+  WorktreeTarget,
 } from "./repository/types.ts";
 export { readGitUser } from "./repository/user.ts";
 export {
@@ -87,11 +89,10 @@ export {
   unstagePaths,
 } from "./repository/working-directory.ts";
 export {
-  createWorktree,
   getWorktree,
-  removeWorktree,
   workspaceWorktreeTarget,
-} from "./worktree/crud.ts";
+} from "./repository/worktree-target.ts";
+export { createWorktree, removeWorktree } from "./worktree/crud.ts";
 export { observeWorkspacePlacement } from "./worktree/placement.ts";
 export {
   accessWorkspaceIgnore,
@@ -101,6 +102,4 @@ export {
 export type {
   WorktreeCreateRequest,
   WorktreeRemoveRequest,
-  WorktreeResult,
-  WorktreeTarget,
 } from "./worktree/types.ts";

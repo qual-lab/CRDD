@@ -13,7 +13,6 @@ export type {
   WorkObjectiveProgress,
   WorkTaskPage,
 } from "@qual-lab/crdd-execution-model";
-export type { ManagementResult, ManagementView } from "./service/access.ts";
 export type { AiSelectionView } from "./service/configuration.ts";
 export type {
   OwnerArtifactCatalog,
@@ -26,8 +25,9 @@ export type {
   RegisteredWorkspaceTree,
   WorkspaceStagingDiffResponse,
 } from "./service/workspace.ts";
-export type { WorkbenchHttpRoute } from "./transport/api-server.ts";
+export type { ManagementResult, ManagementView } from "./session/access.ts";
 export type {
   AiSelectionResourceResponse,
-  ViewResponse,
-} from "./transport/api-types.ts";
+  ServerViewResponse,
+  WorkbenchHttpRoute,
+} from "./transport/http.ts";

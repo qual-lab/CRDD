@@ -50,7 +50,7 @@ test("三つの公開CLI入口はTaskの不正引数と未知コマンドを同�
     for (const [args, reason] of [
       [
         ["run", "task", "--invalid", "--json"],
-        "coordinator_launch_arguments_invalid",
+        "coordinator_launch_mode_invalid",
       ],
       [["unsupported", "--json"], "coordinator_launch_mode_invalid"],
     ] as const) {
@@ -121,7 +121,7 @@ test("認証は解除throwと非releasedでも一次結果と回復参照を保�
    const operation=async()=>{calls++;return result;};
    const {isSupportedNodeRuntime,PROVIDER_AUTHENTICATION_INPUT_NOTICE}=actual;
    const getAuthenticationStatus=operation,authenticateProvider=()=>{throw Error("unexpected_login");};
-   const bindTaskCliCancellationSignals=()=>({status:"bound",unbind:()=>{if(${JSON.stringify(failure)}==="throw")throw Error("PRIVATE_DETAIL");return {status:"unknown"};}});
+   const bindCliCancellationSignals=()=>({status:"bound",unbind:()=>{if(${JSON.stringify(failure)}==="throw")throw Error("PRIVATE_DETAIL");return {status:"unknown"};}});
    ${declarations}
    await runAuthenticationCommand(["status","codex","--json"]);
    if(calls!==1)throw Error("incorrect_call_count");`;
@@ -153,84 +153,6 @@ test("認証は解除throwと非releasedでも一次結果と回復参照を保�
     assert.ok(result.cliReason);
     assert.equal(child.stdout.trim().split("\n").length, 1);
     assert.doesNotMatch(child.stdout + child.stderr, /PRIVATE_DETAIL/);
-  }
-});
-
-/**
- * Task引数の拒否を廃止したParserでなく本番受付から確認する。
- * @responsibility 不正引数ではstdin読取り・Task開始前に終了することを確認する。
- * @trace PRL-IT-012
- * @precondition 実CLI関数と空の標準入力。
- * @stimulus 省略、重複、旧形式と順序違いを渡す。
- * @observation 終了値と一件の固定JSON。
- * @oracle exit64、task_arguments_invalid。stdinが空でも入力解析へ進まない。
- * @cleanup 子Processの終了を待つ。Filesystem生成なし。
- * @boundary 実CLI受付。Docker・認証・外部AIは使わない。
- */
-test("Taskの不正引数は本番入口で標準入力を読む前に拒否する", () => {
-  const commandUrl = pathToFileURL(
-    path.join(repositoryRoot, "40_Develop/coordinator/src/cli/command.ts"),
-  ).href;
-  for (const args of [
-    [],
-    ["--json"],
-    ["--request-stdin"],
-    ["--request-stdin", "--request-stdin"],
-    ["--request", "synthetic"],
-    ["--json", "--request-stdin"],
-  ]) {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `const {runTaskCommand}=await import(${JSON.stringify(commandUrl)}); await runTaskCommand(${JSON.stringify(args)});`,
-      ],
-      { cwd: repositoryRoot, input: "", encoding: "utf8", timeout: 10000 },
-    );
-    assert.equal(result.status, 64, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), {
-      command: "task",
-      status: "blocked",
-      reason: "task_arguments_invalid",
-    });
-  }
-});
-
-/**
- * 移管したReaderの上限・UTF-8・重複JSON拒否を実stdinで確認する。
- * @responsibility 128KiB境界と不正入力の同じ拒否理由を維持する。
- * @trace PRL-IT-012
- * @precondition 単独Readerを子Processで読み込み、合成内容だけを渡す。
- * @stimulus 上限一致、上限超過、不正UTF-8、重複keyを渡す。
- * @observation 固定結果と子Process終了。
- * @oracle 上限一致はok、他は既存の入力失敗理由。
- * @cleanup 子Process終了。保存物なし。
- * @boundary OS標準入力とReader。AI・Docker・認証なし。
- */
-test("移管したTask Readerは128KiBと厳格な入力拒否を維持する", () => {
-  const readerUrl = pathToFileURL(
-    path.join(repositoryRoot, "40_Develop/coordinator/src/cli/command.ts"),
-  ).href;
-  const exact = JSON.stringify({ value: "x".repeat(128 * 1024 - 12) });
-  assert.equal(Buffer.byteLength(exact), 128 * 1024);
-  for (const [input, expected] of [
-    [exact, "ok"],
-    [`${exact} `, "task_request_too_large"],
-    [Buffer.from([255]), "task_request_invalid_utf8"],
-    ['{"value":1,"value":2}', "task_request_invalid_json"],
-  ] as const) {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `const {readBoundedTaskRequestFromStdin}=await import(${JSON.stringify(readerUrl)});try {readBoundedTaskRequestFromStdin();process.stdout.write("ok")}catch(error){process.stdout.write(error.message)}`,
-      ],
-      { cwd: repositoryRoot, input, encoding: "utf8", timeout: 10000 },
-    );
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, expected);
   }
 });
 
@@ -356,7 +278,7 @@ test("Coordinatorの公開Rootは旧Packageと自己迂回を参照しない", (
   }
   for (const reference of [
     'import("../../crdd-server/src/service/workspace.ts")',
-    'import type { ViewResponse } from "@qual-lab/crdd-server"',
+    'import type { ServerViewResponse } from "@qual-lab/crdd-server"',
     'import "@qual-lab/crdd-server/cli"',
     'import type { Target } from "@qual-lab/crdd-server/api"',
     '"@qual-lab/crdd-server": "file:../crdd-server"',
@@ -391,24 +313,6 @@ test("配布CLIの上位配送は入力拒否契約を保持する", () => {
     "--principal-id",
     "local.email.fixture@example.invalid",
   ];
-  for (const [input, reason] of [
-    ["{", "task_request_invalid_json"],
-    ['{"requestId":"one","requestId":"two"}', "task_request_invalid_json"],
-    [Buffer.from([255]), "task_request_invalid_utf8"],
-    ["x".repeat(128 * 1024 + 1), "task_request_too_large"],
-    ["{}", "task_workspace_request_required"],
-  ] as const) {
-    const result = spawnSync(process.execPath, [launcher, ...taskArguments], {
-      input,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 15_000,
-    });
-    assert.equal(result.error, undefined);
-    assert.equal(result.status, 2, result.stderr);
-    assert.equal(result.stdout.trim().split("\n").length, 1);
-    assert.equal(JSON.parse(result.stdout).reason, reason);
-  }
   // Node拒否は表示形式にかかわらず操作前に停止する。
   for (const args of [["capabilities", "--json"], taskArguments]) {
     const script = `Object.defineProperty(process.versions,"node",{value:"24.11.0"});process.argv=[process.execPath,${JSON.stringify(launcher)},...${JSON.stringify(args)}];await import(${JSON.stringify(pathToFileURL(launcher).href)});`;
@@ -481,17 +385,16 @@ test("Coordinator SourceのSymbol登録は実File集合と一致する", () => {
  * @responsibility 旧Pathの中継と実行側からのCLI逆参照を検出する。
  * @trace PRL-IT-012
  * @precondition 現Sourceを読取り可能である。
- * @stimulus CLI集合・診断・回復・同意の接続を読む。
+ * @stimulus 管理CLIのファイル集合と診断・回復の接続を読む。
  * @observation File名集合と本番import・関数所在。
- * @oracle 引数受付・単発実行の接続だけを持ち、診断・状態Readerの実処理をCLIが所有しない。
+ * @oracle 引数受付、表示、既存の管理操作への接続を持ち、診断と状態読取りの実処理をCLIが所有しない。
  * @cleanup N/A: Source読取りのみ。
  * @boundary PRL-IT-012=Direct Boundary: Source責務配置と依存方向。
  */
-test("CLIは受付・表示と取消に閉じ実Ownerから逆参照されない", () => {
+test("管理CLIは引数受付と表示を所有し、診断・回復側から逆参照されない", () => {
   const root = path.join(repositoryRoot, "40_Develop/coordinator/src");
   assert.deepEqual(fs.readdirSync(path.join(root, "cli")).sort(), [
     "command.ts",
-    "task.ts",
   ]);
   /**
    * 検査対象Source本文を読取り専用で取得する。
@@ -509,13 +412,11 @@ test("CLIは受付・表示と取消に閉じ実Ownerから逆参照されない
     read("lifecycle/environment.ts"),
     /from ["']\.\.\/cli\//u,
   );
-  for (const file of ["cli/command.ts", "cli/task.ts"])
-    assert.doesNotMatch(
-      read(file),
-      /storage\/settlement-store|function currentRecoveryOperationRoot/u,
-      file,
-    );
   const command = read("cli/command.ts");
+  assert.doesNotMatch(
+    command,
+    /storage\/settlement-store|function currentRecoveryOperationRoot/u,
+  );
   assert.match(command, /from "\.\.\/api\.ts"/u);
   const technicalImports = [
     ...command.matchAll(

@@ -34,7 +34,7 @@ Gitの作業ツリーを分けることと、AI実行環境の隔離は別であ
 | Executor／Docker Isolation／AI Adapter | 提供元の計画と実行、環境・実行資源の技術的な隔離、取消、回収。借りた作業ツリーの寿命やGit採否は扱わない。 |
 | Access Management | 共有での主体・登録・ロールの管理。Gitホストでの内容権限とは区別する。 |
 
-CoordinatorはServerを参照しない。CLIの `run task` は単体の単発試行を一件実行するが、公開入口の引継ぎや調停の常駐処理は代行しない。入力と結果は[現行のCLI手順](../../../19_Workflows/01_Coordinator_Runtime.md)に従う。
+CoordinatorはServerを参照しない。Workbench Serverが公開受付と引継ぎを担当する。Coordinator CLIは診断・認証・回復・保守の操作を扱う。
 
 ## 4. 配置とRoot解決
 
@@ -74,7 +74,7 @@ CoordinatorはServerを参照しない。CLIの `run task` は単体の単発試
 
 ### 単発Taskの試行と回復
 
-単発TaskもObjective配下のTaskも、指定した作業領域で通常の試行として扱う。RESTとMCPは同じ実行サービスへ渡し、CLIの `run task` は単発Taskの試行を一回だけ動かす。専用の相談・編集依頼は設けない。受付後の照会と取消はTask ID・試行IDを使い、作業領域の待機行列にはその二つだけを入れる。保存の正本は[分割保存](../execution-model/03_Repository_Storage.md#分割保存)、公開結果は[Serverの契約](../workbench-server/01_Architecture.md)に従う。
+単発TaskもObjective配下のTaskも、指定した作業領域で通常の試行として扱う。RESTとMCPは同じサーバーの実行サービスへ渡す。専用の相談・編集依頼は設けない。受付後の照会と取消はTask ID・試行IDを使い、作業領域の待機行列にはその二つだけを入れる。保存の正本は[分割保存](../execution-model/03_Repository_Storage.md#分割保存)、公開結果は[Serverの契約](../workbench-server/01_Architecture.md)に従う。
 
 開始と再入場は、所属リポジトリ・作業領域の配置と現在の認可を確認する。実行対象は選んだ作業領域のツリーであり、所属リポジトリや起動位置へ暗黙に切り替えない。実行枠は作業領域ごとに取り、終了確認前の別の実行を許可しない。取消の受理、実行の終了、資源の回収、終端保存は別に判定する。結果不明なら元の試行・回復参照を保ち、観測できない停止を不存在として扱わない。失効した利用者へ結果や回復参照を返さない。
 

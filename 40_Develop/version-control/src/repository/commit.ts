@@ -6,8 +6,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import type { WorktreeGitContext } from "../worktree/types.ts";
-import { observeWorkspaceGitTarget } from "../worktree/crud.ts";
 import { executeGit } from "../git/execute.ts";
 import { resolveVerifiedRepositoryRoot, type Repository } from "./location.ts";
 import type {
@@ -15,6 +13,10 @@ import type {
   ChangesResult,
   CommitTemporary,
 } from "./types.ts";
+import {
+  observeWorkspaceGitTarget,
+  type WorktreeGitContext,
+} from "./worktree-target.ts";
 
 // 既存一時領域のexact再入場Identity。業務候補の分類ではない。
 const COMMIT_TEMPORARY_PREFIX = "commit-index-";

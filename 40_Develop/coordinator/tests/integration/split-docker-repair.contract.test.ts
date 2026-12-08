@@ -1,5 +1,6 @@
 /**
  * 公開修復の開始・回復・保持と分割保存の接続を実ファイルで反証する。
+ * @responsibility Dockerの修復を準備し、失敗時にも同じ回復参照を保って再入場できることを確認する。
  * @trace ERB-IT-014
  * @level IT
  * @boundary .crdd/testsの自己生成Root、実Gitと実Writer。Dockerと資源処置は代役だけ。
@@ -15,7 +16,8 @@ import * as model from "@qual-lab/crdd-execution-model";
 import * as executor from "@qual-lab/crdd-executor";
 import { getRepository } from "@qual-lab/crdd-version-control";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
-import { prepareFixtureWorkStorage } from "../../../execution-model/tests/support/work-storage-fixture.ts";
+import { workWriteRecoveryFixtureName } from "../support/contract-assertions.ts";
+import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
 const actions = [
   "stop_runtime",
@@ -310,13 +312,9 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
     }),
   ];
   let api: typeof import("../../src/api.ts");
-  let observeFailure: typeof import("../../src/lifecycle/environment.ts")["observeDockerRepairPublicationFailure"];
   let render: typeof import("../../src/cli/command.ts")["renderDockerRecoveryDoctorReport"];
   try {
     api = await import("../../src/api.ts");
-    ({ observeDockerRepairPublicationFailure: observeFailure } = await import(
-      "../../src/lifecycle/environment.ts"
-    ));
     ({ renderDockerRecoveryDoctorReport: render } = await import(
       "../../src/cli/command.ts"
     ));
@@ -412,11 +410,12 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   const oldRecord = fs.readFileSync(current.file);
   assert.deepEqual(await confirmed(completed.recoveryId), completed);
   assert.deepEqual(fs.readFileSync(current.file), oldRecord);
-  assert.equal(
-    (await api.repairDockerRuntime(null, current.context, current.signal))
-      .completionConfirmed,
-    true,
+  const nextRepair = await api.repairDockerRuntime(
+    null,
+    current.context,
+    current.signal,
   );
+  assert.equal(nextRepair.completionConfirmed, true, nextRepair.reason);
   assert.equal(started, 2);
   assert.deepEqual(await confirmed(completed.recoveryId), completed);
   assert.equal(started, 2);
@@ -551,11 +550,14 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   );
   const rename = fs.renameSync;
   const remove = fs.rmSync;
+  let pendingBeforeFailure: Buffer | undefined;
+  let lockBeforeFailure: Buffer | undefined;
   const stopPublication = t.mock.method(
     fs,
     "renameSync",
     (from: fs.PathLike, to: fs.PathLike) => {
       if (from === pending && to === current?.file) {
+        pendingBeforeFailure = fs.readFileSync(pending);
         revoked = true;
         throw Error("fixture_publication_unknown");
       }
@@ -566,7 +568,10 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
     fs,
     "rmSync",
     (...args: Parameters<typeof remove>) => {
-      if (args[0] === lock) throw Error("fixture_release_unknown");
+      if (args[0] === lock) {
+        lockBeforeFailure = fs.readFileSync(lock);
+        throw Error("fixture_release_unknown");
+      }
       return remove(...args);
     },
   );
@@ -589,26 +594,57 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
     JSON.stringify(incomplete),
     /publication|generation|lockReference/u,
   );
+  assert.ok(pendingBeforeFailure && lockBeforeFailure);
+  assert.deepEqual(fs.readFileSync(pending), pendingBeforeFailure);
+  const pendingId = JSON.parse(pendingBeforeFailure.toString()).record
+    .recoveryId;
+  assert.match(pendingId, /^docker-repair\./u);
+  assert.deepEqual(fs.readFileSync(lock), lockBeforeFailure);
   assert.equal(
-    observeFailure(current.context.rootCapability, incomplete),
-    null,
+    JSON.stringify(incomplete).includes(
+      JSON.parse(lockBeforeFailure.toString()).generation,
+    ),
+    false,
   );
   revoked = false;
-  const evidence = observeFailure(current.context.rootCapability, incomplete);
-  assert.equal(evidence?.publication, "unconfirmed");
-  assert.equal(
-    evidence?.recoveryId,
-    JSON.parse(fs.readFileSync(pending, "utf8")).record.recoveryId,
-  );
-  assert.equal(
-    evidence?.lockReference?.generation,
-    JSON.parse(fs.readFileSync(lock, "utf8")).generation,
-  );
-  assert.equal(
-    observeFailure(current.context.rootCapability, { ...incomplete }),
-    null,
-  );
+  assert.deepEqual(model.readWorkDockerRepair(current.access, pendingId), {
+    status: "blocked",
+    reason: "work_contended",
+  });
   assert.equal(fs.existsSync(current.file), false);
+
+  current = fixture(t);
+  const missingPending = `${current.file}.pending`;
+  const effectsBeforeMissingRecord = attemptedEffects;
+  const openForMissingRecord = fs.openSync;
+  let attemptedMissingRecord = false;
+  const refuseCreate = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof openForMissingRecord>) => {
+      if (args[0] === missingPending && args[1] === "wx") {
+        attemptedMissingRecord = true;
+        throw Error("fixture_repair_record_not_written");
+      }
+      return openForMissingRecord(...args);
+    },
+  );
+  try {
+    const refused = await api.repairDockerRuntime(
+      null,
+      current.context,
+      current.signal,
+    );
+    assert.equal(refused.status, "blocked");
+    assert.equal(refused.recoveryId, null);
+    assert.equal(refused.completionConfirmed, false);
+  } finally {
+    refuseCreate.mock.restore();
+  }
+  assert.equal(attemptedMissingRecord, true);
+  assert.equal(attemptedEffects, effectsBeforeMissingRecord);
+  assert.equal(fs.existsSync(current.file), false);
+  assert.equal(fs.existsSync(missingPending), false);
 
   current = fixture(t, "empty");
   for (const area of ["workspaces", "lock"]) {
@@ -733,7 +769,10 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
       path.join(
         interrupted.area,
         "recovery",
-        `${failedPreparation.workRecoveryId}.json`,
+        workWriteRecoveryFixtureName(
+          failedPreparation.workRecoveryId,
+          "repository",
+        ),
       ),
       "utf8",
     ),
@@ -794,7 +833,9 @@ test("修復は初回準備と分割保存で完了し、保持・再入場・�
   assert.ok(
     fs
       .readdirSync(path.join(unauthorized.area, "recovery"))
-      .some((name) => /^work-write\.[a-f0-9]{64}\.json$/u.test(name)),
+      .some((name) =>
+        /^work-write\.repository\.[a-f0-9]{64}\.json$/u.test(name),
+      ),
   );
   assert.equal(started, previousStarts + 1);
 

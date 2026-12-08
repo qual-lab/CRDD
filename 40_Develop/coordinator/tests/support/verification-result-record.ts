@@ -4,7 +4,12 @@
  * @responsibility ownValueを中心とする実装、型および境界を同じModuleで所有する。
  * @trace ARCH-000003
  */
-import { RepositoryDataBlockedError } from "../../src/lifecycle/host.ts";
+import {
+  RepositoryDataBlockedError,
+  ensureRepositoryExecutionDataArea,
+  requireReadyRepositoryExecutionDataArea,
+  TESTS_RELATIVE_PATH,
+} from "../../src/lifecycle/host.ts";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,14 +20,11 @@ import {
   readRepositorySnapshot,
   resolveVerifiedRepositoryRootFromWorkingDirectory,
 } from "@qual-lab/crdd-version-control";
-import {
-  ensureRepositoryExecutionDataArea,
-  requireReadyRepositoryExecutionDataArea,
-  TESTS_RELATIVE_PATH,
-} from "../../src/lifecycle/host.ts";
 import { isSupportedNodeRuntime } from "../../src/lifecycle/environment.ts";
-import { coordinatorTaskPublicReasons } from "../../src/lifecycle/validation.ts";
-import { snapshotPlainArray } from "../../src/lifecycle/validation.ts";
+import {
+  coordinatorTaskPublicReasons,
+  snapshotPlainArray,
+} from "../../src/lifecycle/validation.ts";
 import { SIGNED_GENERAL_TASK_PUBLIC_REASONS } from "./verification-result-reasons.ts";
 import { isCanonicalVerificationRecoveryId } from "./verification-safety.ts";
 

@@ -9,19 +9,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import type test from "node:test";
-import { prepareRepairOperationRecord } from "../../src/attempt/repair.ts";
-import {
-  REPAIR_ACTIONS,
-  REPAIR_DIRECTORIES,
-} from "../../src/attempt/validation.ts";
-import { readExecutionStorageBinding } from "../../src/storage/lock.ts";
-import { registerDockerOperation } from "../../src/work/docker-home.ts";
+import { registerDockerOperation } from "../../src/recovery/docker-home.ts";
 import {
   readWorkDockerRepair,
   readWorkDockerRepairRecovery,
   saveWorkDockerRepair,
-} from "../../src/work/docker-repair.ts";
-import { prepareWorkStorage } from "../../src/work/storage.ts";
+} from "../../src/recovery/docker-repair.ts";
+import { prepareRepairOperationRecord } from "../../src/recovery/repair.ts";
+import {
+  REPAIR_ACTIONS,
+  REPAIR_DIRECTORIES,
+} from "../../src/recovery/validation.ts";
+import { readExecutionStorageBinding } from "../../src/store/lock.ts";
+import { prepareWorkStorage } from "../../src/workspace/prepare.ts";
 import { createRepositoryTestDirectory } from "./repository-test-directory.ts";
 import { createResourceOperationFixture } from "./resource-operation.ts";
 
@@ -40,7 +40,7 @@ export function createRepairCompletionFixture(
   const directory = createRepositoryTestDirectory("split-repair-completion-");
   t.after(directory.cleanup);
   const root = { directory: directory.path };
-  assert.equal(prepareWorkStorage(root.directory).status, "ready");
+  assert.equal(prepareWorkStorage(root.directory, () => true).status, "done");
   const area = path.join(root.directory, ".crdd");
   const recovery = path.join(area, "recovery");
   const lock = path.join(area, "lock");
@@ -154,6 +154,28 @@ export function createRepairCompletionFixture(
   const write = (target: string, value: unknown) =>
     fs.writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`);
   write(file, body);
+  const { identity: dockerIdentity, host } = createResourceOperationFixture();
+  const taskId = "00000000-0000-4000-8000-000000123456";
+  // Docker受付は試行付きHostから保存名を求める。準備中として、修復ゲート通過後も発行はさせない。
+  write(
+    path.join(recovery, `host-operation.${taskId}.${host.operationId}.json`),
+    {
+      binding,
+      revision: 1,
+      record: {
+        ...host,
+        phase: "preparing",
+        rootIdentity: null,
+        childIdentities: {},
+      },
+      attempt: {
+        taskId,
+        attemptId: dockerIdentity.recoveryCorrelationId,
+        workspaceId: "direct",
+        launchGeneration: "fixture-launch",
+      },
+    },
+  );
   const access = {
     purpose: "recovery",
     root,
@@ -193,18 +215,17 @@ export function createRepairCompletionFixture(
       observe: () => readWorkDockerRepairRecovery(access, nextId),
     };
   };
-  const admit = (operationNonce: string) => {
-    const { identity } = createResourceOperationFixture();
+  const admit = () => {
     return registerDockerOperation(
       {
         observeRepository: () => ({
           root,
           purpose: "execution",
-          operationId: identity.operationId,
+          operationId: dockerIdentity.operationId,
           revalidate: confirmRepairFixtureOwner,
         }),
       },
-      `${JSON.stringify({ ...identity, operationNonce, repositoryBinding: binding })}\n`,
+      `${JSON.stringify({ ...dockerIdentity, repositoryBinding: binding })}\n`,
     );
   };
   return {

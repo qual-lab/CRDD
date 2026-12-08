@@ -17,7 +17,7 @@ import {
 
 const hostA = "host-operation.OP-123456";
 const hostB = "host-operation.OP-123457";
-const dockerA = `docker-task.${"1".repeat(64)}.${"2".repeat(64)}.${"3".repeat(64)}`;
+const dockerA = "docker-task.00000000-0000-4000-8000-111111111111";
 
 const SCHEMA = Object.freeze({
   booleanFields: Object.freeze([
@@ -57,7 +57,7 @@ test("検証Readerは257件の回復IDを容量だけで拒否・切詰めしな
   const ids = Array.from(
     { length: 257 },
     (_, index) =>
-      `docker-task.${index.toString(16).padStart(64, "0")}.${"2".repeat(64)}.${"3".repeat(64)}`,
+      `docker-task.00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
   );
   const input = exact({
     cleanupConfirmed: false,

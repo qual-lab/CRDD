@@ -34,7 +34,7 @@ import {
   type ResourceTarget,
 } from "@qual-lab/crdd-executor";
 import type { LockResult } from "@qual-lab/crdd-lock";
-import { snapshotJsonValue, readExecutionCancellation } from "./validation.ts";
+import { createCapabilityKind } from "./capability.ts";
 import {
   getIsolationSettings,
   inspectWindowsProviderHomeCandidate,
@@ -43,6 +43,7 @@ import {
   acquireProviderHomeLock,
   poisonExecutionProcessAfterCleanupUnknown,
 } from "./host.ts";
+import { readExecutionCancellation, snapshotJsonValue } from "./validation.ts";
 export const PROVIDER_AUTHENTICATION_CONTRACT =
   "crdd-coordinator/provider-authentication";
 
@@ -228,14 +229,14 @@ function removeAuthenticationManagementDirectory(
   }
 }
 
-const authenticationPreparations = new WeakMap<
-  object,
-  Readonly<{
-    executor: Executor<"authentication">;
-    request: ExecutorRequest<"authentication">;
-    managementDirectory: string;
-  }>
->();
+const authenticationPreparations =
+  createCapabilityKind<
+    Readonly<{
+      executor: Executor<"authentication">;
+      request: ExecutorRequest<"authentication">;
+      managementDirectory: string;
+    }>
+  >();
 
 /**
  * Provider認証の耐久回復記録を表す。
@@ -289,7 +290,7 @@ export function createProviderAuthenticationRecoveryRecord(
   plan: RecordProjection<"authentication">,
 ): AuthenticationRecoveryRecord | null {
   if (
-    !authenticationPreparations.has(plan) ||
+    authenticationPreparations.read(plan) === undefined ||
     !/^[a-f0-9]{64}$/u.test(stableLogicalHomeBindingHash) ||
     path.win32.basename(providerHomeSourcePath).toLowerCase() !==
       plan.provider ||
@@ -824,7 +825,7 @@ export function prepareProviderAuthentication(
   });
   if (!authentication) return null;
   const projection = authentication.recordProjection;
-  authenticationPreparations.set(projection, {
+  authenticationPreparations.issue(projection, {
     executor: authentication,
     request,
     managementDirectory,
@@ -929,7 +930,7 @@ async function cleanAuthenticationResources(
 ) {
   if (!authorityLive())
     return { confirmed: false, processCompletionConfirmed: false };
-  const authentication = authenticationPreparations.get(plan);
+  const authentication = authenticationPreparations.read(plan);
   const observed = dependencies.readResources(recovery);
   if (!authentication || !observed)
     return { confirmed: false, processCompletionConfirmed: false };
@@ -1282,7 +1283,7 @@ export async function authenticateProvider(
       });
     }
   }
-  const authentication = authenticationPreparations.get(plan);
+  const authentication = authenticationPreparations.read(plan);
   let reason = "provider_authentication_failed_closed";
   let authenticationStatus: "confirmed" | "unconfirmed" | "unknown" = "unknown";
   let authenticationConfirmed = false,
@@ -1399,6 +1400,146 @@ export type AuthenticationRequest = Readonly<{
   provider: "codex" | "claude";
 }>;
 
+/** 公開認証の結果。完了と、後片付け・回復が必要な拒否を区別する。 */
+export type AuthenticationResult =
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_input_invalid";
+      cleanupConfirmed: true;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_signal_invalid";
+      cleanupConfirmed: true;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_cancelled";
+      cleanupConfirmed: true;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_docker_boundary_unavailable";
+      cleanupConfirmed: true;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_provider_home_identity_invalid";
+      cleanupConfirmed: true;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason:
+        | "provider_authentication_home_lock_descriptor_close_unconfirmed"
+        | "provider_authentication_home_lock_initialization_failed"
+        | "provider_authentication_provider_home_active_or_unknown";
+      cleanupConfirmed: boolean;
+      manualRecoveryRequired: boolean;
+      processRestartRequired: boolean;
+      providerEffectIssued: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason:
+        | "provider_authentication_docker_boundary_unavailable"
+        | "provider_authentication_plan_invalid";
+      cleanupConfirmed: boolean;
+      providerEffectIssued: false;
+      manualRecoveryRequired: boolean;
+      processRestartRequired: boolean;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_prior_action_active";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: true;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_recovery_inventory_unknown";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: true;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_prior_command_in_flight";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: true;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_management_directory_unconfirmed";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_recovery_unconfirmed";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: true;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: "provider_authentication_recovery_reentry_failed";
+      cleanupConfirmed: false;
+      providerEffectIssued: false;
+      recoveryId: string;
+      manualRecoveryRequired: true;
+      effectStateUnknown: false;
+    }>
+  | Readonly<{
+      contract: "crdd-coordinator/provider-authentication";
+      contractRevision: 1;
+      status: "blocked" | "completed";
+      reason: string;
+      provider: Provider;
+      action: "login" | "status";
+      offering: "chatgpt_subscription_oauth" | "claude_max";
+      humanInteractive: boolean;
+      repositoryMounted: false;
+      workspaceMounted: false;
+      providerEffectIssued: boolean;
+      authenticationConfirmed: boolean;
+      authenticationStatus: "confirmed" | "unconfirmed" | "unknown";
+      cleanupConfirmed: boolean;
+      recoveryId: string | null;
+      manualRecoveryRequired: boolean;
+      effectStateUnknown: boolean;
+      rawProviderOutputReported: false;
+      hostPathReported: false;
+      credentialReported: false;
+    }>
+  | Readonly<{
+      status: "blocked";
+      reason: string;
+      provider: "claude" | "codex";
+      action: "login" | "status";
+      authenticationStatus: "unknown";
+      cleanupConfirmed: boolean;
+      manualRecoveryRequired: false;
+      providerEffectIssued: false;
+    }>;
+
 /**
  * 認証要求を検査し、現在Userの専用Homeへ接続する。
  * @responsibility 公開要求から内部のHome観測と認証Lifecycleを一度だけ接続する。
@@ -1418,7 +1559,7 @@ export async function runProviderAuthenticationRequest(
   action: "status" | "login",
   request: AuthenticationRequest,
   signal?: AbortSignal,
-) {
+): Promise<AuthenticationResult> {
   const descriptors =
     request &&
     typeof request === "object" &&

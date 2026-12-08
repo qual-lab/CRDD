@@ -18,7 +18,7 @@ import type { DesktopOperations } from "./types.ts";
 import {
   type EngineState,
   type EngineObservation,
-  observeDockerEngine,
+  inspectDockerEngine,
 } from "./engine.ts";
 import { type BackendState, observeBackendState } from "./backend.ts";
 
@@ -394,7 +394,7 @@ export function createDockerRestartMachine(
     ...(onRequestAccepted ? { onRequestAccepted } : {}),
     ...(onRequestAttempted ? { onRequestAttempted } : {}),
     observeBackend: () => observeBackendState(settings),
-    observeEngine: () => observeDockerEngine(settings),
+    observeEngine: () => inspectDockerEngine(settings),
     containersAbsent: () => queryContainersAbsent(settings),
     now: Date.now,
     wait: () => new Promise((resolve) => setTimeout(resolve, 1_000)),

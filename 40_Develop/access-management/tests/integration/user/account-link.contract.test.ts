@@ -1,6 +1,7 @@
 /**
  * Google主体の紐付けを実保存で照合する。
- * @trace ARCH-000013
+ * @responsibility 本人による招待の一回消費、再送時の結果、本人の再紐付けを実際の保存から確認する。
+ * @trace RFD-IT-032
  * @level IT
  * @scope 試験所有の保存Root。OIDC、Host端末、HTTP発行は対象外。
  */

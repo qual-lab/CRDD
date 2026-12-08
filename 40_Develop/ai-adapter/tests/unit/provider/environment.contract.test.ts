@@ -2,7 +2,6 @@
  * 提供元の固定環境を、一回だけ取得した値から検査する。
  * @responsibility Taskと疎通確認で使う共通の禁止変数・取得順・失敗を検証する。
  * @trace RCM-UT-001
- * @trace ARCH-000010
  * @level UT
  * @boundary 局所値だけ。実環境の変更、外部通信、外部Processの起動はない。
  */

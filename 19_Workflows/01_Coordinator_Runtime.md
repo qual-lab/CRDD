@@ -49,7 +49,7 @@ Workbench経由の合成Contextは、Metadataと見出しだけでなく、現�
 
 ## 開発実測入力の新方式への移行
 
-開発計測は `run task` と同じ分割保存の単発Task実行を二件、順番に計測します。`40_Develop/coordinator/scripts/benchmark.ts --describe-source` はScopeと `expectedSourceSha256` を返すだけで、設定保存・Task・Docker・Provider準備は行いません。
+作業領域の開発計測はWorkbench Server経由の試行を対象にします。 `40_Develop/coordinator/scripts/benchmark.ts --describe-source` は対象のScopeとソースのハッシュを返すだけで、試行・Docker・Provider準備は行いません。
 
 - 新設定は`projectId`、`principalId`、`expiresAtMs`、`expectedSourceSha256`、`tasks`の五項目を明示する。
 - `projectId` はリポジトリの `PROJECT_CONTEXT.md` と照合します。`tasks` は別の `requestId` を持つ通常のCLI入力二件とし、`workType: null`、`choice` 省略で両方ともリポジトリの既定の実行役を使います。
@@ -90,20 +90,10 @@ PA専用のビルド・Clippy・coverage手順は退役した。旧参照Anchor�
 
 ## 毎回の起動方法を組み立てない
 
-ローカル要求主体はGitメール由来の`local.email.<user.email>`であり、本人認証の証明ではない。フロントAIが対象Repositoryを現在Directoryにして、VCの読取り専用binからメールを取得する。Coordinatorは自動取得・補完せず、未設定・不正なら停止する。メールを変更すると別主体になり、既存記録へ自動再帰属しない。名前は表示用でIDには使わない。AM接続ではこのローカル方式へfallbackせず、認証済みAMユーザーIDを入口から渡す。
+TaskとObjectiveはサーバーのREST・MCP、またはWorkbenchから操作します。Coordinator CLIは診断・認証・回復・保守用です。検証済みNodeと同じ配布物を使い、利用可能な入口は `capabilities --json` で確認してください。
+対象→操作の同じ入口へ必要な--jsonを指定する。旧interactive／automationと検証Script用の起動モードは受理しない。固定検証Scriptは上記の直接入口を使う。対話同意を自動入力せず、不足時は停止結果を処置する。Coordinator専用の`sign-release`／`promote-release`は廃止した。通常Taskの準備として署名・Manifest昇格を行わない。正式配布の署名が必要なら、配布Ownerが独立した汎用Artifact署名の適用を判断する。
 
-通常操作は、検証済みNodeから同じ配布物の`template/tools/crdd-coordinator.ts`を起動する。MCP Clientの接続は別の公開入口`template/tools/crdd-server.ts`と[MCP Serverの利用手順](04_MCP_Server.md)を使う。AIが実行ごとにwrapper、JSON pipeline、出力転送または別の入力readerを作り直さない。一般TaskはCoordinatorの第一級の`run task`入口を使う。利用可能なCoordinator入口は`capabilities --json`から取得し、MCPや準備commandをCoordinatorのsubcommandとして推測しない。以下は絶対Pathの置換だけを行い、Shell文字列へ組み立て直さない。
-
-```powershell
-$gitUser = & "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\version-control\bin\version-control.ts" read-git-user --json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $gitUser.status -ne "completed" -or [string]::IsNullOrWhiteSpace($gitUser.email)) { throw "Git user.emailを確認してください。" }
-$principalId = "local.email.$($gitUser.email)"
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\bin\coordinator.ts" run task --request-stdin --json --principal-id $principalId
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\bin\coordinator.ts" doctor --json
-& "<absolute-preverified-node-24.12+-executable>" "<selected-verified-checkout-root>\40_Develop\coordinator\tests\system\manual\verify-recovery-matrix.ts"
-```
-
-一般Taskでは構造化stdinをバイト列のまま渡し、stdoutを機械向けに受け取る。対象→操作の同じ入口へ必要な--jsonを指定する。旧interactive／automationと検証Script用の起動モードは受理しない。固定検証Scriptは上記の直接入口を使う。対話同意を自動入力せず、不足時は停止結果を処置する。Coordinator専用の`sign-release`／`promote-release`は廃止した。通常Taskの準備として署名・Manifest昇格を行わない。正式配布の署名が必要なら、配布Ownerが独立した汎用Artifact署名の適用を判断する。
+通常の試行は、Docker Desktopが休止していれば、資源を作らない一覧問い合わせへの応答を待つ。起動が必要なときだけ起動し、利用可能を確認してから試行用Hostを作る。試行の結果に起動失敗の理由と `manualRecoveryRequired: true` があり、回復IDがない場合は、Docker Desktopとその起動状態を人が確認する。存在しない試行用の技術回復を試みない。Doctorと明示回復ではDocker Desktopを自動起動しない。承認後の単段Provider検証も、個別の試験領域を作る前に同じ起動確認を行う。
 
 作業規則は選択した作業領域の直下の `AGENTS.md` に置く。実行・独立レビュー・是正は同じ規則を読むよう指示される。詳細は[作業規則を含む実行時の読取り境界](../06_Architecture/Details/coordinator/03_Task_Architecture.md#実行時の変更観測とreviewer読取り)を参照する。
 
@@ -140,6 +130,8 @@ Coordinator固有の署名用端末補助・準備・昇格Script、閉包検査
 
 旧状態を変換して実行途中から引き継ぐ手順ではない。版を更新するフロントAIが、利用者の許可のもとで切替を担当する。**新版は旧単一保存を読み込まない。** 旧ディレクトリの存在や本文を検査せず、変更・削除もしない。現行の保存が未作成なら通常の初回として扱うため、旧版の停止、未解決の回復、必要な定義・成果・証跡の引継ぎは新版の初回操作より前に行う。必要な回復処置の接続・検証が完了するまでは、実データに適用しない。
 
+UUIDと表示名を分離する前の分割保存も自動移行しません。旧版の `.crdd/works/` と `.crdd/recovery/`、対応する待機行列を当時の版で確認し、回復と実行を終結させてください。必要な定義と成果を保存したうえで、明示的な許可のある旧データだけを活動領域から外します。旧定義や所有者を判別できない回復ファイルが残っている場合、新版は新規初期化や削除を確定しません。回復参照から旧ファイルを自動改名・変換する機能はありません。
+
 表示名が必須になる前の開発版で登録した独立作業領域も、自動移行しない。切り替える前に、必要な未コミット変更とコミットを利用者が保全し、当時の版で実行と回復を終結してから退役させる。その後、新版で表示名を指定して登録し直す。名前のない旧作業領域は、新版の一覧には載らず、自動削除もされない。
 
 | 段階 | 確認・処置 | 進めない条件 |
@@ -155,22 +147,11 @@ Coordinator固有の署名用端末補助・準備・昇格Script、閉包検査
 
 退役する旧記録は、現行のどの処置からも参照されないこと、保全期限と削除の対象・権限が揃うことを確認して後日処置する。`coordinator recovery inspect` は記録の照会であり、処置や資源不存在の証明ではない。
 
-新しい分割保存の技術記録は、Serverが起動直後と各巡回の終了から1分後に確認し、試行の終了が確定して14日を過ぎた記録だけを整理する。CLIの `run task` には見回りはない。Taskの結果や回復に必要な記録・旧データは、この整理では消さない。
+新しい分割保存の技術記録は、Serverが起動直後と各巡回の終了から1分後に確認し、試行の終了が確定して14日を過ぎた記録だけを整理する。Taskの結果や回復に必要な記録・旧データは、この整理では消さない。
 
 ## コマンドの構文と利用状態
 
-Objectiveの開始・一時停止・継続・終了には[Workbench・REST・MCP](04_MCP_Server.md)を使う。Coordinator CLIではObjectiveを開始しない。`recovery resume` は実行の継続ではなく、対応する技術資源の回復処置である。
-
-`run task` は通常の単発Taskを登録し、選択した作業領域の試行を一件だけ実行します。`requestId` はTask IDとして使うため、新しい依頼には新しいIDを指定してください。登録したTaskはWorkbench・REST・MCPの一覧に出て、完了後も残ります。別の試行が実行中、Objectiveが作業領域を所有中、または待機行列に先客がいる場合は `workspace_busy` を返し、後ろに並びません。Taskの定義が先に登録されている場合はそのまま残ります。
-
-応答が失われた場合は同じID・同じ定義で照会または再送します。異なる定義や、既存の試行と異なる作業領域は拒否します。試行がまだないときは指定の作業領域で初回受付し、元の試行が未引渡しなら同じIDで再受付します。別の入口で再実行して複数の試行がある場合は、再送で試行を選ばず拒否するため、対象の試行IDで照会してください。実行中・引渡し後の結果不明は再起動しません。元の試行の終端と実行枠の解放を確認できれば、同じTask・試行・作業領域のIDと終端結果をJSONで一件返します。回復記録が残っているなど後処理が未確定なら成功とせず、判明した回復参照を返します。Ctrl+Cは元の試行だけに伝え、処理の確定を待ちます。
-
-独立レビューの上限で元の試行が継続判断を待っている場合、CLIは待ち続けず `status: "paused"` と元のTask・試行・作業領域のIDを返します（終了コード2）。同じ依頼を送っても試行を再起動しません。判断IDと指摘本文はCLIに出しません。
-
-- `review_decision_pending`：RESTまたはMCPでそのTaskの既存の継続判断を確認し、「もう一度回す」か「ここで止める」を回答して適用します。
-- `review_decision_publication_unconfirmed`：元の試行は停止していますが、判断が参照できる状態か確認できていません。判断一覧に見つからない場合は、同じTaskと試行を指定してRESTの `POST {repo}/decisions` またはMCPの `crdd.request_decision` で継続判断を要求してください。元の停止が確認できる場合だけ、元と同じ判断を公開します。`run task` で新しく実行し直す必要はありません。
-
-要求では `mode: "workspace_edit"` と `contextReferences: ["PROJECT_CONTEXT.md"]` を指定します。`prompt` と `allowedPaths` を通常のTask定義に保存し、コンテキストと編集対象を読取り範囲にします。`workspaceId: null` はDirect、UUIDは登録済みIsolationです。個別のモデル上書きはなく、`workType` は `null`、`choice` は省略します。実行役はリポジトリの既定のAI選定に従います。会話を伴う相談は[MCPクライアント](04_MCP_Server.md)で行います。
+TaskとObjectiveは[REST・MCP](04_MCP_Server.md)で作成し、Workbenchでは登録済みの対象を選んで実行します。作成入力は表示名 `title` を指定し、照会や実行には応答のUUIDを使います。表示名は重複できるため、作成応答が不明なら一覧で内容を確認し、推測で再送しません。 `recovery resume` は実行の継続ではなく、技術資源の回復処置です。
 
 以下はコマンドの構文を含む一覧であり、全項目が通常利用可能という意味ではない。目的から入口を選び、候補段階の操作を通常Taskの準備として試し続けない。
 
@@ -178,10 +159,10 @@ Objectiveの開始・一時停止・継続・終了には[Workbench・REST・MCP
 |---|---|---|
 | 利用者・呼出し元が準備を調べる | `doctor`／`doctor --json` | Providerを起動せず、診断用のHost記録や一時実行領域も作らない。表示された候補を認証・隔離・実行許可の成立へ読み替えない |
 | 呼出し元が利用可能な入口を調べる | `capabilities --json` | Local Personalで成立する公開commandだけを機械可読に返す |
-| 許可された単発Taskを実行する | `run task --request-stdin --json --principal-id <local-principal-id>` | 選択したリポジトリ・送信方針・実行対象・提供元を確認する。CRDD署名は不要。終端・継続判断待ち・結果不明を区別し、結果不明時は回復参照を確認する |
+| 単発Taskを作成・実行する | 作成はREST／MCP、実行はWorkbench／REST／MCP | 作成応答のTask IDに実行を結び付ける。CLIでは実行しない |
 | 作業領域を作成・削除し、変更の確認やマージを行う | Workbench／MCPの作業領域の操作 | 実行対象にする場合は、Task／Objectiveの開始時に登録済みの作業領域を指定する。差分確認とGitマージは別操作 |
 | 復旧担当が保存結果または残存資源を処置する | `recovery resume <id>` | 同じ回復IDと元の所有・状態を確認できる場合だけ。Taskを自動再試行しない。分割保存では、未反映の確定済み結果の反映と、Docker未発行の技術回収を区別する |
-| Directの初回初期化の途中状態を確定する | `recovery finish-direct-initialization --json` | 対象リポジトリの正本で実行する。既存の途中領域で標準形式の空Queueだけを観測できた場合に引き継ぐ。候補がなければ領域は作らない。途中の書込み・不明なファイル・残存ロックでは停止し、削除・強制回収をしない。今回の取得世代を `lockGeneration` で返した場合も、再試行や削除の許可ではない |
+| Directの初回初期化の途中状態を確定する | `recovery finish-direct-initialization --json` | 対象リポジトリの正本で実行する。現行形式と完全に一致する `works/format.json.pending` だけが初回の途中版として残る場合、または標準形式の空Queueの途中版を照合できる場合に引き継ぐ。候補がなければ領域は作らない。他の途中の書込み・不明なファイル・残存ロックでは停止し、削除・強制回収をしない。今回の取得世代を `lockGeneration` で返した場合も、再試行や削除の許可ではない |
 | 保守担当が隔離を検証する | `doctor --isolation` | Docker／一時Filesystemの効果を伴う固定Fake診断。実Provider利用・実Provider取消の証明ではない |
 | 開発・配布担当が検証する | 下記の固定Task検証と任意配布検査 | 日常開発と公式署名を分ける。一般利用者にRelease鍵を要求しない |
 
@@ -193,7 +174,7 @@ Objectiveの開始・一時停止・継続・終了には[Workbench・REST・MCP
 
 Hostが回収済みでも、試行の終了保存や、その際に取り直した実行枠の解放が確認できなければ `taskRecoveryCompleted: false` のままです。保存領域の回復参照 `workRecoveryId` が返った場合は、`coordinator recovery inspect <workRecoveryId>` で元の試行と残存ロックの記録を確認します。Hostの回復IDと保存領域の回復IDは別です。
 
-CRDDを`00_CRDD`へ配置した採用Repositoryでは、Project Rootを現在Directoryにして`00_CRDD\40_Develop\coordinator\bin\coordinator.ts run task --request-stdin --json --principal-id $principalId`を使用する。`40_Develop`を含まない文書だけのコピーではRuntimeは利用できないため、公式Release tagへ固定した完全なcloneまたはsubmoduleを用意する。
+CRDDを `00_CRDD` に配置した採用リポジトリでは、対象のルートを現在ディレクトリにして、同じ配布物の診断・認証・回復の入口を使います。文書だけのコピーではなく、公式の版に固定した完全なcloneまたはsubmoduleが必要です。
 
 以下の絶対Node placeholderは、version 24.12.0以上と実体を確認したNodeへ置き換える。Coordinator CLIは未対応Nodeを対話入力・処置の前に拒否し、PATH上の別Nodeへ切り替えない。試験をpackage scriptから動かす場合は、npmだけでなくscript内の`node`と子プロセスも同じ検証済みNodeを使うことを確認する。現在ディレクトリを対象リポジトリとして使う公開契約を除き、実行するソースと試験はモジュール基準の絶対パスを指定する。
 
@@ -204,10 +185,6 @@ CRDDを`00_CRDD`へ配置した採用Repositoryでは、Project Rootを現在Dir
 & "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\coordinator\bin\coordinator.ts" doctor --isolation --json
 & "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\coordinator\bin\coordinator.ts" capabilities --json
 & "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\coordinator\bin\coordinator.ts" recovery resume <recovery-id> --json
-$gitUser = & "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\version-control\bin\version-control.ts" read-git-user --json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $gitUser.status -ne "completed" -or [string]::IsNullOrWhiteSpace($gitUser.email)) { throw "Git user.emailを確認してください。" }
-$principalId = "local.email.$($gitUser.email)"
-& "<absolute-preverified-node-24.12+-executable>" "<absolute-crdd-source-root>\40_Develop\coordinator\bin\coordinator.ts" run task --request-stdin --json --principal-id $principalId
 ```
 
 実行Pathを表す各placeholderは同じ保守sessionで検証した絶対Pathへ置き換える。保護操作をsession変数、PATH上の裸の`node`、相対entrypoint、または内部で別Runtimeを再選択するpackage aliasへ置き換えない。廃止したRelease manifest署名を通常手順へ戻さない。

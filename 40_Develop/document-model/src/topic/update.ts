@@ -1,5 +1,6 @@
 /**
  * Topic昇格で更新するMarkdownを構成する。
+ * @responsibility 指定対象と変更記録への参照を照合し、昇格後の本文候補を返す。
  * @packageDocumentation
  * @trace ARCH-000008
  */

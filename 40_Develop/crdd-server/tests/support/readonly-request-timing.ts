@@ -10,8 +10,8 @@
  */
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { VerificationHttpTiming } from "./ai-verification-http.ts";
 import {
+  type VerificationHttpTiming,
   isVerificationAttemptRead,
   isVerificationAttemptWrite,
 } from "./ai-verification-http.ts";

@@ -17,17 +17,27 @@ import type {
 import {
   abandon,
   cancel,
+  createStartResult,
   PURPOSES,
-  prepareAttempt as prepareProductAttempt,
+  prepareAttempt,
   readOwnDataProperty,
+  // 合成コマンドを補う同名の試験用入力関数と区別する。
   resolveIsolationCommandInput as resolveProductConfiguration,
   resolveProviderExecution,
   start,
+  // 合成コマンドも検査する同名の試験用関数と区別する。
   isAttemptPlanValid as validateProductPlan,
 } from "../../src/lifecycle/attempt.ts";
 import type {
+  AttemptPlan,
+  AttemptReference,
+  AttemptRequest,
+  AttemptState,
+  // 試験用の追加観測をもつ同名の型と区別する。
+  AttemptTerminalObservation as TechnicalObservation,
   DockerIsolationCommandInput,
   DockerIsolationRuntimeOptions,
+  ExecutorCallbacks,
   ResourcePreparation,
 } from "../../src/lifecycle/types.ts";
 import {
@@ -42,33 +52,28 @@ import {
 } from "./isolation-plan.ts";
 
 export { resolveProviderExecution } from "../../src/lifecycle/attempt.ts";
-export { prepareProductAttempt as prepareIsolationAttempt };
-
 import type {
   CompletionResult,
   ProcessStartedNotice,
   StartResult,
-  AttemptDiagnosticNotice as TechnicalDiagnosticNotice,
+  AttemptDiagnosticNotice,
 } from "../../src/index.ts";
-import { createStartResult } from "../../src/lifecycle/attempt.ts";
 import { createLifecycleControl } from "../../src/lifecycle/execute.ts";
-import type {
-  AttemptReference,
-  AttemptRequest,
-  AttemptState,
-  ExecutorCallbacks,
-  AttemptPlan as ProductAttemptPlan,
-  AttemptTerminalObservation as TechnicalObservation,
-} from "../../src/lifecycle/types.ts";
+export { isAttemptFailureReason } from "../../src/lifecycle/attempt.ts";
+export {
+  projectAttemptResult,
+  projectAttemptStartResult,
+} from "./result-validation.ts";
+
+export { prepareAttempt };
 
 /** 旧有限Session Oracleだけが保持するCommand投影。製品Planへ戻さない。 */
-export type TestAttemptPlan = ProductAttemptPlan &
+export type TestAttemptPlan = AttemptPlan &
   Readonly<{ commands: readonly DockerIsolationCommand[] }>;
-type AttemptPlan = TestAttemptPlan;
 
 /** 確定RequestのTokenを有限Oracleの技術構成へ搬送する。 */
 export function resolveIsolationCommandInput(
-  plan: ProductAttemptPlan,
+  plan: AttemptPlan,
   temporary: string,
   token?: string,
   execution = resolveProviderExecution(plan),
@@ -91,7 +96,7 @@ export function resolveIsolationCommandInput(
 }
 
 /** 旧Command Oracleを新しい内部Requestの構築へ接続する。 */
-export function prepareAttempt(
+export function prepareFixtureAttempt(
   random: Readonly<{ randomBytes: (size: number) => Buffer }>,
   request: AttemptRequest,
 ): TestAttemptPlan | null {
@@ -103,7 +108,7 @@ export function prepareAttempt(
       "management",
     ),
   };
-  const plan = prepareProductAttempt(random, request, paths);
+  const plan = prepareAttempt(random, request, paths);
   if (!plan) return null;
   const configuration = resolveIsolationCommandInput(plan, paths.tmp);
   const commands = configuration
@@ -206,7 +211,7 @@ export function bindTestIsolationRuntime(
    * @security Secretは限定stdinとContainer内payloadだけへ搬送し、診断しない。
    * @concurrency 同じ固定所在を搬送し、DIが元Directory実体を各要求前に再照合する。
    */
-  function project(plan: AttemptPlan): DockerIsolationRuntimePlan {
+  function project(plan: TestAttemptPlan): DockerIsolationRuntimePlan {
     const configuration = resolveValidatedPlan(plan, paths.tmp);
     if (!configuration) throw new Error("docker_effect_plan_invalid");
     return Object.freeze({
@@ -233,7 +238,7 @@ export function bindTestIsolationRuntime(
    * @concurrency 下位の終了待機と清掃観測を待つ。
    */
   async function cleanupOwnedResources(
-    plan: AttemptPlan,
+    plan: TestAttemptPlan,
     recoveryCapability: object,
     managementCapability: unknown,
   ) {
@@ -275,7 +280,7 @@ export function bindTestIsolationRuntime(
    */
   function verifyCleanupOutcome(
     result: unknown,
-    plan: AttemptPlan,
+    plan: TestAttemptPlan,
     recoveryCapability: unknown,
     managementCapability: unknown,
   ) {
@@ -307,7 +312,7 @@ export function bindTestIsolationRuntime(
    * @concurrency 実行開始前に不透明cancelを受け取る。
    */
   function startExecution(
-    plan: AttemptPlan,
+    plan: TestAttemptPlan,
     recoveryCapability: object,
     managementCapability: object,
     hooks: DockerExecutionCallbacks,
@@ -326,12 +331,6 @@ export function bindTestIsolationRuntime(
     verifyCleanupOutcome,
   });
 }
-export { isAttemptFailureReason } from "../../src/lifecycle/attempt.ts";
-export {
-  projectAttemptResult,
-  projectAttemptStartResult,
-} from "./result-validation.ts";
-
 type RecordedAttemptResult = CompletionResult<"attempt"> &
   Readonly<{
     recoveryCompleted: boolean;
@@ -340,9 +339,12 @@ type RecordedAttemptResult = CompletionResult<"attempt"> &
 
 /** 試験側が所有する旧操作の有限代役。製品APIへ公開しない。 */
 type ExecutionRecordOperations = Readonly<{
-  verifyRevision: (managementCapability: unknown, plan: AttemptPlan) => unknown;
+  verifyRevision: (
+    managementCapability: unknown,
+    plan: TestAttemptPlan,
+  ) => unknown;
   beginRecovery: (
-    plan: AttemptPlan,
+    plan: TestAttemptPlan,
     managementCapability: unknown,
   ) => Recovery | BlockedRecovery | null;
   abandonRecovery?: (recoveryCapability: object) => boolean;
@@ -388,12 +390,12 @@ type ExecutionRecordOperations = Readonly<{
     notice: ProcessStartedNotice,
   ) => Promise<boolean>;
   reportProviderBoundaryDiagnostic?: (
-    notice: TechnicalDiagnosticNotice,
+    notice: AttemptDiagnosticNotice,
   ) => Promise<boolean>;
 }>;
 
 type AttemptCleanupInput = Readonly<{
-  plan: AttemptPlan;
+  plan: TestAttemptPlan;
   recoveryCapability: object;
   managementCapability: unknown;
   recoveryId: string;
@@ -412,6 +414,7 @@ type BlockedRecovery = Readonly<{
   status: "blocked";
   reason?: string;
   recoveryId: string | null;
+  homeBinding?: string;
   manualRecoveryRequired?: boolean;
 }>;
 
@@ -431,7 +434,7 @@ export type ExecutorTestCleanup = Readonly<{
     recoveryCapability: object,
     managementCapability: unknown,
     completion: Readonly<{
-      plan: AttemptPlan;
+      plan: TestAttemptPlan;
     }>,
   ) => Readonly<{
     status: string;
@@ -463,7 +466,7 @@ export type ExecutorTestDependencies = Omit<
 > &
   ExecutorTestCleanup &
   Readonly<{
-    isolation: TestIsolation | ((plan: ProductAttemptPlan) => TestIsolation);
+    isolation: TestIsolation | ((plan: AttemptPlan) => TestIsolation);
     acquireHomeLease?: AttemptState["acquireHomeLease"];
   }>;
 
@@ -503,7 +506,7 @@ export function createExecutorTestCandidate(
 ) {
   const lifecycle = createLifecycleControl();
   let context: {
-    plan: AttemptPlan;
+    plan: TestAttemptPlan;
     management: unknown;
     recovery: unknown;
   } | null = null;
@@ -551,7 +554,7 @@ export function createExecutorTestCandidate(
           status: "blocked",
           reason: "docker_process_controller_effect_unavailable",
         });
-      const candidate = inputPlan as AttemptPlan;
+      const candidate = inputPlan as TestAttemptPlan;
       const resolved = candidate ? resolveProviderExecution(candidate) : null;
       const plan =
         candidate && resolved
@@ -717,13 +720,13 @@ function commandRestrictionAllows(restriction: unknown, purpose: string) {
 function startRecordedAttempt(
   executor: Readonly<{
     start(
-      plan: AttemptPlan,
+      plan: TestAttemptPlan,
       management: unknown,
       reference: AttemptReference,
       callbacks?: ExecutorCallbacks<"attempt">,
     ): StartResult<"attempt">;
   }>,
-  plan: AttemptPlan,
+  plan: TestAttemptPlan,
   management: object,
   recovery: Recovery,
   operations: ExecutionRecordOperations,
@@ -854,7 +857,12 @@ function startRecordedAttempt(
       cleanup = saved;
     },
   };
-  const started = executor.start(plan, management, recovery, callbacks);
+  const started = executor.start(
+    plan,
+    management,
+    { ...recovery, homeBinding: plan.stableLogicalHomeBindingHash },
+    callbacks,
+  );
   if (started.status !== "started") return started;
   return Object.freeze({
     ...started,
@@ -935,14 +943,14 @@ function startRecordedAttempt(
 function startHostAttempt(
   executor: Readonly<{
     start(
-      plan: AttemptPlan,
+      plan: TestAttemptPlan,
       management: unknown,
       reference: AttemptReference,
       callbacks?: ExecutorCallbacks<"attempt">,
     ): StartResult<"attempt">;
   }>,
   state: Readonly<{ dependencies: ExecutionRecordOperations }>,
-  inputPlan: AttemptPlan,
+  inputPlan: TestAttemptPlan,
   managementCapability: unknown,
   registerRecoveryHandoff: unknown,
   commandRestriction: unknown,
@@ -1053,8 +1061,6 @@ function startHostAttempt(
     );
     if (
       !parsedRecoveryId ||
-      parsedRecoveryId.stableLogicalHomeBindingHash !==
-        plan.stableLogicalHomeBindingHash ||
       state.dependencies.verifyRecoveryBinding(
         readyRecovery.recoveryCapability,
         parsedRecoveryId?.token ?? readyRecovery.recoveryId,
@@ -1173,7 +1179,8 @@ function snapshotBlockedRecoveryWithExactId(
         .join("\0");
     if (
       Object.getPrototypeOf(value) !== Object.prototype ||
-      (keys !== ["reason", "recoveryId", "status"].sort().join("\0") &&
+      (keys !==
+        ["homeBinding", "reason", "recoveryId", "status"].sort().join("\0") &&
         !hasOwner)
     )
       return null;
@@ -1185,7 +1192,6 @@ function snapshotBlockedRecoveryWithExactId(
   const recoveryId = resolveRecoveryReference(
     readOwnDataProperty(value, "recoveryId"),
   );
-  const parsed = parseDockerTaskRecoveryId(recoveryId);
   const capability = readOwnDataProperty(value, "recoveryCapability");
   if (
     hasOwner &&
@@ -1198,8 +1204,9 @@ function snapshotBlockedRecoveryWithExactId(
   return status === "blocked" &&
     typeof reason === "string" &&
     recoveryId &&
-    parsed?.stableLogicalHomeBindingHash ===
-      expectedStableLogicalHomeBindingHash
+    (hasOwner ||
+      readOwnDataProperty(value, "homeBinding") ===
+        expectedStableLogicalHomeBindingHash)
     ? Object.freeze({
         status,
         reason,
@@ -1221,7 +1228,7 @@ function createExecutorTestRuntime({
   return Object.freeze({
     productionAuthority: false,
     start: (
-      plan: AttemptPlan,
+      plan: TestAttemptPlan,
       management: unknown,
       reference: AttemptReference,
       callbacks: ExecutorCallbacks<"attempt"> = {},
@@ -1343,7 +1350,7 @@ export function bindIsolationRuntime(
 ) {
   const bound = bindTestIsolationRuntime(runtime, paths);
   /** 同じ製品検査を通った構成だけを合成下位へ渡す。 */
-  function project(plan: AttemptPlan): DockerIsolationRuntimePlan {
+  function project(plan: TestAttemptPlan): DockerIsolationRuntimePlan {
     const configuration = resolveValidatedPlan(plan, paths.tmp);
     if (!configuration) throw new Error("docker_effect_plan_invalid");
     return Object.freeze({
@@ -1355,7 +1362,7 @@ export function bindIsolationRuntime(
   /** コピーされたCommandや別用途を代役に渡さない。 */
   function startCommand(
     command: DockerIsolationCommand,
-    plan: AttemptPlan,
+    plan: TestAttemptPlan,
     managementCapability: unknown,
   ) {
     if (!managementCapability || typeof managementCapability !== "object")

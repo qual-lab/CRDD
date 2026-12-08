@@ -13,7 +13,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { createRealitySymbolGraph } from "../../src/reality-traceability/graph.ts";
+import { createDomainRealitySymbolGraph } from "../../src/reality-traceability/graph.ts";
 import { parseRealitySymbolManifest } from "../../src/reality-traceability/manifest.ts";
 import { createFilesystemRepositoryObservationPort } from "../../src/repository/create-observer.ts";
 
@@ -67,7 +67,7 @@ test("Repository観測をReality Symbol契約へ渡してGraphを構築する", 
   assert.deepEqual(validated.issues, []);
   assert.ok(validated.result);
   if (!validated.result) return;
-  const result = createRealitySymbolGraph(
+  const result = createDomainRealitySymbolGraph(
     [
       {
         manifestPath,

@@ -47,14 +47,14 @@ test("Probeは同じReceiptと終了・回収・Host保存が揃うまで成功�
     "dynamicFakeLifecycleBlocked",
     "projectProbeExecutionFacts",
     "finishPreSubmissionCleanup",
-    "normalizeFailure",
+    "classifyDockerProbeFailure",
     "ownValue",
     "isObject",
   ]
     .map((name) => sourceDeclaration(source, name))
     .join("\n");
   const classifyFailure = runInNewContext(
-    `${declarations}\nnormalizeFailure;`,
+    `${declarations}\nclassifyDockerProbeFailure;`,
     { Error },
   ) as (error: unknown, fallback?: string) => string;
   const knownReason = "docker_probe_receipt_mismatch";
@@ -260,15 +260,14 @@ test("Probe回復は削除後再入場を閉じ、不明と解放失敗を成功
         resources = next;
       };
       const getIsolationSettings = () => ({});
-      const recoverOwnedOperationDirectories = (recoveryId, actual) => {
+      const recoverOwnedHostDirectories = (recoveryId, actual) => {
         assert.equal(recoveryId, id); assert.equal(actual, generation);
         assert.equal(resources.checkpoints[0].observation, "absent");
         calls.push("host_cleanup");
-        return { status: "recovered", reason: "host_cleanup_recovered", recoveryId: null };
+        return { outcome: { status: "recovered", reason: "host_cleanup_recovered", recoveryId: null } };
       };
       const releaseHostOperationRecoveryGeneration = () => { calls.push("release"); return scenario !== "release_unknown"; };
-      const normalizeFailure = error => error.message;
-      const carryWorkHostFailure = () => {};
+      const classifyDockerProbeFailure = error => error.message;
       const run = ${body};
       const result = await run(id, { root: {}, revalidate: () => true }, new AbortController().signal);
       return JSON.stringify({ result, calls });
@@ -669,7 +668,7 @@ test("Doctor診断失敗は理由コードだけを公開する", () => {
 
 /**
  * 診断の元ErrorとCLI表示が同じ私有分類を共有する。
- * @responsibility 移管によるWeakMap複製・元回復参照欠落を検出する。
+ * @responsibility 投影された元エラーだけが回復参照を伝えることを確認する。
  * @trace PRL-UT-014
  * @precondition 新しいNode子で実宣言の共有閉包を作り、作成失敗分類だけを模擬する。
  * @stimulus 元失敗を診断へ渡し、投影ErrorをCLIで表示する。
@@ -685,7 +684,7 @@ test("診断とCLI表示は元Errorの回復参照を共有しコピーを拒否
   ).href;
   const source = fs.readFileSync(new URL(diagnostics), "utf8");
   const declarations = [
-    "doctorOperationInitializationFailures",
+    "DoctorOperationInitializationError",
     "classifyDoctorOperationInitializationFailure",
     "throwDoctorOperationInitializationFailure",
     "projectDoctorOperationCreationFailure",
@@ -730,6 +729,8 @@ let projected;
 try { projectDoctorOperationCreationFailure(original, true); }
 catch (error) { projected = error; }
 assert.ok(projected instanceof Error);
+assert.equal(Object.getPrototypeOf(projected), Error.prototype);
+assert.equal(projected.cause, original);
 const rendered = report.renderDoctorCommandFailure(projected);
 assert.deepEqual(JSON.parse(rendered.json), { status: "blocked",
   reason: "doctor_operation_initialization_cleanup_unknown",
@@ -746,6 +747,12 @@ catch (error) {
 }
 const copy = report.renderDoctorCommandFailure(new Error(projected.message));
 assert.equal(Object.hasOwn(JSON.parse(copy.json), "hostRecoveryId"), false);
+const descriptors = Object.defineProperties(new Error(projected.message), Object.getOwnPropertyDescriptors(projected));
+assert.equal(classifyDoctorOperationInitializationFailure(descriptors), null);
+assert.equal(classifyDoctorOperationInitializationFailure(new Proxy(projected, {
+  get: () => assert.fail("診断エラーのProxyを評価しない"),
+  getOwnPropertyDescriptor: () => assert.fail("診断エラーのProxyの記述子を評価しない"),
+})), null);
 `,
     ],
     {

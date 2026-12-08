@@ -299,8 +299,11 @@ export function installTaskSummaryObservation(secret: Dependencies["secret"]) {
             stderr: string;
             exitCode: number | null;
           }>,
+          detail?: "with_review_summary",
         ) => {
-          const resolved = original.parseProviderResult(plan, output);
+          const resolved = detail
+            ? original.parseProviderResult(plan, output, detail)
+            : original.parseProviderResult(plan, output);
           if (plan.status === "ready")
             observation.wrapped(
               {

@@ -1,5 +1,6 @@
 /**
  * 対象Workspaceの変更・差分と、パスを選ぶステージ操作を表示する。
+ * @responsibility 選択した作業領域の差分を表示し、利用者が指定したパスのGit操作を送信する。
  * @packageDocumentation
  * @trace ARCH-000012
  * @boundary 検査済みの同Origin応答と、明示操作の同Origin要求だけを扱う。

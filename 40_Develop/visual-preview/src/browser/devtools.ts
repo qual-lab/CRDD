@@ -7,7 +7,7 @@ import type { ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import path from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import type { ListenerObservation } from "./types.ts";
 
 /**
@@ -57,7 +57,7 @@ export async function confirmDevToolsUnavailable(
   while (Date.now() < deadline) {
     observation = await observeLocalListener(port);
     if (observation === "absent") return observation;
-    await wait(100);
+    await timers.setTimeout(100);
   }
   return observation;
 }
@@ -90,7 +90,7 @@ export async function confirmPreviewListenerClosed(
   while (Date.now() < deadline) {
     observation = await observeLocalListener(port);
     if (observation === "absent") return observation;
-    await wait(100);
+    await timers.setTimeout(100);
   }
   return observation;
 }
@@ -174,7 +174,7 @@ export async function waitForDevTools(
     } catch {
       // BrowserがFileを確定するまで再観測する。
     }
-    await wait(100);
+    await timers.setTimeout(100);
   }
   throw new Error("visual_zoom_browser_start_timeout");
 }
@@ -219,7 +219,7 @@ export async function resolvePageWebSocketUrl(
     } catch {
       // Page Targetが公開されるまで再観測する。
     }
-    await wait(100);
+    await timers.setTimeout(100);
   }
   throw new Error("visual_zoom_page_target_unavailable");
 }

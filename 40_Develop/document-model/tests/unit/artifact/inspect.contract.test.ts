@@ -11,8 +11,11 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ArtifactModel } from "../../../src/index.ts";
-import { inspectDocumentRelations, parseArtifact } from "../../../src/index.ts";
+import {
+  type ArtifactModel,
+  inspectDocumentRelations,
+  parseArtifact,
+} from "../../../src/index.ts";
 
 const requirementSchema = Object.freeze({
   id: "requirement-definition",

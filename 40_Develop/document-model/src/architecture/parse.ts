@@ -1,5 +1,6 @@
 /**
  * Architecture成果物の共通Artifactと文書固有の完成Parseを所有する。
+ * @responsibility 文書の見出し・表・検査結果を種別ごとの構造化モデルに変換する。
  * @packageDocumentation
  * @trace ARCH-000008
  */

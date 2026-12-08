@@ -1,5 +1,6 @@
 /**
  * 合成診断が元のExecutor通知を照合し、実行や回収を変更しないことを確認する。
+ * @responsibility 試行の終端・回復の通知と、診断失敗が取消・回収を妨げないことを確認する。
  * @trace ERB-UT-023
  * @level UT
  * @boundary メモリー内の有限通知。実Docker・実Provider・外部通信なし。

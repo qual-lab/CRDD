@@ -22,7 +22,10 @@ import {
 import { validateAiSelectionConfig } from "@qual-lab/crdd-configuration-model";
 import type { ExecutionSelection } from "@qual-lab/crdd-execution-model";
 import { sourceDeclaration } from "../../../../execution-model/tests/support/source-declaration.ts";
-import { resolveTaskExecutionSelections } from "../../../src/lifecycle/selection.ts";
+import {
+  resolveTaskExecutionSelections,
+  hashExecutionSelection,
+} from "../../../src/lifecycle/selection.ts";
 import { snapshotPlainRecord } from "../../../src/lifecycle/validation.ts";
 import { resolveFixtureExecutionSelection } from "../../fixtures/ai-selection.ts";
 
@@ -195,8 +198,6 @@ test("固定選定のHashは移管前のbyteと一致する", () => {
   );
   assert.equal(hashExecutionSelection(null), null);
 });
-
-import { hashExecutionSelection } from "../../../src/lifecycle/selection.ts";
 
 /**
  * 捕捉済み選定のHash生成は受付検査を再実行しない。

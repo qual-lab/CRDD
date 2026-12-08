@@ -11,7 +11,7 @@ import {
   createWorktreeGitContext,
   getWorktree,
   workspaceWorktreeTarget,
-} from "../worktree/crud.ts";
+} from "./worktree-target.ts";
 import { isCommitId, temporaryIdentity } from "./commit.ts";
 import {
   identity,

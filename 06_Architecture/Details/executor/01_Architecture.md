@@ -366,9 +366,11 @@ Docker Commandの構築はExecutor内部のAdapter仕様取得・用途構成と
 
 Provider固有のEnvelope抽出・内容検査・非0終了分類は、解決済み`ExecutionPlan`と実行観測をAI Adapterの`parseProviderResult()`へ渡して一回で完了する。許可参照・固定Schema・環境・構成診断は`planExecution()`が送信前に解決し、Executorは個別検査を再構成しない。共通化のためだけのNormalizer入口や汎用変換Frameworkは追加しない。
 
+実行結果を受理する処理は、AI Adapterから検査済みレビュー要約を結果の一部として直接受け取る。要約を通常の実行内容や診断には入れず、元の清掃を確認した完了からだけCoordinatorへ渡す。保存前の機密検査は変更しない。
+
 Executorの製品Sourceと公開RootはDomain Modelを参照しない。設定・Catalog世代・理由を含む完全選定の捕捉と記録は上位が所有し、下位へはProvider・Model識別子・識別種別・Effort・用途の技術五項目だけを渡す。完全値を別Mapへ借り戻すための選定ID・Hashは持たない。Coordinatorの準備時には完全選定・役割・試行・Packet相関、Executorの開始時には技術五項目・Command・Mountを検査する。下位試行Identityへは技術値だけを含め、上位の[操作識別情報v6](../coordinator/01_Architecture.md#docker-operation-identity)は完全選定を保持する。旧保存形式を互換変換せず、過去記録は操作しない。
 
-`lifecycle/attempt.ts`は上記五項目を固定し、Proxy、accessor、特殊prototype、余剰、欠測を拒否する。開始参照はown dataだけを取得する。許可参照の配列・疎配列検査はAI Adapterの`parseAdviceReferences`が所有する。汎用の公開Snapshot APIは作らない。技術完了理由の発行集合は`lifecycle/attempt.ts`が所有し、Domainの保存受理集合とは独立した契約としてexact一致を試験する。理由・保存形式は変えない。試験Harnessが合成記録を上位Ownerとして保存することと、Executor製品自身の永続化を区別する。
+`lifecycle/attempt.ts`は上記五項目を固定し、Proxy、accessor、特殊prototype、余剰、欠測を拒否する。開始参照はown dataだけを取得する。許可参照の配列・疎配列検査はAI Adapterの`validateAdviceReferences`が所有する。汎用の公開Snapshot APIは作らない。技術完了理由の発行集合は`lifecycle/attempt.ts`が所有し、Domainの保存受理集合とは独立した契約としてexact一致を試験する。理由・保存形式は変えない。試験Harnessが合成記録を上位Ownerとして保存することと、Executor製品自身の永続化を区別する。
 
 Probeも同じAI Adapter解析入口を使用し、ExecutorへCodex／Claudeの解析分岐を持たせない。認証解析は同じCommand観測から一回行い、後続の認証Gateはその確認結果を使用する。Offeringの正本はAI Adapterの認証記述であり、ExecutorにProvider別の定数判断を複製しない。
 
@@ -470,6 +472,8 @@ Coordinator所有の単段実試験の組立補助`40_Develop/coordinator/tests/
 
 通常AttemptはprepareIsolationで元Requestを準備し、executeIsolationの同じCompletionを一回だけ待つ。DIのResourceSnapshot・Process終了・回収観測・一次失敗を直接解釈し、旧Session結果への変換やCleanup結果原本のWeakMap照合を行わない。Control Capabilityの同一実行照合とHome技術排他は維持する。
 
+実行の制御参照は、そのExecutorが発行した元のオブジェクトで照合する。弱参照の登録表を使い、参照を手放した呼び出し側の制御情報を表だけで保持しない。別Executorや参照の複製に操作権限は移らない。
+
 | 段階 | Owner・条件 |
 |---|---|
 | 技術実行・回収 | DI。通常終了後にExecutorから再回収しない |
@@ -526,7 +530,7 @@ Code Modeの全Tool不使用又は全ファイル非読取りの証明は追加�
 
 ## Docker通知の受信と意味判断（2026-10-31）
 
-資源終了とHome解放の通知は、Executor内部で元のHomeロックに結び付ける。資源の明示的な終了観測と、同じロックの解放成功がそろった場合だけ、利用側は通知の組を解放の証拠として使える。別のロック、写した通知、解放失敗は証拠にならない。永続記録は引き続き利用側が所有する。
+資源終了の通知は、元のHomeロックと照合情報を通知自身に保持する。Executorはこの段階を一度だけ消費し、同じロックを解放できた場合だけ、解放通知に元の資源終了通知を結び付ける。完了結果は同じ試行の解放通知と照合できる場合だけ、その参照を内側に持つ。別の試行、複製した通知や結果、解放失敗は確定の根拠にしない。内側の段階・参照・レビュー要約は列挙やJSONに出さず、結果別の登録表や永続項目は追加しない。永続記録は引き続き利用側が所有する。
 
 完了結果は、最終の取消判定後に、同じ解放通知に結び付けて返す。この照合では元の結果と通知だけを受け付け、保存や回復の権限は発行しない。
 

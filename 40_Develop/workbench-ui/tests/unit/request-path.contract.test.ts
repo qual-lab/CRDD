@@ -1,6 +1,7 @@
 /**
  * Workbenchの公開経路からパスとメソッドを構築する規則を検証する。
- * @trace EST-UT-017 ARCH-000012
+ * @responsibility 作業領域の要求パスを組み立て、経路外への移動や不正な指定を拒否することを確認する。
+ * @trace EST-UT-017
  * @level UT
  * @boundary 文字列と要求オブジェクトのみ。HTTPやブラウザーを起動しない。
  */

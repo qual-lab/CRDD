@@ -12,11 +12,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
-import type { TestContext } from "node:test";
+import test, { type TestContext } from "node:test";
 
-import { inspectGitRepositoryLayout } from "../../../version-control/src/repository/layout.ts";
-import { inspectRepositoryGitObjectFormat } from "../../../version-control/src/repository/layout.ts";
+import {
+  inspectGitRepositoryLayout,
+  inspectRepositoryGitObjectFormat,
+} from "../../../version-control/src/repository/layout.ts";
 import { assertPresent, errorCode } from "../support/contract-assertions.ts";
 
 /**

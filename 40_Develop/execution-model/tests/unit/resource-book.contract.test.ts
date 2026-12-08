@@ -20,11 +20,11 @@ import {
   applyResourceEvent,
   canRegisterDockerOperation,
   prepareDockerOperationRecord,
-} from "../../src/attempt/transition.ts";
+} from "../../src/recovery/transition.ts";
 import type {
   ExecutionOperationRecord,
   OperationResources,
-} from "../../src/attempt/types.ts";
+} from "../../src/recovery/types.ts";
 import {
   areTaskResourcesSettled,
   createDockerRestartRequestId,
@@ -32,12 +32,12 @@ import {
   validateOperationIdentity,
   validateResourceBook,
   validateResourceBookTransition,
-} from "../../src/attempt/validation.ts";
+} from "../../src/recovery/validation.ts";
 import {
   encodeStateValue,
   hasExecutionStateRecordKeys,
   isSha256Hex,
-} from "../../src/record/values.ts";
+} from "../../src/store/value.ts";
 import {
   createResourceBookFixture,
   createResourceOperationFixture,
@@ -48,7 +48,7 @@ test("Docker開始の値判定はHost・同じHome・修復状態を照合する
   const { binding, host, operation, identity, ownershipLabel } =
     createResourceOperationFixture();
   assert.ok(host?.kind === "host_operation");
-  const nextJson = `${JSON.stringify({ ...identity, operationNonce: "d".repeat(64) })}\n`;
+  const nextJson = `${JSON.stringify({ ...identity, operationNonce: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" })}\n`;
   const next = prepareDockerOperationRecord(
     nextJson,
     binding,
@@ -119,7 +119,7 @@ test("Docker開始の値判定はHost・同じHome・修復状態を照合する
     false,
   );
   const otherStart = prepareDockerOperationRecord(
-    `${JSON.stringify({ ...identity, operationId: foreignHost.operationId, operationNonce: "e".repeat(64) })}\n`,
+    `${JSON.stringify({ ...identity, operationId: foreignHost.operationId, operationNonce: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" })}\n`,
     binding,
   );
   assert.ok(otherStart);
@@ -551,11 +551,11 @@ const CLEANUP = {
  */
 test("資源更新は次Bookの検査を遷移と一体で一回だけ行う", () => {
   const source = fs.readFileSync(
-    new URL("../../src/attempt/transition.ts", import.meta.url),
+    new URL("../../src/recovery/transition.ts", import.meta.url),
     "utf8",
   );
   const validation = fs.readFileSync(
-    new URL("../../src/attempt/validation.ts", import.meta.url),
+    new URL("../../src/recovery/validation.ts", import.meta.url),
     "utf8",
   );
   const body = [

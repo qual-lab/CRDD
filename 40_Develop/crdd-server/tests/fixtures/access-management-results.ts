@@ -13,8 +13,8 @@ import path from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as actualAccess from "@qual-lab/crdd-access-management";
+import type { McpResponse } from "../../src/transport/mcp.ts";
 import { prepareAccessStore } from "../support/access-store.ts";
-import type { McpResponse } from "../../src/transport/mcp-types.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
 
 const testBase = fileURLToPath(
@@ -53,7 +53,7 @@ const replacement = mock.module(
 try {
   // MCPをmock登録前にimportしてはいけない。未適用は呼出し数で必ず失敗する。
   const { MCP_CURRENT_ACCESS_TOOL } = await import(
-    "../../src/transport/mcp-server.ts"
+    "../../src/transport/catalog.ts"
   );
   const { createFixtureOAuthResolver } = await import("./mcp-http.ts");
   const {

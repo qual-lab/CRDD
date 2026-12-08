@@ -7,7 +7,7 @@ import { type ChildProcess, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
+import * as timers from "node:timers/promises";
 import { promisify } from "node:util";
 import type { BrowserCloseMode } from "./types.ts";
 
@@ -340,7 +340,7 @@ async function waitForProcessTreeExit(
       )
     )
       return createObservation(true);
-    await wait(500);
+    await timers.setTimeout(500);
   }
   const currentIdentities = new Set(
     (await readProcessPairs()).map((processPair) => processPair.identity),

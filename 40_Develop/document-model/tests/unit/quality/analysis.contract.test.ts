@@ -30,8 +30,10 @@ import {
   parseQualityVerificationResult,
 } from "../../../src/index.ts";
 import { collectQualityDefinitionRelations } from "../../../src/quality/validation.ts";
-import { captureQualityDocument } from "../../../src/quality/parse.ts";
-import { captureQualityTemplate } from "../../../src/quality/parse.ts";
+import {
+  captureQualityDocument,
+  captureQualityTemplate,
+} from "../../../src/quality/parse.ts";
 
 /**
  * Qualityの明示リンクを旧節選択で捕捉する。

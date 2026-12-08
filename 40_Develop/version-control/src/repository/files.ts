@@ -11,7 +11,7 @@ import path from "node:path";
 import { types } from "node:util";
 import { readGitCommitFile } from "../git/objects.ts";
 import { runGitReadCommand } from "../git/read.ts";
-import { createWorktreeGitContext } from "../worktree/crud.ts";
+import { createWorktreeGitContext } from "./worktree-target.ts";
 import {
   inspectWorktreeFileAncestors,
   isCommitId,

@@ -81,7 +81,7 @@ function createBlockedResult() {
 }
 
 /**
- * Claudeのboolean Probe結果を正規化する。
+ * Claudeの真偽値の確認用出力を解析する。
  *
  * @responsibility 単一JSON成功Envelope、Turn metadata・費用相当上限、status=trueの照合を所有する。
  * @trace ARCH-000015
@@ -89,14 +89,14 @@ function createBlockedResult() {
  * @returns confirmedの最小結果又はblocked。
  * @precondition rawを未信頼値として文字列とJSON Envelopeを本処理で検査する。
  * @postcondition 返却値を現在の認証、実行成功又は資源回収の証明としない。
- * @effect N/A: normalizeClaudeStructuredResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
+ * @effect N/A: parseClaudeProbeResultは入力と局所値だけを扱い、外部または共有Effectを発行しない。
  * @failure 曖昧JSON、不正Envelope、上限超過、falseを拒否する。
  * @invariant 計画・解析・宣言の範囲に限り、起動・送信同意・Authorityを代行しない。
  * @boundary Provider固有条件と共通AI Adapter APIの内部境界。
- * @security normalizeClaudeStructuredResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency N/A: normalizeClaudeStructuredResultは共有非同期状態を持たない同期処理である。
+ * @security parseClaudeProbeResultはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
+ * @concurrency N/A: parseClaudeProbeResultは共有非同期状態を持たない同期処理である。
  */
-export function normalizeClaudeStructuredResult(raw: unknown) {
+export function parseClaudeProbeResult(raw: unknown) {
   if (typeof raw !== "string") return createBlockedResult();
   const envelope = parseUnambiguousJsonDocument(raw);
   if (!isRecord(envelope)) return createBlockedResult();

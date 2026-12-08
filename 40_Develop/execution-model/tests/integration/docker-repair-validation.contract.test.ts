@@ -11,8 +11,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import * as storedContract from "../../src/attempt/validation.ts";
-import * as storedTransitions from "../../src/attempt/transition.ts";
+import * as storedContract from "../../src/recovery/validation.ts";
+import * as storedTransitions from "../../src/recovery/transition.ts";
 
 /**
  * 修復値の全field母集団を、他Ownerのdecoderではなく独立した受理表へ照合する。

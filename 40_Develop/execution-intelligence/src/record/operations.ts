@@ -6,7 +6,7 @@
  */
 import type { Execution, ExecutionGroup, Records } from "./types.ts";
 import {
-  recordObject,
+  requireRecordObject,
   snapshot,
   validateExecution,
   validateGroup,
@@ -37,12 +37,12 @@ export function applyRecord(
     throw Error("record_fields_invalid");
   if (phase === "create") {
     if (
-      Object.hasOwn(recordObject(data), "state") ||
-      Object.hasOwn(recordObject(data), "completion")
+      Object.hasOwn(requireRecordObject(data), "state") ||
+      Object.hasOwn(requireRecordObject(data), "completion")
     )
       throw Error("record_fields_invalid");
     candidate = {
-      ...recordObject(data),
+      ...requireRecordObject(data),
       state: createClosed ? "closed" : "open",
       completion: createClosed ? completion : null,
     } as Execution | ExecutionGroup;
