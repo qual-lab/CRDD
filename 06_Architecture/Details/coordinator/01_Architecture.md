@@ -892,7 +892,7 @@ ID発見後は技術事実の同期通知を受け、Coordinatorがidentified保
 
 内蔵相談の実行指示は、Coordinatorが以前はメモリー内で一回消費する形式で扱っていた。内蔵相談の廃止に伴い、この発行・消費形式は退役した。既存のHost／Docker資源の回復記録とは別であり、退役したパケットを回復や再実行に使わない。
 
-Lifecycle表示通知のwrite待機期限はCoordinatorのLIFECYCLE_NOTICE_TIMEOUT_MSが所有する。現行値5,000msを維持し、DIのProcess取消猶予から取得しない。timer・error／close listenerの終了、write未完了の期限拒否、後着writeの無影響を維持する。新しい設定・待機機構は追加しない。
+Lifecycle表示通知のwrite待機期限はCoordinatorのLIFECYCLE_NOTICE_TIMEOUT_MSが所有する。各通知の現行値5,000msを維持し、DIのProcess取消猶予から取得しない。同じ出力先を使う未完了の通知は、`error` と `close` の監視を1組だけ共有する。出力先のエラーやクローズは待機中の全件を失敗にし、書込み完了・期限到達は該当する通知だけを終える。最後の通知で共有監視を外し、期限後に届いた書込み完了は無視する。書込みは直列化せず、新しい設定や待機機構は追加しない。
 
 現行の試行の型と呼出し点は[試行の公開操作](03_Task_Architecture.md#71-公開操作と現在のsymbolの移管)を参照する。Taskと試行のIDは対象の指定に使い、内部の制御参照や資源の回復参照とは区別する。開始結果と、元の完了・取消・資源回収の結果は別々に観測する。
 

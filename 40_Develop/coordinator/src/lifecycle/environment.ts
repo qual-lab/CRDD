@@ -113,6 +113,16 @@ import {
   snapshotPlainArray,
 } from "./validation.ts";
 
+const LIFECYCLE_NOTICE_TIMEOUT_MS = 5_000;
+const lifecycleNoticeMonitors = new Map<
+  Writable,
+  {
+    pending: Set<(succeeded: boolean) => void>;
+    failPending: () => void;
+    ready: boolean;
+  }
+>();
+
 /** 試行を書き換える経路では、取消とリポジトリ正本のGit配置を確認する。 @trace ARCH-000008 */
 function workRecoveryWriteAuthority(
   repository: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
@@ -415,23 +425,21 @@ export function getIsolationSettings(): IsolationSettings {
   return isolationSettings;
 }
 
-const LIFECYCLE_NOTICE_TIMEOUT_MS = 5_000;
-
 /**
- * Runtime 所有 Lifecycle Notice Reporterを構築する。
+ * 診断通知を既存の出力先へ書き込む関数を構築する。
  *
- * @responsibility Runtime 所有 Lifecycle Notice Reporterの構築入力、生成結果、不正入力の拒否境界を所有する。
+ * @responsibility 診断通知の書込み結果、期限および共有監視の解除を扱う。
  * @trace ARCH-000008
  * @input stream: Writable、prefix: Lifecycle／選定／送信案内の固定表示prefix。
  * @returns write完了でresolve、error／close／既存期限でrejectする通知関数。
  * @precondition 「stream: Writable」がcreateLifecycleNoticeReporterの入力契約を満たす。
  * @postcondition createLifecycleNoticeReporterの責務を完了した結果だけを返す。
- * @effect 呼出し時だけ既存streamへ非秘密通知を書き、同じ要求のListener／Timerを解除する。
- * @failure createLifecycleNoticeReporterは入力不正または下位処理の失敗を呼出し側へ返す。
- * @invariant createLifecycleNoticeReporterは入力から導いた結果以外の共有状態を変更しない。
+ * @effect 呼出し時だけ非秘密通知を書き、各通知のTimerと最後の通知で共有監視を解除する。
+ * @failure 出力先が使用不能、監視登録・書込みが失敗、または期限に達したときは通知を拒否する。
+ * @invariant 同じ出力先の監視は1組とし、待ちがなくなれば保持しない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
  * @security createLifecycleNoticeReporterはAuthority、秘密値または信頼情報を責務外へ拡張・公開しない。
- * @concurrency createLifecycleNoticeReporterは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
+ * @concurrency 出力先のerror／closeは待機中の全通知、完了・期限は通知ごとに確定する。
  */
 export function createLifecycleNoticeReporter(
   stream: Writable,
@@ -441,26 +449,51 @@ export function createLifecycleNoticeReporter(
     | "[Coordinator authorization]" = "[Coordinator lifecycle]",
 ) {
   return (notice: Readonly<Record<string, unknown>>): Promise<void> => {
-    if (!stream.writable || stream.destroyed)
+    const existing = lifecycleNoticeMonitors.get(stream);
+    if (!stream.writable || stream.destroyed || (existing && !existing.ready))
       return Promise.reject(Error("lifecycle_notice_unavailable"));
     return new Promise<void>((resolve, reject) => {
-      let settled = false;
+      const pending =
+        existing?.pending ?? new Set<(succeeded: boolean) => void>();
+      const failPending =
+        existing?.failPending ??
+        (() => {
+          for (const finish of pending) finish(false);
+        });
+      const monitor = existing ?? { pending, failPending, ready: false };
+      const stopMonitoring = () => {
+        monitor.ready = false;
+        stream.off("error", failPending);
+        stream.off("close", failPending);
+        lifecycleNoticeMonitors.delete(stream);
+      };
+      const settle = (succeeded: boolean) => {
+        if (!pending.delete(settle)) return;
+        clearTimeout(timer);
+        if (pending.size === 0 && monitor.ready) stopMonitoring();
+        if (succeeded) resolve();
+        else reject(Error("lifecycle_notice_unavailable"));
+      };
       const timer = setTimeout(
         () => settle(false),
         LIFECYCLE_NOTICE_TIMEOUT_MS,
       );
-      const settle = (isValue: boolean) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        stream.off("error", onFailure);
-        stream.off("close", onFailure);
-        if (isValue) resolve();
-        else reject(Error("lifecycle_notice_unavailable"));
-      };
-      const onFailure = () => settle(false);
-      stream.once("error", onFailure);
-      stream.once("close", onFailure);
+      pending.add(settle);
+      if (!existing) {
+        lifecycleNoticeMonitors.set(stream, monitor);
+        try {
+          stream.on("error", failPending);
+          stream.on("close", failPending);
+        } catch {
+          failPending();
+        }
+        // newListener等を介した同期失敗で終わった後に監視を残さない。
+        if (!pending.has(settle)) {
+          stopMonitoring();
+          return;
+        }
+        monitor.ready = true;
+      }
       try {
         stream.write(
           `${prefix} ${JSON.stringify(notice)}\n`,

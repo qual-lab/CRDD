@@ -2279,6 +2279,177 @@ test("Lifecycle通知はbackpressureを失敗とせずwrite完了を待ち、clo
   }
 });
 
+/** 複数の通知関数が同じ出力先で監視を共有し、書込み完了は一件ずつ確定する。 @trace ERB-IT-002 */
+test("12件のLifecycle通知は同じ出力先の監視を1組だけ共有する", async () => {
+  const written: string[] = [];
+  const finish: Array<() => void> = [];
+  const stream = new Writable({
+    highWaterMark: 1,
+    write(chunk, _encoding, callback) {
+      written.push(chunk.toString("utf8"));
+      finish.push(callback);
+    },
+  });
+  const retainedListener = () => {};
+  stream.on("error", retainedListener);
+  stream.on("close", retainedListener);
+  const lifecycle = createLifecycleNoticeReporter(stream);
+  const selection = createLifecycleNoticeReporter(
+    stream,
+    "[Coordinator selection]",
+  );
+  const notified: number[] = [];
+  const expected = Array.from(
+    { length: 12 },
+    (_, index) =>
+      `${index % 2 === 0 ? "[Coordinator lifecycle]" : "[Coordinator selection]"} {"index":${index}}\n`,
+  );
+  const notifications = expected.map((_, index) =>
+    (index % 2 === 0 ? lifecycle : selection)({ index }).then(() => {
+      notified.push(index);
+    }),
+  );
+  const counts = () => [
+    stream.listenerCount("error"),
+    stream.listenerCount("close"),
+  ];
+  try {
+    assert.deepEqual(counts(), [2, 2]);
+    assert.equal(stream.writableLength, Buffer.byteLength(expected.join("")));
+    for (const [index, notification] of notifications.entries()) {
+      const complete = finish.shift();
+      assert.ok(complete);
+      complete();
+      await notification;
+      assert.equal(notified.length, index + 1);
+      assert.equal(notified[index], index);
+      assert.equal(written[index], expected[index]);
+      assert.deepEqual(counts(), index < 11 ? [2, 2] : [1, 1]);
+    }
+    assert.deepEqual(stream.listeners("error"), [retainedListener]);
+    assert.deepEqual(stream.listeners("close"), [retainedListener]);
+    const resumed = lifecycle({ index: 12 });
+    notifications.push(resumed);
+    assert.deepEqual(counts(), [2, 2]);
+    const complete = finish.shift();
+    assert.ok(complete);
+    complete();
+    await resumed;
+    assert.deepEqual(counts(), [1, 1]);
+  } finally {
+    stream.destroy();
+    await Promise.allSettled(notifications);
+  }
+});
+
+/** 出力先の異常はその出力先の全通知だけを終わらせる。 @trace ERB-IT-002 */
+test("Lifecycle通知のerrorとcloseは同じ出力先だけの未完了通知を拒否する", async (t) => {
+  for (const mode of ["error", "close"] as const) {
+    await t.test(mode, async () => {
+      const createStream = (emitClose = true) => {
+        const finish: Array<(error?: Error | null) => void> = [];
+        const stream = new Writable({
+          emitClose,
+          write(_chunk, _encoding, callback) {
+            finish.push(callback);
+          },
+        });
+        return {
+          stream,
+          finish,
+          report: createLifecycleNoticeReporter(stream),
+        };
+      };
+      // error単独で全件を拒否できるよう、後続closeは発行しない。
+      const failed = createStream(mode === "close");
+      const peer = createStream();
+      const pending = Promise.allSettled(
+        Array.from({ length: 12 }, (_, index) => failed.report({ index })),
+      );
+      const peerPending = peer.report({ index: 0 });
+      try {
+        assert.equal(failed.stream.listenerCount("error"), 1);
+        assert.equal(failed.stream.listenerCount("close"), 1);
+        if (mode === "error") {
+          const finish = failed.finish.shift();
+          assert.ok(finish);
+          finish(Error("fixture_lifecycle_notice_write_failed"));
+        } else {
+          failed.stream.destroy();
+        }
+        // 5秒の期限を待たず、今回のerror／close自体で共有監視が解除される。
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(failed.stream.listenerCount("error"), 0);
+        assert.equal(failed.stream.listenerCount("close"), 0);
+        for (const result of await pending) {
+          assert.equal(result.status, "rejected");
+          assert.match(
+            result.reason.message,
+            /^lifecycle_notice_unavailable$/u,
+          );
+        }
+        assert.equal(peer.stream.listenerCount("error"), 1);
+        assert.equal(peer.stream.listenerCount("close"), 1);
+        const complete = peer.finish.shift();
+        assert.ok(complete);
+        complete();
+        await peerPending;
+        assert.equal(peer.stream.listenerCount("error"), 0);
+        assert.equal(peer.stream.listenerCount("close"), 0);
+      } finally {
+        failed.stream.destroy();
+        peer.stream.destroy();
+        await Promise.allSettled([pending, peerPending]);
+      }
+    });
+  }
+});
+
+/** 監視の登録中に同期失敗しても、終了済み通知を書かず、次の通知には影響させない。 @trace ERB-IT-002 */
+test("Lifecycle通知は監視登録中の失敗でも監視を残さない", async (t) => {
+  for (const mode of ["error発行", "再入と登録例外"] as const) {
+    await t.test(mode, async () => {
+      let writes = 0;
+      const stream = new Writable({
+        write(_chunk, _encoding, callback) {
+          writes++;
+          callback();
+        },
+      });
+      const report = createLifecycleNoticeReporter(stream);
+      const reentered: Promise<void>[] = [];
+      const failRegistration = (event: string | symbol) => {
+        if (event !== "close") return;
+        const failure = Error("fixture_notice_registration_failed");
+        if (mode === "error発行") stream.emit("error", failure);
+        reentered.push(
+          assert.rejects(report({ index: 1 }), /lifecycle_notice_unavailable/u),
+        );
+        if (mode === "再入と登録例外") throw failure;
+      };
+      stream.on("newListener", failRegistration);
+      try {
+        await assert.rejects(
+          report({ index: 0 }),
+          /lifecycle_notice_unavailable/u,
+        );
+        assert.equal(reentered.length, 1);
+        await Promise.all(reentered);
+        assert.equal(writes, 0);
+        assert.equal(stream.listenerCount("error"), 0);
+        assert.equal(stream.listenerCount("close"), 0);
+        stream.off("newListener", failRegistration);
+        await report({ index: 2 });
+        assert.equal(writes, 1);
+        assert.equal(stream.listenerCount("error"), 0);
+        assert.equal(stream.listenerCount("close"), 0);
+      } finally {
+        stream.destroy();
+      }
+    });
+  }
+});
+
 /**
  * Provider開始失敗を後続の終了例外で上書きしないことを検証する。
  *
@@ -5599,7 +5770,7 @@ test("技術失敗と開始確認拒否の二順序は一次診断を上書き�
  * @trace ERB-IT-002
  * @precondition 本番Reporter本文と有限timer、合成Writable。
  * @stimulus write未完了のまま期限到達後、write callbackが遅延完了する。
- * @observation 設定値、reject、timer解除、error/close listener数。
+ * @observation 設定値、reject、timer解除、error/close listener数、共有監視の登録数。
  * @oracle 5秒で一度拒否し、後着完了で成功化しない。DIの取消設定を参照しない。
  * @cleanup 合成Writableをdestroyし、timer代役は未登録状態にする。
  */
@@ -5609,51 +5780,88 @@ test("表示通知の5秒期限はDocker取消猶予と独立し後着writeを�
     "utf8",
   );
   assert.doesNotMatch(source, /describeDockerCommandSessionContract/);
-  const constant = source.match(
-    /const LIFECYCLE_NOTICE_TIMEOUT_MS = [\d_]+;/,
-  )?.[0];
-  assert.ok(constant);
-  const start = source.indexOf(
+  const start = source.indexOf("const LIFECYCLE_NOTICE_TIMEOUT_MS =");
+  const declarationsEnd = source.indexOf("\n/**", start);
+  const implementation = source.indexOf(
     "export function createLifecycleNoticeReporter(",
   );
-  const end = source.indexOf("\n/**", start);
-  assert.ok(start >= 0 && end > start);
-  let expire: (() => void) | null = null,
-    cleared = 0;
-  const reporter = runInNewContext(
-    `${stripTypeScriptTypes(`${constant}\n${source.slice(start, end).replace("export function", "function")}`)}\ncreateLifecycleNoticeReporter`,
+  const end = source.indexOf("\n/**", implementation);
+  assert.ok(
+    start >= 0 &&
+      declarationsEnd > start &&
+      implementation > declarationsEnd &&
+      end > implementation,
+  );
+  const expiry = new Map<number, () => void>();
+  const cleared: number[] = [];
+  const { reporter, activeStreamCount } = runInNewContext(
+    `${stripTypeScriptTypes(`${source.slice(start, declarationsEnd)}\n${source.slice(implementation, end).replace("export function", "function")}`)}\n({ reporter: createLifecycleNoticeReporter, activeStreamCount: () => lifecycleNoticeMonitors.size })`,
     {
       Error,
       Promise,
       JSON,
       setTimeout: (notify: () => void, ms: number) => {
         assert.equal(ms, 5_000);
-        expire = notify;
-        return 77;
+        const handle = 77 + expiry.size;
+        expiry.set(handle, notify);
+        return handle;
       },
       clearTimeout: (handle: number) => {
-        assert.equal(handle, 77);
-        cleared++;
+        cleared.push(handle);
       },
     },
-  ) as typeof createLifecycleNoticeReporter;
-  let finishWrite: ((error?: Error | null) => void) | null = null;
+  ) as {
+    reporter: typeof createLifecycleNoticeReporter;
+    activeStreamCount: () => number;
+  };
+  const finishWrite: Array<(error?: Error | null) => void> = [];
   const stream = new Writable({
     write(_chunk, _encoding, callback) {
-      finishWrite = callback;
+      finishWrite.push(callback);
     },
   });
-  const pending = reporter(stream)({ event: "synthetic_notice" });
+  const report = reporter(stream);
+  assert.equal(activeStreamCount(), 0);
+  const pending = report({ event: "synthetic_notice" });
   const rejected = assert.rejects(pending, /lifecycle_notice_unavailable/);
-  assert.ok(expire);
-  (expire as () => void)();
+  const second = report({ event: "synthetic_second_notice" });
+  assert.equal(activeStreamCount(), 1);
+  const expireFirst = expiry.get(77);
+  assert.ok(expireFirst);
+  expireFirst();
   await rejected;
-  assert.equal(cleared, 1);
+  assert.deepEqual(cleared, [77]);
+  assert.equal(activeStreamCount(), 1);
+  assert.equal(stream.listenerCount("error"), 1);
+  assert.equal(stream.listenerCount("close"), 1);
+  const completeFirst = finishWrite.shift();
+  assert.ok(completeFirst);
+  completeFirst(null);
+  await Promise.resolve();
+  assert.deepEqual(cleared, [77]);
+  const completeSecond = finishWrite.shift();
+  assert.ok(completeSecond);
+  completeSecond(null);
+  await second;
+  assert.deepEqual(cleared, [77, 78]);
   assert.equal(stream.listenerCount("error"), 0);
   assert.equal(stream.listenerCount("close"), 0);
-  assert.ok(finishWrite);
-  (finishWrite as (error?: Error | null) => void)(null);
-  await Promise.resolve();
-  assert.equal(cleared, 1);
+  assert.equal(activeStreamCount(), 0);
+  expiry.get(78)?.();
+  assert.deepEqual(cleared, [77, 78]);
+  const last = assert.rejects(
+    report({ event: "synthetic_last_notice" }),
+    /lifecycle_notice_unavailable/,
+  );
+  assert.equal(activeStreamCount(), 1);
+  const expireLast = expiry.get(79);
+  assert.ok(expireLast);
+  expireLast();
+  await last;
+  assert.equal(activeStreamCount(), 0);
+  const completeLast = finishWrite.shift();
+  assert.ok(completeLast);
+  completeLast(null);
+  assert.equal(activeStreamCount(), 0);
   stream.destroy();
 });
