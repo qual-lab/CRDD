@@ -4,6 +4,8 @@
 
 現行のWorkspaceマージは `http-execution-definition.contract.test.ts` の登録済み作業領域のマージで検証する。指定コミットだけが取り込まれること、競合をGitに残すこと、実行枠で競合する要求や開始前に取り消された要求が変更を加えないことを確認する。マージを計画・Queue・成果受入の条件にはしない。`workspace-operation.contract.test.ts` ではDirect・Isolationの実マージ競合中に、レビュー用の準備と元Hostの回収が索引、`MERGE_HEAD`、競合のある本文、Git参照を変えないことを確認する。
 
+`work-attempt-parallel.integration.test.ts` は、Directへの取り込みをRESTとMCP stdioそれぞれで競合させる。Objectiveの調停は始まらず、通常の単発Taskで代役が本文を直して独立レビューが承認する。作業領域のロックを解放してから通常のステージ・コミットを操作し、Gitに元の二親と解消した本文が残り、`MERGE_HEAD` と未解決のインデックスが消えることを確認する。実Git、実保存、実Coordinatorを使い、DockerとProviderだけを代役にする。
+
 ## Objectiveを同じ作業領域で続ける場合の検証条件
 
 [Objectiveの作業領域と成果受入](../../../06_Architecture/Details/coordinator/05_Workspace.md#objectiveの作業領域と成果受入)について、次を確認する。

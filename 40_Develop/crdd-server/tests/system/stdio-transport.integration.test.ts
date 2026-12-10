@@ -11,14 +11,17 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
+import { acquireLock } from "@qual-lab/crdd-lock";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
+import { createLocalWorkObservationScope } from "../../src/service/scope.ts";
 import { createMcpServerFactory } from "../../src/transport/mcp.ts";
 import { runMcpStdioFixture } from "../support/mcp-factory.ts";
 
@@ -334,6 +337,21 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
     );
     return response.structuredContent as Record<string, unknown>;
   };
+  // 合成Repositoryには実行するAIの選定がなく、引き渡した試行は起動前に失敗で閉じる。
+  // 受付済みの待機を別プロセスから観測するため、試験側で同じ作業領域の実行枠を取消まで保持する。
+  const holdDispatch = () => {
+    const dispatchTarget = createLocalWorkObservationScope(root)()?.targets[0];
+    assert.ok(dispatchTarget);
+    const dispatchName = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
+    const held = acquireLock({
+      directory: path.join(area, "lock"),
+      name: dispatchName,
+      identity: `${dispatchTarget.binding}:${dispatchName}`,
+    });
+    assert.equal(held.status, "acquired");
+    return held.lock;
+  };
+  let heldDispatch: ReturnType<typeof holdDispatch> | undefined;
   const { taskId, attemptId } = await withClient(async (client) => {
     const task = await call(client, "crdd.create_task", {
       title: "stdioのTask",
@@ -364,6 +382,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
         workspace: { workspaceId: "direct", name: "stdioの作業領域" },
       },
     );
+    heldDispatch = holdDispatch();
     const queued = await call(client, "crdd.start_work_attempt", {
       taskId,
       workspaceId: "direct",
@@ -396,14 +415,16 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
     const saved = await call(client, "crdd.get_work_attempt", target);
     assert.equal(saved.attemptId, attemptId);
     assert.equal(saved.state, "accepted");
-    assert.deepEqual(saved.availableActions, ["cancel", "start"]);
-    assert.deepEqual(
-      await call(client, "crdd.start_work_attempt", {
-        taskId,
-        workspaceId: "direct",
-      }),
-      { status: "queued", ...target, resumed: true },
-    );
+    assert.deepEqual(saved.availableActions, ["cancel"]);
+    const repeated = await client.callTool({
+      name: "crdd.start_work_attempt",
+      arguments: { repositoryId, taskId, workspaceId: "direct" },
+    });
+    assert.equal(repeated.isError, true);
+    assert.deepEqual(repeated.structuredContent, {
+      status: "blocked",
+      reason: "task_in_use",
+    });
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [target]);
     const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
     const accepted = fs.readFileSync(taskFile);
@@ -440,6 +461,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
     }
     const cancelled = await call(client, "crdd.cancel_work_attempt", target);
     assert.equal(cancelled.status, "cancelled");
+    assert.equal(heldDispatch?.release(), true);
     const settled = await call(client, "crdd.get_work_attempt", target);
     assert.equal(settled.attemptId, attemptId);
     assert.equal(settled.state, "terminal");
@@ -480,6 +502,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
       });
       assert.equal(typeof task.id, "string");
       const objectiveTaskId = task.id;
+      heldDispatch = holdDispatch();
       const queued = await call(client, "crdd.start_objective", {
         objectiveId,
         workspaceId: "direct",
@@ -508,7 +531,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
       {
         objectiveId,
         coordinationState: "waiting",
-        availableActions: [],
+        availableActions: ["rename"],
         workspaceId: "direct",
         tasks: [
           {
@@ -530,6 +553,7 @@ test("公開stdioは分割試行とObjectiveの受付を別プロセスで照会
       { status: "queued", ...objectiveAttempt },
     );
   });
+  assert.equal(heldDispatch?.release(), true);
   assert.deepEqual(
     objectiveFiles.map((file) => fs.readFileSync(file)),
     beforeReplay,

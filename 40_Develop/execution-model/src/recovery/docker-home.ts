@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Lock, LockReference } from "@qual-lab/crdd-lock";
+import { findSavedWorkLaunch } from "../attempt/transition.ts";
 import type { WorkAttemptReview } from "../attempt/types.ts";
 import {
   captureWorkAttemptReview,
@@ -22,8 +23,10 @@ import {
   readWorkRecord,
   readWorkRecordWithIdentity,
   recordVersion,
+  captureWorkFileCheck,
   sameWorkFile,
   trackWorkPublication,
+  workFileIdentity,
 } from "../store/codec.ts";
 import { executionStorageRoot } from "../store/layout.ts";
 import {
@@ -59,6 +62,7 @@ import {
   type RecordVersion,
   snapshotStateRecord,
 } from "../store/value.ts";
+import { loadTask } from "../task/record.ts";
 import {
   sameWorkLaunch,
   type WorkLaunchIdentity,
@@ -468,17 +472,23 @@ function releasedWorkDockerStageIndex(
   entry: ObservedEntry,
   attempt: HostAttempt,
   next: WorkDockerStageIdentity,
+  afterHostCleanup = false,
 ): bigint | null {
   const { operation } = entry.inspected;
+  const closedNormally =
+    (operation.phase === "settling" && operation.outcome === null) ||
+    (afterHostCleanup &&
+      !entry.recoveryWrite &&
+      operation.outcome?.status === "completed" &&
+      isWorkDockerTerminal(entry));
   if (
     !entry.attempt ||
     entry.recoveryWrite?.kind === "release" ||
     !sameWorkLaunch(entry.attempt, attempt) ||
     workDockerCompletionScope(entry.inspected, attempt) !== "stage" ||
-    operation.phase !== "settling" ||
+    !closedNormally ||
     operation.lease !== "released" ||
     operation.execution.ownerEffect !== "disabled" ||
-    operation.outcome !== null ||
     operation.primaryFailure !== null ||
     operation.dockerRestart !== null ||
     entry.record.obligations.length !== 0 ||
@@ -824,22 +834,120 @@ export function hasOnlyExpectedWorkDockerIntent(
 }
 
 /** 認可された回復先と元Hostだけを照合する。処置の発行権限は返さない。 @trace ARCH-000008 */
-export function confirmWorkHostWithoutDockerIntent(
+export function readWorkHostDockerClosure(
   access: unknown,
   operationId: string,
-): boolean {
+): string | null {
   if (typeof operationId !== "string" || !/^OP-[0-9]{6,39}$/u.test(operationId))
-    return false;
+    return null;
   const repository = observeWorkRecoveryRepository(access);
-  return (
-    !!repository &&
-    repository.revalidate() &&
-    hasOnlyExpectedWorkDockerIntent(
-      repository.repositoryRoot,
+  if (!repository?.revalidate()) return null;
+  try {
+    const recoveryId = `host-operation.${operationId}`;
+    const directory = path.join(
+      executionStorageRoot(repository.repositoryRoot),
+      "recovery",
+    );
+    const file = findHostRecordFile(directory, recoveryId);
+    if (!file) return null;
+    const binding = repository.repositoryBinding;
+    const host = absent(`${file}.pending`)
+      ? loadHostRecord(file, binding, recoveryId)
+      : readHostTerminalPublication(file, binding, recoveryId).current;
+    if (!host?.attempt) return null;
+    const stages = readBoundDockerStages(
+      repository,
+      host.attempt,
       operationId,
-      repository.repositoryBinding,
-    ) &&
-    repository.revalidate()
+      host.record.phase === "terminal" && host.record.cleanup === "confirmed"
+        ? "read_closed"
+        : "recover",
+    );
+    if (stages === null) return null;
+    if (!stages?.length) {
+      return hasOnlyExpectedWorkDockerIntent(
+        repository.repositoryRoot,
+        operationId,
+        binding,
+      ) && repository.revalidate()
+        ? "no_docker"
+        : null;
+    }
+    const observed = readInterruptedWorkDockerReference(
+      repository.repositoryRoot,
+      binding,
+      host.attempt.taskId,
+      operationId,
+      { ...host.attempt, dockerStages: stages },
+    );
+    return observed.status === "released" && repository.revalidate()
+      ? observed.evidence
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 起動の正本がない・途中版・別世代を、段階管理を持たない起動へ読み替えない。 */
+function readBoundDockerStages(
+  repository: DockerRecoveryRepository,
+  attempt: WorkLaunchIdentity,
+  operationId: string,
+  mode: "recover" | "settle" | "read_closed" = "recover",
+) {
+  const file = path.join(
+    executionStorageRoot(repository.repositoryRoot),
+    "works",
+    "tasks",
+    `${attempt.taskId}.json`,
+  );
+  try {
+    const pending = `${file}.pending`;
+    if (!repository.revalidate() || (mode === "recover" && !absent(pending)))
+      return null;
+    const saved = findSavedWorkLaunch(
+      loadTask(file, attempt.taskId).task.attempts,
+      attempt,
+    );
+    if (
+      !saved ||
+      (mode !== "settle" &&
+        !absent(pending) &&
+        !(mode === "read_closed" && saved.launchOwner === undefined)) ||
+      !repository.revalidate()
+    )
+      return null;
+    if (saved.launchOwner === undefined) return undefined;
+    return saved.launchHostOperation === operationId && saved.launchDockerStages
+      ? saved.launchDockerStages
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 技術回復で触れるのは保存済み段階列の末尾、または同じ起動の終了済み記録だけ。 */
+export function matchesWorkDockerRecoverySequence(
+  repository: DockerRecoveryRepository,
+  attempt: WorkLaunchIdentity,
+  operationId: string,
+  recoveryId: string,
+  mode: "recover" | "settle" | "read_closed",
+): boolean {
+  const stages = readBoundDockerStages(repository, attempt, operationId, mode);
+  if (stages === undefined) return true;
+  if (!stages || stages.at(-1) !== recoveryId) return false;
+  const observed = readInterruptedWorkDockerReference(
+    repository.repositoryRoot,
+    repository.repositoryBinding,
+    attempt.taskId,
+    operationId,
+    { ...attempt, dockerStages: stages },
+  );
+  return (
+    repository.revalidate() &&
+    ((observed.status === "recorded" && observed.recoveryId === recoveryId) ||
+      (mode === "settle" && observed.status === "released"))
   );
 }
 
@@ -907,6 +1015,254 @@ export function matchesWorkDockerIntents(
     return (!remaining || remaining.size === 0) && area.check();
   } catch {
     return false;
+  }
+}
+
+/**
+ * 元の起動に結び付いた段階を順に確認し、前段がすべて解放済みなら最後の回復参照を返す。
+ * @trace ARCH-000008
+ * @failure 欠落・重複・異なる起動・予定外の途中版を除外して進めない。
+ */
+export function readInterruptedWorkDockerReference(
+  repositoryRoot: string,
+  binding: string,
+  taskId: string,
+  operationId: string,
+  expected?: Pick<
+    HostAttempt,
+    "attemptId" | "launchGeneration" | "workspaceId"
+  > &
+    Readonly<{ dockerStages?: readonly string[] }>,
+  captureLastHome?: (home: string) => void,
+  captureReferenceCheck?: (
+    check: (atPublication?: () => boolean) => boolean,
+  ) => void,
+) {
+  const unavailable = { status: "unconfirmed" } as const;
+  try {
+    const directory = path.join(
+      executionStorageRoot(repositoryRoot),
+      "recovery",
+    );
+    const area = observeWorkStorageArea(repositoryRoot, [directory]);
+    if (area.binding !== binding || !area.check()) return unavailable;
+    const files = fs.readdirSync(directory);
+    const hostFile = findHostRecordFile(
+      directory,
+      `host-operation.${operationId}`,
+      files,
+    );
+    if (!hostFile) return unavailable;
+    const readHost = (id: string) =>
+      id === operationId
+        ? absent(`${hostFile}.pending`)
+          ? loadHostRecord(hostFile, binding, `host-operation.${operationId}`)
+          : readHostTerminalPublication(
+              hostFile,
+              binding,
+              `host-operation.${operationId}`,
+            ).current
+        : null;
+    const host = readHost(operationId);
+    if (
+      !host?.attempt ||
+      host.attempt.taskId !== taskId ||
+      (expected && !sameWorkLaunch(host.attempt, { ...expected, taskId }))
+    )
+      return unavailable;
+    const attempt = host.attempt;
+    const entries: {
+      stage: bigint | null;
+      identity: WorkDockerStageIdentity;
+      entry: ObservedEntry;
+      pending: boolean;
+      reference?: Readonly<{ file: string; nonce: string; identity: string }>;
+    }[] = [];
+    const seenPending = new Set<string>();
+    for (const name of files) {
+      if (!name.toLowerCase().startsWith("docker-task.")) continue;
+      const candidate = readDockerRecordName(name);
+      const file = path.join(directory, name);
+      const intent = readDockerIntentIdentity(file, binding, candidate);
+      if (intent.operationId !== operationId) continue;
+      if (candidate.taskId !== taskId) return unavailable;
+      if (candidate.pending) {
+        seenPending.add(intent.recoveryId);
+        continue;
+      }
+      const physicalIdentity = captureReferenceCheck
+        ? workFileIdentity(file)
+        : undefined;
+      const entry = loadEntry(
+        file,
+        binding,
+        intent.home,
+        candidate.operationNonce,
+        readHost,
+        {
+          recoveryId: intent.recoveryId,
+          operationId,
+          pending: "recovery_predecessor",
+        },
+      );
+      if (!entry?.attempt || !sameWorkLaunch(entry.attempt, attempt))
+        return unavailable;
+      const identity = JSON.parse(
+        entry.inspected.operation.identityJson,
+      ) as WorkDockerStageIdentity;
+      const scope = workDockerCompletionScope(entry.inspected, attempt);
+      if (!scope) return unavailable;
+      const stage = scope === "stage" ? workDockerStageIndex(identity) : null;
+      if (scope === "stage" && stage === null) return unavailable;
+      entries.push({
+        entry,
+        identity,
+        stage,
+        pending: !absent(`${file}.pending`),
+        ...(physicalIdentity && {
+          reference: {
+            file,
+            nonce: candidate.operationNonce,
+            identity: physicalIdentity,
+          },
+        }),
+      });
+    }
+    entries.sort((left, right) =>
+      (left.stage ?? -1n) < (right.stage ?? -1n)
+        ? -1
+        : left.stage === right.stage
+          ? 0
+          : 1,
+    );
+    const last = entries.at(-1);
+    const recoveryId = last?.entry.inspected.operation.recoveryId;
+    if (
+      expected?.dockerStages &&
+      (expected.dockerStages.length !== entries.length ||
+        entries.some(
+          ({ entry }, index) =>
+            entry.inspected.operation.recoveryId !==
+            expected.dockerStages?.[index],
+        ))
+    )
+      return unavailable;
+    if (
+      seenPending.size &&
+      (seenPending.size !== 1 || !recoveryId || !seenPending.has(recoveryId))
+    )
+      return unavailable;
+    if (
+      last &&
+      (last.pending !== (seenPending.size !== 0) ||
+        entries.some(({ stage, identity, entry, pending }, index) => {
+          if (stage === null) return entries.length !== 1;
+          if (stage !== 2n * BigInt(host.reviewFirstRound ?? 0) + BigInt(index))
+            return true;
+          const next = entries[index + 1];
+          return (
+            !!next &&
+            (pending ||
+              releasedWorkDockerStageIndex(
+                entry,
+                attempt,
+                next.identity,
+                true,
+              ) !== stage ||
+              identity.recoveryCorrelationId !== attempt.attemptId)
+          );
+        }))
+    )
+      return unavailable;
+    if (!area.check()) return unavailable;
+    const versions = () =>
+      new Map(
+        entries.map(({ entry }) => [
+          entry.inspected.operation.recoveryId,
+          recordVersion(entry.revision, entry.bytes).payloadSha256,
+        ]),
+      );
+    if (captureReferenceCheck) {
+      if (entries.some(({ pending, reference }) => pending || !reference))
+        return unavailable;
+      const matched = versions();
+      if (matched.size !== entries.length) return unavailable;
+      captureReferenceCheck((atPublication) => {
+        const observeNames = () =>
+          fs
+            .readdirSync(directory)
+            .filter((name) => name.toLowerCase().startsWith("docker-task."))
+            .sort();
+        if (!area.check()) return false;
+        const names = observeNames();
+        const checks = names.map((name) => {
+          const file = path.join(directory, name);
+          const observed = readWorkRecordWithIdentity(file);
+          return captureWorkFileCheck(file, observed.identity, observed.bytes);
+        });
+        if (
+          !matchesWorkDockerIntents(
+            repositoryRoot,
+            operationId,
+            binding,
+            entries.length ? matched : undefined,
+          )
+        )
+          return false;
+        const selected = entries.map(
+          ({ entry, reference }) =>
+            reference &&
+            findDockerRecordFile(directory, reference.nonce, names) ===
+              reference.file &&
+            !names.includes(`${path.basename(reference.file)}.pending`) &&
+            captureWorkFileCheck(
+              reference.file,
+              reference.identity,
+              entry.bytes,
+            ),
+        );
+        // 新しい段階の途中版も対象になるため、既知のファイルだけでなく名前の集合を囲む。
+        const current = () => {
+          const observed = observeNames();
+          return (
+            area.check() &&
+            names.length === observed.length &&
+            names.every((name, index) => name === observed[index]) &&
+            checks.every((check) => !!check && check()) &&
+            selected.every((check) => !!check && check())
+          );
+        };
+        return current() && (!atPublication || (atPublication() && current()));
+      });
+    }
+    if (
+      last &&
+      !last.pending &&
+      !last.entry.recoveryWrite &&
+      closedRecoveryPeer(last.entry, attempt)
+    ) {
+      const matched = versions();
+      if (
+        matched.size !== entries.length ||
+        !matchesWorkDockerIntents(repositoryRoot, operationId, binding, matched)
+      )
+        return unavailable;
+      return {
+        status: "released",
+        evidence: createHash("sha256")
+          .update(encodeStateValue([...matched]))
+          .digest("hex"),
+      } as const;
+    }
+    if (last && recoveryId) {
+      captureLastHome?.(
+        last.entry.inspected.recovery.stableLogicalHomeBindingHash,
+      );
+      return { status: "recorded", recoveryId } as const;
+    }
+    return { status: "missing" } as const;
+  } catch {
+    return unavailable;
   }
 }
 
@@ -2029,6 +2385,16 @@ function accessDockerHome(
       host: entry.hostVersion,
       attempt: entry.attempt,
     };
+    const verifySequence = () =>
+      matchesWorkDockerRecoverySequence(
+        repository,
+        basis.attempt,
+        basis.operationId,
+        recoveryId,
+        "recover",
+      );
+    if (!verifySequence())
+      return { status: "blocked", reason: "settlement_unconfirmed" };
     if (
       action.basis &&
       encodeStateValue(action.basis) !== encodeStateValue(basis)
@@ -2071,6 +2437,7 @@ function accessDockerHome(
     if (!hostEntry) return { status: "blocked", reason: "host_unavailable" };
     verifyEvidence = () =>
       verifyRecoveryOwner() &&
+      verifySequence() &&
       (!release || action.confirmResourcesClosed?.() === true) &&
       (!complete || action.confirmHostRemoved?.() === hostBoundary) &&
       (!finalizing ||
@@ -2088,18 +2455,18 @@ function accessDockerHome(
         area.binding,
         new Map([[recoveryId, version.payloadSha256]]),
         resumed ? { recoveryId, bytes: resumed.bytes } : undefined,
-        typeof request === "string"
-          ? undefined
-          : (name, nonce, peerHome) => {
-              const peer = loadEntry(
-                path.join(records, name),
-                area.binding,
-                peerHome,
-                nonce,
-                readHost,
-              );
-              return closedRecoveryPeer(peer, basis.attempt);
-            },
+        (name, nonce, peerHome) => {
+          const peer = loadEntry(
+            path.join(records, name),
+            area.binding,
+            peerHome,
+            nonce,
+            readHost,
+          );
+          return typeof request === "string"
+            ? releasedPredecessor(peer, entry, basis.attempt)
+            : closedRecoveryPeer(peer, basis.attempt);
+        },
       )
     )
       return { status: "blocked", reason: "settlement_unconfirmed" };
@@ -2596,7 +2963,11 @@ function bindDockerRecoveryObservation<R extends object>(
 }
 
 /** 元記録の明示回復に必要な次の一手を読む。発行や清掃の権限にはしない。 @trace ARCH-000008 */
-export function planWorkDockerRecovery(access: unknown, recoveryId: string) {
+export function planWorkDockerRecovery(
+  access: unknown,
+  recoveryId: string,
+  mode: "recover" | "settle" = "recover",
+) {
   const recovery = parseDockerTaskRecoveryId(recoveryId);
   const repository = recovery && observeWorkRecoveryRepository(access);
   if (
@@ -2614,9 +2985,31 @@ export function planWorkDockerRecovery(access: unknown, recoveryId: string) {
   if (observed.status === "unconfirmed")
     return projectDockerRecoveryFailure(repository, observed);
   if (observed.status !== "observed" || !observed.plan) return null;
+  const plan = observed.plan;
+  // 持ち主付きの試行は別入口で終了証跡を照合する。従来の明示回復では、
+  // 既に閉じた技術版の再照合だけを、Task終端の途中版があっても許す。
+  const sequenceMode =
+    mode === "recover" &&
+    !plan.pending &&
+    (plan.step === "issued_finished" || plan.step === "finished")
+      ? "read_closed"
+      : mode;
+  const verifySequence = () =>
+    !!observed.attempt &&
+    matchesWorkDockerRecoverySequence(
+      repository,
+      observed.attempt,
+      observed.host.operationId,
+      recoveryId,
+      sequenceMode,
+    );
+  if (!verifySequence()) return null;
   const result = Object.freeze({
     status: "ready" as const,
-    ...observed.plan,
+    ...plan,
+    ...("checkCurrent" in plan && {
+      checkCurrent: () => verifySequence() && plan.checkCurrent(),
+    }),
     operationId: observed.host.operationId,
     home: JSON.parse(observed.record.operation.identityJson)
       .stableLogicalHomeBindingHash as string,
@@ -2650,20 +3043,15 @@ export function confirmWorkDockerUnissuedPhase(
     const recovery = parseDockerTaskRecoveryId(recoveryId);
     const repository = recovery && observeWorkRecoveryRepository(access);
     if (!recovery || !repository) return false;
-    const { area, records, file, home, readHost } = locateDockerRecord(
+    const location = locateDockerRecord(
       repository.repositoryRoot,
       repository.repositoryBinding,
       recovery,
     );
+    const { area, records, file, home, readHost } = location;
     if (
       area.binding !== repository.repositoryBinding ||
-      dockerRecoveryConflict(records, area.binding) ||
-      !matchesWorkDockerIntents(
-        repository.repositoryRoot,
-        operationId,
-        area.binding,
-        new Map([[recoveryId, version.payloadSha256]]),
-      )
+      dockerRecoveryConflict(records, area.binding)
     )
       return false;
     const entry = loadEntry(
@@ -2681,6 +3069,7 @@ export function confirmWorkDockerUnissuedPhase(
       recordVersion(entry.revision, entry.bytes).payloadSha256 ===
         version.payloadSha256 &&
       planUnissuedDockerRecord(entry, area.binding) === step &&
+      observeRecoveryPeers(location, entry, attempt, true) !== null &&
       area.check() &&
       repository.revalidate()
     );
@@ -3602,6 +3991,7 @@ function observeRecoveryPeers(
   location: ReturnType<typeof locateDockerRecord>,
   entry: ObservedEntry,
   attempt: HostAttempt,
+  onlyPredecessors = false,
 ) {
   const { area, records, readHost } = location;
   const recoveryId = entry.inspected.operation.recoveryId;
@@ -3623,7 +4013,9 @@ function observeRecoveryPeers(
       if (
         !peer ||
         peer.recoveryWrite?.kind === "complete" ||
-        !closedRecoveryPeer(peer, attempt)
+        !(onlyPredecessors
+          ? releasedPredecessor(peer, entry, attempt)
+          : closedRecoveryPeer(peer, attempt))
       )
         return false;
       versions[name] = recordVersion(peer.revision, peer.bytes).payloadSha256;
@@ -3634,6 +4026,19 @@ function observeRecoveryPeers(
   return matches ? encodeStateValue(versions) : null;
 }
 
+function releasedPredecessor(
+  peer: ObservedEntry | null,
+  entry: ObservedEntry,
+  attempt: HostAttempt,
+) {
+  if (!peer || workDockerCompletionScope(entry.inspected, attempt) !== "stage")
+    return false;
+  const identity = JSON.parse(entry.inspected.operation.identityJson);
+  const stage = workDockerStageIndex(identity);
+  const previous = releasedWorkDockerStageIndex(peer, attempt, identity, true);
+  return stage !== null && previous !== null && previous < stage;
+}
+
 /** 子資源の終結後に止まった場合だけ、元Hostの終端途中版を回復計画へ結ぶ。 */
 function planDockerHostTerminal(
   location: ReturnType<typeof locateDockerRecord>,
@@ -3642,7 +4047,7 @@ function planDockerHostTerminal(
   candidate: ReturnType<typeof readHostTerminalPublication>,
 ): Extract<DockerRecoveryPlan, { step: "host_terminal_pending" }> | null {
   const { area, records, file } = location;
-  const { operation, host } = entry.inspected;
+  const { host } = entry.inspected;
   if (!entry.attempt || !sameWorkLaunch(entry.attempt, candidate.attempt))
     return null;
   const attempt = entry.attempt;
@@ -3660,10 +4065,10 @@ function planDockerHostTerminal(
       },
       entry,
       attempt,
+      unissued,
     );
-  const peerIdentity = issued ? peers() : null;
-  if (issued && peerIdentity === null) return null;
-  const version = recordVersion(entry.revision, entry.bytes);
+  const peerIdentity = peers();
+  if (peerIdentity === null) return null;
   const checkCurrent = () => {
     try {
       return (
@@ -3674,14 +4079,7 @@ function planDockerHostTerminal(
         candidate.checkCurrent() &&
         absent(pending) &&
         readWorkRecord(file).bytes.equals(entry.bytes) &&
-        (unissued
-          ? matchesWorkDockerIntents(
-              location.repositoryRoot,
-              host.operationId,
-              area.binding,
-              new Map([[operation.recoveryId, version.payloadSha256]]),
-            )
-          : peers() === peerIdentity) &&
+        peers() === peerIdentity &&
         area.check() &&
         repository.revalidate()
       );
@@ -3694,10 +4092,9 @@ function planDockerHostTerminal(
         step: "host_terminal_pending",
         pending: false,
         terminalHostVersion: candidate.terminalVersion,
-        completion:
-          peerIdentity === null
-            ? { step: "complete" }
-            : { step: "issued_complete", peerIdentity },
+        completion: unissued
+          ? { step: "complete" }
+          : { step: "issued_complete", peerIdentity },
         checkCurrent,
       }
     : null;
@@ -4050,7 +4447,11 @@ function terminalWorkEvidence(
 }
 
 /** 永続化された元のDocker終端だけを、別プロセスで同じTaskへ反映する根拠にする。 */
-export function readWorkDockerTerminal(access: unknown, recoveryId: string) {
+export function readWorkDockerTerminal(
+  access: unknown,
+  recoveryId: string,
+  purpose: "settlement" | "retirement_after_interruption" = "settlement",
+) {
   const unavailable = { status: "unconfirmed" } as const;
   const recovery = parseDockerTaskRecoveryId(recoveryId);
   const repository = recovery && observeWorkRecoveryRepository(access);
@@ -4086,19 +4487,28 @@ export function readWorkDockerTerminal(access: unknown, recoveryId: string) {
     )
       return unavailable;
     const scope = workDockerCompletionScope(saved.inspected, saved.attempt);
+    const recovered = purpose === "retirement_after_interruption";
     if (
       !scope ||
-      saved.recoveryWrite?.kind === "complete" ||
-      saved.inspected.operation.outcome?.reason === WORK_DOCKER_NOT_ISSUED
+      (!recovered &&
+        (saved.recoveryWrite?.kind === "complete" ||
+          saved.inspected.operation.outcome?.reason === WORK_DOCKER_NOT_ISSUED))
     )
       return unavailable; // 未発行の技術回収は元の試行全体の終了証拠ではない。
-    const { checkTerminal, hostVersion } = terminalWorkEvidence(
-      location,
-      recovery,
-      recoveryId,
-      saved,
-    );
-    const outcome = saved.record.operation.outcome?.status;
+    const { checkTerminal, hostVersion } =
+      recovered &&
+      saved.inspected.host.phase === "terminal" &&
+      saved.inspected.host.cleanup === "confirmed" &&
+      closedRecoveryPeer(saved, saved.attempt)
+        ? {
+            hostVersion: saved.hostVersion,
+            checkTerminal: () =>
+              isSameWorkDockerVersion(location, recovery, recoveryId, saved),
+          }
+        : terminalWorkEvidence(location, recovery, recoveryId, saved);
+    const outcome = recovered
+      ? "interrupted"
+      : saved.record.operation.outcome?.status;
     return checkTerminal && hostVersion && outcome
       ? ({
           status: "confirmed",
@@ -4135,10 +4545,12 @@ export function readWorkDockerTerminal(access: unknown, recoveryId: string) {
 export function readWorkDockerCleanupEvidence(
   access: unknown,
   recoveryId: string,
+  dockerStages?: readonly string[],
 ) {
   const unavailable = { status: "unavailable" } as const;
   const repository = observeWorkRecoveryRepository(access);
-  const plan = repository && planWorkDockerRecovery(access, recoveryId);
+  const plan =
+    repository && planWorkDockerRecovery(access, recoveryId, "settle");
   if (plan?.status === "unconfirmed") return plan;
   if (
     plan?.status !== "ready" ||
@@ -4154,6 +4566,30 @@ export function readWorkDockerCleanupEvidence(
   );
   const checkTerminal = () => {
     try {
+      if (
+        !matchesWorkDockerRecoverySequence(
+          repository,
+          basis.attempt,
+          basis.operationId,
+          recoveryId,
+          "settle",
+        )
+      )
+        return false;
+      if (dockerStages) {
+        const sequence = readInterruptedWorkDockerReference(
+          repository.repositoryRoot,
+          basis.binding,
+          basis.attempt.taskId,
+          basis.operationId,
+          { ...basis.attempt, dockerStages },
+        );
+        if (
+          sequence.status !== "recorded" ||
+          sequence.recoveryId !== recoveryId
+        )
+          return false;
+      }
       return (
         repository.revalidate() &&
         hasOnlyWorkHostForLaunch(
@@ -4194,6 +4630,7 @@ export type WorkHostRecoveryProof = Readonly<{
   version: RecordVersion;
   attempt: WorkLaunchIdentity;
   boundaryIdentity: string;
+  releasedDockerStages?: string;
 }>;
 
 /** Host単独の回収時に確認した版だけを再照合する。資源や試行は変更しない。 @trace ARCH-000008 */
@@ -4201,6 +4638,7 @@ export function readWorkHostCleanupEvidence(
   access: unknown,
   recoveryId: string,
   expected: WorkHostRecoveryProof | undefined,
+  dockerStages?: readonly string[],
 ) {
   const unavailable = { status: "unavailable" } as const;
   const operationId = /^host-operation\.(OP-[0-9]{6,39})$/u.exec(
@@ -4242,16 +4680,50 @@ export function readWorkHostCleanupEvidence(
     return unavailable;
   const checkTerminal = () => {
     try {
+      const bound = readBoundDockerStages(
+        repository,
+        attempt,
+        operationId,
+        "settle",
+      );
+      if (
+        bound === null ||
+        (bound !== undefined &&
+          (expected.releasedDockerStages === undefined
+            ? bound.length !== 0
+            : !bound.length ||
+              (!!dockerStages &&
+                (bound.length !== dockerStages.length ||
+                  bound.some((id, index) => id !== dockerStages[index])))))
+      )
+        return false;
       if (
         !repository.revalidate() ||
         !area.check() ||
         !hasOnlyWorkHostForLaunch(directory, binding, operationId, attempt) ||
-        !matchesWorkDockerIntents(
-          repository.repositoryRoot,
-          operationId,
-          binding,
-          undefined,
-        )
+        !(expected.releasedDockerStages === undefined
+          ? !dockerStages?.length &&
+            matchesWorkDockerIntents(
+              repository.repositoryRoot,
+              operationId,
+              binding,
+              undefined,
+            )
+          : (() => {
+              const expectedStages = dockerStages ?? bound;
+              if (!expectedStages?.length) return false;
+              const stages = readInterruptedWorkDockerReference(
+                repository.repositoryRoot,
+                binding,
+                attempt.taskId,
+                operationId,
+                { ...attempt, dockerStages: expectedStages },
+              );
+              return (
+                stages.status === "released" &&
+                stages.evidence === expected.releasedDockerStages
+              );
+            })())
       )
         return false;
       return (

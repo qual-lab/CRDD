@@ -347,6 +347,8 @@ test("Docker環境は固定四項目と用途別Driveを構成し観測不能を
   const actualExports = Object.keys(dockerIsolation).sort();
   expectedExports.push(
     "buildWorkspaceSubmoduleMountPair",
+    "observeDockerCommandConfigsAbsent",
+    "removeStoppedDockerCliConfig",
     "initializeIsolation",
     "describeIsolationConfiguration",
     "inspectDockerEnvironment",

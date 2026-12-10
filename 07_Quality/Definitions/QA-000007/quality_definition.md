@@ -255,6 +255,8 @@ Google方式では、Hostの明示確認、管理者と本人紐付けの同時�
 
 `RFD-IT-033`：Cookieを持たない試験要求で、外部ログインとGit連携の戻り先がHEADを405と `Allow: GET` で拒否し、本文と新規Cookieを返さないことを確認する。無効な既存Cookieの消去とは区別する。未設定のログイン提供元と不正なクエリの組合せは400、未登録のGit連携先はクエリを評価する前に404とする。全体上限では、本人の既存枠を使えない要求をログイン開始・戻りで503にする。有効な本人セッションからの再ログインは同じ本人の枠を置き換え、他の利用者の既存セッションは維持する。
 
+`RFD-IT-013` の共有RESTでは、同じ本人の本文受信枠を二つ確保し、本文を送らないままTask作成・試行の開始と取消・Objectiveの一時停止と終了と再開を呼び出す。Gitホストの権限を問い合わせず保存を変えないこと、`503 request_body_capacity_unavailable` で接続を閉じて `Retry-After` を付けないことを確認する。枠の解放後、認可不足または認可を確認できない場合は従来どおり `execution_definition_unavailable` になることも対照する。MCP HTTPの受信時の503はTool呼出し前の通信エラーとする。
+
 `crdd-server:integration:mcp-oauth` では現行のMCP入口で、有効なOAuth資格がないと操作一覧を返さず、提示された値も応答へ出さないことを確認する。旧初回資格と廃止済みの接続確認メソッドに固有の試験は現行の検証根拠から外し、初回保存・回復の検証義務は維持する。
 
 以下の旧接続鍵に関する導出は変更経緯であり、現行の外部ログイン・OAuthの受入条件には用いない。
@@ -294,6 +296,8 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 導出元: Canonical ID `ARCH-000009`、Meaning／Obligation Key `version-control.git-workspace-lifecycle`、Source Model [Workspace詳細§5・§7](../../../06_Architecture/Details/coordinator/05_Workspace.md#5-状態競合終了条件)、Model Item「Git作成・Merge・終了」。Tree／Diffの読取りとは別の書込み境界である。作成・明示削除はVersion Controlの[作業ツリー管理](../../../40_Develop/version-control/src/worktree/crud.ts)、対象解決・観測は[作業ツリーの対象解決](../../../40_Develop/version-control/src/repository/worktree-target.ts)、マージは[通常マージ](../../../40_Develop/version-control/src/repository/merge.ts)、実Gitの部分検証は[作業ツリーの結合試験](../../../40_Develop/version-control/tests/integration/worktree-management.integration.test.ts)に接続する。上位入口を含む正式項目全体の評価はNot Runのままとする。UUIDと専用ブランチ／配置は作業領域の正本に従う。
 
 `RFD-IT-029`では、利用者が指定したIsolationを明示的に破棄し、専用作業ツリー・Git登録・専用ブランチを確認する。未コミット・未追跡・無視対象の変更も破棄範囲に含む。実行中、Gitのロック、対象不一致・観測不能では処置を発行しない。作業ツリーだけを削除したところでブランチ削除が失敗した場合は、同じ破棄で確認できた残りだけを処置する。既に取り込んだコミット、別作業領域、他の用途のファイルは保全する。採否記録・期限付き保留、利用者が送る期待HEADは条件としない。Commit Objectの即時消去は求めない。下位の実Git試験だけで公開操作を含む項目全体をPassとしない。
+
+`RFD-IT-029`のサブモジュール観測では、実Gitの合成リポジトリで次を確認する。gitlinkどおり・版違い・未展開の分類、別の管理領域を指す `.git`、Isolationのディレクトリ形式の `.git`、`.git` のない非空ディレクトリの拒否、起動前の展開（Isolationの初回展開と版違いの戻し、Directの未展開の初期化）、変更のあるIsolationの子の版違いでの停止、DirectでIndexとHEADのgitlinkが違う未展開の子の停止、手元に固定子コミットがない場合の取得待ちの理由と、取得後の展開を確かめる。Isolationの展開を、認可確認を順に打ち切って途中で止め、管理領域の印で段階（管理用リポジトリ、子の管理領域、子の `.git`、取得）を判定する。初回展開の全中断点の状態から破棄できること、各段階の状態から次の展開で続きから合わせられることを確かめる。版違いを戻す再展開も全中断点で止め、その状態から破棄できることを確かめる。作業ツリーの `.gitmodules` がCRLFでもDirectの子を初期化できること、マージ後の追従が宣言の不一致と認可の失効で行われないことも確かめる。IsolationでHEADのない子を未展開として観測すること、DirectでHEADのない子を `workspace_submodule_head_missing` で止めること、版違いの子があるIsolationを破棄できること、作業ツリーの `.gitmodules` がHEADと違うDirectの子を初期化しないこと、マージ前に未展開だった子を `staleSubmodules` に含めないことも確かめる。マージでは、マージ前にgitlinkどおりだった子だけが新しい版へ追従し、人が別の版へ動かした子、手元に新しい版がない子、取得元にフィルタ設定がある子は動かさず `staleSubmodules` に返すことを確認する。他の作業領域を指定すると `workspace_unavailable` となることも確かめる。孫の展開、リモート取得、子の権限確認、実Docker上の書込み拒否はこの確認に含めない。
 
 最新の[Access Management詳細](../../../06_Architecture/Details/access-management/01_Architecture.md)、[Workbench詳細](../../../06_Architecture/Details/workbench-server/01_Architecture.md)、[MCP詳細](../../../06_Architecture/Details/mcp-server/01_Architecture.md)、[文書モデルの詳細](../../../06_Architecture/Details/document-model/01_Architecture.md)から導出する。旧共有方式の詳細は比較用であり、最新契約の正本にしない。
 

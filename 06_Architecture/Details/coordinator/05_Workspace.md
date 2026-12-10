@@ -40,7 +40,7 @@ CoordinatorはServerを参照しない。Workbench Serverが公開受付と引�
 
 検証済みリポジトリ直下の `.crdd/workspaces/` を使い、名前と削除中の印は `workspace.json`、待機行列は `queue.json` を正本とする。Directで表示名をまだ保存していなければ既定名を使う。Task・Objectiveや技術記録の詳しい配置は[分割保存の正本](../execution-model/03_Repository_Storage.md#分割保存)に従い、インストール先、現在のカレントディレクトリ、別のWorktreeを保存先にしない。
 
-新規作成は `baseBranch` と `baseCommit` を照合し、指定したコミットから専用資源を作る。元ツリーのステージ済み・未ステージ・無視対象外の未追跡変更は引き継がない。対象に未コミット変更があれば、引き継がないことを明示した場合だけ作成を認め、元ツリーと通常インデックスを操作しない。サブモジュールの準備・破棄とGit実体の確認は[Version Controlの作業ツリー契約](../version-control/01_Architecture.md#git-worktree管理の実装契約)に従う。
+新規作成は `baseBranch` と `baseCommit` を照合し、指定したコミットから専用資源を作る。元ツリーのステージ済み・未ステージ・無視対象外の未追跡変更は引き継がない。対象に未コミット変更があれば、引き継がないことを明示した場合だけ作成を認め、元ツリーと通常インデックスを操作しない。サブモジュールの準備・破棄とGit実体の確認は[Version Controlの作業ツリー契約](../version-control/01_Architecture.md#git-worktree管理の実装契約)に従う。子の固定コミットがDirectの手元のコピーにない場合も作成は成功し、子は未展開のまま残る。未展開の子は、Task試行の引渡し時に手元のコピーから展開する。手元にない場合は試行を受け付けず、権限のある人の取得を待つ。受付・引渡し・起動直前は同じ配置の確認（`assessWorkspacePlacement`）を使う。受付後に止まった場合、待機の理由なら試行を受付済みのまま残し、それ以外は起動せず理由付きで失敗にする。保存の契約は[分割保存](../execution-model/03_Repository_Storage.md#分割保存)、利用者への返し方は[Workbench Server](../workbench-server/01_Architecture.md)に従う。作業領域の一覧・個別取得は子の状態を返さない。子の状態の表示は、サブモジュールの追加・削除・版の切替え（D8）で扱う。
 
 作業領域の管理領域はGit追跡・Checkerの一般探索・AIの自動収集・通常のビルドから除外する。実行とレビューでの作業領域の扱い、Git管理領域、資格、機密の保護は[隔離契約](../docker-isolation/01_Architecture.md#workspace-isolation-policy)と[試行の設計](03_Task_Architecture.md#work-attempt-independent-review)に従う。
 

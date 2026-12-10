@@ -661,6 +661,7 @@ export function scopeName(
     | "workspace-admission"
     | "workspace-registration"
     | "technical-retention"
+    | "technical-lock"
     | "host-record"
     | "docker-admission"
     | "docker-home",
@@ -688,13 +689,17 @@ export function workLockIdentity(binding: string, name: string) {
 export function observeWorkDispatchGeneration(
   store: Parameters<typeof acquireWorkLock>[0],
   workspaceId: string,
+  expected?: Parameters<typeof observeLockGeneration>[1],
 ) {
   const name = scopeName("dispatch", workspaceId);
-  const observation = observeLockGeneration({
-    directory: store.lockDirectory,
-    name,
-    identity: workLockIdentity(store.binding, name),
-  });
+  const observation = observeLockGeneration(
+    {
+      directory: store.lockDirectory,
+      name,
+      identity: workLockIdentity(store.binding, name),
+    },
+    expected,
+  );
   return { name, observation };
 }
 

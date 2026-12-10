@@ -14,7 +14,13 @@ import {
   getWorktree,
   workspaceWorktreeTarget,
 } from "../repository/worktree-target.ts";
-import { hasLocalSubmoduleCheckout } from "./submodule.ts";
+import {
+  expandMissingWorkspaceSubmodules,
+  missingWorkspaceSubmoduleCommits,
+  observeWorkspaceSubmodules,
+  type WorkspaceSubmodule,
+  workspaceSubmoduleHasChanges,
+} from "./submodule.ts";
 
 function captureWorkspaceDirectory(directory: string) {
   const observe = () => {
@@ -38,11 +44,57 @@ function captureWorkspaceDirectory(directory: string) {
   };
 }
 
-/** 受付と実行直前で同じ配置条件を使う。短期保存中の再確認はGitを起動しない。 @trace ARCH-000009 */
-export function observeWorkspacePlacement(
+/** 子の状態から起動を止める理由。利用者への案内に使う。 */
+export type WorkspaceSubmoduleBlock =
+  | "workspace_submodule_fetch_required"
+  | "workspace_submodule_version_mismatch"
+  | "workspace_submodule_head_missing";
+
+/**
+ * 子を読取り専用で渡せるか、起動前の展開で渡せるか、止めるかを判定する。
+ * Isolationはgitlinkと違う子・未展開の子を固定版へ合わせる。変更のある子は戻さず止める。
+ * Directは人が動かした版を尊重し、未展開だけを展開する。HEADのない子は人が直すまで止める。
+ */
+function assessSubmodules(
+  rows: readonly WorkspaceSubmodule[],
+  linked: boolean,
+  root: string,
+  directory: string,
+  gitDirectory: string,
+):
+  | Readonly<{ kind: "ready" | "expand" }>
+  | Readonly<{ kind: "blocked"; reason: WorkspaceSubmoduleBlock }> {
+  if (rows.some(({ state }) => state === "head_missing"))
+    return { kind: "blocked", reason: "workspace_submodule_head_missing" };
+  const pending = rows.filter(({ state }) =>
+    linked ? state !== "matching" : state === "unexpanded",
+  );
+  if (pending.length === 0) return { kind: "ready" };
+  if (
+    linked &&
+    pending.some(
+      (row) =>
+        row.state === "different" &&
+        workspaceSubmoduleHasChanges(directory, gitDirectory, row, true),
+    )
+  )
+    return { kind: "blocked", reason: "workspace_submodule_version_mismatch" };
+  return missingWorkspaceSubmoduleCommits(root, pending)
+    ? { kind: "blocked", reason: "workspace_submodule_fetch_required" }
+    : { kind: "expand" };
+}
+
+/** 配置を使えない理由。子の状態による理由のほかは、まとめて作業領域を使えないとする。 */
+export type WorkspacePlacementRefusal =
+  | WorkspaceSubmoduleBlock
+  | "workspace_unavailable";
+
+/** 配置を観測する。子の状態で止まる場合だけ、その理由をrefuseへ渡す。 */
+function readWorkspacePlacement(
   root: string,
   workspaceId: string,
-  purpose: "coordination" | "standalone_task" = "coordination",
+  purpose: "coordination" | "standalone_task",
+  refuse: (reason: WorkspaceSubmoduleBlock) => void,
 ) {
   try {
     const repository = getRepository(root, "placement");
@@ -94,14 +146,29 @@ export function observeWorkspacePlacement(
     )
       return null;
     const worktree = linked ? linked.capability : capability;
-    // 子の読取り専用供給と現在認可の接続までは、親マウントへ渡さない。
-    if (
-      linked &&
-      hasLocalSubmoduleCheckout(
-        resolveRepositoryGitLayout(directory).gitDirectory.realPath,
-      )
-    )
+    const gitDirectory =
+      resolveRepositoryGitLayout(directory).gitDirectory.realPath;
+    const parentHead = placement.head;
+    const children = observeWorkspaceSubmodules(
+      worktree,
+      directory,
+      gitDirectory,
+      parentHead,
+      target !== null,
+    );
+    if (!children) return null;
+    const { submodules } = children;
+    const assessment = assessSubmodules(
+      submodules,
+      target !== null,
+      root,
+      directory,
+      gitDirectory,
+    );
+    if (assessment.kind === "blocked") {
+      refuse(assessment.reason);
       return null;
+    }
     const merge = observeWorkspaceMerge(
       worktree,
       purpose === "standalone_task",
@@ -118,10 +185,40 @@ export function observeWorkspacePlacement(
       placement: { ...placement, head },
       directoryIsCurrent,
       mergeConflictPaths: conflict?.paths ?? null,
+      submodules: submodules.flatMap(({ relativePath, gitKind, state }) =>
+        gitKind === null
+          ? []
+          : [
+              Object.freeze({
+                relativePath,
+                gitKind,
+                gitlinkMatches: state === "matching",
+              }),
+            ],
+      ),
+      /** 未展開の子があり、起動前に手元のコピーから展開する必要がある。 */
+      submodulesPending: assessment.kind === "expand",
+      /**
+       * 未展開の子を手元のコピーから展開する。呼出し元は同じ作業領域のGit書込みと排他する。
+       * 展開後は配置を観測し直して使う。
+       */
+      expandSubmodules: (authorize: () => boolean) =>
+        assessment.kind === "expand"
+          ? expandMissingWorkspaceSubmodules(
+              capability,
+              root,
+              directory,
+              parentHead,
+              submodules,
+              target !== null,
+              authorize,
+            )
+          : ("expanded" as const),
       canStillAdmit: () => directoryIsCurrent() && mergeIsCurrent(),
       canStillLaunch: () =>
         directoryIsCurrent() &&
         (!target || readEligibleHead() === head) &&
+        children.current() &&
         (conflict
           ? conflict.current()
           : observeWorkspaceMerge(worktree).status === "clear"),
@@ -130,3 +227,43 @@ export function observeWorkspacePlacement(
     return null;
   }
 }
+
+/**
+ * 受付・引渡し・起動直前で同じ配置条件を使う。短期保存中の再確認はGitを起動しない。
+ * @trace ARCH-000009
+ * @returns 使える場合は配置。使えない場合は理由。子の状態による理由以外はworkspace_unavailable。
+ * @effect 読取りだけ。展開・書込みは返した配置の操作を呼んだ場合だけ行う。
+ */
+export function assessWorkspacePlacement(
+  root: string,
+  workspaceId: string,
+  purpose: "coordination" | "standalone_task" = "coordination",
+) {
+  let reason: WorkspacePlacementRefusal = "workspace_unavailable";
+  const placement = readWorkspacePlacement(
+    root,
+    workspaceId,
+    purpose,
+    (refused) => {
+      reason = refused;
+    },
+  );
+  return placement
+    ? ({ status: "ready", placement } as const)
+    : ({ status: "blocked", reason } as const);
+}
+
+/** 理由を必要としない呼出し元向けに、使える配置だけを返す。 @trace ARCH-000009 */
+export function observeWorkspacePlacement(
+  root: string,
+  workspaceId: string,
+  purpose: "coordination" | "standalone_task" = "coordination",
+) {
+  const assessed = assessWorkspacePlacement(root, workspaceId, purpose);
+  return assessed.status === "ready" ? assessed.placement : null;
+}
+
+/** 使える作業領域の配置。 */
+export type WorkspacePlacement = NonNullable<
+  ReturnType<typeof readWorkspacePlacement>
+>;

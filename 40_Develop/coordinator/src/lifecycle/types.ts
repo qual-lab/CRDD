@@ -143,6 +143,11 @@ export type AttemptBinding = Readonly<{
     gitSourcePath: string;
     internalSourcePath: string;
   }>;
+  /** 実行役へ読取り専用で渡す子。空の配列は子がないことを示す。 */
+  workspaceSubmodules?: readonly Readonly<{
+    relativePath: string;
+    gitKind: "file" | "directory";
+  }>[];
 }>;
 
 /** 上位のNode観測で確定した非秘密のHome実体。許可tokenではない。 */

@@ -12,6 +12,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { waitForWorkTimer } from "@qual-lab/crdd-execution-model";
 import { fileURLToPath } from "node:url";
 import { parseExecutionActivityObservation } from "@qual-lab/crdd-coordinator";
@@ -20,6 +21,7 @@ import { selectionConfig } from "../../../coordinator/tests/fixtures/ai-selectio
 import type { WorkAttemptFixtureStage } from "../../../coordinator/tests/support/work-attempt-isolation.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { activityReadOperation } from "../../src/transport/catalog.ts";
+import type { McpResponse } from "../../src/transport/mcp.ts";
 import {
   invokeMcpRequest,
   MCP_COORDINATOR_PROTOCOL_VERSION,
@@ -29,6 +31,7 @@ import { verifyWorkspaceAttemptEvidence } from "../support/workspace-attempt-evi
 type Event =
   | Readonly<{ kind: "listening"; address: string }>
   | Readonly<{ kind: "stage" } & WorkAttemptFixtureStage>
+  | Readonly<{ kind: "mcp-result"; response: McpResponse }>
   | Readonly<{ kind: "objective-sequence-edited" }>
   | Readonly<{ kind: "objective-sequence-check-failed"; message: string }>
   | Readonly<{
@@ -52,7 +55,15 @@ type Event =
 function startServer(
   directory: string,
   role: WorkAttemptFixtureStage["role"],
-  mode?: "edit-sample" | "before-effect" | "objective-sequence",
+  mode?:
+    | "edit-sample"
+    | "before-effect"
+    | "recovery-origin"
+    | "recovery-observer"
+    | "objective-sequence"
+    | "merge-conflict"
+    | "admit-only"
+    | "fast-sweep",
 ) {
   const entry = fileURLToPath(
     new URL("../fixtures/work-attempt-parallel-server.ts", import.meta.url),
@@ -107,6 +118,8 @@ function startServer(
     message:
       | "release"
       | "stop"
+      | "recover"
+      | Readonly<{ kind: "mcp"; frame: object }>
       | (Readonly<{ kind: "observe-boundary" }> &
           Pick<
             ReturnType<typeof verifyWorkspaceAttemptEvidence>,
@@ -188,24 +201,28 @@ function setProvider(directory: string, provider: "codex" | "claude") {
   );
 }
 
-function setupRepository(directory: string, mixedProviders = false) {
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      ["-c", "core.hooksPath=NUL", "-c", "commit.gpgsign=false", ...args],
-      {
-        cwd: directory,
-        encoding: "utf8",
-        windowsHide: true,
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !/^git_/iu.test(key)),
-          ),
-          GIT_CONFIG_GLOBAL: "NUL",
-          GIT_CONFIG_SYSTEM: "NUL",
-        },
+/** 合成リポジトリに限り、親のGit設定や保存先の指定を引き継がない。 @trace PRL-ST-004 */
+function runParallelFixtureGit(directory: string, ...args: string[]): string {
+  return execFileSync(
+    "git",
+    ["-c", "core.hooksPath=NUL", "-c", "commit.gpgsign=false", ...args],
+    {
+      cwd: directory,
+      encoding: "utf8",
+      windowsHide: true,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(([key]) => !/^git_/iu.test(key)),
+        ),
+        GIT_CONFIG_GLOBAL: "NUL",
+        GIT_CONFIG_SYSTEM: "NUL",
       },
-    ).trim();
+    },
+  ).trim();
+}
+
+function setupRepository(directory: string, mixedProviders = false) {
+  const git = (...args: string[]) => runParallelFixtureGit(directory, ...args);
   git("init", "--quiet", "--template=", "--initial-branch=main");
   git("config", "user.name", "Parallel Fixture");
   git("config", "user.email", "parallel@example.invalid");
@@ -331,6 +348,281 @@ const options = {
   timeout: 150_000,
 };
 
+/** 競合したDirectを、公開操作と通常の単発試行だけで確定する。 @trace PRL-ST-004 */
+for (const surface of ["REST", "MCP stdio"] as const) {
+  test(
+    `${surface}のマージ競合を単発Task・ステージ・コミットで解消する`,
+    options,
+    async (t) => {
+      const fixture = createRepositoryTestDirectory("server-work-parallel-");
+      let child: ReturnType<typeof startServer> | undefined;
+      t.after(async () => {
+        await child?.dispose();
+        fixture.cleanup();
+      });
+      const root = fixture.path;
+      const base = setupRepository(root, true);
+      const area = path.join(root, ".crdd");
+      for (const provider of ["codex", "claude"])
+        fs.mkdirSync(
+          path.join(area, "Qual-Lab", "CRDD", "ProviderHomes", provider),
+          { recursive: true },
+        );
+      const server = startServer(root, "reviewer", "merge-conflict");
+      child = server;
+      const api = publicApi((await server.waitFor("listening")).address);
+      const workspaceId = randomUUID();
+      const seed = await api.post("workspaces", {
+        workspaceId,
+        name: "競合を作る取込元",
+        baseBranch: "main",
+        baseCommit: base,
+        acceptUncommittedChangesExcluded: true,
+      });
+      assert.equal(seed.status, 201, await seed.text());
+      const source = path.join(area, "workspaces", workspaceId, "worktree");
+      for (const [tree, text] of [
+        [root, "target side"],
+        [source, "source side"],
+      ] as const) {
+        fs.writeFileSync(path.join(tree, "sample.txt"), `${text}\n`);
+        runParallelFixtureGit(
+          tree,
+          "commit",
+          "--quiet",
+          "-m",
+          text,
+          "--",
+          "sample.txt",
+        );
+      }
+      const git = (...args: string[]) => runParallelFixtureGit(root, ...args);
+      const targetHead = git("rev-parse", "HEAD");
+      const sourceHead = runParallelFixtureGit(source, "rev-parse", "HEAD");
+      const session = await api.session();
+      assert.equal(session.status, 200);
+      const { actionToken } = await session.json();
+      assert.equal(typeof actionToken, "string");
+
+      let messageId = 0;
+      const callTool = async (
+        name: string,
+        fields: object,
+        isError = false,
+      ) => {
+        await server.send({
+          kind: "mcp",
+          frame: {
+            jsonrpc: "2.0",
+            id: ++messageId,
+            method: "tools/call",
+            params: {
+              name: `crdd.${name}`,
+              arguments: { repositoryId, ...fields },
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion":
+                  MCP_COORDINATOR_PROTOCOL_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          },
+        });
+        const { response } = await server.waitFor("mcp-result");
+        assert.equal(response.id, messageId);
+        assert.equal(response.error, undefined, name);
+        const result = response.result as CallToolResult;
+        assert.equal(result.isError, isError, JSON.stringify(result));
+        assert.ok(result.structuredContent, name);
+        return result.structuredContent;
+      };
+      const perform = async (
+        resource: string,
+        name: string,
+        body: object,
+        fields: object,
+        status: number,
+      ) => {
+        if (surface === "MCP stdio")
+          return callTool(name, { ...body, ...fields }, status >= 400);
+        const response = await api.post(resource, body, actionToken);
+        const result = await response.json();
+        assert.equal(
+          response.status,
+          status,
+          `${resource}: ${JSON.stringify(result)}`,
+        );
+        return status >= 400 ? result.details : result;
+      };
+      const merge = await perform(
+        `workspaces/${workspaceId}/merge`,
+        "merge_workspace",
+        { sourceCommit: sourceHead },
+        { workspaceId },
+        409,
+      );
+      assert.equal(merge.reason, "commit_merge_conflict");
+      assert.equal(git("rev-parse", "HEAD"), targetHead);
+      assert.equal(git("rev-parse", "MERGE_HEAD"), sourceHead);
+      const unmerged = git("ls-files", "--unmerged");
+      assert.equal(unmerged.split("\n").length, 3);
+      assert.ok(
+        unmerged.split("\n").every((line) => line.endsWith("\tsample.txt")),
+      );
+
+      const definition = {
+        instruction: "競合を解消する",
+        acceptanceCriteria: ["sample.txtに競合マーカーが残らない"],
+        allowedPaths: ["sample.txt"],
+        readPaths: [],
+      };
+      const objective = await perform(
+        "objectives",
+        "create_objective",
+        {
+          title: "マージとは別のObjective",
+          definition: {
+            purpose: "調停が始まらないことを確認する",
+            acceptanceCriteria: ["試行は未作成"],
+          },
+        },
+        {},
+        201,
+      );
+      const objectiveId = objective.id;
+      assert.equal(typeof objectiveId, "string");
+      const member = await perform(
+        "tasks",
+        "create_task",
+        { title: "所属Task", objectiveId, definition },
+        {},
+        201,
+      );
+      const startObjective = await perform(
+        `objectives/${objectiveId}/start`,
+        "start_objective",
+        { workspaceId: "direct" },
+        { objectiveId },
+        503,
+      );
+      assert.deepEqual(startObjective, {
+        status: "blocked",
+        reason: "workspace_unavailable",
+      });
+      const progress = await api.get(`objectives/${objectiveId}/progress`);
+      assert.equal(progress.status, 200);
+      const stopped = await progress.json();
+      assert.equal(stopped.coordinationState, "idle");
+      assert.deepEqual(stopped.tasks, [
+        { taskId: member.id, title: "所属Task", attempt: null },
+      ]);
+      assert.equal(git("ls-files", "--unmerged"), unmerged);
+
+      const task = await perform(
+        "tasks",
+        "create_task",
+        { title: "通常の単発Task", objectiveId: null, definition },
+        {},
+        201,
+      );
+      const taskId = task.id;
+      assert.equal(typeof taskId, "string");
+      const accepted = await perform(
+        `tasks/${taskId}/attempts`,
+        "start_work_attempt",
+        { workspaceId: "direct" },
+        { taskId },
+        202,
+      );
+      assert.equal(accepted.taskId, taskId);
+      assert.equal(typeof accepted.attemptId, "string");
+      assert.deepEqual(await server.waitFor("stage"), {
+        kind: "stage",
+        role: "reviewer",
+        provider: "claude",
+        workspace: root,
+        home: "claude",
+      });
+      assert.equal(git("rev-parse", "HEAD"), targetHead);
+      assert.equal(git("rev-parse", "MERGE_HEAD"), sourceHead);
+      assert.equal(git("ls-files", "--unmerged"), unmerged);
+      const lease = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
+      const locks = path.join(area, "lock");
+      const leaseIsPresent = () => fs.readdirSync(locks).includes(lease);
+      assert.equal(leaseIsPresent(), true);
+      await server.send("release");
+      for (let deadline = Date.now() + 45_000; leaseIsPresent(); ) {
+        assert.ok(
+          Date.now() < deadline,
+          "競合解消試行が実行枠を解放していない",
+        );
+        await waitForWorkTimer(150);
+      }
+      const attempt =
+        surface === "MCP stdio"
+          ? await callTool("get_work_attempt", {
+              taskId,
+              attemptId: accepted.attemptId,
+            })
+          : await (
+              await api.get(`tasks/${taskId}/attempts/${accepted.attemptId}`)
+            ).json();
+      assert.equal(attempt.state, "terminal");
+      assert.equal(attempt.outcome, "completed");
+      assert.equal(attempt.reviewDetails.summary, "fixture review");
+      assert.equal(attempt.attemptId, accepted.attemptId);
+      assert.equal(attempt.workspaceId, "direct");
+      assert.equal(git("rev-parse", "HEAD"), targetHead);
+      assert.equal(git("rev-parse", "MERGE_HEAD"), sourceHead);
+      assert.equal(git("ls-files", "--unmerged"), unmerged);
+
+      const staged = await perform(
+        "workspaces/direct/staging",
+        "stage_workspace_files",
+        { path: "sample.txt" },
+        { workspaceId: "direct" },
+        200,
+      );
+      assert.equal(staged.status, "completed");
+      assert.equal(git("ls-files", "--unmerged"), "");
+      assert.equal(git("rev-parse", "MERGE_HEAD"), sourceHead);
+      const committed = await perform(
+        "workspaces/direct/commits",
+        "commit_workspace",
+        { message: "resolve merge" },
+        { workspaceId: "direct" },
+        201,
+      );
+      const head = git("rev-parse", "HEAD");
+      assert.equal(committed.revisionIdentity, head);
+      assert.equal(
+        git("show", "-s", "--format=%P", head),
+        `${targetHead} ${sourceHead}`,
+      );
+      assert.equal(
+        git("show", "HEAD:sample.txt"),
+        "merge resolved by the fixture",
+      );
+      assert.equal(
+        fs.readdirSync(path.join(root, ".git")).includes("MERGE_HEAD"),
+        false,
+      );
+      assert.equal(
+        runParallelFixtureGit(source, "rev-parse", "HEAD"),
+        sourceHead,
+      );
+      await server.send("stop");
+      assert.deepEqual(await server.waitFor("stopped"), {
+        kind: "stopped",
+        stages: ["editor:codex", "reviewer:claude"],
+        priorResourceCounts: [0, 0],
+        resourcesRemaining: 0,
+      });
+      assert.deepEqual(await server.closed, { code: 0, signal: null });
+      assert.deepEqual(fs.readdirSync(locks), []);
+    },
+  );
+}
+
 async function prepareWorkspaceTask(
   api: ReturnType<typeof publicApi>,
   baseCommit: string,
@@ -384,11 +676,20 @@ async function exerciseParallel(
   const unissued = mode === "unissued_owner_loss";
   const left = unissued
     ? startServer(directory, "editor", "before-effect")
-    : startServer(directory, "reviewer");
+    : startServer(
+        directory,
+        "reviewer",
+        mode === "owner_loss" ? "recovery-origin" : undefined,
+      );
   children.push(left);
-  const right = startServer(directory, "editor");
+  const right = startServer(
+    directory,
+    "editor",
+    mode === "cancel" ? undefined : "recovery-observer",
+  );
   children.push(right);
-  const a = publicApi((await left.waitFor("listening")).address);
+  const firstAddress = (await left.waitFor("listening")).address;
+  const a = publicApi(firstAddress);
   const b = publicApi((await right.waitFor("listening")).address);
   const admit = async (
     api: typeof a,
@@ -480,7 +781,7 @@ async function exerciseParallel(
     Object.values(files).map((file) => fs.readFileSync(file));
   const beforeSecond = facts(second);
   assert.ok(fs.existsSync(first.files.lease));
-  let assertFirstRetained: (() => void) | undefined;
+  let assertFirstAfterRecovery: (() => void) | undefined;
   if (mode === "cancel") {
     const stop = await a.post(`${first.resource}/cancel`, {});
     assert.equal(stop.status, 202);
@@ -495,14 +796,18 @@ async function exerciseParallel(
     const [task] = facts(first);
     assert.ok(task);
     const [savedAttempt] = JSON.parse(task.toString("utf8")).attempts;
-    assert.ok(left.pid);
     assert.equal(savedAttempt.id, first.attemptId);
-    assert.equal(savedAttempt.launchProcess?.pid, left.pid);
-    assert.ok(savedAttempt.launchProcess.started);
+    assert.equal(savedAttempt.launchOwner.address, "127.0.0.1");
+    assert.equal(
+      savedAttempt.launchOwner.port,
+      Number(new URL(firstAddress).port),
+    );
+    assert.equal(savedAttempt.launchOwner.hostId, "a".repeat(64));
+    assert.match(savedAttempt.launchOwner.instanceId, /^[a-f0-9-]{36}$/u);
     const running = await first.state(b);
     assert.equal(running.state, "dispatching");
     assert.equal(Object.hasOwn(running, "executionObservation"), false);
-    const beforeFirst = facts(first);
+    const [, queueBefore, leaseBefore] = facts(first);
     const recovery = snapshotRecovery(area, first.attemptId);
     assert.ok(recovery.some(({ name }) => name.startsWith("host-operation.")));
     assert.ok(recovery.some(({ name }) => name.startsWith("docker-task.")));
@@ -525,18 +830,63 @@ async function exerciseParallel(
     const homeFile = path.join(homes, homeLock);
     const homeBytes = fs.readFileSync(homeFile);
     assert.deepEqual(await left.kill(), { code: null, signal: "SIGKILL" });
+    await right.send("recover");
+    const phase = unissued ? "settled" : "unconfirmed";
+    const readSaved = () =>
+      JSON.parse(fs.readFileSync(first.files.task, "utf8")).attempts[0];
+    const deadline = Date.now() + 30_000;
+    while (readSaved().interruption?.phase !== phase) {
+      assert.ok(
+        Date.now() < deadline,
+        `expected ${phase}: ${JSON.stringify(readSaved().interruption)}`,
+      );
+      await waitForWorkTimer(50);
+    }
     const after = await first.state(b);
-    assert.equal(after.state, "dispatching");
-    assert.equal(after.executionObservation, "interrupted");
-    assert.equal(Object.hasOwn(after, "outcome"), false);
+    if (unissued) {
+      assert.equal(after.state, "terminal");
+      assert.equal(after.outcome, "interrupted");
+      assert.equal(after.executionEffects, "unknown");
+    } else {
+      assert.equal(after.state, "dispatching");
+      assert.equal(after.executionObservation, "unconfirmed");
+      assert.equal(Object.hasOwn(after, "outcome"), false);
+      assert.match(after.recoveryId, /^docker-task\.[a-f0-9-]{36}$/u);
+    }
     assert.deepEqual(after.availableActions, []);
-    assertFirstRetained = () => {
-      assert.deepEqual(facts(first), beforeFirst);
-      assert.deepEqual(snapshotRecovery(area, first.attemptId), recovery);
-      assert.deepEqual(fs.readFileSync(homeFile), homeBytes);
-      if (unissued) assert.deepEqual(fs.readFileSync(firstFile), firstOriginal);
+    assertFirstAfterRecovery = () => {
+      assert.equal(readSaved().id, savedAttempt.id);
+      assert.equal(readSaved().launchGeneration, savedAttempt.launchGeneration);
+      assert.equal(readSaved().interruption.phase, phase);
+      assert.deepEqual(fs.readFileSync(first.files.queue), queueBefore);
+      if (unissued) {
+        assert.equal(fs.existsSync(first.files.lease), false);
+        assert.equal(fs.existsSync(homeFile), false);
+        assert.deepEqual(fs.readFileSync(firstFile), firstOriginal);
+      } else {
+        assert.deepEqual(fs.readFileSync(first.files.lease), leaseBefore);
+        assert.deepEqual(fs.readFileSync(homeFile), homeBytes);
+        const afterRecovery = snapshotRecovery(area, first.attemptId);
+        assert.deepEqual(
+          afterRecovery.map(({ name }) => name),
+          recovery.map(({ name }) => name),
+        );
+        const earlier = recovery.filter(({ bytes }) => {
+          const identity = JSON.parse(bytes.toString("utf8")).operation
+            ?.identityJson;
+          return (
+            identity &&
+            JSON.parse(identity).executionSelection.role === "executor"
+          );
+        });
+        assert.equal(earlier.length, 1);
+        assert.deepEqual(
+          afterRecovery.filter(({ name }) => name === earlier[0]?.name),
+          earlier,
+        );
+      }
     };
-    assertFirstRetained();
+    assertFirstAfterRecovery();
   }
   const finished = async (attempt: typeof first, expected: string) => {
     // Gitを伴う公開再認可を繰り返さず、同じ枠の解放後に確定済み結果を読む。
@@ -600,10 +950,10 @@ async function exerciseParallel(
     assert.deepEqual(fs.readdirSync(path.join(area, "lock")), []);
     assert.deepEqual(fs.readdirSync(homes).sort(), ["claude", "codex"]);
   } else {
-    assertFirstRetained?.();
+    assertFirstAfterRecovery?.();
     assert.deepEqual(
       fs.readdirSync(homes).sort(),
-      ["claude", "codex", ...firstHomeLocks].sort(),
+      ["claude", "codex", ...(unissued ? [] : firstHomeLocks)].sort(),
     );
   }
 }
@@ -736,16 +1086,16 @@ test(
   (t) => exerciseParallel(t, "cancel"),
 );
 
-/** 元Server喪失を中断として読み、元記録を変更せず別試行を完了する。 @trace PRL-IT-012 */
+/** 元Serverの待受喪失を検出しても、発行済み資源の回収が不明なら別試行だけを完了する。 @trace PRL-IT-012 */
 test(
-  "片側Serverの強制終了は同じ試行の中断として見え、他方は完了する",
+  "片側Serverの強制終了後に発行済み資源の回収を証明できなくても、他方は完了する",
   options,
   (t) => exerciseParallel(t, "owner_loss"),
 );
 
-/** 発行前のServer喪失を、処置済み・成功・別試行の中断に読み替えない。 @trace PRL-IT-012 */
+/** 発行前のServer喪失では元の未発行を照合し、中断を確定して別試行も完了する。 @trace PRL-IT-012 */
 test(
-  "初回の外部処置を発行する前にServerが止まっても同じ試行の回復と別Workspaceを保全する",
+  "初回の外部処置を発行する前にServerが止まれば同じ試行を中断確定し、別Workspaceは完了する",
   options,
   (t) => exerciseParallel(t, "unissued_owner_loss"),
 );
@@ -1377,5 +1727,234 @@ test(
       originalText,
     );
     verified = true;
+  },
+);
+
+/** 保存済みの待機行列だけから後続を起動する試験の、共通の準備と公開操作。 @trace PRL-IT-011 */
+function prepareDispatchFixture(t: TestContext) {
+  const fixture = createRepositoryTestDirectory("server-work-parallel-");
+  const servers: ReturnType<typeof startServer>[] = [];
+  t.after(async () => {
+    for (const server of servers) await server.dispose();
+    fixture.cleanup();
+  });
+  const root = fixture.path;
+  const area = path.join(root, ".crdd");
+  setupRepository(root, true);
+  for (const provider of ["codex", "claude"])
+    fs.mkdirSync(
+      path.join(area, "Qual-Lab", "CRDD", "ProviderHomes", provider),
+      { recursive: true },
+    );
+  const definition = {
+    instruction: "合成の確認",
+    acceptanceCriteria: ["確認する"],
+    allowedPaths: ["sample.txt"],
+    readPaths: [],
+  };
+  const start = (mode: "admit-only" | "fast-sweep" | undefined) => {
+    const server = startServer(root, "editor", mode);
+    servers.push(server);
+    return server;
+  };
+  const connect = async (server: ReturnType<typeof startServer>) => {
+    const api = publicApi((await server.waitFor("listening")).address);
+    const expectPost = async (
+      resource: string,
+      value: object,
+      status: number,
+    ) => {
+      const response = await api.post(resource, value);
+      const body = await response.json();
+      assert.equal(response.status, status, JSON.stringify(body));
+      return body;
+    };
+    const readAttempt = async (taskId: string) => {
+      const response = await api.get(`tasks/${taskId}/attempts/latest`);
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    return {
+      api,
+      expectPost,
+      readAttempt,
+      createTask: async (
+        title: string,
+        objectiveId: string | null,
+        requires?: string[],
+      ) =>
+        (
+          await expectPost(
+            "tasks",
+            {
+              title,
+              objectiveId,
+              ...(requires && { requires }),
+              definition,
+            },
+            201,
+          )
+        ).id as string,
+    };
+  };
+  const readTaskAttempts = (taskId: string) =>
+    JSON.parse(
+      fs.readFileSync(
+        path.join(area, "works", "tasks", `${taskId}.json`),
+        "utf8",
+      ),
+    ).attempts as readonly { id: string; outcome?: string }[];
+  return { root, area, start, connect, readTaskAttempts };
+}
+
+/**
+ * 終端の試行が揃うまで、保存済みの記録を読む。代役のExecutorは実I/Oを待たないため、
+ * 連鎖中のServerは公開の照会へ応答できない。終端後に公開の照会で確認する。 @trace PRL-IT-011
+ */
+async function waitForOutcomes(
+  read: (taskId: string) => readonly { outcome?: string }[],
+  expected: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+) {
+  for (;;) {
+    const observed: Record<string, unknown> = {};
+    for (const taskId of Object.keys(expected))
+      observed[taskId] = read(taskId).at(-1)?.outcome;
+    if (
+      Object.entries(expected).every(
+        ([id, outcome]) => observed[id] === outcome,
+      )
+    )
+      return;
+    assert.ok(
+      !signal.aborted,
+      `outcomes unobserved: ${JSON.stringify(observed)}`,
+    );
+    await waitForWorkTimer(300);
+  }
+}
+
+test(
+  "Serverの再起動後に、保存済みの待機中の試行とObjectiveの後続を起動する",
+  options,
+  async (t) => {
+    const { start, connect, readTaskAttempts } = prepareDispatchFixture(t);
+    // 受付だけのServerで、単発Taskの試行とObjectiveの開始を保存する。
+    const before = start("admit-only");
+    const admitted = await connect(before);
+    const single = await admitted.createTask("単発Task", null);
+    const accepted = await admitted.expectPost(
+      `tasks/${single}/attempts`,
+      { workspaceId: "direct" },
+      202,
+    );
+    const { id: objectiveId } = await admitted.expectPost(
+      "objectives",
+      {
+        title: "再起動後に進むObjective",
+        definition: {
+          purpose: "後続を起動する",
+          acceptanceCriteria: ["二Task"],
+        },
+      },
+      201,
+    );
+    const first = await admitted.createTask("前のTask", objectiveId);
+    const second = await admitted.createTask("次のTask", objectiveId, [first]);
+    await admitted.expectPost(
+      `objectives/${objectiveId}/start`,
+      { workspaceId: "direct" },
+      202,
+    );
+    const waiting = await admitted.readAttempt(single);
+    assert.equal(waiting.attemptId, accepted.attemptId);
+    assert.equal(waiting.state, "accepted");
+    await before.send("stop");
+    assert.deepEqual((await before.waitFor("stopped")).stages, []);
+    assert.equal((await before.closed).code, 0);
+
+    // 新しいServerは起動時の見回りで、待機行列から順に起動する。
+    const after = start("fast-sweep");
+    const resumed = await connect(after);
+    await waitForOutcomes(
+      readTaskAttempts,
+      { [single]: "completed", [first]: "completed", [second]: "completed" },
+      AbortSignal.any([t.signal, AbortSignal.timeout(100_000)]),
+    );
+    for (const taskId of [single, first, second])
+      assert.equal((await resumed.readAttempt(taskId)).outcome, "completed");
+    const progress = await (
+      await resumed.api.get(`objectives/${objectiveId}/progress`)
+    ).json();
+    assert.equal(progress.coordinationState, "ended");
+    // 受付時の試行をそのまま起動し、再受付や二重の試行を作らない。
+    assert.deepEqual(
+      readTaskAttempts(single).map((attempt) => attempt.id),
+      [accepted.attemptId],
+    );
+    for (const taskId of [first, second])
+      assert.equal(readTaskAttempts(taskId).length, 1);
+    await after.send("stop");
+    assert.equal((await after.waitFor("stopped")).stages.length, 6);
+  },
+);
+
+test(
+  "別のServerが実行枠を手放すと、もう一方が見回りの間隔内に後続を一度だけ起動する",
+  options,
+  async (t) => {
+    const { start, connect, readTaskAttempts } = prepareDispatchFixture(t);
+    // 先のServerは編集段で止まり、実行枠を保持する。
+    const holder = start(undefined);
+    const held = await connect(holder);
+    const running = await held.createTask("先の試行", null);
+    await held.expectPost(
+      `tasks/${running}/attempts`,
+      { workspaceId: "direct" },
+      202,
+    );
+    const stage = await holder.waitFor("stage");
+    assert.equal(stage.role, "editor");
+
+    const sweeper = start("fast-sweep");
+    const other = await connect(sweeper);
+    const next = await other.createTask("後の試行", null);
+    const accepted = await other.expectPost(
+      `tasks/${next}/attempts`,
+      { workspaceId: "direct" },
+      202,
+    );
+    // 見回りを重ねても、実行枠が埋まっている間は起動しない。
+    await waitForWorkTimer(1_500);
+    const waiting = await other.readAttempt(next);
+    assert.equal(waiting.state, "accepted");
+    assert.equal(waiting.waitingReason, "workspace_busy");
+
+    // 先のServerを終えると実行枠が空き、もう一方が見回りで拾う。
+    // 終了は段階の待機も解くため、先の試行は取消か完了のどちらかで終わる。
+    await holder.send("stop");
+    const stopped = (await holder.waitFor("stopped")).stages;
+    assert.equal(stopped[0], "editor:codex");
+    assert.ok(stopped.length <= 2);
+    await waitForOutcomes(
+      readTaskAttempts,
+      { [next]: "completed" },
+      AbortSignal.any([t.signal, AbortSignal.timeout(60_000)]),
+    );
+    assert.ok(
+      ["cancelled", "completed"].includes(
+        (await other.readAttempt(running)).outcome,
+      ),
+    );
+    assert.equal(readTaskAttempts(running).length, 1);
+    assert.deepEqual(
+      readTaskAttempts(next).map((attempt) => attempt.id),
+      [accepted.attemptId],
+    );
+    await sweeper.send("stop");
+    assert.deepEqual((await sweeper.waitFor("stopped")).stages, [
+      "editor:codex",
+      "reviewer:claude",
+    ]);
   },
 );

@@ -60,6 +60,65 @@ export function deleteObjectiveAndTasks(
   );
   const existing = definition.deleting;
   if (existing) markUnconfirmed("delete");
+  const plan = observeObjectiveDefinitionDeletion(
+    store,
+    observeRecovery,
+    definition,
+    decision,
+  );
+  if (plan.status !== "ready") return plan;
+  const { deletion, owned } = plan;
+  if (!existing)
+    publish(
+      objectiveFile,
+      bytes,
+      { ...definition, deleting: deletion },
+      check,
+      () => markUnconfirmed("delete"),
+    );
+  for (const taskId of deletion.taskIds) {
+    const target = owned.get(taskId);
+    if (!target) {
+      if (
+        !existing ||
+        deletionRecordStatus(store.taskFile(taskId)) !== "missing"
+      )
+        return definitionUnavailable;
+      continue;
+    }
+    if (!check()) return definitionUnavailable;
+    fs.unlinkSync(target.file);
+  }
+  const remainingNames = new Set(
+    fs.readdirSync(store.tasks).map((name) => name.toLowerCase()),
+  );
+  if (
+    !check() ||
+    deletion.taskIds.some((taskId) => {
+      const name = `${taskId.toLowerCase()}.json`;
+      return remainingNames.has(name) || remainingNames.has(`${name}.pending`);
+    })
+  )
+    return definitionUnavailable;
+  try {
+    fs.unlinkSync(objectiveFile);
+  } catch {
+    // 削除済みなのに完了通知だけ失った場合、元のロック内で不存在を確定する。
+    // 存在や観測不能なら成功にはせず、回復記録へつなぐ。
+  }
+  if (!check() || deletionRecordStatus(objectiveFile) !== "missing")
+    return definitionUnavailable;
+  return done({ kind: "deleted", id });
+}
+
+/** Objectiveと所属Taskを削除できるか、正本を変更せずに確認する。 */
+export function observeObjectiveDefinitionDeletion(
+  store: WorkRecordLocations,
+  observeRecovery: ObserveTaskDeletionRecovery,
+  definition: ReturnType<typeof loadObjective>["objective"],
+  decision: ObserveDefinitionDecision,
+) {
+  const { id, deleting: existing } = definition;
   if (isObjectiveBusy(definition.state)) return definitionInUse;
   const owned = new Map<
     string,
@@ -116,47 +175,7 @@ export function deleteObjectiveAndTasks(
   const deletion: ObjectiveDeletion = existing ?? {
     taskIds: [...owned.keys()].sort(),
   };
-  if (!existing)
-    publish(
-      objectiveFile,
-      bytes,
-      { ...definition, deleting: deletion },
-      check,
-      () => markUnconfirmed("delete"),
-    );
-  for (const taskId of deletion.taskIds) {
-    const target = owned.get(taskId);
-    if (!target) {
-      if (
-        !existing ||
-        deletionRecordStatus(store.taskFile(taskId)) !== "missing"
-      )
-        return definitionUnavailable;
-      continue;
-    }
-    if (!check()) return definitionUnavailable;
-    fs.unlinkSync(target.file);
-  }
-  const remainingNames = new Set(
-    fs.readdirSync(store.tasks).map((name) => name.toLowerCase()),
-  );
-  if (
-    !check() ||
-    deletion.taskIds.some((taskId) => {
-      const name = `${taskId.toLowerCase()}.json`;
-      return remainingNames.has(name) || remainingNames.has(`${name}.pending`);
-    })
-  )
-    return definitionUnavailable;
-  try {
-    fs.unlinkSync(objectiveFile);
-  } catch {
-    // 削除済みなのに完了通知だけ失った場合、元のロック内で不存在を確定する。
-    // 存在や観測不能なら成功にはせず、回復記録へつなぐ。
-  }
-  if (!check() || deletionRecordStatus(objectiveFile) !== "missing")
-    return definitionUnavailable;
-  return done({ kind: "deleted", id });
+  return { status: "ready", deletion, owned } as const;
 }
 
 export function captureObjectiveCreation(
@@ -205,8 +224,11 @@ export function updateObjectiveDefinition(
   const invalid = blocked("invalid_input");
   const prohibited = blocked("definition_not_permitted");
   const { bytes, objective } = loadObjective(file, id);
-  if (patch.definition && isObjectiveBusy(objective.state))
-    return definitionInUse;
+  const refusal = rejectObjectiveDefinitionChange(
+    objective,
+    patch.definition !== undefined,
+  );
+  if (refusal) return refusal;
   const definition = patch.definition
     ? captureWorkObjectiveDefinition({
         ...objective.definition,
@@ -231,4 +253,15 @@ export function updateObjectiveDefinition(
     preserve("update"),
   );
   return done({ kind: "updated", id });
+}
+
+/** 調停が使用中の定義本文を守る。表示名の変更は妨げない。 */
+export function rejectObjectiveDefinitionChange(
+  objective: ReturnType<typeof loadObjective>["objective"],
+  changesDefinition: boolean,
+) {
+  if (objective.deleting) return definitionUnavailable;
+  return changesDefinition && isObjectiveBusy(objective.state)
+    ? definitionInUse
+    : null;
 }

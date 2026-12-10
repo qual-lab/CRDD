@@ -309,6 +309,7 @@ export function observeWorkStorageArea(
 
 /** 直接読み書きする作業記録の配置と保存先の照合。 */
 export type WorkRecordLocations = {
+  repositoryRoot: string;
   binding: string;
   check: () => boolean;
   lockDirectory: string;
@@ -334,6 +335,7 @@ export function observeWorkRecords(
       lockDirectory,
       ...directories,
     ]),
+    repositoryRoot: root,
     lockDirectory,
     objectives,
     tasks,

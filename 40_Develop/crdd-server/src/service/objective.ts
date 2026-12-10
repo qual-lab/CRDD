@@ -31,16 +31,17 @@ export async function prepareObjectiveDetailReply(
     hasExecutionOwner,
   );
   if (detail.status !== "available") return () => detail;
-  const { definition, progress } = detail.value;
+  const { definition, progress, definitionActions } = detail.value;
   return () =>
     ({
       status: "available",
       value: {
         ...definition,
-        availableActions:
-          progress && access.canOfferWorkActions()
+        availableActions: access.canOfferWorkActions()
+          ? progress
             ? confirmLiveObjectiveActions(progress, canCancel).availableActions
-            : [],
+            : definitionActions
+          : [],
       },
     }) as const;
 }

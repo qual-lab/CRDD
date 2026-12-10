@@ -49,6 +49,7 @@ test("三Roleと現行管理操作の固定分担", () => {
     "readHostInitializationState",
     "readManagementState",
     "readManagementUsersForDisplay",
+    "readRegisteredWorkDispatchTargets",
     "readRegisteredWorkObservationTargets",
     "readSharedAccessCandidates",
     "registerRepository",

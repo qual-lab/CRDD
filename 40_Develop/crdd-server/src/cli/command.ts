@@ -198,6 +198,7 @@ async function startShared(
   repositoryRoot: string,
   port: number,
   oauth: SharedOAuthConfiguration | undefined,
+  onListenerLost: () => void,
 ): Promise<WorkbenchHandle> {
   const configuration = await readWorkbenchServerConfiguration(repositoryRoot);
   const { publicOrigin: mcpPublicOrigin } =
@@ -218,14 +219,17 @@ async function startShared(
     initialization.administratorLinked !== true
   )
     throw loginFailure("host_administrator_unavailable");
-  return startCrddServer({
-    workingDirectory: repositoryRoot,
-    port,
-    sharedAccessRoot: root,
-    ...configuration,
-    ...oauth,
-    ...(mcpPublicOrigin === undefined ? {} : { mcpPublicOrigin }),
-  });
+  return startCrddServer(
+    {
+      workingDirectory: repositoryRoot,
+      port,
+      sharedAccessRoot: root,
+      ...configuration,
+      ...oauth,
+      ...(mcpPublicOrigin === undefined ? {} : { mcpPublicOrigin }),
+    },
+    { onListenerLost },
+  );
 }
 
 /**
@@ -300,10 +304,37 @@ export async function runCrddServerCommand(): Promise<void> {
       port: options.port,
       ...(options.documentation && { apiDocumentation: true as const }),
     };
-    const handle = options.shared
-      ? await startShared(repositoryRoot, options.port, oauth)
-      : await startWorkbench(local, workAttemptRuns);
     const stop = new AbortController();
+    let stdioRun: ReturnType<typeof runMcpStdio> | undefined;
+    let stdioEnding = false;
+    let stdioDeliveryAbandoned = false;
+    let listenerIsCurrent = () => false;
+    const stopStdio = () => {
+      if (stop.signal.aborted) return;
+      stop.abort();
+      if (process.stdout.writableLength > 0) {
+        // Nodeのstdoutはdestroy後もOSの記述子を所有する。送信未確認は終了時に明示する。
+        stdioDeliveryAbandoned = true;
+        process.stdout.destroy();
+      }
+    };
+    const onListenerLost = () => {
+      // 待受を失ったCLIは、新しい作用を出さず終了する。すでに発行した処置の回収済みを意味しない。
+      process.exit(2);
+    };
+    const handle = options.shared
+      ? await startShared(repositoryRoot, options.port, oauth, onListenerLost)
+      : await startWorkbench(local, workAttemptRuns, {
+          bindListener: (isCurrent) => {
+            listenerIsCurrent = isCurrent;
+          },
+          onListenerLost,
+          stopStdio: async () => {
+            // stdinのEOFと入出力の故障はstdio自身に渡し、管理停止に置き換えない。
+            if (!stdioEnding) stopStdio();
+            await stdioRun;
+          },
+        });
     let resolveShutdown!: () => void;
     let rejectShutdown!: (reason: unknown) => void;
     const shutdown = new Promise<void>((resolve, reject) => {
@@ -311,39 +342,59 @@ export async function runCrddServerCommand(): Promise<void> {
       rejectShutdown = reject;
     });
     let shutdownKeepAlive: ReturnType<typeof setInterval> | undefined;
-    // Listenerを閉じた後も、既存Ownerの終了を待つ間はProcessを維持する。
+    let closing = false;
+    // 既存OwnerとListenerの終了を待つ間はProcessを維持する。
     const close = () => {
-      if (stop.signal.aborted) return;
+      if (closing) return;
+      closing = true;
       shutdownKeepAlive = setInterval(() => {}, 60_000);
-      stop.abort();
       void handle.close().then(resolveShutdown, rejectShutdown);
+    };
+    const closeOnSignal = () => {
+      close();
+      // EOF処理が先に始まっていても、後からの管理停止は送信待ちに届ける。
+      if (mcp !== null) stopStdio();
     };
     // stdioのjoin中にHTTP側だけ先に失敗しても未処理拒否にしない。
     void shutdown.catch(() => {});
-    process.on("SIGINT", close);
-    process.on("SIGTERM", close);
+    process.on("SIGINT", closeOnSignal);
+    process.on("SIGTERM", closeOnSignal);
     const diagnostic = options.mcpStdio ? process.stderr : process.stdout;
     try {
       diagnostic.write(`CRDD Server: ${handle.publicUrl}\n`);
       if (mcp !== null) {
         const inputEvents = ["end", "close", "error"] as const;
         const outputEvents = ["close", "error"] as const;
-        for (const event of inputEvents) process.stdin.once(event, close);
-        for (const event of outputEvents) process.stdout.once(event, close);
+        const closeAfterStdioEnd = () => {
+          stdioEnding = true;
+          close();
+        };
+        for (const event of inputEvents)
+          process.stdin.once(event, closeAfterStdioEnd);
+        for (const event of outputEvents)
+          process.stdout.once(event, closeAfterStdioEnd);
         try {
-          const result = await runMcpStdio(
-            mcp,
+          stdioRun = runMcpStdio(
+            {
+              createServer(...args) {
+                if (!listenerIsCurrent())
+                  throw Error("workbench_listener_lost");
+                return mcp.createServer(...args);
+              },
+            },
             process.stdin,
             process.stdout,
             stop.signal,
           );
+          const result = await stdioRun;
+          stdioEnding = true;
           if (result.status !== "completed" || !result.cleanupConfirmed)
             process.exitCode = 2;
         } finally {
           for (const event of inputEvents)
-            process.stdin.removeListener(event, close);
+            process.stdin.removeListener(event, closeAfterStdioEnd);
           for (const event of outputEvents)
-            process.stdout.removeListener(event, close);
+            process.stdout.removeListener(event, closeAfterStdioEnd);
           process.stdin.pause();
         }
       } else {
@@ -355,8 +406,10 @@ export async function runCrddServerCommand(): Promise<void> {
         await shutdown;
       } finally {
         clearInterval(shutdownKeepAlive);
-        process.removeListener("SIGINT", close);
-        process.removeListener("SIGTERM", close);
+        process.removeListener("SIGINT", closeOnSignal);
+        process.removeListener("SIGTERM", closeOnSignal);
+        // アプリケーションの終了待ちの後に、未確認のstdoutでProcessを残さない。
+        if (stdioDeliveryAbandoned) process.exit(2);
       }
     }
   } catch (error) {

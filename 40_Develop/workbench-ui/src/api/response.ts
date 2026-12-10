@@ -322,8 +322,40 @@ const reviewFindingCategories = {
 function isInterruptedWorkAttempt(value: Record<string, unknown>) {
   return (
     value.state === "dispatching" &&
-    value.executionObservation === "interrupted"
+    (!Object.hasOwn(value, "recoveryId") ||
+      (value.executionObservation === "unconfirmed" &&
+        typeof value.recoveryId === "string" &&
+        /^(?:host-operation\.OP-[0-9]{6,39}|docker-task\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/u.test(
+          value.recoveryId,
+        ))) &&
+    (value.executionObservation === "interrupted" ||
+      value.executionObservation === "recovering" ||
+      value.executionObservation === "unconfirmed")
   );
+}
+
+const workAttemptWaitingReasons = {
+  workspace_busy: true,
+  attempt_not_next: true,
+  objective_paused: true,
+} as const;
+export type WorkAttemptWaitingReason = keyof typeof workAttemptWaitingReasons;
+
+/** 待ち直している理由は受付済みの試行だけに付く。付いていれば形を検査する。 */
+function isWaitingReasonAllowed(value: Record<string, unknown>) {
+  return (
+    !Object.hasOwn(value, "waitingReason") ||
+    (value.state === "accepted" &&
+      typeof value.waitingReason === "string" &&
+      Object.hasOwn(workAttemptWaitingReasons, value.waitingReason))
+  );
+}
+
+function keysWithoutWaiting(value: Record<string, unknown>) {
+  return Object.keys(value)
+    .filter((key) => key !== "waitingReason")
+    .sort()
+    .join(",");
 }
 
 function isTerminalWorkAttempt(
@@ -331,11 +363,25 @@ function isTerminalWorkAttempt(
   expectedKeys: string,
 ) {
   const keys = Object.keys(value)
-    .filter((key) => key !== "review" && key !== "reason")
+    .filter(
+      (key) =>
+        key !== "review" &&
+        key !== "reason" &&
+        key !== "executionEffects" &&
+        key !== "failureReason",
+    )
     .sort()
     .join(",");
   if (
     keys !== expectedKeys ||
+    (Object.hasOwn(value, "failureReason") &&
+      (value.outcome !== "failed" ||
+        typeof value.failureReason !== "string" ||
+        value.failureReason.length > 96 ||
+        !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u.test(value.failureReason))) ||
+    (Object.hasOwn(value, "executionEffects") &&
+      (value.outcome !== "interrupted" ||
+        value.executionEffects !== "unknown")) ||
     !["completed", "failed", "cancelled", "interrupted"].some(
       (outcome) => outcome === value.outcome,
     )
@@ -406,11 +452,7 @@ export function validateWorkTaskAttempt(value: unknown, taskId: string) {
     !Array.isArray(value.availableActions) ||
     new Set(value.availableActions).size !== value.availableActions.length ||
     (value.state === "terminal" && value.availableActions.length !== 0) ||
-    value.availableActions.some(
-      (action) =>
-        action !== "cancel" &&
-        (action !== "start" || value.state !== "accepted"),
-    ) ||
+    value.availableActions.some((action) => action !== "cancel") ||
     (value.state === "terminal"
       ? !isTerminalWorkAttempt(
           value,
@@ -427,10 +469,14 @@ export function validateWorkTaskAttempt(value: unknown, taskId: string) {
       : Object.hasOwn(value, "executionObservation")
         ? !isInterruptedWorkAttempt(value) ||
           value.availableActions.length !== 0 ||
-          Object.keys(value).sort().join(",") !==
+          Object.keys(value)
+            .filter((key) => key !== "recoveryId")
+            .sort()
+            .join(",") !==
             "attemptId,availableActions,executionObservation,state,taskId,workspaceId"
-        : Object.keys(value).sort().join(",") !==
+        : keysWithoutWaiting(value) !==
             "attemptId,availableActions,state,taskId,workspaceId" ||
+          !isWaitingReasonAllowed(value) ||
           !["accepted", "dispatching", "paused"].some(
             (state) => state === value.state,
           ))
@@ -439,9 +485,122 @@ export function validateWorkTaskAttempt(value: unknown, taskId: string) {
   return value as TaskAttemptSummary & {
     taskId: string;
     workspaceId: string;
-    availableActions: readonly ("cancel" | "start")[];
+    availableActions: readonly "cancel"[];
     reviewDetails?: WorkAttemptReviewDetails;
   };
+}
+
+type WorkDefinitionAction = "rename" | "update" | "delete";
+
+export type WorkDefinitionDetail = Readonly<{
+  id: string;
+  title: string;
+}> &
+  (
+    | Readonly<{
+        kind: "task";
+        availableActions: readonly (WorkDefinitionAction | "start")[];
+        definition: Readonly<{
+          instruction: string;
+          acceptanceCriteria: readonly string[];
+          allowedPaths: readonly string[];
+          readPaths: readonly string[];
+        }>;
+      }>
+    | Readonly<{
+        kind: "objective";
+        availableActions: readonly (
+          | WorkDefinitionAction
+          | "pause"
+          | "end"
+          | "resume"
+        )[];
+        definition: Readonly<{
+          purpose: string;
+          acceptanceCriteria: readonly string[];
+          milestoneId?: string;
+        }>;
+      }>
+  );
+
+function isDefinitionAction(action: unknown): action is WorkDefinitionAction {
+  return action === "rename" || action === "update" || action === "delete";
+}
+
+function isObjectiveAction(action: unknown) {
+  return (
+    isDefinitionAction(action) ||
+    action === "pause" ||
+    action === "end" ||
+    action === "resume"
+  );
+}
+
+function isDefinitionTextList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+export function validateWorkDefinitionDetail(
+  value: unknown,
+  kind: WorkDefinitionDetail["kind"],
+  id: string,
+): WorkDefinitionDetail {
+  if (
+    isRecord(value) &&
+    value.id === id &&
+    value.kind === kind &&
+    typeof value.title === "string" &&
+    Array.isArray(value.availableActions) &&
+    new Set(value.availableActions).size === value.availableActions.length &&
+    isRecord(value.definition) &&
+    isDefinitionTextList(value.definition.acceptanceCriteria)
+  ) {
+    const { definition, title, availableActions } = value;
+    if (
+      kind === "task" &&
+      availableActions.every(
+        (action) => action === "start" || isDefinitionAction(action),
+      ) &&
+      typeof definition.instruction === "string" &&
+      isDefinitionTextList(definition.allowedPaths) &&
+      isDefinitionTextList(definition.readPaths)
+    )
+      return {
+        kind,
+        id,
+        title,
+        availableActions,
+        definition: {
+          instruction: definition.instruction,
+          acceptanceCriteria: definition.acceptanceCriteria as string[],
+          allowedPaths: definition.allowedPaths,
+          readPaths: definition.readPaths,
+        },
+      };
+    if (
+      kind === "objective" &&
+      availableActions.every(isObjectiveAction) &&
+      typeof definition.purpose === "string" &&
+      (definition.milestoneId === undefined ||
+        typeof definition.milestoneId === "string")
+    )
+      return {
+        kind,
+        id,
+        title,
+        availableActions,
+        definition: {
+          purpose: definition.purpose,
+          acceptanceCriteria: definition.acceptanceCriteria as string[],
+          ...(definition.milestoneId !== undefined && {
+            milestoneId: definition.milestoneId,
+          }),
+        },
+      };
+  }
+  throw new Error("workbench_work_definition_invalid");
 }
 
 export function validateWorkObjectiveProgress(
@@ -455,11 +614,15 @@ export function validateWorkObjectiveProgress(
     !Array.isArray(value.tasks) ||
     !Array.isArray(value.availableActions) ||
     new Set(value.availableActions).size !== value.availableActions.length ||
-    value.availableActions.some(
-      (action) => action !== "pause" && action !== "end" && action !== "resume",
-    ) ||
+    !value.availableActions.every(isObjectiveAction) ||
     Object.keys(value).sort().join(",") !==
-      "availableActions,coordinationState,objectiveId,tasks,workspaceId" ||
+      (Object.hasOwn(value, "pauseReason")
+        ? "availableActions,coordinationState,objectiveId,pauseReason,tasks,workspaceId"
+        : "availableActions,coordinationState,objectiveId,tasks,workspaceId") ||
+    // 一時停止の理由は、取り出し役が開始者の失効で止めた一時停止だけに付く。
+    (Object.hasOwn(value, "pauseReason") &&
+      (value.coordinationState !== "paused" ||
+        value.pauseReason !== "start_authorization_lapsed")) ||
     !isWorkObjectiveSummary(
       value.objectiveId,
       value.coordinationState,
@@ -489,8 +652,10 @@ export function validateWorkObjectiveProgress(
         ? !isTerminalWorkAttempt(attempt, "attemptId,outcome,state")
         : Object.hasOwn(attempt, "executionObservation")
           ? !isInterruptedWorkAttempt(attempt) ||
-            Object.keys(attempt).sort().join(",") !==
-              "attemptId,executionObservation,state"
+            Object.keys(attempt)
+              .filter((key) => key !== "recoveryId")
+              .sort()
+              .join(",") !== "attemptId,executionObservation,state"
           : (Object.hasOwn(attempt, "availableActions")
               ? Object.keys(attempt).sort().join(",") !==
                   "attemptId,availableActions,state" ||
@@ -499,7 +664,8 @@ export function validateWorkObjectiveProgress(
                 !Array.isArray(attempt.availableActions) ||
                 attempt.availableActions.length !== 1 ||
                 attempt.availableActions[0] !== "cancel"
-              : Object.keys(attempt).sort().join(",") !== "attemptId,state") ||
+              : keysWithoutWaiting(attempt) !== "attemptId,state" ||
+                !isWaitingReasonAllowed(attempt)) ||
             !["accepted", "dispatching", "paused"].some(
               (state) => state === attempt.state,
             ))

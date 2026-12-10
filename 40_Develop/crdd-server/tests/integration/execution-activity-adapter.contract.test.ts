@@ -63,7 +63,10 @@ test("配布MCPの活動照会は統合Server経由で業務Ownerへ接続する
     command,
     /createMcpServerFactory\(\s*await createLocalMcpDependencies\(\s*repositoryRoot,\s*workAttemptRuns,?\s*\)/u,
   );
-  assert.match(command, /startWorkbench\(local, workAttemptRuns\)/u);
+  assert.match(
+    command,
+    /startWorkbench\(local, workAttemptRuns,\s*\{\s*bindListener:/u,
+  );
   assert.match(
     command,
     /executionActivity:\s*\{\s*repository:\s*\{\s*scope: "local", repositoryRoot/u,

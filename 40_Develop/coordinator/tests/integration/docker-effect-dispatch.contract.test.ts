@@ -129,6 +129,7 @@ async function prepareDispatchHost(t: test.TestContext) {
   const admitted = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,

@@ -23,11 +23,66 @@ import {
   requestWorkbench,
 } from "../../src/api/connection.ts";
 import {
+  requestWorkDefinitionChange,
   requestWorkExecutionAction,
   requestWorkspaceAction,
 } from "../../src/api/mutations.ts";
 import { workbenchPath, workbenchRequest } from "../../src/api/path.ts";
 import { readViewResponse } from "../../src/api/view.ts";
+
+test("改名と本文編集は同じPATCHへそれぞれの項目だけを一度送る", async (t) => {
+  const savedLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { origin: "http://127.0.0.1:12345" },
+  });
+  t.after(() => {
+    if (savedLocation)
+      Object.defineProperty(globalThis, "location", savedLocation);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  const requests: unknown[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (input: string | URL, options: RequestInit) => {
+      const route = new URL(input).pathname;
+      requests.push([route, options.method, JSON.parse(String(options.body))]);
+      return Promise.resolve(Response.json({ id: route.split("/").at(-1) }));
+    },
+  );
+  const signal = new AbortController().signal;
+  assert.equal(
+    await requestWorkDefinitionChange(
+      "repo.a",
+      "task",
+      "task-a",
+      { action: "rename", title: "表示名" },
+      signal,
+      false,
+    ),
+    "saved",
+  );
+  assert.equal(
+    await requestWorkDefinitionChange(
+      "repo.a",
+      "task",
+      "task-a",
+      { action: "update", definition: { instruction: "編集の指示" } },
+      signal,
+      false,
+    ),
+    "saved",
+  );
+  assert.deepEqual(requests, [
+    ["/api/repositories/repo.a/tasks/task-a", "PATCH", { title: "表示名" }],
+    [
+      "/api/repositories/repo.a/tasks/task-a",
+      "PATCH",
+      { definition: { instruction: "編集の指示" } },
+    ],
+  ]);
+});
 
 function sharedSessionResponse(authenticated: boolean) {
   const entry = {
@@ -523,6 +578,43 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
     ),
     { status: "busy" },
   );
+  t.mock.restoreAll();
+  // 子の状態による409は理由ごとの案内へ、それ以外の409は従来の拒否へ分ける。
+  const notReady = [
+    "workspace_submodule_fetch_required",
+    "workspace_submodule_version_mismatch",
+    "workspace_submodule_head_missing",
+    "workspace_unavailable",
+  ];
+  let notReadyCall = 0;
+  t.mock.method(globalThis, "fetch", () =>
+    Promise.resolve(
+      Response.json(
+        {
+          error: "work_attempt_not_ready",
+          details: {
+            status: "blocked",
+            reason: notReady[notReadyCall++],
+          },
+        },
+        { status: 409 },
+      ),
+    ),
+  );
+  for (const reason of notReady)
+    assert.equal(
+      await requestWorkExecutionAction(
+        "repo.a",
+        {
+          kind: "startTask",
+          taskId: "task-a",
+          workspaceId: "direct",
+        },
+        signal,
+        false,
+      ),
+      reason === "workspace_unavailable" ? "rejected" : reason,
+    );
   assert.equal(fetchBusy.mock.callCount(), 3);
 });
 
@@ -550,6 +642,15 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
     { ...complete, head: "failed" },
     { ...complete, sourceCommit: "c".repeat(40) },
     { ...complete, extra: true },
+    // 未更新の子の一覧は、マージ完了時に空でない文字列配列としてだけ受ける。
+    { ...complete, staleSubmodules: [] },
+    { ...complete, staleSubmodules: [1] },
+    {
+      ...complete,
+      status: "already_integrated",
+      staleSubmodules: ["deps/lib"],
+    },
+    { ...complete, staleSubmodules: ["deps/lib"] },
     complete,
   ];
   const requests: unknown[] = [];
@@ -561,12 +662,17 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
       return Promise.resolve(Response.json(responses.shift()));
     },
   );
+  const unknown = { status: "unknown" };
   for (const expected of [
-    "unknown",
-    "unknown",
-    "unknown",
-    "unknown",
-    "merged",
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    { status: "merged", staleSubmodules: ["deps/lib"] },
+    { status: "merged", staleSubmodules: [] },
   ]) {
     assert.deepEqual(
       await requestWorkspaceAction(
@@ -579,12 +685,12 @@ test("登録済みWorkspaceのマージは別対象・欠測・余剰の完了�
         new AbortController().signal,
         false,
       ),
-      { status: expected },
+      expected,
     );
   }
   assert.deepEqual(
     requests,
-    Array.from({ length: 5 }, () => ({ sourceCommit })),
+    Array.from({ length: 9 }, () => ({ sourceCommit })),
   );
 });
 

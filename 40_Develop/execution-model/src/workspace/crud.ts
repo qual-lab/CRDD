@@ -47,7 +47,7 @@ import {
   type Unconfirmed,
   unconfirmed,
 } from "../store/outcome.ts";
-import { loadTask } from "../task/record.ts";
+import { isIncompleteTaskAttempt, loadTask } from "../task/record.ts";
 import { findQueueItemMatch, type QueueItem } from "./identity.ts";
 import {
   isEmptyUnpreparedWorkStorage,
@@ -819,7 +819,7 @@ function workspaceHasUnfinishedWork(
       store.tasks,
       (file: string, id: string) =>
         loadTask(file, id, true).task.attempts.some(
-          (a) => a.workspaceId === workspaceId && a.state !== "terminal",
+          (a) => a.workspaceId === workspaceId && isIncompleteTaskAttempt(a),
         ),
     ],
     [

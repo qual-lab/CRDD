@@ -10,6 +10,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
   type FilesystemStoreRoot,
+  readRegisteredWorkDispatchTargets,
   readRegisteredWorkObservationTargets,
 } from "@qual-lab/crdd-access-management";
 import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
@@ -37,10 +38,23 @@ export type WorkObservationScope = () => WorkObservationSnapshot | null;
 
 /** 検証済みリポジトリのGitメールを同じローカル主体へ変換する。 */
 export function readLocalGitPrincipal(repository: Repository): string | null {
+  const observed = observeLocalGitPrincipal(repository);
+  return observed.status === "read" ? observed.principalId : null;
+}
+
+/**
+ * Git設定を読めたかと、読めた設定から得た本人を分けて返す。
+ * メールが未設定・形式不正なら `principalId` はnull（本人を確定できない設定）。読めなければ `unknown`。
+ */
+export function observeLocalGitPrincipal(
+  repository: Repository,
+):
+  | Readonly<{ status: "read"; principalId: string | null }>
+  | Readonly<{ status: "unknown" }> {
   const user = readGitUser(repository);
   return user.status === "completed"
-    ? createLocalPrincipalId(user.email)
-    : null;
+    ? { status: "read", principalId: createLocalPrincipalId(user.email) }
+    : { status: "unknown" };
 }
 
 /** 単体のWorkspace操作を起動対象と現在のManifestへ結び付ける。 @trace ARCH-000012 ARCH-000017 */
@@ -259,5 +273,58 @@ export function createSharedWorkObservationScope(
       }
     }
     return isCurrent() ? { targets, isCurrent } : null;
+  };
+}
+
+/** 見回りで起こし直す単体の保存先。保存先の初回作成がServerの起動後でも対象にする。 */
+export function createLocalWorkDispatchRepositories(
+  repository: Repository,
+  directory: string,
+) {
+  return () => {
+    if (resolveVerifiedRepositoryRoot(repository) !== directory) return [];
+    const manifest = readLocalManifestBinding(directory);
+    if (manifest.status !== "ready") return [];
+    return [
+      {
+        repositoryId: manifest.manifest.repositoryId,
+        directory,
+        source: { kind: "local", repository } as const,
+      },
+    ];
+  };
+}
+
+/** 見回りで起こし直す共有の保存先。作業観測の紐付けがない登録も含める。 */
+export function createSharedWorkDispatchRepositories(
+  accessRoot: FilesystemStoreRoot,
+  repositoryScope: RepositoryScope,
+  serverIsCurrent: () => boolean,
+) {
+  return () => {
+    if (!serverIsCurrent()) return [];
+    const registered = readRegisteredWorkDispatchTargets(accessRoot);
+    if (!registered) return [];
+    return registered.targets.flatMap(({ repositoryId, directory }) => {
+      if (!repositoryScope(directory)) return [];
+      try {
+        const repository = getRepository(directory, "placement");
+        if (
+          repository.status !== "completed" ||
+          repository.placement.directory !== directory ||
+          repository.placement.linked
+        )
+          return [];
+      } catch {
+        return [];
+      }
+      return [
+        {
+          repositoryId,
+          directory,
+          source: { kind: "shared", root: accessRoot } as const,
+        },
+      ];
+    });
   };
 }

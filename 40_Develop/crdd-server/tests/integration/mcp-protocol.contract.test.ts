@@ -25,10 +25,7 @@ test("ServerはCoordinatorの宣言済みパッケージ公開入口を解決す
     fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
   assert.equal(manifest.dependencies[name], "file:../coordinator");
-  assert.equal(
-    typeof coordinatorOperations.coordinateWorkspaceObjective,
-    "function",
-  );
+  assert.equal(typeof coordinatorOperations.evaluateWorkspaceHead, "function");
   assert.match(import.meta.resolve(name), /\/coordinator\/src\/index\.ts$/u);
   assert.throws(() => import.meta.resolve(`${name}/src/index.ts`), {
     code: "ERR_PACKAGE_PATH_NOT_EXPORTED",

@@ -7,6 +7,7 @@
  * @security Form・応答をMutation variables／data／metaへ保存しない。
  */
 
+import type { WorkspacePlacementRefusal } from "@qual-lab/crdd-version-control";
 import { QueryClient } from "@tanstack/react-query";
 import { requestWorkbench } from "./connection.ts";
 import {
@@ -21,6 +22,35 @@ import type { RepositorySubmission } from "./repository.ts";
 import { isGitHostLinkRequiredBody } from "./response.ts";
 
 const client = new QueryClient();
+
+/** 子の状態で受け付けられなかった理由。利用者が手元で直せるため個別に案内する。 */
+export type WorkspaceChildRefusal = Exclude<
+  WorkspacePlacementRefusal,
+  "workspace_unavailable"
+>;
+const workspaceChildRefusals: Readonly<Record<WorkspaceChildRefusal, true>> = {
+  workspace_submodule_fetch_required: true,
+  workspace_submodule_version_mismatch: true,
+  workspace_submodule_head_missing: true,
+};
+
+/** 409の受付不可のうち、子の状態による理由だけを読む。それ以外はnull。 */
+function readWorkspaceChildRefusal(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("error" in value) ||
+    value.error !== "work_attempt_not_ready" ||
+    !("details" in value) ||
+    !value.details ||
+    typeof value.details !== "object" ||
+    !("reason" in value.details) ||
+    typeof value.details.reason !== "string" ||
+    !Object.hasOwn(workspaceChildRefusals, value.details.reason)
+  )
+    return null;
+  return value.details.reason as WorkspaceChildRefusal;
+}
 
 function isTemporaryWorkContention(response: Response, value: unknown) {
   if (
@@ -153,12 +183,24 @@ export async function requestWorkspaceAction(
         value.sourceCommit === action.sourceCommit &&
         typeof value.head === "string" &&
         GIT_OBJECT_ID.test(value.head) &&
-        Object.keys(value).sort().join(",") ===
-          "head,sourceCommit,status,workspaceId"
+        (value.staleSubmodules === undefined ||
+          (value.status === "merged" &&
+            Array.isArray(value.staleSubmodules) &&
+            value.staleSubmodules.length > 0 &&
+            value.staleSubmodules.every(
+              (entry: unknown) => typeof entry === "string",
+            ))) &&
+        Object.keys(value)
+          .filter((key) => key !== "staleSubmodules")
+          .sort()
+          .join(",") === "head,sourceCommit,status,workspaceId"
       )
-        return {
-          status: value.status === "merged" ? "merged" : "already_integrated",
-        } as const;
+        return value.status === "merged"
+          ? ({
+              status: "merged",
+              staleSubmodules: (value.staleSubmodules ?? []) as string[],
+            } as const)
+          : ({ status: "already_integrated" } as const);
     } else if (response.status === (kind === "create" ? 201 : 200)) {
       const status = kind === "create" ? "created" : "discarded";
       if (
@@ -211,6 +253,75 @@ export type WorkExecutionAction =
       taskId: string;
       attemptId: string;
     }>;
+
+export type WorkDefinitionChange =
+  | Readonly<{ action: "rename"; title: string }>
+  | Readonly<{
+      action: "update";
+      definition: Readonly<{
+        instruction?: string;
+        purpose?: string;
+        acceptanceCriteria?: readonly string[];
+        allowedPaths?: readonly string[];
+        readPaths?: readonly string[];
+        milestoneId?: string | null;
+      }>;
+    }>
+  | Readonly<{ action: "delete" }>;
+
+/** 同じ更新入口に、表示名か定義本文の一方だけを送る。 */
+export async function requestWorkDefinitionChange(
+  repositoryId: string,
+  kind: "task" | "objective",
+  id: string,
+  change: WorkDefinitionChange,
+  signal: AbortSignal,
+  browserSession: boolean,
+) {
+  const method = change.action === "delete" ? "DELETE" : "PATCH";
+  const route =
+    kind === "task"
+      ? workbenchRequest(
+          [method, "/api/repositories/:repositoryId/tasks/:taskId"],
+          { repositoryId, taskId: id },
+        )
+      : workbenchRequest(
+          [method, "/api/repositories/:repositoryId/objectives/:objectiveId"],
+          { repositoryId, objectiveId: id },
+        );
+  const payload =
+    change.action === "rename"
+      ? { title: change.title }
+      : change.action === "update"
+        ? { definition: change.definition }
+        : null;
+  const response = await runMutation(
+    route.path,
+    {
+      method: route.method,
+      signal,
+      ...(payload && {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    },
+    browserSession,
+  );
+  if (response.status >= 400 && response.status < 500) return "rejected";
+  const value: unknown = await response.json().catch(() => null);
+  if (signal.aborted) return "unknown";
+  if (isTemporaryWorkContention(response, value)) return "busy";
+  if (
+    response.status !== 200 ||
+    !value ||
+    typeof value !== "object" ||
+    Object.keys(value).join(",") !== "id" ||
+    !("id" in value) ||
+    value.id !== id
+  )
+    return "unknown";
+  return change.action === "delete" ? "deleted" : "saved";
+}
 
 /** 選択済みのObjective又はTask試行へ明示操作を一度だけ送る。 @trace ARCH-000012 */
 export async function requestWorkExecutionAction(
@@ -287,6 +398,12 @@ export async function requestWorkExecutionAction(
     },
     browserSession,
   );
+  if (response.status === 409) {
+    const value: unknown = await response.json().catch(() => null);
+    return signal.aborted
+      ? ("unknown" as const)
+      : (readWorkspaceChildRefusal(value) ?? ("rejected" as const));
+  }
   if (response.status >= 400 && response.status < 500)
     return "rejected" as const;
   if (response.status === 503) {
@@ -341,12 +458,8 @@ export async function requestWorkExecutionAction(
       : "unknown";
   }
   const { taskId, attemptId } = result;
-  const resumed =
-    action.kind === "startTask" &&
-    keys === "attemptId,resumed,status,taskId" &&
-    result.resumed === true;
   if (
-    (!resumed && keys !== "attemptId,status,taskId") ||
+    keys !== "attemptId,status,taskId" ||
     typeof taskId !== "string" ||
     !RESOURCE_ID.test(taskId) ||
     typeof attemptId !== "string" ||
@@ -368,11 +481,7 @@ export async function requestWorkExecutionAction(
     { repositoryId, taskId, attemptId },
   );
   if (response.headers.get("location") !== location) return "unknown" as const;
-  return action.kind === "cancel"
-    ? "cancellation_requested"
-    : resumed
-      ? "resumed"
-      : "accepted";
+  return action.kind === "cancel" ? "cancellation_requested" : "accepted";
 }
 
 /** 画面で検査したGit操作を、一度だけ対応するリソースへ送る。 */

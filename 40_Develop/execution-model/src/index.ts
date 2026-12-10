@@ -17,11 +17,26 @@ export {
   type WorkAttemptRequest,
 } from "./attempt/crud.ts";
 export {
+  isWorkAttemptWaitingReason,
   prepareAuthorizedWorkHandoff,
+  readWorkDispatchHead,
+  type WorkAttemptQueueWait,
+  type WorkAttemptWaitingReason,
+  type WorkDispatchHead,
   type WorkHandoffAccess,
   type WorkObjectiveTarget,
 } from "./attempt/handoff.ts";
-export { scanWorkAttemptProcesses } from "./attempt/observation.ts";
+export {
+  readWorkInterruptionTarget,
+  reconcileInterruptedWorkLaunch,
+  type WorkInterruptionCleanup,
+  type WorkInterruptionTarget,
+} from "./attempt/interruption.ts";
+export {
+  type CaptureWorkRecoveryReference,
+  scanOwnedWorkLaunches,
+  scanWorkAttemptProcesses,
+} from "./attempt/observation.ts";
 export {
   readWorkAttemptDetail,
   readWorkAttemptState,
@@ -48,6 +63,7 @@ export {
   readAuthorizedWorkDefinition,
   updateAuthorizedWorkDefinition,
 } from "./definition/crud.ts";
+export type { WorkRequester } from "./attempt/types.ts";
 export type { WorkDefinitionContent } from "./definition/types.ts";
 export {
   advanceAuthorizedWorkObjective,
@@ -58,24 +74,27 @@ export {
 export {
   listAuthorizedWorkObjectives,
   readAuthorizedWorkObjectiveContinuation,
-  readAuthorizedWorkObjectiveDetail,
-  readAuthorizedWorkObjectiveProgress,
   type WorkAttemptCompletion,
   type WorkObjectiveContinuation,
   type WorkObjectivePage,
   type WorkObjectiveProgress,
 } from "./objective/coordination.ts";
+export {
+  readAuthorizedWorkObjectiveDetail,
+  readAuthorizedWorkObjectiveProgress,
+} from "./objective/query.ts";
 export type { ObjectiveCoordination } from "./objective/record.ts";
 export {
   completeDockerOperationRecord,
   confirmWorkDockerUnissuedPhase,
-  confirmWorkHostWithoutDockerIntent,
+  readWorkHostDockerClosure,
   type DockerOperationCheckpoint,
   inspectWorkDockerRestartScope,
   observeDockerOperationRecord,
   observeDockerSettlement,
   planWorkDockerRecovery,
   prepareDockerSettlement,
+  readInterruptedWorkDockerReference,
   readWorkDockerRecovery,
   registerDockerOperation,
   resumeWorkDockerResourceRecovery,
@@ -155,7 +174,11 @@ export type {
   CaptureWorkAttemptProcess,
   WorkAttemptProcess,
 } from "./workspace/identity.ts";
-export { sameWorkAttemptProcess } from "./workspace/identity.ts";
+export {
+  sameWorkAttemptProcess,
+  type OwnedWorkLaunch,
+  type WorkServerOwner,
+} from "./workspace/identity.ts";
 export {
   prepareWorkMaintenanceStorage,
   recoverDirectWorkInitialization,

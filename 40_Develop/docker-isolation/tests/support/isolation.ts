@@ -127,7 +127,9 @@ export async function createIsolationFixture(
   let networkName = "crdd-internal-0123456789abcdef";
   let networkLabel = "0123456789abcdef";
   let commandObservation: CommandObservation | null | undefined;
-  let configClosed = false,
+  // 固定名configは作成から片付けまでの間だけ存在する（作成前は実Filesystemの観測に委ねる）。
+  let configOpened = false,
+    configClosed = false,
     configCloseError: string | null = null,
     configObservation = "ENOENT",
     startedCalls = 0,
@@ -192,6 +194,7 @@ export async function createIsolationFixture(
       },
       createDockerCliConfig: (management: string) => {
         assert.equal(management, request.managementDirectory);
+        configOpened = true;
         configClosed = false;
         return { directory: configDirectory, identity: "config" };
       },
@@ -589,7 +592,7 @@ export async function createIsolationFixture(
     fs,
     "lstatSync",
     (value: fs.PathLike, ...options: unknown[]) => {
-      if (value !== configDirectory)
+      if (value !== configDirectory || !configOpened)
         return Reflect.apply(lstat, fs, [value, ...options]);
       if (!configClosed || configObservation === "present")
         return { isDirectory: () => true };
@@ -606,6 +609,7 @@ export async function createIsolationFixture(
     created.clear();
     connected.clear();
     ids.clear();
+    configOpened = false;
     configClosed = false;
     request = input;
     configDirectory = path.join(

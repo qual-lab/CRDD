@@ -12,11 +12,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual, types } from "node:util";
 import { readExecutionIntelligenceConfig } from "@qual-lab/crdd-configuration-model";
+import {
+  observeDockerCommandConfigsAbsent,
+  removeStoppedDockerCliConfig,
+} from "@qual-lab/crdd-docker-isolation";
 import type { StoreOptions } from "@qual-lab/crdd-execution-intelligence";
 import {
   completeDockerOperationRecord,
   confirmWorkDockerUnissuedPhase,
-  confirmWorkHostWithoutDockerIntent,
+  readWorkHostDockerClosure,
   type DockerOperationCheckpoint,
   type ExecutionOperationRecord,
   ExecutionStorageBlockedError,
@@ -51,11 +55,13 @@ import {
   verifyAttemptHomeRelease,
   verifyAttemptResourcesClosed,
   verifyReleasedAttemptCompletion,
+  type WorkspaceSubmoduleMount,
 } from "@qual-lab/crdd-executor";
 import {
   acquireLock,
   type Lock,
   type LockReference,
+  type LockRequest,
   type LockResult,
 } from "@qual-lab/crdd-lock";
 import {
@@ -80,36 +86,39 @@ import {
 } from "./validation.ts";
 import { readWorkReviewSummary } from "./work-review.ts";
 
-/** 同じHomeはRepositoryに関係なく同じProviderHomes親DirectoryとBindingを使用する。 */
-export function acquireProviderHomeLock(
+/** 同じHomeの札はRepositoryに関係なく同じ親DirectoryとBindingを使用する。 */
+export function readProviderHomeLockRequest(
   binding: unknown,
   directory: unknown,
-): LockResult {
+): LockRequest | null {
   if (
     typeof directory !== "string" ||
     typeof binding !== "string" ||
     !/^[0-9a-f]{64}$/u.test(binding)
   )
-    return Object.freeze({
-      status: "blocked",
-      reason: "lock_input_invalid",
-      reference: null,
-      cleanupConfirmed: true,
-      descriptorClosed: true,
-    });
-  return acquireLock({
+    return null;
+  return {
     directory,
     name: `executor.provider-home.${binding}.lock`,
     identity: `provider-home:${binding}`,
-  });
+  };
+}
+
+export function acquireProviderHomeLock(
+  binding: unknown,
+  directory: unknown,
+  acquire: (request: LockRequest) => LockResult = acquireLock,
+): LockResult {
+  const request = readProviderHomeLockRequest(binding, directory);
+  return request ? acquire(request) : invalidTechnicalLockRequest();
 }
 
 /** 作成・回復は同じRepositoryと元操作IDで排他する。 @trace ARCH-000008 */
-export function acquireHostOperationLock(
+export function readHostOperationLockRequest(
   repository: Repository,
   operationId: unknown,
   confirmedDirectory?: string,
-): LockResult {
+): LockRequest | null {
   const paths =
     typeof operationId === "string" && /^OP-[0-9]{6,}$/u.test(operationId)
       ? confirmedDirectory === undefined
@@ -118,18 +127,35 @@ export function acquireHostOperationLock(
             confirmedDirectory,
           )
       : null;
-  if (!paths)
-    return Object.freeze({
-      status: "blocked",
-      reason: "lock_input_invalid",
-      reference: null,
-      cleanupConfirmed: true,
-      descriptorClosed: true,
-    });
-  return acquireLock({
+  if (!paths) return null;
+  return {
     directory: paths.locks,
     name: `coordinator.host-operation.${operationId}.lock`,
     identity: `host-operation:${operationId}`,
+  };
+}
+
+export function acquireHostOperationLock(
+  repository: Repository,
+  operationId: unknown,
+  confirmedDirectory?: string,
+  acquire: (request: LockRequest) => LockResult = acquireLock,
+): LockResult {
+  const request = readHostOperationLockRequest(
+    repository,
+    operationId,
+    confirmedDirectory,
+  );
+  return request ? acquire(request) : invalidTechnicalLockRequest();
+}
+
+function invalidTechnicalLockRequest(): LockResult {
+  return Object.freeze({
+    status: "blocked",
+    reason: "lock_input_invalid",
+    reference: null,
+    cleanupConfirmed: true,
+    descriptorClosed: true,
   });
 }
 
@@ -1041,6 +1067,9 @@ export function prepareReviewerWorkspace(
     const { reviewer: previousReviewer, ...currentBinding } = borrowedBinding;
     borrowed.issue(managementCapability, Object.freeze(currentBinding));
     const masks: { relativePath: string; kind: "file" | "directory" }[] = [];
+    const submodulePaths = new Set(
+      borrowedBinding.submodules.map(({ relativePath }) => relativePath),
+    );
     let withheldFileCount = 0;
     const pending = [""];
     while (pending.length > 0) {
@@ -1048,7 +1077,13 @@ export function prepareReviewerWorkspace(
       const parent = path.join(root, prefix);
       if (fs.realpathSync.native(parent) !== parent) return null;
       const entries = fs.readdirSync(parent);
-      if (prefix && entries.some((entry) => entry.toLowerCase() === ".git")) {
+      // 確認済みの子は中身を見せ、子の`.git`だけを下の予約領域として覆う。
+      // それ以外の入れ子のGit領域は、ディレクトリごと渡さない。
+      if (
+        prefix &&
+        !submodulePaths.has(prefix) &&
+        entries.some((entry) => entry.toLowerCase() === ".git")
+      ) {
         masks.push(Object.freeze({ relativePath: prefix, kind: "directory" }));
         continue;
       }
@@ -1170,6 +1205,9 @@ type BorrowedBinding = Readonly<{
   dev: number;
   ino: number;
   protection: Readonly<{ gitSourcePath: string; internalSourcePath: string }>;
+  /** 読取り専用で渡す子と、その`.git`を覆う空の同型Mount元の所在。 */
+  submodules: readonly WorkspaceSubmoduleMount[];
+  submoduleMaskDirectory: string | null;
 }>;
 
 const borrowed = createCapabilityKind<BorrowedBinding>();
@@ -1350,6 +1388,7 @@ function prepareBorrowedExecutionTarget(
   ownerRoot: string,
   raw: unknown,
   lifetime: CapabilityLifetime,
+  submodules: readonly WorkspaceSubmoduleMount[],
   assertBeforeWrite?: () => void,
 ) {
   const observed = observeBorrowedExecutionTarget(ownerRoot, raw);
@@ -1384,6 +1423,20 @@ function prepareBorrowedExecutionTarget(
   else fs.writeFileSync(gitSourcePath, "", { flag: "wx" });
   assertBeforeWrite?.();
   fs.mkdirSync(internalSourcePath);
+  // 子の`.git`は種別ごとに同じ空のMount元で覆う。Docker隔離が同じ所在を読む。
+  let submoduleMaskDirectory: string | null = null;
+  if (submodules.length > 0) {
+    submoduleMaskDirectory = path.join(
+      borrowOwnedDockerExecutionPaths(management).management,
+      "workspace-submodule-masks",
+    );
+    assertBeforeWrite?.();
+    fs.mkdirSync(submoduleMaskDirectory);
+    fs.mkdirSync(path.join(submoduleMaskDirectory, "directory"));
+    fs.writeFileSync(path.join(submoduleMaskDirectory, "file"), "", {
+      flag: "wx",
+    });
+  }
   borrowed.issue(
     management,
     Object.freeze({
@@ -1391,10 +1444,35 @@ function prepareBorrowedExecutionTarget(
       dev: tree.dev,
       ino: tree.ino,
       protection: Object.freeze({ gitSourcePath, internalSourcePath }),
+      submodules: Object.freeze(
+        submodules.map(({ relativePath, gitKind }) =>
+          Object.freeze({ relativePath, gitKind }),
+        ),
+      ),
+      submoduleMaskDirectory,
     }),
     lifetime,
   );
   return target;
+}
+
+/** 子の`.git`を覆うMount元が、空の実ファイルと空の実ディレクトリのままかを読む。 */
+function submoduleMasksEmpty(directory: string | null) {
+  if (directory === null) return true;
+  const root = fs.lstatSync(directory);
+  const file = fs.lstatSync(path.join(directory, "file"));
+  const folder = fs.lstatSync(path.join(directory, "directory"));
+  return (
+    root.isDirectory() &&
+    !root.isSymbolicLink() &&
+    fs.readdirSync(directory).length === 2 &&
+    file.isFile() &&
+    !file.isSymbolicLink() &&
+    file.size === 0 &&
+    folder.isDirectory() &&
+    !folder.isSymbolicLink() &&
+    fs.readdirSync(path.join(directory, "directory")).length === 0
+  );
 }
 
 /**
@@ -1438,7 +1516,8 @@ export function readBorrowedExecutionBinding(
         ? fs.readdirSync(record.protection.gitSourcePath).length !== 0
         : !git.isFile() || git.size !== 0) ||
       !internal.isDirectory() ||
-      fs.readdirSync(record.protection.internalSourcePath).length !== 0
+      fs.readdirSync(record.protection.internalSourcePath).length !== 0 ||
+      !submoduleMasksEmpty(record.submoduleMaskDirectory)
     )
       throw new Error("coordinator_workspace_protection_changed");
   }
@@ -1621,6 +1700,7 @@ export type HostOperationInput = HostOperationRecording &
     }>;
     workDefinition?: WorkTaskDefinition;
     bindWorkHostOperation?: (operationId: string) => object | null;
+    acquireWorkHostLock?: (acquire: () => LockResult) => LockResult;
     signal?: AbortSignal;
     executionCurrent?: () => boolean;
     recoveryCurrent?: () => boolean;
@@ -1724,6 +1804,7 @@ type TaskHostRecoveryConfirmation = Readonly<{
   version: RecordVersion;
   attempt: NonNullable<HostOperationInput["workAttempt"]>;
   boundaryIdentity: string;
+  releasedDockerStages?: string;
 }>;
 
 /** 保存版・排他の不明が付いた元の失敗かだけを確認する。 @trace ARCH-000008 */
@@ -2864,6 +2945,7 @@ function cleanupHostRoot(
     directoryIsCurrent: () => boolean;
     mayRemove: () => boolean;
   }>,
+  automatic = false,
 ): void {
   const releaseChecks: (() => boolean)[] = [];
   if (host.docker) {
@@ -2936,6 +3018,13 @@ function cleanupHostRoot(
         identity,
       ]),
     );
+    const management = HOST_CHILD_NAMES.management;
+    if (
+      automatic &&
+      known.has(management) &&
+      !observeDockerCommandConfigsAbsent(path.join(root, management))
+    )
+      throw Error("host_docker_command_completion_unconfirmed");
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
       const identity = known.get(entry.name),
         child = path.join(root, entry.name);
@@ -3320,12 +3409,14 @@ export function acquireWorkHostRecoveryGeneration(
   recoveryRepository?: ReturnType<typeof borrowCoordinatorRecoveryRepository>,
   resumeTerminal?: Readonly<{
     signal: AbortSignal;
+    confirmReleasedStages?: () => boolean;
     docker?: Readonly<{
       acquireHome: () => boolean;
       releaseHome: () => void;
       confirmClosure: () => boolean;
     }>;
   }>,
+  acquireRecovered?: (request: LockRequest) => LockResult,
 ) {
   if (!/^host-operation\.OP-[0-9]{6,}$/u.test(recoveryId)) return null;
   const repository =
@@ -3342,6 +3433,7 @@ export function acquireWorkHostRecoveryGeneration(
     root,
     operationId,
     repository.repositoryRoot,
+    acquireRecovered,
   );
   if (acquired.status !== "acquired") {
     if (acquired.cleanupConfirmed) return null;
@@ -3382,10 +3474,11 @@ export function acquireWorkHostRecoveryGeneration(
               parent !== null &&
               readExecutionCancellation(resumeTerminal.signal) === false &&
               (resumeTerminal.docker?.confirmClosure() ??
-                confirmWorkHostWithoutDockerIntent(
+                resumeTerminal.confirmReleasedStages?.() ??
+                readWorkHostDockerClosure(
                   recoveryStorageInput(repository),
                   operationId,
-                )) &&
+                ) === "no_docker") &&
               observeHostOperationAbsence(
                 repository.repositoryRoot,
                 operationId,
@@ -3439,7 +3532,7 @@ export function acquireWorkHostRecoveryGeneration(
     failure = { cause };
   }
   if (!capability) resumeTerminal?.docker?.releaseHome();
-  if (!capability && !acquired.lock.release()) {
+  if (!capability && !acquired.lock.release(acquireRecovered !== undefined)) {
     const error = new Error(
       "docker_recovery_host_generation_release_unconfirmed",
       { cause: failure?.cause },
@@ -3470,12 +3563,15 @@ export function acquireWorkHostRecoveryGeneration(
  * @boundary Process内の回復参照と、それが持つ物理ロックの解放。
  * @security 回復結果に生のロックや内部状態を返さない。
  */
-export function releaseHostOperationRecoveryGeneration(capability: unknown) {
+export function releaseHostOperationRecoveryGeneration(
+  capability: unknown,
+  retain = false,
+) {
   const generation = HostRecoveryGeneration.take(capability);
   if (!generation) return false;
   let released = false;
   try {
-    released = generation.lock.release();
+    released = generation.lock.release(retain);
   } catch {}
   return released;
 }
@@ -4135,8 +4231,12 @@ export function createOwnedOperationDirectories(
         hostRecoveryId: start.recoveryId ?? null,
       },
     );
-  const acquired = acquireHostOperationLock(input.root, operationId);
+  const acquire = () => acquireHostOperationLock(input.root, operationId);
+  const acquired = input.acquireWorkHostLock
+    ? input.acquireWorkHostLock(acquire)
+    : acquire();
   if (acquired.status !== "acquired") {
+    if (!acquired.descriptorClosed) poisonExecutionProcessAfterCleanupUnknown();
     const original = Error("host_operation_lock_unavailable");
     const error = acquired.reference
       ? holdWorkHostLock(original, operationId, workBinding, acquired.reference)
@@ -4473,6 +4573,7 @@ export function prepareWorkExecutionMount(
   owned: OwnedOperationDirectories,
   target: BorrowedExecutionTarget,
   currentTarget: () => BorrowedExecutionTarget | null,
+  submodules: readonly WorkspaceSubmoduleMount[] = [],
 ) {
   const identity = ownedIdentity(owned);
   const host = identity?.host;
@@ -4523,6 +4624,7 @@ export function prepareWorkExecutionMount(
         root,
         target,
         identity.capabilityLifetime,
+        submodules,
         () => requireHostExecutionCurrent(host.input),
       ) ||
       !current()
@@ -4850,6 +4952,8 @@ export function recoverOwnedHostDirectories(
   recoveryId: unknown,
   capability: unknown,
   signal?: AbortSignal,
+  verifyDockerClosure?: () => boolean,
+  automatic = false,
 ) {
   const host = HostRecoveryGeneration.read(capability);
   if (!host || host.record.recoveryId !== recoveryId)
@@ -4863,9 +4967,9 @@ export function recoverOwnedHostDirectories(
   try {
     const recovery =
       host.input.purpose === "task"
-        ? prepareWorkTaskHostCleanup(host, signal)
+        ? prepareWorkTaskHostCleanup(host, signal, verifyDockerClosure)
         : undefined;
-    cleanupHostRoot(host, recovery);
+    cleanupHostRoot(host, recovery, automatic);
     const outcome = Object.freeze({
       status: "recovered" as const,
       reason: "host_cleanup_recovered",
@@ -4915,6 +5019,8 @@ export function recoverWorkTaskHost(
   recoveryId: string,
   signal: AbortSignal,
   resumeTerminal = false,
+  verifyDockerClosure?: () => boolean,
+  acquireRecovered?: (request: LockRequest) => LockResult,
 ) {
   const blocked = (reason: string) => ({
     status: "blocked" as const,
@@ -4932,25 +5038,51 @@ export function recoverWorkTaskHost(
   try {
     if (readExecutionCancellation(signal) !== false)
       return { outcome: blocked("coordinator_recovery_cancelled") };
+    // 明示回復でも、元Taskが保存した段階列を閉じられるHostだけに限定する。
+    const operationId = /^host-operation\.(OP-[0-9]{6,39})$/u.exec(
+      recoveryId,
+    )?.[1];
+    if (!operationId) return { outcome: blocked("host_recovery_failed") };
+    const access = recoveryStorageInput(repository);
+    const closure = verifyDockerClosure
+      ? undefined
+      : readWorkHostDockerClosure(access, operationId);
+    if (closure === null)
+      return { outcome: blocked("work_host_docker_recovery_required") };
+    const verifyClosure =
+      verifyDockerClosure ??
+      (() => readWorkHostDockerClosure(access, operationId) === closure);
     capability = acquireWorkHostRecoveryGeneration(
       repository.root,
       recoveryId,
       repository.revalidate,
       "task",
       repository,
-      resumeTerminal ? { signal } : undefined,
+      resumeTerminal
+        ? {
+            signal,
+            confirmReleasedStages: verifyClosure,
+          }
+        : undefined,
+      acquireRecovered,
     );
     if (capability) {
       const recovered = recoverOwnedHostDirectories(
         recoveryId,
         capability,
         signal,
+        verifyClosure,
+        acquireRecovered !== undefined,
       );
       outcome = {
         ...recovered.outcome,
         hostCleanupCompleted: recovered.outcome.status === "recovered",
       };
-      confirmationCandidate = recovered.confirmationCandidate;
+      confirmationCandidate = recovered.confirmationCandidate && {
+        ...recovered.confirmationCandidate,
+        ...(closure &&
+          closure !== "no_docker" && { releasedDockerStages: closure }),
+      };
     }
   } catch {
     outcome = blocked("host_recovery_failed");
@@ -4959,7 +5091,12 @@ export function recoverWorkTaskHost(
       const unresolved = blocked(
         "host_recovery_generation_release_unconfirmed",
       );
-      if (!releaseHostOperationRecoveryGeneration(capability))
+      if (
+        !releaseHostOperationRecoveryGeneration(
+          capability,
+          acquireRecovered !== undefined && outcome.status !== "recovered",
+        )
+      )
         outcome = unresolved;
     }
   }
@@ -5012,6 +5149,7 @@ export type WorkDockerResourceRecoveryDriver = Readonly<{
     operation: ExecutionOperationRecord,
     directory: string,
     signal: AbortSignal,
+    isCurrent?: () => boolean,
   ): Readonly<{
     configCleanupConfirmed: boolean;
     observations: readonly unknown[] | null;
@@ -5020,6 +5158,7 @@ export type WorkDockerResourceRecoveryDriver = Readonly<{
     operation: ExecutionOperationRecord,
     directory: string,
     signal: AbortSignal,
+    isCurrent?: () => boolean,
   ): Readonly<{ configCleanupConfirmed: boolean; confirmed: boolean }>;
 }>;
 
@@ -5037,6 +5176,8 @@ export async function recoverWorkDocker(
   signal: AbortSignal,
   mayWrite: () => boolean,
   resourceDriver?: WorkDockerResourceRecoveryDriver,
+  acquireRecovered?: (request: LockRequest, recoveryId?: string) => LockResult,
+  verifyStageSequence: () => boolean = () => true,
 ) {
   const access = recoveryStorageInput(repository);
   if (!access) return null;
@@ -5075,7 +5216,10 @@ export async function recoverWorkDocker(
     const acquired = home;
     home = undefined;
     try {
-      homeReleaseUnconfirmed = !acquired.release(retainHome) || retainHome;
+      const retain =
+        retainHome ||
+        (acquireRecovered !== undefined && result.status !== "recovered");
+      homeReleaseUnconfirmed = !acquired.release(retain) || retainHome;
     } catch {
       homeReleaseUnconfirmed = true;
     }
@@ -5090,10 +5234,15 @@ export async function recoverWorkDocker(
   const perform = async (): Promise<typeof result> => {
     if (!initial) return blocked("work_docker_technical_plan_unconfirmed");
     const { operationId: target, home: homeBinding } = initial;
-    if (!mayWrite()) return blockedBefore;
+    if (!mayWrite() || !verifyStageSequence()) return blockedBefore;
     let homeFailure: ReturnType<typeof blocked> | undefined;
     const acquireHome = () => {
-      const acquired = acquireProviderHomeLock(homeBinding, homeDirectory);
+      const acquired = acquireProviderHomeLock(
+        homeBinding,
+        homeDirectory,
+        acquireRecovered &&
+          ((request) => acquireRecovered(request, recoveryId)),
+      );
       if (acquired.status === "acquired") {
         home = acquired.lock;
         return true;
@@ -5127,12 +5276,25 @@ export async function recoverWorkDocker(
             },
           }
         : undefined,
+      acquireRecovered,
     );
     if (!capability) return homeFailure ?? blockedBefore;
     const host = HostRecoveryGeneration.read(capability);
     if (!host?.input.workAttempt) return blockedBefore;
     const attempt = host.input.workAttempt;
     if (!home && !acquireHome()) return homeFailure ?? blockedBefore;
+    if (
+      acquireRecovered &&
+      host.record.phase !== "terminal" &&
+      host.record.childIdentities.management
+    ) {
+      const previous = borrowHostRecoveryManagementDirectory(
+        host.record.recoveryId,
+        capability,
+      );
+      if (!previous || !observeDockerCommandConfigsAbsent(previous.directory))
+        return blocked("work_docker_technical_resources_unconfirmed");
+    }
     const currentOwner = () =>
       host.lock.assertLive() &&
       home?.assertLive() === true &&
@@ -5194,10 +5356,19 @@ export async function recoverWorkDocker(
         capability,
       );
       if (!borrowed) return blockedBefore;
+      const verifyNoDockerCommandConfigs = () =>
+        acquireRecovered === undefined ||
+        (borrowed.assertDirectoryCurrent() &&
+          observeDockerCommandConfigsAbsent(borrowed.directory));
+      if (!verifyNoDockerCommandConfigs())
+        return blocked("work_docker_technical_resources_unconfirmed");
       const driver = resourceDriver;
       let resources = current;
       const isCurrent = () =>
-        currentOwner() && borrowed.assertCurrent() && resources.checkCurrent();
+        currentOwner() &&
+        borrowed.assertCurrent() &&
+        resources.checkCurrent() &&
+        verifyStageSequence();
       function refresh(
         written: ReturnType<typeof saveWorkDockerResourceRecovery>,
       ) {
@@ -5232,26 +5403,37 @@ export async function recoverWorkDocker(
           throw Error("work_docker_resource_checkpoint_unconfirmed");
       }
       const inspectAuthentication = () => {
+        if (!verifyNoDockerCommandConfigs()) return null;
         // 観測を得られなくても、同じ呼出しの管理設定の片付けは別に確認する。
         retainHome = true;
         const inspected = driver.inspectAuthentication(
           resources.operation,
           borrowed.directory,
           signal,
+          acquireRecovered && isCurrent,
         );
         retainHome = !inspected.configCleanupConfirmed;
         return retainHome ? null : inspected.observations;
       };
       const confirmClosure = () =>
-        currentOwner() && borrowed.assertDirectoryCurrent() && !signal.aborted;
+        currentOwner() &&
+        borrowed.assertDirectoryCurrent() &&
+        !signal.aborted &&
+        verifyNoDockerCommandConfigs();
       const recoverResources = async () => {
         if (resources.pending === "release") {
-          if (!isCurrent() || !resources.resourcesSettled) return false;
+          if (
+            !isCurrent() ||
+            !resources.resourcesSettled ||
+            !verifyNoDockerCommandConfigs()
+          )
+            return false;
           retainHome = true;
           const inspected = driver.inspectClosed(
             resources.operation,
             borrowed.directory,
             signal,
+            acquireRecovered && isCurrent,
           );
           retainHome = !inspected.configCleanupConfirmed;
           if (retainHome || !inspected.confirmed || !isCurrent()) return false;
@@ -5290,6 +5472,17 @@ export async function recoverWorkDocker(
             return false;
         }
         record({ kind: "disable" });
+        if (!verifyNoDockerCommandConfigs()) return false;
+        // 停止下の明示回復に限り、元の実行が残した固定名の空configだけを片付ける。
+        // 見回りは残存を前担当の子の使用中として保全し、ここへ到達しない。
+        // 片付けられない残存（中身あり・Link・観測不能）ではHomeを保持する。
+        if (acquireRecovered === undefined) {
+          if (!(isCurrent() && borrowed.assertDirectoryCurrent())) return false;
+          if (!removeStoppedDockerCliConfig(borrowed.directory)) {
+            retainHome = true;
+            return false;
+          }
+        }
         // 子の終了と設定の片付けの両方を確認するまで、新しい回復にHomeを渡さない。
         retainHome = true;
         const recovered = await driver.cleanup({
@@ -5378,7 +5571,13 @@ export async function recoverWorkDocker(
       if (parent.status !== "ready")
         return blocked("work_docker_technical_cleanup_unconfirmed");
       const confirmRemoved = () => {
-        if (!currentOwner() || signal.aborted || !capability) return null;
+        if (
+          !currentOwner() ||
+          signal.aborted ||
+          !capability ||
+          !verifyStageSequence()
+        )
+          return null;
         const fresh = observeParent();
         return fresh.status === "ready" &&
           fresh.boundaryIdentity === parent.boundaryIdentity &&
@@ -5388,7 +5587,8 @@ export async function recoverWorkDocker(
       };
       if (current.step === "issued_host") {
         const canRemove = () => {
-          if (!currentOwner() || signal.aborted) return false;
+          if (!currentOwner() || signal.aborted || !verifyStageSequence())
+            return false;
           const observed = plan();
           return (
             observed?.step === "issued_host" &&
@@ -5401,6 +5601,7 @@ export async function recoverWorkDocker(
         cleanupHostRoot(
           host,
           prepareWorkTaskHostCleanup(host, signal, canRemove),
+          acquireRecovered !== undefined,
         );
         current = plan();
       }
@@ -5454,6 +5655,7 @@ export async function recoverWorkDocker(
       const { version } = current;
       const canRemove = () =>
         currentOwner() &&
+        verifyStageSequence() &&
         confirmWorkDockerUnissuedPhase(
           access,
           recoveryId,
@@ -5465,6 +5667,7 @@ export async function recoverWorkDocker(
       cleanupHostRoot(
         host,
         prepareWorkTaskHostCleanup(host, signal, canRemove),
+        acquireRecovered !== undefined,
       );
       current = plan();
     }
@@ -5504,7 +5707,12 @@ export async function recoverWorkDocker(
     }
     if (capability) {
       const unresolved = blocked("work_docker_technical_host_lock_unconfirmed");
-      if (!releaseHostOperationRecoveryGeneration(capability))
+      if (
+        !releaseHostOperationRecoveryGeneration(
+          capability,
+          acquireRecovered !== undefined && result.status !== "recovered",
+        )
+      )
         result = unresolved;
     }
   }
@@ -5542,7 +5750,17 @@ function prepareWorkTaskHostCleanup(
     readExecutionCancellation(signal) === false &&
     host.lock.assertLive() &&
     host.input.recordingCurrent() &&
-    (verifyDockerClosure?.() ?? true);
+    (verifyDockerClosure?.() ??
+      readWorkHostDockerClosure(
+        {
+          ...recoveryStorageInput(repository ?? null),
+          revalidate: () =>
+            repository?.revalidate() === true &&
+            host.lock.assertLive() &&
+            host.input.recordingCurrent(),
+        },
+        host.record.operationId,
+      ) === "no_docker");
   if (
     !repository ||
     !host.workBinding ||
@@ -5551,21 +5769,6 @@ function prepareWorkTaskHostCleanup(
     !mayRemove()
   )
     throw Error("work_task_host_recovery_unavailable");
-  if (
-    !verifyDockerClosure &&
-    host.record.phase !== "terminal" &&
-    !confirmWorkHostWithoutDockerIntent(
-      {
-        ...recoveryStorageInput(repository),
-        revalidate: () =>
-          repository.revalidate() &&
-          host.lock.assertLive() &&
-          host.input.recordingCurrent(),
-      },
-      host.record.operationId,
-    )
-  )
-    throw Error("work_host_docker_recovery_required");
   const observe = () =>
     observeRepositoryExecutionDataArea(
       repository.root,

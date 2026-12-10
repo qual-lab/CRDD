@@ -34,6 +34,7 @@ import {
   validateRegisteredWorkspaceChanges,
   validateRegisteredWorkspaceDiff,
   validateViewResponse,
+  validateWorkDefinitionDetail,
   validateWorkbenchSession,
   validateWorkObjectivePage,
   validateWorkObjectiveProgress,
@@ -207,34 +208,30 @@ export async function readWorkTaskPage(
   return validateWorkTaskPage(await response.json(), cursor);
 }
 
-/** 作業領域を選ぶ前に、新規試行を案内できるかを同じTaskの照会で確認する。 */
-export async function readWorkTaskStartAvailability(
+/** 選択中の正本と、サーバーがその正本に案内する操作を同時に取得する。 */
+export async function readWorkDefinitionDetail(
   repositoryId: string,
-  taskId: string,
+  kind: "task" | "objective",
+  id: string,
   signal: AbortSignal,
   browserSession: boolean,
 ) {
-  const path = workbenchPath(
-    ["GET", "/api/repositories/:repositoryId/tasks/:taskId"],
-    { repositoryId, taskId },
-  );
+  const path =
+    kind === "task"
+      ? workbenchPath(
+          ["GET", "/api/repositories/:repositoryId/tasks/:taskId"],
+          { repositoryId, taskId: id },
+        )
+      : workbenchPath(
+          ["GET", "/api/repositories/:repositoryId/objectives/:objectiveId"],
+          { repositoryId, objectiveId: id },
+        );
   const response = await requestWorkbench(path, { signal }, browserSession);
   if (!response.ok || signal.aborted)
-    throw Error("workbench_task_detail_unavailable");
+    throw Error("workbench_work_definition_unavailable");
   const value: unknown = await response.json();
-  return (
-    !signal.aborted &&
-    typeof value === "object" &&
-    value !== null &&
-    "kind" in value &&
-    value.kind === "task" &&
-    "id" in value &&
-    value.id === taskId &&
-    "availableActions" in value &&
-    Array.isArray(value.availableActions) &&
-    value.availableActions.length === 1 &&
-    value.availableActions[0] === "start"
-  );
+  if (signal.aborted) throw Error("workbench_work_definition_unavailable");
+  return validateWorkDefinitionDetail(value, kind, id);
 }
 
 export async function readLatestWorkTaskAttempt(

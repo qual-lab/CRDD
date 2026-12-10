@@ -40,6 +40,12 @@
       "archIds": ["ARCH-000008"]
     },
     {
+      "symbolId": "execution-model.source.src.attempt.interruption",
+      "kind": "file",
+      "path": "src/attempt/interruption.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
       "symbolId": "execution-model.source.src.task.record",
       "kind": "file",
       "path": "src/task/record.ts",
@@ -268,6 +274,18 @@
       "symbolId": "execution-model.source.src.work.objective",
       "kind": "file",
       "path": "src/objective/coordination.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.objective.query",
+      "kind": "file",
+      "path": "src/objective/query.ts",
+      "archIds": ["ARCH-000008"]
+    },
+    {
+      "symbolId": "execution-model.source.src.definition.actions",
+      "kind": "file",
+      "path": "src/definition/actions.ts",
       "archIds": ["ARCH-000008"]
     },
     {

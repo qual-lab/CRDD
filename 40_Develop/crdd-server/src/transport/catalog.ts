@@ -215,6 +215,9 @@ export const workContention = {
   retryAfterSeconds: 1,
 } as const;
 
+export const requestBodyCapacityUnavailable =
+  "request_body_capacity_unavailable";
+
 export const workDecisionConflictReasons = [
   "decision_already_resolved",
   "decision_basis_unavailable",
@@ -1571,13 +1574,27 @@ export const workspaceOperations = {
     httpWorkspaceId: isolationWorkspaceId,
     success: {
       "200": describeJsonResponse(
-        "マージを確認したか、同じコミットは既に取り込まれている。",
-        closedFields({
-          status: values("merged", "already_integrated"),
-          sourceCommit: workspaceOid,
-          head: workspaceOid,
-          workspaceId: isolationWorkspaceId,
-        }),
+        "マージを確認したか、同じコミットは既に取り込まれている。merged の staleSubmodules は、gitlinkが変わったが新しい版への追従を確認できなかった子の相対Path（マージ前に別の版だった、手元に新しい版がない、取得元に外部コマンドを起動し得る設定がある、作業ツリーの宣言がHEADと違う、追従の直前に認可を確認できなかった、または観測できない）。",
+        {
+          oneOf: [
+            closedFields(
+              {
+                status: values("merged"),
+                sourceCommit: workspaceOid,
+                head: workspaceOid,
+                workspaceId: isolationWorkspaceId,
+                staleSubmodules: { ...arrayOf(string), minItems: 1 },
+              },
+              ["staleSubmodules"],
+            ),
+            closedFields({
+              status: values("already_integrated"),
+              sourceCommit: workspaceOid,
+              head: workspaceOid,
+              workspaceId: isolationWorkspaceId,
+            }),
+          ],
+        },
       ),
     },
     failures: {
@@ -1896,7 +1913,13 @@ export const workDefinitionPatchFields = {
 export const workTaskDetail = closedFields({
   kind: values("task"),
   ...workDefinitionFields.task,
-  availableActions: { type: "array", items: values("start"), maxItems: 1 },
+  availableActions: {
+    type: "array",
+    items: values("start", "rename", "update", "delete"),
+    uniqueItems: true,
+    description:
+      "renameは更新操作にtitleだけを渡し、updateはdefinitionを含める。",
+  },
 });
 
 export const workAttemptIdentity = {
@@ -1908,13 +1931,37 @@ export const workAttemptIdentity = {
 const savedAttemptActions = {
   type: "array",
   items: values("cancel"),
-  maxItems: 1,
+  uniqueItems: true,
 } as const;
 const interruptedWorkObservation = {
-  ...values("interrupted"),
+  ...values("interrupted", "recovering", "unconfirmed"),
   description:
-    "元の実行プロセスの消失を観測した。資源の回収や試行の終了は未確認。",
+    "interrupted は中断観測、recovering は回収中、unconfirmed は自動回収を確認できない状態。いずれも終端ではない。",
 };
+const interruptionRecoveryId = {
+  ...string,
+  pattern:
+    "^(?:host-operation\\.OP-[0-9]{6,39}|docker-task\\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$",
+  description:
+    "自動回収を確認できない場合に、同じ起動の実在する技術記録を照合できたときだけ返す非権限参照。",
+};
+function workAttemptInterruption(fields: Record<string, object>) {
+  return {
+    oneOf: [
+      closedFields({
+        ...fields,
+        state: values("dispatching"),
+        executionObservation: interruptedWorkObservation,
+      }),
+      closedFields({
+        ...fields,
+        state: values("dispatching"),
+        executionObservation: values("unconfirmed"),
+        recoveryId: interruptionRecoveryId,
+      }),
+    ],
+  };
+}
 const workAttemptReview = {
   description: "独立レビューの最終判定、指摘件数、実行した周回数。",
   oneOf: [
@@ -1958,6 +2005,18 @@ const workAttemptReviewDetails = {
     "機密検査を通った最後のレビューの要約と指摘。本文を保存していない場合は項目自体を返さない。",
 };
 
+const workAttemptFailureReason = {
+  ...reason,
+  maxLength: 96,
+  description:
+    "起動できなかった、又は起動直前に止まった理由。outcome が failed のときだけ返す。例: workspace_submodule_fetch_required、workspace_submodule_version_mismatch、workspace_submodule_head_missing、workspace_unavailable（子以外の配置の理由）、workspace_changed（起動直前に作業領域が変わった）、start_authorization_lapsed（開始した利用者の権限が失効した）、start_authorization_unobservable（引渡しの後、起動を確定する前に開始した利用者または作業領域を再確認できなかった。権限の失効とは区別する。結果未確定ではなく失敗で確定している）、work_host_creation_failed、work_execution_mount_unavailable、docker_environment_start_*。未知の値は理由コードとして扱う。",
+};
+const workAttemptWaitingReason = {
+  ...values("workspace_busy", "attempt_not_next", "objective_paused"),
+  description:
+    "受付済みの試行が待っている理由。照会の時点で、保存済みの待機行列の位置・所有するObjectiveの状態・実行枠の使用状態から求める。保存しない。",
+};
+
 const workAttemptTerminal = (
   identity: Record<string, object>,
   detail: boolean,
@@ -1972,10 +2031,15 @@ const workAttemptTerminal = (
           "interrupted は元の実行プロセスの中断と技術資源の回収を確認して保存した結果。",
       },
       review: workAttemptReview,
+      executionEffects: {
+        ...values("unknown"),
+        description: "外部送信や書込みが発生したかは確定していない。",
+      },
       reason: values("independent_review_not_approved"),
+      failureReason: workAttemptFailureReason,
       ...(detail && { reviewDetails: workAttemptReviewDetails }),
     },
-    ["review", "reason", "reviewDetails"],
+    ["review", "reason", "reviewDetails", "executionEffects", "failureReason"],
   ),
   oneOf: [
     { not: { required: ["reason"] } },
@@ -1994,6 +2058,14 @@ const workAttemptTerminal = (
   ],
   not: {
     anyOf: [
+      {
+        required: ["executionEffects"],
+        properties: { outcome: { not: values("interrupted") } },
+      },
+      {
+        required: ["failureReason"],
+        properties: { outcome: { not: values("failed") } },
+      },
       {
         required: ["review"],
         properties: {
@@ -2022,16 +2094,20 @@ const workAttemptTerminal = (
 export const workAttemptResult = {
   type: "object",
   oneOf: [
-    closedFields({
-      ...workAttemptIdentity,
-      availableActions: {
-        type: "array",
-        items: values("cancel", "start"),
-        uniqueItems: true,
-        maxItems: 2,
+    closedFields(
+      {
+        ...workAttemptIdentity,
+        availableActions: {
+          type: "array",
+          items: values("cancel"),
+          uniqueItems: true,
+          maxItems: 1,
+        },
+        state: values("accepted"),
+        waitingReason: workAttemptWaitingReason,
       },
-      state: values("accepted"),
-    }),
+      ["waitingReason"],
+    ),
     closedFields({
       ...workAttemptIdentity,
       availableActions: savedAttemptActions,
@@ -2044,63 +2120,78 @@ export const workAttemptResult = {
       },
       true,
     ),
-    closedFields({
+    workAttemptInterruption({
       ...workAttemptIdentity,
       availableActions: { ...savedAttemptActions, maxItems: 0 },
-      state: values("dispatching"),
-      executionObservation: interruptedWorkObservation,
     }),
   ],
 };
 
 export const workObjectiveActions = {
   type: "array",
-  items: values("pause", "end", "resume"),
+  items: values("pause", "end", "resume", "rename", "update", "delete"),
   uniqueItems: true,
-  maxItems: 3,
+  description:
+    "renameは更新操作にtitleだけを渡し、updateはdefinitionを含める。",
 } as const;
 
-export const workObjectiveProgress = closedFields({
-  objectiveId: workUuid,
+const workObjectiveDetail = closedFields({
+  kind: values("objective"),
+  ...workDefinitionFields.objective,
+  ...workObjectiveGraphFields,
   availableActions: workObjectiveActions,
-  coordinationState: values("idle", "waiting", "running", "paused", "ended"),
-  workspaceId: { anyOf: [workAttemptIdentity.workspaceId, { type: "null" }] },
-  tasks: {
-    type: "array",
-    items: closedFields({
-      taskId: workUuid,
-      title: workTitle,
-      attempt: {
-        oneOf: [
-          { type: "null" },
-          closedFields({
-            attemptId: workId,
-            state: values("accepted", "paused"),
-          }),
-          closedFields({
-            attemptId: workId,
-            state: values("paused"),
-            availableActions: { ...savedAttemptActions, minItems: 1 },
-          }),
-          closedFields(
-            {
-              attemptId: workId,
-              state: values("dispatching"),
-              availableActions: savedAttemptActions,
-            },
-            ["availableActions"],
-          ),
-          workAttemptTerminal({ attemptId: workId }, false),
-          closedFields({
-            attemptId: workId,
-            state: values("dispatching"),
-            executionObservation: interruptedWorkObservation,
-          }),
-        ],
-      },
-    }),
-  },
 });
+
+export const workObjectiveProgress = closedFields(
+  {
+    objectiveId: workUuid,
+    availableActions: workObjectiveActions,
+    coordinationState: values("idle", "waiting", "running", "paused", "ended"),
+    // 取り出し役が開始者の失効で一時停止にした場合だけ返す。
+    pauseReason: values("start_authorization_lapsed"),
+    workspaceId: { anyOf: [workAttemptIdentity.workspaceId, { type: "null" }] },
+    tasks: {
+      type: "array",
+      items: closedFields({
+        taskId: workUuid,
+        title: workTitle,
+        attempt: {
+          oneOf: [
+            { type: "null" },
+            closedFields({
+              attemptId: workId,
+              state: values("paused"),
+            }),
+            closedFields(
+              {
+                attemptId: workId,
+                state: values("accepted"),
+                waitingReason: workAttemptWaitingReason,
+              },
+              ["waitingReason"],
+            ),
+            closedFields({
+              attemptId: workId,
+              state: values("paused"),
+              availableActions: { ...savedAttemptActions, minItems: 1 },
+            }),
+            closedFields(
+              {
+                attemptId: workId,
+                state: values("dispatching"),
+                availableActions: savedAttemptActions,
+              },
+              ["availableActions"],
+            ),
+            workAttemptTerminal({ attemptId: workId }, false),
+            workAttemptInterruption({ attemptId: workId }),
+          ],
+        },
+      }),
+    },
+  },
+  ["pauseReason"],
+);
 
 const objectiveCollection = `${repositoryResourcePath}/objectives`;
 const taskCollection = `${repositoryResourcePath}/tasks`;
@@ -2477,13 +2568,8 @@ export const workDefinitionOperations = {
       headSummary: "保存済みの定義を本文なしで確認",
       success: {
         "200": describeJsonResponse(
-          "保存済みのObjective定義と、現在案内できる調停操作。",
-          closedFields({
-            kind: values("objective"),
-            ...workDefinitionFields.objective,
-            ...workObjectiveGraphFields,
-            availableActions: workObjectiveActions,
-          }),
+          "保存済みのObjective定義と、現在案内できる定義・調停の操作。",
+          workObjectiveDetail,
         ),
       },
       failures: {
@@ -2493,8 +2579,9 @@ export const workDefinitionOperations = {
     },
     "crdd.get_objective",
     "Objectiveの定義を取得",
-    "保存済みのObjective定義と、現在案内できる調停操作を取得します。",
+    "保存済みのObjective定義と、現在案内できる定義・調停の操作を取得します。",
     objectiveTarget,
+    { outputSchema: workObjectiveDetail },
   ),
   getTask: workOperation(
     {
@@ -2505,7 +2592,7 @@ export const workDefinitionOperations = {
       headSummary: "保存済みの定義を本文なしで確認",
       success: {
         "200": describeJsonResponse(
-          "保存済みのTask定義と新規試行の案内。作業領域の選択後に受付可否を判定し、実行・回復状態は含めない。",
+          "保存済みのTask定義と、現在案内できる定義の操作・新規試行。作業領域の選択後に開始の受付可否を判定する。",
           workTaskDetail,
         ),
       },
@@ -2516,7 +2603,7 @@ export const workDefinitionOperations = {
     },
     "crdd.get_task",
     "Taskの定義を取得",
-    "保存済みのTask定義と、作業領域の指定前に案内できる新規試行の操作を取得します。",
+    "保存済みのTask定義と、現在案内できる定義の操作・新規試行を取得します。",
     taskTarget,
     { outputSchema: workTaskDetail },
   ),
@@ -2531,7 +2618,7 @@ export const workDefinitionOperations = {
     },
     "crdd.update_objective",
     "Objectiveの定義を部分更新",
-    "送った欄だけを現在のObjective定義へ反映します。",
+    "送った欄だけを反映します。renameが案内されたときはtitleだけを送り、updateはdefinitionを含む更新に対応します。",
     { ...objectiveTarget, ...workPatchObjective.properties },
     { optional: optionalWorkPatchFields, changes: optionalWorkPatchFields },
   ),
@@ -2546,7 +2633,7 @@ export const workDefinitionOperations = {
     },
     "crdd.update_task",
     "Taskの定義を部分更新",
-    "送った欄だけを現在のTask定義へ反映します。",
+    "送った欄だけを反映します。renameが案内されたときはtitleだけを送り、updateはdefinitionを含む更新に対応します。",
     { ...taskTarget, ...workPatchTask.properties },
     { optional: optionalWorkPatchFields, changes: optionalWorkPatchFields },
   ),
@@ -2751,15 +2838,11 @@ export const workAttemptOperations = {
       success: {
         "202": {
           ...describeJsonResponse(
-            "Task試行を待機行列へ登録した。同じ作業領域へ未引渡しの試行を再搬送した場合は同じ試行IDと resumed: true を返す。実行先の起動・完了は保証しない。",
-            closedFields(
-              {
-                status: values("queued"),
-                ...attemptTarget,
-                resumed: { const: true },
-              },
-              ["resumed"],
-            ),
+            "Task試行を待機行列へ登録した。Serverの取り出し役が待機行列の順に起動する。実行先の起動・完了は保証しない。",
+            closedFields({
+              status: values("queued"),
+              ...attemptTarget,
+            }),
           ),
           headers: statusLocation,
         },
@@ -2772,7 +2855,7 @@ export const workAttemptOperations = {
     },
     "crdd.start_work_attempt",
     "Taskの実行試行を受け付ける",
-    "Task試行を待機行列へ登録します。単発Taskで同じ作業領域に未引渡しの試行があれば、同じ試行を使用して resumed: true を返します。応答が不明なら再送せず最新の試行を照会してください。",
+    "Task試行を待機行列へ登録します。起動はServerが待機行列の順に行います。応答が不明なら再送せず最新の試行を照会してください。",
     { ...taskTarget, ...workspaceTargetFields },
   ),
   read: workOperation(
@@ -2878,6 +2961,16 @@ export const executionHttpOperations = [
   attempts.cancel,
   defs.getObjective,
 ] as const;
+
+/** 実行・定義の操作のうち、HTTPで本文を受け付ける経路だけを区別する。 */
+export function hasExecutionRequestBody(
+  route: (typeof executionHttpOperations)[number],
+): boolean {
+  return (
+    route.method !== "get" &&
+    (route.method !== "delete" || route.operation === "removeWorkspaceIgnore")
+  );
+}
 
 function workToolDefinitions(operations: typeof defs | typeof attempts) {
   return Object.values(operations).map(
@@ -3471,7 +3564,7 @@ const recordWriteTransportFailures = {
     description: "対応しないContent-Type。",
   },
   bodyBusy: {
-    reason: "request_body_capacity_unavailable",
+    reason: requestBodyCapacityUnavailable,
     status: 503,
     description: "要求本文を受信する枠を確保できない。",
   },
@@ -4336,6 +4429,47 @@ function describeExecutionOperation(
   };
 }
 
+/** 本文受信枠の拒否を、操作固有の503と再試行の条件を保ったまま記述する。 */
+function describeExecutionBodyCapacity(
+  documentation: HttpDocumentation,
+): HttpDocumentation {
+  const { operation } = documentation;
+  const unavailable = operation.responses["503"];
+  const media = unavailable?.content?.["application/json"];
+  const schema =
+    media && "schema" in media && typeof media.schema === "object"
+      ? media.schema
+      : apiErrorSchema();
+  const error = { const: requestBodyCapacityUnavailable };
+  return {
+    ...documentation,
+    operation: {
+      ...operation,
+      responses: {
+        ...operation.responses,
+        "503": {
+          ...unavailable,
+          description:
+            `${unavailable?.description ?? ""} 共有接続で本人の本文受信枠が満杯の場合は、処置前に ${requestBodyCapacityUnavailable} を返して接続を閉じる。この場合は Retry-After を返さない。`.trim(),
+          content: {
+            ...unavailable?.content,
+            "application/json": {
+              ...media,
+              schema: {
+                ...schema,
+                oneOf: [
+                  closedFields({ error }),
+                  { properties: { error: { not: error } } },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 /** 指定されたHTTPクエリーを記述する。実際の検証は各Routeで行う。 @trace ARCH-000012 */
 function query(name: string, required = false, schema: object = string) {
   return { name, in: "query", required, schema };
@@ -4481,7 +4615,9 @@ export function describePublicHttpOperations(): readonly CatalogHttpDocumentatio
     ...executionHttpOperations.map((route) => ({
       path: route.path,
       method: route.method,
-      ...describeExecutionOperation(route),
+      ...(hasExecutionRequestBody(route)
+        ? describeExecutionBodyCapacity(describeExecutionOperation(route))
+        : describeExecutionOperation(route)),
     })),
     ...topicMeetingOperations.map((route) => ({
       path: route.path,

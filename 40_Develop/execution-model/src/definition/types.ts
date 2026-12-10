@@ -83,6 +83,8 @@ export type WorkDefinitionPatch = Readonly<{
   definition?: Readonly<Record<string, unknown>>;
 }>;
 
+export type WorkDefinitionAction = "rename" | "update" | "delete";
+
 /** 検査側には捕捉済みの定義だけを渡す。公開読取りのGraphと作成時の依存指定は区別する。 */
 export type WorkDefinitionContent =
   | (Omit<TaskCreation, "requires"> &

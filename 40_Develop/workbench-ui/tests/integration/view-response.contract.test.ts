@@ -7,7 +7,7 @@
  * @boundary 合成HTTP応答とBrowserの表示モデル。保存・実行は行わない。
  */
 import assert from "node:assert/strict";
-import { createElement } from "react";
+import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import {
@@ -27,7 +27,7 @@ import {
 } from "../../src/api/response.ts";
 import {
   readViewResponse,
-  readWorkTaskStartAvailability,
+  readWorkDefinitionDetail,
 } from "../../src/api/view.ts";
 
 test("新規試行は選択中のTaskの明示的な開始案内だけを表示に使う", async () => {
@@ -42,14 +42,27 @@ test("新規試行は選択中のTaskの明示的な開始案内だけを表示�
     value: { origin },
   });
   try {
-    const task = { kind: "task", id: "task-one", availableActions: ["start"] };
-    for (const [body, allowed] of [
-      [task, true],
-      [{ ...task, id: "another-task" }, false],
-      [{ ...task, kind: "objective" }, false],
-      [{ ...task, availableActions: [] }, false],
-      [{ ...task, availableActions: ["cancel", "start"] }, false],
-      [{ kind: "task", id: "task-one" }, false],
+    const task = {
+      kind: "task",
+      id: "task-one",
+      title: "Taskの表示名",
+      definition: {
+        instruction: "編集内容",
+        acceptanceCriteria: ["受入条件"],
+        allowedPaths: ["README.md"],
+        readPaths: [],
+      },
+      availableActions: ["start", "rename", "update", "delete"],
+    };
+    for (const [body, actions] of [
+      [task, task.availableActions],
+      [{ ...task, id: "another-task" }, null],
+      [{ ...task, kind: "objective" }, null],
+      [{ ...task, availableActions: [] }, []],
+      [{ ...task, availableActions: ["rename"] }, ["rename"]],
+      [{ ...task, availableActions: ["rename", "rename"] }, null],
+      [{ ...task, availableActions: ["cancel", "start"] }, null],
+      [{ kind: "task", id: "task-one" }, null],
     ] as const) {
       globalThis.fetch = async (input) => {
         assert.equal(
@@ -58,15 +71,15 @@ test("新規試行は選択中のTaskの明示的な開始案内だけを表示�
         );
         return Response.json(body);
       };
-      assert.equal(
-        await readWorkTaskStartAvailability(
-          "repo-one",
-          "task-one",
-          new AbortController().signal,
-          true,
-        ),
-        allowed,
+      const detail = readWorkDefinitionDetail(
+        "repo-one",
+        "task",
+        "task-one",
+        new AbortController().signal,
+        true,
       );
+      if (actions) assert.deepEqual((await detail).availableActions, actions);
+      else await assert.rejects(detail, /workbench_work_definition_invalid/u);
     }
   } finally {
     globalThis.fetch = fetchBefore;
@@ -98,11 +111,19 @@ test("中断の観測と確定を区別し、観測段階の試行操作とプ�
     outcome: "interrupted",
   };
   assert.deepEqual(validateWorkTaskAttempt(terminal, "task-one"), terminal);
+  const recovered = { ...terminal, executionEffects: "unknown" };
+  assert.deepEqual(validateWorkTaskAttempt(recovered, "task-one"), recovered);
+  for (const executionObservation of ["recovering", "unconfirmed"] as const) {
+    const pending = { ...standalone, executionObservation };
+    assert.deepEqual(validateWorkTaskAttempt(pending, "task-one"), pending);
+  }
   for (const invalid of [
     { ...standalone, availableActions: ["cancel"] },
     { ...standalone, state: "paused" },
     { ...standalone, executionObservation: "failed" },
     { ...standalone, launchProcess: { pid: 1 } },
+    { ...recovered, outcome: "completed" },
+    { ...standalone, recoveryGeneration: "private" },
   ])
     assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
   const progress = {
@@ -122,6 +143,24 @@ test("中断の観測と確定を区別し、観測段階の試行操作とプ�
     validateWorkObjectiveProgress(progress, progress.objectiveId),
     progress,
   );
+  // 一時停止の理由は、開始者の失効で止めた一時停止にだけ付く。
+  const lapsed = {
+    ...progress,
+    coordinationState: "paused",
+    availableActions: ["resume", "end"],
+    pauseReason: "start_authorization_lapsed",
+  };
+  assert.deepEqual(
+    validateWorkObjectiveProgress(lapsed, progress.objectiveId),
+    lapsed,
+  );
+  for (const invalid of [
+    { ...lapsed, coordinationState: "running" },
+    { ...lapsed, pauseReason: "user_requested" },
+  ])
+    assert.throws(() =>
+      validateWorkObjectiveProgress(invalid, progress.objectiveId),
+    );
   for (const title of [undefined, "", "改行\nを含む"]) {
     assert.throws(() =>
       validateWorkObjectiveProgress(
@@ -145,6 +184,35 @@ test("中断の観測と確定を区別し、観測段階の試行操作とプ�
       ),
     );
   }
+});
+
+test("待機中の試行は取り出し役が導出した待機理由と取消だけを受け付ける", () => {
+  const waiting = {
+    taskId: "task-one",
+    workspaceId: "direct",
+    attemptId: "attempt-one",
+    state: "accepted",
+    availableActions: ["cancel"],
+  };
+  assert.deepEqual(validateWorkTaskAttempt(waiting, "task-one"), waiting);
+  for (const waitingReason of [
+    "workspace_busy",
+    "attempt_not_next",
+    "objective_paused",
+  ]) {
+    const reasoned = { ...waiting, waitingReason };
+    assert.deepEqual(validateWorkTaskAttempt(reasoned, "task-one"), reasoned);
+  }
+  for (const invalid of [
+    // 書込みの競合は待機理由ではない。
+    { ...waiting, waitingReason: "work_contended" },
+    { ...waiting, waitingReason: "unknown_reason" },
+    { ...waiting, state: "dispatching", waitingReason: "workspace_busy" },
+    // 単発の再受付は撤去したため、待機中の開始案内を受け付けない。
+    { ...waiting, availableActions: ["start"] },
+    { ...waiting, availableActions: ["cancel", "start"] },
+  ])
+    assert.throws(() => validateWorkTaskAttempt(invalid, "task-one"));
 });
 
 test("個別試行だけが最終レビューの本文を受け付ける", () => {
@@ -264,10 +332,13 @@ test("試行パネルは同じ内容の所見も残し、HTMLやリンクとし�
     appType: "custom",
   });
   t.after(() => vite.close());
-  const { WorkAttemptReviewReport, workAttemptStatusLabel } =
-    (await vite.ssrLoadModule(
-      "/src/components/task-attempt-panel.tsx",
-    )) as typeof import("../../src/components/task-attempt-panel.tsx");
+  const {
+    WorkAttemptRecoveryGuidance,
+    WorkAttemptReviewReport,
+    workAttemptStatusLabel,
+  } = (await vite.ssrLoadModule(
+    "/src/components/task-attempt-panel.tsx",
+  )) as typeof import("../../src/components/task-attempt-panel.tsx");
   const interrupted = {
     attemptId: "attempt-one",
     state: "terminal",
@@ -282,6 +353,41 @@ test("試行パネルは同じ内容の所見も残し、HTMLやリンクとし�
   assert.equal(
     workAttemptStatusLabel(observed),
     "実行プロセスの中断を検出（回収未確認）",
+  );
+  const renderGuidance = (
+    attempt: ComponentProps<typeof WorkAttemptRecoveryGuidance>["attempt"],
+  ) =>
+    renderToStaticMarkup(
+      createElement(WorkAttemptRecoveryGuidance, { attempt }),
+    );
+  const guidance = renderGuidance(observed);
+  assert.match(guidance, /同じ作業を再実行せず、試行ID（attempt-one）/u);
+  assert.match(guidance, /外部送信・書込みの有無は確認できていません/u);
+  assert.doesNotMatch(guidance, /<(?:button|form|a)\b/u);
+  assert.equal(renderGuidance(interrupted), "");
+  assert.match(
+    renderGuidance({ ...observed, executionObservation: "recovering" }),
+    /元の試行を回収しています/u,
+  );
+  assert.match(
+    renderGuidance({ ...observed, executionObservation: "unconfirmed" }),
+    /回復IDを確認できない/u,
+  );
+  assert.match(
+    renderGuidance({
+      ...observed,
+      executionObservation: "unconfirmed",
+      recoveryId: "host-operation.OP-123456",
+    }),
+    /coordinator recovery inspect host-operation\.OP-123456/u,
+  );
+  assert.match(
+    renderGuidance({ ...interrupted, executionEffects: "unknown" }),
+    /発生したかは不明/u,
+  );
+  assert.equal(
+    renderGuidance({ attemptId: observed.attemptId, state: "dispatching" }),
+    "",
   );
   const finding = {
     severity: "high",

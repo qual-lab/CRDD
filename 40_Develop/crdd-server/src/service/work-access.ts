@@ -5,8 +5,13 @@
  * @boundary ローカルの対象照合と共有セッションの認可。処置自体は各操作が所有する。
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
-import { ExecutionStorageBlockedError } from "@qual-lab/crdd-execution-model";
+import {
+  ExecutionStorageBlockedError,
+  type WorkRequester,
+} from "@qual-lab/crdd-execution-model";
 import {
   getRepository,
   type Repository,
@@ -19,7 +24,11 @@ import {
   type SharedAccessSession,
   type SharedRepositoryTarget,
 } from "../session/access.ts";
-import { readLocalGitPrincipal, readLocalManifestBinding } from "./scope.ts";
+import {
+  observeDirectoryIdentity,
+  readLocalGitPrincipal,
+  readLocalManifestBinding,
+} from "./scope.ts";
 
 /** 照合済みの保存先と主体、および初回保存の準備。 @trace ARCH-000012 */
 type WorkStorageTarget = Readonly<{
@@ -32,6 +41,8 @@ type WorkStorageTarget = Readonly<{
 export type ResolvedWorkAccess = WorkStorageTarget &
   Readonly<{
     projectId: string;
+    /** 受付で試行とObjectiveに保存する開始者。 */
+    requester: WorkRequester;
     sharedTarget?: SharedRepositoryTarget;
     readAdmittedOrigin?: () => string | null;
     publication?:
@@ -39,6 +50,11 @@ export type ResolvedWorkAccess = WorkStorageTarget &
       | null;
     commitIdentity?: import("../git-host/host.ts").GitHostCommitIdentity | null;
     localTargetIsCurrent?: () => boolean;
+    /**
+     * 確認済みのルート・`.git`の実体とManifestが変わっていないことだけを見る軽い確認。
+     * Git配置の全走査はしない。保存I/Oの各段で使い、境界では `localTargetIsCurrent` を使う。
+     */
+    localTargetIsUnchanged?: () => boolean;
     authorizeWorkWrite: () => boolean;
     authorizeWorkRead: () => boolean;
     canOfferWorkActions: () => boolean;
@@ -91,6 +107,23 @@ export function resolveLocalWorkAccess(
   return result.status === "ready" ? result.access : null;
 }
 
+/** `.git` の実体（ディレクトリまたはworktreeのファイル）を識別する。リンクと観測不能はnull。 */
+function observeGitEntryIdentity(root: string): string | null {
+  try {
+    const entry = fs.lstatSync(path.join(root, ".git"), { bigint: true });
+    if (entry.isSymbolicLink() || !(entry.isDirectory() || entry.isFile()))
+      return null;
+    return [
+      entry.isDirectory() ? "directory" : "file",
+      entry.dev,
+      entry.ino,
+      entry.birthtimeNs,
+    ].join(":");
+  } catch {
+    return null;
+  }
+}
+
 /** 観測不能と、別の対象または認証できない本人をHTTPで区別する。 */
 export function observeLocalWorkAccess(
   repository: Repository,
@@ -110,13 +143,24 @@ export function observeLocalWorkAccess(
   const { projectId } = initial.manifest;
   const localTargetIsCurrent = () =>
     resolveVerifiedRepositoryRoot(repository) === root && initial.isCurrent();
+  // 識別を確認済みのルートに結び付ける。取れなければ軽い確認は常に失敗する。
+  const rootIdentity = observeDirectoryIdentity(root);
+  const gitIdentity = observeGitEntryIdentity(root);
+  const localTargetIsUnchanged = () =>
+    rootIdentity !== null &&
+    gitIdentity !== null &&
+    observeDirectoryIdentity(root) === rootIdentity &&
+    observeGitEntryIdentity(root) === gitIdentity &&
+    initial.isCurrent();
   const current = () => !signal?.aborted && localTargetIsCurrent();
   return {
     status: "ready",
     access: {
       ...createWorkStorageTarget(repository, root, principalId),
       projectId,
+      requester: { kind: "local", principalId },
       localTargetIsCurrent,
+      localTargetIsUnchanged,
       authorizeWorkWrite: current,
       authorizeWorkRead: current,
       canOfferWorkActions: current,
@@ -160,6 +204,12 @@ export async function resolveSharedWorkAccess(
       session.principal.userId,
     ),
     projectId: access.projectId,
+    requester: {
+      kind: "shared",
+      principalId: session.principal.userId,
+      accountBindingId: session.principal.accountBindingId,
+      repositoryBindingId: access.repositoryBindingId,
+    },
     ...(gitAction === "push" && { publication: access.publication }),
     ...(gitAction === "commit" && { commitIdentity: access.commitIdentity }),
     ...(access.readAdmittedOrigin && {
@@ -190,9 +240,32 @@ export async function evaluateWorkRequestPermission(
   write: boolean,
   signal: AbortSignal,
   gitAction?: "push" | "commit",
+  listenerIsCurrent?: () => boolean,
 ) {
-  if (scope.kind === "local")
-    return observeLocalWorkAccess(scope.repository, repositoryId, signal);
+  const bindListener = (access: ResolvedWorkAccess): ResolvedWorkAccess =>
+    listenerIsCurrent
+      ? {
+          ...access,
+          authorizeWorkWrite: () =>
+            listenerIsCurrent() && access.authorizeWorkWrite(),
+          authorizeWorkRead: () =>
+            listenerIsCurrent() && access.authorizeWorkRead(),
+          canOfferWorkActions: () =>
+            listenerIsCurrent() && access.canOfferWorkActions(),
+        }
+      : access;
+  if (listenerIsCurrent && !listenerIsCurrent())
+    return { status: "denied" } as const;
+  if (scope.kind === "local") {
+    const observed = observeLocalWorkAccess(
+      scope.repository,
+      repositoryId,
+      signal,
+    );
+    return observed.status === "ready"
+      ? { ...observed, access: bindListener(observed.access) }
+      : observed;
+  }
   try {
     const access = await resolveSharedWorkAccess(
       scope.root,
@@ -203,7 +276,7 @@ export async function evaluateWorkRequestPermission(
       gitAction,
     );
     return access
-      ? ({ status: "ready", access } as const)
+      ? ({ status: "ready", access: bindListener(access) } as const)
       : ({ status: "denied" } as const);
   } catch (error) {
     if (error instanceof GitHostLinkRequired) throw error;

@@ -93,7 +93,13 @@ export {
   workspaceWorktreeTarget,
 } from "./repository/worktree-target.ts";
 export { createWorktree, removeWorktree } from "./worktree/crud.ts";
-export { observeWorkspacePlacement } from "./worktree/placement.ts";
+export {
+  assessWorkspacePlacement,
+  observeWorkspacePlacement,
+  type WorkspacePlacement,
+  type WorkspacePlacementRefusal,
+  type WorkspaceSubmoduleBlock,
+} from "./worktree/placement.ts";
 export {
   accessWorkspaceIgnore,
   type WorkspaceIgnoreRequest,

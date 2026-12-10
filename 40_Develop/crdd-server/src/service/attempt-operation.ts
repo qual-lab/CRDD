@@ -10,9 +10,11 @@
 import {
   admitAuthorizedWorkAttempt,
   type CaptureWorkAttemptProcess,
+  type CaptureWorkRecoveryReference,
   cancelAuthorizedWorkAttempt,
   classifyWorkProcess,
   endAuthorizedWorkObjective,
+  type OwnedWorkLaunch,
   prepareAuthorizedWorkObjectiveResume,
   readAuthorizedWorkObjectiveProgress,
   readWorkAttemptDetail,
@@ -22,7 +24,10 @@ import {
   type WorkAttemptProcess,
   type WorkAttemptRequest,
 } from "@qual-lab/crdd-execution-model";
-import { observeWorkspacePlacement } from "@qual-lab/crdd-version-control";
+import {
+  assessWorkspacePlacement,
+  type WorkspacePlacement,
+} from "@qual-lab/crdd-version-control";
 import type { ResolvedWorkAccess } from "./work-access.ts";
 
 export type WorkAttemptOperation =
@@ -31,9 +36,16 @@ export type WorkAttemptOperation =
   | Readonly<{ kind: "pauseObjective"; objectiveId: string }>
   | Readonly<{ kind: "resumeObjective"; objectiveId: string }>
   | Readonly<{ kind: "latest"; taskId: string }>
-  | Readonly<{ kind: "admit"; input: WorkAttemptRequest }>
+  | Readonly<{ kind: "admit"; input: WorkAttemptInput }>
   | Readonly<{ kind: "read"; taskId: string; attemptId: string }>
   | Readonly<{ kind: "cancel"; taskId: string; attemptId: string }>;
+
+/** 受付の入力。開始者は通信の本文から受け取らず、確認済みの権限から付ける。 */
+export type WorkAttemptInput = WorkAttemptRequest extends infer Request
+  ? Request extends unknown
+    ? Omit<Request, "requester">
+    : never
+  : never;
 
 /** 試行の読み取りと書き込みを入口のURLやTool名に依存せず区別する。 @trace ARCH-000012 */
 export function isWorkAttemptRead(kind: string) {
@@ -106,13 +118,11 @@ const workspaceAdmissionUnavailable = {
   reason: "workspace_unavailable",
 } as const;
 
-function captureWorkspaceAdmission(
-  placement: ReturnType<typeof observeWorkspacePlacement>,
-) {
+function captureWorkspaceAdmission(placement: WorkspacePlacement) {
   let changed = false;
   return {
     check: () => {
-      if (!changed) changed = placement?.canStillAdmit() !== true;
+      if (!changed) changed = !placement.canStillAdmit();
       return !changed;
     },
     changed: () => changed,
@@ -129,6 +139,10 @@ export async function executeWorkAttemptOperation(
   currentRead?: () => boolean,
   wasInterruptionObserved?: (candidate: WorkAttemptProcess) => boolean,
   captureResumeStorage?: (storageIsCurrent: () => boolean) => void,
+  ownerUnconfirmed?: (launch: OwnedWorkLaunch) => boolean,
+  captureReference?: CaptureWorkRecoveryReference,
+  /** 待機行列を変更した作業領域。取り出し役へ評価のきっかけを届けるために使う。 */
+  onWorkspaceChanged?: (workspaceId: string) => void,
 ) {
   const read = isWorkAttemptRead(operation.kind);
   const current = read
@@ -170,20 +184,20 @@ export async function executeWorkAttemptOperation(
     const { coordination, previous, activeOnly } = target.value;
     if (activeOnly && !isLiveAttempt?.(previous))
       return { status: "unconfirmed" } as const;
-    const placement = await Promise.resolve(
-      observeWorkspacePlacement(
-        access.root.directory,
-        coordination.workspaceId,
-      ),
+    const assessed = await Promise.resolve(
+      assessWorkspacePlacement(access.root.directory, coordination.workspaceId),
     );
     if (!current())
       return { status: "blocked", reason: "not_authorized" } as const;
+    if (assessed.status === "blocked") return assessed;
+    const { placement } = assessed;
     const admission = captureWorkspaceAdmission(placement);
-    if (!placement || !admission.check()) return workspaceAdmissionUnavailable;
+    if (!admission.check()) return workspaceAdmissionUnavailable;
     const result = target.value.resume(
       () =>
         admission.check() &&
         (!activeOnly || isLiveAttempt?.(previous) === true),
+      access.requester,
     );
     if (
       result.status === "blocked" &&
@@ -220,6 +234,8 @@ export async function executeWorkAttemptOperation(
           projectActions,
           hasExecutionOwner,
           capture,
+          ownerUnconfirmed,
+          captureReference,
         ),
       current,
       wasInterruptionObserved,
@@ -265,8 +281,9 @@ export async function executeWorkAttemptOperation(
           operation.taskId,
           operation.kind === "read" ? operation.attemptId : undefined,
           projectActions,
-          hasExecutionOwner,
           capture,
+          ownerUnconfirmed,
+          captureReference,
         ),
       current,
       wasInterruptionObserved,
@@ -292,15 +309,18 @@ export async function executeWorkAttemptOperation(
       : attempt?.value.workspaceId;
   if (!workspaceId)
     return { status: "blocked", reason: "workspace_unavailable" } as const;
-  if (operation.kind === "cancel")
-    return cancelAuthorizedWorkAttempt(authority, {
+  if (operation.kind === "cancel") {
+    const cancelled = cancelAuthorizedWorkAttempt(authority, {
       taskId: operation.taskId,
       attemptId: operation.attemptId,
       workspaceId,
     });
+    if (cancelled.status === "cancelled") onWorkspaceChanged?.(workspaceId);
+    return cancelled;
+  }
   // 同期の配置観測後、保存へ移る前の取消・認可の確認境界を保つ。
-  const placement = await Promise.resolve(
-    observeWorkspacePlacement(
+  const assessed = await Promise.resolve(
+    assessWorkspacePlacement(
       access.root.directory,
       workspaceId,
       operation.input.kind === "task" ? "standalone_task" : "coordination",
@@ -308,15 +328,22 @@ export async function executeWorkAttemptOperation(
   );
   if (!current())
     return { status: "blocked", reason: "not_authorized" } as const;
+  if (assessed.status === "blocked") return assessed;
+  const { placement } = assessed;
   const admission = captureWorkspaceAdmission(placement);
-  if (!placement || !admission.check()) return workspaceAdmissionUnavailable;
+  if (!admission.check()) return workspaceAdmissionUnavailable;
+  const input: WorkAttemptRequest = {
+    ...operation.input,
+    requester: access.requester,
+  };
   const result = admitAuthorizedWorkAttempt(
     authority,
-    operation.input.kind === "task" && placement.mergeConflictPaths
-      ? { ...operation.input, standaloneOnly: true }
-      : operation.input,
+    input.kind === "task" && placement.mergeConflictPaths
+      ? { ...input, standaloneOnly: true }
+      : input,
     admission.check,
   );
+  if (result.status === "queued") onWorkspaceChanged?.(workspaceId);
   return result.status === "blocked" &&
     result.reason !== "not_authorized" &&
     admission.changed()

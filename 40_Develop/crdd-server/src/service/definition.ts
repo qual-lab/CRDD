@@ -12,7 +12,7 @@ import {
 } from "@qual-lab/crdd-execution-model";
 import { canCancelActiveAttempt, type WorkAttemptRuns } from "./attempt.ts";
 import { prepareObjectiveDetailReply } from "./objective.ts";
-import { confirmTaskStartActions } from "./task.ts";
+import { confirmTaskDefinitionActions } from "./task.ts";
 import type { ResolvedWorkAccess } from "./work-access.ts";
 
 /** 分割Workの定義操作を同じ認可で扱う。旧領域へフォールバックしない。 @trace ARCH-000012 */
@@ -37,7 +37,8 @@ export async function executeWorkDefinitionOperation(
         definition: unknown;
       }
   >,
-  canOfferTaskStart?: () => boolean,
+  canOfferTaskActions?: () => boolean,
+  hasExecutionOwner = true,
 ) {
   const authority = {
     root: access.root,
@@ -104,7 +105,8 @@ export async function executeWorkDefinitionOperation(
         authority,
         operation.resource,
         operation.id,
-        canOfferTaskStart,
+        canOfferTaskActions,
+        hasExecutionOwner,
       )
     : createRepositoryWorkDefinition(
         authority,
@@ -136,12 +138,11 @@ async function prepareDefinitionRecordReply(
   runs: WorkAttemptRuns | undefined,
 ) {
   const taskRead = operation.kind === "read" && operation.resource === "task";
-  const canOfferTaskStart = () =>
-    runs !== undefined && access.canOfferWorkActions();
   const result = await executeWorkDefinitionOperation(
     access,
     operation,
-    taskRead ? canOfferTaskStart : undefined,
+    taskRead ? access.canOfferWorkActions : undefined,
+    runs !== undefined,
   );
   const includesDeletion =
     operation.kind === "list" &&
@@ -157,7 +158,10 @@ async function prepareDefinitionRecordReply(
       "availableActions" in result.value &&
       result.value.availableActions?.length
     ) {
-      const value = confirmTaskStartActions(result.value, canOfferTaskStart);
+      const value = confirmTaskDefinitionActions(
+        result.value,
+        access.canOfferWorkActions,
+      );
       if (value !== result.value)
         return { status: "available", value } as const;
     }

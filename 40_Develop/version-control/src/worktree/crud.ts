@@ -136,11 +136,13 @@ export function createWorktree(
           throw Error("worktree_commit_invalid");
       }
       const submodules = request.expandLocalSubmodules
-        ? prepareLocalSubmodules(
+        ? // 手元に無い子があっても作成は止めず、未展開のまま起動前の展開に委ねる。
+          prepareLocalSubmodules(
             capability,
             ctx.owner,
             request.baseCommit,
             request.isCurrent,
+            "skip",
           )
         : null;
       const parent = path.dirname(ctx.target);

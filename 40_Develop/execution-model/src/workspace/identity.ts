@@ -26,12 +26,59 @@ export type WorkProcessIdentity = Readonly<{
 export type WorkProcessObservation = Omit<WorkProcessIdentity, "started"> &
   Readonly<{ started: string | null }>;
 
+/** 公開しない。起動時にServerの実際の待受と同一ホスト照合値を捕捉する。 */
+export type WorkServerOwner = Readonly<{
+  instanceId: string;
+  hostId: string;
+  address: "127.0.0.1" | "0.0.0.0";
+  port: number;
+}>;
+
+export function isWorkServerOwner(value: unknown): value is WorkServerOwner {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === 4 &&
+    isResourceId(value.instanceId) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+      value.instanceId,
+    ) &&
+    typeof value.hostId === "string" &&
+    hostHash.test(value.hostId) &&
+    (value.address === "127.0.0.1" || value.address === "0.0.0.0") &&
+    typeof value.port === "number" &&
+    Number.isInteger(value.port) &&
+    value.port > 0 &&
+    value.port <= 65_535
+  );
+}
+
+export function sameWorkServerOwner(
+  left: WorkServerOwner,
+  right: WorkServerOwner,
+) {
+  return (
+    left.instanceId === right.instanceId &&
+    left.hostId === right.hostId &&
+    left.address === right.address &&
+    left.port === right.port
+  );
+}
+
 /** 内部の観測用。公開したり、起動や回収の根拠にしたりしない。 */
 export type WorkAttemptProcess = WorkLaunchIdentity &
   Readonly<{
     storageBinding: string;
     process: WorkProcessIdentity;
     storageIsCurrent: () => boolean;
+  }>;
+
+export type OwnedWorkLaunch = WorkLaunchIdentity &
+  Readonly<{
+    storageBinding: string;
+    owner: WorkServerOwner;
+    storageIsCurrent: () => boolean;
+    recoveryStarted: boolean;
+    recoveryOwner?: WorkServerOwner;
   }>;
 
 export type CaptureWorkAttemptProcess = (process: WorkAttemptProcess) => void;

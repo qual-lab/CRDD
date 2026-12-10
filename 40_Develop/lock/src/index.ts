@@ -5,5 +5,9 @@
  * @trace ARCH-000008
  * @trace ARCH-000011
  */
-export { acquireLock, observeLockGeneration } from "./operations.ts";
+export {
+  acquireLock,
+  observeLockGeneration,
+  releaseRetainedLockGeneration,
+} from "./operations.ts";
 export type { LockRequest, LockReference, Lock, LockResult } from "./types.ts";

@@ -1292,6 +1292,39 @@ test("WorkbenchからTopicを登録・表示・編集・削除する", async (t)
       assert.ok(schema, `${method} ${path} ${status}`);
       await assertRecordSchema(schema, body);
     };
+    // 未更新の子はマージした場合だけ返し、空の一覧は返さない。
+    const mergeSchema = successSchema(
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/merge",
+      "post",
+      200,
+    );
+    assert.ok(mergeSchema);
+    const mergeIssues = async (value: object) =>
+      (await fromJsonSchema(mergeSchema)["~standard"].validate(value)).issues;
+    const mergeBase = {
+      head: "a".repeat(40),
+      sourceCommit: "b".repeat(40),
+      workspaceId: "12345678-0000-4000-8000-000000000001",
+    };
+    for (const value of [
+      { status: "merged", ...mergeBase },
+      { status: "merged", ...mergeBase, staleSubmodules: ["deps/lib"] },
+      { status: "already_integrated", ...mergeBase },
+    ])
+      assert.equal(await mergeIssues(value), undefined, JSON.stringify(value));
+    for (const value of [
+      { status: "merged", ...mergeBase, staleSubmodules: [] },
+      {
+        status: "already_integrated",
+        ...mergeBase,
+        staleSubmodules: ["deps/lib"],
+      },
+    ])
+      assert.notEqual(
+        await mergeIssues(value),
+        undefined,
+        JSON.stringify(value),
+      );
     const topicPath = `${topics}/TOPIC-000042`;
     const writeRecord = (
       target: string,

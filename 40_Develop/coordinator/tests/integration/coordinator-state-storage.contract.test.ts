@@ -203,6 +203,7 @@ test("Git HEADを確定できないDirectでは最初のAttemptを消費しな�
     admitAuthorizedWorkAttempt(
       access,
       {
+        requester: { kind: "local", principalId: access.principalId },
         kind: "task",
         taskId: created.id,
         workspaceId: "direct",
@@ -293,6 +294,7 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
       admitAuthorizedWorkAttempt(
         authority,
         {
+          requester: { kind: "local", principalId: authority.principalId },
           kind: "task",
           taskId: created.id,
           workspaceId,
@@ -417,6 +419,7 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
     admitAuthorizedWorkAttempt(
       authority,
       {
+        requester: { kind: "local", principalId: authority.principalId },
         kind: "task",
         taskId: isolated.item.taskId,
         workspaceId: isolation,
@@ -451,6 +454,137 @@ test("分割Work取出しは検証済みのDirectとIsolationに限りWorkspace�
       ),
     ),
     true,
+  );
+});
+
+/** 展開済みの子は実行役へ読取り専用で渡し、子の`.git`を空の同型Mountで覆う。 @trace ERB-IT-014 */
+test("分割Directの展開済みの子は読取り専用の対象と空の覆いを実行役へ渡す", async (t) => {
+  const { attempt } = await preparedWorkHost(t, { submodule: true });
+  const opened = attempt.openHost(new AbortController().signal);
+  assert.equal(opened.status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared", JSON.stringify(mount));
+  const { managementCapability, mountCapability } = mount;
+  const target = verifyProviderOperationMount(
+    managementCapability,
+    mountCapability,
+  );
+  assert.deepEqual(target.workspaceSubmodules, [
+    { relativePath: "deps/lib", gitKind: "file" },
+  ]);
+  const masks = path.join(
+    borrowOwnedDockerExecutionPaths(managementCapability).management,
+    "workspace-submodule-masks",
+  );
+  assert.equal(fs.statSync(path.join(masks, "file")).size, 0);
+  assert.deepEqual(fs.readdirSync(path.join(masks, "directory")), []);
+  // 覆いに中身が入れば、子の`.git`を隠せないので実行へ渡さない。
+  fs.writeFileSync(path.join(masks, "file"), "changed");
+  assert.throws(
+    () => verifyProviderOperationMount(managementCapability, mountCapability),
+    /coordinator_workspace_protection_changed/u,
+  );
+  fs.writeFileSync(path.join(masks, "file"), "");
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+  assert.equal(fs.existsSync(masks), false);
+});
+
+/** 未展開の子は、実行枠の中で手元のコピーから展開してから実行役へ渡す。 @trace ERB-IT-014 */
+test("分割Directの未展開の子は起動前に手元のコピーから展開して渡す", async (t) => {
+  const { root, attempt } = await preparedWorkHost(t, {
+    submodule: "unexpanded",
+  });
+  assert.equal(
+    fs.readFileSync(path.join(root, "deps/lib/child.txt"), "utf8"),
+    "child\n",
+  );
+  const opened = attempt.openHost(new AbortController().signal);
+  assert.equal(opened.status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared", JSON.stringify(mount));
+  assert.deepEqual(
+    verifyProviderOperationMount(
+      mount.managementCapability,
+      mount.mountCapability,
+    ).workspaceSubmodules,
+    [{ relativePath: "deps/lib", gitKind: "file" }],
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+});
+
+/** Isolationの未展開の子も、実行枠の中でDirectの手元のコピーから展開してから渡す。 @trace ERB-IT-014 */
+test("分割Isolationの未展開の子は起動前にDirectの手元のコピーから展開して渡す", async (t) => {
+  const { executionRoot, attempt } = await preparedWorkHost(t, {
+    submodule: true,
+    isolationPolicy: false,
+  });
+  assert.equal(
+    fs.readFileSync(path.join(executionRoot, "deps/lib/child.txt"), "utf8"),
+    "child\n",
+  );
+  const opened = attempt.openHost(new AbortController().signal);
+  assert.equal(opened.status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared", JSON.stringify(mount));
+  assert.deepEqual(
+    verifyProviderOperationMount(
+      mount.managementCapability,
+      mount.mountCapability,
+    ).workspaceSubmodules,
+    [{ relativePath: "deps/lib", gitKind: "file" }],
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
+  );
+});
+
+/** レビュー役には確認済みの子の中身を見せ、子の`.git`だけを覆う。 @trace ERB-IT-014 */
+test("分割Directのレビュー役は確認済みの子の中身を読み、子の管理情報だけを覆う", async (t) => {
+  const { attempt, signal } = await preparedWorkHost(t, {
+    policy: true,
+    submodule: true,
+  });
+  assert.equal(attempt.openHost(signal).status, "opened");
+  const mount = attempt.prepareExecutionMount();
+  assert.equal(mount.status, "prepared");
+  const { managementCapability, mountCapability } = mount;
+  const source = bindWorkExternalSendPolicySource(managementCapability);
+  assert.ok(source);
+  const projected = prepareReviewerWorkspace(
+    source,
+    managementCapability,
+    mountCapability,
+  );
+  assert.equal(projected?.status, "projected");
+  const reviewer = readOwnedReviewerWorkspace(
+    managementCapability,
+    projected.candidateSnapshotId,
+  );
+  assert.ok(reviewer);
+  assert.ok(
+    reviewer.masks.some(
+      ({ relativePath, kind }) =>
+        relativePath === "deps/lib/.git" && kind === "file",
+    ),
+  );
+  assert.equal(
+    reviewer.masks.some(({ relativePath }) => relativePath === "deps/lib"),
+    false,
+  );
+  assert.equal(
+    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
+      .status,
+    "settled",
   );
 });
 
@@ -553,11 +687,37 @@ async function preparedWorkHost(
     instruction?: string;
     coordinated?: boolean;
     canCleanup?: () => boolean;
+    /** trueは展開済みの子、"unexpanded"は手元のコピーだけを持つ未展開の子を作る。 */
+    submodule?: boolean | "unexpanded";
   } = {},
 ) {
   const fixture = workHostFixture(t, options.canCleanup);
   const root = path.dirname(fixture.area);
   if (options.policy !== undefined) stageWorkPolicy(root, options.policy);
+  if (options.submodule) {
+    // 子の取得元は親の除外領域に置き、Directへ通常の展開済みの子を作る。
+    const upstream = path.join(fixture.area, "fixture-child");
+    fs.mkdirSync(upstream, { recursive: true });
+    const gitAt = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.test",
+          "-c",
+          "protocol.file.allow=always",
+          ...args,
+        ],
+        { cwd, windowsHide: true },
+      );
+    gitAt(upstream, "init", "--quiet", "--template=");
+    fs.writeFileSync(path.join(upstream, "child.txt"), "child\n");
+    gitAt(upstream, "add", "--", "child.txt");
+    gitAt(upstream, "commit", "-qm", "child");
+    gitAt(root, "submodule", "add", "--quiet", "--", upstream, "deps/lib");
+  }
   execFileSync(
     "git",
     [
@@ -572,6 +732,12 @@ async function preparedWorkHost(
     ],
     { cwd: root, windowsHide: true },
   );
+  if (options.submodule === "unexpanded")
+    execFileSync(
+      "git",
+      ["submodule", "deinit", "--force", "--quiet", "--", "deps/lib"],
+      { cwd: root, windowsHide: true },
+    );
   const access = {
     root: { directory: root },
     principalId: "principal-a",
@@ -654,9 +820,12 @@ async function preparedWorkHost(
   assert.equal(
     admitAuthorizedWorkAttempt(
       access,
-      objectiveId
-        ? { kind: "objective", objectiveId, workspaceId }
-        : { kind: "task", taskId, workspaceId },
+      {
+        requester: { kind: "local", principalId: access.principalId },
+        ...(objectiveId
+          ? { kind: "objective", objectiveId, workspaceId }
+          : { kind: "task", taskId, workspaceId }),
+      },
       () => true,
     ).status,
     "queued",
@@ -2083,7 +2252,12 @@ async function workDockerHostFixture(
   const taskId = created.id;
   const accepted = admitAuthorizedWorkAttempt(
     access,
-    { kind: "task", taskId, workspaceId },
+    {
+      requester: { kind: "local", principalId: access.principalId },
+      kind: "task",
+      taskId,
+      workspaceId,
+    },
     () => true,
   );
   assert.equal(accepted.status, "queued");
@@ -2752,6 +2926,7 @@ async function verifyWorkReviewStages(
         admitAuthorizedWorkAttempt(
           access,
           {
+            requester: { kind: "local", principalId: access.principalId },
             kind: "task",
             taskId: attempt.item.taskId,
             workspaceId: attempt.workspaceId,
@@ -5793,6 +5968,7 @@ async function verifyWorkDockerStageChain(
   const accepted = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,

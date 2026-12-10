@@ -135,14 +135,16 @@ export function getRepositoryWorkDefinition(
   access: unknown,
   kind: "task" | "objective",
   id: unknown,
-  canOfferTaskStart?: () => boolean,
+  canOfferTaskActions?: () => boolean,
+  hasExecutionOwner = true,
 ) {
   return readAuthorizedWorkDefinition(
     access,
     kind,
     id,
     permitsWorkDefinition,
-    canOfferTaskStart,
+    canOfferTaskActions,
+    hasExecutionOwner,
   );
 }
 
@@ -342,12 +344,12 @@ export { observeExecutionProcess } from "./lifecycle/execution-process.ts";
 export { readRepositoryNetworkHosts } from "./lifecycle/external-send-policy.ts";
 export { queryActivity } from "./lifecycle/query.ts";
 export {
-  continueWorkspaceObjective,
-  coordinateWorkspaceObjective,
-  type ObserveObjectiveAttempt,
-  startWorkspaceWorkAttempt,
+  evaluateWorkspaceHead,
   type WorkAttemptStartResult,
   type WorkAttemptTarget,
+  type WorkspaceEvaluation,
+  type WorkspaceRequesterAuthority,
+  type WorkspaceRequesterUnit,
 } from "./lifecycle/workspace.ts";
 
 /**
@@ -710,6 +712,7 @@ export { PROVIDER_AUTHENTICATION_INPUT_NOTICE } from "./lifecycle/authentication
 export {
   getCapabilities,
   isSupportedNodeRuntime,
+  recoverInterruptedWorkResources,
 } from "./lifecycle/environment.ts";
 export { parseExecutionActivityObservation } from "./lifecycle/query.ts";
 export type {

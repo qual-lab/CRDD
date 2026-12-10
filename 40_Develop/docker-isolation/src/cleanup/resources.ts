@@ -21,6 +21,7 @@ import type {
   SnapshotResourceInspection,
   ResourceTarget,
   ResourceInspection,
+  ResourceInspectionOptions,
   ResourceSnapshot,
 } from "./types.ts";
 
@@ -45,7 +46,7 @@ export function inspectIsolation(
 export function inspectIsolation(
   request: ResourceTarget<"snapshot", "inspect">,
   settings: IsolationSettings,
-  options?: Readonly<{ signal?: AbortSignal; stopOnUnknownAbsence?: boolean }>,
+  options?: ResourceInspectionOptions,
 ): ResourceInspection<"snapshot">;
 export function inspectIsolation(
   request:
@@ -53,10 +54,7 @@ export function inspectIsolation(
     | ContainerResourceTarget
     | DirectoryResourceInspectionTarget,
   settings: IsolationSettings,
-  options: Readonly<{
-    signal?: AbortSignal;
-    stopOnUnknownAbsence?: boolean;
-  }> = {},
+  options: ResourceInspectionOptions = {},
 ):
   | SnapshotResourceInspection
   | ContainerResourceInspection
@@ -84,7 +82,7 @@ export function inspectIsolation(
       settings,
     );
   const resourceRequest = request as IsolationCleanupRequest;
-  const { signal, stopOnUnknownAbsence = false } = options;
+  const { signal, isCurrent, stopOnUnknownAbsence = false } = options;
   const resources: Array<SnapshotResourceInspection["resources"][number]> = [];
   const snapshots = new Map<string, ResourceSnapshot["resources"][number]>();
   let reason = "docker_task_recovery_resource_unconfirmed";
@@ -104,6 +102,7 @@ export function inspectIsolation(
       const created = createTrustedDockerRecoveryExecutor(settings, {
         managementDirectory: input.managementDirectory,
         ...(signal ? { signal } : {}),
+        ...(isCurrent && { isCurrent }),
       });
       if (created.status !== "ready" || !created.executor) {
         reason = created.reason;

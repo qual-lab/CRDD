@@ -18,7 +18,7 @@ const gateFiles = [
   {
     file: "integration/work-attempt-execution.contract.test.ts",
     prefixOccurrences: 2,
-    expandedCases: 66,
+    expandedCases: 71,
     expansion: /test\("Host Windows:/,
   },
   {
@@ -292,7 +292,7 @@ test("Portable試験とHost Windows試験は同じ実環境専用の閉集合を
     gateCount += expandedCases;
     assert.match(scripts["test:host-windows"] ?? "", new RegExp(file));
   }
-  assert.equal(gateCount, 107);
+  assert.equal(gateCount, 112);
 });
 
 /**

@@ -224,11 +224,12 @@ registerHooks({resolve(specifier,context,next){
 const api=await import(${JSON.stringify(entry)});
 const first={taskId:"first",attemptId:"attempt-1"};
 const previous={taskId:"previous",attemptId:"attempt-2"};
-const base={id:"attempt-3",workspaceId:"direct"};
+const requester={kind:"local",principalId:"test-work-owner"};
+const base={id:"attempt-3",workspaceId:"direct",requester};
 const bytes=(actual,expected)=>assert.equal(JSON.stringify(actual),JSON.stringify(expected));
-bytes(api.createAcceptedWorkAttempt(base.id,base.workspaceId),{...base,state:"accepted",origin:"task"});
-bytes(api.createAcceptedWorkAttempt(base.id,base.workspaceId,first),{...base,state:"accepted",origin:"objective",coordination:first});
-const accepted=api.createAcceptedWorkAttempt(base.id,base.workspaceId,first,previous);
+bytes(api.createAcceptedWorkAttempt(base.id,base.workspaceId,requester),{...base,state:"accepted",origin:"task"});
+bytes(api.createAcceptedWorkAttempt(base.id,base.workspaceId,requester,first),{...base,state:"accepted",origin:"objective",coordination:first});
+const accepted=api.createAcceptedWorkAttempt(base.id,base.workspaceId,requester,first,previous);
 bytes(accepted,{...base,origin:"objective",coordination:first,predecessor:previous,state:"accepted"});
 const process={pid:123,host:"a".repeat(64),boot:"100",started:"101"};
 const wait={review:{decision:"changes_requested",findingCount:1,roundCount:3},reviewSummary:"latest",findings:[]};

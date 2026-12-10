@@ -6,6 +6,8 @@
  */
 
 import type { LockReference } from "@qual-lab/crdd-lock";
+import type { WorkRequester } from "../attempt/types.ts";
+import { captureWorkRequester } from "../attempt/validation.ts";
 import {
   captureWorkWriteRecovery,
   observeDisclosableWorkRecovery,
@@ -41,7 +43,12 @@ import {
   type WorkAttemptCompletion,
 } from "./coordination.ts";
 import { cancelUnpublishedWorkMember } from "./member-creation.ts";
-import { loadObjective, type ObjectiveCoordination } from "./record.ts";
+import {
+  loadObjective,
+  type ObjectiveCoordination,
+  type WorkObjectivePauseReason,
+  withoutPauseReason,
+} from "./record.ts";
 
 type Store = ReturnType<typeof observeWorkStore>;
 type ObjectiveStep = (
@@ -61,15 +68,35 @@ const hidden: Readonly<{ status: "unconfirmed"; recoveryId?: never }> = {
 };
 const invalid = { status: "blocked", reason: "invalid_input" } as const;
 
-/** 同じObjectiveの調停状態だけを操作する。Taskの取消や起動は発行しない。 @trace ARCH-000008 */
+/**
+ * 同じObjectiveの調停状態だけを操作する。Taskの取消や起動は発行しない。
+ * `lapsed` は取り出し役だけが使う。評価時と同じ調停・開始者の実行中のObjectiveだけを、理由付きで一時停止にする。
+ * @trace ARCH-000008
+ */
 export function setAuthorizedWorkObjectivePaused(
   access: unknown,
   objectiveId: string,
   pause: boolean,
+  lapsed?: Readonly<{
+    reason: WorkObjectivePauseReason;
+    coordination: ObjectiveCoordination;
+    requester: WorkRequester;
+    /** 評価時に後続を作る根拠とした末尾の試行。ロック内で同じ末尾の場合だけ一時停止する。 */
+    tail: QueueItem;
+  }>,
 ) {
   const authority = observeWorkDefinitionRepository(access);
   if (!authority) return denied;
-  if (!usableRecordId(objectiveId) || typeof pause !== "boolean")
+  if (
+    !usableRecordId(objectiveId) ||
+    typeof pause !== "boolean" ||
+    (lapsed !== undefined &&
+      (!pause ||
+        lapsed.reason !== "start_authorization_lapsed" ||
+        !captureWorkRequester(lapsed.requester) ||
+        !usableRecordId(lapsed.tail?.taskId) ||
+        !isResourceId(lapsed.tail?.attemptId)))
+  )
     return { status: "blocked", reason: "invalid_input" } as const;
   const preserve = captureWorkWriteRecovery(authority);
   return withWorkRecordWrite(
@@ -81,6 +108,12 @@ export function setAuthorizedWorkObjectivePaused(
         objectiveId,
         pause,
         recordAccess.effect,
+        lapsed?.coordination,
+        lapsed && {
+          reason: lapsed.reason,
+          requester: lapsed.requester,
+          tail: lapsed.tail,
+        },
       );
       const publication =
         result.status === "done" || result.status === "unconfirmed"
@@ -266,7 +299,7 @@ export function prepareAuthorizedWorkObjectiveResume(
         storageIsCurrent,
       );
       const preserve = captureWorkWriteRecovery(authority);
-      const resume = (canWrite: () => boolean) => {
+      const resume = (canWrite: () => boolean, requester?: WorkRequester) => {
         if (typeof canWrite !== "function") return denied;
         const admission = recordAccess.admission();
         if (admission === "not_authorized") return denied;
@@ -285,6 +318,8 @@ export function prepareAuthorizedWorkObjectiveResume(
               () => canWrite() === true && check(),
               capture,
               activeOnly,
+              undefined,
+              requester,
             ),
         );
       };
@@ -487,6 +522,11 @@ export function updateWorkObjectivePause(
   pause: boolean,
   revalidate: () => boolean,
   expected?: ObjectiveCoordination,
+  lapsed?: Readonly<{
+    reason: WorkObjectivePauseReason;
+    requester: WorkRequester;
+    tail: QueueItem;
+  }>,
 ) {
   if (
     !usableRecordId(objectiveId) ||
@@ -524,6 +564,7 @@ export function updateWorkObjectivePause(
     let coordination: ObjectiveCoordination | undefined;
     let missing = false;
     let reviewWaiting = false;
+    let requesterChanged = false;
     let released = false;
     try {
       const check = () => revalidate() && store.check() && lock.assertLive();
@@ -545,13 +586,23 @@ export function updateWorkObjectivePause(
             workspaceId: objective.workspaceId,
             first: objective.first,
           };
-          const latest = observeWorkCoordinationProgress(store, objective)
-            .latest.attempt;
+          const progress = observeWorkCoordinationProgress(store, objective);
+          const latest = progress.latest.attempt;
+          // 失効による一時停止は、評価時と同じ開始者・同じ末尾の実行中のObjectiveだけに限る。
+          const lapsedApplies =
+            !lapsed ||
+            (objective.state === "running" &&
+              JSON.stringify(objective.requester) ===
+                JSON.stringify(lapsed.requester) &&
+              progress.latest.taskId === lapsed.tail.taskId &&
+              latest.id === lapsed.tail.attemptId);
           if (
             (latest.reviewResume && !latest.reviewResume.ready) ||
             (!pause && objective.state === "paused" && latest.reviewWait)
           ) {
             reviewWaiting = true;
+          } else if (!lapsedApplies) {
+            requesterChanged = true;
           } else if (objective.state !== state) {
             publication = {
               workspaceId: objective.workspaceId,
@@ -559,7 +610,16 @@ export function updateWorkObjectivePause(
               state,
               generation: lock.reference.generation,
             };
-            write.write(file, bytes, { ...objective, state }, check);
+            write.write(
+              file,
+              bytes,
+              {
+                ...withoutPauseReason(objective),
+                state,
+                ...(lapsed && { pauseReason: lapsed.reason }),
+              },
+              check,
+            );
           }
         }
       }
@@ -578,6 +638,8 @@ export function updateWorkObjectivePause(
         : blocked("storage_unavailable");
     if (missing) return blocked("objective_missing");
     if (reviewWaiting) return blocked("attempt_not_retryable");
+    // 評価後に別の利用者が継続した場合は、期待した調停と同じく対象外として何もしない。
+    if (requesterChanged) return blocked("objective_not_owner");
     return coordination
       ? done({ state, coordination, publication })
       : blocked("objective_not_owner");

@@ -236,7 +236,27 @@ Git配置の実体識別では、WindowsのNode BigInt statが返す`-2^63 ≤ i
 
 サブモジュールの内部観測は、検証済みリポジトリの固定コミットから、Gitlinkと同じ版のルート `.gitmodules` を読み、正確なパス、宣言名、子コミットの識別子を一対一で対応付ける。作業ツリーの宣言、現在のHEADやIndex、設定の参照先は使わない。明示されていない・重複する・別名に解釈され得る対象や観測不能を、リンクなしの正常結果にしない。URLの記述は未解決のままとし、取得先の照合や資格の決定をこの読取りに含めない。
 
-登録済み隔離作業場所（Isolation Workspace）の明示的なローカル展開は、Direct側の検証済み `.git/modules/<宣言名>` だけから固定子コミットを取得する。子の通常の作業ツリーと管理先は隔離作業場所専用とし、Directの子、設定、Indexは変更しない。破棄時は保全した固定宣言、子のGitfile、管理先と `core.worktree`、固定子HEADを照合し、隔離作業場所の専用管理先で標準の `git submodule deinit` を行う。対象の移動後に中断しても、同じ対象を照合できる場合に限り再入場できる。所有物または回収後の状態が確定できない場合は成功にしない。リモート取得、サブモジュール内の閲覧、提供元へのファイル供給はこのローカル展開の保証に含まない。
+登録済み隔離作業場所（Isolation Workspace）の明示的なローカル展開は、Direct側の検証済み `.git/modules/<宣言名>` だけから固定子コミットを取得する。子の通常の作業ツリーと管理先は隔離作業場所専用とし、Directの子、設定、Indexは変更しない。破棄時は保全した固定宣言、子のGitfile、管理先と `core.worktree`、固定子HEADを照合し、隔離作業場所の専用管理先で標準の `git submodule deinit` を行う。対象の移動後に中断しても、同じ対象を照合できる場合に限り再入場できる。所有物または回収後の状態が確定できない場合は成功にしない。リモート取得、サブモジュール内の閲覧、提供元へのファイル供給はこのローカル展開の保証に含まない。作成時にDirectの手元のコピーへ固定子コミットがない子があれば、作成を止めずに子を未展開のまま残す。展開は1階層だけとし、子の中の入れ子の子（孫）は展開しない。
+
+作業領域の子は `observeWorkspaceSubmodules` で観測する。固定コミットのgitlinkごとに、子の実ディレクトリ、子の `.git`、その作業領域が所有する管理領域（Directは `.git/modules/<宣言名>`、Isolationは専用の管理領域）、子のHEADを照合し、gitlinkどおり・版違い・未展開に分ける。`.git` を書いた後にcheckoutの前で止まったIsolationの子（HEADがない子）は未展開とする。DirectでHEADのない子はCRDDが作る途中状態ではないため、HEADなし（`head_missing`）として人が直すまで止める。別の管理領域を指す `.git`、Isolationのディレクトリ形式の `.git`、安全でない宣言名、Link、`.git` のない非空ディレクトリ、観測不能は不正として止める。ディレクトリ形式の `.git` はDirectで人が置いた従来形式の子に限り受ける。
+
+| 場所と子の状態 | 起動前の扱い |
+|---|---|
+| Isolation、すべてgitlinkどおり | そのまま読取り専用で渡す |
+| Isolation、版違い・未展開の子があり、手元に固定子コミットがある | 起動前に手元のコピーからgitlinkの版へ合わせる。一部だけ展開済みの場合や、前回の展開が途中で止まった場合も同じ処理で続きから合わせる |
+| Direct、子の `.git` があるのにHEADがない | 止める（`workspace_submodule_head_missing`）。人が子をgitlinkの版へ戻した後に再開する |
+| Isolation、版違いの子に未コミットの変更・未追跡のFileがある | 戻さずに止める（`workspace_submodule_version_mismatch`） |
+| Direct、版違いの子がある | 人が動かした版として尊重し、そのまま読取り専用で渡す |
+| Direct、未展開で手元に固定子コミットがあり、IndexのgitlinkがHEADと同じ | 起動前に手元のコピーから初期化する（`submodule update --init --no-fetch --checkout`） |
+| Direct、未展開で、IndexのgitlinkがHEADと違う、または作業ツリーの `.gitmodules` がHEADと違う | 初期化せずに止める（試行の準備不可）。`submodule update` はIndexの版と作業ツリーの宣言を使うため。宣言の比較では、Windowsの改行の自動変換によるCRLFとLFの差だけは同じとみなす |
+| 未展開で、手元に固定子コミットがない | 止める（`workspace_submodule_fetch_required`）。権限のある人がDirectで取得した後に再開する |
+| 子の未コミット変更 | 許容する。子は実行役から読取り専用である |
+
+起動前の展開は通信せず、`protocol.allow=never` で手元のコピーだけを使う。子ごとの更新方式の設定は使わず、checkoutだけを行う。取得元の設定に `include`・`extensions`・`uploadpack`・promisor、または `filter.<名前>.smudge`／`process` があれば、外部コマンドを起動し得るため取得元として使わず止める。Isolationの展開は、書込みの前に全展開先が無いか、空か、所有する管理領域を指す `.git` を持つかを一括で確かめる。所有する管理用リポジトリは、そのIndexを空にしてから今回の宣言とgitlinkだけで作り直し、同じ内容なら記録済みの版を再利用する。`.git` を書く前に止まった子の管理領域は所有物として作り直す。呼出し側は同じ作業領域のGit書込みと排他し、展開後に配置を観測し直して使う。配置の確認 `assessWorkspacePlacement` は、使える配置か止めた理由（子の理由か `workspace_unavailable`）を一度の観測で返す。受付・引渡し・起動直前で同じ理由を使う。
+
+Isolationの破棄は、途中で止まった展開からも続行する。子の版は問わず、所有する管理領域を指す子だけを退避して片付けるため、版違いの子も破棄できる。解除の直前に管理用のIndexを記録済みの版へ戻すため、再展開の途中でIndexが空・一部だけになっていても破棄できる。所有する管理用リポジトリに版を記録する前に止まった場合は、子の `.git` がまだ無いことを確かめて片付ける。子の `.git` を書いた後、checkoutの前に止まった子は、`.git` が所有する管理領域を指し、作業ツリーに `.git` しか無いことを確かめてから `.git` だけを外す。
+
+マージ（`mergeRegisteredWorkspaceCommit`）は `submodule.recurse=false` で行い、子の作業ツリーを動かさない。マージ後、マージ前後の固定コミットでgitlinkが変わった子のうち、マージ前にgitlinkどおりだったDirectの子だけを、手元のコピーから同じ排他の中で新しい版へ追従させる。マージ前の子を観測できなかった場合はどの子も動かさない。新しい版が手元に無い子、取得元に外部コマンドを起動し得る設定がある子、子の `.git` がディレクトリ形式の子（その設定を検査していない）は追従しない。作業ツリーの `.gitmodules` がマージ後のHEADと違う場合と、追従の書込み直前に認可を確認できない場合は、どの子も追従しない。追従の成否は終了値ではなく、追従後の子の版がgitlinkと一致したことの観測で決める。一致を確認できなかった子は `merged` の `staleSubmodules` に相対Pathで返し、マージ自体は戻さない。マージ前に無かった子と、マージ前に未展開だった子は次の起動前の展開に委ねて返さない。マージ前後の固定コミットの宣言を読めない場合は、マージ前に観測した全子を返す。
 
 試行を受け付けるServerと実行を引き渡すCoordinatorは、`observeWorkspacePlacement` で同じ配置条件を確認する。Directは正本の作業ツリー、HEAD、マージ中でないことを確認する。Isolationは専用Worktreeの登録・実体・ブランチとHEADの一致、Gitのロック・削除候補になっていないことを確認する。短期保存ロック内で使う再照合はディレクトリの実体だけを読み、Gitの照合はロックの外で行う。
 
@@ -391,7 +411,7 @@ Gitの技術操作は公開入口からVCへ委譲する。呼出し側が業務
 | Repository対象 | `Repository`、`RepositoryResult`、`getRepository`、`getRepositoryFromWorkingDirectory`、`resolveVerifiedRepositoryRoot`、`resolveVerifiedRepositoryRootFromWorkingDirectory`、`readRepositoryLocation` |
 | 改訂・技術Identity | `readRepositorySnapshot`、`readRepositoryFormat`、`readRepositoryRevision`、`readRepositoryStorageIdentity`、`FixedRevisionIdentity`、`RepositoryRevisionObservation` |
 | Git利用者設定 | `readGitUser`、`GitUserResult`。設定の読取りであり、本人認証やPrincipalの決定は行わない |
-| Worktree | `getWorktree`、`createWorktree`、`removeWorktree`、`workspaceWorktreeTarget`、`observeWorkspacePlacement`、`WorktreeTarget`、`WorktreeResult`、`WorktreeCreateRequest`、`WorktreeRemoveRequest` |
+| Worktree | `getWorktree`、`createWorktree`、`removeWorktree`、`workspaceWorktreeTarget`、`assessWorkspacePlacement`、`observeWorkspacePlacement`、`WorkspacePlacement`、`WorkspacePlacementRefusal`、`WorkspaceSubmoduleBlock`、`WorktreeTarget`、`WorktreeResult`、`WorktreeCreateRequest`、`WorktreeRemoveRequest` |
 | 現在内容・Index | `readTree`、`readFile`、`readWorktreeFileContents`、`readWorkspaceStagingDiff`、`readWorkingChanges`、`readWorktreeCreationSource`、`stagePaths`、`unstagePaths`、`WorkingChanges`、`TreePage`、`WorkspaceStagingDiff`、`PathsRequest`、`FileReadRequest`、`WorkingFile` |
 | 固定Commit・差分 | `readCommitFile`、`readCommitDiff`、`readCommitMergeBase`、`CommitFileReadRequest`、`CommitFile`、`CommitDiffRequest`、`CommitDiff` |
 | Commit・Merge | `commitChanges`、`readPrimaryMergeTarget`、`mergeRegisteredWorkspaceCommit`、`observeGitMergeState`、`ChangesResult`、`CommitSelection`、`CommitTemporary`、`ChangesCommitRequest`、`WorkspaceMergeResult` |
@@ -409,7 +429,9 @@ RootのDirectory再確認2関数は、Domain等がGit以外のRepository-local�
 
 作業領域では `workspaceWorktreeTarget` がIsolationのIDからWorktreeの相対パスとブランチを決める。`mergeRegisteredWorkspaceCommit` は指定コミットが登録済みWorktreeのHEADと専用ブランチの先端に一致すること、取込先が同じ正本であること、発行直前の認可を確認して、通常のGitマージを一度だけ発行する。競合は `MERGE_HEAD` と未解決のIndexで判定し、そのままGitに残す。件名・マージメッセージの目印を使わず、途中マージを自動で再開・中止しない。取込先が変わらず、指定したコミットが既にその祖先なら `already_integrated` とする。分岐した固定コミットの差分では `readCommitMergeBase` が唯一の共通祖先を返し、祖先を一意に観測できない場合は比較を成立させない。
 
-`observeWorkspacePlacement` は、Directでは正本とマージ状態、Isolationでは専用作業ツリーとブランチ・HEADを照合し、実行先の配置を返す。観測後も同じ実行先を使えるか再確認できるが、実行・保存・権限の判断は呼出し側が担う。
+`observeWorkspacePlacement` は、Directでは正本とマージ状態、Isolationでは専用作業ツリーとブランチ・HEADを照合し、実行先の配置を返す。展開済みの子の一覧（相対パス、`.git` の種別、gitlinkとの一致）、起動前の展開の要否、その展開操作も返す。観測後も同じ実行先と子の状態を使えるか再確認できるが、実行・保存・権限の判断は呼出し側が担う。
+
+`mergeRegisteredWorkspaceCommit` がマージを確定し、gitlinkが変わった場合は、マージ前にgitlinkどおりだったDirectの子だけを、手元のコピーから新しい版へ追従させる。マージ前に別の版だった子、手元に新しい版がない子、取得元に外部コマンドを起動し得る設定がある子、観測できない子は動かさず、`staleSubmodules` に相対パスを返す。追従の成否はマージ結果を変えない。新しく追加された子と未展開の子は、起動前の展開に委ねる。
 
 Workspaceマージと固定コミットの差分では、主作業ツリーの同じローカル設定が、外部ドライバーを含まない単純な構文だと確認できる場合だけ、追加の `git config` 起動を省く。判断できない設定はGitで検査する。差分の前後確認は維持し、設定の再確認に失敗したときは観測失敗とする。
 

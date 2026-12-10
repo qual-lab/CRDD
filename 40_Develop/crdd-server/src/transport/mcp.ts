@@ -1165,6 +1165,7 @@ export async function dispatchWorkAttemptTool(
             !read,
             signal,
             sharedPush ? "push" : commitOperation ? "commit" : undefined,
+            () => dependencies.runs?.isListenerCurrent?.() ?? true,
           )
         : ({
             status: local?.status === "completed" ? "denied" : "unavailable",

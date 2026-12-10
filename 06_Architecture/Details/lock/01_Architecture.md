@@ -108,6 +108,7 @@ Repository内は`.crdd/lock/<責務パッケージ名>.<保護対象>.lock`へ�
 | EI履歴・AM状態 | Repository非依存の明示Store内で`execution-intelligence.history.lock`・`access-management.state.lock` |
 | 共有Home | 現在の共有Home親内で`executor.provider-home.<binding>.lock`。Coordinatorも同名を使用 |
 | Host操作の作成・回復 | `.crdd/lock/coordinator.host-operation.<operationId>.lock` |
+| 元の技術札の解放 | `.crdd/lock/execution-model.technical-lock.<scope hash>.lock`。試行とTaskの組。通常解放と同じ札を引き継ぐ回収側の照合・解放に限る |
 | Desktop | 現在の共有設定基点で`docker-isolation.desktop.lock` |
 
 共通Lockは親ディレクトリを探索・作成せず、各Ownerが検証した既存の親を受け取る。明示StoreやRepository横断資源のRootをRepositoryから推測しない。旧名と新名の並走は相互排他しないため、保護対象ごとに全利用者を停止して一括切替する。
@@ -152,7 +153,7 @@ AppDataの旧`RuntimeState`共有排他は撤去した。通常のタスク回�
 | Creation／Selection | N/A | Directory・Scope選択を上位へ残す | Owner確定値を受け取る | 自動探索・Registryなし | 新ScopeはOwnerで保持区間を評価 | N/A |
 | State-dependent Behavior | Required | 取得・保持・解放を区別する | 短命handle内の状態 | 一回解放、終了後の旧世代操作拒否 | 原因・残存の相関を保持 | `lock.cooperative-file-lifecycle` |
 | Composition／Recursion | N/A | 複数Lockの合成・順序管理を提供しない | 一対象ごとの取得 | 複合保存やTask調停を所有しない | 複数Scopeの順序はOwnerが確認 | N/A |
-| Lifecycle Ownership | Required | Fileとdescriptorを所有する | 元参照・保持descriptor・終了確認 | 不明なら保全、回復は停止下だけ | Crash後は運用停止を要する | `lock.cooperative-file-lifecycle` |
+| Lifecycle Ownership | Required | Fileとdescriptorを所有する | 元参照・保持descriptor・終了確認 | 不明なら保全。一般の回復は停止下。試行の長期ロックの限定引継ぎは保存設計に従う | 短期ロックや取得を照合できない残存は運用停止を要する | `lock.cooperative-file-lifecycle` |
 | External Boundary | Required | Filesystemとの実境界がある | wx・実体照合・close・削除観測 | 非協調置換を保証しない | 境界変更は実Process回帰が必要 | `lock.cooperative-file-lifecycle` |
 
 ## Qualityへの引渡し
@@ -173,7 +174,7 @@ Source接続と過去の検証結果は[変更トレース](../../../99_Roadmap/
 
 Coordinatorの長期Leaseは既存の用途固定回復を維持する。Ownerの明示不在だけで削除せず、取得前不存在を確認したIntent・同一世代・Queue・終了証拠をDomainのfresh値へ全照合し、同じ短期保存Lock内で元File処置・明示不存在・保存まで行う。新取得も同じDomain排他と未完了Intentを確認するため、正規の二回復者・新Ownerをその区間で競合させない。これは共有Home等への一般的な自動Recoveryの追加ではない。条件と検証は[Coordinator長期Lease](../coordinator/01_Architecture.md#long-lease-common-lock)が所有する。
 
-単一Host・ローカルFilesystemの保証であり、ネットワーク共有・複数Hostへ拡張しない。Crash後は残存Fileにより処理を拒否する。PIDや時刻を削除許可へ昇格しない。保存CAS、Home排他の取得区間、Effect前記録とDIの終了確認は各Ownerに残す。
+単一Host・ローカルFilesystemの保証であり、ネットワーク共有・複数Hostへ拡張しない。Crash後の通常再取得は残存Fileで拒否する。Server所有の試行で元の取得を照合できる長期ロックだけは、[分割保存の中断回収](../execution-model/03_Repository_Storage.md)の手順により引き継ぐ。短期ロック、`shared-server.lock`、旧記録や観測不能はこの例外に含めない。PIDや時刻を削除許可へ昇格しない。保存CAS、Home排他の取得区間、Effect前記録とDIの終了確認は各Ownerに残す。
 
 旧方式と新方式の間では相互排他が成立しないため、実利用での切替は全利用者停止下で一括実施する。この変更作業で既存Process・過去保持物の停止、回収、移行、有効化を実施したとは扱わない。手順は[Runtime Workflow](../../../19_Workflows/01_Coordinator_Runtime.md#wx-lock-stopped-recovery)、基準Capabilityと検証履歴は[変更トレース](../../../99_Roadmap/Changes/CHG-000082/lock-boundary-design.md)が所有する。
 

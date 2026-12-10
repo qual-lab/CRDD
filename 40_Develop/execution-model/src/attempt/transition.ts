@@ -14,6 +14,7 @@ import type {
   WorkAttempt,
   WorkAttemptOutcome,
   WorkAttemptReview,
+  WorkRequester,
   WorkReviewDetails,
   WorkReviewResume,
   WorkReviewStop,
@@ -102,14 +103,16 @@ export function canCancelSavedWorkAttempt(
 export function createAcceptedWorkAttempt(
   id: string,
   workspaceId: string,
+  requester: WorkRequester | undefined,
   coordination?: QueueItem,
   predecessor?: QueueItem,
 ): WorkAttempt {
-  // 途中版との本文比較があるため、後続受付の既存の項目順も維持する。
+  // 途中版との本文比較があるため、項目順を固定する。
   if (coordination && predecessor)
     return {
       id,
       workspaceId,
+      ...(requester && { requester }),
       origin: "objective",
       coordination,
       predecessor,
@@ -118,6 +121,7 @@ export function createAcceptedWorkAttempt(
   return {
     id,
     workspaceId,
+    ...(requester && { requester }),
     state: "accepted",
     ...(coordination
       ? { origin: "objective", coordination }
@@ -129,8 +133,25 @@ export function claimWorkAttempt(
   attempt: WorkAttempt,
   launchGeneration: string,
   launchProcess: WorkProcessIdentity | undefined,
+  launchOwner?: WorkAttempt["launchOwner"],
+  launchDispatch?: WorkAttempt["launchDispatch"],
 ) {
-  return { ...attempt, state: "dispatching", launchGeneration, launchProcess };
+  const {
+    launchHostOperation: _host,
+    launchDockerStages: _stages,
+    interruption: _interruption,
+    technicalLocks: _technicalLocks,
+    ...previous
+  } = attempt;
+  return {
+    ...previous,
+    state: "dispatching",
+    launchGeneration,
+    launchProcess,
+    launchOwner,
+    launchDispatch,
+    ...(launchOwner && { launchDockerStages: [] }),
+  };
 }
 
 type WorkAttemptSettlement =
@@ -140,6 +161,7 @@ type WorkAttemptSettlement =
       review?: WorkAttemptReview;
       reviewDetails?: WorkReviewDetails;
       reviewRejected?: true;
+      failureReason?: string;
     }>;
 
 export function settleWorkAttempt(
@@ -158,6 +180,10 @@ export function settleWorkAttempt(
         ...base,
         state: "terminal" as const,
         outcome: settlement.outcome,
+        ...(settlement.outcome === "failed" &&
+          settlement.failureReason !== undefined && {
+            failureReason: settlement.failureReason,
+          }),
         ...(settlement.review && { review: settlement.review }),
         ...(settlement.reviewDetails && {
           reviewDetails: settlement.reviewDetails,
@@ -177,6 +203,13 @@ export function settleRecoveredWorkAttempt(
     ...(outcome === "interrupted" ? interrupted : attempt),
     state: "terminal",
     outcome,
+    ...(outcome === "interrupted" &&
+      attempt.interruption && {
+        interruption: {
+          generation: attempt.interruption.generation,
+          phase: "settled" as const,
+        },
+      }),
   };
 }
 
@@ -206,6 +239,33 @@ export function cancelWorkAttempt(attempt: WorkAttempt): WorkAttempt {
     outcome: "cancelled",
     ...terminalReview(reviewWait ?? reviewResume?.wait),
   };
+}
+
+/**
+ * 引渡しが待機以外の理由で止まった受付済みの試行を、起動せずに失敗で閉じる。
+ * 再開済みの試行は前回起動の欄を残し、保全中の技術記録と照合できるようにする。
+ */
+export function failWorkAttemptBeforeLaunch(
+  attempt: WorkAttempt,
+  failureReason: string,
+): WorkAttempt {
+  const { reviewWait, reviewResume, ...base } = attempt;
+  return {
+    ...base,
+    state: "terminal",
+    outcome: "failed",
+    failureReason,
+    ...terminalReview(reviewWait ?? reviewResume?.wait),
+  };
+}
+
+/** 理由付きの失敗。起動前・起動直前に止まった試行を表す。 */
+export function isWorkFailedBeforeLaunch(attempt: WorkAttempt) {
+  return (
+    attempt.state === "terminal" &&
+    attempt.outcome === "failed" &&
+    attempt.failureReason !== undefined
+  );
 }
 
 export function stopWorkAttemptReview(

@@ -3,7 +3,7 @@
  * @trace ARCH-000015
  * @boundary 検証の起動と同じ試行の終了待ち。外部送信の承認・物理資源の不存在確認・削除は呼出し側が扱う。
  */
-import { startWorkspaceWorkAttempt } from "@qual-lab/crdd-coordinator";
+import { evaluateWorkspaceHead } from "@qual-lab/crdd-coordinator";
 import {
   cancelAuthorizedWorkAttempt,
   readWorkAttemptState,
@@ -65,7 +65,7 @@ export async function runWorkspaceTrialAttempt(
   access: ResolvedWorkAccess,
   target: TrialTarget,
   signal: AbortSignal,
-  confirmPrincipal: () => boolean,
+  confirmPrincipal: () => boolean | "unknown",
 ) {
   const authority = {
     root: access.root,
@@ -74,7 +74,8 @@ export async function runWorkspaceTrialAttempt(
   };
   const unknown = { status: "unconfirmed" } as const;
   const readAttempt = () => {
-    if (!confirmPrincipal()) return undefined;
+    // 判定不能も本人の確認として扱わない。
+    if (confirmPrincipal() !== true) return undefined;
     const result = readWorkAttemptState(
       { ...authority, revalidate: access.authorizeWorkRead },
       target.taskId,
@@ -91,12 +92,24 @@ export async function runWorkspaceTrialAttempt(
   };
   try {
     // Coordinator内の再確認だけでは、その前の実行枠の確保を止められない。
-    if (!confirmPrincipal()) return unknown;
+    if (confirmPrincipal() !== true) return unknown;
+    // 合成の作業領域では指定の試行だけが待機行列にある。取り出し役と同じ一回の評価で起動する。
     const launch = signal.aborted
       ? null
-      : await startWorkspaceWorkAttempt(authority, target, signal, {
-          confirmPrincipal,
-        });
+      : await evaluateWorkspaceHead(
+          authority,
+          target.workspaceId,
+          signal,
+          () => ({ status: "allowed", access: authority, confirmPrincipal }),
+        );
+    if (
+      launch?.status === "started" &&
+      (launch.target.taskId !== target.taskId ||
+        launch.target.attemptId !== target.attemptId)
+    ) {
+      await launch.completion.catch(() => {});
+      return unknown;
+    }
     const completed =
       launch?.status === "started" ? await launch.completion : launch;
     if (completed?.status === "unconfirmed") return completed;

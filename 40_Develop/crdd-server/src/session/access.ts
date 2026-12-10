@@ -723,14 +723,18 @@ export async function openSharedExecutionAccess(
   options?: Readonly<{
     captureOriginConfiguration: true;
     readAdmittedOrigin?: () => string | null;
+    /** 本人・権限・登録・連携を確認したうえでの拒否でnullを返す時に呼ぶ。観測できない場合は呼ばない。 */
+    onRefused?: () => void;
   }>,
 ): Promise<SharedExecutionAccess | null> {
-  if (
-    (permission !== "read" && permission !== "write") ||
-    signal.aborted ||
-    session.isCurrent?.() === false
-  )
+  const { onRefused, ...resolution } = options ?? {};
+  const refuse = () => {
+    onRefused?.();
     return null;
+  };
+  if ((permission !== "read" && permission !== "write") || signal.aborted)
+    return null;
+  if (session.isCurrent?.() === false) return refuse();
   const initial =
     admittedRepository ??
     (await resolveSharedRepositories(
@@ -739,16 +743,17 @@ export async function openSharedExecutionAccess(
       signal,
       repositoryId,
       permission,
-      { allowUnrelatedRevision: true, ...options },
+      { allowUnrelatedRevision: true, ...resolution },
     ));
-  if (!initial) return null;
+  // 観測できない場合は例外になる。nullは本人の失効・連携なし・権限なしの確定した結果。
+  if (!initial) return refuse();
   const selected = initial.repositories[0];
   if (
     selected?.repositoryId !== repositoryId ||
     (permission === "write" && !initial.canWrite(repositoryId)) ||
     (projectId !== null && selected.manifest.projectId !== projectId)
   )
-    return null;
+    return refuse();
   const captured = () => initial.readCapturedOrigin?.(selected) ?? null;
   const readAuthorizedOrigin = options
     ? captured
@@ -757,13 +762,19 @@ export async function openSharedExecutionAccess(
   if (!address) return null;
   const host = selected.hostedRepository;
   const gitHost = session.readGitHost(host.host);
-  if (!gitHost?.acceptsReference(host)) return null;
+  if (!gitHost?.acceptsReference(host)) return refuse();
   const binding = JSON.stringify(host);
   const admittedManifest = JSON.stringify(selected.manifest);
   const authorizedAtAdmission = () =>
     session.isCurrent?.() !== false &&
     session.principal.expiresAt > Date.now() &&
     initial.hostCredentialIsCurrent(host.host);
+  if (
+    session.isCurrent?.() === false ||
+    session.principal.expiresAt <= Date.now()
+  )
+    return refuse();
+  // 連携のトークンだけが入れ替わった場合は、確定した拒否ではなく判定不能として扱う。
   if (!authorizedAtAdmission()) return null;
   const client = session.openExecution?.(host.host);
   if (!client) return null;

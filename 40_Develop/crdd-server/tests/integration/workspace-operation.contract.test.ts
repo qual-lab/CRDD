@@ -23,6 +23,7 @@ import test, { type TestContext } from "node:test";
 import { deflateSync } from "node:zlib";
 import {
   admitAuthorizedWorkAttempt,
+  cancelAuthorizedWorkAttempt,
   answerAuthorizedWorkDecision,
   applyAuthorizedWorkDecision,
   closeAuthorizedWorkDecision,
@@ -1337,6 +1338,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
   );
   assert.equal(task.status, "created");
   const admittedInput = {
+    requester: { kind: "local", principalId: authority.principalId },
     kind: "task",
     taskId: task.id,
     workspaceId: id,
@@ -1372,14 +1374,26 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     status: "completed",
     value: { status: "blocked", reason: "workspace_busy" },
   });
-  const redelivered = admitAuthorizedWorkAttempt(
+  // 単発Taskの再受付は撤去済み。受付の確定が不明な試行は取り消し、新しい試行で開始し直す。
+  assert.deepEqual(
+    admitAuthorizedWorkAttempt(authority, admittedInput, () => true),
+    { status: "blocked", reason: "task_in_use" },
+  );
+  assert.deepEqual(
+    cancelAuthorizedWorkAttempt(authority, {
+      taskId: task.id,
+      attemptId: accepted.attemptId,
+      workspaceId: id,
+    }),
+    { status: "cancelled", taskId: task.id, attemptId: accepted.attemptId },
+  );
+  const restarted = admitAuthorizedWorkAttempt(
     authority,
     admittedInput,
     () => true,
   );
-  assert.equal(redelivered.status, "queued");
-  assert.equal(redelivered.attemptId, accepted.attemptId);
-  assert.equal(redelivered.resumed, true);
+  assert.equal(restarted.status, "queued");
+  assert.notEqual(restarted.attemptId, accepted.attemptId);
   const recoveryEntries = path.join(root, ".crdd", "recovery");
   const queueBeforeRecoveryLoss = fs.readFileSync(queue, "utf8");
   fs.renameSync(recoveryEntries, `${recoveryEntries}.retained`);
@@ -1421,7 +1435,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     {
       kind: "continuation",
       target: { kind: "task", id: admittedInput.taskId },
-      basis: { taskId: admittedInput.taskId, attemptId: accepted.attemptId },
+      basis: { taskId: admittedInput.taskId, attemptId: restarted.attemptId },
       question: "停止した試行を再開しますか",
     },
     () => true,
@@ -1818,6 +1832,7 @@ test("分割保存のIsolation作成はGit確定後にだけ専用Queueを公開
     admitAuthorizedWorkAttempt(
       authority,
       {
+        requester: { kind: "local", principalId: authority.principalId },
         kind: "objective",
         objectiveId,
         workspaceId: coordinating,
@@ -2046,6 +2061,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
     root: { directory: root },
     revalidate: allowed,
     projectId: "fixture",
+    requester: { kind: "local", principalId: "fixture" } as const,
     authorizeWorkRead: allowed,
     authorizeWorkWrite: allowed,
     canOfferWorkActions: allowed,
@@ -2105,6 +2121,7 @@ test("受付中にマージ競合が始まってもObjectiveは動かず、通�
     const admitted = admitAuthorizedWorkAttempt(
       access,
       {
+        requester: { kind: "local", principalId: access.principalId },
         kind: "task",
         taskId,
         workspaceId,
@@ -2280,6 +2297,10 @@ for (const action of ["admit", "resumeObjective"] as const) {
           ...createWorkStorageTarget(repo.capability, root, "fixture"),
           ...authority,
           projectId: "fixture",
+          requester: {
+            kind: "local",
+            principalId: authority.principalId,
+          } as const,
           authorizeWorkRead: allowed,
           authorizeWorkWrite: allowed,
           canOfferWorkActions: allowed,
@@ -2596,6 +2617,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     admitAuthorizedWorkAttempt(
       authority,
       {
+        requester: { kind: "local", principalId: authority.principalId },
         kind: "task",
         taskId: task.id,
         workspaceId: "direct",
@@ -2719,6 +2741,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     admitAuthorizedWorkAttempt(
       authority,
       {
+        requester: { kind: "local", principalId: authority.principalId },
         kind: "task",
         taskId: task.id,
         workspaceId: "direct",
@@ -3508,6 +3531,7 @@ test("競合中のDirectとIsolationはレビュー準備と回収でGitの状�
         root: { directory: root },
         revalidate: allowed,
         projectId: "fixture",
+        requester: { kind: "local", principalId: "fixture" } as const,
         authorizeWorkRead: allowed,
         authorizeWorkWrite: allowed,
         canOfferWorkActions: allowed,

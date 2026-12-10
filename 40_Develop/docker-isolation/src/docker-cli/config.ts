@@ -7,6 +7,28 @@
 import fs from "node:fs";
 import path from "node:path";
 
+const executionConfigDirectory = "docker-cli-config";
+export const dockerRecoveryConfigPrefix = "docker-recovery-config-";
+
+/** 検査済みの管理領域で、旧Docker子が使う可能性のある設定が残っていないことを読む。 */
+export function observeDockerCommandConfigsAbsent(directory: string): boolean {
+  try {
+    const identity = observeDockerDirectoryIdentity(directory);
+    const names = fs.readdirSync(directory);
+    return (
+      names.every((entry) => {
+        const name = entry.toLowerCase();
+        return (
+          name !== executionConfigDirectory &&
+          !name.startsWith(dockerRecoveryConfigPrefix)
+        );
+      }) && observeDockerDirectoryIdentity(directory) === identity
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 使用Directoryの元実体を識別する。
  *
@@ -99,7 +121,7 @@ export function observeDockerEmptyMountIdentity(
  * @concurrency recursive作成を使わず既存名を拒否する。
  */
 export function createDockerCliConfig(managementPath: string) {
-  const directory = path.join(managementPath, "docker-cli-config");
+  const directory = path.join(managementPath, executionConfigDirectory);
   fs.mkdirSync(directory, { recursive: false, mode: 0o700 });
   const realDirectory = fs.realpathSync(directory);
   if (realDirectory !== directory)
@@ -132,4 +154,47 @@ export function verifyDockerCliConfig(directory: string, identity: string) {
     observeDockerDirectoryIdentity(directory) !== identity
   )
     throw new Error("docker_effect_config_replaced");
+}
+
+/**
+ * 停止下の明示回復で、元の実行が残した固定名の空configだけを片付ける。
+ *
+ * @responsibility 既存の固定名configが空の実Directoryである場合だけ除去し、不存在を確認する。
+ * @trace ARCH-000008
+ * @input managementPath: 上位が元の借用管理領域と照合したcanonicalな所在。
+ * @returns 固定名configの不存在を確認できた場合だけtrue。
+ * @precondition 上位が全利用者の停止と管理領域の実体を確認済みである。
+ * @postcondition 固定名config以外を変更しない。中身があるconfigは保持する。
+ * @effect 空Directoryを一つ削除し得る。
+ * @failure Link・非Directory・中身あり・置換・観測不能はfalse。
+ * @invariant 見回り（自動回収）からは使用しない。回復用の一意名configは対象外。
+ * @boundary 借用管理領域の固定名configと現在Filesystem。
+ * @security Linkを辿らず、認証configを読まない。
+ * @concurrency 削除の前後で同じ実体と不存在を再観測する。
+ */
+export function removeStoppedDockerCliConfig(managementPath: string): boolean {
+  const directory = path.join(managementPath, executionConfigDirectory);
+  try {
+    try {
+      fs.lstatSync(directory);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException)?.code === "ENOENT";
+    }
+    const identity = observeDockerDirectoryIdentity(directory);
+    if (
+      fs.realpathSync(directory) !== directory ||
+      fs.readdirSync(directory).length !== 0 ||
+      observeDockerDirectoryIdentity(directory) !== identity
+    )
+      return false;
+    fs.rmdirSync(directory);
+    try {
+      fs.lstatSync(directory);
+      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException)?.code === "ENOENT";
+    }
+  } catch {
+    return false;
+  }
 }

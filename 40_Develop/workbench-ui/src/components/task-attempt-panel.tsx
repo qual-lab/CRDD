@@ -19,15 +19,22 @@ import {
   readLatestWorkTaskAttempt,
   readWorkTaskAttempt,
   readWorkTaskPage,
-  readWorkTaskStartAvailability,
   readWorkWorkspacePage,
 } from "../api/view.ts";
 import { EmptyState } from "./elements.ts";
+import {
+  useWorkDefinitionDetail,
+  workDefinitionChangeMessages,
+  type WorkDefinitionChangeResult,
+  WorkDefinitionControls,
+} from "./work-definition-controls.tsx";
 
 const attemptLabels = {
   accepted: "受付済み",
   dispatching: "引渡し中",
   interrupted: "実行プロセスの中断を検出（回収未確認）",
+  recovering: "中断を検出（回収中）",
+  unconfirmed: "自動回収を確認できません",
   paused: "停止確認済み",
   completed: "完了",
   failed: "失敗",
@@ -42,6 +49,81 @@ export function workAttemptStatusLabel(
       ? "中断確定（回収済み）"
       : attemptLabels[attempt.outcome];
   return attemptLabels[attempt.executionObservation ?? attempt.state];
+}
+
+const failureReasonLabels: Readonly<Record<string, string>> = {
+  workspace_submodule_fetch_required:
+    "子リポジトリに必要なコミットがありません",
+  workspace_submodule_version_mismatch:
+    "子リポジトリの版が親の指定と異なります",
+  workspace_submodule_head_missing: "子リポジトリのHEADを確認できません",
+  workspace_unavailable: "作業領域を使えません",
+  workspace_changed: "起動直前に作業領域が変わりました",
+  start_authorization_lapsed: "開始した利用者の権限が失効しました",
+  start_authorization_unobservable:
+    "開始した利用者または作業領域を再確認できず、起動を中止しました",
+  work_execution_plan_unavailable: "AIの選定または実行環境を確定できません",
+  work_host_creation_failed: "実行環境を作成できませんでした",
+  work_execution_mount_unavailable: "作業領域を実行環境へ接続できませんでした",
+};
+const waitingReasonLabels: Readonly<Record<string, string>> = {
+  workspace_busy: "作業領域が使用中のため待機中",
+  attempt_not_next: "先に実行する試行があるため待機中",
+  objective_paused: "Objectiveが一時停止中のため待機中",
+};
+
+/** 起動できなかった理由、又は待ち直している理由を表示用の文へ変える。未知の理由はコードのまま示す。 */
+export function workAttemptReasonLabel(
+  attempt: NonNullable<WorkObjectiveProgress["tasks"][number]["attempt"]>,
+) {
+  if (attempt.state === "terminal" && attempt.failureReason)
+    return ` / ${failureReasonLabels[attempt.failureReason] ?? "起動前に停止"}（${attempt.failureReason}）`;
+  const waiting =
+    attempt.state === "accepted" && "waitingReason" in attempt
+      ? attempt.waitingReason
+      : undefined;
+  return typeof waiting === "string"
+    ? ` / ${waitingReasonLabels[waiting] ?? waiting}`
+    : "";
+}
+
+/** 回収未確認の観測だけに、再実行ではなく既存の回復手順を案内する。 */
+export function WorkAttemptRecoveryGuidance({
+  attempt,
+}: Readonly<{
+  attempt: NonNullable<WorkObjectiveProgress["tasks"][number]["attempt"]>;
+}>) {
+  if (attempt.state === "terminal" && attempt.executionEffects === "unknown")
+    return (
+      <p>試行の中断は確定しました。外部送信や書込みが発生したかは不明です。</p>
+    );
+  if (
+    attempt.state === "dispatching" &&
+    attempt.executionObservation === "recovering"
+  )
+    return <p>元の試行を回収しています。同じ作業を再実行しないでください。</p>;
+  if (
+    attempt.state !== "dispatching" ||
+    (attempt.executionObservation !== "interrupted" &&
+      attempt.executionObservation !== "unconfirmed")
+  )
+    return null;
+  return (
+    <p>
+      同じ作業を再実行せず、試行ID（{attempt.attemptId}
+      ）を管理担当者に伝え、既存の回復手順で確認を依頼してください。
+      {attempt.recoveryId ? (
+        <>
+          管理担当者は停止状態を確認してから
+          <code>coordinator recovery inspect {attempt.recoveryId}</code>{" "}
+          を使います。
+        </>
+      ) : (
+        "回復IDを確認できないため、管理担当者に回復記録の確認を依頼してください。"
+      )}
+      回収の完了や外部送信・書込みの有無は確認できていません。
+    </p>
+  );
 }
 
 export function workAttemptReviewLabel(
@@ -186,8 +268,6 @@ export const actionMessages = {
   pending: "操作を送信しています。",
   cancelled: "試行を取り消しました。",
   accepted: "受け付けました。起動・完了は進捗で確認してください。",
-  resumed:
-    "元の試行を待機行列に戻しました。起動・完了は最新状態で確認してください。",
   paused: "調停を一時停止しました。引渡し済みの試行は続行します。",
   ended: "調停を終了し、作業領域を解放しました。Taskの結果は変わりません。",
   deleted: "Objectiveと所属するTaskを削除しました。",
@@ -196,6 +276,12 @@ export const actionMessages = {
   rejected:
     "要求は受け付けられませんでした。権限と最新の進捗を確認してください。",
   busy: "混雑のため操作は始まりませんでした。少し待ってから再試行できます。",
+  workspace_submodule_fetch_required:
+    "サブモジュールの子に必要なコミットが手元にありません。子で取得（git fetch）してから開始し直してください。",
+  workspace_submodule_version_mismatch:
+    "作業領域のサブモジュールの子が固定の版と異なり、変更があるため戻せません。子の変更を片付けてから開始し直してください。",
+  workspace_submodule_head_missing:
+    "サブモジュールの子にHEADがありません。git submodule update --checkout で子を戻してから開始し直してください。",
   unknown:
     "操作結果を確認できません。同じ要求を再送せず、最新の進捗を確認してください。",
 };
@@ -322,6 +408,18 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
   const [cursor, setCursor] = useState("");
   const [selected, setSelected] = useState("");
   const [revision, setRevision] = useState(0);
+  const actionScope = JSON.stringify([
+    repositoryId,
+    browserSession,
+    generation,
+    selected,
+    cursor,
+    props.canWrite,
+  ]);
+  const [definitionNotice, setDefinitionNotice] = useState<{
+    scope: string;
+    result: WorkDefinitionChangeResult;
+  }>();
   const scope = JSON.stringify([cursor, revision, refresh]);
   const [page, setPage] = useState<{
     scope: string;
@@ -368,7 +466,10 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
           単発Task
           <select
             value={chosen?.taskId ?? ""}
-            onChange={(event) => setSelected(event.target.value)}
+            onChange={(event) => {
+              setDefinitionNotice(undefined);
+              setSelected(event.target.value);
+            }}
           >
             <option value="">Taskを選択</option>
             {tasks.map((task) => (
@@ -401,12 +502,21 @@ export function StandaloneTaskActivity(props: TaskPanelContext) {
       <button type="button" onClick={() => setRevision((value) => value + 1)}>
         Task一覧を更新
       </button>
+      {definitionNotice?.scope === actionScope && (
+        <p role="status">
+          {workDefinitionChangeMessages[definitionNotice.result]}
+        </p>
+      )}
       {chosen && (
         <StandaloneTaskAttempt
           key={chosen.taskId}
           {...props}
           taskId={chosen.taskId}
           title={chosen.title}
+          onDefinitionChange={(result) => {
+            setDefinitionNotice({ scope: actionScope, result });
+            setRevision((value) => value + 1);
+          }}
         />
       )}
     </section>
@@ -422,13 +532,17 @@ function StandaloneTaskAttempt({
   generation,
   taskId,
   title,
-}: TaskPanelContext & { taskId: string; title: string }) {
+  onDefinitionChange,
+}: TaskPanelContext & {
+  taskId: string;
+  title: string;
+  onDefinitionChange: (result: WorkDefinitionChangeResult) => void;
+}) {
   const [revision, setRevision] = useState(0);
   const scope = JSON.stringify([revision, refresh]);
   const [attempt, setAttempt] = useState<{
     scope: string;
     value: Awaited<ReturnType<typeof readLatestWorkTaskAttempt>> | undefined;
-    canStartNew: boolean;
   }>();
   const [notice, setNotice] = useState<keyof typeof actionMessages>();
   const active = useRef<AbortController | null>(null);
@@ -443,37 +557,32 @@ function StandaloneTaskAttempt({
     const controller = new AbortController();
     const publish = (
       value: Awaited<ReturnType<typeof readLatestWorkTaskAttempt>> | undefined,
-      canStartNew = false,
     ) => {
       if (
         !controller.signal.aborted &&
         generation === readWorkbenchConnectionGeneration()
       )
-        setAttempt({ scope, value, canStartNew });
+        setAttempt({ scope, value });
     };
     void readLatestWorkTaskAttempt(
       repositoryId,
       taskId,
       controller.signal,
       browserSession,
-    ).then(
-      async (value) => {
-        publish(value);
-        if (!canWrite || (value !== null && value.state !== "terminal")) return;
-        if (
-          await readWorkTaskStartAvailability(
-            repositoryId,
-            taskId,
-            controller.signal,
-            browserSession,
-          ).catch(() => false)
-        )
-          publish(value, true);
-      },
-      () => publish(undefined),
-    );
+    ).then(publish, () => publish(undefined));
     return () => controller.abort();
-  }, [repositoryId, taskId, scope, browserSession, generation, canWrite]);
+  }, [repositoryId, taskId, scope, browserSession, generation]);
+  const detail = useWorkDefinitionDetail(
+    {
+      repositoryId,
+      browserSession,
+      generation,
+      kind: "task",
+      id: taskId,
+      revision: scope,
+    },
+    canWrite,
+  );
   const current = attempt?.scope === scope ? attempt : undefined;
   const value = current?.value;
   const busy = notice === "pending";
@@ -524,6 +633,7 @@ function StandaloneTaskAttempt({
           {value.state === "terminal" &&
             value.reason === "independent_review_not_approved" &&
             " / 独立レビューで未承認"}
+          {workAttemptReasonLabel(value)}
         </p>
       )}
       {value?.state === "terminal" && value.reviewDetails && (
@@ -532,43 +642,37 @@ function StandaloneTaskAttempt({
           <WorkAttemptReviewReport report={value.reviewDetails} />
         </details>
       )}
+      {value && <WorkAttemptRecoveryGuidance attempt={value} />}
       {notice && <p role="status">{actionMessages[notice]}</p>}
       <button type="button" disabled={busy} onClick={refreshAttempt}>
         試行を更新
       </button>
-      {canWrite && current?.canStartNew && (
-        <WorkWorkspaceStart
-          key={JSON.stringify([scope, workspaceRefresh])}
-          repositoryId={repositoryId}
-          browserSession={browserSession}
-          busy={busy}
-          label={value === null ? "Taskを開始" : "新しい試行を開始"}
-          onStart={(workspaceId) =>
-            void send({ kind: "startTask", taskId, workspaceId })
-          }
+      {canWrite && (
+        <WorkDefinitionControls
+          {...{
+            repositoryId,
+            browserSession,
+            generation,
+            detail,
+            busy,
+            onResult: onDefinitionChange,
+          }}
         />
       )}
-      {canWrite && value?.availableActions.includes("start") && (
-        <>
-          <p id="waiting-task-start-help">
-            未引渡しなら同じ試行を起動します。すでに終了していれば、新しい試行を受け付けます。
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            aria-describedby="waiting-task-start-help"
-            onClick={() =>
-              void send({
-                kind: "startTask",
-                taskId,
-                workspaceId: value.workspaceId,
-              })
+      {canWrite &&
+        (value === null || value?.state === "terminal") &&
+        detail?.availableActions.some((action) => action === "start") && (
+          <WorkWorkspaceStart
+            key={JSON.stringify([scope, workspaceRefresh])}
+            repositoryId={repositoryId}
+            browserSession={browserSession}
+            busy={busy}
+            label={value === null ? "Taskを開始" : "新しい試行を開始"}
+            onStart={(workspaceId) =>
+              void send({ kind: "startTask", taskId, workspaceId })
             }
-          >
-            Taskを開始
-          </button>
-        </>
-      )}
+          />
+        )}
       {canWrite && value?.availableActions.includes("cancel") && (
         <button
           type="button"

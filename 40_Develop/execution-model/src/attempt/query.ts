@@ -17,15 +17,22 @@ import { isResourceId } from "../store/value.ts";
 import { loadTask } from "../task/record.ts";
 import type {
   CaptureWorkAttemptProcess,
+  OwnedWorkLaunch,
   WorkAttemptProcess,
 } from "../workspace/identity.ts";
-import { readWorkAttemptProcess } from "./observation.ts";
+import { deriveWorkAttemptWaitingReason } from "./handoff.ts";
 import {
-  canCancelSavedWorkAttempt,
-  canDeliverSavedWorkAttempt,
-} from "./transition.ts";
+  type CaptureWorkRecoveryReference,
+  isWorkOwnerUnconfirmed,
+  projectWorkInterruption,
+  readWorkAttemptProcess,
+} from "./observation.ts";
+import { canCancelSavedWorkAttempt } from "./transition.ts";
 import type { WorkReviewFinding } from "./types.ts";
-import { projectTerminalWorkReview } from "./validation.ts";
+import {
+  projectTerminalWorkFailure,
+  projectTerminalWorkReview,
+} from "./validation.ts";
 
 /** 指定IDと、同じTaskの最後に保存された試行を区別する。 */
 type AttemptSelection = Readonly<{ id: string }> | "latest";
@@ -37,7 +44,7 @@ export function readWorkAttemptState(
   attemptId: string,
 ) {
   return readWorkAttempt(access, taskId, { id: attemptId }, (task, attempt) =>
-    projectWorkAttempt(task, attempt, undefined, false),
+    projectWorkAttempt(task, attempt, undefined),
   );
 }
 
@@ -52,22 +59,26 @@ export function readWorkAttemptDetail(
   taskId: string,
   attemptId: string | undefined,
   canOfferActions?: () => boolean,
-  hasExecutionOwner = false,
   captureProcess?: CaptureWorkAttemptProcess,
+  ownerUnconfirmed?: (owner: OwnedWorkLaunch) => boolean,
+  captureReference?: CaptureWorkRecoveryReference,
 ) {
   let candidate: WorkAttemptProcess | undefined;
   const result = readWorkAttempt(
     access,
     taskId,
     attemptId === undefined ? "latest" : { id: attemptId },
-    (task, attempt, store) => {
+    (task, attempt, store, source) => {
       if (captureProcess)
         candidate = readWorkAttemptProcess(store, task.id, attempt);
       const projection = projectWorkAttempt(
         task,
         attempt,
         canOfferActions,
-        hasExecutionOwner,
+        isWorkOwnerUnconfirmed(store, task.id, attempt, ownerUnconfirmed),
+        store,
+        source,
+        captureReference,
       );
       const stored =
         attempt.state === "terminal" ? attempt.reviewDetails : undefined;
@@ -103,28 +114,47 @@ function projectWorkAttempt(
   task: AttemptTask,
   attempt: SavedWorkAttempt,
   canOfferActions: (() => boolean) | undefined,
-  hasExecutionOwner: boolean,
+  ownerUnconfirmed = false,
+  store?: ReturnType<typeof observeWorkRecords>,
+  source?: ReturnType<typeof loadTask>,
+  captureReference?: CaptureWorkRecoveryReference,
 ) {
-  const actions: ("cancel" | "start")[] = [];
+  const actions: "cancel"[] = [];
+  const releasePending = attempt.interruption?.phase === "release_ready";
   if (canOfferActions?.()) {
-    if (canCancelSavedWorkAttempt(attempt)) actions.push("cancel");
     if (
-      hasExecutionOwner &&
-      task.objectiveId === null &&
-      attempt.origin === "task" &&
-      canDeliverSavedWorkAttempt(attempt, "redeliver")
+      !attempt.interruption &&
+      !ownerUnconfirmed &&
+      canCancelSavedWorkAttempt(attempt)
     )
-      actions.push("start");
+      actions.push("cancel");
   }
+  // 待機理由は詳細照会だけで求める。保存せず、照会ごとの観測値とする。
+  const waitingReason =
+    store && attempt.state === "accepted"
+      ? deriveWorkAttemptWaitingReason(store.repositoryRoot, task.id, attempt)
+      : undefined;
   return {
     status: "available",
     value: {
       taskId: task.id,
       attemptId: attempt.id,
       workspaceId: attempt.workspaceId,
-      state: attempt.state,
-      ...(attempt.state === "terminal" && { outcome: attempt.outcome }),
-      ...(attempt.state === "terminal" && projectTerminalWorkReview(attempt)),
+      state: releasePending ? ("dispatching" as const) : attempt.state,
+      ...(waitingReason && { waitingReason }),
+      ...projectWorkInterruption(
+        attempt,
+        ownerUnconfirmed,
+        store && source && { store, taskId: task.id, source, captureReference },
+      ),
+      ...(attempt.state === "terminal" &&
+        !releasePending && { outcome: attempt.outcome }),
+      ...(attempt.state === "terminal" &&
+        !releasePending &&
+        projectTerminalWorkReview(attempt)),
+      ...(attempt.state === "terminal" &&
+        !releasePending &&
+        projectTerminalWorkFailure(attempt)),
       ...(canOfferActions && { availableActions: actions }),
     },
   } as const;
@@ -134,6 +164,7 @@ type AttemptProjection<T> = (
   task: AttemptTask,
   attempt: SavedWorkAttempt,
   store: ReturnType<typeof observeWorkRecords>,
+  source: ReturnType<typeof loadTask>,
 ) => T;
 type AttemptReadResult = Readonly<{ status: string; reason?: string }>;
 
@@ -179,14 +210,15 @@ function readScopedWorkAttempt<T extends AttemptReadResult>(
       const file = store.taskFile(taskId);
       if (absent(file) && current() && absent(file))
         return { status: "missing" } as const;
-      const { task } = loadTask(file, taskId);
+      const source = loadTask(file, taskId);
+      const { task } = source;
       const attempt =
         selection === "latest"
           ? task.attempts.at(-1)
           : task.attempts.find(({ id }) => id === selection.id);
       if (!current()) return unavailable;
       if (!attempt) return { status: "missing" } as const;
-      return project(task, attempt, store);
+      return project(task, attempt, store, source);
     },
     reportObservation && { reportObservation },
   );

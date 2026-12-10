@@ -7,13 +7,17 @@
  * @boundary loopback HTTPとServer公開入口。実AI・Dockerは使わない。
  */
 import assert from "node:assert/strict";
-import type { IncomingMessage } from "node:http";
+import { randomUUID } from "node:crypto";
+import { type IncomingMessage, Server } from "node:http";
+import { createConnection } from "node:net";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { fromJsonSchema } from "@modelcontextprotocol/server";
 import { resolveVerifiedRepositoryRootFromWorkingDirectory } from "@qual-lab/crdd-version-control";
 import { startWorkbench } from "../../src/app.ts";
 import { ConfiguredGitHosts } from "../../src/git-host/configuration.ts";
+import { createWorkAttemptRuns } from "../../src/service/attempt.ts";
+import { observeWorkServerOwner } from "../../src/service/attempt-owner.ts";
 import { executionHttpOperations } from "../../src/transport/catalog.ts";
 import {
   RequestBodyTooLarge,
@@ -29,6 +33,226 @@ import { assertManagementResponse } from "../support/workbench-wire.ts";
 const repositoryRoot = resolveVerifiedRepositoryRootFromWorkingDirectory(
   import.meta.dirname,
 );
+
+/** 同じホストかつ接続拒否または実際の自己保持だけを中断候補にする。 @trace ERB-IT-021 */
+test("回収候補の観測は接続拒否と自己保持だけを中断にする", async () => {
+  const self = {
+    instanceId: randomUUID(),
+    hostId: "a".repeat(64),
+    address: "127.0.0.1",
+    port: 1234,
+  } as const;
+  const old = { ...self, instanceId: randomUUID(), port: 1235 };
+  const signal = new AbortController().signal;
+  let probes = 0;
+  const refused = async (port: number) => {
+    assert.equal(port, old.port);
+    probes++;
+    return "refused" as const;
+  };
+  assert.equal(
+    await observeWorkServerOwner(
+      { ...old, hostId: "b".repeat(64) },
+      self,
+      () => true,
+      signal,
+      refused,
+    ),
+    "unknown",
+  );
+  assert.equal(
+    await observeWorkServerOwner(self, self, () => true, signal, refused),
+    "unknown",
+  );
+  assert.equal(
+    await observeWorkServerOwner(
+      { ...old, port: self.port },
+      self,
+      () => false,
+      signal,
+      refused,
+    ),
+    "unknown",
+  );
+  assert.equal(
+    await observeWorkServerOwner(
+      { ...old, port: self.port },
+      self,
+      () => true,
+      signal,
+      refused,
+    ),
+    "interrupted",
+  );
+  assert.equal(probes, 0);
+  assert.equal(
+    await observeWorkServerOwner(
+      { ...old, address: "0.0.0.0" },
+      self,
+      () => true,
+      signal,
+      refused,
+    ),
+    "interrupted",
+  );
+  assert.equal(probes, 1);
+  for (const observation of ["connected", "unknown"] as const)
+    assert.equal(
+      await observeWorkServerOwner(
+        old,
+        self,
+        () => true,
+        signal,
+        async () => observation,
+      ),
+      "unknown",
+    );
+  assert.equal(
+    await observeWorkServerOwner(
+      old,
+      self,
+      () => true,
+      signal,
+      async () => {
+        throw Error("network_fixture");
+      },
+    ),
+    "unknown",
+  );
+});
+
+/** 停止中は新しい受付を閉じ、実行系が収束するまでは診断だけを返す。 @trace ERB-IT-021 */
+test("試行とstdioが収束するまで待受けを維持し、新規の受付は停止する", {
+  timeout: 10_000,
+}, async () => {
+  let endAttempts = () => {};
+  let endStdio = () => {};
+  const attempts = new Promise<void>((resolve) => {
+    endAttempts = resolve;
+  });
+  const stdio = new Promise<void>((resolve) => {
+    endStdio = resolve;
+  });
+  let stops = 0;
+  let losses = 0;
+  let reentered: Promise<void> | undefined;
+  const handle = await startWorkbench(
+    { workingDirectory: repositoryRoot, port: 0 },
+    {
+      ...createWorkAttemptRuns(),
+      close: () => {
+        stops++;
+        reentered = handle.close();
+        return attempts;
+      },
+    },
+    {
+      stopStdio: () => {
+        stops++;
+        return stdio;
+      },
+      onListenerLost: () => {
+        losses++;
+      },
+    },
+  );
+  // 停止前のkeep-alive接続は閉じるため、新規接続で停止中の応答を観測する。
+  const freshRequest = (path: string, method = "GET") =>
+    requestTransport(handle.baseUrl, path, method, undefined, {
+      Connection: "close",
+    });
+  try {
+    const before = await freshRequest("/health");
+    assert.equal(before.status, 200);
+    const closing = handle.close();
+    assert.equal(stops, 2);
+    assert.equal(reentered, closing);
+    assert.deepEqual((await freshRequest("/health")).body, before.body);
+    const denied = await freshRequest("/api/session");
+    assert.equal(denied.status, 503);
+    assert.equal(denied.headers.connection, "close");
+    assert.equal((await freshRequest("/mcp", "POST")).status, 503);
+    endAttempts();
+    assert.equal((await freshRequest("/health", "HEAD")).status, 200);
+    endStdio();
+    await closing;
+    await assert.rejects(freshRequest("/health"));
+    assert.equal(losses, 0);
+  } finally {
+    endAttempts();
+    endStdio();
+    await handle.close();
+  }
+});
+
+/** 予期しない待受け停止だけをプロセス所有者へ通知する。 @trace ERB-IT-021 */
+test("予期しない待受け停止で試行の取消を始め、正常終了とは扱わない", {
+  timeout: 10_000,
+}, async (t) => {
+  const nativeListen = Server.prototype.listen;
+  let listener: Server | undefined;
+  const listen = t.mock.method(
+    Server.prototype,
+    "listen",
+    function (this: Server, ...args: unknown[]) {
+      listener = this;
+      return Reflect.apply(nativeListen, this, args);
+    },
+  );
+  const runs = createWorkAttemptRuns();
+  let stops = 0;
+  let losses = 0;
+  let observeListener = () => false;
+  const handle = await startWorkbench(
+    { workingDirectory: repositoryRoot, port: 0 },
+    {
+      ...runs,
+      close: () => {
+        stops++;
+        return runs.close();
+      },
+    },
+    {
+      bindListener: (isCurrent) => {
+        observeListener = isCurrent;
+      },
+      onListenerLost: () => {
+        losses++;
+      },
+    },
+  );
+  let connected: ReturnType<typeof createConnection> | undefined;
+  try {
+    assert.ok(listener);
+    listen.mock.restore();
+    const held = listener;
+    const accepted = new Promise<void>((resolve) =>
+      held.once("connection", () => resolve()),
+    );
+    connected = createConnection({
+      host: "127.0.0.1",
+      port: Number(new URL(handle.baseUrl).port),
+    });
+    connected.on("error", () => {});
+    await accepted;
+    const listenerClosed = new Promise<void>((resolve, reject) => {
+      held.close((error) => (error ? reject(error) : resolve()));
+    });
+    assert.equal(held.listening, false);
+    assert.equal(losses, 0);
+    assert.equal(observeListener(), false);
+    assert.equal(stops, 1);
+    assert.equal(losses, 1);
+    await listenerClosed;
+    await assert.rejects(handle.close(), {
+      message: "workbench_listener_lost",
+    });
+    assert.equal(losses, 1);
+  } finally {
+    connected?.destroy();
+    await handle.close().catch(() => {});
+  }
+});
 
 test("起動のGitホスト有効判定と接続組立ては同じ設定を使う", async () => {
   const disabled = new ConfiguredGitHosts([]);
@@ -690,6 +914,64 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       createTaskUnavailable.properties.details.oneOf[0].properties.reason.enum,
       ["storage_unavailable", "lock_contended"],
     );
+    const bodyCapacityError = { const: "request_body_capacity_unavailable" };
+    const workBodyRoutes = [
+      ["/tasks", "post"],
+      ["/tasks/{taskId}", "patch"],
+      ["/tasks/{taskId}/attempts", "post"],
+      ["/tasks/{taskId}/attempts/{attemptId}/cancel", "post"],
+      ["/objectives", "post"],
+      ["/objectives/{objectiveId}", "patch"],
+      ...["start", "pause", "end", "resume"].map(
+        (action) => [`/objectives/{objectiveId}/${action}`, "post"] as const,
+      ),
+      ["/decisions", "post"],
+      ...["answers", "apply", "close"].map(
+        (action) => [`/decisions/{decisionId}/${action}`, "post"] as const,
+      ),
+      ["/workspaces", "post"],
+      ["/workspaces/{workspaceId}", "patch"],
+      ["/workspaces/{workspaceId}/merge", "post"],
+      ["/workspaces/{workspaceId}/ignore", "post"],
+      ["/workspaces/{workspaceId}/ignore", "delete"],
+    ] as const;
+    for (const [resource, method] of workBodyRoutes) {
+      const unavailable =
+        doc.paths[`${repoRoute}${resource}`][method].responses[503];
+      const { schema } = unavailable.content["application/json"];
+      assert.deepEqual(
+        schema.oneOf,
+        [
+          {
+            type: "object",
+            additionalProperties: false,
+            properties: { error: bodyCapacityError },
+            required: ["error"],
+          },
+          { properties: { error: { not: bodyCapacityError } } },
+        ],
+        resource,
+      );
+      assert.match(
+        unavailable.description,
+        /接続を閉じる。.*Retry-After を返さない/u,
+        resource,
+      );
+    }
+    for (const [resource, method] of [
+      ["/tasks", "get"],
+      ["/tasks/{taskId}", "delete"],
+      ["/objectives/{objectiveId}", "delete"],
+      ["/workspaces/{workspaceId}", "delete"],
+    ] as const) {
+      const unavailable =
+        doc.paths[`${repoRoute}${resource}`][method].responses[503];
+      assert.equal(
+        unavailable.content["application/json"].schema.oneOf,
+        undefined,
+        resource,
+      );
+    }
     const taskPage =
       tasks.get.responses["200"].content["application/json"].schema;
     assert.deepEqual(Object.keys(taskPage.properties), [
@@ -755,6 +1037,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
           properties: Record<string, unknown>;
           required: string[];
         };
+        outputSchema?: { properties: Record<string, unknown> };
       }[];
     };
     const repositoryOperations = Object.entries(
@@ -1092,6 +1375,43 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       detailSchema.properties.availableActions,
       progressSchema.properties.availableActions,
     );
+    assert.deepEqual(detailSchema.properties.availableActions.items.enum, [
+      "pause",
+      "end",
+      "resume",
+      "rename",
+      "update",
+      "delete",
+    ]);
+    assert.equal(detailSchema.properties.availableActions.uniqueItems, true);
+    assert.equal(
+      Object.hasOwn(detailSchema.properties.availableActions, "maxItems"),
+      false,
+    );
+    const taskActionSchema =
+      doc.paths[`${repoRoute}/tasks/{taskId}`].get.responses[200].content[
+        "application/json"
+      ].schema.properties.availableActions;
+    assert.deepEqual(taskActionSchema.items.enum, [
+      "start",
+      "rename",
+      "update",
+      "delete",
+    ]);
+    assert.equal(Object.hasOwn(taskActionSchema, "maxItems"), false);
+    for (const [toolName, schema] of [
+      ["crdd.get_task", taskActionSchema],
+      ["crdd.get_objective", detailSchema.properties.availableActions],
+      [
+        "crdd.get_objective_progress",
+        progressSchema.properties.availableActions,
+      ],
+    ] as const)
+      assert.deepEqual(
+        tools.find(({ name }) => name === toolName)?.outputSchema?.properties
+          .availableActions,
+        schema,
+      );
     assert.equal(objectiveProgress.get.operationId, "get_objective_progress");
     assert.equal(
       objectiveProgress.head.operationId,
@@ -1114,8 +1434,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     const attemptReceipt = doc.paths[taskAttempts].post.responses[202];
     assert.ok(attemptReceipt.headers.Location);
     const receiptSchema = attemptReceipt.content["application/json"].schema;
-    assert.equal(receiptSchema.properties.resumed.const, true);
-    assert.equal(receiptSchema.required.includes("resumed"), false);
+    assert.equal(Object.hasOwn(receiptSchema.properties, "resumed"), false);
     const cancelAttemptSpec =
       doc.paths[`${repoRoute}/tasks/{taskId}/attempts/{attemptId}/cancel`];
     assert.deepEqual(Object.keys(cancelAttemptSpec), ["post"]);
@@ -1144,12 +1463,11 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "404",
       "503",
     ]);
-    const [pendingAttempt, handedAttempt, terminalAttempt, interruptedAttempt] =
+    const [pendingAttempt, handedAttempt, terminalAttempt, interruption] =
       attemptSpec.get.responses[200].content["application/json"].schema.oneOf;
     assert.deepEqual(pendingAttempt.properties.state.enum, ["accepted"]);
     assert.deepEqual(pendingAttempt.properties.availableActions.items.enum, [
       "cancel",
-      "start",
     ]);
     assert.equal(Object.hasOwn(pendingAttempt.properties, "outcome"), false);
     assert.deepEqual(handedAttempt.properties.state.enum, [
@@ -1164,14 +1482,51 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
     assert.equal(terminalAttempt.properties.availableActions.maxItems, 0);
     assert.ok(terminalAttempt.required.includes("outcome"));
     assert.ok(terminalAttempt.properties.outcome.enum.includes("interrupted"));
+    const [interruptedAttempt, linkedRecovery] = interruption.oneOf;
     assert.deepEqual(interruptedAttempt.properties.state.enum, ["dispatching"]);
     assert.deepEqual(interruptedAttempt.properties.executionObservation.enum, [
       "interrupted",
+      "recovering",
+      "unconfirmed",
     ]);
     assert.equal(interruptedAttempt.properties.availableActions.maxItems, 0);
     assert.equal(
       Object.hasOwn(interruptedAttempt.properties, "outcome"),
       false,
+    );
+    assert.equal(
+      Object.hasOwn(interruptedAttempt.properties, "recoveryId"),
+      false,
+    );
+    assert.deepEqual(linkedRecovery.properties.state.enum, ["dispatching"]);
+    assert.deepEqual(linkedRecovery.properties.executionObservation.enum, [
+      "unconfirmed",
+    ]);
+    assert.equal(linkedRecovery.properties.availableActions.maxItems, 0);
+    assert.ok(linkedRecovery.required.includes("recoveryId"));
+    const progressRecovery =
+      progressSchema.properties.tasks.items.properties.attempt.oneOf.at(-1)
+        .oneOf[1];
+    assert.deepEqual(
+      progressRecovery.properties.recoveryId,
+      linkedRecovery.properties.recoveryId,
+    );
+    assert.deepEqual(progressRecovery.properties.executionObservation.enum, [
+      "unconfirmed",
+    ]);
+    assert.ok(progressRecovery.required.includes("recoveryId"));
+    const recoveryPattern = new RegExp(
+      linkedRecovery.properties.recoveryId.pattern,
+      "u",
+    );
+    assert.match("host-operation.OP-012345", recoveryPattern);
+    assert.match(
+      "docker-task.00000000-0000-4000-8000-000000000101",
+      recoveryPattern,
+    );
+    assert.doesNotMatch(
+      "00000000-0000-4000-8000-000000000101",
+      recoveryPattern,
     );
     const merge =
       doc.paths[
@@ -1311,9 +1666,35 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
         for (const response of Object.values<object>(pathItem.head.responses))
           assert.equal(Object.hasOwn(response, "content"), false, name);
       }
-      const { "403": publishedAccess, ...responses } = operation.responses;
-      const { "403": access, ...failures } = row.failures;
+      const {
+        "403": publishedAccess,
+        "503": publishedUnavailable,
+        ...responses
+      } = operation.responses;
+      const { "403": access, "503": unavailable, ...failures } = row.failures;
       assert.deepEqual(responses, { ...row.success, ...failures });
+      if (
+        workBodyRoutes.some(
+          ([resource, method]) =>
+            pathname === `${repoRoute}${resource}` && row.method === method,
+        )
+      ) {
+        const { oneOf: _bodyCapacity, ...publishedSchema } =
+          publishedUnavailable.content["application/json"].schema;
+        assert.deepEqual(
+          publishedSchema,
+          unavailable.content["application/json"].schema,
+        );
+        assert.deepEqual(
+          publishedUnavailable.headers,
+          "headers" in unavailable ? unavailable.headers : undefined,
+        );
+        assert.ok(
+          publishedUnavailable.description.startsWith(unavailable.description),
+        );
+      } else {
+        assert.deepEqual(publishedUnavailable, unavailable);
+      }
       assert.ok(publishedAccess.description.startsWith(access.description));
       assert.match(publishedAccess.description, /git_host_link_required/u);
       assert.deepEqual(

@@ -12,6 +12,7 @@ import {
   type IsolationExecution,
   type ResourceTarget,
   type ResourceInspection,
+  type ResourceInspectionOptions,
   type ResourceCleanupResult,
 } from "@qual-lab/crdd-docker-isolation";
 import type {
@@ -243,7 +244,7 @@ function validateResourceTarget(target: unknown): void {
 export function inspectResources(
   target: ResourceTarget<"snapshot", "inspect">,
   settings: IsolationSettings,
-  options?: Readonly<{ signal?: AbortSignal; stopOnUnknownAbsence?: boolean }>,
+  options?: ResourceInspectionOptions,
 ): ResourceInspection<"snapshot">;
 export function inspectResources(
   target: ResourceTarget<"container">,
@@ -256,7 +257,7 @@ export function inspectResources(
 export function inspectResources(
   target: ResourceTarget,
   settings: IsolationSettings,
-  options?: Readonly<{ signal?: AbortSignal; stopOnUnknownAbsence?: boolean }>,
+  options?: ResourceInspectionOptions,
 ): ResourceInspection {
   validateResourceTarget(target);
   return inspectIsolation(

@@ -134,6 +134,7 @@ import {
   clientSessionOperations,
   executionHttpOperations,
   gitConnectionOperations,
+  hasExecutionRequestBody,
   managementOperations,
   managementSessionOperations,
   milestoneFailures,
@@ -144,6 +145,7 @@ import {
   readWorkDecisionCommand,
   readWorkDecisionListQuery,
   recordListQueryKeys,
+  requestBodyCapacityUnavailable,
   topicMeetingOperations,
   validReadPageLimit,
   workDecisionListFields,
@@ -410,6 +412,7 @@ type WorkbenchAssets = Readonly<{
 export interface ApiServer {
   readonly server: Server;
   handleRequest(handler: AsyncHttpHandler): RequestListener;
+  drainRequests(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -659,9 +662,19 @@ export function createApiServer(): ApiServer {
     connections.add(socket);
     socket.once("close", () => connections.delete(socket));
   });
+  const drainRequests = async () => {
+    const pending = [...pendingRequests];
+    const activeConnections = [...connections];
+    for (const controller of controllers) controller.abort();
+    // 本文の残りを送らない相手がいても、既存の処理の終了待ちを閉じられるようにする。
+    // Listenerは残すので、呼出し側が停止中も許す /health は再接続で取得できる。
+    for (const connection of activeConnections) connection.destroy();
+    await Promise.allSettled(pending);
+  };
   return Object.freeze({
     server,
     handleRequest,
+    drainRequests,
     /**
      * 所有接続を閉じてから保留要求の終了を待つ。
      * @responsibility Listener停止と要求joinを同じHTTP Ownerの終了へ結合する。
@@ -680,18 +693,17 @@ export function createApiServer(): ApiServer {
     close: async () => {
       closing = true;
       let primaryFailure: unknown = null;
+      const drained = drainRequests();
       try {
         await new Promise<void>((resolve, reject) => {
           server.close((error) =>
             error === undefined ? resolve() : reject(error),
           );
-          for (const controller of controllers) controller.abort();
-          for (const connection of connections) connection.destroy();
         });
       } catch (error) {
         primaryFailure = error;
       }
-      await Promise.allSettled([...pendingRequests]);
+      await drained;
       if (primaryFailure !== null) throw primaryFailure;
     },
   });
@@ -1033,7 +1045,10 @@ export function createExecutionDefinitionHandler({
         closeRejectedSharedBody(incoming, response);
       return send(status, payload);
     };
-    const alive = () => !signal.aborted && !response.destroyed;
+    const listenerIsCurrent = () =>
+      workAttemptRuns?.isListenerCurrent?.() ?? true;
+    const alive = () =>
+      !signal.aborted && !response.destroyed && listenerIsCurrent();
     if (!alive()) return;
     const origin = getOrigin();
     if (!origin)
@@ -1054,8 +1069,7 @@ export function createExecutionDefinitionHandler({
       return reply(400, createApiError("invalid_request"));
     const { repositoryId } = ids;
     const write = route.method !== "get";
-    const bodyless =
-      route.method === "delete" && route.operation !== "removeWorkspaceIgnore";
+    const bodyless = write && !hasExecutionRequestBody(route);
     const hosted = accessRoot ? readSharedSession?.(incoming) : null;
     if (accessRoot && !hosted)
       return reply(401, createApiError("login_required"));
@@ -1089,7 +1103,7 @@ export function createExecutionDefinitionHandler({
           : undefined;
       if (hosted && !bodyless && !release) {
         response.setHeader("Connection", "close");
-        return reply(503, createApiError("execution_definition_unavailable"));
+        return reply(503, createApiError(requestBodyCapacityUnavailable));
       }
       try {
         try {
@@ -1098,6 +1112,8 @@ export function createExecutionDefinitionHandler({
             repositoryId,
             true,
             signal,
+            undefined,
+            listenerIsCurrent,
           );
           if (!alive()) return;
           if (observed.status === "unavailable")
@@ -1248,6 +1264,8 @@ export function createExecutionDefinitionHandler({
           repositoryId,
           false,
           signal,
+          undefined,
+          listenerIsCurrent,
         );
         if (observed.status === "unavailable")
           return reply(503, createApiError("execution_definition_unavailable"));
@@ -1258,12 +1276,8 @@ export function createExecutionDefinitionHandler({
         return reply(403, createApiError("execution_definition_unavailable"));
       {
         const id = route.resource === "task" ? ids.taskId : ids.objectiveId;
-        if (
-          (route.operation === "update" &&
-            (Object.keys(input).length !== 1 ||
-              !Object.hasOwn(input, "definition"))) ||
-          (route.operation === "create" && Object.hasOwn(input, "kind"))
-        )
+        // 定義の部分更新はtitleだけ・definitionだけ・両方を同じWriterで検査する。
+        if (route.operation === "create" && Object.hasOwn(input, "kind"))
           return reply(400, createApiError("invalid_request"));
         const authorized = write
           ? access.authorizeWorkWrite

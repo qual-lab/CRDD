@@ -22,6 +22,7 @@ test("判断の読取りと適用は、読込み中に元の許可を失った�
       root: { directory: "no-fixture-storage" },
       principalId: "fixture",
       projectId: "fixture",
+      requester: { kind: "local", principalId: "fixture" } as const,
       prepareDirectory: () => assert.fail("storage_prepared"),
       authorizeWorkRead: kind === "read" ? current : wrongAuthority,
       authorizeWorkWrite: kind === "apply" ? current : wrongAuthority,

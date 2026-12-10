@@ -161,12 +161,11 @@ test("統合Rootは業務操作と単発実行の明示公開集合を保持す�
     "authenticateProvider",
     "containsRecognizedSecretMaterial",
     "containsRecognizedSecretText",
-    "continueWorkspaceObjective",
-    "coordinateWorkspaceObjective",
     "createRepositoryWorkDefinition",
     "deleteRepositoryWorkDefinition",
     "deriveCoordinatorRepositoryBindingId",
     "diagnoseEnvironment",
+    "evaluateWorkspaceHead",
     "executeRepositoryWorkDecision",
     "getAuthenticationStatus",
     "getCapabilities",
@@ -178,6 +177,7 @@ test("統合Rootは業務操作と単発実行の明示公開集合を保持す�
     "readRecovery",
     "readRepositoryNetworkHosts",
     "recoverExecution",
+    "recoverInterruptedWorkResources",
     "repairDockerRuntime",
     "resolveExecutionStorageDirectory",
     "resolveRepositoryExecutionDataPaths",
@@ -185,11 +185,17 @@ test("統合Rootは業務操作と単発実行の明示公開集合を保持す�
     "retainRepair",
     "snapshotPlainArray",
     "snapshotPlainRecord",
-    "startWorkspaceWorkAttempt",
     "updateRepositoryWorkDefinition",
     "validIdentity",
   ]);
-  for (const retired of ["openTaskSession"]) {
+  for (const retired of [
+    "openTaskSession",
+    "dispatchWorkspaceHead",
+    "startWorkspaceWorkAttempt",
+    "closeUnlaunchedWorkAttempt",
+    "coordinateWorkspaceObjective",
+    "continueWorkspaceObjective",
+  ]) {
     assert.equal(Object.hasOwn(coordinatorApi, retired), false, retired);
   }
   assert.equal(
@@ -201,7 +207,7 @@ test("統合Rootは業務操作と単発実行の明示公開集合を保持す�
   assert.equal(typeof readRepositoryAiSelection, "function");
   assert.equal(typeof saveRepositoryAiSelection, "function");
   for (const value of [
-    coordinator.coordinateWorkspaceObjective,
+    coordinator.evaluateWorkspaceHead,
     coordinator.executeRepositoryWorkDecision,
   ])
     assert.equal(typeof value, "function");

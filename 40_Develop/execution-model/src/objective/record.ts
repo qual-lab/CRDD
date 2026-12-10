@@ -4,6 +4,8 @@
  * @trace ARCH-000008
  * @boundary Taskの読取りや定義・調停の更新は行わない。
  */
+import type { WorkRequester } from "../attempt/types.ts";
+import { captureWorkRequester } from "../attempt/validation.ts";
 import { readWorkRecord } from "../store/codec.ts";
 import { isWorkspaceId, isWorkUuid } from "../store/layout.ts";
 import {
@@ -35,16 +37,35 @@ export type WorkObjectiveRecord = Readonly<{
   title: string;
   definition: WorkObjectiveDefinition;
   deleting?: ObjectiveDeletion;
+  /** 直近に開始・再開した利用者。後続の試行は作成時にこの値を写す。 */
+  requester?: WorkRequester;
 }> &
   WorkGraph &
   (
-    | Readonly<{ state: "idle" }>
+    | Readonly<{
+        state: "idle";
+        /** 開始待ちの先頭が起動前に失敗して開始前へ戻った場合の、直前の開始対象。 */
+        released?: Readonly<{ workspaceId: string; first: QueueItem }>;
+      }>
     | Readonly<{
         state: "waiting" | "running" | "paused" | "ended";
         workspaceId: string;
         first: QueueItem;
+        /** 一時停止の理由。開始者の失効で取り出し役が止めた場合だけ持ち、一時停止以外では保持しない。 */
+        pauseReason?: WorkObjectivePauseReason;
       }>
   );
+
+/** 取り出し役が一時停止にした理由。利用者の一時停止には付けない。 */
+export type WorkObjectivePauseReason = "start_authorization_lapsed";
+
+/** 一時停止から外れる記録から、一時停止の理由を除く。 */
+export function withoutPauseReason<T extends object>(objective: T) {
+  const { pauseReason: _pauseReason, ...rest } = objective as T & {
+    pauseReason?: unknown;
+  };
+  return rest as Omit<T, "pauseReason">;
+}
 
 const objectiveDefinitionKeys = new Set(["purpose", "acceptanceCriteria"]);
 
@@ -118,13 +139,24 @@ export function loadObjective(
     (!includeDeleting || (value.state !== "idle" && value.state !== "ended"))
   )
     throw Error("work_objective_deletion_pending");
+  if (
+    Object.hasOwn(value, "requester") &&
+    !captureWorkRequester(value.requester)
+  )
+    throw new Error("work_objective_unconfirmed");
   const graph = captureWorkGraph(
     value.taskIds,
     dependencies === undefined ? [] : dependencies,
   );
   if (!graph) throw new Error("work_graph_unconfirmed");
+  const { pauseReason, ...stored } = value;
+  if (
+    pauseReason !== undefined &&
+    (value.state !== "paused" || pauseReason !== "start_authorization_lapsed")
+  )
+    throw new Error("work_objective_unconfirmed");
   const fields = {
-    ...value,
+    ...stored,
     id,
     title: value.title,
     definition,
@@ -132,10 +164,29 @@ export function loadObjective(
     ...(dependencies !== undefined && { dependencies: graph.dependencies }),
     ...(deleting && { deleting }),
   };
+  const { released } = value;
   if (value.state === "idle") {
-    const objective: WorkObjectiveRecord = { ...fields, state: value.state };
+    if (
+      released !== undefined &&
+      (!isRecord(released) ||
+        Object.keys(released).sort().join(",") !== "first,workspaceId" ||
+        !isWorkspaceId(released.workspaceId) ||
+        !isQueueItem(released.first))
+    )
+      throw new Error("work_objective_unconfirmed");
+    const objective: WorkObjectiveRecord = {
+      ...fields,
+      state: value.state,
+      ...(released !== undefined && {
+        released: {
+          workspaceId: released.workspaceId as string,
+          first: { ...(released.first as QueueItem) },
+        },
+      }),
+    };
     return { bytes, objective };
   }
+  if (released !== undefined) throw new Error("work_objective_unconfirmed");
   if (
     (value.state !== "waiting" &&
       value.state !== "running" &&
@@ -151,6 +202,7 @@ export function loadObjective(
     state: value.state,
     workspaceId: value.workspaceId,
     first: value.first,
+    ...(pauseReason !== undefined && { pauseReason }),
   };
   return { bytes, objective };
 }
@@ -158,4 +210,15 @@ export function loadObjective(
 /** 調停が所有している定義は通常の編集・削除ができない。 */
 export function isObjectiveBusy(state: WorkObjectiveRecord["state"]) {
   return state !== "idle" && state !== "ended";
+}
+
+/** 所属Taskの単独開始に使う、作業領域を選ぶ前に確かめられる条件。 */
+export function rejectTaskStartInObjective(
+  objective: WorkObjectiveRecord,
+  taskId: string,
+) {
+  if (!objective.taskIds.includes(taskId)) return "membership_changed" as const;
+  return isObjectiveBusy(objective.state)
+    ? ("objective_in_use" as const)
+    : null;
 }

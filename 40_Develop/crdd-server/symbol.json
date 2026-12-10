@@ -4,6 +4,12 @@
   "subsystem": "crdd-server",
   "symbols": [
     {
+      "symbolId": "crdd-server.attempt-owner-observation",
+      "kind": "file",
+      "path": "src/service/attempt-owner.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "crdd-server.git-host-startup",
       "kind": "file",
       "path": "src/git-host/configuration.ts",
@@ -684,7 +690,8 @@
         "mcp.runtime-activity-adapter",
         "mcp.access-management.adapter",
         "workbench.management.operations",
-        "mcp.source.src.transports.streamable.http.transport"
+        "mcp.source.src.transports.streamable.http.transport",
+        "crdd-server.execution.work-dispatch"
       ]
     },
     {
@@ -1282,6 +1289,12 @@
       "symbolId": "crdd-server.execution.work-attempt",
       "kind": "file",
       "path": "src/service/attempt.ts",
+      "archIds": ["ARCH-000012"]
+    },
+    {
+      "symbolId": "crdd-server.execution.work-dispatch",
+      "kind": "file",
+      "path": "src/service/dispatch.ts",
       "archIds": ["ARCH-000012"]
     },
     {

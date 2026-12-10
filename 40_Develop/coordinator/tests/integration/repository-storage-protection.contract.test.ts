@@ -33,7 +33,7 @@ import {
   resolveRepositoryExecutionDataPaths,
   verifyOwnedOperationCleanupOutcome,
 } from "../../src/lifecycle/host.ts";
-import { startWorkspaceWorkAttempt } from "../../src/lifecycle/workspace.ts";
+import { dispatchWorkspaceHead } from "../../src/lifecycle/workspace.ts";
 import { hostRecoveryFixtureName } from "../support/contract-assertions.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage-fixture.ts";
 
@@ -42,13 +42,18 @@ test("分割試行は相対Rootのまま保存領域を作らず起動を拒否�
   const mkdir = t.mock.method(fs, "mkdirSync", () =>
     assert.fail("未解決のRootに保存領域を作成した"),
   );
-  const result = await startWorkspaceWorkAttempt(
+  const result = await dispatchWorkspaceHead(
     {
       root: { directory: "./unresolved-repository" },
       principalId: "local.email.fixture@example.invalid",
       revalidate: () => true,
     },
-    { taskId: "fixture", attemptId: "fixture-attempt", workspaceId: "direct" },
+    {
+      taskId: "fixture",
+      attemptId: "fixture-attempt",
+      workspaceId: "direct",
+      origin: "standalone",
+    },
     new AbortController().signal,
   );
   assert.deepEqual(result, {

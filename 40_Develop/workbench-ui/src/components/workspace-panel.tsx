@@ -207,9 +207,14 @@ function WorkspaceRegistrationControls({
       setNotice("独立作業領域を削除しました。");
     } else if (result.status === "renamed")
       setNotice("作業領域の表示名を変更しました。");
-    else if (result.status === "merged")
-      setNotice("表示中のコミットを正本へマージしました。");
-    else if (result.status === "already_integrated")
+    else if (result.status === "merged") {
+      const stale = result.staleSubmodules ?? [];
+      setNotice(
+        stale.length > 0
+          ? `表示中のコミットを正本へマージしました。次のサブモジュールは新しい版へ更新していません（マージ前に別の版だった、または手元に新しい版がない）: ${stale.join(", ")}`
+          : "表示中のコミットを正本へマージしました。",
+      );
+    } else if (result.status === "already_integrated")
       setNotice("表示中のコミットはすでに正本に取り込まれています。");
     else if (result.status === "merge_in_progress")
       setNotice(
