@@ -43,6 +43,7 @@ export {
 } from "./repository/register.ts";
 export {
   observeSharedExecutionBinding,
+  readRegisteredWorkDispatchTargets,
   readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
   resolveSharedAccessCollection,

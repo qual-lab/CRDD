@@ -81,6 +81,7 @@ export async function openFixtureTaskHost(
   const admitted = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,

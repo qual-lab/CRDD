@@ -64,19 +64,31 @@ function inspectStdioFrame(raw: StdioFrame["raw"], size: number): StdioFrame {
  * @input output: Writable、value: SDKの応答文字列。
  * @returns 外部出力callbackが成功した場合だけtrue。
  * @precondition valueは送信する一つのJSON-lines frameである。
- * @postcondition 外部出力callbackの完了まで待つ。
+ * @postcondition 外部出力callbackの完了か、出力先のcloseまで待つ。
  * @effect 指定した外部Writableへbyteを書き込む。
- * @failure 出力callbackのerrorはfalse、同期例外は呼出し側へ伝播する。
+ * @failure 出力callbackのerrorと先行するcloseはfalse、同期例外は呼出し側へ伝播する。
  * @invariant 外部Streamをend・destroyしない。
  * @boundary 外部ProcessまたはTransportとProcess内処理の境界。
  * @security N/A: writeはAuthority、秘密値または信頼判断を扱わない。
  * @concurrency writeは非同期完了と失敗を一つの呼出しLifecycleへ収束させる。
  */
 function writeStdioFrame(output: Writable, value: string) {
-  return new Promise<boolean>((resolve) => {
-    output.write(value, "utf8", (error) =>
-      resolve(error === null || error === undefined),
-    );
+  return new Promise<boolean>((resolve, reject) => {
+    if (output.destroyed) {
+      resolve(false);
+      return;
+    }
+    const closed = () => resolve(false);
+    output.once("close", closed);
+    try {
+      output.write(value, "utf8", (error) => {
+        output.off("close", closed);
+        resolve(error === null || error === undefined);
+      });
+    } catch (error) {
+      output.off("close", closed);
+      reject(error);
+    }
   });
 }
 
@@ -394,7 +406,11 @@ async function runMcpStdioWithHandler(
     input.resume();
     output.on("error", failOutput);
     output.once("close", failOutput);
-    while (!isFailed && (lines.length > 0 || !isInputClosed)) {
+    while (
+      !isFailed &&
+      !signal?.aborted &&
+      (lines.length > 0 || !isInputClosed)
+    ) {
       if (lines.length === 0) {
         await waitForInput();
         continue;
@@ -404,11 +420,12 @@ async function runMcpStdioWithHandler(
       queuedBytes -= frame.size;
       primary = { frame, cancel: null, pendingCancellation: null };
       const bytes = await dispatch(primary);
-      await send(bytes);
+      if (!signal?.aborted) await send(bytes);
       if (frame.id !== null) outstanding.delete(frame.id);
       primary = null;
     }
-    if (pending.trim().length > 0 || didInputError) isFailed = true;
+    if ((!signal?.aborted && pending.trim().length > 0) || didInputError)
+      isFailed = true;
   } catch {
     isFailed = true;
   } finally {

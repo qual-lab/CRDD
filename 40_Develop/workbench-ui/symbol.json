@@ -385,6 +385,12 @@
       ]
     },
     {
+      "symbolId": "workbench.presentation.components.work-definition-controls",
+      "kind": "file",
+      "path": "src/components/work-definition-controls.tsx",
+      "archIds": ["ARCH-000012"]
+    },
+    {
       "symbolId": "workbench.presentation.components.ai-profiles",
       "kind": "file",
       "path": "src/components/ai-selection.tsx",

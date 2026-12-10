@@ -18,6 +18,7 @@ import test from "node:test";
 import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import { readCurrentAccessState } from "../../../src/authorization/current.ts";
 import {
+  readRegisteredWorkDispatchTargets,
   readRegisteredWorkObservationTargets,
   readSharedAccessCandidates,
   resolveSharedAccessCollection,
@@ -44,6 +45,29 @@ import {
   saveUserRegistrationFixture,
   repositoryFixture,
 } from "../storage/fixture.ts";
+
+test("取り出し役の起こし直しは作業観測の紐付けがない登録も含み、途中保存では読まない", (t) => {
+  const fixture = contentFixture(t);
+  const currentFile = path.join(fixture.directory, "access-management.json");
+  const { state } = readCurrent(fixture.root);
+  const registered = state.registeredRepositories[0];
+  assert.ok(registered);
+  assert.equal(registered.workObservationBinding, undefined);
+  const current = readRegisteredWorkDispatchTargets(fixture.root);
+  assert.ok(current);
+  assert.deepEqual(current.targets, [
+    {
+      repositoryId: registered.repositoryId,
+      directory: registered.repositoryRoot,
+    },
+  ]);
+  const pending = path.join(fixture.directory, PENDING);
+  fs.writeFileSync(pending, "{}");
+  assert.equal(current.isCurrent(), false);
+  assert.equal(readRegisteredWorkDispatchTargets(fixture.root), null);
+  fs.unlinkSync(pending);
+  assert.ok(fs.existsSync(currentFile));
+});
 
 test("共有巡回は登録時の照合値を持つ確定状態だけを使い、途中保存で現在性を失う", (t) => {
   const fixture = contentFixture(t);

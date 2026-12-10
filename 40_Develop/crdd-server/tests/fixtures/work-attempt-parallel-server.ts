@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { PassThrough, Writable } from "node:stream";
 import { mock } from "node:test";
 import { installWorkAttemptBoundaryObservation } from "../../../coordinator/tests/support/work-attempt-boundary-observation.ts";
 import { installWorkAttemptIsolationFixture } from "../../../coordinator/tests/support/work-attempt-isolation.ts";
@@ -13,7 +14,14 @@ import { installWorkAttemptIsolationFixture } from "../../../coordinator/tests/s
 const [, , directory, pauseRole, fixtureMode] = process.argv;
 const editSample = fixtureMode === "edit-sample";
 const beforeEffect = fixtureMode === "before-effect";
+const recoveryOrigin = fixtureMode === "recovery-origin";
+const recoveryObserver = fixtureMode === "recovery-observer";
 const objectiveSequence = fixtureMode === "objective-sequence";
+const mergeConflict = fixtureMode === "merge-conflict";
+// 再起動の試験で、受付だけを行い取り出さないServer。
+const admitOnly = fixtureMode === "admit-only";
+// 段階で止まらず、短い間隔で見回るServer。別プロセスの終端を拾う試験に使う。
+const fastSweep = fixtureMode === "fast-sweep";
 assert.ok(
   process.send &&
     directory &&
@@ -27,8 +35,12 @@ assert.ok(
     (pauseRole === "editor" || pauseRole === "reviewer") &&
     (fixtureMode === undefined ||
       (editSample && pauseRole === "reviewer") ||
+      (mergeConflict && pauseRole === "reviewer") ||
       (objectiveSequence && pauseRole === "reviewer") ||
-      (beforeEffect && pauseRole === "editor")),
+      (recoveryOrigin && pauseRole === "reviewer") ||
+      (recoveryObserver && pauseRole === "editor") ||
+      (beforeEffect && pauseRole === "editor") ||
+      ((admitOnly || fastSweep) && pauseRole === "editor")),
 );
 
 const send = (message: object) =>
@@ -56,10 +68,35 @@ let boundary: Awaited<
 > | null = null;
 let boundaryCheck: Promise<void> | undefined;
 let boundarySendFailure: unknown;
+let invokeMcp: ((frame: unknown) => Promise<unknown>) | undefined;
+let mcpOperation: Promise<void> | undefined;
+let mcpFailure: unknown;
+let startMaintenance: (() => void) | undefined;
 const receive = (message: unknown) => {
   if (message === "release") gate.resolve();
   else if (message === "stop") stopServer();
-  else if (
+  else if (message === "recover" && startMaintenance) {
+    const start = startMaintenance;
+    startMaintenance = undefined;
+    start();
+  } else if (
+    invokeMcp &&
+    message &&
+    typeof message === "object" &&
+    "kind" in message &&
+    message.kind === "mcp" &&
+    "frame" in message
+  ) {
+    const run = invokeMcp;
+    const { frame } = message;
+    mcpOperation = (mcpOperation ?? Promise.resolve())
+      .then(() => run(frame))
+      .then((response) => send({ kind: "mcp-result", response }))
+      .catch((error: unknown) => {
+        mcpFailure = error;
+        stopServer();
+      });
+  } else if (
     boundary &&
     message &&
     typeof message === "object" &&
@@ -91,13 +128,33 @@ try {
   let task = 0;
   const isolation = await installWorkAttemptIsolationFixture({
     invalidReview: () => false,
-    ...((editSample || objectiveSequence) && { editedPaths: ["sample.txt"] }),
+    ...((editSample || objectiveSequence || mergeConflict) && {
+      editedPaths: ["sample.txt"],
+    }),
     ...(beforeEffect && {
       pauseBeforeEffect: (facts) => {
         void send({ kind: "before-effect", ...facts }).catch(stopServer);
       },
     }),
     waitForStage: async (activity) => {
+      if (mergeConflict) {
+        assert.equal(activity.workspace, directory);
+        const sample = path.join(directory, "sample.txt");
+        const entry = fs.lstatSync(sample);
+        assert.ok(
+          entry.isFile() && !entry.isSymbolicLink() && entry.nlink === 1,
+        );
+        const text = fs.readFileSync(sample, "utf8");
+        const resolved = "merge resolved by the fixture\n";
+        if (activity.role === "editor") {
+          assert.equal(activity.provider, "codex");
+          assert.match(text, /^<<<<<<< /mu);
+          fs.writeFileSync(sample, resolved);
+        } else {
+          assert.equal(activity.provider, "claude");
+          assert.equal(text, resolved);
+        }
+      }
       if (objectiveSequence) {
         try {
           const workspace = path.relative(directory, activity.workspace);
@@ -164,6 +221,7 @@ try {
           assert.equal(fs.readFileSync(sample, "utf8"), edited);
         }
       }
+      if (admitOnly || fastSweep) return;
       if (activity.role !== pauseRole) return;
       const currentGate = gate;
       if (process.connected) await send({ kind: "stage", ...activity });
@@ -172,16 +230,113 @@ try {
     },
   });
   if (editSample) boundary = await installWorkAttemptBoundaryObservation();
+  if (beforeEffect || recoveryOrigin || recoveryObserver) {
+    const owner = await import("../../src/service/attempt-owner.ts");
+    mock.module(import.meta.resolve("../../src/service/attempt-owner.ts"), {
+      namedExports: {
+        ...owner,
+        captureWorkServerHost: async () => "a".repeat(64),
+      },
+    });
+  }
+  if (recoveryObserver) {
+    const { workDockerResourceRecoveryDriver } = await import(
+      "../../../coordinator/src/lifecycle/environment.ts"
+    );
+    // 死んだ別プロセスの代役Docker資源を、この側から確認済みとは言えない。
+    mock.method(workDockerResourceRecoveryDriver, "cleanup", async () => ({
+      processTerminated: true,
+      configCleanupConfirmed: true,
+      confirmed: false,
+      observationsConfirmed: false,
+    }));
+    mock.method(
+      workDockerResourceRecoveryDriver,
+      "inspectAuthentication",
+      () => ({
+        configCleanupConfirmed: true,
+        observations: null,
+      }),
+    );
+    mock.method(workDockerResourceRecoveryDriver, "inspectClosed", () => ({
+      configCleanupConfirmed: true,
+      confirmed: false,
+    }));
+  }
   const { startWorkbench } = await import("../../src/app.ts");
-  const server = await startWorkbench({ workingDirectory: directory });
+  const { createWorkAttemptRuns } = await import(
+    "../../src/service/attempt.ts"
+  );
+  const baseRuns =
+    mergeConflict || recoveryObserver || admitOnly
+      ? createWorkAttemptRuns()
+      : fastSweep
+        ? createWorkAttemptRuns({ sweepIntervalMs: 300 })
+        : undefined;
+  // 受付だけのServerは、きっかけと見回りを受けても待機行列を評価しない。
+  const workRuns =
+    baseRuns && admitOnly
+      ? { ...baseRuns, wake: () => true, startMaintenance() {} }
+      : baseRuns;
+  if (workRuns && mergeConflict) {
+    const { createMcpServerFactory } = await import(
+      "../../src/transport/mcp.ts"
+    );
+    const { runMcpStdio } = await import("../../src/transport/mcp-stdio.ts");
+    const factory = createMcpServerFactory({
+      workAttempts: {
+        runs: workRuns,
+        repository: { kind: "local", directory },
+      },
+    });
+    invokeMcp = async (frame) => {
+      const input = new PassThrough();
+      let text = "";
+      const output = new Writable({
+        write(chunk, _encoding, complete) {
+          text += String(chunk);
+          complete();
+          input.end();
+        },
+      });
+      try {
+        const result = runMcpStdio(
+          factory,
+          input,
+          output,
+          AbortSignal.timeout(15_000),
+        );
+        input.write(`${JSON.stringify(frame)}\n`);
+        assert.equal((await result).transportCleanupConfirmed, true);
+        return JSON.parse(text);
+      } finally {
+        input.destroy();
+        output.destroy();
+      }
+    };
+  }
+  const server = await startWorkbench(
+    { workingDirectory: directory },
+    workRuns && recoveryObserver
+      ? {
+          ...workRuns,
+          startMaintenance(scope, options) {
+            assert.ok(options.recovery);
+            startMaintenance = () => workRuns.startMaintenance(scope, options);
+          },
+        }
+      : workRuns,
+  );
   try {
     await send({ kind: "listening", address: server.baseUrl });
     await stop.promise;
   } finally {
+    await mcpOperation;
     await server.close();
     await boundaryCheck;
   }
   if (boundarySendFailure) throw boundarySendFailure;
+  if (mcpFailure) throw mcpFailure;
   if (process.connected)
     await send({
       kind: "stopped",

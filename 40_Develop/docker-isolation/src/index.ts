@@ -13,9 +13,14 @@
 export type {
   ResourceCleanupResult,
   ResourceInspection,
+  ResourceInspectionOptions,
   ResourceSnapshot,
   ResourceTarget,
 } from "./cleanup/types.ts";
+export {
+  observeDockerCommandConfigsAbsent,
+  removeStoppedDockerCliConfig,
+} from "./docker-cli/config.ts";
 export type { IsolationSettings } from "./docker-cli/environment.ts";
 export { initializeIsolation } from "./docker-cli/environment.ts";
 export {

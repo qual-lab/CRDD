@@ -4,7 +4,7 @@
  * @responsibility 上位の判断・永続化とDIの技術実行を再実装しない。
  * @trace ARCH-000008
  */
-import type { LockResult } from "@qual-lab/crdd-lock";
+import type { LockReference, LockResult } from "@qual-lab/crdd-lock";
 import type {
   IsolationRequest,
   IsolationSettings,
@@ -101,6 +101,8 @@ interface StartInputs {
   attempt: Readonly<{
     managementCapability: unknown;
     reference: AttemptReference;
+    /** 外部処置の発行前に、上位が取得とその証跡の確定を結合する。 */
+    acquireHomeLease?: (acquire: () => LockResult) => LockResult;
     callbacks?: ExecutorCallbacks<"attempt">;
   }>;
   authentication: AuthenticationStartContext &
@@ -916,8 +918,9 @@ export type DockerIsolationRuntimeOptions = Readonly<{
  * @invariant 上位のTask状態や保存方式を所有しない。
  */
 export type HomeLease = Readonly<{
+  reference?: LockReference;
   assertLive: () => boolean;
-  release: () => boolean;
+  release: (retainFile?: boolean) => boolean;
 }>;
 
 /**

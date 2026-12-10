@@ -16,7 +16,7 @@ Task実行・レビューはCommit、専用Ref、一時Indexを作らず、通�
 
 Gitが対象の作業領域に未解消のマージ競合を記録している間は、所属Objectiveのない単発Taskだけが受付と引渡しを通る。専用のTask種別・API・入力項目は設けない。Objectiveの調停、実行枠、外部送信の許可は変更しない。競合パスは対象のインデックスから取得し、機密検査を通った許可範囲内のパスだけを実行・レビュー・是正の指示へ添える。レビューには、上記に加えて遮蔽した場所を指示にも出さない。実行と是正は書込み範囲にある競合の解消だけを行い、レビューは残存マーカーを確認する。元のマージやインデックスが変わった場合は古い一覧で起動しない。競合の解消は既存のステージとコミットで確定し、自動マージ・中止・再送は行わない。
 
-Reviewerの読取り対象は、Directの選択済み作業ツリーまたはIsolationの選択済みWorkspaceのルート以下とし、個別パス指定で切り替えない。既存の外部送信ポリシーで認められたReviewerに、選択した作業ツリーを読み取り専用で渡す。Gitの無視設定と無関係に、見える範囲を起動前に既存の機密規則で確認する。`.git`・`.crdd`、入れ子のRepository全体、既知の機密パス、本文検査で機密を認識したファイルは、空の同型マウントで覆う。既知の機密を覆えない場合やパス名自体に機密値を認識した場合は起動しない。機密パスと本文の検出で覆った箇所はそれぞれ `withheldFileCount` に数える。ディレクトリを覆う場合は中を開かず1箇所とし、対象外の管理領域や入れ子の別リポジトリは数えない。覆った箇所がある場合もレビューは実行できるが、変更要求から自動是正には進まない。ハードリンクの別名、未知の機密、検査後のホスト編集の固定は保証しない。`readPaths` は計画・既存の実行要求の範囲に使い、Reviewerの対象を選ぶ入力にはしない。Executorの書込み範囲は変更しない。
+Reviewerの読取り対象は、Directの選択済み作業ツリーまたはIsolationの選択済みWorkspaceのルート以下とし、個別パス指定で切り替えない。既存の外部送信ポリシーで認められたReviewerに、選択した作業ツリーを読み取り専用で渡す。Gitの無視設定と無関係に、見える範囲を起動前に既存の機密規則で確認する。`.git`・`.crdd`、入れ子のRepository全体、既知の機密パス、本文検査で機密を認識したファイルは、空の同型マウントで覆う。配置の確認で観測したサブモジュールは入れ子のRepositoryとして扱わず、子の中身を同じ機密規則で確認して見せ、子の `.git` だけを覆う。既知の機密を覆えない場合やパス名自体に機密値を認識した場合は起動しない。機密パスと本文の検出で覆った箇所はそれぞれ `withheldFileCount` に数える。ディレクトリを覆う場合は中を開かず1箇所とし、対象外の管理領域や入れ子の別リポジトリは数えない。覆った箇所がある場合もレビューは実行できるが、変更要求から自動是正には進まない。ハードリンクの別名、未知の機密、検査後のホスト編集の固定は保証しない。`readPaths` は計画・既存の実行要求の範囲に使い、Reviewerの対象を選ぶ入力にはしない。Executorの書込み範囲は変更しない。
 
 対象欠測・不正対象では自己所有の空Workspaceへ切り替えない。Executorの変更パスは申告であり、Workspaceの実測`changedPaths`は`null`（未観測）とする。
 
@@ -396,7 +396,7 @@ Coordinatorの純粋判定はOS固有のPath、principal、Filesystem保護、Lo
 | 操作／現在Symbol | 入力と結果 | 主な利用側 | Authority／Effect |
 |---|---|---|---|
 | Objectiveの調停 | リポジトリ・Objective・作業領域のID → 受付・進行状況 | Workbench、REST、MCP | 分割保存を使い、Task完了とObjectiveの成果受入を区別する。単一スナップショットの調停は現行の利用者入口に接続しない。 |
-| `startWorkspaceWorkAttempt` | 作業領域ID・Task ID・試行ID → 同じ試行の結果または回復参照 | Workbench Server | 分割保存から試行を引き渡し、現在の認可を確認して開始する。受付の確定と実行の結果を区別する。 |
+| `evaluateWorkspaceHead` | 作業領域ID・取消信号・開始者の判定 → 先頭の評価結果、起動した試行の完了または回復参照 | Workbench Serverの取り出し役 | 分割保存の先頭を一回評価し、保存済みの開始者を判定してから引き渡して開始する。受付の確定と実行の結果を区別する。 |
 | 登録済み作業領域の操作 | リポジトリと作業領域のID、操作ごとの入力 → 変更一覧・差分またはGit操作結果 | Workbench、許可済みMCP操作 | 分割保存と[作業領域の操作契約](05_Workspace.md)に従う。通常コミットとマージは別操作。 |
 | `executeRepositoryWorkDecision` | 現在の認可と判断の一覧／照会／要求／回答／適用／終了 → 分割保存の判断結果 | Workbench Server（REST／MCP） | 成果の受入とTaskの継続判断を種別で区別する。回答と適用は別の操作とし、適用時は保存済みの対象・根拠を照合する。旧単一Snapshotへは戻らない。 |
 | 試行とObjectiveの進捗照会 | リポジトリとTask・AttemptまたはObjectiveのID → 保存済みの試行・調停の進捗 | MCP、Workbench Server | 読取りのみ。不存在を未開始・成功へ読み替えない。活動履歴は別に読む。 |
@@ -507,7 +507,7 @@ Coordinatorは必要な下位公開APIを既存Ownerで構成する。Transport�
 
 ## 9. 移行と検証
 
-初回の書込みは、現行の分割保存がなければ通常の初回準備を行う。単発Taskの受付は同じ未引渡し試行がある場合だけ再受付し、新しい試行とは区別する。Objectiveの調停を一時停止から戻す操作は別である。旧保存は製品が検出・変換せず、必要な引継ぎは[切替手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
+初回の書込みは、現行の分割保存がなければ通常の初回準備を行う。単発Taskの受付は、同じTaskに未完了の試行があれば `task_in_use` で拒否する。Objectiveの調停を一時停止から戻す操作は別である。旧保存は製品が検出・変換せず、必要な引継ぎは[切替手順](../../../19_Workflows/01_Coordinator_Runtime.md#split-work-storage-cutover)に従う。
 
 単体試験は状態と判定、結合試験は所有者間の接続と実ファイル、総合試験はCLI／MCP stdio／RESTの公開入口を確認する。正常だけでなく、判断待ち、取消、現在認可の失効、対象の不一致、回収不明、同じ回復参照による再入場、保存の競合や観測不能を含める。試験台帳はCoordinator変更からServer、Workbench、下位技術所有者、実行知の利用側を逆向きに選択する。
 
@@ -521,7 +521,7 @@ Package作成、純粋な判定の試験合格または安全な拒否だけで�
 |---|---|---|---|---|---|---|
 | Variation | Required | 公開入口と実行、保存、OS観測の違いが存在する。 | Transport差は各Server、Provider差はAI Adapter、OS差は既存技術Ownerの用途固定Node.js処理へ閉じる。Coordinatorは公開結果を解釈する。 | 純粋な判定は具象Runtime、Transport、OS、保存方式を知らない。 | 個別入口だけがAuthorityや結果意味を変更する。 | `orchestrator.public-application` |
 | Common Contract | Required | 複数入口が同じObjective・判断・状態操作を利用する。 | REST・MCPは共通サービスから、操作に応じて同じ所有者の公開操作へ接続する。試行の引渡しと実行はCoordinator、照会・定義・作業領域は§8の接続に従う。 | 共通契約のためだけに汎用の接続層を作らない。 | 入口ごとに認可・完了・再試行・回復の意味が変わる。 | `orchestrator.public-application`<br>`orchestrator.task-lifecycle`<br>`orchestrator.acceptance-decision` |
-| Creation／Selection | Required | Objective要求の分類・明示選択、Authorityと現在状態の照合が必要である。 | Coordinatorは初回だけRepository設定から役割別選定を固定し、再受付は保存値との相関を検査する。下位の技術五項目・実Home排他・開始／取消は各Ownerで評価する。 | 任意Adapterを本番から注入せず、読取り操作から実行能力を構成しない。 | 入力が黙って別選定へ畳まれるか、設定再読で既存選定が変わる。 | `orchestrator.public-application` |
+| Creation／Selection | Required | Objective要求の分類・明示選択、Authorityと現在状態の照合が必要である。 | Coordinatorは初回だけRepository設定から役割別選定を固定し、後続の受付は保存値との相関を検査する。下位の技術五項目・実Home排他・開始／取消は各Ownerで評価する。 | 任意Adapterを本番から注入せず、読取り操作から実行能力を構成しない。 | 入力が黙って別選定へ畳まれるか、設定再読で既存選定が変わる。 | `orchestrator.public-application` |
 | State-dependent Behavior | Required | 保存上の状態と実行中の段階が別に進むため。 | 実行モデルはTask・判断・作業領域の保存と遷移を所有する。Coordinatorは試行内の段階を進め、回収の結果を保存の所有者へつなぐ。 | 下位完了や読取り投影から新しい権限を生成しない。 | 別試行への適用や二重実行、下位の完了からの成果受入推定が起こる。 | `orchestrator.task-lifecycle`、`orchestrator.acceptance-decision` |
 | Composition／Recursion | Required | Objectiveが所属Taskの依存と停止条件を調停する。 | 所属Taskを同じ作業領域で引き渡す。Milestoneはロードマップ上の区切りであり、実行の親ではない。 | Taskの完了をObjectiveの成果受入へ自動昇格せず、循環依存を作らない。 | 一部のTaskの完了をObjective全体の完成と誤認する。 | `orchestrator.task-lifecycle`、`orchestrator.acceptance-decision` |
 | Lifecycle Ownership | Required | 実行プロセスが終わっても、判断・回復の責務が残るため。 | 試行、作業領域の待ち行列と実行枠、判断、回復記録はそれぞれの所有者へ置く。実行中は同じ試行IDと起動世代を照合する。 | 所有者の喪失や認可の失効だけでは完了にせず、回収・保存・実行枠の確認が不明なら元の義務を保全する。 | 別試行の資源を回収したり、同じ試行への再入場に必要な参照を失ったりする。 | `orchestrator.task-lifecycle` |

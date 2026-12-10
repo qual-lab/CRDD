@@ -9,13 +9,16 @@ import path from "node:path";
 import type { Lock, LockReference } from "@qual-lab/crdd-lock";
 import {
   absent,
+  encodeRecord,
+  finishMatchingWorkPublication,
   publish,
   readSettledWorkRecord,
+  readWorkRecord,
   recordVersion,
   sameWorkFile,
   workFileIdentity,
 } from "../store/codec.ts";
-import { executionStorageRoot } from "../store/layout.ts";
+import { executionStorageRoot, isWorkUuid } from "../store/layout.ts";
 import {
   acquireWorkLock,
   finishWorkLock,
@@ -60,6 +63,11 @@ const completionFields = new Set([
   "hostPayloadSha256",
   "docker",
 ]);
+const interruptionCompletionFields = new Set([
+  ...completionFields,
+  "interruption",
+]);
+const interruptionFields = new Set(["generation", "recoveryId"]);
 const dockerFields = new Set(["recoveryId", "payloadSha256", "home"]);
 const dockerCompletionFields = new Set(["scope", "records"]);
 
@@ -68,9 +76,131 @@ type FinishedDockerRecord = Readonly<{
   payloadSha256: string;
 }>;
 type FinishedDockerRecords = Readonly<{
-  scope: "attempt" | "stage";
+  scope: "attempt" | "stage" | "interruption";
   records: readonly FinishedDockerRecord[];
 }>;
+type InterruptedCompletion = Readonly<{
+  generation: string;
+  recoveryId: string;
+}>;
+
+function readInterruptedCompletion(value: unknown, operationId: string) {
+  const record = snapshotStateRecord(value, interruptionFields);
+  const recoveryId = record?.recoveryId;
+  return record &&
+    isWorkUuid(record.generation) &&
+    typeof recoveryId === "string" &&
+    (recoveryId === `host-operation.${operationId}` ||
+      parseDockerTaskRecoveryId(recoveryId))
+    ? { generation: record.generation, recoveryId }
+    : null;
+}
+
+/** 元の終了証跡が識別した回収世代を読む。途中版だけでは終了とみなさない。 */
+export function readWorkInterruptionCompletion(
+  repositoryRoot: string,
+  binding: string,
+  attempt: WorkLaunchIdentity,
+  operationId: string,
+) {
+  const unavailable = { status: "unconfirmed" } as const;
+  if (!operationName.test(operationId)) return unavailable;
+  try {
+    const directory = path.join(
+      executionStorageRoot(repositoryRoot),
+      "recovery",
+    );
+    const area = observeWorkStorageArea(repositoryRoot, [directory]);
+    const file = path.join(directory, `work-completion.${operationId}.json`);
+    const pending = `${file}.pending`;
+    if (area.binding !== binding || !area.check()) return unavailable;
+    const missing = absent(file);
+    const staged = !absent(pending);
+    if (!missing && staged) return unavailable;
+    if (missing && !staged)
+      return area.check() && absent(file) && absent(pending)
+        ? ({ status: "missing" } as const)
+        : unavailable;
+    const candidate = missing ? pending : file;
+    const identity = workFileIdentity(candidate);
+    const saved = readWorkRecord(candidate);
+    const body = snapshotStateRecord(saved.value, interruptionCompletionFields);
+    const original = readWorkLaunchIdentity(body?.attempt);
+    const interruption = readInterruptedCompletion(
+      body?.interruption,
+      operationId,
+    );
+    if (
+      body?.binding !== binding ||
+      !original ||
+      !sameWorkLaunch(attempt, original) ||
+      !interruption ||
+      !sameWorkFile(
+        candidate,
+        identity,
+        saved.bytes,
+        () => area.check() && absent(missing ? file : pending),
+      )
+    )
+      return unavailable;
+    return { status: "identified", interruption, staged } as const;
+  } catch {
+    return unavailable;
+  }
+}
+
+/** 中断の資源回収と実行枠の解放を確認した後、元の技術記録だけを終了時刻へ結ぶ。 */
+export function recordInterruptedTechnicalCompletion(
+  repositoryRoot: string,
+  binding: string,
+  attempt: WorkLaunchIdentity,
+  operationId: string,
+  stages: readonly string[],
+  interruption: InterruptedCompletion,
+  revalidate: () => boolean,
+  mode: "resume" | "observe" | "observe_pending" = "resume",
+) {
+  if (
+    !isWorkUuid(interruption.generation) ||
+    (interruption.recoveryId !== `host-operation.${operationId}` &&
+      interruption.recoveryId !== stages.at(-1))
+  )
+    return false;
+  const records: FinishedDockerRecord[] = [];
+  for (const recoveryId of stages) {
+    const terminal = readWorkDockerTerminal(
+      { purpose: "recovery", root: { directory: repositoryRoot }, revalidate },
+      recoveryId,
+      "retirement_after_interruption",
+    );
+    if (
+      terminal.status !== "confirmed" ||
+      terminal.repository.repositoryBinding !== binding ||
+      terminal.operationId !== operationId ||
+      !sameWorkLaunch(terminal.attempt, attempt) ||
+      !terminal.checkTerminal()
+    )
+      return false;
+    records.push({ recoveryId, payloadSha256: terminal.docker.payloadSha256 });
+  }
+  return (
+    recordTechnicalCompletion(
+      repositoryRoot,
+      binding,
+      {
+        taskId: attempt.taskId,
+        attemptId: attempt.attemptId,
+        workspaceId: attempt.workspaceId,
+        launchGeneration: attempt.launchGeneration,
+      },
+      operationId,
+      records.length ? { scope: "interruption", records } : null,
+      revalidate,
+      mode,
+      interruption,
+    ) === true
+  );
+}
 
 /** 終了済みの元記録を上書きせず、不明な証跡は整理の根拠にしない。 */
 export function recordTechnicalCompletion(
@@ -80,13 +210,23 @@ export function recordTechnicalCompletion(
   operationId: string,
   docker: FinishedDockerRecords | null,
   revalidate: () => boolean,
+  mode: "create" | "resume" | "observe" | "observe_pending" = "create",
+  interruption?: InterruptedCompletion,
 ) {
   if (!operationName.test(operationId)) return;
   const root = executionStorageRoot(repositoryRoot);
   const directory = path.join(root, "recovery");
   const file = path.join(directory, `work-completion.${operationId}.json`);
   try {
-    if (!revalidate() || !absent(file) || !absent(`${file}.pending`)) return;
+    if (!revalidate()) return;
+    const pending = `${file}.pending`;
+    const existing = !absent(file) ? file : !absent(pending) ? pending : null;
+    if (
+      (existing && mode === "create") ||
+      (mode === "observe" && existing !== file) ||
+      (mode === "observe_pending" && existing !== pending)
+    )
+      return;
     const area = observeWorkStorageArea(repositoryRoot, [root, directory]);
     if (area.binding !== binding || !area.check()) return;
     const hostId = `host-operation.${operationId}`;
@@ -102,8 +242,20 @@ export function recordTechnicalCompletion(
     )
       return;
     const createdAt = Date.parse(host.record.createdAt);
-    const finished = new Date();
-    if (!Number.isFinite(createdAt) || finished.getTime() < createdAt) return;
+    const previous = existing ? readWorkRecord(existing) : null;
+    const timestamp =
+      previous && isRecord(previous.value)
+        ? previous.value.completedAt
+        : new Date().toISOString();
+    if (typeof timestamp !== "string") return;
+    const finished = Date.parse(timestamp);
+    if (
+      !Number.isFinite(createdAt) ||
+      !Number.isFinite(finished) ||
+      finished < createdAt ||
+      new Date(finished).toISOString() !== timestamp
+    )
+      return;
     const files = docker?.records.map((record) => {
       const reference = parseDockerTaskRecoveryId(record.recoveryId);
       const dockerFile =
@@ -137,30 +289,63 @@ export function recordTechnicalCompletion(
       };
     });
     // 不変の証跡を一度だけ出版する。正本用ロックを追加せず、書込み不明をHost回復へ波及させない。
-    publish(
-      file,
-      null,
-      {
-        binding,
-        attempt,
-        completedAt: finished.toISOString(),
-        hostPayloadSha256: host.version.payloadSha256,
-        docker:
-          docker && files
-            ? { scope: docker.scope, records: files.map((file) => file.record) }
-            : null,
-      },
-      () =>
-        revalidate() &&
-        area.check() &&
-        absent(`${hostFile}.pending`) &&
-        absent(path.join(root, "coordinator", operationId)) &&
-        sameWorkFile(hostFile, hostIdentity, host.bytes) &&
-        (files?.every(
-          ({ file, bytes, identity }) =>
-            absent(`${file}.pending`) && sameWorkFile(file, identity, bytes),
-        ) ??
-          true),
+    const completion = {
+      binding,
+      attempt,
+      completedAt: timestamp,
+      hostPayloadSha256: host.version.payloadSha256,
+      docker:
+        docker && files
+          ? { scope: docker.scope, records: files.map((file) => file.record) }
+          : null,
+      ...(interruption && { interruption }),
+    };
+    const expectedDockerIntents = docker
+      ? new Map(
+          docker.records.map(({ recoveryId, payloadSha256 }) => [
+            recoveryId,
+            payloadSha256,
+          ]),
+        )
+      : undefined;
+    const check = () =>
+      revalidate() &&
+      area.check() &&
+      absent(`${hostFile}.pending`) &&
+      absent(path.join(root, "coordinator", operationId)) &&
+      sameWorkFile(hostFile, hostIdentity, host.bytes) &&
+      ((docker?.scope !== "interruption" && mode === "create") ||
+        matchesWorkDockerIntents(
+          repositoryRoot,
+          operationId,
+          binding,
+          expectedDockerIntents,
+        )) &&
+      (files?.every(
+        ({ file, bytes, identity }) =>
+          absent(`${file}.pending`) && sameWorkFile(file, identity, bytes),
+      ) ??
+        true);
+    if (previous && !previous.bytes.equals(encodeRecord(completion))) return;
+    if (mode === "observe_pending")
+      return (
+        check() &&
+        absent(file) &&
+        readWorkRecord(pending).bytes.equals(encodeRecord(completion))
+      );
+    if (existing === file)
+      return (
+        check() &&
+        absent(pending) &&
+        readWorkRecord(file).bytes.equals(encodeRecord(completion))
+      );
+    if (existing === pending)
+      finishMatchingWorkPublication(file, null, completion, check, () => {});
+    else publish(file, null, completion, check);
+    return (
+      check() &&
+      absent(pending) &&
+      readWorkRecord(file).bytes.equals(encodeRecord(completion))
     );
   } catch {
     // 証跡がない場合は元の技術記録を保持する。Task終端を失敗へ書き換えない。
@@ -171,7 +356,9 @@ function readCompletedDocker(value: unknown, taskId: string) {
   const body = snapshotStateRecord(value, dockerCompletionFields);
   if (
     !body ||
-    (body.scope !== "attempt" && body.scope !== "stage") ||
+    (body.scope !== "attempt" &&
+      body.scope !== "stage" &&
+      body.scope !== "interruption") ||
     !Array.isArray(body.records) ||
     body.records.length === 0 ||
     (body.scope === "attempt" && body.records.length !== 1)
@@ -210,7 +397,9 @@ function readCompletedDocker(value: unknown, taskId: string) {
 function readExpiredCompletion(file: string, binding: string, now: number) {
   const saved = readSettledWorkRecord(file);
   if (saved.status !== "recorded") return null;
-  const body = snapshotStateRecord(saved.value, completionFields);
+  const normal = snapshotStateRecord(saved.value, completionFields);
+  const body =
+    normal ?? snapshotStateRecord(saved.value, interruptionCompletionFields);
   if (
     !body ||
     body.binding !== binding ||
@@ -230,11 +419,26 @@ function readExpiredCompletion(file: string, binding: string, now: number) {
   if (!attempt) return null;
   const docker = readCompletedDocker(body.docker, attempt.taskId);
   if (body.docker !== null && !docker) return null;
+  const operationId = completionFile.exec(path.basename(file))?.[1];
+  const interruption =
+    !normal && operationId
+      ? readInterruptedCompletion(body.interruption, operationId)
+      : null;
+  if (
+    (!normal && !interruption) ||
+    (interruption &&
+      ((docker && docker.scope !== "interruption") ||
+        (interruption.recoveryId !== `host-operation.${operationId}` &&
+          interruption.recoveryId !== docker?.records.at(-1)?.token))) ||
+    (!interruption && docker?.scope === "interruption")
+  )
+    return null;
   const identity = workFileIdentity(file);
   return {
     attempt,
     completed,
     docker,
+    interruption,
     hostPayloadSha256: body.hostPayloadSha256,
     unchanged: () =>
       absent(`${file}.pending`) && sameWorkFile(file, identity, saved.bytes),
@@ -248,7 +452,11 @@ type RetirementTarget = Readonly<{
 }>;
 
 /** Taskがまだある場合は所有側の書込みと直列化する。削除済みTaskやWorkspaceは作り直さない。 */
-function observeRetirementOwner(root: string, attempt: WorkLaunchIdentity) {
+function observeRetirementOwner(
+  root: string,
+  attempt: WorkLaunchIdentity,
+  interruption: InterruptedCompletion | null,
+) {
   const file = path.join(root, "works", "tasks", `${attempt.taskId}.json`);
   const read = () => {
     if (!absent(`${file}.pending`)) return;
@@ -259,7 +467,11 @@ function observeRetirementOwner(root: string, attempt: WorkLaunchIdentity) {
       saved &&
       (saved.workspaceId !== attempt.workspaceId ||
         saved.launchGeneration !== attempt.launchGeneration ||
-        saved.state !== "terminal")
+        saved.state !== "terminal" ||
+        (interruption
+          ? saved.interruption?.phase !== "settled" ||
+            saved.interruption.generation !== interruption.generation
+          : saved.interruption !== undefined))
     )
       return;
     return { absent: false, objectiveId: task.objectiveId } as const;
@@ -357,7 +569,7 @@ export async function retireCompletedWorkRecords(
           sweepLock = sweep.lock;
         }
         const { attempt, docker } = proof;
-        const owner = observeRetirementOwner(root, attempt);
+        const owner = observeRetirementOwner(root, attempt, proof.interruption);
         const homes = Array.from(
           new Set(
             docker?.records.map(
@@ -525,11 +737,15 @@ function retireTechnicalRecords(
         revalidate: hostCurrent,
       },
       entry.token,
+      docker?.scope === "interruption"
+        ? "retirement_after_interruption"
+        : "settlement",
     );
     if (
       terminal.status !== "confirmed" ||
-      terminal.scope !== docker?.scope ||
-      terminal.stageIndex !== entry.stageIndex ||
+      (docker?.scope !== "interruption" &&
+        (terminal.scope !== docker?.scope ||
+          terminal.stageIndex !== entry.stageIndex)) ||
       terminal.operationId !== operationId ||
       !sameWorkLaunch(terminal.attempt, attempt) ||
       terminal.host.payloadSha256 !== proof.hostPayloadSha256 ||

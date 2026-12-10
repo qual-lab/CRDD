@@ -214,3 +214,9 @@ interface ResourceOperations {
     cleanupResult: DirectoryCleanupResult;
   };
 }
+/** 元の観測担当と取消は、同期Docker子を発行する直前にも確認する。 */
+export type ResourceInspectionOptions = Readonly<{
+  signal?: AbortSignal;
+  stopOnUnknownAbsence?: boolean;
+  isCurrent?: () => boolean;
+}>;

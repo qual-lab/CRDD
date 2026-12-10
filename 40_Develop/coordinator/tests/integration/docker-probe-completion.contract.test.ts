@@ -38,7 +38,11 @@ import type {
   CompletionResult,
   IsolationProbeFacts,
 } from "@qual-lab/crdd-executor";
-import { type LockReference, observeLockGeneration } from "@qual-lab/crdd-lock";
+import {
+  acquireLock,
+  type LockReference,
+  observeLockGeneration,
+} from "@qual-lab/crdd-lock";
 import {
   createWorktree,
   getRepository,
@@ -228,6 +232,7 @@ async function prepareTaskHostRecoveryFixture(
   const admitted = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,
@@ -2611,6 +2616,139 @@ async function prepareUnreceiptedAuthenticationRecovery(
   return { f, key, restart, snapshot, resource };
 }
 
+/** 前の担当の同期観測を残したまま、次の資源観測もHost掃除も発行しない。 @trace ERB-IT-004 */
+test("見回りのDocker回復は前担当の観測子が使う設定と元のロックを保全する", async (t) => {
+  const { f } = await prepareUnreceiptedAuthenticationRecovery(t);
+  const directory = path.join(
+    f.owned.root,
+    "management",
+    "docker-recovery-config-prior-worker",
+  );
+  fs.mkdirSync(directory);
+  const owner = spawn(
+    process.execPath,
+    ["-e", "process.send('ready'); setInterval(() => {}, 1000);"],
+    {
+      cwd: directory,
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      windowsHide: true,
+    },
+  );
+  const closed = once(owner, "close");
+  try {
+    await once(owner, "message", { signal: AbortSignal.timeout(10_000) });
+    const host = fs.readFileSync(f.record);
+    const docker = fs.readFileSync(f.docker);
+    const dispatch = f.observeDispatch();
+    let invoked = 0;
+    const unexpected = () => {
+      invoked++;
+      throw Error("fixture_unexpected_docker_request");
+    };
+    const held: string[] = [];
+    const result = await recoverWorkDocker(
+      f.repository,
+      f.recoveryId,
+      f.homeDirectory,
+      new AbortController().signal,
+      f.repository.revalidate,
+      {
+        cleanup: unexpected,
+        inspectAuthentication: unexpected,
+        inspectClosed: unexpected,
+      },
+      (request) => {
+        held.push(path.join(request.directory, request.name));
+        return acquireLock(request);
+      },
+    );
+    assert.equal(result?.status, "blocked");
+    assert.equal(invoked, 0);
+    assert.equal(owner.exitCode, null);
+    assert.equal(fs.existsSync(directory), true);
+    assert.equal(held.length, 2);
+    assert.ok(held.every((file) => fs.existsSync(file)));
+    assert.deepEqual(fs.readFileSync(f.record), host);
+    assert.deepEqual(fs.readFileSync(f.docker), docker);
+    assert.deepEqual(f.observeDispatch(), dispatch);
+  } finally {
+    owner.kill();
+    await closed;
+    fs.rmdirSync(directory);
+  }
+});
+
+/** 停止下の明示回復だけが、元の実行が残した固定名の空configを片付けて回収へ進む。 @trace ERB-IT-004 */
+test("停止下の明示回復は元の実行が残した固定名の空configだけを片付けて回収へ進む", async (t) => {
+  for (const contents of ["empty", "nonempty"] as const) {
+    await t.test(contents, async (t) => {
+      const { f } = await prepareUnreceiptedAuthenticationRecovery(t);
+      const directory = path.join(
+        f.owned.root,
+        "management",
+        "docker-cli-config",
+      );
+      fs.mkdirSync(directory);
+      const marker = path.join(directory, "config.json");
+      if (contents === "nonempty") fs.writeFileSync(marker, "{}");
+      const host = fs.readFileSync(f.record);
+      let cleanups = 0;
+      let configPresentAtCleanup: boolean | undefined;
+      const unexpected = () => {
+        throw Error("fixture_unexpected_docker_request");
+      };
+      try {
+        const result = await recoverWorkDocker(
+          f.repository,
+          f.recoveryId,
+          f.homeDirectory,
+          new AbortController().signal,
+          f.repository.revalidate,
+          {
+            cleanup() {
+              cleanups++;
+              configPresentAtCleanup = fs.existsSync(directory);
+              // 片付け後の経路だけを確認し、資源の確定までは進めない。
+              return Promise.resolve({
+                processTerminated: true,
+                configCleanupConfirmed: true,
+                confirmed: false,
+                observationsConfirmed: false,
+              });
+            },
+            inspectAuthentication: unexpected,
+            inspectClosed: unexpected,
+          },
+        );
+        assert.equal(result?.status, "blocked");
+        const homeLock = path.join(
+          f.homeDirectory,
+          `executor.provider-home.${f.homeBinding}.lock`,
+        );
+        if (contents === "empty") {
+          assert.equal(cleanups, 1);
+          assert.equal(configPresentAtCleanup, false);
+          assert.equal(fs.existsSync(directory), false);
+          // 片付け後の回収が未確定でも、子と設定の終了を確認した場合はHomeを渡せる。
+          assert.equal(fs.existsSync(homeLock), false);
+        } else {
+          assert.equal(
+            result?.reason,
+            "work_docker_technical_home_unconfirmed",
+          );
+          assert.equal(cleanups, 0);
+          assert.equal(fs.readFileSync(marker, "utf8"), "{}");
+          assert.deepEqual(fs.readFileSync(f.record), host);
+          // 片付けられない残存では、新しい回復へHomeを渡さない。
+          assert.ok(fs.existsSync(homeLock));
+        }
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
 /** 再起動後の認証資源だけを別プロセスの公開回復で確定する。 @trace ERB-IT-004 */
 test("再起動後の認証資源だけを確認し元Hostを回収する", async (t) => {
   if (process.platform !== "win32")
@@ -4939,6 +5077,7 @@ test("分割Host回復CLIは終了した元の起動を中断として同じ試�
   const admission = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId: otherTask,
       workspaceId: otherWorkspace,
@@ -5029,6 +5168,7 @@ test("分割Host回復CLIは終了した元の起動を中断として同じ試�
     {
       id: other.item.attemptId,
       workspaceId: otherWorkspace,
+      requester: { kind: "local", principalId: "test-owner" },
       state: "terminal",
       origin: "task",
       launchGeneration: other.launch.reference.generation,

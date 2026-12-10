@@ -29,7 +29,12 @@ let historyReads = 0;
 let operating = false;
 let coordinationState = "idle";
 let mismatchResumeLocation = false;
-let trial: { attemptId: string; state: string; outcome?: string } | null = null;
+let trial: {
+  attemptId: string;
+  state: string;
+  outcome?: string;
+  executionObservation?: "interrupted";
+} | null = null;
 let hidePauseResponse = false;
 let delayedPause: ((response: Response) => void) | undefined;
 let workspaceReads = 0;
@@ -37,6 +42,9 @@ let holdWorkspacePage = false;
 let delayedWorkspaces: ((response: Response) => void) | undefined;
 const sent: { path: string; body: string }[] = [];
 const objectiveDeletes: { path: string; hasBody: boolean }[] = [];
+const definitionPatches: unknown[] = [];
+let holdDefinitionRefresh = false;
+let finishDefinitionRefresh: ((response: Response) => void) | undefined;
 let objectiveDeleting = false;
 let standaloneTrial = "accepted";
 let standaloneInterrupted = false;
@@ -48,6 +56,8 @@ const standaloneAttempt = "attempt-standalone";
 let latestStandaloneAttempt = standaloneAttempt;
 let standaloneWorkspace = "direct";
 let standaloneCancelResponse = 200;
+let standaloneRemoved = false;
+let standaloneAllowedPaths = ["README.md", "docs"];
 let management = false;
 let managedWorkspace = "";
 let delayedFile: ((response: Response) => void) | undefined;
@@ -72,11 +82,17 @@ const listView = (id: string) => ({
       ? { milestoneId: "Stage1" }
       : {}),
 });
+const objectiveDefinitionActions = (id: string) =>
+  view(id).coordinationState === "running" ||
+  view(id).coordinationState === "paused"
+    ? ["rename"]
+    : ["rename", "update", "delete"];
 const progress = (id: string) =>
   Response.json({
     ...view(id),
-    availableActions:
-      operating && id === b
+    availableActions: [
+      ...objectiveDefinitionActions(id),
+      ...(operating && id === b
         ? [
             ...(coordinationState === "running" ? ["pause"] : []),
             ...(coordinationState === "paused" ||
@@ -89,7 +105,8 @@ const progress = (id: string) =>
               ? ["end"]
               : []),
           ]
-        : [],
+        : []),
+    ],
     tasks: [
       {
         taskId: taskOf(id),
@@ -97,7 +114,9 @@ const progress = (id: string) =>
         attempt:
           operating && id === b
             ? trial?.state === "dispatching"
-              ? { ...trial, availableActions: ["cancel"] }
+              ? trial.executionObservation === "interrupted"
+                ? trial
+                : { ...trial, availableActions: ["cancel"] }
               : trial
             : {
                 attemptId: "attempt-a",
@@ -119,13 +138,32 @@ window.fetch = async (input, options) => {
     return Response.json({
       tasks: [
         { taskId: taskOf(b), title: "所属Task", objectiveId: b },
-        { taskId: standaloneId, title: standaloneTitle, objectiveId: null },
+        ...(!standaloneRemoved
+          ? [
+              {
+                taskId: standaloneId,
+                title: standaloneTitle,
+                objectiveId: null,
+              },
+            ]
+          : []),
         { taskId: sameTitleTaskId, title: standaloneTitle, objectiveId: null },
       ],
       continuation: null,
     });
   }
   if (kind === "tasks" && id === standaloneId) {
+    if (!action && options?.method === "PATCH") {
+      const patch = JSON.parse(String(options.body));
+      definitionPatches.push(patch);
+      standaloneAllowedPaths =
+        patch.definition?.allowedPaths ?? standaloneAllowedPaths;
+      return Response.json({ id });
+    }
+    if (!action && options?.method === "DELETE") {
+      standaloneRemoved = true;
+      return Response.json({ id });
+    }
     const base = `/api/repositories/${repositoryId}/tasks/${standaloneId}/attempts`;
     const path = `${base}/${latestStandaloneAttempt}`;
     if (options?.method === "POST") {
@@ -134,8 +172,8 @@ window.fetch = async (input, options) => {
         body: String(options.body),
       });
       if (url.pathname === base) {
-        const resumed = standaloneTrial === "accepted";
-        if (!resumed) latestStandaloneAttempt = "attempt-standalone-new";
+        // 単発Taskの再受付は撤去済み。開始は常に新しい試行を受け付ける。
+        latestStandaloneAttempt = "attempt-standalone-new";
         standaloneTrial = "accepted";
         standaloneWorkspace = JSON.parse(String(options.body)).workspaceId;
         return Response.json(
@@ -143,7 +181,6 @@ window.fetch = async (input, options) => {
             status: "queued",
             taskId: id,
             attemptId: latestStandaloneAttempt,
-            ...(resumed && { resumed: true }),
           },
           {
             status: 202,
@@ -181,8 +218,13 @@ window.fetch = async (input, options) => {
         definition: {
           instruction: "試験用の作業を行う",
           acceptanceCriteria: ["試験用の作業を完了する"],
+          allowedPaths: standaloneAllowedPaths,
+          readPaths: [],
         },
-        availableActions: standaloneTrial === "terminal" ? ["start"] : [],
+        availableActions:
+          standaloneTrial === "terminal"
+            ? ["start", "rename", "update", "delete"]
+            : ["rename"],
       });
     return Response.json({
       taskId: id,
@@ -192,9 +234,7 @@ window.fetch = async (input, options) => {
       availableActions:
         standaloneTrial === "terminal" || standaloneInterrupted
           ? []
-          : standaloneTrial === "dispatching"
-            ? ["cancel"]
-            : ["cancel", "start"],
+          : ["cancel"],
       ...(standaloneTrial === "terminal" && { outcome: "cancelled" }),
       ...(standaloneInterrupted && { executionObservation: "interrupted" }),
     });
@@ -457,6 +497,21 @@ window.fetch = async (input, options) => {
     });
   }
   if (kind !== "objectives") return new Response(null, { status: 404 });
+  if (id === b && !action && options?.method === "PATCH") {
+    const patch = JSON.parse(String(options.body));
+    definitionPatches.push(patch);
+    holdDefinitionRefresh = true;
+    finishDefinitionRefresh = undefined;
+    if (patch.title === "混雑中の改名")
+      return Response.json(
+        {
+          error: "lock_contended",
+          details: { status: "blocked", reason: "lock_contended" },
+        },
+        { status: 503, headers: { "Retry-After": "1" } },
+      );
+    return new Response(null, { status: 503 });
+  }
   if (id && action === "progress") {
     if (id === a && !delayed)
       return new Promise<Response>((resolve) => {
@@ -464,9 +519,28 @@ window.fetch = async (input, options) => {
       });
     return progress(id);
   }
+  if (id && !action)
+    return Response.json({
+      kind: "objective",
+      id,
+      title: listView(id).title,
+      definition: {
+        purpose: "試験用の目的",
+        acceptanceCriteria: ["試験用の受入条件"],
+      },
+      taskIds: [taskOf(id)],
+      dependencies: [],
+      availableActions: objectiveDefinitionActions(id),
+    });
   if (repositoryId === "repository-alt")
     return Response.json({ objectives: [], continuation: null });
   if (!candidates) return new Response(null, { status: 503 });
+  if (holdDefinitionRefresh) {
+    holdDefinitionRefresh = false;
+    return new Promise<Response>((resolve) => {
+      finishDefinitionRefresh = resolve;
+    });
+  }
   return Response.json(
     url.searchParams.has("cursor")
       ? { objectives: [listView(c)], continuation: null }
@@ -642,6 +716,27 @@ async function exercise() {
   await until(
     () => includes("受け付けました") && includes("引渡し中 / attempt-first"),
   );
+  await until(() => !!button("表示名を変更"));
+  if (button("本文を編集") || button("Objectiveと所属Taskを削除"))
+    throw Error("running_definition_actions_invalid");
+  click("表示名を変更");
+  const renameField = container.querySelector('input[name="title"]');
+  if (!(renameField instanceof HTMLInputElement))
+    throw Error("rename_input_missing");
+  renameField.value = "調停中の改名";
+  click("保存");
+  const definitionOutcome =
+    "操作結果を確認できません。再送する前に最新の状態を確認してください。";
+  await until(() => !!finishDefinitionRefresh && includes(definitionOutcome));
+  finishDefinitionRefresh?.(
+    Response.json({ objectives: [listView(b)], continuation: null }),
+  );
+  await until(
+    () => includes("引渡し中 / attempt-first") && includes(definitionOutcome),
+  );
+  const definitionUnknownSurvivesRefresh =
+    JSON.stringify(definitionPatches) ===
+    JSON.stringify([{ title: "調停中の改名" }]);
   click("試行の取消を要求");
   await until(
     () =>
@@ -698,6 +793,9 @@ async function exercise() {
       confirmations.push(message ?? "");
       return consent;
     };
+    await until(
+      () => !!button("本文を編集") && !!button("Objectiveと所属Taskを削除"),
+    );
     click("Objectiveと所属Taskを削除");
     const noRequestAfterCancel = objectiveDeletes.length === 0;
     consent = true;
@@ -781,6 +879,54 @@ async function exercise() {
       `/objectives/${b}/end:{}`,
     ].join("\n");
   holdWorkspacePage = false;
+  flushSync(() => root.render(null));
+  render("9-replaced", "repository-a", true);
+  await until(() => !!button("表示名を変更") && includes(taskTitleOf(b)));
+  click("表示名を変更");
+  const secondRenameField = container.querySelector('input[name="title"]');
+  if (!(secondRenameField instanceof HTMLInputElement))
+    throw Error("rename_input_missing");
+  secondRenameField.value = "混雑中の改名";
+  click("保存");
+  const busyDefinitionOutcome =
+    "混雑のため操作は始まりませんでした。少し待ってから再試行できます。";
+  await until(
+    () => !!finishDefinitionRefresh && includes(busyDefinitionOutcome),
+  );
+  candidates = [c];
+  finishDefinitionRefresh?.(
+    Response.json({ objectives: [listView(c)], continuation: null }),
+  );
+  await until(() => includes(taskTitleOf(c)));
+  const definitionOutcomeBelongsToTarget =
+    !includes(busyDefinitionOutcome) &&
+    definitionPatches.length === 2 &&
+    JSON.stringify(definitionPatches.at(-1)) ===
+      JSON.stringify({ title: "混雑中の改名" });
+  candidates = [b];
+  coordinationState = "running";
+  trial = {
+    attemptId: "attempt-objective-interrupted",
+    state: "dispatching",
+    executionObservation: "interrupted",
+  };
+  render("d4-objective-observed", "repository-a", true);
+  const objectiveGuidance =
+    "試行ID（attempt-objective-interrupted）を管理担当者に伝え";
+  await until(() => includes(objectiveGuidance));
+  const objectiveObservationDidNotAct =
+    !button("試行の取消を要求") && !button("調停を継続") && sent.length === 8;
+  trial = {
+    attemptId: "attempt-objective-interrupted",
+    state: "terminal",
+    outcome: "interrupted",
+  };
+  render("d4-objective-terminal", "repository-a", true);
+  await until(() =>
+    includes("中断確定（回収済み） / attempt-objective-interrupted"),
+  );
+  const objectiveGuidanceOnlyWhileUnconfirmed =
+    objectiveObservationDidNotAct && !includes(objectiveGuidance);
   const renderStandalone = (canWrite: boolean) =>
     flushSync(() =>
       root.render(
@@ -820,28 +966,41 @@ async function exercise() {
       `${standaloneTitle}の最新試行` &&
     !container.querySelector(`option[value="${taskOf(b)}"]`);
   renderStandalone(true);
-  await until(() => !!button("Taskを開始"));
-  click("Taskを開始");
-  await until(
-    () =>
-      includes(`受付済み / ${standaloneAttempt}`) &&
-      includes("元の試行を待機行列に戻しました") &&
-      includes("新しい試行を受け付けます"),
-  );
+  // 待機中の試行には取消だけを案内し、同じ試行の再受付は示さない。
+  await until(() => !!button("単発試行の取消を要求"));
+  const waitingOffersOnlyCancel = !button("Taskを開始");
   click("単発試行の取消を要求");
   await until(() => includes(`取消済み / ${standaloneAttempt}`));
   const standaloneUsesExactAttempt =
+    waitingOffersOnlyCancel &&
     JSON.stringify(standaloneRequests) ===
-    JSON.stringify([
-      {
-        path: `/api/repositories/repository-a/tasks/${standaloneId}/attempts`,
-        body: JSON.stringify({ workspaceId: "direct" }),
-      },
-      {
-        path: `/api/repositories/repository-a/tasks/${standaloneId}/attempts/${standaloneAttempt}/cancel`,
-        body: "{}",
-      },
-    ]);
+      JSON.stringify([
+        {
+          path: `/api/repositories/repository-a/tasks/${standaloneId}/attempts/${standaloneAttempt}/cancel`,
+          body: "{}",
+        },
+      ]);
+  await until(
+    () => !!container.querySelector(`fieldset option[value="${isolation}"]`),
+  );
+  await until(() => !!button("本文を編集"));
+  click("本文を編集");
+  const criteriaField = container.querySelector(
+    'textarea[name="acceptanceCriteria"]',
+  );
+  if (!(criteriaField instanceof HTMLTextAreaElement))
+    throw Error("criteria_input_missing");
+  criteriaField.value = JSON.stringify(["変更した受入条件"]);
+  // 別の編集者がUI表示後に許可パスを狭めた。利用者は受入条件しか編集しない。
+  standaloneAllowedPaths = ["README.md"];
+  click("保存");
+  await until(() => includes("変更を保存しました。") && !!button("本文を編集"));
+  const definitionUpdatePreservesOtherFields =
+    standaloneAllowedPaths.join(",") === "README.md" &&
+    JSON.stringify(definitionPatches.at(-1)) ===
+      JSON.stringify({
+        definition: { acceptanceCriteria: ["変更した受入条件"] },
+      });
   await until(
     () => !!container.querySelector(`fieldset option[value="${isolation}"]`),
   );
@@ -849,10 +1008,10 @@ async function exercise() {
   click("新しい試行を開始");
   await until(() => includes("受付済み / attempt-standalone-new"));
   const standaloneStartUsesSelectedWorkspace =
-    standaloneRequests.length === 3 &&
-    standaloneRequests[2]?.path ===
+    standaloneRequests.length === 2 &&
+    standaloneRequests[1]?.path ===
       `/api/repositories/repository-a/tasks/${standaloneId}/attempts` &&
-    standaloneRequests[2]?.body === JSON.stringify({ workspaceId: isolation });
+    standaloneRequests[1]?.body === JSON.stringify({ workspaceId: isolation });
   standaloneTrial = "dispatching";
   standaloneCancelResponse = 202;
   click("試行を更新");
@@ -864,7 +1023,7 @@ async function exercise() {
       includes("引渡し中 / attempt-standalone-new"),
   );
   const standalonePendingCancellationRemainsActive =
-    standaloneRequests.length === 4;
+    standaloneRequests.length === 3;
   standaloneCancelResponse = 503;
   click("単発試行の取消を要求");
   await until(
@@ -873,19 +1032,36 @@ async function exercise() {
       includes("引渡し中 / attempt-standalone-new"),
   );
   const standaloneUnknownDoesNotResend =
-    standaloneRequests.length === 5 &&
-    standaloneRequests[4]?.path.endsWith("/attempt-standalone-new/cancel") &&
-    standaloneRequests[4]?.body === "{}";
+    standaloneRequests.length === 4 &&
+    standaloneRequests[3]?.path.endsWith("/attempt-standalone-new/cancel") &&
+    standaloneRequests[3]?.body === "{}";
   standaloneInterrupted = true;
   click("試行を更新");
   await until(() =>
     includes("実行プロセスの中断を検出（回収未確認） / attempt-standalone-new"),
   );
   const interruptionIsNotTerminalOrActionable =
-    standaloneRequests.length === 5 &&
+    standaloneRequests.length === 4 &&
+    includes("試行ID（attempt-standalone-new）を管理担当者に伝え") &&
     !button("Taskを開始") &&
     !button("新しい試行を開始") &&
     !button("単発試行の取消を要求");
+  standaloneTrial = "terminal";
+  standaloneInterrupted = false;
+  click("試行を更新");
+  await until(() => !!button("Taskを削除"));
+  try {
+    window.confirm = () => true;
+    click("Taskを削除");
+    await until(
+      () =>
+        standaloneRemoved &&
+        !container.querySelector(`option[value="${standaloneId}"]`) &&
+        includes("定義を削除しました。"),
+    );
+  } finally {
+    window.confirm = originalConfirm;
+  }
   management = true;
   const renderManagement = (
     readOnly: boolean,
@@ -1058,6 +1234,10 @@ async function exercise() {
     exactActions,
     endPreservesFailedAttempt,
     objectiveDeleteConfirmationIsExplicit,
+    definitionUnknownSurvivesRefresh,
+    definitionUpdatePreservesOtherFields,
+    definitionOutcomeBelongsToTarget,
+    objectiveGuidanceOnlyWhileUnconfirmed,
     wrongLocationIsUnknown,
     registrationReadOnly,
     directCannotBeDiscarded,

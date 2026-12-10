@@ -7,17 +7,28 @@
 
 import { randomUUID } from "node:crypto";
 import type { Lock, LockReference } from "@qual-lab/crdd-lock";
-import { readWorkAttemptProcess } from "../attempt/observation.ts";
+import {
+  type CaptureWorkRecoveryReference,
+  isWorkOwnerUnconfirmed,
+  projectWorkInterruption,
+  readWorkAttemptProcess,
+} from "../attempt/observation.ts";
 import {
   createAcceptedWorkAttempt,
+  isWorkFailedBeforeLaunch,
   resumeWorkAttempt,
 } from "../attempt/transition.ts";
-import type { WorkAttemptOutcome } from "../attempt/types.ts";
+import type { WorkAttemptOutcome, WorkRequester } from "../attempt/types.ts";
 import {
+  captureWorkRequester,
+  projectTerminalWorkFailure,
   projectTerminalWorkReview,
   type TerminalWorkReview,
 } from "../attempt/validation.ts";
-import type { WorkDefinitionContent } from "../definition/types.ts";
+import type {
+  WorkDefinitionAction,
+  WorkDefinitionContent,
+} from "../definition/types.ts";
 import { findReadyWorkTask } from "../objective/graph.ts";
 import { cancelUnpublishedWorkMember } from "../objective/member-creation.ts";
 import { readIndexedWorkGraph } from "../objective/membership.ts";
@@ -26,7 +37,9 @@ import {
   loadObjective,
   matchesWorkMilestone,
   type ObjectiveCoordination,
+  type WorkObjectivePauseReason,
   type WorkObjectiveRecord,
+  withoutPauseReason,
 } from "../objective/record.ts";
 import type { ObjectiveControlPublication } from "../recovery/work-write.ts";
 import { withWorkRecordRead } from "../store/access.ts";
@@ -55,7 +68,11 @@ import {
 } from "../store/read-retention.ts";
 import { readWorkRecordPage } from "../store/records.ts";
 import { isResourceId } from "../store/value.ts";
-import type { loadTask } from "../task/record.ts";
+import {
+  findIncompleteTaskAttempt,
+  isIncompleteTaskAttempt,
+  type loadTask,
+} from "../task/record.ts";
 import {
   type observeWorkStore,
   registerWaitingAttempt,
@@ -63,6 +80,7 @@ import {
 } from "../workspace/crud.ts";
 import {
   type CaptureWorkAttemptProcess,
+  type OwnedWorkLaunch,
   type QueueItem,
   queueItemKey,
   sameWorkItem,
@@ -193,6 +211,8 @@ type ObjectiveStep =
       previous: QueueItem;
       activeOnly?: true;
       expectedLaunchGeneration?: string;
+      /** 再開した利用者。省略時はObjectiveの開始者を維持する。 */
+      requester?: WorkRequester;
     }>
   | Readonly<{ kind: "end" }>;
 
@@ -236,9 +256,7 @@ function collectCoordinatedTasks(
       }
       attempt = entry;
     }
-    const active = loaded.task.attempts.find(
-      (entry) => entry.state !== "terminal",
-    );
+    const active = findIncompleteTaskAttempt(loaded.task);
     if (objective.state !== "ended" && active && active !== attempt)
       throw new Error("attempt_unconfirmed");
     return { loaded, attempt };
@@ -266,13 +284,16 @@ function readCoordinatedTasks(
       count >= admitted.size ||
       !successor ||
       parent?.attempt.state !== "terminal" ||
+      isIncompleteTaskAttempt(parent.attempt) ||
       !successor.attempt.predecessor ||
       !sameWorkItem(successor.attempt.predecessor, {
         taskId: parent.taskId,
         attemptId: parent.attempt.id,
       }) ||
       (parent.taskId === successor.taskId
-        ? !parent.attempt.launchGeneration || !wasUnsuccessful(parent.attempt)
+        ? (!parent.attempt.launchGeneration &&
+            parent.attempt.failureReason === undefined) ||
+          !wasUnsuccessful(parent.attempt)
         : parent.attempt.outcome !== "completed")
     )
       throw new Error("successor_unconfirmed");
@@ -311,6 +332,7 @@ export function observeWorkCoordinationProgress(
 function wasUnsuccessful(attempt: TaskAttempt) {
   return (
     attempt.state === "terminal" &&
+    !isIncompleteTaskAttempt(attempt) &&
     (attempt.outcome === "failed" ||
       attempt.outcome === "cancelled" ||
       attempt.outcome === "interrupted")
@@ -388,14 +410,15 @@ function selectWork(
       taskId === previous.taskId &&
       attempt?.id === previous.attemptId &&
       attempt.launchGeneration === previous.launchGeneration &&
-      attempt.state === "terminal"
+      !isIncompleteTaskAttempt(attempt)
     )
       previousVerified = true;
     if (!attempt) remaining.push(loaded);
     else if (attempt.state === "accepted") {
       if (accepted) throw new Error("multiple_accepted_attempts");
       accepted = { taskId, attemptId: attempt.id };
-    } else if (attempt.state !== "terminal") stopped = "attempt_in_progress";
+    } else if (isIncompleteTaskAttempt(attempt))
+      stopped = "attempt_in_progress";
     else if (attempt.outcome !== "completed") stopped = "task_unsuccessful";
     else completed.add(taskId);
   }
@@ -420,7 +443,7 @@ function selectWork(
     publication.write(
       file,
       bytes,
-      { ...objective, state: "ended" },
+      { ...withoutPauseReason(objective), state: "ended" },
       check,
       () => beforePublication("ended"),
     );
@@ -442,6 +465,7 @@ function selectWork(
     check,
     publication,
     beforePublication,
+    objective.requester,
   );
 }
 
@@ -453,6 +477,7 @@ function publishObjectiveAttempt(
   check: () => boolean,
   publication: WorkPublication,
   beforePublication: (item: QueueItem) => void,
+  requester: WorkRequester | undefined,
 ): WorkSelection {
   const item = { taskId: next.task.id, attemptId: randomUUID() };
   publication.write(
@@ -465,6 +490,7 @@ function publishObjectiveAttempt(
         createAcceptedWorkAttempt(
           item.attemptId,
           input.workspaceId,
+          requester,
           input.first,
           {
             taskId: previous.taskId,
@@ -482,8 +508,15 @@ function publishObjectiveAttempt(
 export type WorkObjectiveProgress = Readonly<{
   objectiveId: string;
   coordinationState: WorkObjectiveRecord["state"];
+  /** 取り出し役が開始者の失効で一時停止にした場合だけ返す。 */
+  pauseReason?: WorkObjectivePauseReason;
   workspaceId: string | null;
-  availableActions?: readonly ("pause" | "end" | "resume")[];
+  availableActions?: readonly (
+    | WorkDefinitionAction
+    | "pause"
+    | "end"
+    | "resume"
+  )[];
   tasks: readonly Readonly<{
     taskId: string;
     title: string;
@@ -492,32 +525,45 @@ export type WorkObjectiveProgress = Readonly<{
           attemptId: string;
           state: "accepted" | "dispatching" | "paused";
           availableActions?: readonly "cancel"[];
-          executionObservation?: "interrupted";
+          executionObservation?: "interrupted" | "recovering" | "unconfirmed";
+          recoveryId?: string;
         }>
       | (Readonly<{
           attemptId: string;
           state: "terminal";
           outcome: WorkAttemptOutcome;
+          executionEffects?: "unknown";
+          failureReason?: string;
         }> &
           TerminalWorkReview)
       | null;
   }>[];
 }>;
 
-/** Queue・Git・達成判定を参照せず、同じ調停の保存断面を返す。 @trace ARCH-000008 */
-export function readAuthorizedWorkObjectiveProgress(
+type ReadObjectiveDefinitionActions = (
+  authority: WorkRecordAuthority,
+  store: WorkRecords,
+  objective: Objective,
+  current: () => boolean,
+) => WorkDefinitionAction[];
+
+/** 同じ調停の保存断面を返す。 @trace ARCH-000008 */
+export function readWorkObjectiveProgressSnapshot(
   access: unknown,
   objectiveId: string,
   canOfferActions?: () => boolean,
   hasExecutionOwner = false,
   captureProcess?: CaptureWorkAttemptProcess,
+  readDefinitionActions?: ReadObjectiveDefinitionActions,
+  ownerUnconfirmed?: (launch: OwnedWorkLaunch) => boolean,
+  captureReference?: CaptureWorkRecoveryReference,
 ) {
   let candidate: WorkAttemptProcess | undefined;
   const result = readAuthorizedObjectiveRecord(
     access,
     objectiveId,
     "objective-progress",
-    (store, objective) =>
+    (store, objective, current, authority) =>
       projectObjectiveProgress(
         store,
         objective,
@@ -529,6 +575,11 @@ export function readAuthorizedWorkObjectiveProgress(
               candidate = process;
             }
           : undefined,
+        canOfferActions?.()
+          ? readDefinitionActions?.(authority, store, objective, current)
+          : undefined,
+        ownerUnconfirmed,
+        captureReference,
       ),
     false,
     captureProcess &&
@@ -542,18 +593,19 @@ export function readAuthorizedWorkObjectiveProgress(
 }
 
 /** 定義と調停の操作案内を同じ保存断面で取得する。 @trace ARCH-000008 */
-export function readAuthorizedWorkObjectiveDetail(
+export function readWorkObjectiveDetailSnapshot(
   access: unknown,
   objectiveId: string,
   inspectDefinition: (value: WorkDefinitionContent) => boolean,
   canOfferActions: () => boolean,
   hasExecutionOwner = false,
+  readDefinitionActions?: ReadObjectiveDefinitionActions,
 ) {
   const result = readAuthorizedObjectiveRecord(
     access,
     objectiveId,
     "objective-progress",
-    (store, objective, canDisclose) => {
+    (store, objective, canDisclose, authority) => {
       const indexed = readIndexedWorkGraph(store, objective, "definition");
       const definition = Object.freeze({
         kind: "objective" as const,
@@ -565,8 +617,12 @@ export function readAuthorizedWorkObjectiveDetail(
       if (!canDisclose()) throw Error("objective_definition_unavailable");
       if (!inspectDefinition(definition)) return { permitted: false } as const;
       let progress: WorkObjectiveProgress | null = null;
+      let definitionActions: readonly WorkDefinitionAction[] = [];
       if (canOfferActions()) {
         try {
+          definitionActions =
+            readDefinitionActions?.(authority, store, objective, canDisclose) ??
+            [];
           if (
             absent(`${store.objectiveFile(objectiveId)}.pending`) &&
             objective.taskIds.every((id) =>
@@ -578,12 +634,20 @@ export function readAuthorizedWorkObjectiveDetail(
               objective,
               () => true,
               hasExecutionOwner,
+              undefined,
+              undefined,
+              definitionActions,
             );
         } catch {
           // 定義は照合済み。調停結果を確認できない場合は操作案内だけを控える。
         }
       }
-      return { permitted: true, definition, progress } as const;
+      return {
+        permitted: true,
+        definition,
+        progress,
+        definitionActions,
+      } as const;
     },
     true,
   );
@@ -760,22 +824,39 @@ function projectObjectiveProgress(
   hasExecutionOwner: boolean,
   indexed = readIndexedWorkGraph(store, objective),
   captureProcess?: CaptureWorkAttemptProcess,
+  definitionActions: readonly WorkDefinitionAction[] = [],
+  ownerUnconfirmed?: (launch: OwnedWorkLaunch) => boolean,
+  captureReference?: CaptureWorkRecoveryReference,
 ): WorkObjectiveProgress {
-  const actions: ("pause" | "end" | "resume")[] = [];
+  const actions: (WorkDefinitionAction | "pause" | "end" | "resume")[] = [
+    ...definitionActions,
+  ];
   const base = {
     objectiveId: objective.id,
     coordinationState: objective.state,
+    ...(objective.state === "paused" &&
+      objective.pauseReason !== undefined && {
+        pauseReason: objective.pauseReason,
+      }),
     ...(canOfferActions && { availableActions: actions }),
   };
   if (objective.state === "idle")
     return {
       ...base,
       workspaceId: null,
-      tasks: indexed.tasks.map(({ task }) => ({
-        taskId: task.id,
-        title: task.title,
-        attempt: null,
-      })),
+      // 起動前の失敗で開始前へ戻った場合だけ、各Taskの最後の試行を示す。操作案内は付けない。
+      tasks: indexed.tasks.map((loaded) =>
+        objective.released
+          ? projectCoordinatedTask(
+              store,
+              loaded,
+              loaded.task.attempts.at(-1),
+              false,
+              ownerUnconfirmed,
+              captureReference,
+            )
+          : { taskId: loaded.task.id, title: loaded.task.title, attempt: null },
+      ),
     };
   if (objective.state === "ended") {
     // 終了後の表示は現存するTaskだけを読む。削除された試行を実行の根拠にしない。
@@ -801,6 +882,10 @@ function projectObjectiveProgress(
             state: attempt.state,
             outcome: attempt.outcome,
             ...projectTerminalWorkReview(attempt),
+            ...projectTerminalWorkFailure(attempt),
+            ...(attempt.interruption?.phase === "settled" && {
+              executionEffects: "unknown" as const,
+            }),
           },
         };
       }),
@@ -823,10 +908,23 @@ function projectObjectiveProgress(
   if (
     objective.state === "waiting" &&
     (admitted.size !== 1 ||
-      admitted.get(queueItemKey(objective.first))?.attempt.state !== "accepted")
+      !isWaitingFirst(admitted.get(queueItemKey(objective.first))?.attempt))
   )
     throw new Error("objective_unconfirmed");
   const canControl = canOfferActions?.() === true;
+  const projectTask = (
+    loaded: ReturnType<typeof loadTask>,
+    attempt: TaskAttempt | undefined,
+    control: boolean,
+  ) =>
+    projectCoordinatedTask(
+      store,
+      loaded,
+      attempt,
+      control,
+      ownerUnconfirmed,
+      captureReference,
+    );
   if (
     canControl &&
     (objective.state === "running" || objective.state === "paused")
@@ -843,32 +941,69 @@ function projectObjectiveProgress(
   return {
     ...base,
     workspaceId: objective.workspaceId,
-    tasks: tasks.map(({ loaded: { task }, attempt }) => {
-      const summary = { taskId: task.id, title: task.title };
-      if (!attempt) return { ...summary, attempt: null };
-      const detail = { attemptId: attempt.id, state: attempt.state };
-      if (attempt.state !== "terminal")
-        return {
-          ...summary,
-          attempt: {
-            ...detail,
-            state: attempt.state,
-            ...(canControl &&
-              attempt.state === "paused" &&
-              attempt.reviewWait && { availableActions: ["cancel"] as const }),
-          },
-        };
-      if (!attempt.outcome) throw new Error("attempt_unconfirmed");
-      return {
-        ...summary,
-        attempt: {
-          attemptId: attempt.id,
-          state: "terminal",
-          outcome: attempt.outcome,
-          ...projectTerminalWorkReview(attempt),
-        },
-      };
-    }),
+    tasks: tasks.map(({ loaded, attempt }) =>
+      projectTask(loaded, attempt, canControl),
+    ),
+  };
+}
+
+/**
+ * 待機中の先頭は受付済みに限る。起動前に理由付きで失敗した先頭は、
+ * 開始前へ戻す書込みが中断した場合だけ残り、次の開始で修復する。
+ */
+function isWaitingFirst(attempt: TaskAttempt | undefined) {
+  return (
+    attempt?.state === "accepted" ||
+    (attempt !== undefined &&
+      attempt.launchGeneration === undefined &&
+      isWorkFailedBeforeLaunch(attempt))
+  );
+}
+
+function projectCoordinatedTask(
+  store: WorkRecords,
+  loaded: ReturnType<typeof loadTask>,
+  attempt: TaskAttempt | undefined,
+  canControl: boolean,
+  ownerUnconfirmed: ((launch: OwnedWorkLaunch) => boolean) | undefined,
+  captureReference: CaptureWorkRecoveryReference | undefined,
+) {
+  const { task } = loaded;
+  const summary = { taskId: task.id, title: task.title };
+  if (!attempt) return { ...summary, attempt: null };
+  const detail = { attemptId: attempt.id, state: attempt.state };
+  if (
+    attempt.state !== "terminal" ||
+    attempt.interruption?.phase === "release_ready"
+  )
+    return {
+      ...summary,
+      attempt: {
+        ...detail,
+        state: attempt.state === "terminal" ? "dispatching" : attempt.state,
+        ...projectWorkInterruption(
+          attempt,
+          isWorkOwnerUnconfirmed(store, task.id, attempt, ownerUnconfirmed),
+          { store, taskId: task.id, source: loaded, captureReference },
+        ),
+        ...(canControl &&
+          attempt.state === "paused" &&
+          attempt.reviewWait && { availableActions: ["cancel"] as const }),
+      },
+    };
+  if (!attempt.outcome) throw new Error("attempt_unconfirmed");
+  return {
+    ...summary,
+    attempt: {
+      attemptId: attempt.id,
+      state: "terminal" as const,
+      outcome: attempt.outcome,
+      ...projectTerminalWorkReview(attempt),
+      ...projectTerminalWorkFailure(attempt),
+      ...(attempt.interruption?.phase === "settled" && {
+        executionEffects: "unknown" as const,
+      }),
+    },
   };
 }
 
@@ -878,11 +1013,17 @@ function classifyObjectiveResume(
 ): "continue" | "retry" | null {
   if (
     !tail ||
+    tail.interruption?.phase === "release_ready" ||
+    (tail.state === "dispatching" && tail.interruption !== undefined) ||
     tail.reviewWait ||
     (tail.reviewResume && !tail.reviewResume.ready)
   )
     return null;
-  if (wasUnsuccessful(tail)) return tail.launchGeneration ? "retry" : null;
+  // 起動前に理由付きで失敗した末尾も、同じTaskの新しい試行で再開できる。
+  if (wasUnsuccessful(tail))
+    return tail.launchGeneration || tail.failureReason !== undefined
+      ? "retry"
+      : null;
   if (state === "running" && tail.state === "dispatching") return null;
   return "continue";
 }
@@ -943,10 +1084,12 @@ export function resumeWorkObjective(
   capturePublication: (publication: ObjectiveControlPublication) => void,
   activeOnly = false,
   expectedLaunchGeneration?: string,
+  requester?: WorkRequester,
 ): ObjectiveStepOutcome {
   if (
-    expectedLaunchGeneration !== undefined &&
-    (activeOnly || !isResourceId(expectedLaunchGeneration))
+    (expectedLaunchGeneration !== undefined &&
+      (activeOnly || !isResourceId(expectedLaunchGeneration))) ||
+    (requester !== undefined && !captureWorkRequester(requester))
   )
     return blocked("invalid_input");
   return changeWorkObjective(
@@ -959,6 +1102,7 @@ export function resumeWorkObjective(
       ...(expectedLaunchGeneration !== undefined && {
         expectedLaunchGeneration,
       }),
+      ...(requester && { requester }),
     },
     revalidate,
     capturePublication,
@@ -974,6 +1118,7 @@ function selectObjectiveResume(
   beforePublication: (event: QueueItem | "running") => void,
   activeOnly = false,
   expectedLaunchGeneration?: string,
+  requester?: WorkRequester,
 ): WorkSelection {
   const file = store.objectiveFile(input.objectiveId);
   if (!check() || !absent(`${file}.pending`))
@@ -1018,7 +1163,7 @@ function selectObjectiveResume(
     publication.write(
       file,
       bytes,
-      { ...objective, state: "running" },
+      { ...withoutPauseReason(objective), state: "running" },
       check,
       () => beforePublication("running"),
     );
@@ -1031,6 +1176,8 @@ function selectObjectiveResume(
     return blocked("attempt_not_retryable");
   const resume = classifyObjectiveResume(objective.state, tailAttempt);
   if (!resume) return blocked("attempt_not_retryable");
+  // 再開した利用者を、以後に作る試行の開始者にする。
+  const nextRequester = requester ?? objective.requester;
   let result: WorkSelection = done({ kind: "continued" });
   if (resume === "retry") {
     const task = tasks.find(({ loaded }) => loaded.task.id === previous.taskId);
@@ -1043,20 +1190,51 @@ function selectObjectiveResume(
       check,
       publication,
       beforePublication,
+      nextRequester,
     );
   } else if (
     tailAttempt?.state === "accepted" &&
     tailAttempt.launchGeneration === undefined
   ) {
     // 先の受付がTask保存だけで止まった場合も、同じ試行を待機列へ搬送する。
-    beforePublication(previous);
+    // 一度も起動していない試行に限り、継続した利用者を開始者として保存し直す。
+    if (
+      nextRequester !== undefined &&
+      JSON.stringify(nextRequester) !== JSON.stringify(tailAttempt.requester)
+    ) {
+      const task = tasks.find(
+        ({ loaded }) => loaded.task.id === previous.taskId,
+      );
+      if (!task || !check()) throw Error("objective_unconfirmed");
+      publication.write(
+        store.taskFile(previous.taskId),
+        task.loaded.bytes,
+        {
+          ...task.loaded.task,
+          attempts: task.loaded.task.attempts.map((attempt) =>
+            attempt === tailAttempt
+              ? { ...attempt, requester: nextRequester }
+              : attempt,
+          ),
+        },
+        check,
+        () => beforePublication(previous),
+      );
+    } else beforePublication(previous);
     result = done({ kind: "selected", item: previous });
   }
-  if (objective.state === "paused") {
+  const requesterChanged =
+    nextRequester !== undefined &&
+    JSON.stringify(nextRequester) !== JSON.stringify(objective.requester);
+  if (objective.state === "paused" || requesterChanged) {
     publication.write(
       file,
       bytes,
-      { ...objective, state: "running" },
+      {
+        ...withoutPauseReason(objective),
+        state: "running",
+        ...(nextRequester && { requester: nextRequester }),
+      },
       check,
       () => beforePublication("running"),
     );
@@ -1122,7 +1300,7 @@ function selectObjectiveEnd(
     publication.write(
       file,
       bytes,
-      { ...objective, state: "ended" },
+      { ...withoutPauseReason(objective), state: "ended" },
       check,
       () => beforePublication("ended"),
     );
@@ -1134,7 +1312,11 @@ function coordinatedAttemptsSettled(
   admitted: ReadonlyMap<string, { attempt: TaskAttempt }>,
 ): boolean {
   for (const { attempt } of admitted.values()) {
-    if (attempt.state !== "terminal") return false;
+    if (
+      attempt.state !== "terminal" ||
+      attempt.interruption?.phase === "release_ready"
+    )
+      return false;
   }
   return true;
 }
@@ -1287,6 +1469,7 @@ function writeWorkspaceObjectiveStep(
                   beforePublication,
                   step.activeOnly,
                   step.expectedLaunchGeneration,
+                  step.requester,
                 );
       } finally {
         collectUnreleasedLock(work.lock, unreleased);

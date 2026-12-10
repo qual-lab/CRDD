@@ -20,6 +20,7 @@ import {
   createDockerOperationRecoveryExecutor,
   observeDockerRecoveryConfigIdentity,
 } from "../../src/cleanup/execute.ts";
+import { removeStoppedDockerCliConfig } from "../../src/docker-cli/config.ts";
 import { createDockerResourceRecoveryExecutor } from "../support/cleanup.ts";
 
 /**
@@ -391,6 +392,57 @@ test("操作configは一意生成しfresh照合後の固定要求だけを発行
   assert.equal(second.executor.close(), true);
   assert.equal(fs.readFileSync(marker, "utf8"), "preserved");
   assert.equal(fs.existsSync(old), true);
+});
+
+/** 設定作成の前後と各子の発行前で、同じ同期観測担当を確認する。 @trace ERB-IT-004 */
+test("設定作成中または発行直前に担当を失った同期観測は子を起動しない", async (t) => {
+  for (const when of ["config", "spawn"] as const) {
+    await t.test(when, (t) => {
+      const f = fixture(t);
+      const original = fs.readdirSync(f.directory);
+      let current = true;
+      const mkdtemp = fs.mkdtempSync;
+      const replace = t.mock.method(
+        fs,
+        "mkdtempSync",
+        (...args: Parameters<typeof mkdtemp>) => {
+          const result = mkdtemp(...args);
+          if (when === "config") current = false;
+          return result;
+        },
+      );
+      try {
+        const result = createDockerOperationRecoveryExecutor({
+          managementDirectory: f.directory,
+          isCurrent: () => current,
+          verifyCli: () => {
+            current = false;
+          },
+          environment: () => ({ SystemRoot: "fixed" }),
+        });
+        if (when === "config") {
+          assert.equal(result.status, "blocked");
+          assert.equal(result.cleanupConfirmed, true);
+        } else {
+          assert.ok(result.executor);
+          assert.throws(
+            () =>
+              result.executor.observeAbsent(
+                "network",
+                `crdd-internal-${"1".repeat(16)}`,
+                `crdd.coordinator.runtime=${"2".repeat(16)}`,
+              ),
+            /docker_task_recovery_stopped/u,
+          );
+          assert.equal(result.executor.close(), true);
+        }
+        assert.equal(f.calls.length, 0);
+        assert.deepEqual(fs.readdirSync(f.directory), original);
+      } finally {
+        replace.mock.restore();
+      }
+    });
+  }
 });
 
 /** 同じ認証資源の名前と所有ラベルを二組照会し、失敗を不存在にはしない。 @trace ERB-IT-004 */
@@ -897,4 +949,49 @@ test("元Process失敗と残存出力を不存在に変換しない", (t) => {
       false,
     );
   }
+});
+
+/**
+ * 停止下の明示回復だけが使う、残存した固定名configの片付けを確認する。
+ * @responsibility 空の実Directoryだけを除去し、中身あり・Link・他の名前を保持する。
+ * @trace ERB-IT-004
+ * @precondition 自己生成Repository領域の管理Directoryを使用する。
+ * @stimulus 不存在・空・中身あり・Junctionの固定名configで片付けを呼ぶ。
+ * @observation 戻り値、固定名configと隣接物の現在状態。
+ * @oracle 不存在と空だけtrue、中身・Link先・回復用configは不変。
+ * @cleanup 自己生成Directoryを回収する。
+ * @boundary ITの実Filesystem。Docker Process要求0。
+ */
+test("停止下の明示回復は残存した固定名の空configだけを片付ける", (t) => {
+  const root = fileURLToPath(new URL("../../../../", import.meta.url));
+  const tests = path.join(root, ".crdd", "tests");
+  fs.mkdirSync(tests, { recursive: true });
+  const directory = fs.realpathSync(
+    fs.mkdtempSync(path.join(tests, "docker-isolation-stopped-config-")),
+  );
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const fixed = path.join(directory, "docker-cli-config");
+  const recovery = path.join(directory, "docker-recovery-config-prior");
+  fs.mkdirSync(recovery);
+  assert.equal(removeStoppedDockerCliConfig(directory), true);
+
+  fs.mkdirSync(fixed);
+  assert.equal(removeStoppedDockerCliConfig(directory), true);
+  assert.equal(fs.existsSync(fixed), false);
+  assert.equal(fs.existsSync(recovery), true);
+
+  fs.mkdirSync(fixed);
+  const marker = path.join(fixed, "config.json");
+  fs.writeFileSync(marker, "{}");
+  assert.equal(removeStoppedDockerCliConfig(directory), false);
+  assert.equal(fs.readFileSync(marker, "utf8"), "{}");
+  fs.rmSync(fixed, { recursive: true });
+
+  const target = path.join(directory, "elsewhere");
+  fs.mkdirSync(target);
+  fs.symlinkSync(target, fixed, "junction");
+  assert.equal(removeStoppedDockerCliConfig(directory), false);
+  assert.equal(fs.lstatSync(fixed).isSymbolicLink(), true);
+  assert.equal(fs.statSync(target).isDirectory(), true);
+  assert.equal(fs.existsSync(recovery), true);
 });

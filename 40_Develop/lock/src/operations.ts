@@ -81,14 +81,23 @@ function encodeLockRecord(
 /** 記録の実体と世代だけを観測し、取得・回収の権限は発行しない。 */
 export function observeLockGeneration(
   request: LockRequest,
+  expected?: Readonly<{ generation: string; file: string; directory: string }>,
 ):
-  | Readonly<{ status: "present"; generation: string }>
+  | Readonly<{
+      status: "present";
+      generation: string;
+      owner?: LockReference["owner"];
+    }>
   | Readonly<{ status: "missing" | "unconfirmed" }> {
   const unknown = { status: "unconfirmed" } as const;
   const target = targetPath(request);
   if (!target) return unknown;
   const directory = observeDirectory(request.directory);
-  if (!directory) return unknown;
+  if (
+    !directory ||
+    (expected && `${directory.dev}:${directory.ino}` !== expected.directory)
+  )
+    return unknown;
   const directoryIsCurrent = () => {
     const current = observeDirectory(request.directory);
     return current?.dev === directory.dev && current.ino === directory.ino;
@@ -145,12 +154,14 @@ export function observeLockGeneration(
         !writerUuid.test(owner.processIdentity) ||
         typeof generation !== "string" ||
         !writerUuid.test(generation) ||
+        (expected?.generation === generation &&
+          `${before.dev}:${before.ino}` !== expected.file) ||
         !bytes.equals(encodeLockRecord(identity, owner, generation)) ||
         !matches(fs.lstatSync(target, { bigint: true })) ||
         !directoryIsCurrent()
       )
         return unknown;
-      return { status: "present", generation };
+      return { status: "present", generation, ...(expected && { owner }) };
     } finally {
       fs.closeSync(descriptor);
     }
@@ -160,11 +171,69 @@ export function observeLockGeneration(
 }
 
 /**
+ * 上位の回収Intentと短期排他の内側で、元の取得だけを除く。
+ * @precondition 上位が同じ札の通常解放と回収を同じ短期排他で直列化し、元の処置を確定済みであること。
+ * @trace ARCH-000008
+ * @boundary 自身は生死・資源終了・回収の許可を判断しない。
+ */
+export function releaseRetainedLockGeneration(
+  request: LockRequest,
+  generation: string,
+  fileIdentity: string,
+  directoryIdentity: string,
+  ownsRecovery: () => boolean,
+): "released" | "unconfirmed" {
+  const target = targetPath(request);
+  if (!target) return "unconfirmed";
+  const matches = () => {
+    const directory = observeDirectory(request.directory);
+    const file = fs.lstatSync(target, { bigint: true });
+    return (
+      directory &&
+      `${directory.dev}:${directory.ino}` === directoryIdentity &&
+      file.isFile() &&
+      !file.isSymbolicLink() &&
+      file.nlink === 1n &&
+      `${file.dev}:${file.ino}` === fileIdentity
+    );
+  };
+  try {
+    if (!ownsRecovery() || !matches()) return "unconfirmed";
+    const expected = {
+      generation,
+      file: fileIdentity,
+      directory: directoryIdentity,
+    };
+    const observed = observeLockGeneration(request, expected);
+    if (
+      observed.status !== "present" ||
+      observed.generation !== generation ||
+      !ownsRecovery() ||
+      !matches()
+    )
+      return "unconfirmed";
+    fs.unlinkSync(target);
+    // 解放直後に別の正当な取得が入っても、元の取得が残ったとはみなさない。
+    const remaining = observeLockGeneration(request, expected);
+    return ownsRecovery() &&
+      (remaining.status === "missing" ||
+        (remaining.status === "present" && remaining.generation !== generation))
+      ? "released"
+      : "unconfirmed";
+  } catch {
+    return "unconfirmed";
+  }
+}
+
+/**
  * wxで一度取得する。EEXIST・不明は拒否し、残存を自動回復しない。
  * @effect 新しいLock Fileだけを作成し、descriptorを保持する。
  * @concurrency 全Callerと清掃・Recoveryが同じ協調プロトコルを守ることが前提。
  */
-export function acquireLock(request: LockRequest): LockResult {
+export function acquireLock(
+  request: LockRequest,
+  expectedDirectory?: LockReference["directoryIdentity"],
+): LockResult {
   // 呼出し後に利用側が入力Objectを書き換えても同じ対象を扱う。
   request = Object.freeze({
     directory: request?.directory,
@@ -174,7 +243,13 @@ export function acquireLock(request: LockRequest): LockResult {
   const target = targetPath(request);
   const directoryStat =
     target === null ? null : observeDirectory(request.directory);
-  if (target === null || directoryStat === null)
+  if (
+    target === null ||
+    directoryStat === null ||
+    (expectedDirectory &&
+      (directoryStat.dev.toString() !== expectedDirectory.device ||
+        directoryStat.ino.toString() !== expectedDirectory.inode))
+  )
     return Object.freeze({
       status: "blocked",
       reason: "lock_input_invalid",

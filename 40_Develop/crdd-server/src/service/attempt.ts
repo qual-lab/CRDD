@@ -11,30 +11,27 @@ import {
   onAccessStatePublication,
 } from "@qual-lab/crdd-access-management";
 import type {
-  coordinateWorkspaceObjective,
-  ObserveObjectiveAttempt,
   observeExecutionProcess,
-  startWorkspaceWorkAttempt,
-  WorkAttemptStartResult,
-  WorkAttemptTarget,
+  WorkspaceRequesterUnit,
 } from "@qual-lab/crdd-coordinator";
 import {
+  type CaptureWorkRecoveryReference,
   classifyWorkProcess,
-  type ObjectiveCoordination,
-  readWorkAttemptState,
+  type OwnedWorkLaunch,
+  reconcileInterruptedWorkLaunch,
+  readWorkInterruptionTarget,
   sameWorkAttemptProcess,
   scanWorkAttemptProcesses,
-  waitForWorkTimer,
+  scanOwnedWorkLaunches,
   type WorkAttemptProcess,
-  type WorkDecisionResume,
   type WorkObjectiveProgress,
+  type WorkServerOwner,
+  type WorkAttemptQueueWait,
 } from "@qual-lab/crdd-execution-model";
-import type { Repository } from "@qual-lab/crdd-version-control";
-import {
-  matchesSharedRepositoryTarget,
-  openSharedExecutionAccess,
-  type SharedAccessSession,
-  type SharedExecutionAccess,
+import type { WorkspaceSubmoduleBlock } from "@qual-lab/crdd-version-control";
+import type {
+  SharedAccessSession,
+  SharedExecutionAccess,
 } from "../session/access.ts";
 import { startWorkCycle, type WorkCycleOptions } from "./cycle.ts";
 import {
@@ -42,31 +39,19 @@ import {
   isWorkAttemptRead,
   type WorkAttemptOperation,
 } from "./attempt-operation.ts";
+import {
+  createWorkDispatcher,
+  type WorkAttemptOwner,
+  type WorkDispatchDependencies,
+  type WorkDispatchRepository,
+  type WorkDispatchSource,
+  type WorkDispatchTarget,
+} from "./dispatch.ts";
 import { confirmLiveObjectiveActions } from "./objective.ts";
-import {
-  type WorkRequestScope,
-  type ResolvedWorkAccess,
-  resolveLocalWorkAccess,
-} from "./work-access.ts";
-import {
-  observeDirectoryIdentity,
-  readLocalGitPrincipal,
-  type WorkObservationScope,
-} from "./scope.ts";
+import type { WorkRequestScope, ResolvedWorkAccess } from "./work-access.ts";
+import type { WorkObservationScope } from "./scope.ts";
 
-type AttemptPair = Pick<WorkAttemptTarget, "taskId" | "attemptId">;
-
-type ObjectiveRun = ObjectiveCoordination & {
-  mode: "start" | "continue";
-  observeAttempt?: ObserveObjectiveAttempt;
-  requestedAttempt?: AttemptPair &
-    Readonly<{ previousLaunchGeneration?: string; reviewDecisionId?: string }>;
-};
-
-type ResumedWorkspace = Pick<
-  WorkDecisionResume,
-  "workspaceId" | "previousLaunchGeneration" | "reviewDecisionId"
->;
+type AttemptPair = Pick<WorkAttemptOwner, "taskId" | "attemptId">;
 
 /** 通信へ渡す試行・調停の結果。実行予約に使う内部の確認関数は含めない。 */
 export type WorkAttemptResult =
@@ -89,7 +74,7 @@ export type WorkAttemptResult =
       reason: "not_authorized" | "storage_unavailable";
     }>
   | Readonly<
-      { status: "queued"; resumed?: true } & Readonly<{
+      { status: "queued" } & Readonly<{
         taskId: string;
         attemptId: string;
       }>
@@ -161,10 +146,17 @@ export type WorkAttemptResult =
         readonly workspaceId: string;
         readonly state: "accepted" | "dispatching" | "paused" | "terminal";
         readonly outcome?: "completed" | "failed" | "cancelled" | "interrupted";
-        readonly availableActions?: ("cancel" | "start")[];
+        readonly recoveryId?: string;
+        readonly availableActions?: "cancel"[];
+        readonly failureReason?: string;
+        readonly waitingReason?: WorkAttemptQueueWait;
       };
     }
   | { readonly status: "blocked"; readonly reason: "workspace_unavailable" }
+  | {
+      readonly status: "blocked";
+      readonly reason: WorkspaceSubmoduleBlock;
+    }
   | { readonly status: "saved"; readonly state: "ended" }
   | { readonly status: "saved"; readonly state: "paused" }
   | { readonly status: "unconfirmed" }
@@ -187,32 +179,20 @@ export type WorkAttemptResult =
       readonly status: "continuation_accepted";
     };
 
-export type WorkAttemptOwner = AttemptPair &
-  Readonly<{
-    repositoryId: string;
-    directory: string;
-    principalId: string;
-  }>;
+export type { WorkAttemptOwner, WorkDispatchTarget } from "./dispatch.ts";
 
-type ObjectiveRunOwner = WorkAttemptOwner &
-  Pick<ObjectiveCoordination, "objectiveId" | "workspaceId">;
-
-type RunOwner = WorkAttemptOwner | ObjectiveRunOwner;
-
-type OwnedWorkAttempt = (
-  signal: AbortSignal,
-  bindCancellation: (isCancellable: () => boolean) => void,
-  ownerIsCurrent: () => boolean,
-  observeAttempt: ObserveObjectiveAttempt,
-  stopSettlement: AbortSignal,
-) => Promise<void>;
-
+/**
+ * 取り出し役と、起動した試行の取消先・中断の観測を持つServerの実行管理。
+ * 予約や待機はメモリに持たず、保存済みの待機行列を評価のきっかけごとに読み直す。
+ */
 export interface WorkAttemptRuns {
-  run(owner: RunOwner, execute: OwnedWorkAttempt): Promise<void> | null;
-  continueAfter(
-    owner: RunOwner,
-    execute: OwnedWorkAttempt,
-  ): Promise<void> | null;
+  /** 待機行列を変更した作業領域へ、評価のきっかけを届ける。 */
+  wake(target: WorkDispatchTarget): boolean;
+  /** 共有の受付で確認した本人の資格を、同じ単位で受け付けた本人の試行の判定にだけ使う。 */
+  rememberRequester(
+    session: SharedAccessSession,
+    unit: WorkspaceRequesterUnit,
+  ): void;
   capture(repositoryId: string, target: AttemptPair): object | null;
   canCancel(owner: WorkAttemptOwner): boolean;
   cancel(
@@ -225,6 +205,9 @@ export interface WorkAttemptRuns {
     options: WorkMonitoringOptions,
   ): void;
   hasObservedInterruption(candidate: WorkAttemptProcess): boolean;
+  hasUnconfirmedWorkOwner?(candidate: OwnedWorkLaunch): boolean;
+  bindListener?(isCurrent: () => boolean, owner?: WorkServerOwner): void;
+  isListenerCurrent?(): boolean;
   close(): Promise<void>;
 }
 
@@ -235,7 +218,18 @@ export type SharedExecutionWatch = Pick<
   Readonly<{ accessRoot: FilesystemStoreRoot }>;
 
 type WorkMonitoringOptions = WorkCycleOptions &
-  Readonly<{ observe?: typeof observeExecutionProcess }>;
+  Readonly<{
+    /** 見回りで起こし直す保存先。待機行列を持ち得る全作業領域を評価し直す。 */
+    readDispatchRepositories?: () => readonly WorkDispatchRepository[];
+    observe?: typeof observeExecutionProcess;
+    recovery?: Readonly<{
+      owner: WorkServerOwner;
+      observe: (
+        owner: WorkServerOwner,
+        signal: AbortSignal,
+      ) => Promise<"interrupted" | "unknown">;
+    }>;
+  }>;
 
 const denied = { status: "blocked", reason: "not_authorized" } as const;
 
@@ -278,6 +272,10 @@ export async function prepareWorkAttemptReply(
   const authorize = read ? access.authorizeWorkRead : access.authorizeWorkWrite;
   const current = () => !request.aborted && authorize();
   const resume = { storageIsCurrent: undefined as (() => boolean) | undefined };
+  const references = new Map<
+    string,
+    Parameters<CaptureWorkRecoveryReference>[1]
+  >();
   const value = await executeServerWorkAttempt(
     scope,
     runs,
@@ -286,11 +284,26 @@ export async function prepareWorkAttemptReply(
     operation,
     current,
     resume,
+    (id, check) => {
+      const previous = references.get(id);
+      references.set(
+        id,
+        previous
+          ? (atPublication) => previous(() => check(atPublication))
+          : check,
+      );
+    },
     activeReference,
   );
+  const checkPublication = () =>
+    request.aborted
+      ? ({ kind: "cancelled" } as const)
+      : !authorize()
+        ? ({ kind: "withheld" } as const)
+        : null;
   return () => {
-    if (request.aborted) return { kind: "cancelled" } as const;
-    if (!authorize()) return { kind: "withheld" } as const;
+    const initial = checkPublication();
+    if (initial) return initial;
     if (
       (value.status === "continuation_accepted" ||
         value.status === "unconfirmed") &&
@@ -298,39 +311,98 @@ export async function prepareWorkAttemptReply(
     )
       return { kind: "result", value: unconfirmed } as const;
     if (read && value.status === "available") {
+      const publish = (projection: typeof value.value) => {
+        const attempts =
+          "objectiveId" in projection
+            ? projection.tasks.flatMap(({ attempt }) =>
+                attempt ? [attempt] : [],
+              )
+            : [projection];
+        const ids = new Set(
+          attempts.flatMap((attempt) =>
+            "recoveryId" in attempt && attempt.recoveryId
+              ? [attempt.recoveryId]
+              : [],
+          ),
+        );
+        let permission: ReturnType<typeof checkPublication> | undefined;
+        const authorizePublication = () => {
+          permission = checkPublication();
+          return !permission;
+        };
+        // 認可を確認する間も、すべての回復参照が同じ記録に結び付いていることを確認する。
+        let confirm = authorizePublication;
+        for (const id of ids) {
+          const next = confirm;
+          confirm = () => references.get(id)?.(next) === true;
+        }
+        const referencesCurrent = confirm();
+        if (permission === undefined) permission = checkPublication();
+        if (request.aborted) return { kind: "cancelled" } as const;
+        if (permission) return permission;
+        const result: WorkAttemptResult =
+          "objectiveId" in projection
+            ? {
+                status: "available",
+                value: {
+                  ...projection,
+                  tasks: projection.tasks.map((task) =>
+                    task.attempt
+                      ? {
+                          ...task,
+                          attempt: referencesCurrent
+                            ? task.attempt
+                            : omitWorkRecoveryReference(task.attempt),
+                        }
+                      : task,
+                  ),
+                },
+              }
+            : {
+                status: "available",
+                value: referencesCurrent
+                  ? projection
+                  : omitWorkRecoveryReference(projection),
+              };
+        return { kind: "result" as const, value: result };
+      };
       if (!access.canOfferWorkActions())
-        return { kind: "result", value: withWorkActions(value, []) } as const;
+        return publish({ ...value.value, availableActions: [] });
       const canCancel = (pair: AttemptPair) =>
         canCancelActiveAttempt(access, repositoryId, runs, pair);
       const attempt = value.value;
       if ("objectiveId" in attempt) {
-        return {
-          kind: "result",
-          value: {
-            status: "available",
-            value: confirmLiveObjectiveActions(attempt, canCancel),
-          },
-        } as const;
+        return publish(confirmLiveObjectiveActions(attempt, canCancel));
       }
       if (
         attempt.state === "dispatching" &&
         !("executionObservation" in attempt) &&
         canCancel({ taskId: attempt.taskId, attemptId: attempt.attemptId })
       )
-        return {
-          kind: "result",
-          value: withWorkActions(value, ["cancel"]),
-        } as const;
+        return publish({ ...attempt, availableActions: ["cancel"] });
+      return publish(attempt);
     }
     return { kind: "result", value } as const;
   };
 }
 
-function withWorkActions<Result extends { value: object }>(
-  result: Result,
-  actions: readonly "cancel"[],
-): Result {
-  return { ...result, value: { ...result.value, availableActions: actions } };
+/** 技術記録の確認に失敗しても、認可された中断の状態は返す。 */
+function omitWorkRecoveryReference<
+  T extends { attemptId: string; recoveryId?: string },
+>(projection: T) {
+  if (!projection.recoveryId) return projection;
+  const next = { ...projection };
+  delete next.recoveryId;
+  return next;
+}
+
+/** 要求の入口から、取り出し役へ届ける保存先の入口を作る。 */
+export function workDispatchSource(
+  scope: WorkRequestScope,
+): WorkDispatchSource {
+  return scope.kind === "local"
+    ? { kind: "local", repository: scope.repository }
+    : { kind: "shared", root: scope.root };
 }
 
 async function executeServerWorkAttempt(
@@ -341,6 +413,7 @@ async function executeServerWorkAttempt(
   operation: WorkAttemptOperation,
   current: () => boolean,
   resume: { storageIsCurrent: (() => boolean) | undefined },
+  captureReference: CaptureWorkRecoveryReference,
   activeReference?: object | null,
 ): Promise<WorkAttemptResult> {
   if (!current()) return denied;
@@ -357,16 +430,29 @@ async function executeServerWorkAttempt(
     directory: access.root.directory,
     principalId: access.principalId,
   };
-  const originalDirectory = observeDirectoryIdentity(owner.directory);
-  const sameDirectory = () =>
-    originalDirectory !== null &&
-    observeDirectoryIdentity(owner.directory) === originalDirectory;
   if (operation.kind === "cancel" && activeReference && runs) {
     const { taskId, attemptId } = operation;
     if (!runs.cancel(activeReference, { ...owner, taskId, attemptId }, current))
       return { status: "blocked", reason: "attempt_not_cancellable" } as const;
     return { status: "cancellation_requested", taskId, attemptId } as const;
   }
+  // 共有の開始者本人の資格は、受付・再開の時点の確認済みの資格だけを、受け付けた単位ごとに保持する。
+  // 取り出し役の評価が先に走っても参照できるよう、保存より前に記憶する。
+  if (runs && scope.kind === "shared") {
+    if (operation.kind === "resumeObjective")
+      runs.rememberRequester(scope.session, {
+        kind: "objective",
+        objectiveId: operation.objectiveId,
+      });
+    else if (operation.kind === "admit")
+      runs.rememberRequester(
+        scope.session,
+        operation.input.kind === "objective"
+          ? { kind: "objective", objectiveId: operation.input.objectiveId }
+          : { kind: "task", taskId: operation.input.taskId },
+      );
+  }
+  const changed = new Set<string>();
   const result = await executeWorkAttemptOperation(
     access,
     operation,
@@ -378,778 +464,27 @@ async function executeServerWorkAttempt(
     (storageIsCurrent) => {
       resume.storageIsCurrent = storageIsCurrent;
     },
+    runs && ((candidate) => runs.hasUnconfirmedWorkOwner?.(candidate) === true),
+    captureReference,
+    (workspaceId) => changed.add(workspaceId),
   );
-  // 保存済みの継続はServerが所有する。予約は元の保存先に限り、実行は通信と独立に再認可する。
-  const resumeIsCurrent = () => resume.storageIsCurrent?.() !== false;
-  if (
-    (result.status === "objective_continuation_saved" ||
-      result.status === "unconfirmed") &&
-    !resumeIsCurrent()
-  )
-    return unconfirmed;
-  if (result.status === "objective_continuation_saved" && result.activeOnly)
-    return { status: "continuation_accepted" } as const;
-  const continuing = result.status === "objective_continuation_saved";
-  const resumedAttempt = continuing ? result.requestedAttempt : undefined;
-  const continuationReceipt = { status: "continuation_accepted" } as const;
-  if ((result.status === "queued" || continuing) && runs && sameDirectory()) {
-    const pair = continuing
-      ? result.coordination.first
-      : { taskId: result.taskId, attemptId: result.attemptId };
-    const objective: ObjectiveRun | undefined = continuing
-      ? {
-          ...result.coordination,
-          mode: "continue",
-          ...(resumedAttempt && { requestedAttempt: resumedAttempt }),
-        }
-      : operation.kind === "admit" && operation.input.kind === "objective"
-        ? {
-            objectiveId: operation.input.objectiveId,
-            workspaceId: operation.input.workspaceId,
-            first: pair,
-            mode: "start",
-          }
-        : undefined;
-    if (continuing) {
-      const placementIsCurrent = result.workspaceIsCurrent();
-      if (!resumeIsCurrent()) return unconfirmed;
-      if (!placementIsCurrent)
-        return resumedAttempt ? continuationReceipt : unconfirmed;
-    }
-    const execution = scheduleSavedWorkAttempt(
-      scope,
-      runs,
-      { ...owner, ...pair },
-      access,
-      () =>
-        sameDirectory() &&
-        (!continuing ||
-          (result.workspaceIsCurrent() &&
-            resume.storageIsCurrent?.() === true)),
-      objective,
-    );
-    if (continuing)
-      return resumeIsCurrent() && (execution || resumedAttempt)
-        ? continuationReceipt
-        : unconfirmed;
-  }
-  if (continuing)
-    return resumeIsCurrent() && resumedAttempt
-      ? continuationReceipt
-      : unconfirmed;
-  return result;
-}
-
-/** 判断が確定した元試行だけを、同じ対象の継続実行として予約する。 @trace ARCH-000012 */
-export function scheduleSavedDecisionResume(
-  scope: WorkRequestScope,
-  runs: WorkAttemptRuns,
-  owner: Omit<WorkAttemptOwner, "taskId" | "attemptId">,
-  access: ResolvedWorkAccess,
-  targetIsCurrent: () => boolean,
-  receipt: WorkDecisionResume,
-) {
-  const { coordination, taskId, attemptId } = receipt;
-  const target = { taskId, attemptId };
-  const objective: ObjectiveRun | undefined = coordination && {
-    ...coordination,
-    mode: "continue",
-    requestedAttempt: {
-      ...target,
-      previousLaunchGeneration: receipt.previousLaunchGeneration,
-      ...(receipt.reviewDecisionId && {
-        reviewDecisionId: receipt.reviewDecisionId,
-      }),
-    },
-  };
-  const pair = coordination?.first ?? target;
-  return scheduleSavedWorkAttempt(
-    scope,
-    runs,
-    { ...owner, ...pair },
-    access,
-    targetIsCurrent,
-    objective,
-    receipt,
-  );
-}
-
-function scheduleSavedWorkAttempt(
-  scope: WorkRequestScope,
-  runs: WorkAttemptRuns,
-  owner: WorkAttemptOwner,
-  access: ResolvedWorkAccess,
-  targetIsCurrent: () => boolean,
-  objective?: ObjectiveRun,
-  resumed?: ResumedWorkspace,
-) {
-  const { repositoryId, taskId, attemptId } = owner;
-  const pair = { taskId, attemptId };
-  // 受付後はServerが所有し、通信の終了は実行を取り消さない。
-  const execute: OwnedWorkAttempt = (
-    cancel,
-    bind,
-    ownerIsCurrent,
-    observeAttempt,
-    stopSettlement,
-  ) => {
-    const sameOwner = () => targetIsCurrent() && ownerIsCurrent();
-    const coordinated = objective && { ...objective, observeAttempt };
-    return scope.kind === "shared"
-      ? runSharedWorkAttempt(
-          scope.root,
-          scope.session,
-          repositoryId,
-          pair,
-          cancel,
-          bind,
-          access,
-          sameOwner,
-          coordinated,
-          stopSettlement,
-          resumed,
-        )
-      : runLocalWorkAttempt(
-          scope.repository,
-          repositoryId,
-          pair,
-          cancel,
-          bind,
-          access,
-          sameOwner,
-          coordinated,
-          stopSettlement,
-          resumed,
-        );
-  };
-  const execution = objective
-    ? objective.mode === "continue"
-      ? runs.continueAfter(
-          {
-            ...owner,
-            objectiveId: objective.objectiveId,
-            workspaceId: objective.workspaceId,
-          },
-          execute,
-        )
-      : runs.run(
-          {
-            ...owner,
-            objectiveId: objective.objectiveId,
-            workspaceId: objective.workspaceId,
-          },
-          execute,
-        )
-    : resumed
-      ? runs.continueAfter(owner, execute)
-      : runs.run(owner, execute);
-  void execution?.catch(() => {});
-  return execution !== null;
-}
-
-/** 共有の実行対象を保存済み試行から解決する。新規登録は行わない。 @trace ARCH-000012 */
-export async function runSharedWorkAttempt(
-  root: FilesystemStoreRoot,
-  session: SharedAccessSession,
-  repositoryId: string,
-  pair: AttemptPair,
-  cancellation: AbortSignal,
-  bindCancellation?: (isCancellable: () => boolean) => void,
-  admitted?: ResolvedWorkAccess,
-  ownerIsCurrent: () => boolean = () => true,
-  objective?: ObjectiveRun,
-  stopSettlement?: AbortSignal,
-  resumed?: ResumedWorkspace,
-): Promise<void> {
-  const { taskId, attemptId } = pair;
-  if (cancellation.aborted || !ownerIsCurrent()) return;
-  let access: Awaited<ReturnType<typeof openSharedExecutionAccess>> = null;
-  try {
-    access = await openSharedExecutionAccess(
-      root,
-      session,
+  // 受付後はServerの取り出し役が保存済みの待機行列から起動する。通信の終了は起動を止めない。
+  const wake = (workspaceId: string) =>
+    runs?.wake({
       repositoryId,
-      { projectId: null, permission: "write" },
-      cancellation,
-      undefined,
-      {
-        captureOriginConfiguration: true,
-        ...(admitted?.readAdmittedOrigin && {
-          readAdmittedOrigin: admitted.readAdmittedOrigin,
-        }),
-      },
-    );
-    if (
-      cancellation?.aborted ||
-      !access?.authorizeRequest() ||
-      !ownerIsCurrent()
-    )
-      return;
-    if (
-      admitted &&
-      (admitted.principalId !== access.principalId ||
-        admitted.root.directory !== access.ownerRoot ||
-        !admitted.sharedTarget ||
-        !matchesSharedRepositoryTarget(admitted.sharedTarget, access))
-    )
-      return;
-    const attempt = readWorkAttemptState(
-      {
-        root: { directory: access.ownerRoot },
-        principalId: access.principalId,
-        revalidate: access.authorizeRequest,
-      },
-      taskId,
-      attemptId,
-    );
-    if (
-      attempt.status !== "available" ||
-      (admitted &&
-        objective?.mode !== "continue" &&
-        attempt.value.state !== "accepted")
-    )
-      return;
-    const {
-      continueWorkspaceObjective,
-      coordinateWorkspaceObjective,
-      startWorkspaceWorkAttempt,
-    } = await import("@qual-lab/crdd-coordinator");
-    if (objective) {
-      if (attempt.value.workspaceId !== objective.workspaceId) return;
-      const { mode, observeAttempt, requestedAttempt, ...coordination } =
-        objective;
-      const confirmed = access;
-      const watch = createSharedExecutionScope(
-        {
-          accessRoot: root,
-          observe: confirmed.observe,
-          refresh: confirmed.refresh,
-          revocationSignal: confirmed.revocationSignal,
-        },
-        undefined,
-        cancellation,
-        () => {},
-      );
-      const current = () =>
-        ownerIsCurrent() &&
-        confirmed.authorizedAtAdmission() &&
-        confirmed.observeCapturedTarget?.() === true &&
-        watch.permissionIsCurrent();
-      const authority = {
-        root: { directory: confirmed.ownerRoot },
-        principalId: confirmed.principalId,
-        revalidate: current,
-      };
-      try {
-        if (
-          !watch.startWatching() ||
-          (await watch.refresh()) !== "current" ||
-          watch.signal.aborted ||
-          !current()
-        )
-          return;
-        if (mode === "continue")
-          await continueWorkspaceObjective(
-            authority,
-            coordination,
-            watch.signal,
-            undefined,
-            observeAttempt,
-            requestedAttempt,
-            stopSettlement,
-          );
-        else
-          await waitForObjectiveStart(
-            () =>
-              coordinateWorkspaceObjective(
-                authority,
-                coordination,
-                watch.signal,
-                undefined,
-                observeAttempt,
-                stopSettlement,
-              ),
-            () => firstAttemptIsWaiting(authority, coordination),
-            watch.signal,
-          );
-        return;
-      } finally {
-        await watch.close();
-      }
-    }
-    await runAuthorizedSharedWorkAttempt(
-      root,
-      access,
-      {
-        taskId,
-        attemptId,
-        workspaceId: resumed?.workspaceId ?? attempt.value.workspaceId,
-      },
-      cancellation,
-      (authority, target, signal, checks) =>
-        startWorkspaceWorkAttempt(authority, target, signal, {
-          ...checks,
-          stopSettlement,
-          previousLaunchGeneration: resumed?.previousLaunchGeneration,
-          reviewDecisionId: resumed?.reviewDecisionId,
-        }),
-      bindCancellation,
-      admitted &&
-        (() => {
-          if (!access?.authorizedAtAdmission() || !ownerIsCurrent())
-            return false;
-          const waiting = readWorkAttemptState(
-            {
-              root: { directory: access.ownerRoot },
-              principalId: access.principalId,
-              revalidate: () => access?.observe() === "current",
-            },
-            taskId,
-            attemptId,
-          );
-          return (
-            waiting.status === "available" &&
-            waiting.value.state === "accepted" &&
-            waiting.value.workspaceId === attempt.value.workspaceId
-          );
-        }),
-      ownerIsCurrent,
-    );
-  } finally {
-    access?.close?.();
+      directory: owner.directory,
+      workspaceId,
+      source: workDispatchSource(scope),
+    });
+  for (const workspaceId of changed) wake(workspaceId);
+  if (result.status === "objective_continuation_saved") {
+    if (resume.storageIsCurrent?.() === false) return unconfirmed;
+    wake(result.coordination.workspaceId);
+    return { status: "continuation_accepted" } as const;
   }
-}
-
-/** 単体の実行は同じ起動先・Manifest・Git本人に限定する。 @trace ARCH-000012 */
-export async function runLocalWorkAttempt(
-  repository: Repository,
-  repositoryId: string,
-  pair: AttemptPair,
-  cancellation: AbortSignal,
-  bindCancellation?: (isCancellable: () => boolean) => void,
-  admitted?: ResolvedWorkAccess,
-  ownerIsCurrent: () => boolean = () => true,
-  objective?: ObjectiveRun,
-  stopSettlement?: AbortSignal,
-  resumed?: ResumedWorkspace,
-): Promise<void> {
-  const { taskId, attemptId } = pair;
-  const signal = cancellation;
-  if (signal.aborted) return;
-  if (admitted && admitted.localTargetIsCurrent?.() !== true) return;
-  const access = resolveLocalWorkAccess(repository, repositoryId);
-  if (!access) return;
-  if (
-    admitted &&
-    (admitted.principalId !== access.principalId ||
-      admitted.root.directory !== access.root.directory ||
-      admitted.projectId !== access.projectId)
-  )
-    return;
-  // 取消は新しい起動を止める。開始済み試行の認可と回収には混ぜない。
-  const current = () =>
-    ownerIsCurrent() &&
-    access.authorizeWorkWrite() &&
-    (!admitted || admitted.localTargetIsCurrent?.() === true);
-  const samePrincipal = () =>
-    readLocalGitPrincipal(repository) === access.principalId;
-  const authority = {
-    root: access.root,
-    principalId: access.principalId,
-    revalidate: current,
-  };
-  const attempt = readWorkAttemptState(authority, taskId, attemptId);
-  if (
-    attempt.status !== "available" ||
-    (admitted &&
-      objective?.mode !== "continue" &&
-      attempt.value.state !== "accepted")
-  )
-    return;
-  const {
-    continueWorkspaceObjective,
-    coordinateWorkspaceObjective,
-    startWorkspaceWorkAttempt,
-  } = await import("@qual-lab/crdd-coordinator");
-  if (signal.aborted || !current() || !samePrincipal()) return;
-  if (objective) {
-    if (attempt.value.workspaceId !== objective.workspaceId) return;
-    const { mode, observeAttempt, requestedAttempt, ...coordination } =
-      objective;
-    if (mode === "continue")
-      await continueWorkspaceObjective(
-        authority,
-        coordination,
-        signal,
-        samePrincipal,
-        observeAttempt,
-        requestedAttempt,
-        stopSettlement,
-      );
-    else
-      await waitForObjectiveStart(
-        () =>
-          coordinateWorkspaceObjective(
-            authority,
-            coordination,
-            signal,
-            samePrincipal,
-            observeAttempt,
-            stopSettlement,
-          ),
-        () => firstAttemptIsWaiting(authority, coordination),
-        signal,
-      );
-    return;
-  }
-  const started = await takeWaitingWorkAttempt(
-    (onStarted) =>
-      samePrincipal()
-        ? startWorkspaceWorkAttempt(
-            authority,
-            {
-              taskId,
-              attemptId,
-              workspaceId: resumed?.workspaceId ?? attempt.value.workspaceId,
-            },
-            signal,
-            {
-              confirmPrincipal: samePrincipal,
-              onStarted,
-              stopSettlement,
-              previousLaunchGeneration: resumed?.previousLaunchGeneration,
-              reviewDecisionId: resumed?.reviewDecisionId,
-            },
-          )
-        : denied,
-    signal,
-    admitted &&
-      (() => {
-        const waiting = readWorkAttemptState(authority, taskId, attemptId);
-        return (
-          waiting.status === "available" &&
-          waiting.value.state === "accepted" &&
-          waiting.value.workspaceId === attempt.value.workspaceId
-        );
-      }),
-    (launched) => {
-      bindCancellation?.(launched.isCancellable);
-    },
-  );
-  if (started.status === "started") await started.completion;
-}
-
-function firstAttemptIsWaiting(
-  authority: {
-    root: { directory: string };
-    principalId: string;
-    revalidate: () => boolean;
-  },
-  { first, workspaceId }: ObjectiveCoordination,
-) {
-  const saved = readWorkAttemptState(authority, first.taskId, first.attemptId);
-  return (
-    saved.status === "available" &&
-    saved.value.state === "accepted" &&
-    saved.value.workspaceId === workspaceId
-  );
-}
-
-function key(identity: string, { taskId, attemptId }: AttemptPair) {
-  return JSON.stringify([identity, taskId, attemptId]);
-}
-
-/** 同じ実行の取消先を保持する。予約はディスクのQueueやWorkspace実行枠の代わりではない。 @trace ARCH-000012 */
-export function createWorkAttemptRuns(): WorkAttemptRuns {
-  const active = new Map<
-    string,
-    Readonly<{
-      target: RunOwner;
-      controller: AbortController;
-      completion: Promise<void>;
-    }>
-  >();
-  const cancellations = new Map<
-    string,
-    Readonly<{
-      target: WorkAttemptOwner;
-      reference: object;
-      isCancellable: () => boolean;
-      cancel: () => boolean;
-    }>
-  >();
-  function matchCancellation(
-    owner: WorkAttemptOwner,
-    revalidate: () => boolean,
-    reference?: object,
-  ) {
-    const { repositoryId, directory, principalId, taskId, attemptId } = owner;
-    const identity = observeDirectoryIdentity(directory);
-    if (!identity) return null;
-    const id = key(identity, { taskId, attemptId });
-    const run = cancellations.get(id);
-    if (
-      !run?.isCancellable() ||
-      (reference !== undefined && run.reference !== reference) ||
-      run.target.repositoryId !== repositoryId ||
-      run.target.directory !== directory ||
-      run.target.principalId !== principalId ||
-      !revalidate() ||
-      observeDirectoryIdentity(directory) !== identity ||
-      cancellations.get(id) !== run ||
-      !run.isCancellable()
-    )
-      return null;
-    return run;
-  }
-  const continuations = new Map<string, Promise<void>>();
-  const shutdown = new AbortController();
-  let maintenance: ReturnType<typeof startWorkMonitoring> | undefined;
-  let closing: Promise<void> | undefined;
-  const runs: WorkAttemptRuns = {
-    run(owner, execute) {
-      const { directory } = owner;
-      if (closing) return null;
-      const identity = observeDirectoryIdentity(directory);
-      if (!identity) return null;
-      const target = { ...owner };
-      const id = key(identity, target);
-      if (active.has(id) || continuations.has(id)) return null;
-      const controller = new AbortController();
-      const ownerIsCurrent = () =>
-        observeDirectoryIdentity(directory) === identity;
-      let unbind: (() => void) | undefined;
-      const bind = (
-        pair: AttemptPair,
-        check: () => boolean,
-        cancel: () => boolean,
-      ) => {
-        const cancellationKey = key(identity, pair);
-        if (
-          controller.signal.aborted ||
-          unbind ||
-          cancellations.has(cancellationKey)
-        )
-          return undefined;
-        const delivery = {
-          target: { ...target, taskId: pair.taskId, attemptId: pair.attemptId },
-          reference: Object.freeze({}),
-          isCancellable: () => !controller.signal.aborted && check(),
-          cancel,
-        };
-        const remove = () => {
-          if (cancellations.get(cancellationKey) === delivery)
-            cancellations.delete(cancellationKey);
-          if (unbind === remove) unbind = undefined;
-        };
-        cancellations.set(cancellationKey, delivery);
-        unbind = remove;
-        return remove;
-      };
-      const bindCancellation = (check: () => boolean) => {
-        bind(target, check, () => {
-          controller.abort();
-          return true;
-        });
-      };
-      const observeAttempt: ObserveObjectiveAttempt = (
-        attempt,
-        check,
-        cancel,
-      ) =>
-        "objectiveId" in target && attempt.workspaceId === target.workspaceId
-          ? bind(attempt, check, cancel)
-          : undefined;
-      const completion = Promise.resolve()
-        .then(() =>
-          controller.signal.aborted || !ownerIsCurrent()
-            ? undefined
-            : execute(
-                controller.signal,
-                bindCancellation,
-                ownerIsCurrent,
-                observeAttempt,
-                shutdown.signal,
-              ),
-        )
-        .finally(() => {
-          unbind?.();
-          active.delete(id);
-        });
-      active.set(id, {
-        target,
-        controller,
-        completion,
-      });
-      return completion;
-    },
-    continueAfter(input, execute) {
-      if (closing) return null;
-      const owner = { ...input };
-      const identity = observeDirectoryIdentity(owner.directory);
-      if (!identity) return null;
-      const id = key(identity, owner);
-      if (continuations.has(id)) return null;
-      const previous = active.get(id);
-      if (!previous) return runs.run(owner, execute);
-      if (
-        previous.target.repositoryId !== owner.repositoryId ||
-        previous.target.directory !== owner.directory ||
-        previous.target.principalId !== owner.principalId ||
-        ("objectiveId" in previous.target
-          ? !("objectiveId" in owner) ||
-            previous.target.objectiveId !== owner.objectiveId ||
-            previous.target.workspaceId !== owner.workspaceId
-          : "objectiveId" in owner)
-      )
-        return null;
-      // 前の世代の終了を待ってから登録する。応答の切断ではなくServer終了が予約を止める。
-      const pending = previous.completion
-        .catch(() => {})
-        .then(() => {
-          continuations.delete(id);
-          if (closing || observeDirectoryIdentity(owner.directory) !== identity)
-            return;
-          return runs.run(owner, execute) ?? undefined;
-        });
-      continuations.set(id, pending);
-      return pending;
-    },
-    /** 認可の待機に入る前に捕捉する内部参照。現在性も操作権も表さない。 */
-    capture(
-      repositoryId: string,
-      { taskId, attemptId }: AttemptPair,
-    ): object | null {
-      for (const {
-        reference,
-        target,
-        isCancellable,
-      } of cancellations.values()) {
-        if (
-          isCancellable() &&
-          target.repositoryId === repositoryId &&
-          target.taskId === taskId &&
-          target.attemptId === attemptId
-        )
-          return reference;
-      }
-      return null;
-    },
-    canCancel(owner) {
-      return matchCancellation(owner, () => true) !== null;
-    },
-    cancel(
-      reference: object,
-      owner: WorkAttemptOwner,
-      revalidate: () => boolean,
-    ): boolean {
-      return matchCancellation(owner, revalidate, reference)?.cancel() ?? false;
-    },
-    startMaintenance(readScope, options) {
-      if (closing || maintenance) return;
-      maintenance = startWorkMonitoring(readScope, options);
-    },
-    hasObservedInterruption(candidate) {
-      return maintenance?.hasInterrupted(candidate) === true;
-    },
-    close(): Promise<void> {
-      if (closing) return closing;
-      const runs = [...active.values()];
-      closing = Promise.allSettled([
-        maintenance?.close(),
-        ...runs.map(({ completion }) => completion),
-        ...continuations.values(),
-      ]).then(() => {});
-      shutdown.abort();
-      for (const run of runs) run.controller.abort();
-      return closing;
-    },
-  };
-  return runs;
-}
-
-async function waitForWorkAdmission<
-  T extends { status: string; reason?: string },
->(
-  execute: () => T | Promise<T>,
-  signal: AbortSignal,
-  stillWaiting: (() => boolean) | undefined,
-  confirmAfterAttempt = false,
-) {
-  const denied = { status: "blocked", reason: "not_authorized" } as const;
-  while (!signal.aborted && (stillWaiting?.() ?? true)) {
-    const pending = execute();
-    const result = pending instanceof Promise ? await pending : pending;
-    if (
-      !stillWaiting ||
-      result.status !== "blocked" ||
-      (result.reason !== "workspace_busy" &&
-        result.reason !== "attempt_not_next" &&
-        result.reason !== "objective_paused" &&
-        result.reason !== "work_contended") ||
-      (confirmAfterAttempt && !stillWaiting())
-    )
-      return result;
-    try {
-      await waitForWorkTimer(1_000, undefined, { signal });
-    } catch {
-      return denied;
-    }
-  }
-  return denied;
-}
-
-/** 待機を示す結果だけを再確認する。未確定な起動・処置は再発行しない。 @trace ARCH-000012 */
-export function takeWaitingWorkAttempt(
-  start: (
-    notifyStarted: (
-      result: Extract<WorkAttemptStartResult, { status: "started" }>,
-    ) => void,
-  ) => WorkAttemptStartResult | Promise<WorkAttemptStartResult>,
-  signal: AbortSignal,
-  stillWaiting: (() => boolean) | undefined,
-  onStarted: (
-    result: Extract<WorkAttemptStartResult, { status: "started" }>,
-  ) => void,
-) {
-  return waitForWorkAdmission(
-    async () => {
-      let notified = false;
-      let notificationFailed = false;
-      const notifyStarted: typeof onStarted = (result) => {
-        if (notified) return;
-        notified = true;
-        try {
-          onStarted(result);
-        } catch {
-          notificationFailed = true;
-        }
-      };
-      const pending = start(notifyStarted);
-      const result = pending instanceof Promise ? await pending : pending;
-      if (result.status === "started") {
-        notifyStarted(result);
-        if (notificationFailed) {
-          await result.completion;
-          return { status: "unconfirmed" } as const;
-        }
-        return result;
-      }
-      return result;
-    },
-    signal,
-    stillWaiting,
-  );
-}
-
-/** 未引渡しの先頭だけを待ち直す。調停途中の不明や終端は開始に戻さない。 @trace ARCH-000012 */
-export function waitForObjectiveStart(
-  execute: () => ReturnType<typeof coordinateWorkspaceObjective>,
-  stillWaiting: () => boolean,
-  signal: AbortSignal,
-) {
-  // 調停が先頭を離れた場合は、待機へ戻さず元の結果を返す。
-  return waitForWorkAdmission(execute, signal, stillWaiting, true);
+  if (result.status === "unconfirmed" && resume.storageIsCurrent?.() === false)
+    return unconfirmed;
+  return result;
 }
 
 /** 受付接続と許可済み実行を分け、元の本人・対象に結び付く監視だけを所有する。 @trace ARCH-000012 */
@@ -1300,108 +635,68 @@ export function createSharedExecutionScope(
   });
 }
 
-/** 同じ受付の主体・登録先に限って実行し、元の終了処置まで待つ。 @trace ARCH-000012 */
-export async function runAuthorizedSharedWorkAttempt(
-  accessRoot: FilesystemStoreRoot,
-  access: SharedExecutionAccess,
-  target: WorkAttemptTarget,
-  cancellation: AbortSignal | undefined,
-  start: (
-    ...args: Parameters<typeof startWorkspaceWorkAttempt>
-  ) => WorkAttemptStartResult | Promise<WorkAttemptStartResult>,
-  bindCancellation?: (isCancellable: () => boolean) => void,
-  stillWaiting?: () => boolean,
-  ownerIsCurrent: () => boolean = () => true,
-): Promise<void> {
-  const {
-    ownerRoot,
-    principalId,
-    authorizeRequest,
-    authorizedAtAdmission,
-    requestObservationIsCurrent,
-    observeTarget,
-    refresh,
-  } = access;
-  const exact = {
-    taskId: target.taskId,
-    attemptId: target.attemptId,
-    workspaceId: target.workspaceId,
-  };
-  let started = false;
-  const scope = createSharedExecutionScope(
-    {
-      accessRoot,
-      observe: access.observe,
-      refresh,
-      revocationSignal: access.revocationSignal,
+/**
+ * 作業領域ごとの取り出し役と、中断の見回りを一つの実行管理にまとめる。
+ * 予約はディスクの待機行列や実行枠の代わりではない。 @trace ARCH-000012
+ */
+export function createWorkAttemptRuns(
+  options?: Readonly<{
+    sweepIntervalMs?: number;
+    /** 作業領域の評価。試験だけが差し替え、通常はCoordinatorの評価を使う。 */
+    evaluate?: WorkDispatchDependencies["evaluate"];
+  }>,
+): WorkAttemptRuns {
+  const dispatcher = createWorkDispatcher({
+    createExecutionScope: createSharedExecutionScope,
+    ...(options?.sweepIntervalMs !== undefined && {
+      sweepIntervalMs: options.sweepIntervalMs,
+    }),
+    ...(options?.evaluate && { evaluate: options.evaluate }),
+  });
+  let maintenance: ReturnType<typeof startWorkMonitoring> | undefined;
+  let closing: Promise<void> | undefined;
+  return {
+    wake: dispatcher.wake,
+    rememberRequester: dispatcher.rememberRequester,
+    capture: dispatcher.capture,
+    canCancel(owner) {
+      return dispatcher.matchCancellation(owner, () => true) !== null;
     },
-    undefined,
-    cancellation,
-    () => {},
-  );
-  const permissionIsCurrent = () =>
-    ownerIsCurrent() && scope.permissionIsCurrent();
-  const mayDispatch = () => {
-    try {
-      if (scope.signal.aborted || !permissionIsCurrent()) return false;
-      const admitted = stillWaiting
-        ? authorizedAtAdmission() && observeTarget()
-        : authorizeRequest();
-      return admitted && !scope.signal.aborted;
-    } catch {
-      return false;
-    }
-  };
-  // 呼出し後の取消は信号だけで伝える。要求内の起動では、別に持つ認可観測の期限も確認する。
-  const executionIsCurrent = () => {
-    try {
-      const usesRequestObservation = !started && stillWaiting === undefined;
+    cancel(reference, owner, revalidate) {
       return (
-        permissionIsCurrent() &&
-        (!usesRequestObservation || requestObservationIsCurrent()) &&
-        (started || authorizedAtAdmission()) &&
-        observeTarget() &&
-        (!usesRequestObservation || requestObservationIsCurrent())
+        dispatcher.matchCancellation(owner, revalidate, reference)?.cancel() ??
+        false
       );
-    } catch {
-      return false;
-    }
+    },
+    startMaintenance(readScope, { readDispatchRepositories, ...options }) {
+      if (closing || maintenance) return;
+      maintenance = startWorkMonitoring(readScope, options);
+      if (readDispatchRepositories)
+        dispatcher.startSweep(readDispatchRepositories);
+    },
+    hasObservedInterruption(candidate) {
+      return maintenance?.hasInterrupted(candidate) === true;
+    },
+    hasUnconfirmedWorkOwner(candidate) {
+      return maintenance?.hasUnconfirmedOwner(candidate) === true;
+    },
+    bindListener(isCurrent, owner) {
+      dispatcher.bindListener(isCurrent, owner);
+    },
+    isListenerCurrent() {
+      return dispatcher.isListenerCurrent();
+    },
+    close() {
+      closing ??= Promise.allSettled([
+        maintenance?.close(),
+        dispatcher.close(),
+      ]).then(() => {});
+      return closing;
+    },
   };
-  try {
-    if (
-      !authorizeRequest() ||
-      !scope.startWatching() ||
-      (await scope.refresh()) !== "current"
-    )
-      return;
-    const launch = await takeWaitingWorkAttempt(
-      (onStarted) =>
-        mayDispatch()
-          ? start(
-              {
-                root: { directory: ownerRoot },
-                principalId,
-                revalidate: executionIsCurrent,
-              },
-              exact,
-              scope.signal,
-              { onStarted },
-            )
-          : ({ status: "blocked", reason: "not_authorized" } as const),
-      scope.signal,
-      stillWaiting,
-      (result) => {
-        started = true;
-        bindCancellation?.(result.isCancellable);
-      },
-    );
-    if (launch.status === "started") await launch.completion;
-  } finally {
-    await scope.close();
-  }
 }
 
-function workProcessKey(process: WorkAttemptProcess) {
+function workProcessKey(process: WorkAttemptProcess | OwnedWorkLaunch) {
   return JSON.stringify([
     process.storageBinding,
     process.taskId,
@@ -1414,30 +709,142 @@ function workProcessKey(process: WorkAttemptProcess) {
 /** Serverの巡回で中断を観測し、照会時にも同じ試行と保存先であることを確認する。 */
 export function startWorkMonitoring(
   readScope: WorkObservationScope,
-  { observe, ...cycle }: WorkMonitoringOptions,
+  { observe, recovery, ...cycle }: WorkMonitoringOptions,
 ) {
   let observed:
     | {
         isCurrent: () => boolean;
         items: Map<string, WorkAttemptProcess>;
+        uncertainOwners: Map<string, OwnedWorkLaunch>;
       }
     | undefined;
   const timer = startWorkCycle(
     readScope,
     cycle,
-    observe
+    observe || recovery
       ? {
           invalidate() {
             observed = undefined;
           },
           forScope(scope, signal) {
             const next = new Map<string, WorkAttemptProcess>();
+            const uncertainOwners = new Map<string, OwnedWorkLaunch>();
             const sampled = new Map<
               string,
               ReturnType<typeof classifyWorkProcess>
             >();
+            const servers = new Map<string, "interrupted" | "unknown">();
             return {
               async visit(target) {
+                if (recovery) {
+                  const current = () =>
+                    !signal.aborted && scope.isCurrent() && target.isCurrent();
+                  for await (const candidate of scanOwnedWorkLaunches(
+                    target,
+                    signal,
+                  )) {
+                    if (!current()) return;
+                    if (
+                      candidate.owner.instanceId === recovery.owner.instanceId
+                    )
+                      continue;
+                    const launchKey = workProcessKey(candidate);
+                    if (candidate.owner.hostId !== recovery.owner.hostId) {
+                      uncertainOwners.set(launchKey, candidate);
+                      continue;
+                    }
+                    const key = JSON.stringify(candidate.owner);
+                    let interrupted = false;
+                    if (!candidate.recoveryStarted) {
+                      let sampled = servers.get(key);
+                      if (!sampled) {
+                        sampled = await recovery.observe(
+                          candidate.owner,
+                          signal,
+                        );
+                        servers.set(key, sampled);
+                      }
+                      interrupted = sampled === "interrupted";
+                    }
+                    if (
+                      !(interrupted || candidate.recoveryStarted) ||
+                      !current()
+                    ) {
+                      if (current()) uncertainOwners.set(launchKey, candidate);
+                      continue;
+                    }
+                    const previousOwner = candidate.recoveryOwner;
+                    let previousResourceOwner: typeof previousOwner;
+                    if (
+                      previousOwner &&
+                      previousOwner.instanceId !== recovery.owner.instanceId
+                    ) {
+                      const previousKey = JSON.stringify(previousOwner);
+                      let sampled = servers.get(previousKey);
+                      if (!sampled) {
+                        sampled = await recovery.observe(previousOwner, signal);
+                        servers.set(previousKey, sampled);
+                      }
+                      if (sampled !== "interrupted" || !current()) {
+                        if (current())
+                          uncertainOwners.set(launchKey, candidate);
+                        continue;
+                      }
+                      previousResourceOwner = previousOwner;
+                    }
+                    const pass = {
+                      directory: target.directory,
+                      owner: recovery.owner,
+                      isCurrent: current,
+                      ...(previousResourceOwner && { previousResourceOwner }),
+                    };
+                    const result = reconcileInterruptedWorkLaunch(
+                      pass,
+                      candidate,
+                      interrupted,
+                      undefined,
+                      true,
+                    );
+                    if (result === "unconfirmed" && current())
+                      uncertainOwners.set(launchKey, candidate);
+                    if (result !== "needs_resources" || !current()) continue;
+                    const resources = readWorkInterruptionTarget(
+                      pass,
+                      candidate,
+                    );
+                    if (!resources) {
+                      if (current()) uncertainOwners.set(launchKey, candidate);
+                      continue;
+                    }
+                    let confirmed: Awaited<
+                      ReturnType<
+                        typeof import("@qual-lab/crdd-coordinator").recoverInterruptedWorkResources
+                      >
+                    > = null;
+                    try {
+                      const { recoverInterruptedWorkResources } = await import(
+                        "@qual-lab/crdd-coordinator"
+                      );
+                      confirmed = await recoverInterruptedWorkResources(
+                        resources,
+                        signal,
+                      );
+                    } catch {
+                      // 元の回収意図を残す。他の試行の回収・14日整理に影響させない。
+                    }
+                    if (current()) {
+                      const finalized = reconcileInterruptedWorkLaunch(
+                        pass,
+                        candidate,
+                        false,
+                        confirmed ?? undefined,
+                      );
+                      if (finalized === "unconfirmed" && current())
+                        uncertainOwners.set(launchKey, candidate);
+                    }
+                  }
+                }
+                if (!observe) return;
                 for await (const candidate of scanWorkAttemptProcesses(
                   target,
                   signal,
@@ -1478,7 +885,11 @@ export function startWorkMonitoring(
                 }
               },
               publish() {
-                observed = { isCurrent: scope.isCurrent, items: next };
+                observed = {
+                  isCurrent: scope.isCurrent,
+                  items: next,
+                  uncertainOwners,
+                };
               },
             };
           },
@@ -1486,6 +897,17 @@ export function startWorkMonitoring(
       : undefined,
   );
   return {
+    hasUnconfirmedOwner(candidate: OwnedWorkLaunch) {
+      const saved = observed?.uncertainOwners.get(workProcessKey(candidate));
+      return (
+        !timer.signal.aborted &&
+        !!saved &&
+        JSON.stringify(saved.owner) === JSON.stringify(candidate.owner) &&
+        observed?.isCurrent() === true &&
+        saved.storageIsCurrent() &&
+        candidate.storageIsCurrent()
+      );
+    },
     hasInterrupted(candidate: WorkAttemptProcess): boolean {
       const saved = observed?.items.get(workProcessKey(candidate));
       return (

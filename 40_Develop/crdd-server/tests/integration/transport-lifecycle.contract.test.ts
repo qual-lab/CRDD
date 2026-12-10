@@ -27,6 +27,7 @@ import {
   createApiServer,
   createSharedBodyAdmission,
   matchesPublicDeploymentHeaders,
+  readJsonRequestBody,
 } from "../../src/transport/http.ts";
 import {
   createMcpServerFactory,
@@ -60,6 +61,91 @@ function executionGate() {
   });
   return { promise, resolve };
 }
+
+/** 管理停止と通常のEOFを区別し、未発行の要求を実行しない。 @trace EST-IT-002 */
+test("stdioの管理停止は発行済みの要求をjoinし、待機中の次の要求を発行しない", {
+  timeout: 10_000,
+}, async () => {
+  const input = new PassThrough();
+  const sink = output();
+  const stop = new AbortController();
+  const entered = executionGate();
+  const cancelled = executionGate();
+  const settle = executionGate();
+  let calls = 0;
+  let completed = false;
+  const running = runMcpStdioFixture(
+    async (_raw, signal) => {
+      calls++;
+      if (calls === 1) {
+        const onAbort = () => cancelled.resolve();
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+        entered.resolve();
+        await settle.promise;
+      }
+      return protocolComplete(calls, { content: [] });
+    },
+    input,
+    sink.stream,
+    stop.signal,
+  ).finally(() => {
+    completed = true;
+  });
+  const tool = (id: number) =>
+    `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { _meta: SDK_META, name: "fixture", arguments: {} } })}\n`;
+  try {
+    input.write(tool(1));
+    await entered.promise;
+    input.write(tool(2));
+    stop.abort();
+    await cancelled.promise;
+    assert.equal(completed, false);
+    settle.resolve();
+    assert.equal((await running).status, "completed");
+    assert.equal(calls, 1);
+  } finally {
+    stop.abort();
+    settle.resolve();
+    input.end();
+    await running;
+  }
+});
+
+/** 所有元が停止時に閉じた出力では、送信完了とせず、残る待機を終える。 @trace EST-IT-002 */
+test("stdioの管理停止で所有元が閉じた出力を送信成功としない", {
+  timeout: 10_000,
+}, async () => {
+  const input = new PassThrough();
+  const writeStarted = executionGate();
+  const stop = new AbortController();
+  const stall = new Writable({
+    write() {
+      writeStarted.resolve();
+    },
+  });
+  const running = runMcpStdioFixture(
+    async () => protocolComplete(1, { content: [] }),
+    input,
+    stall,
+    stop.signal,
+  );
+  try {
+    input.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { _meta: SDK_META, name: "fixture", arguments: {} } })}\n`,
+    );
+    await writeStarted.promise;
+    assert.ok(stall.writableLength > 0);
+    stop.abort();
+    stall.destroy();
+    assert.equal((await running).status, "blocked");
+  } finally {
+    stop.abort();
+    stall.destroy();
+    input.end();
+    await running;
+  }
+});
 
 /**
  * Factory拒否でも後続frameを壊さずJSON-lines応答を完了する。
@@ -1005,6 +1091,60 @@ test("HTTP blockはidle接続とlistenerをcloseで回収し、再接続を拒�
       request.end();
     }),
   );
+});
+
+/** 未着の本文を待つ要求は終了させ、新しい診断用の接続は残す。 @trace EST-IT-002 */
+test("HTTPの要求収束では送信途中の本文を打ち切るが待受けは閉じない", {
+  timeout: 10_000,
+}, async () => {
+  const transport = createApiServer();
+  const entered = executionGate();
+  const joined = executionGate();
+  let aborted = false;
+  transport.server.on(
+    "request",
+    transport.handleRequest(async (request, response, signal) => {
+      if (request.url === "/health") {
+        response.end();
+        return;
+      }
+      entered.resolve();
+      try {
+        await readJsonRequestBody(request, 1_024);
+      } finally {
+        aborted = signal.aborted;
+        joined.resolve();
+      }
+    }),
+  );
+  await new Promise<void>((resolve, reject) => {
+    transport.server.once("error", reject);
+    transport.server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = transport.server.address();
+  assert.ok(address && typeof address !== "string");
+  const socket = createConnection({ host: "127.0.0.1", port: address.port });
+  socket.on("error", () => {});
+  const closed = new Promise<void>((resolve) =>
+    socket.once("close", () => resolve()),
+  );
+  try {
+    socket.write(
+      "POST /pending HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{",
+    );
+    await entered.promise;
+    await transport.drainRequests();
+    await joined.promise;
+    await closed;
+    assert.equal(aborted, true);
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${address.port}/health`)).status,
+      200,
+    );
+  } finally {
+    socket.destroy();
+    await transport.close();
+  }
 });
 
 test("HTTPのSDK Factory生成中に終了するとToolを開始せずServerの回収を待つ", {

@@ -13,7 +13,72 @@ import path from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
-import { acquireLock, observeLockGeneration } from "../../src/index.ts";
+import {
+  acquireLock,
+  observeLockGeneration,
+  releaseRetainedLockGeneration,
+} from "../../src/index.ts";
+
+test("指定した取得世代・実体・回収権限が全部そろった札だけを解放する", (t) => {
+  const request = fixture(t);
+  const old = acquireLock(request);
+  assert.equal(old.status, "acquired");
+  const { generation, fileIdentity, directoryIdentity } = old.lock.reference;
+  assert.ok(fileIdentity);
+  const file = `${fileIdentity.device}:${fileIdentity.inode}`;
+  const directory = `${directoryIdentity.device}:${directoryIdentity.inode}`;
+  const retained = path.join(request.directory, request.name);
+  const bytes = fs.readFileSync(retained);
+  assert.equal(old.lock.release(true), true);
+  assert.equal(
+    releaseRetainedLockGeneration(
+      request,
+      generation,
+      file,
+      directory,
+      () => false,
+    ),
+    "unconfirmed",
+  );
+  assert.equal(
+    releaseRetainedLockGeneration(
+      request,
+      generation,
+      "0:0",
+      directory,
+      () => true,
+    ),
+    "unconfirmed",
+  );
+  assert.deepEqual(fs.readFileSync(retained), bytes);
+  assert.equal(
+    releaseRetainedLockGeneration(
+      request,
+      generation,
+      file,
+      directory,
+      () => true,
+    ),
+    "released",
+  );
+  const next = acquireLock(request);
+  assert.equal(next.status, "acquired");
+  try {
+    assert.equal(
+      releaseRetainedLockGeneration(
+        request,
+        generation,
+        file,
+        directory,
+        () => true,
+      ),
+      "unconfirmed",
+    );
+    assert.equal(next.lock.assertLive(), true);
+  } finally {
+    assert.equal(next.lock.release(), true);
+  }
+});
 
 test("ロック世代の観測は不存在・取得済み・読取り不明を分け、記録を変更しない", (t) => {
   const request = fixture(t);
@@ -49,6 +114,62 @@ test("ロック世代の観測は不存在・取得済み・読取り不明を�
     assert.deepEqual(observeLockGeneration(request), { status: "unconfirmed" });
     assert.equal(fs.readFileSync(target, "utf8"), invalid);
   }
+});
+
+test("回収直後に親が差し替われば新しい親の不存在を解放確認にしない", (t) => {
+  const parent = fixture(t).directory;
+  const directory = path.join(parent, "original");
+  fs.mkdirSync(directory);
+  const request = { directory, name: "work.lock", identity: "test:work" };
+  const acquired = acquireLock(request);
+  assert.equal(acquired.status, "acquired");
+  const { generation, fileIdentity, directoryIdentity } =
+    acquired.lock.reference;
+  assert.ok(fileIdentity);
+  assert.equal(acquired.lock.release(true), true);
+  const unlink = fs.unlinkSync;
+  const injected = t.mock.method(
+    fs,
+    "unlinkSync",
+    (file: Parameters<typeof unlink>[0]) => {
+      unlink(file);
+      if (file === path.join(directory, request.name)) {
+        fs.renameSync(directory, path.join(parent, "previous"));
+        fs.mkdirSync(directory);
+      }
+    },
+  );
+  try {
+    assert.equal(
+      releaseRetainedLockGeneration(
+        request,
+        generation,
+        `${fileIdentity.device}:${fileIdentity.inode}`,
+        `${directoryIdentity.device}:${directoryIdentity.inode}`,
+        () => true,
+      ),
+      "unconfirmed",
+    );
+  } finally {
+    injected.mock.restore();
+  }
+});
+
+test("元の札の不存在を確認した後に親が差し替われば再取得しない", (t) => {
+  const parent = fixture(t).directory;
+  const directory = path.join(parent, "original");
+  fs.mkdirSync(directory);
+  const request = { directory, name: "work.lock", identity: "test:work" };
+  const acquired = acquireLock(request);
+  assert.equal(acquired.status, "acquired");
+  const expected = acquired.lock.reference.directoryIdentity;
+  assert.equal(acquired.lock.release(), true);
+  assert.deepEqual(observeLockGeneration(request), { status: "missing" });
+  fs.renameSync(directory, path.join(parent, "previous"));
+  fs.mkdirSync(directory);
+  assert.equal(acquireLock(request, expected).status, "blocked");
+  assert.deepEqual(fs.readdirSync(directory), []);
+  assert.deepEqual(fs.readdirSync(path.join(parent, "previous")), []);
 });
 
 test("未完了操作はdescriptorを閉じLock Fileを保全し再取得を拒否する", (t) => {

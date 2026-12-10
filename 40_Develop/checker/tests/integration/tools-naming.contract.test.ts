@@ -148,6 +148,7 @@ const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
   {
     relativePath: "40_Develop/docker-isolation/src/index.ts",
     exportedModules: [
+      "./docker-cli/config.ts",
       "./docker-cli/environment.ts",
       "./docker-desktop/types.ts",
       "./docker-desktop/restart.ts",
@@ -312,11 +313,13 @@ const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
       "./recovery/docker-home.ts",
       "./recovery/docker-repair.ts",
       "./attempt/handoff.ts",
+      "./attempt/interruption.ts",
       "./recovery/host-record.ts",
       "./workspace/identity.ts",
       "./attempt/settlement.ts",
       "./attempt/transition.ts",
       "./objective/coordination.ts",
+      "./objective/query.ts",
       "./store/observation.ts",
       "./store/retry.ts",
       "./attempt/observation.ts",

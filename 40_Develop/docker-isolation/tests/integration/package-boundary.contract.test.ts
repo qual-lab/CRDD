@@ -290,6 +290,8 @@ test("必要な隔離技術APIは公開し内部生成Primitiveは公開しな�
     "inspectIsolation",
     "describeIsolationConfiguration",
     "buildWorkspaceSubmoduleMountPair",
+    "observeDockerCommandConfigsAbsent",
+    "removeStoppedDockerCliConfig",
   ] as const)
     assert.equal(typeof namespace[name], "function", name);
   for (const name of [

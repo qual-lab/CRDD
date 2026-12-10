@@ -15,11 +15,13 @@ import {
 } from "../objective/graph.ts";
 import { cancelUnpublishedWorkMember } from "../objective/member-creation.ts";
 import {
+  isStrandedWaitingObjective,
   readIndexedWorkGraph,
   WorkMembershipChanged,
 } from "../objective/membership.ts";
 import {
   loadObjective,
+  rejectTaskStartInObjective,
   type ObjectiveCoordination,
 } from "../objective/record.ts";
 import {
@@ -52,7 +54,7 @@ import {
   unconfirmed,
 } from "../store/outcome.ts";
 import { isResourceId } from "../store/value.ts";
-import { loadTask } from "../task/record.ts";
+import { findIncompleteTaskAttempt, loadTask } from "../task/record.ts";
 import {
   observeWorkStore,
   registerWaitingAttempt,
@@ -65,17 +67,19 @@ import {
   redeliverAcceptedWork,
   type WorkAttemptUncertainty,
 } from "./delivery.ts";
-import {
-  canDeliverSavedWorkAttempt,
-  createAcceptedWorkAttempt,
-} from "./transition.ts";
+import { createAcceptedWorkAttempt } from "./transition.ts";
+import type { WorkRequester } from "./types.ts";
+import { captureWorkRequester } from "./validation.ts";
 
-type Admission = Readonly<{ attemptId: string; workspaceId: string }> &
+type Admission = Readonly<{
+  attemptId: string;
+  workspaceId: string;
+  requester: WorkRequester;
+}> &
   (
     | Readonly<{
         kind: "task";
         taskId: string;
-        reuseWaiting?: true;
         standaloneOnly?: true;
       }>
     | Readonly<{ kind: "objective"; objectiveId: string; firstTaskId?: string }>
@@ -93,7 +97,7 @@ type BlockReason =
   | "graph_invalid"
   | "membership_changed";
 
-type QueuedAttempt = Readonly<{ status: "queued"; resumed?: true } & QueueItem>;
+type QueuedAttempt = Readonly<{ status: "queued" } & QueueItem>;
 type AdmissionContention = "lock_contended" | "workspace_busy";
 type AttemptWriteOutcome<T, B extends string, R extends string> = Outcome<
   T,
@@ -158,6 +162,7 @@ export function admitStoredWork(
       !usableRecordId(taskId)) ||
     !isResourceId(attemptId) ||
     !isWorkspaceId(workspaceId) ||
+    !captureWorkRequester(input.requester) ||
     (input.kind === "objective" && !usableRecordId(input.objectiveId))
   )
     return blocked("invalid_input");
@@ -178,9 +183,7 @@ export function admitStoredWork(
         value?.status === "unconfirmed" ? value.retained : undefined;
       const selected =
         admissionItem(value) ??
-        (taskId === undefined || (input.kind === "task" && input.reuseWaiting)
-          ? undefined
-          : { taskId, attemptId });
+        (taskId === undefined ? undefined : { taskId, attemptId });
       return unconfirmedAdmission(
         "lock_unconfirmed",
         value?.status === "done"
@@ -229,8 +232,9 @@ function admitWorkspaceAttempt(
   // Queueまで確定する前に取得・書込みが途切れた場合、前段だけの確定を受付全体の確定にしない。
   const partialPublication = () => (issued() ? "unconfirmed" : "not_issued");
   let selectedSavedFirst = false;
-  let reusedWaiting = false;
-  const reuseWaiting = input.kind === "task" && input.reuseWaiting === true;
+  const requester = captureWorkRequester(input.requester);
+  // 開始者を記録できない受付は、ロックや保存より前に入力不正として拒否する。
+  if (!requester) return blocked("invalid_input");
   let unreleased: LockReference | undefined;
 
   try {
@@ -263,11 +267,12 @@ function admitWorkspaceAttempt(
             "lock_unconfirmed",
             "not_issued",
             workspaceId,
-            reuseWaiting ? undefined : item,
+            item,
             result.reference ? [result.reference] : [],
           );
     let workFailure: BlockReason | null = null;
     try {
+      if (!requester) throw Error("work_requester_unconfirmed");
       const check = () =>
         revalidate() && checkStore() && result.lock.assertLive();
       if (membership !== null)
@@ -286,11 +291,16 @@ function admitWorkspaceAttempt(
           const { objective } = beforeObjective;
           if (
             objective.state === "waiting" &&
-            objective.workspaceId === workspaceId
+            objective.workspaceId === workspaceId &&
+            !isStrandedWaitingObjective(objective, indexed)
           ) {
             item = objective.first;
             selectedSavedFirst = true;
-          } else if (objective.state !== "idle" && objective.state !== "ended")
+          } else if (
+            objective.state !== "idle" &&
+            objective.state !== "ended" &&
+            !isStrandedWaitingObjective(objective, indexed)
+          )
             workFailure = "objective_in_use";
           else if (!hasAcyclicWorkGraph(objective))
             workFailure = "graph_invalid";
@@ -316,20 +326,7 @@ function admitWorkspaceAttempt(
           loadTask(taskFile(taskId), taskId);
         if (task.objectiveId !== membership) workFailure = "membership_changed";
         else {
-          const active = task.attempts.find(
-            (attempt) => attempt.state !== "terminal",
-          );
-          // 自動取り出し導入時に撤去: 単発の開始から元の初回搬送だけをやり直す。
-          if (
-            reuseWaiting &&
-            membership === null &&
-            active?.origin === "task" &&
-            active.workspaceId === workspaceId &&
-            canDeliverSavedWorkAttempt(active, "redeliver")
-          ) {
-            item = { taskId, attemptId: active.id };
-            reusedWaiting = true;
-          }
+          const active = findIncompleteTaskAttempt(task);
           const selectedItem = item;
           const selectedAttemptId = selectedItem.attemptId;
           const known = task.attempts.find(
@@ -351,17 +348,16 @@ function admitWorkspaceAttempt(
             if (!absent(`${file}.pending`)) throw new Error("work_pending");
             const { objective, bytes: objectiveBytes } =
               beforeObjective ?? loadObjective(file, membership);
-            if (!objective.taskIds.includes(taskId))
+            if (input.kind === "task")
+              workFailure = rejectTaskStartInObjective(objective, taskId);
+            else if (!objective.taskIds.includes(taskId))
               workFailure = "membership_changed";
-            else if (
-              input.kind === "task" &&
-              objective.state !== "idle" &&
-              objective.state !== "ended"
-            )
-              workFailure = "objective_in_use";
-            else if (input.kind === "objective") {
+            else {
               if (!indexed) throw Error("task_membership_unconfirmed");
-              if (objective.state === "waiting") {
+              if (
+                objective.state === "waiting" &&
+                !isStrandedWaitingObjective(objective, indexed)
+              ) {
                 if (
                   objective.workspaceId !== workspaceId ||
                   objective.first.taskId !== taskId ||
@@ -370,7 +366,8 @@ function admitWorkspaceAttempt(
                   workFailure = "objective_in_use";
               } else if (
                 objective.state !== "idle" &&
-                objective.state !== "ended"
+                objective.state !== "ended" &&
+                !isStrandedWaitingObjective(objective, indexed)
               ) {
                 workFailure = "objective_in_use";
               } else {
@@ -379,11 +376,7 @@ function admitWorkspaceAttempt(
                     workFailure = "membership_changed";
                     break;
                   }
-                  if (
-                    observed.attempts.some(
-                      (attempt) => attempt.state !== "terminal",
-                    )
-                  ) {
+                  if (findIncompleteTaskAttempt(observed)) {
                     workFailure = "task_in_use";
                     break;
                   }
@@ -402,14 +395,18 @@ function admitWorkspaceAttempt(
                 )
                   workFailure = "dependencies_pending";
                 if (!workFailure) {
+                  // 開始前へ戻した時の直前の開始対象は、新しい開始で消す。
+                  const { released: _released, ...current } =
+                    objective as typeof objective & { released?: unknown };
                   publication.write(
                     file,
                     objectiveBytes,
                     {
-                      ...objective,
+                      ...current,
                       state: "waiting",
                       workspaceId,
                       first: selectedItem,
+                      requester,
                     },
                     check,
                   );
@@ -429,6 +426,7 @@ function admitWorkspaceAttempt(
                     createAcceptedWorkAttempt(
                       selectedAttemptId,
                       workspaceId,
+                      requester,
                       input.kind === "objective" ? selectedItem : undefined,
                     ),
                   ],
@@ -448,10 +446,7 @@ function admitWorkspaceAttempt(
         "lock_unconfirmed",
         partialPublication(),
         workspaceId,
-        issued() ||
-          selectedSavedFirst ||
-          reusedWaiting ||
-          (!reuseWaiting && requestedTaskId !== undefined)
+        issued() || selectedSavedFirst || requestedTaskId !== undefined
           ? item
           : undefined,
         [unreleased],
@@ -468,11 +463,7 @@ function admitWorkspaceAttempt(
       { expected: undefined },
     );
     if (delivery.status === "done" && delivery.value === "queued")
-      return done({
-        status: "queued" as const,
-        ...item,
-        ...(reusedWaiting && { resumed: true as const }),
-      });
+      return done({ status: "queued" as const, ...item });
     if (delivery.status === "done")
       return issued()
         ? unconfirmedAdmission(
@@ -498,17 +489,14 @@ function admitWorkspaceAttempt(
         "lock_unconfirmed",
         partialPublication(),
         workspaceId,
-        issued() ||
-          selectedSavedFirst ||
-          reusedWaiting ||
-          (!reuseWaiting && requestedTaskId !== undefined)
+        issued() || selectedSavedFirst || requestedTaskId !== undefined
           ? item
           : undefined,
         [unreleased],
       );
-    if (issued() || reusedWaiting)
+    if (issued())
       return unconfirmedAdmission(
-        reusedWaiting ? "queue_unconfirmed" : "publication_unconfirmed",
+        "publication_unconfirmed",
         partialPublication(),
         workspaceId,
         item,
@@ -521,18 +509,20 @@ function admitWorkspaceAttempt(
   }
 }
 
-export type WorkAttemptRequest =
-  | Readonly<{
-      kind: "task";
-      taskId: string;
-      workspaceId: string;
-      standaloneOnly?: true;
-    }>
-  | Readonly<{
-      kind: "objective";
-      objectiveId: string;
-      workspaceId: string;
-    }>;
+export type WorkAttemptRequest = Readonly<{ requester: WorkRequester }> &
+  (
+    | Readonly<{
+        kind: "task";
+        taskId: string;
+        workspaceId: string;
+        standaloneOnly?: true;
+      }>
+    | Readonly<{
+        kind: "objective";
+        objectiveId: string;
+        workspaceId: string;
+      }>
+  );
 
 type WorkAuthority = NonNullable<
   ReturnType<typeof observeWorkDefinitionRepository>
@@ -678,19 +668,31 @@ export function admitAuthorizedWorkAttempt(
   canWrite: () => boolean,
 ) {
   const { workspaceId } = request;
+  const requester = captureWorkRequester(request.requester);
   const input =
     request.kind === "objective"
-      ? { kind: request.kind, objectiveId: request.objectiveId, workspaceId }
+      ? {
+          kind: request.kind,
+          objectiveId: request.objectiveId,
+          workspaceId,
+          requester,
+        }
       : {
           kind: request.kind,
           taskId: request.taskId,
           workspaceId,
+          requester,
           ...(request.standaloneOnly === true && {
             standaloneOnly: true as const,
           }),
         };
   const authority = observeWorkDefinitionRepository(access);
-  if (!authority || typeof canWrite !== "function")
+  // 開始者は受付の本人に限る。別人の名義で待機行列へ積まない。
+  if (
+    !authority ||
+    typeof canWrite !== "function" ||
+    requester?.principalId !== authority.principalId
+  )
     return { status: "blocked", reason: "not_authorized" } as const;
   const attemptId = randomUUID();
   const preserve = captureWorkWriteRecovery(authority);
@@ -701,9 +703,7 @@ export function admitAuthorizedWorkAttempt(
   );
   const canAdmit = () => recordAccess.effect() && canWrite() === true;
   const result = admitStoredWork(
-    input.kind === "objective"
-      ? { ...input, attemptId }
-      : { ...input, attemptId, reuseWaiting: true },
+    { ...input, requester, attemptId },
     canAdmit,
     () => {
       const original = observeWorkStore(authority.repositoryRoot, workspaceId);

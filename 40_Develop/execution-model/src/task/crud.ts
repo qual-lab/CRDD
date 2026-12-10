@@ -32,6 +32,7 @@ import {
   isWorkMilestoneFilter,
   loadObjective,
   matchesWorkMilestone,
+  rejectTaskStartInObjective,
 } from "../objective/record.ts";
 import {
   type MemberCreationDigests,
@@ -58,7 +59,11 @@ import {
   snapshotPlainArray,
   snapshotStateRecord,
 } from "../store/value.ts";
-import { captureWorkTaskDefinition, loadTask } from "./record.ts";
+import {
+  captureWorkTaskDefinition,
+  findIncompleteTaskAttempt,
+  loadTask,
+} from "./record.ts";
 
 const taskKeys = new Set(["kind", "title", "objectiveId", "definition"]);
 
@@ -171,8 +176,7 @@ export function checkTaskDeletion(
   observeRecovery: ObserveTaskDeletionRecovery,
   task: SavedTask,
 ) {
-  if (task.attempts.some(({ state }) => state !== "terminal"))
-    return definitionInUse;
+  if (findIncompleteTaskAttempt(task)) return definitionInUse;
   const dispatch = observeAttemptDispatch(store, task.attempts);
   if (dispatch !== "none")
     return dispatch === "open" ? definitionInUse : definitionUnavailable;
@@ -192,17 +196,14 @@ export function canStartNewWorkAttempt(
   try {
     if (
       !absent(`${store.taskFile(task.id)}.pending`) ||
-      task.attempts.some((attempt) => attempt.state !== "terminal")
+      findIncompleteTaskAttempt(task)
     )
       return false;
     if (task.objectiveId === null) return true;
     const file = store.objectiveFile(task.objectiveId);
     if (!absent(`${file}.pending`)) return false;
     const { objective } = loadObjective(file, task.objectiveId);
-    return (
-      (objective.state === "idle" || objective.state === "ended") &&
-      objective.taskIds.includes(task.id)
-    );
+    return rejectTaskStartInObjective(objective, task.id) === null;
   } catch {
     return false;
   }
@@ -360,23 +361,13 @@ export function updateTaskDefinition(
   const invalid = blocked("invalid_input");
   const prohibited = blocked("definition_not_permitted");
   const { bytes, task } = loadTask(file, id);
-  if (task.objectiveId !== objectiveId) return definitionUnavailable;
-  if (
-    patch.definition &&
-    task.attempts.some((attempt) => attempt.state !== "terminal")
-  )
-    return definitionInUse;
-  if (objectiveId !== null) {
-    const ownerFile = store.objectiveFile(objectiveId);
-    const owner = existingRecordStatus(ownerFile);
-    if (owner === "pending") return definitionUnavailable;
-    if (
-      owner === "present" &&
-      isObjectiveBusy(loadObjective(ownerFile, objectiveId).objective.state) &&
-      patch.definition
-    )
-      return definitionInUse;
-  }
+  const refusal = rejectTaskDefinitionChange(
+    store,
+    task,
+    objectiveId,
+    patch.definition !== undefined,
+  );
+  if (refusal) return refusal;
   const definition = patch.definition
     ? captureWorkTaskDefinition({ ...task.definition, ...patch.definition })
     : task.definition;
@@ -391,6 +382,30 @@ export function updateTaskDefinition(
   return done({ kind: "updated", id });
 }
 
+/** Taskの現在の状態で、改名または定義本文の変更を拒否する理由を返す。 */
+export function rejectTaskDefinitionChange(
+  store: WorkRecordLocations,
+  task: SavedTask,
+  objectiveId: string | null,
+  changesDefinition: boolean,
+) {
+  if (task.objectiveId !== objectiveId) return definitionUnavailable;
+  if (changesDefinition && findIncompleteTaskAttempt(task))
+    return definitionInUse;
+  if (objectiveId !== null) {
+    const ownerFile = store.objectiveFile(objectiveId);
+    const owner = existingRecordStatus(ownerFile);
+    if (owner === "pending") return definitionUnavailable;
+    if (
+      owner === "present" &&
+      isObjectiveBusy(loadObjective(ownerFile, objectiveId).objective.state) &&
+      changesDefinition
+    )
+      return definitionInUse;
+  }
+  return null;
+}
+
 /** Task本体を削除し、残る同じ所属索引だけを整理する。 */
 export function deleteTaskAndMembership(
   store: WorkRecordLocations,
@@ -402,11 +417,62 @@ export function deleteTaskAndMembership(
   markUnconfirmed: MarkDefinitionUnconfirmed,
   decision: ObserveDefinitionDecision,
 ): DefinitionWriteOutcome<"deleted"> {
+  const deletion = observeTaskDefinitionDeletion(
+    store,
+    observeRecovery,
+    id,
+    file,
+    objectiveId,
+    check,
+    decision,
+  );
+  if (deletion.status !== "ready") return deletion;
+  const { record, owner, ownerFile, member } = deletion;
+  if (record) {
+    markUnconfirmed("delete");
+    fs.unlinkSync(file);
+  }
+  if (!check() || deletionRecordStatus(file) !== "missing")
+    return definitionUnavailable;
+  if (ownerFile && owner) {
+    if (member !== undefined) {
+      const next = {
+        ...owner.objective,
+        taskIds: owner.objective.taskIds.filter((entry) => entry !== id),
+        ...(owner.objective.dependencies && {
+          dependencies: owner.objective.dependencies.filter(
+            ({ taskId }) => taskId !== id,
+          ),
+        }),
+      };
+      if (physicalRecordStatus(ownerFile) === "pending")
+        finishMatchingWorkPublication(ownerFile, owner.bytes, next, check, () =>
+          markUnconfirmed("delete"),
+        );
+      else
+        publish(ownerFile, owner.bytes, next, check, () =>
+          markUnconfirmed("delete"),
+        );
+    } else if (!record) return done({ kind: "missing" });
+  }
+  return done({ kind: "deleted", id });
+}
+
+/** 削除の前提だけを観測する。定義・所属索引・回復記録は書き込まない。 */
+export function observeTaskDefinitionDeletion(
+  store: WorkRecordLocations,
+  observeRecovery: ObserveTaskDeletionRecovery,
+  id: string,
+  file: string,
+  objectiveId: string | null,
+  check: () => boolean,
+  decision: ObserveDefinitionDecision,
+) {
   const folded = id.toLowerCase();
   const status = deletionRecordStatus(file);
   if (status === "unconfirmed") return definitionUnavailable;
   if (status === "missing" && objectiveId === null)
-    return done({ kind: "missing" });
+    return done({ kind: "missing" } as const);
   const identity = status === "present" ? workFileIdentity(file) : null;
   const record = status === "present" ? loadTask(file, id, true) : null;
   if (record && record.task.objectiveId !== objectiveId)
@@ -465,31 +531,6 @@ export function deleteTaskAndMembership(
       !sameWorkFile(file, identity, record.bytes)
     )
       return definitionUnavailable;
-    markUnconfirmed("delete");
-    fs.unlinkSync(file);
   }
-  if (!check() || deletionRecordStatus(file) !== "missing")
-    return definitionUnavailable;
-  if (ownerFile && owner) {
-    if (member !== undefined) {
-      const next = {
-        ...owner.objective,
-        taskIds: owner.objective.taskIds.filter((entry) => entry !== id),
-        ...(owner.objective.dependencies && {
-          dependencies: owner.objective.dependencies.filter(
-            ({ taskId }) => taskId !== id,
-          ),
-        }),
-      };
-      if (physicalRecordStatus(ownerFile) === "pending")
-        finishMatchingWorkPublication(ownerFile, owner.bytes, next, check, () =>
-          markUnconfirmed("delete"),
-        );
-      else
-        publish(ownerFile, owner.bytes, next, check, () =>
-          markUnconfirmed("delete"),
-        );
-    } else if (!record) return done({ kind: "missing" });
-  }
-  return done({ kind: "deleted", id });
+  return { status: "ready", record, owner, ownerFile, member } as const;
 }

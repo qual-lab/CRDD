@@ -2,7 +2,7 @@
  * 実行の判断を保存・照会し、確定した再開を試行管理へ引き渡す。
  * @responsibility 読取り・書込みの現在認可と、受付後の結果公開を同じ対象に結び付ける。
  * @trace ARCH-000012
- * @boundary 判断はCoordinatorのAPIへ委譲し、検査・保存は実行モデル、保存済み試行の予約・実行は試行管理が所有する。
+ * @boundary 判断はCoordinatorのAPIへ委譲し、検査・保存は実行モデル、待機行列へ戻した試行の起動は取り出し役が所有する。
  */
 
 import type {
@@ -10,10 +10,7 @@ import type {
   WorkDecisionOperation,
 } from "@qual-lab/crdd-coordinator";
 import type { WorkDecisionResume } from "@qual-lab/crdd-execution-model";
-import {
-  scheduleSavedDecisionResume,
-  type WorkAttemptRuns,
-} from "./attempt.ts";
+import { type WorkAttemptRuns, workDispatchSource } from "./attempt.ts";
 import { observeDirectoryIdentity } from "./scope.ts";
 import type { WorkRequestScope, ResolvedWorkAccess } from "./work-access.ts";
 
@@ -61,7 +58,7 @@ export async function executeWorkDecisionOperation(
       : ({ status: "unconfirmed" } as const);
 }
 
-/** 新しく確定した再開だけを、同じ試行の実行管理へ引き渡す。 @trace ARCH-000012 */
+/** 新しく確定した再開は待機行列へ戻るため、取り出し役へ評価のきっかけを届ける。 @trace ARCH-000012 */
 export async function executeServerWorkDecision(
   scope: WorkRequestScope,
   runs: WorkAttemptRuns | undefined,
@@ -77,20 +74,28 @@ export async function executeServerWorkDecision(
       undefined,
       captureObservation,
     );
-  const owner = {
-    repositoryId,
-    directory: access.root.directory,
-    principalId: access.principalId,
-  };
-  const identity = observeDirectoryIdentity(owner.directory);
+  const directory = access.root.directory;
+  const identity = observeDirectoryIdentity(directory);
   const sameDirectory = () =>
-    identity !== null && observeDirectoryIdentity(owner.directory) === identity;
+    identity !== null && observeDirectoryIdentity(directory) === identity;
   const queued: WorkDecisionResume[] = [];
+  // 判断の回答者は試行の開始者本人であり、共有では再開の判定に本人の資格を使う。
+  // 待機行列への公開と同じ同期区間で、再開した試行の単位にだけ記憶する。
+  const onQueued = (receipt: WorkDecisionResume) => {
+    queued.push(receipt);
+    if (scope.kind === "shared")
+      runs.rememberRequester(
+        scope.session,
+        receipt.coordination
+          ? { kind: "objective", objectiveId: receipt.coordination.objectiveId }
+          : { kind: "task", taskId: receipt.taskId },
+      );
+  };
   let storageIsCurrent: (() => boolean) | undefined;
   const result = await executeWorkDecisionOperation(
     access,
     operation,
-    identity === null ? undefined : (receipt) => queued.push(receipt),
+    identity === null ? undefined : onQueued,
     (check, checkRecovery) => {
       storageIsCurrent = check;
       captureObservation?.(check, checkRecovery);
@@ -106,14 +111,12 @@ export async function executeServerWorkDecision(
   if (!receipt) return result;
   if (
     !sameTarget() ||
-    !scheduleSavedDecisionResume(
-      scope,
-      runs,
-      owner,
-      access,
-      sameTarget,
-      receipt,
-    )
+    !runs.wake({
+      repositoryId,
+      directory,
+      workspaceId: receipt.workspaceId,
+      source: workDispatchSource(scope),
+    })
   )
     return storageIsCurrent?.() === false
       ? unconfirmed

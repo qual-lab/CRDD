@@ -16,7 +16,6 @@ import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { Writable } from "node:stream";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
 import { planExecution } from "@qual-lab/crdd-ai-adapter";
 import type { ResourceSnapshot } from "@qual-lab/crdd-docker-isolation";
 import { describeDockerProviderExecutionLocations } from "../../../docker-isolation/src/image/assets.ts";
@@ -5768,100 +5767,61 @@ test("技術失敗と開始確認拒否の二順序は一次診断を上書き�
  * 表示通知の期限をDocker取消設定と独立した5秒として確認する。
  * @responsibility 元Reporterの期限・listener終了と後着writeの無影響を維持する。
  * @trace ERB-IT-002
- * @precondition 本番Reporter本文と有限timer、合成Writable。
+ * @precondition 本番Reporterと有限timer、合成Writable。
  * @stimulus write未完了のまま期限到達後、write callbackが遅延完了する。
- * @observation 設定値、reject、timer解除、error/close listener数、共有監視の登録数。
+ * @observation 期限前後の結果とerror/close listener数。
  * @oracle 5秒で一度拒否し、後着完了で成功化しない。DIの取消設定を参照しない。
  * @cleanup 合成Writableをdestroyし、timer代役は未登録状態にする。
  */
-test("表示通知の5秒期限はDocker取消猶予と独立し後着writeを無視する", async () => {
-  const source = fs.readFileSync(
-    new URL("../../src/lifecycle/environment.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(source, /describeDockerCommandSessionContract/);
-  const start = source.indexOf("const LIFECYCLE_NOTICE_TIMEOUT_MS =");
-  const declarationsEnd = source.indexOf("\n/**", start);
-  const implementation = source.indexOf(
-    "export function createLifecycleNoticeReporter(",
-  );
-  const end = source.indexOf("\n/**", implementation);
-  assert.ok(
-    start >= 0 &&
-      declarationsEnd > start &&
-      implementation > declarationsEnd &&
-      end > implementation,
-  );
-  const expiry = new Map<number, () => void>();
-  const cleared: number[] = [];
-  const { reporter, activeStreamCount } = runInNewContext(
-    `${stripTypeScriptTypes(`${source.slice(start, declarationsEnd)}\n${source.slice(implementation, end).replace("export function", "function")}`)}\n({ reporter: createLifecycleNoticeReporter, activeStreamCount: () => lifecycleNoticeMonitors.size })`,
-    {
-      Error,
-      Promise,
-      JSON,
-      setTimeout: (notify: () => void, ms: number) => {
-        assert.equal(ms, 5_000);
-        const handle = 77 + expiry.size;
-        expiry.set(handle, notify);
-        return handle;
-      },
-      clearTimeout: (handle: number) => {
-        cleared.push(handle);
-      },
-    },
-  ) as {
-    reporter: typeof createLifecycleNoticeReporter;
-    activeStreamCount: () => number;
-  };
+test("表示通知の5秒期限はDocker取消猶予と独立し後着writeを無視する", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const finishWrite: Array<(error?: Error | null) => void> = [];
   const stream = new Writable({
     write(_chunk, _encoding, callback) {
       finishWrite.push(callback);
     },
   });
-  const report = reporter(stream);
-  assert.equal(activeStreamCount(), 0);
+  t.after(() => stream.destroy());
+  const report = createLifecycleNoticeReporter(stream);
+  assert.equal(stream.listenerCount("error"), 0);
   const pending = report({ event: "synthetic_notice" });
+  let expired = false;
+  void pending.catch(() => {
+    expired = true;
+  });
   const rejected = assert.rejects(pending, /lifecycle_notice_unavailable/);
+  t.mock.timers.tick(200);
   const second = report({ event: "synthetic_second_notice" });
-  assert.equal(activeStreamCount(), 1);
-  const expireFirst = expiry.get(77);
-  assert.ok(expireFirst);
-  expireFirst();
+  t.mock.timers.tick(4_799);
+  await Promise.resolve();
+  assert.equal(expired, false);
+  t.mock.timers.tick(1);
   await rejected;
-  assert.deepEqual(cleared, [77]);
-  assert.equal(activeStreamCount(), 1);
   assert.equal(stream.listenerCount("error"), 1);
   assert.equal(stream.listenerCount("close"), 1);
   const completeFirst = finishWrite.shift();
   assert.ok(completeFirst);
   completeFirst(null);
   await Promise.resolve();
-  assert.deepEqual(cleared, [77]);
+  assert.equal(stream.listenerCount("error"), 1);
   const completeSecond = finishWrite.shift();
   assert.ok(completeSecond);
   completeSecond(null);
   await second;
-  assert.deepEqual(cleared, [77, 78]);
   assert.equal(stream.listenerCount("error"), 0);
   assert.equal(stream.listenerCount("close"), 0);
-  assert.equal(activeStreamCount(), 0);
-  expiry.get(78)?.();
-  assert.deepEqual(cleared, [77, 78]);
+  t.mock.timers.tick(200);
   const last = assert.rejects(
     report({ event: "synthetic_last_notice" }),
     /lifecycle_notice_unavailable/,
   );
-  assert.equal(activeStreamCount(), 1);
-  const expireLast = expiry.get(79);
-  assert.ok(expireLast);
-  expireLast();
+  assert.equal(stream.listenerCount("error"), 1);
+  t.mock.timers.tick(5_000);
   await last;
-  assert.equal(activeStreamCount(), 0);
+  assert.equal(stream.listenerCount("error"), 0);
+  assert.equal(stream.listenerCount("close"), 0);
   const completeLast = finishWrite.shift();
   assert.ok(completeLast);
   completeLast(null);
-  assert.equal(activeStreamCount(), 0);
-  stream.destroy();
+  assert.equal(stream.listenerCount("error"), 0);
 });

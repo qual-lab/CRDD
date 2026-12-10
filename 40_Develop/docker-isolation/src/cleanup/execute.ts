@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { dockerRecoveryConfigPrefix } from "../docker-cli/config.ts";
 import {
   type IsolationSettings,
   captureIsolationSettings,
@@ -82,12 +83,16 @@ function verifyRecoveryDockerCli() {
  */
 export function createTrustedDockerRecoveryExecutor(
   settings: IsolationSettings,
-  input: Pick<DockerOperationRecoveryInput, "managementDirectory" | "signal">,
+  input: Pick<
+    DockerOperationRecoveryInput,
+    "managementDirectory" | "signal" | "isCurrent"
+  >,
 ) {
   settings = captureIsolationSettings(settings);
   return createDockerOperationRecoveryExecutor({
     managementDirectory: input.managementDirectory,
     ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.isCurrent && { isCurrent: input.isCurrent }),
     verifyCli: verifyRecoveryDockerCli,
     environment: () => {
       const environment = createDockerCliEnvironment(settings, {
@@ -315,6 +320,7 @@ export type DockerResourceRecoveryOperations = Readonly<{
 export type DockerOperationRecoveryInput = Readonly<{
   managementDirectory: string;
   signal?: AbortSignal;
+  isCurrent?: () => boolean;
   verifyCli: () => void;
   environment: () => Readonly<Record<string, string>>;
 }>;
@@ -368,7 +374,6 @@ function recoveryParentIdentity(directory: string) {
 export function createDockerOperationRecoveryExecutor(
   input: DockerOperationRecoveryInput,
 ) {
-  const prefix = "docker-recovery-config-";
   let parentIdentity: string | null = null;
   let configDirectory: string | null = null;
   let configIdentity: string | null = null;
@@ -402,7 +407,9 @@ export function createDockerOperationRecoveryExecutor(
       if (
         recoveryParentIdentity(input.managementDirectory) !== parentIdentity ||
         path.dirname(configDirectory) !== input.managementDirectory ||
-        !path.basename(configDirectory).startsWith(prefix) ||
+        !path
+          .basename(configDirectory)
+          .startsWith(dockerRecoveryConfigPrefix) ||
         observeDockerRecoveryConfigIdentity(configDirectory) !== configIdentity
       )
         return false;
@@ -435,7 +442,11 @@ export function createDockerOperationRecoveryExecutor(
    * @concurrency 同期確認のみ。
    */
   const assertOpen = () => {
-    if (closed || input.signal?.aborted)
+    if (
+      closed ||
+      input.signal?.aborted ||
+      (input.isCurrent && input.isCurrent() !== true)
+    )
       throw new Error("docker_task_recovery_stopped");
   };
   try {
@@ -443,7 +454,8 @@ export function createDockerOperationRecoveryExecutor(
     if (
       fs
         .readdirSync(input.managementDirectory)
-        .filter((name) => name.startsWith(prefix)).length >= 96
+        .filter((name) => name.startsWith(dockerRecoveryConfigPrefix)).length >=
+      96
     )
       throw new Error("docker_task_recovery_config_capacity");
     if (recoveryParentIdentity(input.managementDirectory) !== parentIdentity)
@@ -451,11 +463,11 @@ export function createDockerOperationRecoveryExecutor(
     assertOpen();
     creationAttempted = true;
     configDirectory = fs.mkdtempSync(
-      path.join(input.managementDirectory, prefix),
+      path.join(input.managementDirectory, dockerRecoveryConfigPrefix),
     );
     if (
       path.dirname(configDirectory) !== input.managementDirectory ||
-      !path.basename(configDirectory).startsWith(prefix)
+      !path.basename(configDirectory).startsWith(dockerRecoveryConfigPrefix)
     )
       throw new Error("docker_task_recovery_config_untrusted");
     const capturedIdentity =
@@ -463,6 +475,7 @@ export function createDockerOperationRecoveryExecutor(
     if (recoveryParentIdentity(configDirectory) !== capturedIdentity)
       throw new Error("docker_task_recovery_config_untrusted");
     configIdentity = capturedIdentity;
+    // 設定の所在が見えるようになってから担当を再確認する。喪失済みなら子を発行しない。
     assertOpen();
     const executor = createRecoveryExecutor(
       {

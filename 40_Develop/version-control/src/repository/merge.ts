@@ -25,6 +25,13 @@ import {
   type Repository,
 } from "./location.ts";
 import type { WorkspaceMergeResult } from "./types.ts";
+import {
+  missingWorkspaceSubmoduleCommits,
+  observeWorkspaceSubmodules,
+  workingDeclarationMatches,
+  type WorkspaceSubmodule,
+} from "../worktree/submodule.ts";
+import { observeCommittedSubmodules } from "./submodule.ts";
 
 /** 主作業ツリーの直接Branchと現在HEADを取込み時点で観測する。 @trace ARCH-000009 */
 export function readPrimaryMergeTarget(repository: Repository) {
@@ -145,11 +152,22 @@ export function mergeRegisteredWorkspaceCommit(
       return blocked("commit_merge_target_changed");
     if (readCommitMergeHead(before.directory) !== null)
       return blocked("commit_merge_in_progress");
+    // 取り込み前にgitlinkどおりだった子だけを、取り込み後の版へ追従させる。
+    const childrenBefore = observeWorkspaceSubmodules(
+      repository,
+      ctx.target,
+      before.directory,
+      before.head,
+      false,
+    )?.submodules;
     if (!authorizeBeforeIssue()) return blocked("not_authorized");
     started = true;
     const result = run([
       "-c",
       "merge.renormalize=false",
+      // 子の作業ツリーはマージで動かさず、下の追従で条件付きで合わせる。
+      "-c",
+      "submodule.recurse=false",
       "merge",
       "--no-edit",
       "--no-autostash",
@@ -195,7 +213,20 @@ export function mergeRegisteredWorkspaceCommit(
       )
         return unknown;
     }
-    return { status: "merged", head: after.head } as const;
+    const staleSubmodules = followMergedSubmodules(
+      repository,
+      ctx.target,
+      after.directory,
+      before.head,
+      after.head,
+      childrenBefore ?? null,
+      authorizeBeforeIssue,
+    );
+    return {
+      status: "merged",
+      head: after.head,
+      ...(staleSubmodules.length > 0 && { staleSubmodules }),
+    } as const;
   } catch (error) {
     if (
       !started &&
@@ -375,4 +406,103 @@ function readCommitMergeHead(directory: string): string | null {
   } finally {
     fs.closeSync(descriptor);
   }
+}
+
+/**
+ * マージ後、gitlinkが変わった子のうち取り込み前にgitlinkどおりだった子を手元のコピーから追従させる。
+ * @responsibility 人が別の版へ動かした子・手元に無い版・観測不能な子は動かさず、未更新として返す。
+ * @trace ARCH-000009
+ * @returns 追従を観測で確認できなかった子の相対Path。マージ結果は変えない。
+ * @effect Directの子の作業ツリーとその管理領域へ書き込む。通信しない。
+ * @invariant マージ前の版に無かった子（新しく追加された子）は、起動前の展開に委ねて対象にしない。
+ */
+function followMergedSubmodules(
+  repository: Repository,
+  root: string,
+  gitDirectory: string,
+  beforeHead: string,
+  afterHead: string,
+  before: readonly WorkspaceSubmodule[] | null,
+  authorize: () => boolean,
+) {
+  const previous = observeCommittedSubmodules(repository, beforeHead);
+  const next = observeCommittedSubmodules(repository, afterHead);
+  if (previous.status !== "observed" || next.status !== "observed")
+    return (before ?? []).map(({ relativePath }) => relativePath);
+  const changed = next.modules
+    .filter((module) => {
+      const old = previous.modules.find(({ path }) => path === module.path);
+      return old !== undefined && old.objectId !== module.objectId;
+    })
+    .map(({ path }) => path);
+  if (changed.length === 0) return [];
+  // マージ前の子を観測できなかった場合は、どの子も動かさない。
+  if (!before) return changed;
+  // 作業ツリーの宣言がマージ後のHEADと違う場合は、名前の対応を確かめられないため追従しない。
+  const followable = workingDeclarationMatches(repository, root, afterHead)
+    ? changed.filter(
+        (relativePath) =>
+          before.find(
+            (row) =>
+              row.relativePath === relativePath &&
+              // 子の中にある従来形式の`.git`の設定は検査していないため、追従しない。
+              row.gitKind === "file",
+          )?.state === "matching",
+      )
+    : [];
+  if (followable.length > 0) {
+    const current = observeWorkspaceSubmodules(
+      repository,
+      root,
+      gitDirectory,
+      afterHead,
+      false,
+    )?.submodules;
+    const ready = followable.filter((relativePath) => {
+      const row = current?.find((entry) => entry.relativePath === relativePath);
+      try {
+        // 手元のコピーにない版や、外部コマンドを起動し得る設定の子は追従しない。
+        return (
+          row !== undefined &&
+          !missingWorkspaceSubmoduleCommits(root, [
+            { ...row, state: "different" },
+          ])
+        );
+      } catch {
+        return false;
+      }
+    });
+    // 追従の書込みの直前に認可を確かめ直す。失効していれば動かさず未更新として返す。
+    if (ready.length > 0 && authorize())
+      executeGit(root, [
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=never",
+        "-c",
+        "submodule.recurse=false",
+        "submodule",
+        "update",
+        "--no-fetch",
+        "--checkout",
+        "--",
+        ...ready,
+      ]);
+  }
+  // 終了値ではなく、子の版がgitlinkと一致したことを観測して追従済みとする。
+  const after = observeWorkspaceSubmodules(
+    repository,
+    root,
+    gitDirectory,
+    afterHead,
+    false,
+  )?.submodules;
+  // マージ前に未展開だった子は、次の起動前の展開に委ねて未更新に含めない。
+  return changed.filter(
+    (relativePath) =>
+      before.find((row) => row.relativePath === relativePath)?.state !==
+        "unexpanded" &&
+      after?.find((row) => row.relativePath === relativePath)?.state !==
+        "matching",
+  );
 }

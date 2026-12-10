@@ -122,9 +122,9 @@ await mock.module(coordinatorUrl.href, {
             } as const;
           }
         : coordinator.createRepositoryWorkDefinition,
-    startWorkspaceWorkAttempt:
+    evaluateWorkspaceHead:
       splitSurrogate && !principalLost
-        ? coordinator.startWorkspaceWorkAttempt
+        ? coordinator.evaluateWorkspaceHead
         : () => assert.fail("task_launch_forbidden"),
   },
 });

@@ -888,6 +888,7 @@ export function start(
   managementCapability: unknown,
   recovery: AttemptReference,
   lifecycle: LifecycleControl = createLifecycleControl(),
+  acquireWorkHomeLease?: StartInput<"attempt">["acquireHomeLease"],
 ) {
   const id = parseAttemptRecoveryReference(
     readOwnDataProperty(recovery, "recoveryId"),
@@ -928,10 +929,27 @@ export function start(
   });
   let acquisition: LockResult<HomeLease> | null = null;
   try {
-    acquisition = state.acquireHomeLease(
-      plan.stableLogicalHomeBindingHash,
-      plan.providerHomeSourcePath,
-    );
+    const acquire = () =>
+      state.acquireHomeLease(
+        plan.stableLogicalHomeBindingHash,
+        plan.providerHomeSourcePath,
+      );
+    acquisition = acquireWorkHomeLease
+      ? acquireWorkHomeLease(() => {
+          const next = acquire();
+          if (next.status !== "acquired") return next;
+          const { reference, assertLive, release } = next.lock;
+          return reference
+            ? { status: "acquired", lock: { reference, assertLive, release } }
+            : {
+                status: "blocked",
+                reason: "lock_observation_unknown",
+                reference: null,
+                cleanupConfirmed: false,
+                descriptorClosed: release(true),
+              };
+        })
+      : acquire();
   } catch {
     /* 取得不能を解放済みへ変換しない。 */
   }
@@ -1125,6 +1143,7 @@ export function createAttemptExecutor(
       const {
         managementCapability: management,
         reference,
+        acquireHomeLease: acquireWorkHomeLease,
         callbacks = {},
       } = input;
       try {
@@ -1141,6 +1160,7 @@ export function createAttemptExecutor(
           management,
           reference,
           lifecycle,
+          acquireWorkHomeLease,
         );
         return result;
       } catch {

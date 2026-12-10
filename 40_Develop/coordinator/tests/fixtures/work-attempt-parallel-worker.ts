@@ -68,17 +68,17 @@ try {
     },
     invalidReview: () => invalidReview,
   });
-  const { startWorkspaceWorkAttempt } = await import(
-    "@qual-lab/crdd-coordinator"
-  );
-  const started = await startWorkspaceWorkAttempt(
-    {
-      root: { directory: root },
-      principalId: "parallel-owner",
-      revalidate: () => authorized,
-    },
-    { workspaceId, taskId, attemptId },
+  const { evaluateWorkspaceHead } = await import("@qual-lab/crdd-coordinator");
+  const access = {
+    root: { directory: root },
+    principalId: "parallel-owner",
+    revalidate: () => authorized,
+  };
+  const started = await evaluateWorkspaceHead(
+    access,
+    workspaceId,
     controller.signal,
+    () => ({ status: "allowed", access }),
   );
   const completion =
     started.status === "started" ? await started.completion : started;

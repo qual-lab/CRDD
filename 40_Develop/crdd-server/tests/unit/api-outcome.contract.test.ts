@@ -96,6 +96,21 @@ test("試行の結果を同じ分類からHTTPとMCPへ返し、HTTPの回復詳
     assert.deepEqual(projectWorkDecisionOutcome(input, true).http, retryHttp);
   }
   assert.deepEqual(projectWorkDefinitionOutcome(retryable).http, retryHttp);
+  // 子の版・取得の待ちは、単発TaskとObjectiveの開始・継続で同じ理由を返す。
+  for (const reason of [
+    "workspace_submodule_fetch_required",
+    "workspace_submodule_version_mismatch",
+    "workspace_submodule_head_missing",
+  ] as const) {
+    const input = { status: "blocked", reason } as const;
+    for (const kind of ["task", "objective"] as const)
+      assert.deepEqual(projectWorkAttemptOutcome(input, kind), {
+        kind: "failure",
+        http: { status: 409, error: "work_attempt_not_ready", details: input },
+        value: input,
+        toolError: true,
+      });
+  }
   for (const reason of ["attempt_in_progress", "workspace_busy"] as const) {
     const input = { status: "blocked", reason } as const;
     assert.deepEqual(projectWorkAttemptOutcome(input, "task").http, {

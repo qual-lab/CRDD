@@ -50,11 +50,18 @@ import {
   type WorkAttemptRuns,
 } from "./service/attempt.ts";
 import { inspectServerPublicOrigin } from "./service/configuration.ts";
+import {
+  captureWorkServerHost,
+  identifyWorkServer,
+  observeWorkServerOwner,
+} from "./service/attempt-owner.ts";
 import { readLocalProjectContextDocument } from "./service/project-context.ts";
 import { captureLocalRepositoryFilesTarget } from "./service/repository.ts";
 import {
+  createLocalWorkDispatchRepositories,
   createLocalWorkObservationScope,
   createRepositoryScope,
+  createSharedWorkDispatchRepositories,
   createSharedWorkObservationScope,
   type RepositoryScope,
 } from "./service/scope.ts";
@@ -124,6 +131,12 @@ interface PreparedRequest {
   readonly origin: string | null;
 }
 
+type ServerShutdownHooks = Readonly<{
+  bindListener?: (isCurrent: () => boolean) => void;
+  stopStdio?: () => Promise<void>;
+  onListenerLost?: () => void;
+}>;
+
 /**
  * Workbenchのlocalhost Production Shellを開始する。
  *
@@ -143,10 +156,16 @@ interface PreparedRequest {
 export async function startWorkbench(
   request: WorkbenchStartRequest,
   workAttemptRuns = createWorkAttemptRuns(),
+  shutdownHooks?: ServerShutdownHooks,
 ): Promise<WorkbenchHandle> {
   if (request.sharedAccessRoot !== undefined)
     throw new Error("mcp_oauth_configuration_required");
-  return startOwnedHttpServer(request, workAttemptRuns);
+  return startOwnedHttpServer(
+    request,
+    workAttemptRuns,
+    undefined,
+    shutdownHooks,
+  );
 }
 
 /**
@@ -159,6 +178,7 @@ export async function startWorkbench(
  */
 export async function startCrddServer(
   request: CrddServerStartRequest,
+  shutdownHooks?: ServerShutdownHooks,
 ): Promise<WorkbenchHandle> {
   const { mcpPublicOrigin, mcpOAuth, ...http } = request;
   if (!http.sharedAccessRoot)
@@ -174,7 +194,12 @@ export async function startCrddServer(
     throw new Error("mcp_oauth_configuration_invalid");
   if (!ConfiguredGitHosts.count(http.gitHosts))
     throw gitHostConfigurationFailure("git_hosts_configuration_required");
-  return startOwnedHttpServer(http, createWorkAttemptRuns(), mcpOAuth);
+  return startOwnedHttpServer(
+    http,
+    createWorkAttemptRuns(),
+    mcpOAuth,
+    shutdownHooks,
+  );
 }
 
 class StartupCleanupUnconfirmed extends Error {}
@@ -184,9 +209,16 @@ async function startOwnedHttpServer(
   request: WorkbenchStartRequest,
   workAttemptRuns: WorkAttemptRuns,
   mcpOAuth?: EmbeddedMcpOAuthOptions,
+  shutdownHooks?: ServerShutdownHooks,
 ): Promise<WorkbenchHandle> {
   if (request.sharedAccessRoot === undefined)
-    return startHttpServer(request, workAttemptRuns, mcpOAuth);
+    return startHttpServer(
+      request,
+      workAttemptRuns,
+      mcpOAuth,
+      undefined,
+      shutdownHooks,
+    );
   let acquired: LockResult;
   try {
     acquired = acquireLock({
@@ -206,8 +238,12 @@ async function startOwnedHttpServer(
   const { lock } = acquired;
   let handle: WorkbenchHandle;
   try {
-    handle = await startHttpServer(request, workAttemptRuns, mcpOAuth, () =>
-      lock.assertLive(),
+    handle = await startHttpServer(
+      request,
+      workAttemptRuns,
+      mcpOAuth,
+      () => lock.assertLive(),
+      shutdownHooks,
     );
   } catch (error) {
     if (!lock.release(error instanceof StartupCleanupUnconfirmed))
@@ -351,6 +387,7 @@ async function startHttpServer(
   workAttemptRuns: WorkAttemptRuns,
   mcpOAuth?: EmbeddedMcpOAuthOptions,
   sharedServerIsCurrent?: () => boolean,
+  shutdownHooks?: ServerShutdownHooks,
 ): Promise<WorkbenchHandle> {
   const {
     publicOrigin,
@@ -389,6 +426,18 @@ async function startHttpServer(
         sharedServerIsCurrent,
       )
     : createLocalWorkObservationScope(repositoryRoot);
+  // 取り出し役の見回りは、作業観測の紐付けや起動時の保存先の有無に依存しない。
+  const readDispatchRepositories = accessRoot
+    ? sharedServerIsCurrent &&
+      createSharedWorkDispatchRepositories(
+        accessRoot,
+        repositoryScope,
+        sharedServerIsCurrent,
+      )
+    : createLocalWorkDispatchRepositories(
+        verification.capability,
+        repositoryRoot,
+      );
   const reserveSharedBody = createSharedBodyAdmission();
   const shared =
     loginProviders && publicLoginProviders && accessRoot && mcpOAuth
@@ -655,14 +704,27 @@ async function startHttpServer(
           await import("./transport/openapi.ts")
         ).createOpenApiDocumentation()
       : undefined;
-  if (shared === undefined && documentation === undefined)
-    server.on("request", app);
-  else
-    server.on("request", (incoming, response) => {
-      if (shared?.dispatch(incoming, response)) return;
-      if (documentation?.(incoming, response)) return;
-      app(incoming, response);
-    });
+  let draining = false;
+  server.on("request", (incoming, response) => {
+    if (!draining && !server.listening) stopAfterListenerLoss();
+    const healthRead =
+      URL.parse(incoming.url ?? "/", `http://${HOST}`)?.pathname ===
+        healthOperation.path &&
+      (incoming.method === "GET" || incoming.method === "HEAD");
+    if (draining && !healthRead) {
+      setResponseHeaders(response);
+      response.setHeader("Connection", "close");
+      response.statusCode = 503;
+      response.end();
+      return;
+    }
+    if (shared?.dispatch(incoming, response)) return;
+    if (documentation?.(incoming, response)) return;
+    app(incoming, response);
+  });
+  if (sharedServerIsCurrent && !sharedServerIsCurrent())
+    throw new Error("shared_server_lock_unavailable");
+  const hostId = await captureWorkServerHost();
   if (sharedServerIsCurrent && !sharedServerIsCurrent())
     throw new Error("shared_server_lock_unavailable");
   await new Promise<void>((resolve, reject) => {
@@ -684,40 +746,97 @@ async function startHttpServer(
     throw new Error("workbench_address_unavailable");
   }
   const baseUrl = `http://${HOST}:${address.port}`;
+  let closeOperation: Promise<void> | undefined;
+  let closingListener = false;
+  let listenerLost = false;
+  const close = () => {
+    if (closeOperation) return closeOperation;
+    let completed!: () => void;
+    let failed!: (reason: unknown) => void;
+    closeOperation = new Promise<void>((resolve, reject) => {
+      completed = resolve;
+      failed = reject;
+    });
+    draining = true;
+    // 停止通知は同じturnで発行する。入力・試行・見回りを互いのjoinの後に止めない。
+    const requestsClosed = transport.drainRequests();
+    const attemptsClosed = (async () => workAttemptRuns.close())();
+    const stdioClosed = (async () => shutdownHooks?.stopStdio?.())();
+    void (async () => {
+      const ended = await Promise.allSettled([
+        requestsClosed,
+        attemptsClosed,
+        stdioClosed,
+      ]);
+      closingListener = true;
+      if (server.listening || !listenerLost) await transport.close();
+      if (listenerLost) throw Error("workbench_listener_lost");
+      if (ended.some((result) => result.status === "rejected"))
+        throw Error("workbench_task_close_unconfirmed");
+    })().then(completed, failed);
+    return closeOperation;
+  };
+  const stopAfterListenerLoss = () => {
+    if (closingListener || listenerLost) return;
+    listenerLost = true;
+    void close().catch(() => {});
+    // プロセス全体を所有する入口だけが終了を決める。回収の確定にはしない。
+    shutdownHooks?.onListenerLost?.();
+  };
+  const listenerIsCurrent = () => {
+    if (!server.listening && !closingListener) stopAfterListenerLoss();
+    return server.listening && !listenerLost;
+  };
+  server.on("error", stopAfterListenerLoss);
+  server.on("close", stopAfterListenerLoss);
+  const launchOwner = identifyWorkServer(hostId, address);
+  workAttemptRuns.bindListener?.(listenerIsCurrent, launchOwner);
+  shutdownHooks?.bindListener?.(listenerIsCurrent);
   // 保存の整理を許すのは起動済みServerだけ。要求や観測スコープ自体には許可を持たせない。
   if (readMaintenanceScope)
-    workAttemptRuns.startMaintenance(readMaintenanceScope, {
-      retire: retireCompletedWorkRecords,
-      ...(process.platform === "win32" && {
-        observe: async (pid) =>
-          (await import("@qual-lab/crdd-coordinator")).observeExecutionProcess(
-            pid,
-          ),
-      }),
-    });
-  let closeOperation: Promise<void> | null = null;
+    workAttemptRuns.startMaintenance(
+      () => {
+        if (!listenerIsCurrent()) return null;
+        const scope = readMaintenanceScope();
+        return (
+          scope && {
+            ...scope,
+            isCurrent: () => listenerIsCurrent() && scope.isCurrent(),
+          }
+        );
+      },
+      {
+        retire: retireCompletedWorkRecords,
+        ...(readDispatchRepositories && {
+          readDispatchRepositories: () =>
+            listenerIsCurrent() ? readDispatchRepositories() : [],
+        }),
+        ...(launchOwner && {
+          recovery: {
+            owner: launchOwner,
+            observe: (owner, signal) =>
+              observeWorkServerOwner(
+                owner,
+                launchOwner,
+                listenerIsCurrent,
+                signal,
+              ),
+          },
+        }),
+        ...(process.platform === "win32" && {
+          observe: async (pid) =>
+            (
+              await import("@qual-lab/crdd-coordinator")
+            ).observeExecutionProcess(pid),
+        }),
+      },
+    );
   return Object.freeze({
     contract: CONTRACT,
     baseUrl,
     publicUrl: publicOrigin?.origin ?? baseUrl,
     healthUrl: `${baseUrl}${healthOperation.path}`,
-    close: () => {
-      if (closeOperation) return closeOperation;
-      closeOperation = (async () => {
-        let primaryFailure: unknown = null;
-        const attemptsClosed = workAttemptRuns.close();
-        try {
-          await transport.close();
-        } catch (error) {
-          primaryFailure = error;
-        }
-        const [ownerClosed] = await Promise.allSettled([attemptsClosed]);
-        if (primaryFailure !== null) throw primaryFailure;
-        if (ownerClosed?.status === "rejected")
-          throw new Error("workbench_task_close_unconfirmed");
-      })();
-      return closeOperation;
-    },
+    close,
   });
 }
 

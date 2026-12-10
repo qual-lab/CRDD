@@ -8,8 +8,11 @@ import { readWorkRecord } from "../store/codec.ts";
 import { isQueueItem, queueItemKey } from "./identity.ts";
 
 /** Queueのexact Itemと物理名の別表記を区別する。 @trace ARCH-000008 */
-export function readQueue(file: string) {
-  const { bytes, value } = readWorkRecord(file);
+export function readQueue(
+  file: string,
+  captureIdentity?: (identity: string) => void,
+) {
+  const { bytes, value } = readWorkRecord(file, 1n, captureIdentity);
   if (
     !Array.isArray(value) ||
     !value.every(isQueueItem) ||

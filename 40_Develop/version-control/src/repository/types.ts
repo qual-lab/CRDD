@@ -206,7 +206,12 @@ export type CommitTemporary = Readonly<{
 
 /** 通常のマージで確認したHEAD、Gitが残した競合・拒否、または結果不明。 */
 export type WorkspaceMergeResult =
-  | Readonly<{ status: "merged"; head: string }>
+  | Readonly<{
+      status: "merged";
+      head: string;
+      /** gitlinkが変わったが、新しい版へ追従しなかった子の相対Path。 */
+      staleSubmodules?: readonly string[];
+    }>
   | Readonly<{ status: "already_integrated"; head: string }>
   | Readonly<{
       status: "blocked";

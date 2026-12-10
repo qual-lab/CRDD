@@ -22,13 +22,13 @@ import {
   reserveWorkHostStart,
   saveWorkHostRecord,
 } from "../../src/recovery/host-record.ts";
+import { readExecutionStorageBinding } from "../../src/store/lock.ts";
 import {
   dockerRecordName,
   findWorkWriteRecordFile,
   hostRecordName,
   writeRecoveryRecordName,
 } from "../../src/store/recovery-record-name.ts";
-import { readExecutionStorageBinding } from "../../src/store/lock.ts";
 import { createRepositoryTestDirectory } from "../support/repository-test-directory.ts";
 import { createResourceOperationFixture } from "../support/resource-operation.ts";
 

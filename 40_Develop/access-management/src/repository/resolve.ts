@@ -113,6 +113,33 @@ export function readRegisteredWorkObservationTargets(
   return result.status === "completed" ? result.value : null;
 }
 
+/**
+ * 取り出し役の起こし直しに使う、登録済みの全リポジトリを読む。作業観測の紐付けの有無を問わない。
+ * 認可は与えず、起動の判断は保存済みの開始者から別途行う。
+ * @trace ARCH-000012
+ */
+export function readRegisteredWorkDispatchTargets(root: FilesystemStoreRoot) {
+  const result = locked(root, () => {
+    const { state, isCurrent } = readCurrentForObservation(root);
+    if (state.initialization.stage !== "completed" || !isCurrent())
+      throw Error("work_dispatch_registrations_unavailable");
+    const targets = state.registeredRepositories.map(
+      ({ repositoryId, repositoryRoot }) => ({
+        repositoryId,
+        directory: repositoryRoot,
+      }),
+    );
+    return {
+      status: "completed" as const,
+      value: { revision: state.revision, isCurrent, targets },
+      revision: state.revision,
+      cleanupConfirmed: true as const,
+      publication: "not_attempted" as const,
+    };
+  });
+  return result.status === "completed" ? result.value : null;
+}
+
 function readRepositoryCandidatesFromState(
   root: FilesystemStoreRoot,
   identify: (state: AccessManagementState) => AccessActor | null,

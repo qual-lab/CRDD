@@ -18,9 +18,9 @@ import {
 } from "../../src/attempt/settlement.ts";
 import { deleteAuthorizedWorkDefinition } from "../../src/definition/crud.ts";
 import {
-  confirmWorkHostWithoutDockerIntent,
   planWorkDockerRecovery,
   readWorkDockerRepairRecovery,
+  readWorkHostDockerClosure,
 } from "../../src/index.ts";
 import {
   completeDockerOperationRecord,
@@ -31,6 +31,8 @@ import {
   observeWorkAttemptResources,
   prepareDockerSettlement,
   prepareUnissuedWorkDockerTransition,
+  readInterruptedWorkDockerReference,
+  readWorkDockerCleanupEvidence,
   readWorkDockerRecovery,
   readWorkDockerTerminal,
   registerDockerOperation,
@@ -81,8 +83,8 @@ import {
   createResourceOperationFixture,
   createSettledRestartFixture,
 } from "../support/resource-operation.ts";
-import { observeClosedWorkTrialRecords } from "../support/work-trial-closure.ts";
 import { locateFixtureWriteRecoveryFile } from "../support/work-admission-fixture.ts";
+import { observeClosedWorkTrialRecords } from "../support/work-trial-closure.ts";
 
 const recoveryTaskId = "00000000-0000-4000-8000-000000000101";
 const firstHome = "a".repeat(64);
@@ -301,7 +303,7 @@ function workHostRecoveryFixture(t: TestContext, beforeCleanup?: () => void) {
   const hostId = `host-operation.${operationId}`;
   const hostFile = path.join(
     f.recovery,
-    `${hostId.replace("host-operation.", "host-operation." + recoveryTaskId + ".")}.json`,
+    `host-operation.${recoveryTaskId}.${operationId}.json`,
   );
   const attempt = {
     taskId: recoveryTaskId,
@@ -354,6 +356,255 @@ function workHostRecoveryFixture(t: TestContext, beforeCleanup?: () => void) {
     recoveryAccess,
   };
 }
+
+function addFixtureReviewerStage(
+  f: ReturnType<typeof workDockerRecoveryFixture>,
+) {
+  const predecessorFile = f.file();
+  const predecessor = JSON.parse(fs.readFileSync(predecessorFile, "utf8"));
+  const nonce = fixtureOperationId("d");
+  const first = predecessor.operation;
+  const identity = JSON.parse(first.identityJson);
+  const last = prepareDockerOperationRecord(
+    `${JSON.stringify({
+      ...identity,
+      operationNonce: nonce,
+      stableLogicalHomeBindingHash: otherHome,
+      workspaceMountMode: "read_only",
+      executionSelection: {
+        ...identity.executionSelection,
+        role: "independent_reviewer",
+      },
+    })}\n`,
+    f.binding,
+  );
+  assert.ok(last);
+  const lastFile = f.file(otherHome, nonce);
+  const stages = [first.recoveryId as string, last.recoveryId];
+  f.write(lastFile, {
+    binding: f.binding,
+    revision: 1,
+    operation: last,
+    obligations: [],
+  });
+  return {
+    first,
+    identity,
+    predecessor,
+    predecessorFile,
+    last,
+    lastFile,
+    stages,
+  };
+}
+
+/** 元起動の解放済み段階だけを越え、未発行の末尾を回収する。 @trace PRL-IT-013 */
+test("サーバー中断回収は解放済みの前段を保持し、同じ起動の末尾だけを無効化する", (t) => {
+  const f = workDockerRecoveryFixture(t);
+  const {
+    first,
+    identity,
+    predecessor,
+    predecessorFile,
+    last,
+    lastFile,
+    stages,
+  } = addFixtureReviewerStage(f);
+  const taskFile = path.join(
+    f.root,
+    "works",
+    "tasks",
+    `${f.attempt.taskId}.json`,
+  );
+  const task = JSON.parse(fs.readFileSync(taskFile, "utf8"));
+  f.write(taskFile, {
+    ...task,
+    attempts: [
+      {
+        ...task.attempts[0],
+        launchOwner: {
+          instanceId: "11111111-1111-4111-8111-111111111111",
+          hostId: "a".repeat(64),
+          address: "127.0.0.1",
+          port: 1234,
+        },
+        launchHostOperation: f.operationId,
+        launchDockerStages: stages,
+      },
+    ],
+  });
+  const candidate = () =>
+    readInterruptedWorkDockerReference(
+      f.repositoryRoot,
+      f.binding,
+      f.attempt.taskId,
+      f.operationId,
+      { ...f.attempt, dockerStages: stages },
+    );
+  assert.deepEqual(candidate(), { status: "unconfirmed" });
+  f.write(predecessorFile, {
+    ...predecessor,
+    revision: predecessor.revision + 1,
+    operation: {
+      ...first,
+      phase: "settling",
+      lease: "released",
+      execution: { ...first.execution, ownerEffect: "disabled" },
+    },
+  });
+  const sealed = fs.readFileSync(predecessorFile);
+  assert.deepEqual(candidate(), {
+    status: "recorded",
+    recoveryId: last.recoveryId,
+  });
+  const lastBytes = fs.readFileSync(lastFile);
+  f.write(lastFile, {
+    binding: f.binding,
+    revision: 2,
+    operation: {
+      ...last,
+      phase: "settling",
+      lease: "released",
+      execution: { ...last.execution, ownerEffect: "disabled" },
+    },
+    obligations: [],
+  });
+  let checkReleased: (() => boolean) | undefined;
+  assert.equal(
+    readInterruptedWorkDockerReference(
+      f.repositoryRoot,
+      f.binding,
+      f.attempt.taskId,
+      f.operationId,
+      { ...f.attempt, dockerStages: stages },
+      undefined,
+      (check) => {
+        checkReleased = check;
+      },
+    ).status,
+    "released",
+  );
+  assert.equal(checkReleased?.(), true);
+  const parked = path.join(path.dirname(lastFile), "fixture-released-stage");
+  const releasedBytes = fs.readFileSync(lastFile);
+  fs.renameSync(lastFile, parked);
+  assert.equal(checkReleased?.(), false);
+  fs.writeFileSync(lastFile, releasedBytes);
+  assert.equal(checkReleased?.(), false);
+  fs.unlinkSync(lastFile);
+  fs.renameSync(parked, lastFile);
+  fs.writeFileSync(lastFile, lastBytes);
+  const planLast = () =>
+    planWorkDockerRecovery(f.recoveryAccess(), last.recoveryId);
+  assert.equal(planLast()?.status, "ready");
+  assert.equal(
+    readWorkHostDockerClosure(f.recoveryAccess(), f.operationId),
+    null,
+  );
+  assert.equal(
+    planWorkDockerRecovery(f.recoveryAccess(), first.recoveryId),
+    null,
+  );
+  fs.unlinkSync(predecessorFile);
+  assert.equal(planLast(), null);
+  assert.equal(
+    readWorkHostDockerClosure(f.recoveryAccess(), f.operationId),
+    null,
+  );
+  assert.equal(
+    saveWorkDockerUnissuedRecovery(
+      f.recoveryAccess(),
+      last.recoveryId,
+      "disable",
+      observeDockerRecoveryRecord(f.recoveryAccess(), last.recoveryId),
+      () => true,
+    ).status,
+    "blocked",
+  );
+  assert.deepEqual(fs.readFileSync(lastFile), lastBytes);
+  fs.writeFileSync(predecessorFile, sealed);
+  fs.unlinkSync(lastFile);
+  assert.deepEqual(candidate(), { status: "unconfirmed" });
+  fs.unlinkSync(predecessorFile);
+  assert.deepEqual(candidate(), { status: "unconfirmed" });
+  fs.writeFileSync(predecessorFile, sealed);
+  fs.writeFileSync(lastFile, lastBytes);
+  fs.writeFileSync(`${predecessorFile}.pending`, sealed);
+  assert.deepEqual(candidate(), { status: "unconfirmed" });
+  fs.unlinkSync(`${predecessorFile}.pending`);
+  const observe = () =>
+    observeDockerRecoveryRecord(f.recoveryAccess(), last.recoveryId);
+  const owner = (scope: {
+    operationId: string;
+    home: string;
+    binding: string;
+  }) =>
+    scope.operationId === f.operationId &&
+    scope.home === otherHome &&
+    scope.binding === f.binding;
+  assert.equal(
+    saveWorkDockerUnissuedRecovery(
+      f.recoveryAccess(),
+      last.recoveryId,
+      "disable",
+      observe(),
+      owner,
+    ).status,
+    "saved",
+  );
+  const host = observeWorkHostRecord(f.hostAccess(f.operationId), f.hostId);
+  assert.equal(host.status, "observed");
+  assert.equal(
+    saveWorkHostRecord(
+      f.hostAccess(f.operationId),
+      { ...host.record, phase: "terminal", cleanup: "confirmed" },
+      host.version,
+    ).status,
+    "saved",
+  );
+  assert.equal(
+    saveWorkDockerUnissuedRecovery(
+      f.recoveryAccess(),
+      last.recoveryId,
+      "complete",
+      observe(),
+      owner,
+    ).status,
+    "saved",
+  );
+  const plan = planWorkDockerRecovery(f.recoveryAccess(), last.recoveryId);
+  assert.equal(plan?.status, "ready");
+  assert.equal(plan.step, "finished");
+  assert.deepEqual(fs.readFileSync(predecessorFile), sealed);
+  const proof = () =>
+    readWorkDockerCleanupEvidence(f.recoveryAccess(), last.recoveryId, stages);
+  assert.equal(proof().status, "confirmed");
+  const closed = JSON.parse(sealed.toString("utf8"));
+  f.write(predecessorFile, {
+    ...closed,
+    revision: closed.revision + 1,
+    operation: {
+      ...closed.operation,
+      phase: "terminal",
+      resources: createResourceBookFixture(identity.ownershipLabel, "absent", [
+        "create_subscription_auth_probe",
+        "create_provider",
+        "create_proxy",
+        "create_internal_network",
+        "create_egress_network",
+      ]),
+      outcome: {
+        status: "completed",
+        reason: "provider_operation_completed",
+        cleanupConfirmed: true,
+      },
+    },
+  });
+  // Hostの清掃後、通常の終了書込みが前段まで進んだ場合も末尾の回復を続ける。
+  assert.equal(proof().status, "confirmed");
+  fs.unlinkSync(predecessorFile);
+  assert.equal(proof().status, "unavailable");
+});
 
 /** 現行回復が見るのは同じ保存先の実体と現在の認可だけ。 @trace PRL-IT-013 */
 test("分割回復の保存先は保持設定を受け取らず元の同期認可だけを再確認する", (t) => {
@@ -497,6 +748,256 @@ test("分割Hostの中断確定は元の確定版と確定・途中Docker記録�
   assert.deepEqual(fs.readFileSync(f.hostFile), originalHost);
   assert.deepEqual(fs.readFileSync(queue), originalQueue);
   assert.equal(fs.existsSync(f.file()), false);
+});
+
+/** 明示回復自身の実行枠を解放できない場合、終了証跡も終端も残さない。 @trace ERB-IT-004 */
+test("停止下の明示回復は自身の実行枠を残したまま終了証跡を書かない", async (t) => {
+  for (const when of ["release_failed", "next_generation"] as const) {
+    await t.test(when, async (t) => {
+      const f = workHostRecoveryFixture(t);
+      const { taskFile, hostId, attempt } = f;
+      const task = JSON.parse(fs.readFileSync(taskFile, "utf8"));
+      const process = {
+        pid: 123,
+        host: "a".repeat(64),
+        boot: "100",
+        started: "105",
+      };
+      const lockName = scopeName("dispatch", attempt.workspaceId);
+      const retained = acquireLock({
+        directory: f.lock,
+        name: lockName,
+        identity: workLockIdentity(f.binding, lockName),
+      });
+      assert.equal(retained.status, "acquired");
+      const { fileIdentity, directoryIdentity } = retained.lock.reference;
+      assert.ok(fileIdentity);
+      assert.ok(retained.lock.release());
+      f.write(taskFile, {
+        ...task,
+        attempts: [
+          {
+            ...task.attempts[0],
+            launchProcess: process,
+            launchOwner: {
+              instanceId: fixtureOperationId("c"),
+              hostId: process.host,
+              address: "127.0.0.1",
+              port: 1234,
+            },
+            launchDispatch: {
+              file: `${fileIdentity.device}:${fileIdentity.inode}`,
+              directory: `${directoryIdentity.device}:${directoryIdentity.inode}`,
+            },
+            launchHostOperation: f.operationId,
+            launchDockerStages: [],
+          },
+        ],
+      });
+      const host = observeWorkHostRecord(f.hostAccess(f.operationId), hostId);
+      assert.equal(host.status, "observed");
+      const terminal = saveWorkHostRecord(
+        f.hostAccess(f.operationId),
+        { ...host.record, phase: "terminal", cleanup: "confirmed" },
+        host.version,
+      );
+      assert.equal(terminal.status, "saved");
+      const before = fs.readFileSync(taskFile);
+      const dispatch = path.join(f.lock, lockName);
+      const rm = fs.rmSync;
+      let releases = 0;
+      let next: ReturnType<typeof acquireLock> | undefined;
+      const fault = t.mock.method(
+        fs,
+        "rmSync",
+        (...args: Parameters<typeof rm>) => {
+          if (args[0] === dispatch) {
+            releases++;
+            if (when === "release_failed")
+              throw Error("fixture_manual_dispatch_release_failed");
+            rm(...args);
+            next = acquireLock({
+              directory: f.lock,
+              name: lockName,
+              identity: workLockIdentity(f.binding, lockName),
+            });
+            return;
+          }
+          return rm(...args);
+        },
+      );
+      try {
+        const result = await settleInterruptedWorkAttemptRecovery(
+          f.recoveryAccess(),
+          hostId,
+          {
+            mayWrite: () => true,
+            observeProcess: async () => ({ ...process, started: null }),
+            observeHostAbsence: () => "original-parent",
+            hostRecovery: {
+              recoveryId: hostId,
+              attempt,
+              repositoryBinding: f.binding,
+              version: terminal.version,
+              boundaryIdentity: "original-parent",
+            },
+          },
+        );
+        assert.equal(result.status, "blocked");
+        assert.equal(releases, 1);
+        assert.equal(fs.existsSync(dispatch), true);
+        if (when === "next_generation") {
+          assert.equal(next?.status, "acquired");
+          assert.equal(next.lock.assertLive(), true);
+        }
+        assert.deepEqual(fs.readFileSync(taskFile), before);
+        assert.equal(fs.existsSync(`${taskFile}.pending`), false);
+        const completion = path.join(
+          f.recovery,
+          `work-completion.${f.operationId}.json`,
+        );
+        assert.equal(fs.existsSync(completion), false);
+        assert.equal(fs.existsSync(`${completion}.pending`), false);
+      } finally {
+        fault.mock.restore();
+        if (next?.status === "acquired")
+          assert.equal(next.lock.release(), true);
+      }
+    });
+  }
+});
+
+/** 停止下で引き継いだ回収でも、確定前に同じ技術終了証跡を確かめる。 @trace ERB-IT-004 */
+test("自動回収から明示回復へ切り替えても終了時刻と14日整理を維持する", async (t) => {
+  const f = workHostRecoveryFixture(t);
+  const task = JSON.parse(fs.readFileSync(f.taskFile, "utf8"));
+  const launchProcess = {
+    pid: 123,
+    host: "a".repeat(64),
+    boot: "100",
+    started: "105",
+  };
+  const generation = "00000000-0000-4000-8000-000000000901";
+  const launchOwner = {
+    instanceId: "00000000-0000-4000-8000-000000000902",
+    hostId: "a".repeat(64),
+    address: "127.0.0.1",
+    port: 1234,
+  };
+  const lockName = scopeName("dispatch", "direct");
+  const retained = acquireLock({
+    directory: f.lock,
+    name: lockName,
+    identity: workLockIdentity(f.binding, lockName),
+  });
+  assert.equal(retained.status, "acquired");
+  const { fileIdentity, directoryIdentity } = retained.lock.reference;
+  assert.ok(fileIdentity);
+  f.write(f.taskFile, {
+    ...task,
+    attempts: [
+      {
+        ...task.attempts[0],
+        launchProcess,
+        launchOwner,
+        launchDispatch: {
+          file: `${fileIdentity.device}:${fileIdentity.inode}`,
+          directory: `${directoryIdentity.device}:${directoryIdentity.inode}`,
+        },
+        launchHostOperation: f.operationId,
+        launchDockerStages: [],
+        state: "terminal",
+        outcome: "interrupted",
+        interruption: {
+          generation,
+          phase: "release_ready",
+          resourceOwner: {
+            ...launchOwner,
+            instanceId: "00000000-0000-4000-8000-000000000903",
+          },
+        },
+      },
+    ],
+  });
+  const host = observeWorkHostRecord(f.hostAccess(f.operationId), f.hostId);
+  assert.equal(host.status, "observed");
+  const terminal = saveWorkHostRecord(
+    f.hostAccess(f.operationId),
+    { ...host.record, phase: "terminal", cleanup: "confirmed" },
+    host.version,
+  );
+  assert.equal(terminal.status, "saved");
+  const settle = () =>
+    settleInterruptedWorkAttemptRecovery(f.recoveryAccess(), f.hostId, {
+      mayWrite: () => true,
+      observeProcess: async () => ({ ...launchProcess, started: null }),
+      observeHostAbsence: () => "original-parent",
+      hostRecovery: {
+        recoveryId: f.hostId,
+        attempt: f.attempt,
+        repositoryBinding: f.binding,
+        version: terminal.version,
+        boundaryIdentity: "original-parent",
+      },
+    });
+  const completion = path.join(
+    f.recovery,
+    `work-completion.${f.operationId}.json`,
+  );
+  const before = fs.readFileSync(f.taskFile);
+  assert.equal(retained.lock.release(true), true);
+  assert.equal((await settle()).status, "blocked");
+  assert.equal(fs.existsSync(completion), false);
+  assert.deepEqual(fs.readFileSync(f.taskFile), before);
+  fs.unlinkSync(path.join(f.lock, lockName));
+  const replacedParent = JSON.parse(before.toString("utf8"));
+  replacedParent.attempts[0].launchDispatch.directory = "0:0";
+  f.write(f.taskFile, replacedParent);
+  assert.equal((await settle()).status, "blocked");
+  assert.equal(fs.existsSync(completion), false);
+  fs.writeFileSync(f.taskFile, before);
+  const rename = fs.renameSync;
+  const fault = t.mock.method(
+    fs,
+    "renameSync",
+    (...args: Parameters<typeof rename>) => {
+      if (args[1] === f.taskFile)
+        throw Error("fixture_terminal_publication_interrupted");
+      return rename(...args);
+    },
+  );
+  try {
+    assert.equal((await settle()).status, "blocked");
+  } finally {
+    fault.mock.restore();
+  }
+  assert.deepEqual(fs.readFileSync(f.taskFile), before);
+  const completed = fs.readFileSync(completion);
+  assert.equal((await settle()).status, "recovered");
+  assert.deepEqual(fs.readFileSync(completion), completed);
+  const saved = JSON.parse(fs.readFileSync(f.taskFile, "utf8")).attempts[0];
+  assert.deepEqual(saved.interruption, { generation, phase: "settled" });
+  const expiration =
+    Date.parse(JSON.parse(completed.toString("utf8")).completedAt) +
+    14 * 24 * 60 * 60 * 1000;
+  const target = {
+    directory: f.repositoryRoot,
+    binding: f.binding,
+    isCurrent: () => true,
+  };
+  assert.equal(
+    (await retireCompletedWorkRecords(target, expiration - 1)).retired,
+    0,
+  );
+  assert.equal(
+    (await retireCompletedWorkRecords(target, expiration)).retired,
+    1,
+  );
+  assert.equal(fs.existsSync(f.hostFile), false);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(f.taskFile, "utf8")).attempts[0],
+    saved,
+  );
 });
 
 /** 同じ回復参照でも、途中版を確定するのは元版・候補・実体がそろう場合だけ。 @trace PRL-IT-013 */
@@ -695,6 +1196,99 @@ function publishFixtureDockerResource(
   assert.equal(published.status, "saved");
   return { began, planned, published };
 }
+
+/** 発行済みの末尾を未発行や回収完了と区別し、前段は再処置しない。 @trace PRL-IT-013 */
+test("複数段階の中断回収で末尾の発行結果が未確認なら元の記録を保全する", (t) => {
+  const f = workDockerRecoveryFixture(t);
+  const { first, predecessor, predecessorFile, last, stages } =
+    addFixtureReviewerStage(f);
+  f.write(predecessorFile, {
+    ...predecessor,
+    revision: predecessor.revision + 1,
+    operation: {
+      ...first,
+      phase: "settling",
+      lease: "released",
+      execution: { ...first.execution, ownerEffect: "disabled" },
+    },
+  });
+  const observe = () =>
+    observeDockerRecoveryRecord(f.recoveryAccess(), last.recoveryId);
+  const { planned } = publishFixtureDockerResource(
+    { ...f, recoveryId: last.recoveryId, observe },
+    "create_provider",
+  );
+  const selected = readInterruptedWorkDockerReference(
+    f.repositoryRoot,
+    f.binding,
+    f.attempt.taskId,
+    f.operationId,
+    { ...f.attempt, dockerStages: stages },
+  );
+  assert.deepEqual(selected, {
+    status: "recorded",
+    recoveryId: last.recoveryId,
+  });
+  const plan = planWorkDockerRecovery(f.recoveryAccess(), last.recoveryId);
+  assert.equal(plan?.status, "ready");
+  assert.equal(plan.step, "resources");
+  assert.equal(plan.resourcesSettled, false);
+  const held = acquireLock({
+    directory: f.lock,
+    name: `executor.provider-home.${otherHome}.lock`,
+    identity: `provider-home:${otherHome}`,
+  });
+  assert.equal(held.status, "acquired");
+  let released = false;
+  t.after(() => {
+    if (!released) held.lock.release(true);
+  });
+  const owner = (scope: {
+    operationId: string;
+    home: string;
+    binding: string;
+  }) =>
+    f.owner({ ...scope, home: firstHome }) &&
+    scope.home === otherHome &&
+    held.lock.assertLive();
+  const save = (
+    request: Parameters<typeof saveWorkDockerResourceRecovery>[2],
+  ) =>
+    saveWorkDockerResourceRecovery(
+      f.recoveryAccess(),
+      last.recoveryId,
+      request,
+      observe(),
+      owner,
+      () => true,
+    );
+  const taskBytes = fs.readFileSync(f.taskFile);
+  const previousBytes = fs.readFileSync(predecessorFile);
+  assert.equal(save({ kind: "disable" }).status, "saved");
+  assert.equal(
+    save({
+      kind: "cleanup",
+      value: {
+        snapshot: planned.snapshot,
+        observations: planned.checkpoints.map(({ key }) => ({
+          key,
+          observation: key === "create_provider" ? "unknown" : "not_requested",
+        })),
+      },
+    }).status,
+    "saved",
+  );
+  assert.equal(save({ kind: "release" }).status, "blocked");
+  assert.equal(
+    readWorkDockerCleanupEvidence(f.recoveryAccess(), last.recoveryId, stages)
+      .status,
+    "unavailable",
+  );
+  assert.deepEqual(fs.readFileSync(predecessorFile), previousBytes);
+  assert.deepEqual(fs.readFileSync(f.taskFile), taskBytes);
+  released = held.lock.release();
+  assert.ok(released);
+});
 
 /** 発行済み資源の回復は既存の意図を保存し、IDと閉鎖観測だけを更新する。 @trace PRL-IT-013 */
 test("分割Docker資源回復は発見した元IDと閉鎖観測を保存し発行やTask終端を行わない", (t) => {
@@ -1718,22 +2312,16 @@ test("分割Task Host用のDocker記録不存在の観測は回復認可を読�
     revalidate: () => allowed,
   };
   try {
-    assert.equal(
-      confirmWorkHostWithoutDockerIntent(access, operationId),
-      false,
-    );
+    assert.equal(readWorkHostDockerClosure(access, operationId), null);
     assert.equal(reads, 0);
     allowed = true;
-    assert.equal(confirmWorkHostWithoutDockerIntent(access, "../wrong"), false);
+    assert.equal(readWorkHostDockerClosure(access, "../wrong"), null);
     assert.equal(reads, 0);
-    assert.equal(confirmWorkHostWithoutDockerIntent(access, operationId), true);
-    assert.equal(reads, 1);
-    revokeDuringRead = true;
-    assert.equal(
-      confirmWorkHostWithoutDockerIntent(access, operationId),
-      false,
-    );
+    assert.equal(readWorkHostDockerClosure(access, operationId), "no_docker");
     assert.equal(reads, 2);
+    revokeDuringRead = true;
+    assert.equal(readWorkHostDockerClosure(access, operationId), null);
+    assert.equal(reads, 3);
   } finally {
     hook.mock.restore();
   }
@@ -1749,7 +2337,7 @@ test("同じHostを指すDocker記録が別Task名に移されても、記録な
     root: { directory: f.repositoryRoot },
     revalidate: () => true,
   };
-  assert.equal(confirmWorkHostWithoutDockerIntent(recovery, operationId), true);
+  assert.equal(readWorkHostDockerClosure(recovery, operationId), "no_docker");
   const saved = registerDockerOperation(
     f.access(operationId),
     f.input(operationId),
@@ -1764,10 +2352,7 @@ test("同じHostを指すDocker記録が別Task名に移されても、記録な
   );
   const original = fs.readFileSync(file);
   fs.renameSync(file, other);
-  assert.equal(
-    confirmWorkHostWithoutDockerIntent(recovery, operationId),
-    false,
-  );
+  assert.equal(readWorkHostDockerClosure(recovery, operationId), null);
   assert.equal(fs.existsSync(file), false);
   assert.deepEqual(fs.readFileSync(other), original);
 });

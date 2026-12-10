@@ -30,8 +30,8 @@ import {
 } from "../../src/attempt/delivery.ts";
 import { prepareAuthorizedWorkHandoff } from "../../src/attempt/handoff.ts";
 import {
-  readWorkAttemptState,
   readWorkAttemptDetail,
+  readWorkAttemptState,
 } from "../../src/attempt/query.ts";
 import {
   answerAuthorizedWorkDecision,
@@ -54,11 +54,11 @@ import {
   endAuthorizedWorkObjective,
   setAuthorizedWorkObjectivePaused,
 } from "../../src/objective/control.ts";
+import { listAuthorizedWorkObjectives } from "../../src/objective/coordination.ts";
 import {
-  listAuthorizedWorkObjectives,
   readAuthorizedWorkObjectiveDetail,
   readAuthorizedWorkObjectiveProgress,
-} from "../../src/objective/coordination.ts";
+} from "../../src/objective/query.ts";
 import {
   captureWorkWriteRecovery,
   readWorkWriteRecovery,
@@ -76,6 +76,7 @@ import {
   workTopologyLock,
 } from "../../src/store/lock.ts";
 import { observeWorkStorageArea } from "../../src/store/observation.ts";
+import { writeRecoveryRecordName } from "../../src/store/recovery-record-name.ts";
 import { listAuthorizedWorkTasks } from "../../src/task/crud.ts";
 import {
   createAuthorizedWorkWorkspace,
@@ -98,7 +99,6 @@ import {
   fixtureWriteRecoveryId,
   locateFixtureWriteRecoveryFile,
 } from "../support/work-admission-fixture.ts";
-import { writeRecoveryRecordName } from "../../src/store/recovery-record-name.ts";
 
 const isolated = "12345678-0000-4000-8000-000000000001";
 
@@ -341,7 +341,29 @@ function fixture(t: test.TestContext) {
   return { root, read, write, target };
 }
 
+/** 受付の本人を開始者として受け付ける。開始者と受付の本人の不一致は別の試験で扱う。 */
+function admitAsAccessPrincipal(
+  access: unknown,
+  request: object,
+  canWrite: () => boolean,
+) {
+  const { principalId } = access as { principalId: string };
+  return admitAuthorizedWorkAttempt(
+    access,
+    {
+      ...request,
+      requester: { kind: "local", principalId },
+    } as Parameters<typeof admitAuthorizedWorkAttempt>[1],
+    canWrite,
+  );
+}
+
+const testRequester = {
+  kind: "local",
+  principalId: "test-work-owner",
+} as const;
 const objective = {
+  requester: testRequester,
   kind: "objective",
   objectiveId: "00000000-0000-4000-8000-000000abcd16",
   firstTaskId: "00000000-0000-4000-8000-000000abcd0a",
@@ -349,6 +371,7 @@ const objective = {
   workspaceId: "direct",
 } as const;
 const later = {
+  requester: testRequester,
   kind: "task",
   taskId: "00000000-0000-4000-8000-000000abcd11",
   attemptId: "later-attempt",
@@ -459,9 +482,10 @@ test("試行の表示中に認可が失効すると状態・詳細を開示し�
     principalId: "test-work-owner",
     revalidate: () => allowed,
   };
-  const accepted = admitAuthorizedWorkAttempt(
+  const accepted = admitAsAccessPrincipal(
     access,
     {
+      requester: testRequester,
       kind: "task",
       taskId: "00000000-0000-4000-8000-000000abcd1f",
       workspaceId: "direct",
@@ -713,9 +737,10 @@ test("試行の起動観測と本文の開示を同じ認可に結び付ける",
     principalId: "test-work-owner",
     revalidate: () => allowed,
   };
-  const accepted = admitAuthorizedWorkAttempt(
+  const accepted = admitAsAccessPrincipal(
     access,
     {
+      requester: testRequester,
       kind: "task",
       taskId: "00000000-0000-4000-8000-000000abcd1f",
       workspaceId: "direct",
@@ -752,7 +777,6 @@ test("試行の起動観測と本文の開示を同じ認可に結び付ける",
             allowed = false;
             return true;
           },
-          true,
           () => {
             reportsAfterRevocation++;
           },
@@ -768,7 +792,6 @@ test("試行の起動観測と本文の開示を同じ認可に結び付ける",
           "00000000-0000-4000-8000-000000abcd1f",
           attemptId,
           undefined,
-          true,
           (candidate) => {
             notifications.push(candidate.process);
             allowed = false;
@@ -835,6 +858,45 @@ test("Objectiveの起動観測中に認可が失効しても調停の進捗を�
   }
 });
 
+/** 開始者を記録できない受付は、ロックより前に拒否する。 @trace PRL-IT-013 */
+test("開始者の形式が不正な受付は、ロックも保存もせずに拒否する", (t) => {
+  const { root, read, target } = fixture(t);
+  const access = {
+    root: { directory: root },
+    principalId: "test-work-owner",
+    revalidate: () => true,
+  };
+  const queueBefore = read("workspaces", "direct", "queue.json");
+  const taskBefore = read(
+    "works",
+    "tasks",
+    "00000000-0000-4000-8000-000000abcd1f.json",
+  );
+  for (const requester of [
+    { kind: "local", principalId: "" },
+    { kind: "unknown", principalId: "test-work-owner" },
+  ])
+    assert.deepEqual(
+      admitAuthorizedWorkAttempt(
+        access,
+        {
+          requester,
+          kind: "task",
+          taskId: "00000000-0000-4000-8000-000000abcd1f",
+          workspaceId: "direct",
+        } as unknown as Parameters<typeof admitAuthorizedWorkAttempt>[1],
+        () => true,
+      ),
+      { status: "blocked", reason: "not_authorized" },
+    );
+  assert.deepEqual(fs.readdirSync(target("lock")), []);
+  assert.deepEqual(read("workspaces", "direct", "queue.json"), queueBefore);
+  assert.deepEqual(
+    read("works", "tasks", "00000000-0000-4000-8000-000000abcd1f.json"),
+    taskBefore,
+  );
+});
+
 test("マージ競合中の単発限定受付・引渡しはObjective所属Taskを動かさない", async (t) => {
   const { root, read } = fixture(t);
   const access = {
@@ -843,12 +905,13 @@ test("マージ競合中の単発限定受付・引渡しはObjective所属Task�
     revalidate: () => true,
   };
   const request = {
+    requester: testRequester,
     kind: "task",
     taskId: "00000000-0000-4000-8000-000000abcd11",
     workspaceId: "direct",
   } as const;
   assert.deepEqual(
-    admitAuthorizedWorkAttempt(
+    admitAsAccessPrincipal(
       access,
       { ...request, standaloneOnly: true },
       () => true,
@@ -859,7 +922,7 @@ test("マージ競合中の単発限定受付・引渡しはObjective所属Task�
     },
   );
   assert.deepEqual(read("workspaces", "direct", "queue.json"), []);
-  const admitted = admitAuthorizedWorkAttempt(access, request, () => true);
+  const admitted = admitAsAccessPrincipal(access, request, () => true);
   assert.equal(admitted.status, "queued");
   const original = read(
     "works",
@@ -906,13 +969,18 @@ test("試行受付のロック解放時に保存先が差し替わると受付ID
   );
   try {
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(
+      admitAsAccessPrincipal(
         {
           root: { directory: root },
           principalId: "editor",
           revalidate: () => true,
         },
-        { kind: "task", taskId, workspaceId: "direct" },
+        {
+          requester: testRequester,
+          kind: "task",
+          taskId,
+          workspaceId: "direct",
+        },
         () => true,
       ),
       { status: "unconfirmed" },
@@ -2476,7 +2544,11 @@ test("継続判断が同じAttemptを再開しても前の起動世代で新し�
     workspaceId: "direct",
   };
   assert.equal(
-    admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+    admitFixtureWork(
+      root,
+      { requester: testRequester, kind: "task", ...pair },
+      () => true,
+    ).status,
     "queued",
   );
   const firstLaunch = await prepareWorkHandoff(root, "direct");
@@ -2597,7 +2669,11 @@ test("単発Taskの判断を元の停止へ適用し、同じ要求を再送し�
       workspaceId: "direct",
     };
     assert.equal(
-      admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+      admitFixtureWork(
+        root,
+        { requester: testRequester, kind: "task", ...pair },
+        () => true,
+      ).status,
       "queued",
     );
     const launch = await prepareWorkHandoff(root, "direct");
@@ -2728,7 +2804,11 @@ test("継続判断の送達結果は元の保存先・認可を確認した場�
         workspaceId: "direct",
       };
       assert.equal(
-        admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+        admitFixtureWork(
+          root,
+          { requester: testRequester, kind: "task", ...pair },
+          () => true,
+        ).status,
         "queued",
       );
       const launch = await prepareWorkHandoff(root, "direct");
@@ -2859,7 +2939,11 @@ test("継続判断は本文確認から適用と通知まで元のWorkspaceに�
         workspaceId: "direct",
       };
       assert.equal(
-        admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+        admitFixtureWork(
+          root,
+          { requester: testRequester, kind: "task", ...pair },
+          () => true,
+        ).status,
         "queued",
       );
       const launch = await prepareWorkHandoff(root, "direct");
@@ -2975,7 +3059,11 @@ test("単発Taskの判断は適用開始の保存が未確認なら試行へ送�
     workspaceId: "direct",
   };
   assert.equal(
-    admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+    admitFixtureWork(
+      root,
+      { requester: testRequester, kind: "task", ...pair },
+      () => true,
+    ).status,
     "queued",
   );
   const launch = await prepareWorkHandoff(root, "direct");
@@ -3041,7 +3129,11 @@ test("単発Taskの判断のQueue反映が不明なら同じ回復参照を返�
     workspaceId: "direct",
   };
   assert.equal(
-    admitFixtureWork(root, { kind: "task", ...pair }, () => true).status,
+    admitFixtureWork(
+      root,
+      { requester: testRequester, kind: "task", ...pair },
+      () => true,
+    ).status,
     "queued",
   );
   const launch = await prepareWorkHandoff(root, "direct");
@@ -3412,7 +3504,12 @@ test("Objective配下Taskの取消回答は停止中の末尾一件だけを取�
     assert.equal(
       admitFixtureWork(
         root,
-        { kind: "task", ...waiting, workspaceId: "direct" },
+        {
+          requester: testRequester,
+          kind: "task",
+          ...waiting,
+          workspaceId: "direct",
+        },
         () => true,
       ).status,
       "queued",
@@ -5013,7 +5110,7 @@ test("終了済みObjectiveは先頭・中間・末尾の所属Task削除後も�
         objectiveId: "00000000-0000-4000-8000-000000abcd16",
         coordinationState: "ended",
         workspaceId: "direct",
-        availableActions: [],
+        availableActions: ["rename", "update", "delete"],
         tasks,
       },
     });
@@ -5147,6 +5244,7 @@ test("定義削除はGraph・所属・未完了試行・未閉鎖判断を保全
     admitFixtureWork(
       root,
       {
+        requester: testRequester,
         kind: "task",
         taskId: "00000000-0000-4000-8000-000000abcd1f",
         attemptId: "attempt-one",
@@ -5269,6 +5367,7 @@ test("他のWorkspaceの引渡しは一覧に残った削除済みObjectiveで�
   const admission = admitFixtureWork(
     root,
     {
+      requester: testRequester,
       kind: "task",
       taskId: "00000000-0000-4000-8000-000000abcd1f",
       attemptId: "isolated-attempt",
@@ -5318,6 +5417,7 @@ test("別Workspaceの引渡し中に削除の印が確定しても、消えた�
     admitFixtureWork(
       root,
       {
+        requester: testRequester,
         kind: "task",
         taskId: "00000000-0000-4000-8000-000000abcd1f",
         attemptId: "isolated-attempt",
@@ -5717,7 +5817,13 @@ test("通常の終端は解放不明で元の試行を保全し、最後の読�
     assert.equal(
       admitFixtureWork(
         root,
-        { kind: "task", taskId, attemptId, workspaceId },
+        {
+          requester: testRequester,
+          kind: "task",
+          taskId,
+          attemptId,
+          workspaceId,
+        },
         () => true,
       ).status,
       "queued",
@@ -6637,7 +6743,7 @@ test("定義の置換後に通知・読戻し・解放を失っても成功扱�
   }
 });
 
-test("Taskの定義は新規試行を案内できる場合だけstartを返す", (t) => {
+test("Taskの定義は所属・進行・途中版と現在の認可から許可操作を返す", (t) => {
   const { root, target } = fixture(t);
   const access = {
     root: { directory: root },
@@ -6657,9 +6763,16 @@ test("Taskの定義は新規試行を案内できる場合だけstartを返す",
       ? result.value.availableActions
       : undefined;
   };
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), ["start"]);
+  const standaloneActions = ["start", "rename", "update", "delete"];
+  assert.deepEqual(
+    actions("00000000-0000-4000-8000-000000abcd1f"),
+    standaloneActions,
+  );
   assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f", false), []);
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd0a"), ["start"]);
+  assert.deepEqual(
+    actions("00000000-0000-4000-8000-000000abcd0a"),
+    standaloneActions,
+  );
   const objectiveFile = target(
     "works",
     "objectives",
@@ -6667,18 +6780,29 @@ test("Taskの定義は新規試行を案内できる場合だけstartを返す",
   );
   fs.writeFileSync(`${objectiveFile}.pending`, "{");
   assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd0a"), []);
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), ["start"]);
+  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), [
+    "start",
+    "rename",
+    "update",
+  ]);
   fs.unlinkSync(`${objectiveFile}.pending`);
   assert.equal(
-    admitAuthorizedWorkAttempt(access, objective, () => true).status,
+    admitAsAccessPrincipal(access, objective, () => true).status,
     "queued",
   );
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd0a"), []);
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd11"), []);
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), ["start"]);
-  const standalone = admitAuthorizedWorkAttempt(
+  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd0a"), ["rename"]);
+  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd11"), [
+    "rename",
+    "delete",
+  ]);
+  assert.deepEqual(
+    actions("00000000-0000-4000-8000-000000abcd1f"),
+    standaloneActions,
+  );
+  const standalone = admitAsAccessPrincipal(
     access,
     {
+      requester: testRequester,
       kind: "task",
       taskId: "00000000-0000-4000-8000-000000abcd1f",
       workspaceId: isolated,
@@ -6686,7 +6810,7 @@ test("Taskの定義は新規試行を案内できる場合だけstartを返す",
     () => true,
   );
   assert.equal(standalone.status, "queued");
-  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), []);
+  assert.deepEqual(actions("00000000-0000-4000-8000-000000abcd1f"), ["rename"]);
 });
 
 test("定義の読取り中に認可が失効した場合は確定した本文も返さない", (t) => {
@@ -6745,9 +6869,10 @@ test("所属と試行の照会は途中版を採用せず、確定前の対象�
     principalId: "work-reader",
     revalidate: () => true,
   };
-  const task = admitAuthorizedWorkAttempt(
+  const task = admitAsAccessPrincipal(
     access,
     {
+      requester: testRequester,
       kind: "task",
       taskId: "00000000-0000-4000-8000-000000abcd1f",
       workspaceId: "direct",
@@ -6880,9 +7005,10 @@ test("Taskと試行の照会は壊れた確定版を拒否し、途中版を確�
         principalId: "work-reader",
         revalidate: () => true,
       };
-      const admitted = admitAuthorizedWorkAttempt(
+      const admitted = admitAsAccessPrincipal(
         access,
         {
+          requester: testRequester,
           kind: "task",
           taskId: "00000000-0000-4000-8000-000000abcd1f",
           workspaceId: "direct",
@@ -7010,9 +7136,10 @@ test("分割Workspace一覧は登録済みのIDと名前を順に返し、Queue�
     reason: "storage_unavailable",
   });
   assert.equal(
-    admitAuthorizedWorkAttempt(
+    admitAsAccessPrincipal(
       access,
       {
+        requester: testRequester,
         kind: "task",
         taskId: "00000000-0000-4000-8000-000000abcd1f",
         workspaceId: incomplete,
@@ -7173,6 +7300,7 @@ test("Objectiveの受付はGraph順で実行可能な先頭を選び、待機中
       revalidate: () => true,
     };
     const request = {
+      requester: testRequester,
       kind: "objective",
       objectiveId: "00000000-0000-4000-8000-000000abcd16",
       workspaceId: "direct",
@@ -7190,7 +7318,7 @@ test("Objectiveの受付はGraph順で実行可能な先頭を選び、待機中
       ["works", "objectives", "00000000-0000-4000-8000-000000abcd16.json"],
       graph,
     );
-    const accepted = admitAuthorizedWorkAttempt(authority, request, () => true);
+    const accepted = admitAsAccessPrincipal(authority, request, () => true);
     assert.equal(accepted.status, "queued");
     const item = { taskId: accepted.taskId, attemptId: accepted.attemptId };
     assert.equal(
@@ -7208,20 +7336,18 @@ test("Objectiveの受付はGraph順で実行可能な先頭を選び、待機中
         state: "waiting",
         workspaceId: "direct",
         first: item,
+        requester: { kind: "local", principalId: "principal-a" },
       },
     );
     const taskBefore = read("works", "tasks", `${item.taskId}.json`);
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(authority, request, () => true),
+      admitAsAccessPrincipal(authority, request, () => true),
       accepted,
     );
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(
+      admitAsAccessPrincipal(
         authority,
-        {
-          ...request,
-          workspaceId: isolated,
-        },
+        { ...request, workspaceId: isolated },
         () => true,
       ),
       { status: "blocked", reason: "objective_in_use" },
@@ -7257,9 +7383,10 @@ test("先頭未決で受付ロックの解放が不明なら、仮のTaskやAtte
   );
   let result: ReturnType<typeof admitAuthorizedWorkAttempt>;
   try {
-    result = admitAuthorizedWorkAttempt(
+    result = admitAsAccessPrincipal(
       authority,
       {
+        requester: testRequester,
         kind: "objective",
         objectiveId: "00000000-0000-4000-8000-000000abcd16",
         workspaceId: "direct",
@@ -7304,6 +7431,7 @@ test("先頭未決で受付ロックの解放が不明なら、仮のTaskやAtte
 test("外部依存が未完了なら、解放不明に選んだだけの候補を含めない", (t) => {
   const { root, read, write, target } = fixture(t);
   const request = {
+    requester: testRequester,
     kind: "objective",
     objectiveId: "00000000-0000-4000-8000-000000abcd16",
     workspaceId: "direct",
@@ -7337,7 +7465,7 @@ test("外部依存が未完了なら、解放不明に選んだだけの候補�
   );
   let result: ReturnType<typeof admitAuthorizedWorkAttempt>;
   try {
-    result = admitAuthorizedWorkAttempt(authority, request, () => true);
+    result = admitAsAccessPrincipal(authority, request, () => true);
   } finally {
     fault.mock.restore();
   }
@@ -7382,11 +7510,12 @@ test("認可付き受付はTask正本を照会し、引渡し後に停止したA
   };
   const workspaceId = "direct";
   const request = {
+    requester: testRequester,
     kind: "task",
     taskId: "00000000-0000-4000-8000-000000abcd1f",
     workspaceId,
   } as const;
-  const accepted = admitAuthorizedWorkAttempt(access, request, () => true);
+  const accepted = admitAsAccessPrincipal(access, request, () => true);
   assert.equal(accepted.status, "queued");
   const { taskId, attemptId } = accepted;
   assert.match(attemptId, /^[a-f0-9-]{36}$/);
@@ -7408,7 +7537,7 @@ test("認可付き受付はTask正本を照会し、引渡し後に停止したA
     value: { ...identity, state: "paused" },
   });
   assert.deepEqual(
-    admitAuthorizedWorkAttempt(access, request, () => true),
+    admitAsAccessPrincipal(access, request, () => true),
     {
       status: "blocked",
       reason: "task_in_use",
@@ -7449,9 +7578,10 @@ test("Task保存直後の認可失効ではQueueを更新せず保存済みAttem
   );
   try {
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(
+      admitAsAccessPrincipal(
         access,
         {
+          requester: testRequester,
           kind: "task",
           taskId,
           workspaceId: "direct",
@@ -7605,9 +7735,10 @@ test("Queueが競合し回復記録の確定中に認可を失った場合もAtt
       revalidate: () => current,
     };
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(
+      admitAsAccessPrincipal(
         access,
         {
+          requester: testRequester,
           kind: "task",
           taskId: "00000000-0000-4000-8000-000000abcd1f",
           workspaceId: "direct",
@@ -7644,7 +7775,7 @@ test("試行受付の最終認可中に回復記録を差し替えると古い�
     },
   );
   try {
-    const result = admitAuthorizedWorkAttempt(
+    const result = admitAsAccessPrincipal(
       {
         root: { directory: root },
         principalId: "principal-a",
@@ -7664,6 +7795,7 @@ test("試行受付の最終認可中に回復記録を差し替えると古い�
         },
       },
       {
+        requester: testRequester,
         kind: "task",
         taskId: "00000000-0000-4000-8000-000000abcd1f",
         workspaceId: "direct",
@@ -9804,7 +9936,11 @@ test("待機行列の登録は競合・発行前・確定不明・出版確定�
     attemptId: "queue-outcome-attempt",
   };
   assert.deepEqual(
-    admitFixtureWork(root, { ...item, workspaceId, kind: "task" }, () => true),
+    admitFixtureWork(
+      root,
+      { requester: testRequester, ...item, workspaceId, kind: "task" },
+      () => true,
+    ),
     {
       status: "queued",
       ...item,
@@ -9987,6 +10123,7 @@ test("書込み前の競合とQueue未反映を分け、同じAttemptを重複�
             state: "accepted",
             origin: "objective",
             coordination: first,
+            requester: testRequester,
           },
         ],
       },
@@ -10002,6 +10139,7 @@ test("書込み前の競合とQueue未反映を分け、同じAttemptを重複�
     assert.equal(lock.release(), true);
   }
   const request = {
+    requester: testRequester,
     kind: "objective",
     objectiveId: objective.objectiveId,
     workspaceId: objective.workspaceId,
@@ -10012,7 +10150,7 @@ test("書込み前の競合とQueue未反映を分け、同じAttemptを重複�
     revalidate: () => true,
   };
   assert.deepEqual(
-    admitAuthorizedWorkAttempt(
+    admitAsAccessPrincipal(
       access,
       { ...request, workspaceId: isolated },
       () => true,
@@ -10024,7 +10162,7 @@ test("書込み前の競合とQueue未反映を分け、同じAttemptを重複�
   );
   for (let count = 0; count < 2; count++)
     assert.deepEqual(
-      admitAuthorizedWorkAttempt(access, request, () => true),
+      admitAsAccessPrincipal(access, request, () => true),
       {
         status: "queued",
         ...first,
@@ -10045,7 +10183,7 @@ test("書込み前の競合とQueue未反映を分け、同じAttemptを重複�
   );
   const interrupted = (() => {
     try {
-      return admitAuthorizedWorkAttempt(access, request, () => true);
+      return admitAsAccessPrincipal(access, request, () => true);
     } finally {
       release.mock.restore();
     }
@@ -10091,15 +10229,16 @@ test("初回再搬送は同じTaskとObjectiveを変更せず同じQueueへ一�
     const request =
       origin === "objective"
         ? {
+            requester: testRequester,
             kind: origin,
             objectiveId: "00000000-0000-4000-8000-000000abcd16",
             workspaceId,
           }
-        : { kind: origin, taskId, workspaceId };
+        : { requester: testRequester, kind: origin, taskId, workspaceId };
     const lock = hold(target, "queue", workspaceId);
     const accepted = (() => {
       try {
-        return admitAuthorizedWorkAttempt(access, request, () => true);
+        return admitAsAccessPrincipal(access, request, () => true);
       } finally {
         assert.equal(lock.release(), true);
       }
@@ -10132,49 +10271,18 @@ test("初回再搬送は同じTaskとObjectiveを変更せず同じQueueへ一�
     );
     if (origin === "task") {
       assert.deepEqual(
-        admitAuthorizedWorkAttempt(
+        admitAsAccessPrincipal(
           access,
-          {
-            ...request,
-            workspaceId: isolated,
-          },
+          { ...request, workspaceId: isolated },
           () => true,
         ),
         { status: "blocked", reason: "task_in_use" },
       );
-      const queueLock = hold(target, "queue", workspaceId);
-      const uncertain = (() => {
-        try {
-          return admitAuthorizedWorkAttempt(access, request, () => true);
-        } finally {
-          assert.equal(queueLock.release(), true);
-        }
-      })();
-      assert.equal(uncertain.status, "unconfirmed");
-      assert.ok("attemptId" in uncertain);
-      assert.equal(uncertain.attemptId, item.attemptId);
-      assert.ok("recoveryId" in uncertain && uncertain.recoveryId);
+      // 単発Taskの再受付は撤去済み。未引渡しの試行が残る間は新しい受付を拒否する。
       assert.deepEqual(
-        readWorkWriteRecovery(
-          { ...access, purpose: "recovery" },
-          uncertain.recoveryId,
-        ),
-        {
-          status: "recorded",
-          lockCount: 0,
-          gitIgnoreRecoveryRequired: false,
-          attempt: { kind: "attempt", ...original },
-        },
+        admitAsAccessPrincipal(access, request, () => true),
+        { status: "blocked", reason: "task_in_use" },
       );
-      for (let i = 0; i < 2; i++)
-        assert.deepEqual(
-          admitAuthorizedWorkAttempt(access, request, () => true),
-          {
-            status: "queued",
-            ...item,
-            resumed: true,
-          },
-        );
     }
     for (let i = 0; i < 2; i++)
       assert.deepEqual(redeliverAuthorizedWorkAttempt(access, original), {
@@ -10194,7 +10302,7 @@ test("初回再搬送は同じTaskとObjectiveを変更せず同じQueueへ一�
       );
       if (origin === "task")
         assert.deepEqual(
-          admitAuthorizedWorkAttempt(access, request, () => true),
+          admitAsAccessPrincipal(access, request, () => true),
           {
             status: "blocked",
             reason: "task_in_use",
@@ -10219,13 +10327,9 @@ test("初回再搬送のWork照合後に同じAttemptが引き渡されたら旧
   };
   const taskId = "00000000-0000-4000-8000-000000abcd1f";
   const workspaceId = "direct";
-  const admitted = admitAuthorizedWorkAttempt(
+  const admitted = admitAsAccessPrincipal(
     access,
-    {
-      kind: "task",
-      taskId,
-      workspaceId,
-    },
+    { requester: testRequester, kind: "task", taskId, workspaceId },
     () => true,
   );
   assert.equal(admitted.status, "queued");
@@ -10267,9 +10371,9 @@ test("初回再搬送のWork照合後に同じAttemptが引き渡されたら旧
   );
   assert.deepEqual(read("workspaces", workspaceId, "queue.json"), []);
   assert.deepEqual(
-    admitAuthorizedWorkAttempt(
+    admitAsAccessPrincipal(
       access,
-      { kind: "task", taskId, workspaceId },
+      { requester: testRequester, kind: "task", taskId, workspaceId },
       () => true,
     ),
     { status: "blocked", reason: "task_in_use" },
@@ -10298,13 +10402,14 @@ test("Objective側だけが確定しても、同じ先頭TaskとAttempt以外は
     },
   );
   assert.deepEqual(
-    admitAuthorizedWorkAttempt(
+    admitAsAccessPrincipal(
       {
         root: { directory: root },
         principalId: "principal-a",
         revalidate: () => true,
       },
       {
+        requester: testRequester,
         kind: "objective",
         objectiveId: objective.objectiveId,
         workspaceId: "direct",

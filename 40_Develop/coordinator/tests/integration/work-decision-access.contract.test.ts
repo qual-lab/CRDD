@@ -51,6 +51,7 @@ test("Workの判断は機密を保存せず、本人にのみ操作結果を返�
   const admitted = admitAuthorizedWorkAttempt(
     access,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,

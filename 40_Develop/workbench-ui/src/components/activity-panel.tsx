@@ -31,9 +31,17 @@ import {
 } from "../api/view.ts";
 import { EmptyState, WorkbenchPanel } from "./elements.ts";
 import {
+  useWorkDefinitionDetail,
+  workDefinitionChangeMessages,
+  type WorkDefinitionChangeResult,
+  WorkDefinitionControls,
+} from "./work-definition-controls.tsx";
+import {
   actionMessages,
+  workAttemptReasonLabel,
   workAttemptStatusLabel,
   StandaloneTaskActivity,
+  WorkAttemptRecoveryGuidance,
   WorkAttemptReviewDisclosure,
   WorkWorkspaceStart,
   workAttemptReviewLabel,
@@ -217,6 +225,10 @@ function ObjectiveActivity({
   });
   const { cursor } = pageSelection;
   const [selection, setSelection] = useState({ id: "", revision: 0 });
+  const [selectedTask, setSelectedTask] = useState<{
+    objectiveId: string;
+    taskId: string;
+  }>();
   const displayedGeneration = readWorkbenchConnectionGeneration();
   const actionScope = JSON.stringify([
     repositoryId,
@@ -238,6 +250,12 @@ function ObjectiveActivity({
     objectiveId: string;
     generation: number;
     status: keyof typeof actionMessages;
+  }>();
+  const [definitionNotice, setDefinitionNotice] = useState<{
+    scope: string;
+    objectiveId: string;
+    result: WorkDefinitionChangeResult;
+    taskId?: string;
   }>();
   useLayoutEffect(
     () => () => {
@@ -354,6 +372,32 @@ function ObjectiveActivity({
     objectiveId,
     selection.revision,
   ]);
+  const definitionScope = {
+    repositoryId,
+    browserSession,
+    generation: displayedGeneration,
+    revision: progressScope,
+  };
+  const objectiveDetail = useWorkDefinitionDetail(
+    {
+      ...definitionScope,
+      kind: "objective",
+      id: objectiveId ?? "",
+    },
+    Boolean(canWrite && objectiveId && !deletion),
+  );
+  const taskId =
+    selectedTask?.objectiveId === objectiveId
+      ? selectedTask?.taskId
+      : undefined;
+  const taskDetail = useWorkDefinitionDetail(
+    {
+      ...definitionScope,
+      kind: "task",
+      id: taskId ?? "",
+    },
+    Boolean(canWrite && taskId && !deletion),
+  );
   useEffect(() => {
     if (!objectiveId || deletion) return;
     const owner = new AbortController();
@@ -393,15 +437,36 @@ function ObjectiveActivity({
       ...previous,
       revision: previous.revision + 1,
     }));
+  const refreshAfterDefinitionChange = (
+    result: WorkDefinitionChangeResult,
+    taskId?: string,
+  ) => {
+    if (!objectiveId) return;
+    setDefinitionNotice({
+      scope: actionScope,
+      objectiveId,
+      result,
+      ...(taskId && { taskId }),
+    });
+    refreshPage();
+  };
   const execute = async (action: WorkExecutionAction) => {
     const recovery =
       action.kind === "deleteObjective" &&
       deletion?.objectiveId === action.objectiveId;
+    const offeredDeletion =
+      action.kind === "deleteObjective" &&
+      objectiveDetail?.id === action.objectiveId &&
+      objectiveDetail.availableActions.includes("delete");
     if (
       !canWrite ||
       activeAction.current ||
       !objectiveId ||
-      (!recovery && (deletion || !observed?.value))
+      (!recovery &&
+        (deletion ||
+          (action.kind === "deleteObjective"
+            ? !offeredDeletion
+            : !observed?.value)))
     )
       return;
     const targetObjective = recovery ? action.objectiveId : objectiveId;
@@ -415,6 +480,7 @@ function ObjectiveActivity({
       controller: new AbortController(),
     };
     activeAction.current = entry;
+    setDefinitionNotice(undefined);
     setNotice({
       scope: actionScope,
       objectiveId: targetObjective,
@@ -544,6 +610,15 @@ function ObjectiveActivity({
             : actionMessages[currentNotice.status]}
         </p>
       )}
+      {definitionNotice?.scope === actionScope &&
+        (!objectiveId || definitionNotice.objectiveId === objectiveId) &&
+        (!definitionNotice.taskId ||
+          (selectedTask?.taskId === definitionNotice.taskId &&
+            selectedTask.objectiveId === definitionNotice.objectiveId)) && (
+          <p role="status">
+            {workDefinitionChangeMessages[definitionNotice.result]}
+          </p>
+        )}
       {canWrite && deletion && (
         <button
           type="button"
@@ -567,6 +642,18 @@ function ObjectiveActivity({
       {current?.value && selection.id && !objectiveId ? (
         <EmptyState>選択した実行目標は現在の一覧にありません。</EmptyState>
       ) : null}
+      {canWrite && objectiveId && !deletion && (
+        <WorkDefinitionControls
+          key={objectiveId}
+          {...definitionScope}
+          detail={objectiveDetail}
+          busy={busy}
+          onResult={refreshAfterDefinitionChange}
+          onDelete={() =>
+            void execute({ kind: "deleteObjective", objectiveId })
+          }
+        />
+      )}
       {objectiveId &&
         !deletion &&
         (observed?.value ? (
@@ -575,6 +662,11 @@ function ObjectiveActivity({
               {coordinationLabels[observed.value.coordinationState]} /{" "}
               {observed.value.workspaceId ?? "作業領域未指定"}
             </p>
+            {observed.value.pauseReason === "start_authorization_lapsed" && (
+              <p role="status">
+                開始した利用者の権限が失効した（ログアウト・権限の取消・Serverの再起動など）ため、一時停止しました。続ける場合は継続し、やめる場合は終了してください。
+              </p>
+            )}
             {canWrite && (state === "idle" || state === "ended") && (
               <WorkWorkspaceStart
                 key={JSON.stringify([progressScope, workspaceRefresh])}
@@ -586,22 +678,6 @@ function ObjectiveActivity({
                   void execute({ kind: "start", objectiveId, workspaceId })
                 }
               />
-            )}
-            {canWrite && (state === "idle" || state === "ended") && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Objective「${chosen?.title ?? "タイトルなし"}」（${objectiveId}）と、所属するすべてのTask・試行記録を削除します。元に戻せません。削除してよいですか？`,
-                    )
-                  )
-                    void execute({ kind: "deleteObjective", objectiveId });
-                }}
-              >
-                Objectiveと所属Taskを削除
-              </button>
             )}
             {canWrite && observed.value.availableActions?.includes("pause") && (
               <button
@@ -652,6 +728,10 @@ function ObjectiveActivity({
                     {attempt?.state === "terminal" &&
                       attempt.reason === "independent_review_not_approved" &&
                       " / 独立レビューで未承認"}
+                    {attempt && workAttemptReasonLabel(attempt)}
+                    {attempt && (
+                      <WorkAttemptRecoveryGuidance attempt={attempt} />
+                    )}
                     {attempt?.state === "terminal" && attempt.review && (
                       <WorkAttemptReviewDisclosure
                         key={JSON.stringify([
@@ -665,6 +745,41 @@ function ObjectiveActivity({
                         browserSession={browserSession}
                         generation={displayedGeneration}
                       />
+                    )}
+                    {canWrite && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-expanded={
+                            selectedTask?.objectiveId === objectiveId &&
+                            selectedTask.taskId === taskId
+                          }
+                          onClick={() => {
+                            setDefinitionNotice(undefined);
+                            setSelectedTask((previous) =>
+                              previous?.objectiveId === objectiveId &&
+                              previous.taskId === taskId
+                                ? undefined
+                                : { objectiveId, taskId },
+                            );
+                          }}
+                        >
+                          {title}の定義の操作
+                        </button>
+                        {selectedTask?.objectiveId === objectiveId &&
+                          selectedTask.taskId === taskId && (
+                            <WorkDefinitionControls
+                              key={taskId}
+                              {...definitionScope}
+                              detail={taskDetail}
+                              busy={busy}
+                              onResult={(result) =>
+                                refreshAfterDefinitionChange(result, taskId)
+                              }
+                            />
+                          )}
+                      </>
                     )}
                     {canWrite &&
                       (attempt?.state === "dispatching" ||

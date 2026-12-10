@@ -49,6 +49,7 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | v0.22 作業領域間の取り込みとリモートの取得 | Adopted | Planned | [CHG-000082](Changes/CHG-000082/change.md) | 任意の作業領域のコミットを別のIsolationへ取り込み、リモートからのfetch・pullを行えるようにする |
 | v0.22 マージ競合の単発Taskでの解消 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | 競合中の作業領域で単発Taskを受け付け、AIに競合を解消させる。公開操作だけの通し試験を行う |
 | v0.22 試行の状態と操作の案内 | Adopted | In Progress | [CHG-000082](Changes/CHG-000082/change.md) | 一時的な混雑と状態による競合を区別して返す。その時点で受け付ける操作を照会結果に含める。中断した試行を確定し、期限を過ぎた技術記録を定期的に片付ける |
+| v0.22 待機中の試行の自動実行（取り出し役） | Adopted | In Progress | [再設計の計画](Changes/CHG-000082/work-dispatch-redesign-plan.md)、[CHG-000082](Changes/CHG-000082/change.md) | 受け付けた試行をServerの作業領域ごとの取り出し役が順に起動する。開始者を試行に保存し、起動直前にその開始者の現在の権限を判定する。判定不能なら据え置き、失効なら起動前に終結させる（Objectiveの後続は理由付きで一時停止）。共有の資格は受付の単位と本人ごとに保持する。Serverの再起動後も起動時と見回りで取り出す。状態の変化を画面とチャットAIへ通知する仕組みはv0.23で扱う |
 | v0.22 MCPの接続時の案内 | Adopted | 実装済み — Release Gate待ち | [MCP Server設計](../06_Architecture/Details/mcp-server/01_Architecture.md) | 単体stdio・共有HTTPの接続応答に作業管理、試行、レビュー後の判断、Git操作の案内を含める。公式SDKでの取得は確認済み。個別のチャットクライアントでの表示は未確認 |
 | v0.22 Claude実行役のコマンド実行 | Adopted | In Progress | [AI Adapter設計](../06_Architecture/Details/ai-adapter/01_Architecture.md)、[D11の最新診断](Changes/CHG-000082/Evidence/261204_claude-bash-isolation.md#d11-api-classification-2026-12-06) | 実行役向けの隔離シェルを固定Imageに組み込み、外部通信なしの実Docker・合成検証まで確認した。実Claudeの最新診断はBash起動前に失敗し、原因の内訳と引継ぎは未確認 |
 | v0.22 全体回帰・正式な品質の再評価・実環境確認 | Adopted | Planned | [Quality Center](../07_Quality/01_Quality_Center.md)、[CHG-000080](Changes/CHG-000080/change.md) | 全体回帰と独立レビューを行い、正式な品質項目を現在のコードで再評価する。v0.21で未観測の22件も、観測する・対象外にする・v0.22の項目へ置き換えるのいずれかに仕分ける。実Docker・実AIでの確認は人間の許可を得て行う |
@@ -78,9 +79,10 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 | v0.23 Workbenchでの作業の作成・編集 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | Objective・Task・判断の作成・編集・削除の画面を用意する |
 | v0.23 Directのブランチ切替えと作業領域の派生関係 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | Directのブランチを切り替える操作と、作業領域の派生元の記録・表示を用意する |
 | v0.23 GitHub操作とRoadmapの編集入口 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | PR作成などのGitHub操作と、チャットAIからRoadmap・Milestoneを更新する入口を用意する。最終承認とmainへの統合は人間が行う |
-| v0.23 待機中の試行の自動実行と、画面への状態反映 | Adopted | Planned | [Operation健全性と人間接続](../05_Autonomous_Operation.md#operation-health-and-human-interface) | 待機中の試行を自動で取り出して実行し、状態の変化をWorkbenchとチャットAIへ反映する。保存・排他・重複防止・再入場はv0.22の分割保存を使う |
+| v0.23 試行の状態変化の画面・チャットAIへの通知 | Adopted | Planned | [Operation健全性と人間接続](../05_Autonomous_Operation.md#operation-health-and-human-interface) | 試行・Objectiveの状態の変化を、照会し直さなくてもWorkbenchとチャットAIへ届ける。待機中の試行の自動実行はv0.22へ移した（取り出し役）。保存・排他・重複防止・再入場はv0.22の分割保存を使う |
 | v0.23 ログイン状態の維持 | Adopted | Planned | [外部ログインと現在権限による共有利用](../01_Discovery/Definitions/REQ-000041/requirement.md) | 共有MCPのOAuthに更新用トークンを加え、Gitホスト連携も自動で更新する。ログアウト・権限喪失・連携解除では無効にする。フロントAIの定期実行から無人で共有MCPを使えるようにする |
 | v0.23 受け付ける操作の案内の拡張と担当者 | Adopted | Planned | [計画判断の履歴](#3-計画判断の履歴) | 受け付ける操作の案内を作業領域と判断へ広げる。Objective・Taskに担当者を持たせ、一覧で絞り込めるようにする |
+| v0.23 試行の連鎖中の同期観測の費用削減 | 候補 | Planned | [v0.22の計測と処置](Changes/CHG-000082/work-dispatch-redesign-plan.md) | 試行の連鎖中、同期のファイル観測（Git配置の全走査、実パス解決、Host側の実行先・送信方針の確認）で、一回の評価の間はServerの応答が最長約28秒止まる（v0.22では評価の間で制御を返し、評価をまたぐ停止はなくした）。Version ControlのGit配置の読取りに、ファイルの識別付きの内容キャッシュを置く案のほか、観測の非同期化・別プロセス化も比較する。毎回新しく観測するという設計上の約束を変える案は、採否を人間が判断する |
 | v0.23 v0.22からの再検討事項 | 候補 | Planned | [判断と対象範囲](Changes/CHG-000082/change.md#v022残件の判断--2026-11-28) | 管理セッション開始時の再認証（D-20）、Coordinator分割の全段階（D-40）、共有アクセスとRESTの構造・用語・共通処理の再整理を検討する。候補の記録であり、実装方式の採用ではない |
 
 ### 1.3. v0.24以降 — 常設運用と複数Server
@@ -125,8 +127,8 @@ v0.22では、Objective・Task・試行による作業管理、DirectとIsolatio
 
 | 版 | 利用者ができるようになること | 成立させる基盤 | この版では行わないこと |
 |---|---|---|---|
-| v0.22.0 | Objective・Taskとして作業を登録し、DirectとIsolationの作業領域でAIに編集させ、独立レビューと是正の周回を経た結果をマージ・コミット・Pushできる。競合の解消やサブモジュールの追従もAIの単発Taskで行える。人間・チャットAI・Workbenchが単体または共有のREST／MCPから同じ操作と状態を扱い、共有ではログインとGitホストでの本人の権限で対象を制限する。Project Context、Topic、MeetingおよびPortfolioで現在地と判断を把握できる | 分割保存、Docker隔離、Coordinator、CRDD Server（REST・MCP・Workbench）、共有アクセス（OAuth・Gitホスト権限）、AI選定、Project Management Projection、Topic／Meeting | Workbenchでの作業の作成・編集画面、待機中の試行の自動実行、ログイン状態の自動維持、Linux常設運用、複数Server、自律Operation、Internet一般公開、Workbench内の第二正本・独自業務ロジック |
-| v0.23.0 | Workbenchの画面から作業の作成・編集、ブランチの切替え、作業領域の派生関係の確認、PR作成まで行える。待機中の試行が自動で進み、状態が画面とチャットAIへ反映される。共有Serverでもログイン状態が保たれ、フロントAIの定期実行から無人で使える | Workbenchの作成・編集画面、待機中の試行の自動実行と状態反映、ログイン状態の維持、GitHub操作、Roadmap・Milestoneの編集入口 | Linux常設運用、複数Server、自律Operation、Internet一般公開 |
+| v0.22.0 | Objective・Taskとして作業を登録し、DirectとIsolationの作業領域でAIに編集させ、独立レビューと是正の周回を経た結果をマージ・コミット・Pushできる。競合の解消やサブモジュールの追従もAIの単発Taskで行える。受け付けた試行はServerが順に取り出して実行する。人間・チャットAI・Workbenchが単体または共有のREST／MCPから同じ操作と状態を扱い、共有ではログインとGitホストでの本人の権限で対象を制限する。Project Context、Topic、MeetingおよびPortfolioで現在地と判断を把握できる | 分割保存、Docker隔離、Coordinator、CRDD Server（REST・MCP・Workbench、作業領域ごとの取り出し役）、共有アクセス（OAuth・Gitホスト権限）、AI選定、Project Management Projection、Topic／Meeting | Workbenchでの作業の作成・編集画面、状態変化の画面・チャットAIへの通知、ログイン状態の自動維持、Linux常設運用、複数Server、自律Operation、Internet一般公開、Workbench内の第二正本・独自業務ロジック |
+| v0.23.0 | Workbenchの画面から作業の作成・編集、ブランチの切替え、作業領域の派生関係の確認、PR作成まで行える。試行の状態の変化が画面とチャットAIへ届く。共有Serverでもログイン状態が保たれ、フロントAIの定期実行から無人で使える | Workbenchの作成・編集画面、試行の状態変化の通知、ログイン状態の維持、GitHub操作、Roadmap・Milestoneの編集入口 | Linux常設運用、複数Server、自律Operation、Internet一般公開 |
 | v0.24.0 | v0.24以降の版で、共有ServerをLinuxへ常設し、複数のServerで同じ保存領域を扱える。CRDD自身の残件をCRDDで管理・実行できる | Linux配布／Service運用、状態を持たないServerと共有ストレージ、排他の差し替え | 各版の開始時に判断する |
 | 将来版 | 自律Operation、Self-hosted Provider、macOS、より高度なCapability Routing／再計画、Project間の投資・優先順位・Capacity最適化を、先行版のEvidenceに基づいて選択的に追加できる | Provider／Platform Adapter、実行知、v0.22の複数Repository分離、v0.24以降の常設実行Evidence | 実環境の根拠がない対応表明、単一Scoreによる自動判断、人間または配置先所有者のAuthority代替 |
 
@@ -164,6 +166,8 @@ v0.24- 共有ServerをLinuxへ常設し、複数Serverへ広げる
 | 2026-12-03 | Remote Event受付と許可済みOperation継続を取り下げた。CRDDにPAT・サービスアカウント・Webhook受付等の専用の仕組みは作らず、定期的な自動実行はフロントAI（MCPクライアント）の定期実行からMCPを使う。共有MCPの無人利用に必要なログイン状態の維持はv0.23で扱う | [v0.23 ログイン状態の維持](#13-v0230--共有serverの常設運用耐久operation) |
 | 2026-12-03 | 自律Operationの3項目とRepository Tool／Capability Registryを版未定へ移した。正式検証の安全なHeadless出力は、前提の公開入口が現行CLIにないため取り下げ、必要になれば現行の入口を前提に改めて起こす | [版未定・再評価待ち](#14-版未定再評価待ち) |
 | 2026-12-03 | 旧Runtime Traceability Projectionの移行を、移行も作り直しもしない退役へ変えた。試行の段階ごとの経路は設計書と品質定義・試験の関係で追跡する。v0.21で未観測の品質項目22件は、v0.22の正式な品質の再評価で項目ごとに処置する | [v0.22 完成させる残作業](#完成させる残作業) |
+| 2026-12-10 | 試行の連鎖中にServerの応答が止まる件で、v0.22では取り出し役の再確認と起動中の確認の読み直しを減らした（連鎖中のイベントループの最長停止 約42〜47秒（初回計測）→約41秒→約28秒。いずれも評価の間で制御を返す前の計測）。評価の間では制御を返し、残る一回の評価内の停止は残存リスクとして受容した。残る同期観測の費用削減は、採否を保留したままv0.23へ持ち越した | [v0.23 同期観測の費用削減](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
+| 2026-12-10 | 待機中の試行の自動実行（取り出し役）をv0.23からv0.22へ移した。v0.22の再設計で実装したため。状態の変化を画面・チャットAIへ届ける通知はv0.23に残す | [v0.22 待機中の試行の自動実行](#11-v0220--作業の実行と共同作業を一通り動かす)、[v0.23 状態変化の通知](#12-v0230--workbenchの使い勝手と共同作業の仕上げ) |
 
 計画変更時は、変更理由、影響する利用側・完成条件、追加・除外・保留の処置および変更トレースを示し、過去の判断を遡及上書きしない。活動中の課題、仮説、価値および採用境界は[個別探索分析](../01_Discovery/Analysis)と[統合Discovery](../01_Discovery/01_Product_Discovery.md)、未成熟な候補は[Product候補登録](../01_Discovery/02_Product_Candidates.md)が所有する。Roadmapは具体的なSchema、Path、契約または実装順序を定義しない。
 

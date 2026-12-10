@@ -5,16 +5,24 @@
  * @boundary 内部の実行先観測結果を受ける。外部の停止やcleanupを自身では観測しない。
  */
 
+import { randomUUID } from "node:crypto";
 import type { Lock, LockReference } from "@qual-lab/crdd-lock";
+import path from "node:path";
 import { observeWorkCoordinationProgress } from "../objective/coordination.ts";
-import { loadObjective } from "../objective/record.ts";
+import { loadObjective, withoutPauseReason } from "../objective/record.ts";
 import {
+  matchesWorkDockerRecoverySequence,
   readWorkDockerCleanupEvidence,
   readWorkDockerTerminal,
   readWorkHostCleanupEvidence,
   type WorkHostRecoveryProof,
 } from "../recovery/docker-home.ts";
-import { recordTechnicalCompletion } from "../recovery/technical-retention.ts";
+import { loadHostRecord } from "../recovery/host-record.ts";
+import {
+  readWorkInterruptionCompletion,
+  recordInterruptedTechnicalCompletion,
+  recordTechnicalCompletion,
+} from "../recovery/technical-retention.ts";
 import {
   captureWorkWriteRecovery,
   type ObservedWorkWriteRecovery,
@@ -22,15 +30,19 @@ import {
 } from "../recovery/work-write.ts";
 import {
   absent,
+  encodeRecord,
   publish,
+  readWorkRecordWithIdentity,
   trackWorkPublication,
-  workFileIdentity,
 } from "../store/codec.ts";
+import { executionStorageRoot } from "../store/layout.ts";
 import {
   acquireWorkOwnerLock,
   acquireWorkScopeLock,
   finishWorkLock,
   isWorkLockContention,
+  observeWorkDispatchGeneration,
+  observeWorkRecoveryRepository,
   withWorkScope,
   workOwnerLockName,
 } from "../store/lock.ts";
@@ -43,6 +55,7 @@ import {
   type Unconfirmed,
   unconfirmed,
 } from "../store/outcome.ts";
+import { findHostRecordFile } from "../store/recovery-record-name.ts";
 import { loadTask } from "../task/record.ts";
 import { observeWorkStore } from "../workspace/crud.ts";
 import {
@@ -68,6 +81,7 @@ import {
   captureWorkAttemptReview,
   captureWorkReviewDetails,
   captureWorkReviewWait,
+  isWorkFailureReason,
 } from "./validation.ts";
 
 type Store = ReturnType<typeof observeWorkStore>;
@@ -84,6 +98,20 @@ export function settleWorkDockerRecovery(
   } catch {
     return workDockerOutcomeUnavailable;
   }
+  if (terminal.status === "confirmed") {
+    const { repository, attempt, operationId, checkTerminal } = terminal;
+    terminal = {
+      ...terminal,
+      checkTerminal: () =>
+        matchesWorkDockerRecoverySequence(
+          repository,
+          attempt,
+          operationId,
+          recoveryId,
+          "settle",
+        ) && checkTerminal(),
+    };
+  }
   return toPublicRecoverySettlement(
     settleObservedWorkAttempt(terminal, mayWrite),
   );
@@ -97,6 +125,11 @@ const workDockerOutcomeUnavailable: Readonly<{
   status: "blocked",
   reason: "work_docker_terminal_unconfirmed",
 };
+
+const workInterruptionPublicationUnavailable = {
+  status: "blocked",
+  reason: "work_interruption_publication_unconfirmed",
+} as const;
 
 type RecoverySettlement = Outcome<
   "recovered" | "not_work_storage",
@@ -147,7 +180,129 @@ type ObservedWorkInterruption = Extract<
   | ReturnType<typeof readWorkHostCleanupEvidence>,
   { status: "confirmed" }
 > &
-  Readonly<{ scope: "interruption"; process: WorkProcessIdentity }>;
+  Readonly<{ scope: "interruption"; recoveryId: string }> &
+  (
+    | Readonly<{ publicationOnly: true; completionGeneration: string }>
+    | Readonly<{ publicationOnly?: never; process: WorkProcessIdentity }>
+  );
+
+/** 閉じた技術記録と終了証跡だけを読み、同じTask終端の途中版へ再入場する。 */
+function readInterruptedWorkPublication(access: unknown, recoveryId: string) {
+  const unavailable = { status: "unavailable" } as const;
+  const unconfirmed = { status: "publication_unconfirmed" } as const;
+  const repository = observeWorkRecoveryRepository(access);
+  if (!repository?.revalidate()) return unavailable;
+  const { repositoryBinding, repositoryRoot } = repository;
+  const root = executionStorageRoot(repositoryRoot);
+  const directory = path.join(root, "recovery");
+  const docker = recoveryId.startsWith("docker-task.")
+    ? readWorkDockerTerminal(
+        access,
+        recoveryId,
+        "retirement_after_interruption",
+      )
+    : undefined;
+  const operationId = docker
+    ? docker.status === "confirmed" && docker.operationId
+    : /^host-operation\.(OP-[0-9]{6,39})$/u.exec(recoveryId)?.[1];
+  if (!operationId) return unavailable;
+  const hostId = `host-operation.${operationId}`;
+  const hostFile = findHostRecordFile(directory, hostId);
+  if (!hostFile) return unavailable;
+  const host = loadHostRecord(hostFile, repositoryBinding, hostId);
+  const attempt = host?.attempt;
+  if (!attempt) return unavailable;
+  const store = observeWorkStore(repositoryRoot, attempt.workspaceId);
+  if (store.binding !== repositoryBinding || !store.check()) return unavailable;
+  const file = store.taskFile(attempt.taskId);
+  const { task, bytes } = loadTask(file, attempt.taskId);
+  const saved = findSavedWorkLaunch(task.attempts, attempt);
+  const stages = saved?.launchDockerStages;
+  const completion = readWorkInterruptionCompletion(
+    repositoryRoot,
+    repositoryBinding,
+    attempt,
+    operationId,
+  );
+  if (!saved?.launchOwner || completion.status === "missing")
+    return unavailable;
+  if (
+    saved.launchHostOperation !== operationId ||
+    !stages ||
+    completion.status !== "identified" ||
+    completion.interruption.recoveryId !== recoveryId ||
+    (saved.interruption &&
+      saved.interruption.generation !== completion.interruption.generation) ||
+    (docker && stages.at(-1) !== recoveryId)
+  )
+    return unconfirmed;
+  const candidate = encodeRecord({
+    ...task,
+    attempts: task.attempts.map((item) =>
+      item === saved
+        ? settleRecoveredWorkAttempt(
+            {
+              ...saved,
+              interruption: {
+                generation: completion.interruption.generation,
+                phase: "recovering",
+              },
+            },
+            "interrupted",
+          )
+        : item,
+    ),
+  });
+  const pending = `${file}.pending`;
+  const checkTerminal = () => {
+    const current = loadTask(file, attempt.taskId).bytes;
+    const isCurrent = () => store.check() && repository.revalidate();
+    return (
+      (current.equals(bytes) || current.equals(candidate)) &&
+      (recordInterruptedTechnicalCompletion(
+        repositoryRoot,
+        repositoryBinding,
+        attempt,
+        operationId,
+        stages,
+        completion.interruption,
+        isCurrent,
+        "observe",
+      ) ||
+        (completion.staged &&
+          absent(pending) &&
+          recordInterruptedTechnicalCompletion(
+            repositoryRoot,
+            repositoryBinding,
+            attempt,
+            operationId,
+            stages,
+            completion.interruption,
+            isCurrent,
+            "observe_pending",
+          )))
+    );
+  };
+  try {
+    if (
+      (!absent(pending) &&
+        !readWorkRecordWithIdentity(pending).bytes.equals(candidate)) ||
+      !checkTerminal()
+    )
+      return unconfirmed;
+    return {
+      status: "confirmed",
+      repository,
+      attempt,
+      operationId,
+      checkTerminal,
+      completionGeneration: completion.interruption.generation,
+    } as const;
+  } catch {
+    // 確定済み証跡を読めた後のI/O異常を、初回の技術回復に振り分けない。
+    return unconfirmed;
+  }
+}
 
 /** 技術終了かつ元の実行が中断済みと観測した同じ試行だけを終端する。 @trace ARCH-000008 */
 export async function settleInterruptedWorkAttemptRecovery(
@@ -158,21 +313,31 @@ export async function settleInterruptedWorkAttemptRecovery(
     observeProcess,
     observeHostAbsence,
     hostRecovery,
+    publicationOnly,
   }: Readonly<{
     mayWrite: () => boolean;
     observeProcess: (pid: number) => Promise<WorkProcessObservation | null>;
     observeHostAbsence: (operationId: string) => string | null;
     hostRecovery?: WorkHostRecoveryProof;
+    publicationOnly?: true;
   }>,
 ) {
-  const unavailable = workDockerOutcomeUnavailable;
+  let unavailable = workDockerOutcomeUnavailable as
+    | typeof workDockerOutcomeUnavailable
+    | typeof workInterruptionPublicationUnavailable;
   try {
     if (!mayWrite()) return unavailable;
-    const observed = recoveryId.startsWith("host-operation.")
-      ? readWorkHostCleanupEvidence(access, recoveryId, hostRecovery)
-      : readWorkDockerCleanupEvidence(access, recoveryId);
+    const observed = publicationOnly
+      ? readInterruptedWorkPublication(access, recoveryId)
+      : recoveryId.startsWith("host-operation.")
+        ? readWorkHostCleanupEvidence(access, recoveryId, hostRecovery)
+        : readWorkDockerCleanupEvidence(access, recoveryId);
+    if (observed.status === "publication_unconfirmed")
+      return workInterruptionPublicationUnavailable;
     if (observed.status !== "confirmed")
       return observed.status === "unconfirmed" ? observed : unavailable;
+    // 確定済み証跡からの再入場では、観測不能でも技術処置の新規発行へ戻さない。
+    if (publicationOnly) unavailable = workInterruptionPublicationUnavailable;
     const { repository, attempt } = observed;
     const store = observeWorkStore(
       repository.repositoryRoot,
@@ -186,8 +351,17 @@ export async function settleInterruptedWorkAttemptRecovery(
       attempt,
     );
     const expected = value?.launchProcess;
+    const proof =
+      "completionGeneration" in observed &&
+      typeof observed.completionGeneration === "string"
+        ? {
+            publicationOnly: true as const,
+            completionGeneration: observed.completionGeneration,
+          }
+        : expected && { process: expected };
     if (
-      !expected ||
+      !value ||
+      !proof ||
       (value.state !== "dispatching" &&
         !(value.state === "terminal" && value.outcome === "interrupted"))
     )
@@ -199,18 +373,21 @@ export async function settleInterruptedWorkAttemptRecovery(
       !mayWrite()
     )
       return unavailable;
-    // 起動消失の確認は時間を要し得るため、保存ロックの外で行う。
+    // 停止下の新規回復では元起動の消失を確認する。終了証跡で閉じた処置は再発行しない。
     if (
-      classifyWorkProcess(expected, await observeProcess(expected.pid)) !==
-      "interrupted"
+      !publicationOnly &&
+      (!expected ||
+        classifyWorkProcess(expected, await observeProcess(expected.pid)) !==
+          "interrupted")
     )
       return unavailable;
-    return toPublicRecoverySettlement(
+    const settled = toPublicRecoverySettlement(
       settleObservedWorkAttempt(
         {
           ...observed,
           scope: "interruption",
-          process: expected,
+          recoveryId,
+          ...proof,
           checkTerminal: () =>
             observed.checkTerminal() &&
             observeHostAbsence(observed.operationId) === hostBoundary,
@@ -218,6 +395,11 @@ export async function settleInterruptedWorkAttemptRecovery(
         mayWrite,
       ),
     );
+    return publicationOnly &&
+      settled.status === "blocked" &&
+      !("workRecoveryId" in settled && settled.workRecoveryId)
+      ? workInterruptionPublicationUnavailable
+      : settled;
   } catch {
     return unavailable;
   }
@@ -281,15 +463,19 @@ function settleObservedWorkAttempt(
       return unavailable;
     preserve = captureWorkWriteRecovery(repository, undefined, store.check);
     if (!preserve) return unavailable;
-    const scope = acquireWorkScopeLock(store, "dispatch", workspaceId);
-    if (scope.status !== "acquired") {
-      if (isWorkLockContention(scope))
-        return busy("work_docker_dispatch_active");
-      if (scope.cleanupConfirmed && scope.descriptorClosed) return unavailable;
-      if (scope.reference) uncertain.push(scope.reference);
-      throw new Error("work_recovery_dispatch_unconfirmed");
+    // 証跡があれば技術処置やこの回復用の実行枠はもう発行しない。
+    if (!interruption || !terminal.publicationOnly) {
+      const scope = acquireWorkScopeLock(store, "dispatch", workspaceId);
+      if (scope.status !== "acquired") {
+        if (isWorkLockContention(scope))
+          return busy("work_docker_dispatch_active");
+        if (scope.cleanupConfirmed && scope.descriptorClosed)
+          return unavailable;
+        if (scope.reference) uncertain.push(scope.reference);
+        throw new Error("work_recovery_dispatch_unconfirmed");
+      }
+      dispatch = scope.lock;
     }
-    dispatch = scope.lock;
     if (!current() || !mayWrite())
       throw new Error("work_recovery_current_unconfirmed");
     const file = store.taskFile(taskId);
@@ -305,7 +491,9 @@ function settleObservedWorkAttempt(
     } else {
       owner = acquired.lock;
       const check = () =>
-        current() && scope.lock.assertLive() && acquired.lock.assertLive();
+        current() &&
+        (!dispatch || dispatch.assertLive()) &&
+        acquired.lock.assertLive();
       if (
         !check() ||
         !mayWrite() ||
@@ -329,35 +517,149 @@ function settleObservedWorkAttempt(
       if (
         task.objectiveId !== membership ||
         !saved ||
+        (saved.interruption !== undefined && !interruption) ||
         (interruption &&
+          !terminal.publicationOnly &&
           classifyWorkProcess(terminal.process, saved.launchProcess ?? null) !==
             "alive")
       )
         throw new Error("work_recovery_attempt_mismatch");
       if (!checkTerminal()) throw new Error("work_recovery_evidence_changed");
-      if (saved.state === "dispatching") {
+      if (
+        saved.state === "dispatching" ||
+        (interruption && saved.interruption?.phase === "release_ready")
+      ) {
         if (
           !absent(`${store.queueFile}.pending`) ||
           findQueueItemMatch(readQueue(store.queueFile).queue, attempt)
             .status !== "missing"
         )
           throw new Error("work_recovery_queue_unconfirmed");
+        const operationId = terminal.operationId;
+        let completedInterruption:
+          | { generation: string; recoveryId: string }
+          | undefined;
+        let needsDispatchAbsenceForMarker = false;
+        if (interruption && saved.launchOwner) {
+          const marker = readWorkInterruptionCompletion(
+            repository.repositoryRoot,
+            store.binding,
+            attempt,
+            operationId,
+          );
+          if (
+            marker.status === "unconfirmed" ||
+            (marker.status === "identified" &&
+              (marker.interruption.recoveryId !== terminal.recoveryId ||
+                (saved.interruption &&
+                  marker.interruption.generation !==
+                    saved.interruption.generation))) ||
+            (terminal.publicationOnly &&
+              (marker.status !== "identified" ||
+                marker.interruption.generation !==
+                  terminal.completionGeneration))
+          )
+            throw new Error("work_recovery_completion_unconfirmed");
+          completedInterruption = {
+            generation:
+              saved.interruption?.generation ??
+              (marker.status === "identified"
+                ? marker.interruption.generation
+                : randomUUID()),
+            recoveryId: terminal.recoveryId,
+          };
+          needsDispatchAbsenceForMarker =
+            marker.status !== "identified" || marker.staged;
+        }
+        const next = settleRecoveredWorkAttempt(
+          completedInterruption && !saved.interruption
+            ? {
+                ...saved,
+                interruption: {
+                  generation: completedInterruption.generation,
+                  phase: "recovering",
+                },
+              }
+            : saved,
+          outcome,
+        );
         const candidate = {
           ...task,
-          attempts: task.attempts.map((item) =>
-            item === saved ? settleRecoveredWorkAttempt(saved, outcome) : item,
-          ),
+          attempts: task.attempts.map((item) => (item === saved ? next : item)),
+        };
+        const staged =
+          interruption && !absent(pending)
+            ? readWorkRecordWithIdentity(pending)
+            : null;
+        const originalDispatch = saved.launchDispatch && {
+          ...saved.launchDispatch,
+          generation: attempt.launchGeneration,
+        };
+        let releasedDispatchGeneration: string | undefined;
+        const confirmsDispatchRelease = (mustBeAbsent = false) => {
+          if (!originalDispatch) return false;
+          const { observation } = observeWorkDispatchGeneration(
+            store,
+            workspaceId,
+            originalDispatch,
+          );
+          return (
+            observation.status === "missing" ||
+            (!mustBeAbsent &&
+              observation.status === "present" &&
+              observation.generation !== attempt.launchGeneration &&
+              observation.generation !== releasedDispatchGeneration)
+          );
         };
         const verify = interruption
-          ? () => check() && currentEvidence()
+          ? () =>
+              check() &&
+              currentEvidence() &&
+              (!completedInterruption || confirmsDispatchRelease())
           : check;
-        if (interruption && !absent(pending)) {
+        if (interruption && completedInterruption) {
+          if (
+            !originalDispatch ||
+            saved.launchHostOperation !== terminal.operationId ||
+            !saved.launchDockerStages ||
+            (staged !== null &&
+              !staged.bytes.equals(encodeRecord(candidate))) ||
+            !verify()
+          )
+            throw new Error("work_recovery_completion_unconfirmed");
+          if (dispatch) {
+            // 元の枠が無くても、この回復自身の枠を解放するまでは証跡を出さない。
+            releasedDispatchGeneration = dispatch.reference.generation;
+            const released = finishWorkLock(dispatch);
+            dispatch = undefined;
+            if (released.status !== "released") {
+              uncertain.push(released.reference);
+              throw new Error("work_recovery_dispatch_unconfirmed");
+            }
+          }
+          if (
+            !recordInterruptedTechnicalCompletion(
+              repository.repositoryRoot,
+              store.binding,
+              attempt,
+              terminal.operationId,
+              saved.launchDockerStages,
+              completedInterruption,
+              () =>
+                verify() &&
+                confirmsDispatchRelease(needsDispatchAbsenceForMarker),
+              "resume",
+            )
+          )
+            throw new Error("work_recovery_completion_unconfirmed");
+        }
+        if (staged) {
           if (currentIdentity === undefined)
             throw new Error("work_recovery_current_unconfirmed");
           publication.finish(file, bytes, candidate, verify, {
             observed: {
               before: currentIdentity,
-              pending: workFileIdentity(pending),
+              pending: staged.identity,
             },
           });
         } else publication.write(file, bytes, candidate, verify);
@@ -429,6 +731,8 @@ export type WorkSettlementInput =
       reviewDetails?: WorkReviewDetails;
       reviewRejected?: true;
       reviewWait?: WorkReviewWait;
+      /** 起動前・起動直前に止まった理由。outcomeがfailedのときだけ保存する。 */
+      failureReason?: string;
     }>;
 
 type WorkSettlementFailure = Unconfirmed<
@@ -536,7 +840,10 @@ export function bindWorkSettlement(
         (settlement.review !== undefined &&
           (!review ||
             outcome === "paused" ||
-            (outcome === "completed" && review.decision !== "approved")))
+            (outcome === "completed" && review.decision !== "approved"))) ||
+        (settlement.failureReason !== undefined &&
+          (outcome !== "failed" ||
+            !isWorkFailureReason(settlement.failureReason)))
       )
         return failure();
       const file = store.taskFile(item.taskId);
@@ -561,10 +868,49 @@ export function bindWorkSettlement(
             task.objectiveId !== membership ||
             current?.state !== "dispatching" ||
             current.workspaceId !== workspaceId ||
+            current.dockerStartupPending ||
             current.launchGeneration !== reference.generation
           )
             throw new Error("work_launch_unconfirmed");
           let pauseCoordination: (() => void) | undefined;
+          // Objectiveの先頭Taskが起動前に失敗した場合は、引渡しの前後を問わず開始前へ戻す。
+          // 中断（interrupted）は資源の回収を確認するまで作業領域を保持するため対象外。
+          if (
+            outcome === "failed" &&
+            settlement.failureReason !== undefined &&
+            current.origin === "objective" &&
+            membership
+          ) {
+            const objectiveFile = store.objectiveFile(membership);
+            if (!absent(`${objectiveFile}.pending`))
+              throw Error("work_settlement_objective_unconfirmed");
+            const observed = loadObjective(objectiveFile, membership);
+            const { objective } = observed;
+            if (
+              (objective.state === "running" || objective.state === "paused") &&
+              objective.workspaceId === workspaceId &&
+              sameWorkItem(objective.first, current.coordination) &&
+              objective.first.taskId === item.taskId
+            ) {
+              const {
+                workspaceId: releasedWorkspace,
+                first,
+                state: _state,
+                ...rest
+              } = objective;
+              pauseCoordination = () =>
+                publish(
+                  objectiveFile,
+                  observed.bytes,
+                  {
+                    ...withoutPauseReason(rest),
+                    state: "idle",
+                    released: { workspaceId: releasedWorkspace, first },
+                  },
+                  check,
+                );
+            }
+          }
           if (reviewWait && current.origin === "objective") {
             if (!membership) throw Error("work_review_objective_unconfirmed");
             const objectiveFile = store.objectiveFile(membership);
@@ -605,6 +951,9 @@ export function bindWorkSettlement(
                   ...(review && { review }),
                   ...(reviewDetails && { reviewDetails }),
                   ...(settlement.reviewRejected && { reviewRejected: true }),
+                  ...(settlement.failureReason !== undefined && {
+                    failureReason: settlement.failureReason,
+                  }),
                 },
           );
           publication.write(

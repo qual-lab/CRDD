@@ -14,12 +14,26 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { getRepository } from "../../src/repository/location.ts";
 import { registerRepositoryLocalIgnore } from "../../src/repository/ignore.ts";
+import { getRepository } from "../../src/repository/location.ts";
 import { observeCommittedSubmodules } from "../../src/repository/submodule.ts";
 import { workspaceWorktreeTarget } from "../../src/repository/worktree-target.ts";
 import { createWorktree, removeWorktree } from "../../src/worktree/crud.ts";
-import { observeWorkspacePlacement } from "../../src/worktree/placement.ts";
+import { mergeRegisteredWorkspaceCommit } from "../../src/repository/merge.ts";
+import {
+  assessWorkspacePlacement,
+  observeWorkspacePlacement,
+} from "../../src/worktree/placement.ts";
+
+/** 配置を使えない理由。使える場合はnull。 */
+function placementRefusal(root: string, workspaceId: string) {
+  const assessed = assessWorkspacePlacement(
+    root,
+    workspaceId,
+    "standalone_task",
+  );
+  return assessed.status === "blocked" ? assessed.reason : null;
+}
 
 function fixture(t: TestContext) {
   const area = fileURLToPath(
@@ -247,9 +261,20 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
     fs.readFileSync(path.join(installed, "pinned.txt"), "utf8"),
     "pinned\n",
   );
-  assert.equal(
-    observeWorkspacePlacement(f.root, workspaceId, "standalone_task"),
-    null,
+  // 展開済みの子は読取り専用で渡す対象として、起動を拒否しない。
+  const isolated = observeWorkspacePlacement(
+    f.root,
+    workspaceId,
+    "standalone_task",
+  );
+  assert.deepEqual(isolated?.submodules, [
+    { relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true },
+  ]);
+  assert.equal(isolated?.canStillLaunch(), true);
+  // Directで人が動かした版は戻さず、そのまま渡す。
+  assert.deepEqual(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: false }],
   );
   assert.deepEqual(inventory(), before);
   const admin = gitAt(root, "rev-parse", "--absolute-git-dir");
@@ -262,6 +287,12 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
   const marker = path.join(installed, ".git");
   const originalMarker = fs.readFileSync(marker);
   fs.writeFileSync(marker, `gitdir: ${directDb}\n`);
+  // 所有しない管理領域を指す子は、起動前の確認でも渡さない。
+  assert.equal(isolated?.canStillLaunch(), false);
+  assert.equal(
+    observeWorkspacePlacement(f.root, workspaceId, "standalone_task"),
+    null,
+  );
   const replaced = discard();
   assert.equal(replaced.status, "blocked", JSON.stringify(replaced));
   assert.equal(replaced.effectIssued, false);
@@ -319,4 +350,677 @@ test("IsolationにDirectの固定子を取得し、Directを変更せず子か�
     fs.readFileSync(path.join(directChild, "pinned.txt"), "utf8"),
     "dirty direct\n",
   );
+});
+
+/** 子を読取り専用で渡せない展開状態では、配置を起動へ渡さない。 @trace RFD-IT-029 */
+test("版違い・管理情報のない子は止め、未展開の子は起動前に手元から展開する", (t) => {
+  const f = fixture(t);
+  const gitAt = (directory: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        directory,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.autocrlf=false",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  const upstream = path.join(f.root, "fixture-child");
+  fs.mkdirSync(upstream);
+  gitAt(upstream, "init", "--quiet");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "pinned\n");
+  gitAt(upstream, "add", "--", "pinned.txt");
+  gitAt(upstream, "commit", "--quiet", "-m", "Pinned child");
+  const child = gitAt(upstream, "rev-parse", "HEAD");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "newer\n");
+  gitAt(upstream, "commit", "--quiet", "-am", "Newer child");
+  const newer = gitAt(upstream, "rev-parse", "HEAD");
+  f.git(
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--",
+    upstream,
+    "deps/lib",
+  );
+  const directChild = path.join(f.root, "deps/lib");
+  gitAt(directChild, "checkout", "--detach", "--quiet", child);
+  f.git("add", "--", "deps/lib");
+  f.declare(
+    '[submodule "deps/lib"]\npath = deps/lib\nurl = https://never-used.invalid/child\n',
+  );
+  const baseCommit = f.commit();
+  assert.equal(
+    registerRepositoryLocalIgnore(f.repository, ".crdd/").status,
+    "registered",
+  );
+  assert.deepEqual(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
+  );
+
+  // Isolationの子がgitlinkと違う版なら、起動前に手元のコピーから固定版へ戻す。
+  const workspaceId = randomUUID();
+  const target = workspaceWorktreeTarget(workspaceId);
+  const root = path.join(f.root, target.relativePath);
+  const created = createWorktree(f.repository, {
+    ...target,
+    baseCommit,
+    expandLocalSubmodules: true,
+  });
+  assert.equal(created.status, "completed", JSON.stringify(created));
+  const installed = path.join(root, "deps/lib");
+  gitAt(installed, "fetch", "--quiet", upstream, newer);
+  gitAt(installed, "checkout", "--detach", "--quiet", newer);
+  // 子に未追跡のFileがあれば戻さずに止める。
+  fs.writeFileSync(path.join(installed, "local.txt"), "local\n");
+  assert.equal(
+    observeWorkspacePlacement(f.root, workspaceId, "standalone_task"),
+    null,
+  );
+  assert.equal(
+    placementRefusal(f.root, workspaceId),
+    "workspace_submodule_version_mismatch",
+  );
+  fs.rmSync(path.join(installed, "local.txt"));
+  const mismatched = observeWorkspacePlacement(
+    f.root,
+    workspaceId,
+    "standalone_task",
+  );
+  assert.equal(mismatched?.submodulesPending, true);
+  assert.equal(
+    mismatched.expandSubmodules(() => true),
+    "expanded",
+  );
+  assert.equal(gitAt(installed, "rev-parse", "HEAD"), child);
+  assert.deepEqual(
+    observeWorkspacePlacement(f.root, workspaceId, "standalone_task")
+      ?.submodules,
+    [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
+  );
+
+  // 展開が途中で止まっても、次の起動前の展開で続きから合わせ、破棄もできる。
+  // 認可確認の回数で止め、止まった段階は管理領域の印で判定する（回数と段階の対応を固定しない）。
+  const interrupt = (stopAfter: number) => {
+    const id = randomUUID();
+    const target = workspaceWorktreeTarget(id);
+    assert.equal(
+      createWorktree(f.repository, { ...target, baseCommit }).status,
+      "completed",
+    );
+    const placement = observeWorkspacePlacement(f.root, id, "standalone_task");
+    assert.equal(placement?.submodulesPending, true);
+    let calls = 0;
+    let completed = false;
+    try {
+      placement.expandSubmodules(() => ++calls <= stopAfter);
+      completed = true;
+    } catch {}
+    const worktreeRoot = path.join(f.root, target.relativePath);
+    const control = path.join(
+      fs
+        .readFileSync(path.join(worktreeRoot, ".git"), "utf8")
+        .replace(/^gitdir: /u, "")
+        .trim(),
+      "crdd-submodule-control",
+    );
+    const admin = path.join(control, ".git/modules/deps/lib");
+    const succeeds = (args: string[]) => {
+      try {
+        execFileSync("git", args, { stdio: "ignore", windowsHide: true });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const markers = {
+      controlHead: succeeds([
+        "-C",
+        control,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "HEAD",
+      ]),
+      admin: fs.existsSync(admin),
+      gitFile: fs.existsSync(path.join(worktreeRoot, "deps/lib/.git")),
+      fetched:
+        fs.existsSync(admin) &&
+        succeeds(["--git-dir", admin, "cat-file", "-e", `${child}^{commit}`]),
+      checkedOut: fs.existsSync(path.join(worktreeRoot, "deps/lib/pinned.txt")),
+    };
+    return { id, target, worktreeRoot, completed, markers };
+  };
+  const wanted = new Map<string, number>();
+  const stageOf = ({
+    controlHead,
+    admin,
+    gitFile,
+    fetched,
+    checkedOut,
+  }: ReturnType<typeof interrupt>["markers"]) =>
+    checkedOut
+      ? null
+      : fetched
+        ? "fetched"
+        : gitFile
+          ? "git-file"
+          : admin
+            ? "child-admin"
+            : controlHead
+              ? "control"
+              : null;
+  let completedAt = 0;
+  for (let stopAfter = 1; stopAfter < 100; stopAfter += 1) {
+    const probe = interrupt(stopAfter);
+    if (probe.completed) {
+      completedAt = stopAfter;
+      break;
+    }
+    const stage = stageOf(probe.markers);
+    if (stage && !wanted.has(stage)) wanted.set(stage, stopAfter);
+    // 各中断点の状態から、そのまま破棄できる。
+    assert.equal(
+      removeWorktree(f.repository, {
+        ...probe.target,
+        expectedHead: baseCommit,
+        discardChanges: true,
+      }).status,
+      "completed",
+      `discard stopAfter=${stopAfter} ${JSON.stringify(probe.markers)}`,
+    );
+    assert.equal(fs.existsSync(probe.worktreeRoot), false);
+  }
+  // 打ち切らずに展開が完了するまで、全ての中断点を試した。
+  assert.notEqual(completedAt, 0);
+  assert.deepEqual([...wanted.keys()].sort(), [
+    "child-admin",
+    "control",
+    "fetched",
+    "git-file",
+  ]);
+  for (const [stage, stopAfter] of wanted) {
+    const label = `${stage} stopAfter=${stopAfter}`;
+    const probe = interrupt(stopAfter);
+    assert.equal(stageOf(probe.markers), stage, label);
+    const resumed = observeWorkspacePlacement(
+      f.root,
+      probe.id,
+      "standalone_task",
+    );
+    // checkoutの前に止まった子はHEADがなく、未展開として観測する。
+    assert.equal(resumed?.submodulesPending, true, label);
+    assert.deepEqual(resumed.submodules, [], label);
+    assert.equal(
+      resumed.expandSubmodules(() => true),
+      "expanded",
+      label,
+    );
+    assert.deepEqual(
+      observeWorkspacePlacement(f.root, probe.id, "standalone_task")
+        ?.submodules,
+      [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
+      label,
+    );
+  }
+
+  // 記録済みの版を持つ再展開（版違いの戻し）の途中で止まっても、全ての中断点から破棄できる。
+  let reexpandCompleted = false;
+  for (
+    let stopAfter = 1;
+    stopAfter < 100 && !reexpandCompleted;
+    stopAfter += 1
+  ) {
+    const id = randomUUID();
+    const target = workspaceWorktreeTarget(id);
+    assert.equal(
+      createWorktree(f.repository, {
+        ...target,
+        baseCommit,
+        expandLocalSubmodules: true,
+      }).status,
+      "completed",
+    );
+    const installedChild = path.join(f.root, target.relativePath, "deps/lib");
+    gitAt(installedChild, "fetch", "--quiet", upstream, newer);
+    gitAt(installedChild, "checkout", "--detach", "--quiet", newer);
+    const placement = observeWorkspacePlacement(f.root, id, "standalone_task");
+    assert.equal(placement?.submodulesPending, true);
+    let calls = 0;
+    try {
+      placement.expandSubmodules(() => ++calls <= stopAfter);
+      reexpandCompleted = true;
+    } catch {}
+    assert.equal(
+      removeWorktree(f.repository, {
+        ...target,
+        expectedHead: baseCommit,
+        discardChanges: true,
+      }).status,
+      "completed",
+      `re-expansion discard stopAfter=${stopAfter}`,
+    );
+    assert.equal(fs.existsSync(path.join(f.root, target.relativePath)), false);
+  }
+  assert.equal(reexpandCompleted, true);
+
+  // 版違いのままのIsolationも、版を戻さずに破棄できる。
+  const differentId = randomUUID();
+  const differentTarget = workspaceWorktreeTarget(differentId);
+  assert.equal(
+    createWorktree(f.repository, {
+      ...differentTarget,
+      baseCommit,
+      expandLocalSubmodules: true,
+    }).status,
+    "completed",
+  );
+  const differentChild = path.join(
+    f.root,
+    differentTarget.relativePath,
+    "deps/lib",
+  );
+  gitAt(differentChild, "fetch", "--quiet", upstream, newer);
+  gitAt(differentChild, "checkout", "--detach", "--quiet", newer);
+  fs.writeFileSync(path.join(differentChild, "local.txt"), "local\n");
+  assert.equal(
+    removeWorktree(f.repository, {
+      ...differentTarget,
+      expectedHead: baseCommit,
+      discardChanges: true,
+    }).status,
+    "completed",
+  );
+  assert.equal(
+    fs.existsSync(path.join(f.root, differentTarget.relativePath)),
+    false,
+  );
+
+  // 子を展開していないIsolationは、起動前に手元のコピーから展開する。
+  const unexpandedId = randomUUID();
+  const unexpanded = createWorktree(f.repository, {
+    ...workspaceWorktreeTarget(unexpandedId),
+    baseCommit,
+  });
+  assert.equal(unexpanded.status, "completed", JSON.stringify(unexpanded));
+  const pending = observeWorkspacePlacement(
+    f.root,
+    unexpandedId,
+    "standalone_task",
+  );
+  assert.equal(pending?.submodulesPending, true);
+  assert.deepEqual(pending.submodules, []);
+  assert.equal(
+    pending.expandSubmodules(() => true),
+    "expanded",
+  );
+  const expanded = observeWorkspacePlacement(
+    f.root,
+    unexpandedId,
+    "standalone_task",
+  );
+  assert.equal(expanded?.submodulesPending, false);
+  assert.deepEqual(expanded.submodules, [
+    { relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true },
+  ]);
+
+  // Isolationの子にディレクトリ形式の`.git`があれば、所有する管理領域ではないため渡さない。
+  const foreignId = randomUUID();
+  const foreignTarget = workspaceWorktreeTarget(foreignId);
+  assert.equal(
+    createWorktree(f.repository, { ...foreignTarget, baseCommit }).status,
+    "completed",
+  );
+  const foreignChild = path.join(
+    f.root,
+    foreignTarget.relativePath,
+    "deps/lib",
+  );
+  fs.mkdirSync(foreignChild, { recursive: true });
+  gitAt(foreignChild, "init", "--quiet");
+  assert.equal(
+    observeWorkspacePlacement(f.root, foreignId, "standalone_task"),
+    null,
+  );
+  // 子の状態による理由でなければ、作業領域を使えないとまとめて返す。
+  assert.equal(placementRefusal(f.root, foreignId), "workspace_unavailable");
+
+  // Directの管理情報のない非空の子は止め、空の子は手元のコピーから初期化する。
+  const moved = `${directChild}-moved`;
+  fs.renameSync(directChild, moved);
+  t.after(() => {
+    if (fs.existsSync(moved)) fs.rmSync(moved, { recursive: true });
+  });
+  fs.mkdirSync(directChild);
+  fs.writeFileSync(path.join(directChild, "pinned.txt"), "copied\n");
+  assert.equal(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
+    null,
+  );
+  fs.rmSync(path.join(directChild, "pinned.txt"));
+  const directPending = observeWorkspacePlacement(
+    f.root,
+    "direct",
+    "standalone_task",
+  );
+  assert.equal(directPending?.submodulesPending, true);
+  assert.equal(
+    directPending.expandSubmodules(() => true),
+    "expanded",
+  );
+  assert.deepEqual(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task")?.submodules,
+    [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), child);
+
+  // DirectのIndexのgitlinkがHEADと違う未展開の子は、初期化せずに止める。
+  f.git("submodule", "deinit", "--force", "--quiet", "--", "deps/lib");
+  f.git("update-index", "--cacheinfo", `160000,${newer},deps/lib`);
+  const staged = observeWorkspacePlacement(f.root, "direct", "standalone_task");
+  assert.equal(staged?.submodulesPending, true);
+  assert.throws(() => staged.expandSubmodules(() => true));
+  assert.deepEqual(fs.readdirSync(directChild), []);
+  f.git("reset", "--quiet", "--", "deps/lib");
+
+  // 作業ツリーの宣言がHEADと違えば、名前とURLを確かめられないため初期化しない。
+  const declaration = path.join(f.root, ".gitmodules");
+  const original = fs.readFileSync(declaration);
+  fs.appendFileSync(declaration, '[submodule "other"]\n');
+  const edited = observeWorkspacePlacement(f.root, "direct", "standalone_task");
+  assert.equal(edited?.submodulesPending, true);
+  assert.throws(() => edited.expandSubmodules(() => true));
+  assert.deepEqual(fs.readdirSync(directChild), []);
+  fs.writeFileSync(declaration, original);
+  const restored = observeWorkspacePlacement(
+    f.root,
+    "direct",
+    "standalone_task",
+  );
+  assert.equal(
+    restored?.expandSubmodules(() => true),
+    "expanded",
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), child);
+
+  // 改行の自動変換でCRLFになった宣言は、同じ宣言として初期化する。
+  f.git("submodule", "deinit", "--force", "--quiet", "--", "deps/lib");
+  fs.writeFileSync(
+    declaration,
+    original.toString("utf8").replace(/\n/gu, "\r\n"),
+  );
+  const crlf = observeWorkspacePlacement(f.root, "direct", "standalone_task");
+  assert.equal(crlf?.submodulesPending, true);
+  assert.equal(
+    crlf.expandSubmodules(() => true),
+    "expanded",
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), child);
+  fs.writeFileSync(declaration, original);
+
+  // Directの子で孤立ブランチへ切り替えてHEADがなくなれば、専用の理由で止める。
+  gitAt(directChild, "checkout", "--quiet", "--orphan", "fixture-orphan");
+  assert.equal(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
+    null,
+  );
+  assert.equal(
+    placementRefusal(f.root, "direct"),
+    "workspace_submodule_head_missing",
+  );
+  gitAt(directChild, "checkout", "--quiet", "--force", "--detach", child);
+  assert.equal(placementRefusal(f.root, "direct"), null);
+  assert.notEqual(
+    observeWorkspacePlacement(f.root, "direct", "standalone_task"),
+    null,
+  );
+});
+
+/** 手元に無い子の版は取得待ちとして止め、取得後に起動前の展開で渡す。マージ後は一致していた子だけを追従させる。 @trace RFD-IT-029 */
+test("手元に無い子の版は取得待ちで止め、マージ後はgitlinkどおりだった子だけを追従させる", (t) => {
+  const f = fixture(t);
+  const gitAt = (directory: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        directory,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "protocol.file.allow=always",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  const upstream = path.join(f.root, "fixture-child");
+  fs.mkdirSync(upstream);
+  gitAt(upstream, "init", "--quiet");
+  const childCommit = (text: string) => {
+    fs.writeFileSync(path.join(upstream, "pinned.txt"), text);
+    gitAt(upstream, "add", "--", "pinned.txt");
+    gitAt(upstream, "commit", "--quiet", "-m", text);
+    return gitAt(upstream, "rev-parse", "HEAD");
+  };
+  const first = childCommit("first\n");
+  f.git(
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--",
+    upstream,
+    "deps/lib",
+  );
+  f.declare(
+    '[submodule "deps/lib"]\npath = deps/lib\nurl = https://never-used.invalid/child\n',
+  );
+  f.commit();
+  assert.equal(
+    registerRepositoryLocalIgnore(f.repository, ".crdd/").status,
+    "registered",
+  );
+  const directChild = path.join(f.root, "deps/lib");
+
+  // Directに無い子の版をgitlinkにしたIsolationは、作成できるが起動前に止まる。
+  const missing = childCommit("missing\n");
+  f.submodule("deps/lib", missing);
+  const missingBase = f.commit();
+  const waitingId = randomUUID();
+  const waiting = createWorktree(f.repository, {
+    ...workspaceWorktreeTarget(waitingId),
+    baseCommit: missingBase,
+    expandLocalSubmodules: true,
+  });
+  assert.equal(waiting.status, "completed", JSON.stringify(waiting));
+  assert.equal(
+    observeWorkspacePlacement(f.root, waitingId, "standalone_task"),
+    null,
+  );
+  assert.equal(
+    placementRefusal(f.root, waitingId),
+    "workspace_submodule_fetch_required",
+  );
+  // 権限のある人がDirectで取得した後は、手元のコピーから展開できる。
+  gitAt(directChild, "fetch", "--quiet", upstream, missing);
+  const fetched = observeWorkspacePlacement(
+    f.root,
+    waitingId,
+    "standalone_task",
+  );
+  assert.equal(fetched?.submodulesPending, true);
+  assert.equal(
+    fetched.expandSubmodules(() => true),
+    "expanded",
+  );
+  assert.deepEqual(
+    observeWorkspacePlacement(f.root, waitingId, "standalone_task")?.submodules,
+    [{ relativePath: "deps/lib", gitKind: "file", gitlinkMatches: true }],
+  );
+
+  // Directの子をgitlinkへ合わせ、Isolationで子の版を進めてマージする。
+  gitAt(directChild, "checkout", "--detach", "--quiet", missing);
+  const advance = (text: string, fetchDirect = true) => {
+    const next = childCommit(text);
+    if (fetchDirect) gitAt(directChild, "fetch", "--quiet", upstream, next);
+    const workspaceId = randomUUID();
+    const target = workspaceWorktreeTarget(workspaceId);
+    const created = createWorktree(f.repository, {
+      ...target,
+      baseCommit: f.git("rev-parse", "HEAD"),
+      expandLocalSubmodules: true,
+    });
+    assert.equal(created.status, "completed", JSON.stringify(created));
+    const isolated = path.join(f.root, target.relativePath);
+    const installed = path.join(isolated, "deps/lib");
+    gitAt(installed, "fetch", "--quiet", upstream, next);
+    gitAt(installed, "checkout", "--detach", "--quiet", next);
+    gitAt(isolated, "add", "--", "deps/lib");
+    gitAt(isolated, "commit", "--quiet", "-m", text);
+    return {
+      next,
+      workspaceId,
+      sourceCommit: gitAt(isolated, "rev-parse", "HEAD"),
+    };
+  };
+  const followed = advance("followed\n");
+  const merged = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    followed.workspaceId,
+    followed.sourceCommit,
+    () => true,
+  );
+  assert.equal(merged.status, "merged", JSON.stringify(merged));
+  assert.equal("staleSubmodules" in merged, false);
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), followed.next);
+
+  // 人が別の版へ動かした子は、マージ後も動かさず未更新として返す。
+  gitAt(directChild, "checkout", "--detach", "--quiet", first);
+  const kept = advance("kept\n");
+  const stale = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    kept.workspaceId,
+    kept.sourceCommit,
+    () => true,
+  );
+  assert.equal(stale.status, "merged", JSON.stringify(stale));
+  assert.deepEqual(stale.status === "merged" ? stale.staleSubmodules : null, [
+    "deps/lib",
+  ]);
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), first);
+
+  // gitlinkどおりの子でも、手元に新しい版が無ければ動かさず未更新として返す。
+  gitAt(directChild, "checkout", "--detach", "--quiet", kept.next);
+  const absentLocally = advance("absent\n", false);
+  const unfetched = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    absentLocally.workspaceId,
+    absentLocally.sourceCommit,
+    () => true,
+  );
+  assert.equal(unfetched.status, "merged", JSON.stringify(unfetched));
+  assert.deepEqual(
+    unfetched.status === "merged" ? unfetched.staleSubmodules : null,
+    ["deps/lib"],
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), kept.next);
+
+  // 子の設定に外部コマンドを起動し得るフィルタがあれば、追従しない。
+  gitAt(directChild, "fetch", "--quiet", upstream, absentLocally.next);
+  gitAt(directChild, "checkout", "--detach", "--quiet", absentLocally.next);
+  const filtered = advance("filtered\n");
+  gitAt(directChild, "config", "filter.fixture.smudge", "false");
+  const withFilter = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    filtered.workspaceId,
+    filtered.sourceCommit,
+    () => true,
+  );
+  assert.equal(withFilter.status, "merged", JSON.stringify(withFilter));
+  assert.deepEqual(
+    withFilter.status === "merged" ? withFilter.staleSubmodules : null,
+    ["deps/lib"],
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), absentLocally.next);
+  gitAt(directChild, "config", "--unset", "filter.fixture.smudge");
+
+  // マージ前に未展開だった子は、次の起動前の展開に委ねて未更新に含めない。
+  gitAt(directChild, "fetch", "--quiet", upstream, filtered.next);
+  gitAt(directChild, "checkout", "--detach", "--quiet", filtered.next);
+  const deferred = advance("deferred\n");
+  f.git("submodule", "deinit", "--force", "--quiet", "--", "deps/lib");
+  const withUnexpanded = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    deferred.workspaceId,
+    deferred.sourceCommit,
+    () => true,
+  );
+  assert.equal(withUnexpanded.status, "merged", JSON.stringify(withUnexpanded));
+  assert.equal("staleSubmodules" in withUnexpanded, false);
+  assert.deepEqual(fs.readdirSync(directChild), []);
+  f.git(
+    "-c",
+    "protocol.file.allow=never",
+    "submodule",
+    "update",
+    "--init",
+    "--no-fetch",
+    "--checkout",
+    "--",
+    "deps/lib",
+  );
+
+  // 作業ツリーの宣言がHEADと違えば、名前の対応を確かめられないため追従しない。
+  const declared = path.join(f.root, ".gitmodules");
+  const declaredBytes = fs.readFileSync(declared);
+  const mismatch = advance("mismatch\n");
+  const beforeMismatch = gitAt(directChild, "rev-parse", "HEAD");
+  fs.appendFileSync(declared, "# local note\n");
+  const withMismatch = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    mismatch.workspaceId,
+    mismatch.sourceCommit,
+    () => true,
+  );
+  fs.writeFileSync(declared, declaredBytes);
+  assert.equal(withMismatch.status, "merged", JSON.stringify(withMismatch));
+  assert.deepEqual(
+    withMismatch.status === "merged" ? withMismatch.staleSubmodules : null,
+    ["deps/lib"],
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), beforeMismatch);
+
+  // 追従の直前に認可を確認できなければ、動かさず未更新として返す。
+  gitAt(directChild, "checkout", "--detach", "--quiet", mismatch.next);
+  const lapsed = advance("lapsed\n");
+  // マージが確定した後に認可が失効した場合を、親HEADの変化で作る。
+  const headBeforeLapse = f.git("rev-parse", "HEAD");
+  const withLapse = mergeRegisteredWorkspaceCommit(
+    f.repository,
+    lapsed.workspaceId,
+    lapsed.sourceCommit,
+    () => f.git("rev-parse", "HEAD") === headBeforeLapse,
+  );
+  assert.equal(withLapse.status, "merged", JSON.stringify(withLapse));
+  assert.deepEqual(
+    withLapse.status === "merged" ? withLapse.staleSubmodules : null,
+    ["deps/lib"],
+  );
+  assert.equal(gitAt(directChild, "rev-parse", "HEAD"), mismatch.next);
 });

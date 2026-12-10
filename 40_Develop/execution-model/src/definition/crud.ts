@@ -5,7 +5,6 @@
  * @boundary 種別共通の入口を維持し、Task・Objectiveそれぞれの記録規則は所有者へ渡す。
  */
 import { randomUUID } from "node:crypto";
-import { observeOpenWorkDecision } from "../decision/crud.ts";
 import {
   captureObjectiveCreation,
   deleteObjectiveAndTasks,
@@ -15,8 +14,6 @@ import {
 } from "../objective/crud.ts";
 import { readIndexedWorkGraph } from "../objective/membership.ts";
 import { loadObjective } from "../objective/record.ts";
-import { observeWorkAttemptResources } from "../recovery/docker-home.ts";
-import { observeAttemptWriteRecovery } from "../recovery/work-write.ts";
 import { withWorkRecordRead } from "../store/access.ts";
 import { absent } from "../store/codec.ts";
 import { isWorkUuid } from "../store/layout.ts";
@@ -38,7 +35,6 @@ import {
   snapshotStateRecord,
 } from "../store/value.ts";
 import {
-  canStartNewWorkAttempt,
   captureTaskCreation,
   deleteTaskAndMembership,
   findIndexedTaskOwner,
@@ -46,15 +42,18 @@ import {
   taskPatchKeys,
   updateTaskDefinition,
 } from "../task/crud.ts";
-import { loadTask } from "../task/record.ts";
+import { loadTask, type WorkTaskRecord } from "../task/record.ts";
 import {
   observeReadyWorkspaceStorage,
   prepareBoundWorkStorage,
 } from "../workspace/prepare.ts";
+import {
+  bindDefinitionDeletionObservations,
+  readTaskDefinitionActions,
+} from "./actions.ts";
 import type {
   ConfirmDefinitionRecovery,
   DefinitionWriteOutcome,
-  ObserveTaskDeletionRecovery,
   WorkCreation,
   WorkDefinitionContent,
   WorkDefinitionPatch,
@@ -141,46 +140,10 @@ export function deleteAuthorizedWorkDefinition(
     authority,
     () => observeWorkRecords(authority.repositoryRoot),
     (store, canWrite, recordUncertainty) => {
-      const observeRecovery: ObserveTaskDeletionRecovery = (
-        taskId,
-        objectiveId,
-        attempts,
-      ) => {
-        const write = observeAttemptWriteRecovery(
-          authority,
-          taskId,
-          attempts,
-          undefined,
-          {
-            objectiveId,
-            isSiblingDeletionComplete: (siblingId) => {
-              if (
-                objectiveId === null ||
-                deletionRecordStatus(store.taskFile(siblingId)) !== "missing"
-              )
-                return false;
-              const owner = store.objectiveFile(objectiveId);
-              if (deletionRecordStatus(owner) !== "present") return false;
-              const { objective } = loadObjective(owner, objectiveId);
-              return (
-                !objective.taskIds.includes(siblingId) &&
-                !objective.dependencies?.some(
-                  ({ taskId, requires }) =>
-                    taskId === siblingId || requires === siblingId,
-                )
-              );
-            },
-          },
-        );
-        return write === "none"
-          ? observeWorkAttemptResources(
-              authority.repositoryRoot,
-              authority.repositoryBinding,
-              taskId,
-              attempts,
-            )
-          : write;
-      };
+      const { recovery, decision } = bindDefinitionDeletionObservations(
+        authority,
+        store,
+      );
       const file =
         kind === "task" ? store.taskFile(id) : store.objectiveFile(id);
       const initial = kind === "task" ? deletionRecordStatus(file) : null;
@@ -201,12 +164,10 @@ export function deleteAuthorizedWorkDefinition(
         { id, kind, objectiveId, deletion: true },
         canWrite,
         (check, markUnconfirmed) => {
-          const decision = (kind: "objective" | "task", id: string) =>
-            observeOpenWorkDecision(authority.repositoryRoot, { kind, id });
           if (kind === "objective")
             return deleteObjectiveAndTasks(
               store,
-              observeRecovery,
+              recovery,
               id,
               check,
               markUnconfirmed,
@@ -214,7 +175,7 @@ export function deleteAuthorizedWorkDefinition(
             );
           return deleteTaskAndMembership(
             store,
-            observeRecovery,
+            recovery,
             id,
             file,
             objectiveId,
@@ -324,13 +285,14 @@ export function updateAuthorizedWorkDefinition(
   );
 }
 
-/** 元の定義と、要求された場合だけTask側の開始案内を返す。 @trace ARCH-000008 */
+/** 元の定義と、要求された場合だけTaskの操作案内を返す。 @trace ARCH-000008 */
 export function readAuthorizedWorkDefinition(
   access: unknown,
   kind: "task" | "objective",
   id: unknown,
   inspectDefinition: (value: WorkDefinitionContent) => boolean,
-  canOfferTaskStart?: () => boolean,
+  canOfferTaskActions?: () => boolean,
+  hasExecutionOwner = true,
 ) {
   const authority = observeWorkDefinitionRepository(access);
   if (!authority || typeof inspectDefinition !== "function")
@@ -342,7 +304,7 @@ export function readAuthorizedWorkDefinition(
     if (absent(file) && check() && absent(file))
       return { status: "missing" } as const;
     let value: WorkDefinitionContent;
-    let task: ReturnType<typeof loadTask>["task"] | undefined;
+    let task: WorkTaskRecord | undefined;
     if (kind === "task") {
       task = loadTask(file, id).task;
       value = Object.freeze({
@@ -365,10 +327,16 @@ export function readAuthorizedWorkDefinition(
     if (!check()) return definitionUnavailable;
     if (inspectDefinition(value) !== true)
       return { status: "blocked", reason: "definition_not_permitted" } as const;
-    const availableActions: readonly "start"[] | undefined =
-      task && canOfferTaskStart
-        ? canOfferTaskStart() && canStartNewWorkAttempt(store, task)
-          ? ["start"]
+    const availableActions =
+      task && canOfferTaskActions
+        ? canOfferTaskActions()
+          ? readTaskDefinitionActions(
+              authority,
+              store,
+              task,
+              check,
+              hasExecutionOwner,
+            )
           : []
         : undefined;
     return {

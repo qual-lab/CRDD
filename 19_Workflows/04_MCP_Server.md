@@ -183,7 +183,7 @@ MCPでは同意時のGitホスト連携を使う。未連携のまま同意し�
 
 Objectiveの進行状況は `crdd.get_objective_progress`、個別の試行は `crdd.get_work_attempt` または `crdd.get_latest_work_attempt` で取得する。HTTPでは、リポジトリ配下の `/objectives/{objectiveId}/progress`、`/tasks/{taskId}/attempts/{attemptId}`、`/tasks/{taskId}/attempts/latest` を使う。照会では実行を開始しない。
 
-Objectiveは `crdd.start_objective` で開始し、一時停止した調停は `crdd.resume_objective` で継続する。単発Taskの未引渡し試行は、同じTaskと作業領域を指定して開始すると再搬送できる。受付結果が不明なら、現在の進捗または試行を確認し、自動再送しない。
+Objectiveは `crdd.start_objective` で開始し、一時停止した調停は `crdd.resume_objective` で継続する。受付済みの試行はServerの取り出し役が起動するため、同じ試行を開始し直す操作はない。受付結果が不明なら、現在の進捗または試行を確認し、自動再送しない。
 
 Objectiveの削除には所属Taskとその試行も含まれる。応答が不明なら自動再送せず、`crdd.list_objectives` またはWorkbenchの実行目標一覧を読み直す。削除中の行を確認したら、同じ `crdd.delete_objective` に元の `repositoryId` と `objectiveId` を指定して残りを削除できる。同じ表示名で作り直しても新しいUUIDになるため、完了済みの削除要求が新しいObjectiveを指すことはない。
 
@@ -237,9 +237,11 @@ OpenAPIからクライアントを生成している場合、操作IDの統一�
 
 分割保存のTaskを実行するには `POST /api/repositories/{repositoryId}/tasks/{taskId}/attempts` に `{"workspaceId":"direct"}` または独立作業のWorkspace IDを送る。202と `Location` は待機行列への登録を示し、実行完了ではない。状態は `Location` のGETで確認する。受付応答を受け取れなかった場合は、開始を自動再送せず `GET …/attempts/latest` で同じTaskの最後の試行を確認する。この照会は、どの要求でその試行が作られたかまでは証明しない。`accepted` はTask側の保存状態で、実行開始を保証しない。
 
-単発Taskにまだ実行へ引き渡されていない待機試行が残っている場合は、元の `workspaceId` を指定して、同じTaskの `POST …/attempts` を明示的に呼ぶ。成功時は既存の試行IDと `resumed: true` が返る。引渡し済みや結果不明の試行はこの操作で起動し直さない。権限のない先頭を後続が追い越したり、Serverの再起動だけで実行を始めたりしない。
+受付済みの待機試行は、Serverの作業領域ごとの取り出し役が起動する。Serverの再起動後も起動時と定期の見回りで取り出すため、同じTaskの `POST …/attempts` を呼び直す必要はない。ただし共有では、開始者の資格を受付の単位（単発Task、またはObjective）と本人ごとにServerのメモリ上にだけ保持するため、再起動・ログアウト・期限切れの後は失効として扱う。MCPのトークンを取り消した場合はMCPで受け付けた単位だけが、ブラウザーの期限切れではブラウザーで受け付けた単位だけが失効する。明示ログアウトは両方を失効させる。同じTaskに未完了の試行がある間の開始は409の `task_in_use` となる。止まった試行を開始し直すには、取り消してから新しい試行を開始する。開始者の権限が失効していれば、その試行は起動前に `start_authorization_lapsed` で終わる。権限を判定できない間は、その試行を据え置いて後続へ進まない。引渡しの後、起動を確定する前に開始者または作業領域・権限を再確認できなかった場合は `start_authorization_unobservable` で終わる。この場合は呼出元へ結果を返さず、同じ作業領域の次の試行は次のきっかけか見回り（前の巡回の終了から1分後）で取り出す。Objectiveの後続を作る段階で失効していれば、後続を作らずにObjectiveを一時停止にし、進捗の `pauseReason` に `start_authorization_lapsed` を返す。本人が `crdd.resume_objective` で継続すれば続きから進み、続けない場合は明示終了で作業領域を解放する。
 
 試行やObjective進捗の照会で `executionObservation: "interrupted"` が返った場合、元の実行プロセスの消失を確認できたが、試行の終了や資源の回収は未確認である。再送・再起動で解消しようとせず、回復の確認に進む。
+
+`executionObservation: "unconfirmed"` で `recoveryId` が返れば、元の起動と照合済みの回復記録への参照である。権限を持つ管理担当者にこの参照を伝え、[停止下の明示回復](01_Coordinator_Runtime.md#wx-lock-stopped-recovery)を確認する。参照が返らない場合、試行IDや別の記録から回復IDを推測しない。
 
 分割保存のTaskは、リポジトリ直下の `GET …/tasks` または `crdd.list_tasks` でIDと所属Objectiveを確認できる。複数ページの場合は `continuation` を次の `cursor` に渡す。一覧の掲載はTaskの実行許可や試行の状態を表さない。
 

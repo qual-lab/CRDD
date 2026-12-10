@@ -13,6 +13,7 @@ import { readIndexedWorkGraph } from "../objective/membership.ts";
 import {
   loadObjective,
   type ObjectiveCoordination,
+  withoutPauseReason,
 } from "../objective/record.ts";
 import { absent, trackWorkPublication } from "../store/codec.ts";
 import { isWorkspaceId, usableRecordId } from "../store/layout.ts";
@@ -676,7 +677,10 @@ export function resumeWorkReview(
             )
               return unavailable();
             if (objective.state === "paused") {
-              const next = { ...objective, state: "running" };
+              const next = {
+                ...withoutPauseReason(objective),
+                state: "running",
+              };
               if (absent(`${objectiveFile}.pending`))
                 publication.write(objectiveFile, observed.bytes, next, check);
               else

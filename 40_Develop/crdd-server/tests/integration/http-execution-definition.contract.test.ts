@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { IncomingMessage, request, ServerResponse } from "node:http";
+import { IncomingMessage, request, Server, ServerResponse } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { Socket } from "node:net";
 import path from "node:path";
@@ -29,9 +29,12 @@ import {
   prepareAuthorizedWorkHandoff,
   readExecutionStorageBinding,
   registerAuthorizedWorkDecision,
+  registerDockerOperation,
   runAuthorizedWorkWorkspaceMutation,
   scanWorkAttemptProcesses,
+  scanOwnedWorkLaunches,
   waitForWorkTimer,
+  type OwnedWorkLaunch,
   type WorkAttemptProcess,
 } from "@qual-lab/crdd-execution-model";
 import { acquireLock } from "@qual-lab/crdd-lock";
@@ -41,8 +44,11 @@ import {
   workspaceWorktreeTarget,
 } from "@qual-lab/crdd-version-control";
 import { contentFixture } from "../../../access-management/tests/integration/storage/fixture.ts";
+import { providerHomesDirectoryCandidate } from "../../../coordinator/src/lifecycle/environment.ts";
 import { captureExecutionProcess } from "../../../coordinator/src/lifecycle/execution-process.ts";
+import { createOwnedOperationDirectories } from "../../../coordinator/src/lifecycle/host.ts";
 import { prepareWorkspaceWorkAttempt } from "../../../coordinator/src/lifecycle/workspace.ts";
+import { useFixtureProviderHomeDirectory } from "../../../coordinator/tests/support/recovery-repository.ts";
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { sourceDeclaration } from "../../../execution-model/tests/support/source-declaration.ts";
 import { startWorkbench } from "../../src/app.ts";
@@ -60,6 +66,10 @@ import {
   prepareWorkDecisionReply,
 } from "../../src/service/decision.ts";
 import { executeWorkAttemptOperation } from "../../src/service/attempt-operation.ts";
+import {
+  identifyWorkServer,
+  observeWorkServerOwner,
+} from "../../src/service/attempt-owner.ts";
 import {
   createWorkStorageTarget,
   resolveLocalWorkAccess,
@@ -108,6 +118,552 @@ const fixtureProjectContext =
         `\n## ${i + 1}. ${name}\n\n### 結論\n\n合成試験。\n\n| 項目 | 内容 |\n|---|---|\n| 試験 | 固定 |\n`,
     )
     .join("");
+
+/** 待受喪失の通知より先に、既存接続からの未発行保存を止める。 @trace PRL-IT-012 */
+test("待受を失った既存接続は、本文を送り終えてもTaskを保存しない", {
+  timeout: 10_000,
+}, async (t) => {
+  const { target } = contentFixture(t);
+  const { directory, manifest } = target;
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.email", "test@example.invalid"],
+  ])
+    execFileSync("git", ["-C", directory, ...args], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
+  const exclude = path.join(directory, ".git", "info", "exclude");
+  fs.mkdirSync(path.dirname(exclude), { recursive: true });
+  fs.writeFileSync(exclude, "# fixture only\n");
+  const nativeListen = Server.prototype.listen;
+  let listener: Server | undefined;
+  const listen = t.mock.method(
+    Server.prototype,
+    "listen",
+    function (this: Server, ...args: unknown[]) {
+      listener = this;
+      return Reflect.apply(nativeListen, this, args);
+    },
+  );
+  const server = await startWorkbench({ workingDirectory: directory, port: 0 });
+  assert.ok(listener);
+  listen.mock.restore();
+  const held = listener;
+  const destination = `${server.baseUrl}/api/repositories/${manifest.repositoryId}/tasks`;
+  const headers = {
+    origin: server.baseUrl,
+    "content-type": "application/json",
+    connection: "close",
+  };
+  const payload = JSON.stringify({
+    title: "保存の対照Task",
+    objectiveId: null,
+    definition: {
+      instruction: "合成の作業",
+      acceptanceCriteria: ["終了"],
+      allowedPaths: ["result.txt"],
+      readPaths: [],
+    },
+  });
+  const tasks = path.join(directory, ".crdd", "works", "tasks");
+  t.after(() => server.close().catch(() => {}));
+  const control = await fetch(destination, {
+    method: "POST",
+    headers,
+    body: payload,
+  });
+  assert.equal(control.status, 201);
+  const { id } = await control.json();
+  assert.deepEqual(fs.readdirSync(tasks), [`${id}.json`]);
+  let bodyRead!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    bodyRead = resolve;
+  });
+  held.prependOnceListener("request", (message) => {
+    message.on("newListener", (event) => {
+      if (event === "readable") bodyRead();
+    });
+  });
+  const outgoing = request(destination, {
+    method: "POST",
+    headers: { ...headers, "content-length": Buffer.byteLength(payload) },
+  });
+  const result = new Promise<number | null>((resolve) => {
+    outgoing.once("response", (reply) => {
+      reply.resume();
+      resolve(reply.statusCode ?? null);
+    });
+    outgoing.once("error", () => resolve(null));
+  });
+  try {
+    outgoing.write(payload.slice(0, 1));
+    await reading;
+    const listenerClosed = new Promise<void>((resolve, reject) =>
+      held.close((error) => (error ? reject(error) : resolve())),
+    );
+    outgoing.end(payload.slice(1));
+    assert.equal(await result, null);
+    await listenerClosed;
+    assert.deepEqual(fs.readdirSync(tasks), [`${id}.json`]);
+    await assert.rejects(server.close(), {
+      message: "workbench_listener_lost",
+    });
+  } finally {
+    outgoing.destroy();
+    await server.close().catch(() => {});
+  }
+});
+
+/** 実待受喪失の後、再起動した見回りが元のHostと未発行Docker段階を回収し公開照会へ返す。 @trace PRL-IT-012 */
+test("待受を失ったServerの元のロックと技術記録を、再起動したServerが回収する", {
+  timeout: 30_000,
+  skip: process.platform !== "win32",
+}, async (t) => {
+  const { target } = contentFixture(t);
+  const { directory, manifest } = target;
+  for (const args of [
+    ["init", "--quiet", "--template="],
+    ["config", "user.email", "test@example.invalid"],
+  ])
+    execFileSync("git", ["-C", directory, ...args], { windowsHide: true });
+  const exclude = path.join(directory, ".git", "info", "exclude");
+  fs.mkdirSync(path.dirname(exclude), { recursive: true });
+  fs.writeFileSync(exclude, ".crdd/\n");
+  useFixtureProviderHomeDirectory(
+    t,
+    directory,
+    providerHomesDirectoryCandidate,
+  );
+  const homeDirectory = providerHomesDirectoryCandidate();
+  assert.ok(homeDirectory);
+  const hostObservation = t.mock.module("../../src/service/attempt-owner.ts", {
+    namedExports: {
+      identifyWorkServer,
+      observeWorkServerOwner,
+      captureWorkServerHost: async () => "a".repeat(64),
+    },
+  });
+  const recoveryFixture: typeof import("../../src/app.ts") = await import(
+    new URL("../../src/app.ts?interruption-recovery-fixture", import.meta.url)
+      .href
+  );
+  hostObservation.restore();
+  const nativeListen = Server.prototype.listen;
+  let listener: Server | undefined;
+  const listen = t.mock.method(
+    Server.prototype,
+    "listen",
+    function (this: Server, ...args: unknown[]) {
+      listener = this;
+      return Reflect.apply(nativeListen, this, args);
+    },
+  );
+  const ownerRun = createWorkAttemptRuns();
+  let launchOwner: OwnedWorkLaunch["owner"] | null | undefined;
+  const first = await recoveryFixture.startWorkbench(
+    { workingDirectory: directory, port: 0 },
+    {
+      ...ownerRun,
+      bindListener(isCurrent, owner) {
+        launchOwner = owner;
+        ownerRun.bindListener?.(isCurrent, owner);
+      },
+    },
+  );
+  t.after(() => first.close().catch(() => {}));
+  listen.mock.restore();
+  assert.ok(listener);
+  assert.ok(launchOwner);
+  const held = listener;
+  const suffix = `/api/repositories/${manifest.repositoryId}/tasks`;
+  const created = await fetch(`${first.baseUrl}${suffix}`, {
+    method: "POST",
+    headers: { origin: first.baseUrl, "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "待受喪失を確認する",
+      objectiveId: null,
+      definition: {
+        instruction: "合成",
+        acceptanceCriteria: ["終了"],
+        allowedPaths: ["result.txt"],
+        readPaths: [],
+      },
+    }),
+  });
+  assert.equal(created.status, 201);
+  const { id: taskId } = await created.json();
+  const access = {
+    root: { directory },
+    principalId: "fixture",
+    launchOwner,
+    revalidate: () => true,
+    confirmWorkspace: () => true,
+  };
+  assert.equal(
+    admitAuthorizedWorkAttempt(
+      access,
+      {
+        requester: { kind: "local", principalId: access.principalId },
+        kind: "task",
+        taskId,
+        workspaceId: "direct",
+      },
+      () => true,
+    ).status,
+    "queued",
+  );
+  const handoff = await prepareAuthorizedWorkHandoff(access, "direct");
+  assert.equal(handoff.status, "prepared");
+  t.after(() => handoff.settle({ cleanup: "unconfirmed" }));
+  const bound = handoff.bindCleanup(() => true);
+  const repository = getRepository(directory);
+  assert.equal(repository.status, "completed");
+  assert.ok(bound);
+  const owned = createOwnedOperationDirectories({
+    root: repository.capability,
+    purpose: "task",
+    workAttempt: {
+      ...handoff.item,
+      workspaceId: "direct",
+      launchGeneration: handoff.launch.reference.generation,
+    },
+    workDefinition: handoff.definition,
+    recordingCurrent: bound.isCurrent,
+    executionCurrent: handoff.launch.assertLive,
+    bindWorkHostOperation: bound.bindHostOperation,
+    acquireWorkHostLock: handoff.acquireTechnicalLock,
+  });
+  assert.ok(owned.hostRecoveryId);
+  const operationId = owned.hostRecoveryId.slice("host-operation.".length);
+  const hostLock = path.join(
+    directory,
+    ".crdd",
+    "lock",
+    `coordinator.host-operation.${operationId}.lock`,
+  );
+  const storage = readExecutionStorageBinding(directory);
+  assert.ok(storage);
+  const docker = registerDockerOperation(
+    {
+      observeRepository: () => ({
+        root: { directory },
+        purpose: "execution",
+        operationId,
+        revalidate: () => true,
+      }),
+    },
+    `${JSON.stringify({
+      schema: "crdd-coordinator/operation-identity/v6",
+      operationNonce: randomUUID(),
+      provider: "claude",
+      consumer: "coordinator",
+      operationId,
+      recoveryCorrelationId: handoff.item.attemptId,
+      executionSelection: {
+        provider: "claude",
+        modelIdentifier: "opus",
+        identifierKind: "alias",
+        reasoningEffort: "low",
+        purpose: "task",
+        catalogIdentity: "a".repeat(64),
+        configIdentity: "b".repeat(64),
+        role: "executor",
+        workType: null,
+        source: "explicit",
+      },
+      taskAttempt: 0,
+      stableLogicalHomeBindingHash: "c".repeat(64),
+      providerHomeIdentityHash: "d".repeat(64),
+      repositoryBinding: storage,
+      ownershipLabel: "crdd.coordinator.runtime=0123456789abcdef",
+      operationMode: "isolated_task",
+      workspaceMountMode: "read_write",
+    })}\n`,
+  );
+  assert.equal(docker.status, "saved");
+  assert.ok(handoff.bindDockerStage(docker.record.operation.recoveryId));
+  const home = "c".repeat(64);
+  const lockName = `executor.provider-home.${home}.lock`;
+  const providerHome = handoff.acquireTechnicalLock(
+    () =>
+      acquireLock({
+        directory: homeDirectory,
+        name: lockName,
+        identity: `provider-home:${home}`,
+      }),
+    docker.record.operation.recoveryId,
+  );
+  assert.equal(providerHome.status, "acquired");
+  assert.equal(providerHome.lock.release(true), true);
+  const observerRuns = createWorkAttemptRuns();
+  const observer = await recoveryFixture.startWorkbench(
+    { workingDirectory: directory, port: 0 },
+    observerRuns,
+  );
+  t.after(() => observer.close());
+  const observationScope = createLocalWorkObservationScope(directory)();
+  const observationTarget = observationScope?.targets[0];
+  assert.ok(observationTarget);
+  const candidates = scanOwnedWorkLaunches(
+    observationTarget,
+    new AbortController().signal,
+  );
+  const candidate = (await candidates.next()).value;
+  await candidates.return(undefined);
+  assert.ok(candidate);
+  await waitForWorkObservation(
+    () => observerRuns.hasUnconfirmedWorkOwner?.(candidate) === true,
+  );
+  const observedResponse = await fetch(
+    `${observer.baseUrl}${suffix}/${taskId}/attempts/latest`,
+    { headers: { connection: "close" } },
+  );
+  assert.equal(observedResponse.status, 200);
+  assert.deepEqual(await observedResponse.json(), {
+    taskId,
+    attemptId: handoff.item.attemptId,
+    workspaceId: "direct",
+    state: "dispatching",
+    executionObservation: "unconfirmed",
+    recoveryId: docker.record.operation.recoveryId,
+    availableActions: [],
+  });
+  const read = resolveLocalWorkAccess(
+    repository.capability,
+    manifest.repositoryId,
+  );
+  assert.ok(read);
+  const records = path.join(directory, ".crdd", "recovery");
+  const dockerRecord = fs
+    .readdirSync(records)
+    .find((name) => name.startsWith("docker-task."));
+  assert.ok(dockerRecord);
+  const dockerFile = path.join(records, dockerRecord);
+  const parkedDocker = path.join(records, "fixture-original");
+  const newStage = path.join(
+    records,
+    `docker-task.${taskId}.${randomUUID()}.${"c".repeat(32)}.json.pending`,
+  );
+  const peerNonce = randomUUID();
+  const peerFile = path.join(
+    records,
+    `docker-task.${taskId}.${peerNonce}.${"c".repeat(32)}.json`,
+  );
+  const peer = JSON.parse(fs.readFileSync(dockerFile, "utf8"));
+  const peerIdentity = {
+    ...JSON.parse(peer.operation.identityJson),
+    operationNonce: peerNonce,
+    operationId: operationId === "OP-123456" ? "OP-123457" : "OP-123456",
+  };
+  peer.operation.identityJson = `${JSON.stringify(peerIdentity)}\n`;
+  peer.operation.identitySha256 = createHash("sha256")
+    .update(peer.operation.identityJson)
+    .digest("hex");
+  peer.operation.recoveryId = `docker-task.${peerNonce}`;
+  const peerBytes = `${JSON.stringify(peer, null, 2)}\n`;
+  fs.writeFileSync(peerFile, peerBytes);
+  let authorized = true;
+  let revokeOnActions = false;
+  let replaceOnPublish = false;
+  let proofRead = false;
+  let mutateDuringAuthorization: (() => void) | undefined;
+  const replaceDocker = () => {
+    const content = fs.readFileSync(dockerFile);
+    fs.renameSync(dockerFile, parkedDocker);
+    fs.writeFileSync(dockerFile, content);
+  };
+  const restoreDocker = () => {
+    if (fs.existsSync(parkedDocker)) {
+      fs.unlinkSync(dockerFile);
+      fs.renameSync(parkedDocker, dockerFile);
+    }
+  };
+  const publish = await prepareWorkAttemptReply(
+    { kind: "local", repository: repository.capability },
+    observerRuns,
+    manifest.repositoryId,
+    {
+      ...read,
+      authorizeWorkRead: () => {
+        if (replaceOnPublish) {
+          replaceOnPublish = false;
+          replaceDocker();
+        }
+        if (proofRead && mutateDuringAuthorization) {
+          const mutate = mutateDuringAuthorization;
+          mutateDuringAuthorization = undefined;
+          mutate();
+        }
+        return authorized && read.authorizeWorkRead();
+      },
+      canOfferWorkActions: () => {
+        if (revokeOnActions) authorized = false;
+        return false;
+      },
+    },
+    { kind: "latest", taskId },
+    new AbortController().signal,
+  );
+  const published = publish();
+  assert.equal(published.kind, "result");
+  assert.equal(published.value.status, "available");
+  assert.equal(
+    "recoveryId" in published.value.value && published.value.value.recoveryId,
+    docker.record.operation.recoveryId,
+  );
+  replaceOnPublish = true;
+  try {
+    const replaced = publish();
+    assert.equal(replaced.kind, "result");
+    assert.equal(replaced.value.status, "available");
+    assert.equal("recoveryId" in replaced.value.value, false);
+    assert.equal(
+      "executionObservation" in replaced.value.value &&
+        replaced.value.value.executionObservation,
+      "unconfirmed",
+    );
+    authorized = false;
+    assert.deepEqual(publish(), { kind: "withheld" });
+  } finally {
+    restoreDocker();
+  }
+  authorized = true;
+  revokeOnActions = true;
+  assert.deepEqual(publish(), { kind: "withheld" });
+  authorized = true;
+  revokeOnActions = false;
+  const open = fs.openSync;
+  for (const mutate of [
+    replaceDocker,
+    () => fs.writeFileSync(newStage, "incomplete"),
+    () => fs.writeFileSync(peerFile, "unconfirmed"),
+  ]) {
+    proofRead = false;
+    mutateDuringAuthorization = mutate;
+    const trackProof = t.mock.method(
+      fs,
+      "openSync",
+      (...args: Parameters<typeof open>) => {
+        if (args[0] === dockerFile) proofRead = true;
+        return open(...args);
+      },
+    );
+    try {
+      const changed = publish();
+      assert.equal(mutateDuringAuthorization, undefined);
+      assert.equal(changed.kind, "result");
+      assert.equal(changed.value.status, "available");
+      assert.equal("recoveryId" in changed.value.value, false);
+      assert.equal(
+        "executionObservation" in changed.value.value &&
+          changed.value.value.executionObservation,
+        "unconfirmed",
+      );
+    } finally {
+      trackProof.mock.restore();
+      restoreDocker();
+      if (fs.existsSync(newStage)) fs.unlinkSync(newStage);
+      fs.writeFileSync(peerFile, peerBytes);
+    }
+    // 置換を戻した後は同じ実体を参照できる。見回りはこの同期区間には再入場しない。
+    const restored = publish();
+    assert.equal(restored.kind, "result");
+    assert.equal(restored.value.status, "available");
+    assert.equal(
+      "recoveryId" in restored.value.value && restored.value.value.recoveryId,
+      docker.record.operation.recoveryId,
+    );
+  }
+  fs.unlinkSync(peerFile);
+  const revokeDuringProof = t.mock.method(
+    fs,
+    "openSync",
+    (...args: Parameters<typeof open>) => {
+      if (args[0] === dockerFile) authorized = false;
+      return open(...args);
+    },
+  );
+  try {
+    assert.deepEqual(publish(), { kind: "withheld" });
+  } finally {
+    revokeDuringProof.mock.restore();
+  }
+  await observer.close();
+  await new Promise<void>((resolve, reject) =>
+    held.close((error) => (error ? reject(error) : resolve())),
+  );
+  await assert.rejects(first.close(), { message: "workbench_listener_lost" });
+  assert.equal(fs.existsSync(owned.root), true);
+  assert.equal(fs.existsSync(hostLock), true);
+
+  const second = await recoveryFixture.startWorkbench({
+    workingDirectory: directory,
+    port: launchOwner.port,
+  });
+  t.after(() => second.close());
+  const endpoint = `${second.baseUrl}${suffix}/${taskId}/attempts/latest`;
+  const recordFile = path.join(
+    directory,
+    ".crdd",
+    "works",
+    "tasks",
+    `${taskId}.json`,
+  );
+  await waitForWorkObservation(
+    () =>
+      JSON.parse(fs.readFileSync(recordFile, "utf8")).attempts[0].interruption
+        ?.phase === "settled",
+    () =>
+      JSON.stringify({
+        phase: JSON.parse(fs.readFileSync(recordFile, "utf8")).attempts[0]
+          .interruption?.phase,
+        hostPresent: fs.existsSync(owned.root),
+        hostLockPresent: fs.existsSync(hostLock),
+        homeLockPresent: fs.existsSync(path.join(homeDirectory, lockName)),
+      }),
+  );
+  assert.equal(handoff.launch.assertLive(), false);
+  assert.equal(fs.existsSync(owned.root), false);
+  assert.equal(fs.existsSync(hostLock), false);
+  assert.equal(fs.existsSync(path.join(homeDirectory, lockName)), false);
+  const response = await fetch(endpoint);
+  assert.equal(response.status, 200);
+  const expected = {
+    taskId,
+    attemptId: handoff.item.attemptId,
+    workspaceId: "direct",
+    state: "terminal",
+    outcome: "interrupted",
+    executionEffects: "unknown",
+    availableActions: [],
+  };
+  assert.deepEqual(await response.json(), expected);
+  const tool = await invokeMcpRequest(
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "crdd.get_latest_work_attempt",
+        arguments: { repositoryId: manifest.repositoryId, taskId },
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion":
+            MCP_COORDINATOR_PROTOCOL_VERSION,
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    },
+    {
+      workAttempts: {
+        runs: createWorkAttemptRuns(),
+        repository: { kind: "local", directory },
+      },
+    },
+    new AbortController().signal,
+  );
+  assert.deepEqual((tool.result as CallToolResult).structuredContent, expected);
+});
 
 /** RESTとMCPで表示名を使い、採番・保存・変更の共通契約を比較する。 @trace PRL-IT-012 */
 test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を変更する", async (t) => {
@@ -275,6 +831,27 @@ test("RESTとMCPは作成IDを受け取らず、採番済みUUIDで表示名を�
     });
     assert.equal(member.status, 201);
     const { id: taskId } = await member.json();
+    const renamedTask = await write("PATCH", `tasks/${taskId}`, {
+      title: "HTTPで改名",
+    });
+    assert.equal(renamedTask.status, 200);
+    assert.deepEqual(await renamedTask.json(), { id: taskId });
+    const changedTask = await write("PATCH", `tasks/${taskId}`, {
+      title: memberTitle,
+      definition: { instruction: "同じ入口で本文も更新" },
+    });
+    assert.equal(changedTask.status, 200);
+    assert.deepEqual(await changedTask.json(), { id: taskId });
+    assert.equal(
+      (await (await fetch(`${base}/tasks/${taskId}`)).json()).definition
+        .instruction,
+      "同じ入口で本文も更新",
+    );
+    const renamedObjective = await write("PATCH", `objectives/${second.id}`, {
+      title: "HTTPでObjectiveを改名",
+    });
+    assert.equal(renamedObjective.status, 200);
+    assert.deepEqual(await renamedObjective.json(), { id: second.id });
     const progressUrl = `${base}/objectives/${second.id}/progress`;
     const progress = await fetch(progressUrl);
     assert.equal(progress.status, 200);
@@ -376,6 +953,7 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
   const attempt = admitAuthorizedWorkAttempt(
     authority,
     {
+      requester: { kind: "local", principalId: access.principalId },
       kind: "task",
       taskId,
       workspaceId,
@@ -844,9 +1422,9 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
           );
           const runs = {
             ...createWorkAttemptRuns(),
-            continueAfter() {
+            wake() {
               reservations++;
-              return Promise.resolve();
+              return true;
             },
           };
           try {
@@ -925,9 +1503,9 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
             scope,
             {
               ...createWorkAttemptRuns(),
-              continueAfter() {
+              wake() {
                 reservations++;
-                return Promise.resolve();
+                return true;
               },
             },
             repositoryId,
@@ -981,9 +1559,12 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
     const scheduled: object[] = [];
     const runs = {
       ...createWorkAttemptRuns(),
-      continueAfter: (owner: object) => {
-        scheduled.push(owner);
-        return Promise.resolve();
+      wake: (target: Readonly<{ directory: string; workspaceId: string }>) => {
+        scheduled.push({
+          directory: target.directory,
+          workspaceId: target.workspaceId,
+        });
+        return true;
       },
     };
     const applied = await executeServerWorkDecision(
@@ -1003,13 +1584,9 @@ test("判断の一覧と個別取得はRESTとMCPで同じ本人・対象・ペ�
       await executeServerWorkDecision(scope, runs, repositoryId, access, apply),
       applied,
     );
+    // 適用は取り出し役を一度起こすだけで、試行の起動は取り出し役の評価に任せる。
     assert.deepEqual(scheduled, [
-      {
-        ...basis,
-        repositoryId,
-        directory: access.root.directory,
-        principalId: access.principalId,
-      },
+      { directory: access.root.directory, workspaceId },
     ]);
     const accepted = fs.readFileSync(queue);
     const handoffAccess = { ...authority, confirmWorkspace: () => true };
@@ -1102,13 +1679,18 @@ function seedWorkInterruptionTarget(
   return () => [task, queue, lock].map((file) => fs.readFileSync(file));
 }
 
-async function waitForWorkObservation(observed: () => boolean) {
+async function waitForWorkObservation(
+  observed: () => boolean,
+  describe?: () => string,
+) {
   const deadline = performance.now() + 10_000;
-  while (performance.now() < deadline) {
+  for (;;) {
+    // 同期の保存処置でタイマー配送が遅れても、起床時には確定版を先に照会する。
     if (observed()) return;
+    if (performance.now() >= deadline) break;
     await waitForWorkTimer(15);
   }
-  assert.fail("監視結果が確定しなかった");
+  assert.fail(describe?.() ?? "監視結果が確定しなかった");
 }
 
 async function readObservationFixtures(
@@ -1122,6 +1704,167 @@ async function readObservationFixtures(
     candidates.push(candidate);
   return candidates;
 }
+
+/** 見回りの保全と確定を同じ実保存・公開取得で照合する。 @trace PRL-IT-012 */
+test("見回りはServerの観測不能を保持し、接続拒否の後だけ元の試行を中断確定する", async (t) => {
+  const { target: repository } = contentFixture(t);
+  const directory = repository.directory;
+  execFileSync(
+    "git",
+    ["-C", directory, "config", "user.email", "test@example.invalid"],
+    { windowsHide: true, stdio: "pipe" },
+  );
+  seedWorkInterruptionTarget(directory, {
+    pid: 42,
+    host: "a".repeat(64),
+    boot: "100",
+    started: "120",
+  });
+  fs.mkdirSync(path.join(directory, ".crdd", "recovery"));
+  const scope = createLocalWorkObservationScope(directory);
+  const target = scope()?.targets[0];
+  assert.ok(target);
+  const name = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
+  const dispatch = acquireLock({
+    directory: path.join(directory, ".crdd", "lock"),
+    name,
+    identity: `${target.binding}:${name}`,
+  });
+  assert.equal(dispatch.status, "acquired");
+  const { generation, fileIdentity, directoryIdentity } =
+    dispatch.lock.reference;
+  assert.ok(fileIdentity);
+  const file = path.join(
+    directory,
+    ".crdd",
+    "works",
+    "tasks",
+    `${watchedTaskId}.json`,
+  );
+  const task = JSON.parse(fs.readFileSync(file, "utf8"));
+  const owner = {
+    instanceId: randomUUID(),
+    hostId: "a".repeat(64),
+    address: "127.0.0.1",
+    port: 1234,
+  } as const;
+  Object.assign(task.attempts[0], {
+    launchGeneration: generation,
+    launchOwner: owner,
+    launchDispatch: {
+      file: `${fileIdentity.device}:${fileIdentity.inode}`,
+      directory: `${directoryIdentity.device}:${directoryIdentity.inode}`,
+    },
+  });
+  delete task.attempts[0].launchProcess;
+  fs.writeFileSync(file, `${JSON.stringify(task, null, 2)}\n`);
+  assert.equal(dispatch.lock.release(true), true);
+  const launched = scanOwnedWorkLaunches(target, new AbortController().signal);
+  const candidate = (await launched.next()).value;
+  await launched.return(undefined);
+  assert.ok(candidate);
+  let unreachable = false;
+  const monitor = startWorkMonitoring(scope, {
+    intervalMs: 15,
+    recovery: {
+      owner: { ...owner, instanceId: randomUUID() },
+      observe: async () => (unreachable ? "interrupted" : "unknown"),
+    },
+  });
+  try {
+    await waitForWorkObservation(() => monitor.hasUnconfirmedOwner(candidate));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), task);
+    assert.equal(
+      fs.existsSync(path.join(directory, ".crdd", "lock", name)),
+      true,
+    );
+    const located = getRepository(directory);
+    assert.equal(located.status, "completed");
+    const access = resolveLocalWorkAccess(
+      located.capability,
+      repository.manifest.repositoryId,
+    );
+    assert.ok(access);
+    const status = await executeWorkAttemptOperation(
+      access,
+      { kind: "latest", taskId: watchedTaskId },
+      true,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      monitor.hasUnconfirmedOwner,
+    );
+    assert.equal(status.status, "available");
+    assert.ok("executionObservation" in status.value);
+    assert.equal(status.value.executionObservation, "unconfirmed");
+    unreachable = true;
+    await waitForWorkObservation(
+      () =>
+        JSON.parse(fs.readFileSync(file, "utf8")).attempts[0].outcome ===
+        "interrupted",
+    );
+    const server = await startWorkbench({
+      workingDirectory: directory,
+      port: 0,
+    });
+    try {
+      const result = await fetch(
+        `${server.baseUrl}/api/repositories/${repository.manifest.repositoryId}/tasks/${watchedTaskId}/attempts/latest`,
+      );
+      assert.equal(result.status, 200);
+      const response = await result.json();
+      assert.deepEqual(response, {
+        taskId: watchedTaskId,
+        attemptId: "watched-attempt",
+        workspaceId: "direct",
+        state: "terminal",
+        outcome: "interrupted",
+        executionEffects: "unknown",
+        availableActions: [],
+      });
+      const tool = await invokeMcpRequest(
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "crdd.get_latest_work_attempt",
+            arguments: {
+              repositoryId: repository.manifest.repositoryId,
+              taskId: watchedTaskId,
+            },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion":
+                MCP_COORDINATOR_PROTOCOL_VERSION,
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        },
+        {
+          workAttempts: {
+            runs: createWorkAttemptRuns(),
+            repository: { kind: "local", directory },
+          },
+        },
+        new AbortController().signal,
+      );
+      assert.deepEqual(
+        (tool.result as CallToolResult).structuredContent,
+        response,
+      );
+      assert.equal(
+        fs.existsSync(path.join(directory, ".crdd", "lock", name)),
+        false,
+      );
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await monitor.close();
+  }
+});
 
 test("共有の中断監視は利用者なしで登録済み試行を巡回し、登録解除で結果を失効させる", async (t) => {
   const fixture = contentFixture(t);
@@ -1435,13 +2178,10 @@ test("Queueロックが残っても元の引渡しを保全してServerを閉じ
     principalId: access.principalId,
     revalidate: access.authorizeWorkWrite,
   };
+  const requester = { kind: "local", principalId: access.principalId } as const;
   const admitted = admitAuthorizedWorkAttempt(
     authority,
-    {
-      kind: "task",
-      taskId,
-      workspaceId,
-    },
+    { requester, kind: "task", taskId, workspaceId },
     () => true,
   );
   assert.equal(admitted.status, "queued");
@@ -1449,13 +2189,36 @@ test("Queueロックが残っても元の引渡しを保全してServerを閉じ
   const area = path.join(directory, ".crdd");
   const queueFile = path.join(area, "workspaces", workspaceId, "queue.json");
   const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
-  const runOwner = {
-    directory,
-    repositoryId,
-    principalId: access.principalId,
-    ...attempt,
-  };
-  const runs = createWorkAttemptRuns();
+  const entered = deferred<{
+    handoff: ReturnType<typeof prepareAuthorizedWorkHandoff>;
+  }>();
+  let authorized = true;
+  // 取り出し役の評価だけを差し替え、開始者本人の判定と引渡しは実処理を使う。
+  const runs = createWorkAttemptRuns({
+    evaluate: async () => async (_reader, received, signal, judge) => {
+      assert.equal(received, workspaceId);
+      const judged = await judge(requester, signal, { kind: "task", taskId });
+      if (judged.status !== "allowed") return { status: "deferred" };
+      try {
+        const handoff = prepareAuthorizedWorkHandoff(
+          {
+            ...judged.access,
+            revalidate: () => authorized && judged.access.revalidate(),
+            confirmWorkspace: () => true,
+          },
+          workspaceId,
+          attempt,
+          "standalone",
+          signal,
+        );
+        entered.resolve({ handoff });
+        await handoff;
+        return { status: "deferred" };
+      } finally {
+        await judged.release?.();
+      }
+    },
+  });
   const server = await startWorkbench({ workingDirectory: directory }, runs);
   const guard = acquireLock({
     directory: path.join(area, "lock"),
@@ -1463,34 +2226,18 @@ test("Queueロックが残っても元の引渡しを保全してServerを閉じ
     identity: "fixture-held-queue",
   });
   const deadline = new AbortController();
-  let authorized = true;
   try {
     assert.equal(guard.status, "acquired");
-    const entered = deferred<{
-      handoff: ReturnType<typeof prepareAuthorizedWorkHandoff>;
-    }>();
-    const completion = runs.run(runOwner, async (signal, _bind, current) => {
-      const handoff = prepareAuthorizedWorkHandoff(
-        {
-          ...authority,
-          revalidate: () => authorized && current() && authority.revalidate(),
-          confirmWorkspace: () => true,
-        },
+    assert.equal(
+      runs.wake({
+        repositoryId,
+        directory,
         workspaceId,
-        attempt,
-        "standalone",
-        signal,
-      );
-      entered.resolve({ handoff });
-      await handoff;
-    });
-    assert.ok(completion);
-    const { handoff } = await Promise.race([
-      entered.promise,
-      completion.then(() =>
-        assert.fail("Server run did not enter the handoff"),
-      ),
-    ]);
+        source: { kind: "local", repository: repository.capability },
+      }),
+      true,
+    );
+    const { handoff } = await entered.promise;
     const taskBefore = fs.readFileSync(taskFile);
     const queueBefore = fs.readFileSync(queueFile);
     const [claimed] = JSON.parse(taskBefore.toString("utf8")).attempts;
@@ -1742,7 +2489,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       kind: "admit",
       input: { kind: "task", taskId, workspaceId: "direct" },
     }),
-    { status: "queued", taskId, attemptId, resumed: true },
+    // 単発Taskの再受付は撤去済み。未引渡しの試行が残る間は新しい受付を拒む。
+    { status: "blocked", reason: "task_in_use" },
   );
   assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [
     { taskId, attemptId },
@@ -1782,7 +2530,55 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
   assert.deepEqual(fs.readFileSync(file), original);
   assert.deepEqual(fs.readFileSync(exclude), prepared);
   fs.writeFileSync(manifest, JSON.stringify(manifestValue));
-  const workRuns = createWorkAttemptRuns();
+  // 既定はCoordinatorの評価を使う。起動中の試行を作る区間だけ、評価を試験の代役へ切り替える。
+  type EvaluateWorkspace =
+    typeof import("@qual-lab/crdd-coordinator").evaluateWorkspaceHead;
+  let evaluateOverride: EvaluateWorkspace | undefined;
+  const workRuns = createWorkAttemptRuns({
+    evaluate: async () => {
+      const { evaluateWorkspaceHead } = await import(
+        "@qual-lab/crdd-coordinator"
+      );
+      return (...args) => (evaluateOverride ?? evaluateWorkspaceHead)(...args);
+    },
+  });
+  // 指定の試行を一度だけ起動済みとして返し、取り出し役に取消先を持たせる。
+  const startOwnedAttempt = (
+    owned: Readonly<{ taskId: string; attemptId: string }>,
+    principalId: string,
+    isCancellable: () => boolean,
+    run: (signal: AbortSignal) => Promise<void>,
+  ) => {
+    const received = deferred<AbortSignal>();
+    const completed = deferred<void>();
+    let evaluations = 0;
+    evaluateOverride = async (_reader, workspaceId, signal) => {
+      if (evaluations++ > 0) return { status: "empty" };
+      received.resolve(signal);
+      return {
+        status: "started",
+        isCancellable,
+        target: { ...owned, workspaceId },
+        principalId,
+        completion: run(signal)
+          .then(() => ({ status: "settled" }) as const)
+          .finally(() => {
+            evaluateOverride = undefined;
+            completed.resolve();
+          }),
+      };
+    };
+    assert.equal(
+      workRuns.wake({
+        repositoryId: manifestValue.repositoryId,
+        directory: root,
+        workspaceId: "direct",
+        source: { kind: "local", repository: repo.capability },
+      }),
+      true,
+    );
+    return { signal: received.promise, completed: completed.promise };
+  };
   const invokeWorkTool = (name: string, args: object, signal: AbortSignal) =>
     invokeMcpRequest(
       {
@@ -1807,7 +2603,6 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       signal,
     );
   const finishActive = deferred<void>();
-  const finishPreparation = deferred<void>();
   const http = await startWorkbench({ workingDirectory: root }, workRuns);
   const endpoint = `${http.baseUrl}/api/repositories/${manifestValue.repositoryId}`;
   const write = (resource: string, value: unknown, method = "POST") =>
@@ -1816,6 +2611,66 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       headers: { "Content-Type": "application/json", Origin: http.baseUrl },
       body: JSON.stringify(value),
     });
+  const expectWorkConflict = async (
+    resource: string,
+    body: object,
+    tool: string,
+    args: object,
+    status: 409 | 503,
+    error: string,
+    reason: string,
+    records: readonly string[],
+  ) => {
+    const files = [queue, ...records];
+    const readRecords = () =>
+      files.map((filename) => fs.readFileSync(filename));
+    const before = readRecords();
+    const unexpectedDispatch = () => {
+      assert.fail("拒否した要求は実行を予約しない");
+    };
+    const dispatch = t.mock.method(workRuns, "wake", unexpectedDispatch);
+    const assertUnchanged = () => {
+      assert.equal(dispatch.mock.callCount(), 0);
+      assert.deepEqual(readRecords(), before);
+    };
+    try {
+      const response = await write(resource, body);
+      const details = { status: "blocked", reason };
+      assert.equal(response.status, status, resource);
+      assert.equal(
+        response.headers.get("Retry-After"),
+        status === 503 ? "1" : null,
+      );
+      assert.deepEqual(await response.json(), { error, details });
+      assertUnchanged();
+      const result = (await invokeWorkTool(`crdd.${tool}`, args, signal.signal))
+        .result as CallToolResult;
+      assert.equal(result.isError, true, tool);
+      assert.deepEqual(result.structuredContent, details);
+      assertUnchanged();
+    } finally {
+      dispatch.mock.restore();
+    }
+  };
+  const withHeldWorkLock = async (
+    kind: "task" | "objective",
+    id: string,
+    check: () => Promise<void>,
+  ) => {
+    const key = createHash("sha256").update(id).digest("hex");
+    const held = acquireLock({
+      directory: path.join(root, ".crdd", "lock"),
+      name: `execution-model.${kind}.${key}.lock`,
+      identity: "work-contention-transport-fixture",
+    });
+    assert.equal(held.status, "acquired");
+    try {
+      await check();
+      assert.equal(held.lock.assertLive(), true);
+    } finally {
+      assert.equal(held.lock.release(), true);
+    }
+  };
   try {
     const objectivesUrl = `${endpoint}/objectives`;
     const workspaceRegistrations = `${endpoint}/workspaces`;
@@ -2989,7 +3844,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.deepEqual(await read.json(), {
       kind: "task",
       ...draft,
-      availableActions: ["start"],
+      availableActions: ["start", "rename", "update", "delete"],
     });
     await t.test(
       "Taskの応答公開前に書込み権限を失っても定義は返す",
@@ -3004,7 +3859,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         const value = { kind: "task", ...draft };
         assert.deepEqual(publish(), {
           status: "available",
-          value: { ...value, availableActions: ["start"] },
+          value: {
+            ...value,
+            availableActions: ["start", "rename", "update", "delete"],
+          },
         });
         canStart = false;
         assert.deepEqual(publish(), {
@@ -3022,7 +3880,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       ...objective,
       taskIds: [draft.id],
       dependencies: [],
-      availableActions: [],
+      availableActions: ["rename", "update", "delete"],
     });
     await t.test(
       "定義の部分更新はRESTとMCPで共通で、試行中の定義は変更しない",
@@ -3041,7 +3899,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             kind: "task",
             ...draft,
             definition: { ...draft.definition, ...taskPatch },
-            availableActions: ["start"],
+            availableActions: ["start", "rename", "update", "delete"],
           },
         );
         const objectivePatch = { purpose: "部分更新した目的" };
@@ -3064,7 +3922,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
             taskIds: [draft.id],
             dependencies: [],
             definition: { ...objective.definition, ...objectivePatch },
-            availableActions: [],
+            availableActions: ["rename", "update", "delete"],
           },
         );
         const saved = fs.readFileSync(file);
@@ -3089,6 +3947,36 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         assert.equal(inUseMcp.isError, true);
         assert.deepEqual(inUseMcp.structuredContent, refusal.details);
         assert.deepEqual(fs.readFileSync(file), saved);
+        const current = await (
+          await fetch(`${endpoint}/tasks/${taskId}`)
+        ).json();
+        assert.deepEqual(current.availableActions, ["rename"]);
+        const currentMcp = (
+          await invokeWorkTool(
+            "crdd.get_task",
+            { taskId },
+            new AbortController().signal,
+          )
+        ).result as CallToolResult;
+        assert.equal(currentMcp.isError, false);
+        assert.deepEqual(currentMcp.structuredContent, current);
+        const renamed = await write(
+          `tasks/${taskId}`,
+          { title: "試行中の表示名変更" },
+          "PATCH",
+        );
+        assert.equal(renamed.status, 200);
+        assert.deepEqual(await renamed.json(), { id: taskId });
+        const renamedRecord = JSON.parse(fs.readFileSync(file, "utf8"));
+        assert.deepEqual(renamedRecord, {
+          ...JSON.parse(saved.toString()),
+          title: "試行中の表示名変更",
+        });
+        assert.equal(
+          (await write(`tasks/${taskId}`, { title: current.title }, "PATCH"))
+            .status,
+          200,
+        );
         assert.equal(
           (await write(`tasks/${draft.id}`, { definition: {} }, "PATCH"))
             .status,
@@ -3122,6 +4010,11 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         });
         assert.equal(dependentResponse.status, 201);
         const dependent = await dependentResponse.json();
+        assert.deepEqual(
+          (await (await fetch(`${endpoint}/tasks/${draft.id}`)).json())
+            .availableActions,
+          ["start", "rename", "update"],
+        );
         const refusal = await remove(`tasks/${draft.id}`);
         assert.equal(refusal.status, 409);
         const { details } = await refusal.json();
@@ -3283,7 +4176,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         taskId,
         attemptId,
         workspaceId: "direct",
-        availableActions: ["cancel", "start"],
+        availableActions: ["cancel"],
         state: "accepted",
       });
       assert.equal(fs.existsSync(queue), false);
@@ -3430,7 +4323,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           );
           assert.equal(progress.status, 200);
           const value = await progress.json();
-          assert.deepEqual(value.availableActions, ["pause"]);
+          assert.deepEqual(value.availableActions, ["rename", "pause"]);
           assert.deepEqual(value.tasks, [
             {
               taskId: first.taskId,
@@ -3558,6 +4451,38 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       signal.signal,
     );
     assert.ok(executionAccess);
+    const cancelResource = (id: string) =>
+      `tasks/${taskId}/attempts/${id}/cancel`;
+    const attemptConflict = (
+      action: "start" | "cancel",
+      status: 409 | 503,
+      error: string,
+      reason = error,
+    ) =>
+      expectWorkConflict(
+        action === "start"
+          ? `tasks/${taskId}/attempts`
+          : cancelResource(attemptId),
+        action === "start" ? { workspaceId: "direct" } : {},
+        `${action}_work_attempt`,
+        {
+          taskId,
+          ...(action === "start" ? { workspaceId: "direct" } : { attemptId }),
+        },
+        status,
+        error,
+        reason,
+        [file],
+      );
+    await t.test(
+      "試行の開始・取消は短期ロック競合なら両入口で再試行を案内する",
+      async () => {
+        await withHeldWorkLock("task", taskId, async () => {
+          await attemptConflict("start", 503, "lock_contended");
+          await attemptConflict("cancel", 503, "lock_contended");
+        });
+      },
+    );
     const handoff = await prepareWorkspaceWorkAttempt(
       {
         root: executionAccess.root,
@@ -3567,39 +4492,29 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       "direct",
     );
     assert.equal(handoff.status, "prepared");
-    const cancelResource = (id: string) =>
-      `tasks/${taskId}/attempts/${id}/cancel`;
-    const inFlight = await write(cancelResource(attemptId), {});
-    assert.equal(inFlight.status, 409);
-    assert.equal(inFlight.headers.has("Retry-After"), false);
-    const inFlightError = await inFlight.json();
-    assert.equal(inFlightError.error, "work_attempt_not_cancellable");
-    assert.equal(inFlightError.details.status, "blocked");
-    assert.ok(typeof inFlightError.details.reason === "string");
-    const inFlightTool = await invokeWorkTool(
-      "crdd.cancel_work_attempt",
-      { taskId, attemptId },
-      signal.signal,
-    );
-    const inFlightToolResult = inFlightTool.result as CallToolResult;
-    assert.equal(inFlightToolResult.isError, true);
-    assert.deepEqual(
-      inFlightToolResult.structuredContent,
-      inFlightError.details,
-    );
-    const received = deferred<AbortSignal>();
-    let executorCurrent = true;
-    const owned = workRuns.run(
-      {
-        repositoryId: manifestValue.repositoryId,
-        directory: root,
-        principalId: executionAccess.principalId,
-        taskId,
-        attemptId,
+    await t.test(
+      "引渡し済み試行の開始・取消は両入口で状態の衝突になる",
+      async () => {
+        await attemptConflict(
+          "start",
+          409,
+          "work_attempt_not_ready",
+          "task_in_use",
+        );
+        await attemptConflict(
+          "cancel",
+          409,
+          "work_attempt_not_cancellable",
+          "attempt_not_cancellable",
+        );
       },
-      async (activeSignal, markStarted) => {
-        markStarted(() => executorCurrent);
-        received.resolve(activeSignal);
+    );
+    let executorCurrent = true;
+    const owned = startOwnedAttempt(
+      { taskId, attemptId },
+      executionAccess.principalId,
+      () => executorCurrent,
+      async () => {
         await finishActive.promise;
         assert.equal(
           (await handoff.settle({ cleanup: "confirmed", outcome: "cancelled" }))
@@ -3608,8 +4523,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         );
       },
     );
-    assert.ok(owned);
-    const activeSignal = await received.promise;
+    const activeSignal = await owned.signal;
     const acceptedCancel = await write(cancelResource(attemptId), {});
     assert.equal(acceptedCancel.status, 202);
     assert.equal(
@@ -3629,7 +4543,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     const lateCancel = await write(cancelResource(attemptId), {});
     assert.equal(lateCancel.status, 409);
     finishActive.resolve();
-    await owned;
+    await owned.completed;
     const terminal = await fetch(attemptUrl);
     assert.equal(terminal.status, 200);
     assert.deepEqual(await terminal.json(), {
@@ -3739,13 +4653,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
                 assert.deepEqual(fs.readFileSync(file), savedTask);
                 assert.deepEqual(fs.readFileSync(queue), savedQueue);
               };
-              const run = context.mock.method(workRuns, "run", () =>
-                assert.fail("試行の照会から新しい実行を開始した"),
-              );
-              const continueAfter = context.mock.method(
-                workRuns,
-                "continueAfter",
-                () => assert.fail("試行の照会から継続を予約した"),
+              const run = context.mock.method(workRuns, "wake", () =>
+                assert.fail("試行の照会から取り出し役を起こした"),
               );
               const urls = [attemptUrl, latestAttemptUrl];
               const checkAuthorized = async () => {
@@ -3785,7 +4694,6 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               }
               await checkAuthorized();
               assert.equal(run.mock.callCount(), 0);
-              assert.equal(continueAfter.mock.callCount(), 0);
             },
           );
       }
@@ -3861,22 +4769,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       reason: "change",
     });
     assert.equal(invalidCancel.status, 400);
-    const preparing = deferred<AbortSignal>();
-    const queuedRun = workRuns.run(
-      {
-        repositoryId: manifestValue.repositoryId,
-        directory: root,
-        principalId: executionAccess.principalId,
-        taskId,
-        attemptId: next.attemptId,
-      },
-      async (preparingSignal) => {
-        preparing.resolve(preparingSignal);
-        await finishPreparation.promise;
-      },
-    );
-    assert.ok(queuedRun);
-    const preparingSignal = await preparing.promise;
+    // 引渡し前の試行は取り出し役の取消先を持たず、保存の取消だけで閉じる。
     for (let i = 0; i < 2; i++) {
       const cancelled = await write(cancelResource(next.attemptId), {});
       assert.equal(cancelled.status, 200);
@@ -3886,9 +4779,6 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         attemptId: next.attemptId,
       });
     }
-    assert.equal(preparingSignal.aborted, false);
-    finishPreparation.resolve();
-    await queuedRun;
     assert.deepEqual(
       await (
         await fetch(`${endpoint}/tasks/${taskId}/attempts/${next.attemptId}`)
@@ -3903,11 +4793,26 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
-    // 実設定がないためProviderは起動せず、保存済み受付と再搬送の契約だけを実HTTPで確認する。
+    // 実設定がないためProviderは起動しない。AIの選定を確定できない試行は起動せず失敗で閉じるため、
+    // 試験側で実行枠を保持し、引渡しを止めたまま保存済み受付と照会の契約だけを実HTTPで確認する。
     assert.equal(
       fs.existsSync(path.join(root, ".crdd", "config", "ai-selection.json")),
       false,
     );
+    const holdDispatch = () => {
+      const dispatchTarget =
+        createLocalWorkObservationScope(root)()?.targets[0];
+      assert.ok(dispatchTarget);
+      const dispatchName = `execution-model.dispatch.${createHash("sha256").update("direct").digest("hex")}.lock`;
+      const held = acquireLock({
+        directory: path.join(root, ".crdd", "lock"),
+        name: dispatchName,
+        identity: `${dispatchTarget.binding}:${dispatchName}`,
+      });
+      assert.equal(held.status, "acquired");
+      return held.lock;
+    };
+    let heldDispatch = holdDispatch();
     const attemptsResource = `tasks/${taskId}/attempts`;
     assert.equal(
       (await write(attemptsResource, { workspaceId: "other" })).status,
@@ -3943,24 +4848,27 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     };
     const latest = await fetch(latestUrl);
     assert.equal(latest.status, 200);
+    // 実行枠を試験が保持しているため、待機理由は照会時に作業領域の使用中と導出される。
     assert.deepEqual(await latest.json(), {
       taskId,
       attemptId: entry.attemptId,
       workspaceId: "direct",
-      availableActions: ["cancel", "start"],
+      availableActions: ["cancel"],
       state: "accepted",
+      waitingReason: "workspace_busy",
     });
     assert.equal((await fetch(latestUrl, { method: "HEAD" })).status, 200);
     assert.equal(Object.hasOwn(entry, "resumed"), false);
-    // 待機中の同じ試行が再引渡しできても、新規試行には案内しない。
-    await checkTaskActions([]);
-    fs.writeFileSync(queue, "[]\n");
-    const resumed = await write(attemptsResource, {
+    // 待機中の試行がある間は新規試行を案内せず、同じ作業領域の開始も受け付けない。
+    await checkTaskActions(["rename"]);
+    const repeatedStart = await write(attemptsResource, {
       workspaceId: "direct",
     });
-    assert.equal(resumed.status, 202);
-    assert.equal(resumed.headers.get("Location"), locationOfAttempt);
-    assert.deepEqual(await resumed.json(), { ...entry, resumed: true });
+    assert.equal(repeatedStart.status, 409);
+    assert.deepEqual(await repeatedStart.json(), {
+      error: "work_attempt_not_ready",
+      details: { status: "blocked", reason: "task_in_use" },
+    });
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [
       { taskId, attemptId: entry.attemptId },
     ]);
@@ -3968,7 +4876,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       (await write(cancelResource(entry.attemptId), {})).status,
       200,
     );
-    await checkTaskActions(["start"]);
+    assert.equal(heldDispatch.release(), true);
+    await checkTaskActions(["start", "rename", "update", "delete"]);
     const mcpRequest = new AbortController();
     const workMcp = (name: string, args: object, signal = mcpRequest.signal) =>
       invokeWorkTool(
@@ -5050,6 +5959,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       true,
     );
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), []);
+    // 単発Task・Objectiveの受付済みの待機を観測する区間は、引渡しの直前まで実行枠を保持する。
+    heldDispatch = holdDispatch();
     const startedTool = await workMcp("crdd.start_work_attempt", {
       workspaceId: "direct",
     });
@@ -5068,18 +5979,22 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       taskId,
       attemptId: toolEntry.attemptId,
       workspaceId: "direct",
-      availableActions: ["cancel", "start"],
+      availableActions: ["cancel"],
       state: "accepted",
+      waitingReason: "workspace_busy",
     });
     const nextSignal = new AbortController().signal;
-    const resumedTool = await workMcp(
-      "crdd.start_work_attempt",
-      { workspaceId: "direct" },
-      nextSignal,
-    );
-    assert.deepEqual((resumedTool.result as CallToolResult).structuredContent, {
-      ...toolEntry,
-      resumed: true,
+    const repeatedTool = (
+      await workMcp(
+        "crdd.start_work_attempt",
+        { workspaceId: "direct" },
+        nextSignal,
+      )
+    ).result as CallToolResult;
+    assert.equal(repeatedTool.isError, true);
+    assert.deepEqual(repeatedTool.structuredContent, {
+      status: "blocked",
+      reason: "task_in_use",
     });
     assert.deepEqual(JSON.parse(fs.readFileSync(queue, "utf8")), [
       { taskId, attemptId: toolEntry.attemptId },
@@ -5223,10 +6138,10 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               nextSignal,
             )
           ).result as CallToolResult;
-          assert.equal(same.isError, false);
+          assert.equal(same.isError, true);
           assert.deepEqual(same.structuredContent, {
-            ...accepted,
-            resumed: true,
+            status: "blocked",
+            reason: "task_in_use",
           });
           assert.equal(
             (await write(cancelResource(accepted.attemptId), {})).status,
@@ -5257,6 +6172,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         workspaceId: "direct",
         availableActions: [],
         state: "accepted",
+        // 試験が実行枠を保持している区間なので、照会時に使用中と導出される。
+        waitingReason: "workspace_busy",
       },
     );
     const same = await write(objectiveStart, { workspaceId: "direct" });
@@ -5299,7 +6216,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     const progressUrl = `${endpoint}/objectives/${objective.id}/progress`;
     const expectedProgress = {
       objectiveId: objective.id,
-      availableActions: [],
+      availableActions: ["rename"],
       coordinationState: "waiting",
       workspaceId: "direct",
       tasks: [
@@ -5325,13 +6242,52 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     ).result as CallToolResult;
     assert.equal(mcpProgress.isError, false);
     assert.deepEqual(mcpProgress.structuredContent, expectedProgress);
+    const objectiveConflict = (
+      target: { id: string; taskId: string },
+      action: "pause" | "end" | "resume",
+      status: 409 | 503,
+      reason: string,
+    ) =>
+      expectWorkConflict(
+        `objectives/${target.id}/${action}`,
+        {},
+        `${action}_objective`,
+        { objectiveId: target.id },
+        status,
+        status === 503 ? "lock_contended" : "work_attempt_not_ready",
+        reason,
+        [
+          path.join(works, "objectives", `${target.id}.json`),
+          path.join(works, "tasks", `${target.taskId}.json`),
+        ],
+      );
+    const currentObjectiveTarget = { id: objective.id, taskId: draft.id };
     const pause = `objectives/${objective.id}/pause`;
     assert.equal(
       (await write(`objectives/${missingWorkId}/pause`, {})).status,
       404,
     );
     assert.equal((await write(pause, { workspaceId: "direct" })).status, 400);
-    assert.equal((await write(pause, {})).status, 409);
+    await t.test(
+      "Objectiveの一時停止は短期ロックと元の調停状態を両入口で区別する",
+      async () => {
+        await withHeldWorkLock("objective", objective.id, () =>
+          objectiveConflict(
+            currentObjectiveTarget,
+            "pause",
+            503,
+            "lock_contended",
+          ),
+        );
+        await objectiveConflict(
+          currentObjectiveTarget,
+          "pause",
+          409,
+          "objective_not_owner",
+        );
+      },
+    );
+    assert.equal(heldDispatch.release(), true);
     const objectiveHandoff = await prepareWorkspaceWorkAttempt(
       {
         root: executionAccess.root,
@@ -5346,6 +6302,16 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       },
     );
     assert.equal(objectiveHandoff.status, "prepared");
+    await t.test(
+      "実行枠の使用中はObjective再開を両入口で状態の衝突にする",
+      () =>
+        objectiveConflict(
+          currentObjectiveTarget,
+          "resume",
+          409,
+          "workspace_busy",
+        ),
+    );
     assert.equal(
       (await write(objectiveStart, { workspaceId: "direct" })).status,
       409,
@@ -5390,46 +6356,16 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       withoutOwner.availableActions,
       stillPaused.availableActions,
     );
-    const bound = deferred<AbortSignal>();
     const finishObjective = deferred<void>();
-    const child = new AbortController();
-    const currentObjective = workRuns.run(
-      {
-        repositoryId: manifestValue.repositoryId,
-        directory: executionAccess.root.directory,
-        principalId: executionAccess.principalId,
-        objectiveId: objective.id,
-        workspaceId: "direct",
-        taskId: queued.taskId,
-        attemptId: queued.attemptId,
-      },
-      async (parent, _bind, _current, observe) => {
-        const remove = observe(
-          {
-            workspaceId: "direct",
-            taskId: queued.taskId,
-            attemptId: queued.attemptId,
-          },
-          () => !child.signal.aborted,
-          () => {
-            child.abort();
-            return true;
-          },
-        );
-        assert.ok(remove);
-        bound.resolve(parent);
-        await finishObjective.promise;
-        remove();
-      },
+    // 調停中の先頭試行を取り出し役が起動済みとして持ち、取消先を公開する。
+    const currentObjective = startOwnedAttempt(
+      { taskId: queued.taskId, attemptId: queued.attemptId },
+      executionAccess.principalId,
+      () => true,
+      () => finishObjective.promise,
     );
-    assert.ok(currentObjective);
     try {
-      const parent = await Promise.race([
-        bound.promise,
-        currentObjective.then(() =>
-          assert.fail("expected active Objective Attempt"),
-        ),
-      ]);
+      const child = await currentObjective.signal;
       const liveProgress = await (await fetch(progressUrl)).json();
       assert.ok(liveProgress.availableActions.includes("resume"));
       const liveDetail = await (await fetch(detailUrl)).json();
@@ -5446,6 +6382,46 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       ).result as CallToolResult;
       assert.equal(detailViaMcp.isError, false);
       assert.deepEqual(detailViaMcp.structuredContent, liveDetail);
+      assert.ok(liveDetail.availableActions.includes("rename"));
+      assert.equal(liveDetail.availableActions.includes("update"), false);
+      assert.equal(liveDetail.availableActions.includes("delete"), false);
+      const objectiveRename = (
+        await invokeWorkTool(
+          "crdd.update_objective",
+          {
+            objectiveId: objective.id,
+            title: "調停中に変えた表示名",
+          },
+          nextSignal,
+        )
+      ).result as CallToolResult;
+      assert.equal(objectiveRename.isError, false);
+      assert.deepEqual(objectiveRename.structuredContent, { id: objective.id });
+      const renamedObjective = await (await fetch(detailUrl)).json();
+      assert.deepEqual(renamedObjective, {
+        ...liveDetail,
+        title: "調停中に変えた表示名",
+      });
+      const blockedObjectivePatch = await write(
+        `objectives/${objective.id}`,
+        { definition: { purpose: "調停中は変えない" } },
+        "PATCH",
+      );
+      assert.equal(blockedObjectivePatch.status, 409);
+      assert.equal(
+        (await blockedObjectivePatch.json()).details.reason,
+        "definition_in_use",
+      );
+      assert.equal(
+        (
+          await write(
+            `objectives/${objective.id}`,
+            { title: liveDetail.title },
+            "PATCH",
+          )
+        ).status,
+        200,
+      );
       let writeAllowed = true;
       const publishDetail = await prepareWorkDefinitionReply(
         { ...executionAccess, canOfferWorkActions: () => writeAllowed },
@@ -5471,7 +6447,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       ).result as CallToolResult;
       assert.equal(liveViaMcp.isError, false);
       assert.deepEqual(liveViaMcp.structuredContent, liveProgress);
-      assert.equal(child.signal.aborted, false);
+      assert.equal(child.aborted, false);
       const notified = await write(
         `tasks/${draft.id}/attempts/${queued.attemptId}/cancel`,
         {},
@@ -5483,8 +6459,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         taskId: draft.id,
         attemptId: queued.attemptId,
       });
-      assert.equal(child.signal.aborted, true);
-      assert.equal(parent.aborted, false);
+      assert.equal(child.aborted, true);
       const stoppingProgress = await (await fetch(progressUrl)).json();
       assert.deepEqual(publishDetail(), {
         status: "available",
@@ -5516,7 +6491,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       );
     } finally {
       finishObjective.resolve();
-      await currentObjective;
+      await currentObjective.completed;
     }
     // 通知と確定の競合では、元の処置が返す終端を優先する。
     assert.equal(
@@ -5706,9 +6681,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           };
           const runs = {
             ...workRuns,
-            continueAfter() {
+            wake() {
               reservations++;
-              return Promise.resolve();
+              return true;
             },
           };
           const remove = fs.rmSync;
@@ -5804,6 +6779,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.deepEqual(finishedProgress, {
       ...expectedProgress,
       coordinationState: "ended",
+      availableActions: ["rename", "update", "delete"],
       tasks: [
         {
           taskId: draft.id,
@@ -6063,6 +7039,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         }
       },
     );
+    // 合成環境には実行するAIの選定がなく、Serverが引き渡すと起動前に失敗で閉じる。
+    // 再試行の確定を試験から順に行うため、この区間だけ取り出し役を起こさない代役にする。
+    const idleRun = t.mock.method(workRuns, "wake", () => true);
     const retryStart = await write(
       `objectives/${retryTask.objectiveId}/start`,
       { workspaceId: "direct" },
@@ -6093,6 +7072,15 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       );
     };
     await settleRetry(original.attemptId, "failed");
+    const retryTarget = { id: retryTask.objectiveId, taskId: retryTask.id };
+    await t.test(
+      "Objectiveの終了・再開は短期ロック競合なら両入口で再試行を案内する",
+      () =>
+        withHeldWorkLock("objective", retryTarget.id, async () => {
+          await objectiveConflict(retryTarget, "end", 503, "lock_contended");
+          await objectiveConflict(retryTarget, "resume", 503, "lock_contended");
+        }),
+    );
     const retried = await write(retryResume, {});
     assert.equal(retried.status, 202);
     assert.deepEqual(await retried.json(), { status: "continuation_accepted" });
@@ -6141,24 +7129,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.ok(typeof newTrial === "string");
     assert.notEqual(newTrial, reentryId);
     const retryEnd = `objectives/${retryTask.objectiveId}/end`;
-    const endWhileWaiting = await write(retryEnd, {});
-    assert.equal(endWhileWaiting.status, 409);
-    const endFailure = await endWhileWaiting.json();
-    assert.deepEqual(endFailure, {
-      error: "work_attempt_not_ready",
-      details: { status: "blocked", reason: "attempt_in_progress" },
-    });
-    const endWhileWaitingMcp = (
-      await workMcp(
-        "crdd.end_objective",
-        {
-          objectiveId: retryTask.objectiveId,
-        },
-        nextSignal,
-      )
-    ).result as CallToolResult;
-    assert.equal(endWhileWaitingMcp.isError, true);
-    assert.deepEqual(endWhileWaitingMcp.structuredContent, endFailure.details);
+    await t.test("待機中の試行があればObjective終了を両入口で拒否する", () =>
+      objectiveConflict(retryTarget, "end", 409, "attempt_in_progress"),
+    );
     await settleRetry(newTrial, "failed");
     const httpResume = await write(retryResume, {});
     assert.equal(httpResume.status, 202);
@@ -6176,6 +7149,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     assert.ok(typeof finalTrial === "string");
     assert.notEqual(finalTrial, newTrial);
     await settleRetry(finalTrial, "failed");
+    assert.ok(idleRun.mock.callCount() > 0);
+    idleRun.mock.restore();
     const endedMcp = (
       await workMcp(
         "crdd.end_objective",
@@ -6200,7 +7175,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       {
         objectiveId: retryTask.objectiveId,
         coordinationState: "ended",
-        availableActions: [],
+        availableActions: ["rename", "update", "delete"],
         workspaceId: "direct",
         tasks: [
           {
@@ -6407,6 +7382,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
                 {},
               );
               assert.equal(response.status, 503);
+              assert.equal(response.headers.has("Retry-After"), false);
               const body = await response.json();
               assert.equal(body.error, "execution_definition_unavailable");
               details = body.details;
@@ -6555,7 +7531,6 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
     });
   } finally {
     finishActive.resolve();
-    finishPreparation.resolve();
     await http.close();
   }
 });
@@ -6849,6 +7824,8 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
           "resolveVerifiedRepositoryRootFromWorkingDirectory",
           "readLocalGitPrincipal",
           "createWorkStorageTarget",
+          "observeDirectoryIdentity",
+          "observeGitEntryIdentity",
           `${observeDefinitionDeclaration};${localDefinitionDeclaration};return resolveLocalWorkAccess;`,
         )(
           bindManifest,
@@ -6856,6 +7833,9 @@ test("WBと配布MCPはManifestを毎回再読取りしIdentity差を拒否す�
           () => root,
           () => "local-principal",
           createWorkStorageTarget,
+          // 軽い確認の識別はこの試験の対象外。認可ごとのManifest再読取りだけを数える。
+          () => "fixture-directory",
+          () => "fixture-git",
         );
         const context = resolveAccess(capability, "repository.fixture", signal);
         assert.ok(context);

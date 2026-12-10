@@ -20,7 +20,7 @@ import {
   snapshotStateRecord,
 } from "../store/value.ts";
 
-type WorkTaskRecord = Readonly<{
+export type WorkTaskRecord = Readonly<{
   id: string;
   title: string;
   objectiveId: string | null;
@@ -83,7 +83,12 @@ export function loadTask(
   includeDeleting = false,
   captureIdentity?: (identity: string) => void,
 ) {
-  const { bytes, value } = readWorkRecord(file, 1n, captureIdentity);
+  let identity: string | undefined;
+  const { bytes, value } = readWorkRecord(file, 1n, (current) => {
+    identity = current;
+    captureIdentity?.(current);
+  });
+  if (identity === undefined) throw Error("work_task_unconfirmed");
   const record = snapshotStateRecord(value, taskRecordKeys);
   const definition = record && captureWorkTaskDefinition(record.definition);
   if (
@@ -97,7 +102,7 @@ export function loadTask(
     !record.attempts.every(isAttempt) ||
     new Set(record.attempts.map((attempt) => attempt.id)).size !==
       record.attempts.length ||
-    record.attempts.filter((attempt) => attempt.state !== "terminal").length > 1
+    record.attempts.filter(isIncompleteTaskAttempt).length > 1
   )
     throw new Error("work_task_unconfirmed");
   const task: WorkTaskRecord = {
@@ -109,7 +114,19 @@ export function loadTask(
   };
   if (!includeDeleting && taskOwnerIsDeleting(file, task.objectiveId))
     throw Error("work_objective_deletion_pending");
-  return { bytes, task };
+  return { bytes, identity, task };
+}
+
+/** 保存済みのうち終端していない唯一の試行を観測する。 */
+export function findIncompleteTaskAttempt(task: WorkTaskRecord) {
+  return task.attempts.find(isIncompleteTaskAttempt);
+}
+
+export function isIncompleteTaskAttempt(attempt: WorkAttempt) {
+  return (
+    attempt.state !== "terminal" ||
+    attempt.interruption?.phase === "release_ready"
+  );
 }
 
 export function taskOwnerIsDeleting(

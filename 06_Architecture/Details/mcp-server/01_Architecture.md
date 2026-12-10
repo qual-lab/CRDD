@@ -16,7 +16,7 @@ Git利用では、MCPは認可済みの対象と操作を搬送する。Gitコ�
 
 ## Objectiveの新規・再開区分
 
-Objectiveの調停とTaskの実行を分ける。Objectiveの開始・継続はObjective IDを、試行の個別照会と取消はTask IDと試行IDを使う。試行の開始はTask IDと作業領域を使う。単発Taskに同じ作業領域の未引渡し試行があれば、元の待機行列へ同じ試行を登録し、試行IDと `resumed: true` を返す。該当する試行がなければ新規受付とし、実行中や引渡し後に結果が不明な試行は重ねて起動しない。保存と処置はRESTと共通の責務を持つ実装へ委譲し、MCPは独自の台帳や自動再送を持たない。試行照会とObjective進捗は、RESTと同じく、回収未確認の `executionObservation: "interrupted"` と回収後に確定した終端の `outcome: "interrupted"` を区別する。
+Objectiveの調停とTaskの実行を分ける。Objectiveの開始・継続はObjective IDを、試行の個別照会と取消はTask IDと試行IDを使う。試行の開始はTask IDと作業領域を使う。同じTaskに未完了の試行があれば新しい試行を受け付けず、`isError` の応答で `task_in_use` を返す。受付済みの試行はServerの取り出し役が起動し、実行中や引渡し後に結果が不明な試行は重ねて起動しない。保存と処置はRESTと共通の責務を持つ実装へ委譲し、MCPは独自の台帳や自動再送を持たない。試行照会とObjective進捗は、RESTと同じく、回収未確認の `executionObservation: "interrupted"` と回収後に確定した終端の `outcome: "interrupted"` を区別する。
 
 設定済みのローカル・共有入口は、計画をCoordinatorの正式なObjective受付に一度だけ渡す。受付成功時に限りServerが対象を選び、現在認可と必要なWorkspace観測を行う。Workspaceの遅延読込みから戻った後は、取消確認・現在認可・Workspace観測を実行直前に続けて行う。応答の公開前にも共有認可を再確認する。不正計画は対象の選択や保存へ進まない。
 
@@ -104,6 +104,8 @@ Task試行のToolは `transport/mcp.ts` が持ち、実行はRESTと同じServer
 
 Objectiveの個別取得・進捗、Taskの個別取得、個別・最新の試行取得で返す `availableActions` はRESTと共通とする。保存状態と、本人・対象・試行を照合した実行の状態から案内できる操作を含め、書込み不可なら空配列とする。Taskの `start` は作業領域を指定する前の新規試行の案内であり、試行の `start` は観測時点で待機中の同じ試行の引渡しを案内する。開始要求はその時点での認可、状態、作業領域を確認し、そのときに同じ試行の引渡しか新規開始かを決める。
 
+Task・Objectiveの `rename` は既存の更新Toolに `title` だけを渡す操作、`update` は `definition` を含む操作を指す。本文だけが使用中であれば、改名の案内は残る。削除の案内である `delete` も、[RESTと同じ前提確認](../workbench-server/01_Architecture.md)を使う。案内によって認可や受付を予約することはない。
+
 `crdd.get_work_attempt` と `crdd.get_latest_work_attempt` は、終端の試行に保存された最後のレビューの要約と指摘を、現在の読取り認可に従って `reviewDetails` に返す。成功結果の出力スキーマは `transport/catalog.ts` で[公開HTTP契約](../workbench-server/01_Architecture.md#work-attempt-review-details)と共用し、本文を返さない条件も同じとする。Objective進捗は判定・指摘件数・周回数だけを返す。
 
 実行を引き継ぐ管理機能が未構成でも、定義・試行の公開Tool集合は同じとする。起動を伴う操作はHTTPと同じ保存前の拒否を返す。保存済みの新しい試行を引渡し登録できなかった場合は、公開可能なら元の受付結果と同じ試行IDを返す。
@@ -176,6 +178,8 @@ RESTのすべての経路をMCPのToolにはしない。AI選定と作業領域�
 
 分割保存の書込みで処置を始める前に短期ロックが競合したときは `reason: "lock_contended"` のTool失敗とする。実行中などの状態衝突や元の回復参照を持つ結果不明とは区別する。RESTの `Retry-After` はHTTPの案内であり、Tool結果の項目やMCP通信の失敗には変換しない。
 
+試行の開始・取消、Objectiveの一時停止・終了・再開では、短期ロック競合と状態の衝突のTool失敗の詳細を、同じ操作のREST応答の `details` と揃える。共有MCP HTTPの本文受信枠が埋まった場合は、Toolを呼び出す前の通信エラーとして扱う。
+
 共有OAuthの保護対象メタデータ（Protected Resource Metadata）は、事前に確認した対象と認可サーバーのURLから公式SDKで生成する。対象は `/mcp`、利用できるスコープとヘッダーでのBearer搬送の案内は従来どおりである。公開情報の生成は、トークン照会や現在認可とは別の処理である。組込み認可サーバーの通信・発行・照会は `session/mcp-oauth.ts`、要求で共有する保存部品・同意・失効は `session/mcp-oauth-store.ts` が所有し、保存部品を二重に作らない。
 
 共有HTTPのBearer検証と認証エラー応答は公式SDKに委譲する。Authorizationの重複・余剰語はSDKの解釈前に拒否する。照会側は有効なBearer、正しい発行者、単一かつ完全一致する `/mcp` 宛先、期限、外部クライアントと主体を確認し、SDKがスコープを判定する。SDKの資源照合で許可できる子パス、末尾スラッシュ違い、複数宛先をCRDDの許可範囲に広げない。トークンの拒否は401、スコープ不足は403で、認証の案内に保護対象メタデータのURLを付ける。照会サービスの障害は500とし、資格が無効だったとは扱わない。認証結果は当該SDK要求だけに渡し、Toolの実行前にSDKコンテキストの主体と現在認可に用いる主体を照合する。アクセス管理・Gitホストによる操作ごとの現在認可と、実行開始後の監視は別に維持する。
@@ -201,6 +205,8 @@ HTTPとstdioの受付はFactoryのみを受け取り、一般の関数を低水�
 | Tool構成 | `createMcpServerFactory`、`McpServerDependencies`、`McpServerFactory` | 要求ごとのSDK Server。現在認可と元入力を後続要求へ共有しない |
 | 現在認証 | `createOAuthMcpResolver` | トークンの確認結果から要求別の処理を解決する。現在認可を満たさない要求には対象を開示しない |
 | stdio | `runMcpStdio` | 有界の逐次受付。通信の取消通知は実行中の要求へ別に渡す。EOFでは進行中の要求を取り消して終了を待つ。受付確定済みのTaskの取消にはならず、外部の入出力ストリームは破棄しない |
+
+Serverの管理停止は通常のstdio EOFと区別する。管理停止ではまだ発行していない要求を処理せず、発行済みの要求には取消を届け、終了を待つ。発行済みの処置は応答を送らなかったことだけで取り消し済みとみなさない。HTTPとstdioを同時に提供する起動では、stdioの終了も待受停止の前に待つ。相手が出力を読まず送信が残る場合は、製品CLIが自分の標準出力を閉じる。出力先の閉鎖を送信成功とみなさない。
 | HTTP | `createMcpHttpRequestHandler` | 共有Serverの待受へ接続する認証付き要求処理。Origin・現在認可・切断取消・終了待ち |
 | 構成・終了 | `readMcpServerConfiguration`、CRDD Serverの起動処理 | 共有HTTPと同じ待受の停止・取消・終了待ち。単独のHTTP MCP起動処理は持たない |
 | Tool契約 | `transport/mcp.ts`の明示公開定義と専門Ownerへの接続 | 専門Ownerの既存入力・結果を維持。汎用Protocol補助は内部のみ |

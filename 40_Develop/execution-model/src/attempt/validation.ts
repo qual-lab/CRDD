@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import {
   isWorkspaceId,
   normalizeRepositoryRelativePath,
+  isWorkUuid,
 } from "../store/layout.ts";
 import {
   encodeStateValue,
@@ -19,10 +20,15 @@ import {
   snapshotStateRecord,
 } from "../store/value.ts";
 import { inspectTaskExecutionSelections } from "../task/selection.ts";
-import { isQueueItem, isWorkProcessIdentity } from "../workspace/identity.ts";
+import {
+  isQueueItem,
+  isWorkProcessIdentity,
+  isWorkServerOwner,
+} from "../workspace/identity.ts";
 import type {
   WorkAttempt,
   WorkAttemptReview,
+  WorkRequester,
   WorkReviewDetails,
   WorkReviewFinding,
   WorkReviewResume,
@@ -237,6 +243,26 @@ function isWorkReviewStop(input: unknown): input is WorkReviewStop {
   );
 }
 
+const workFailureReason = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u;
+
+/** 失敗理由のコード形式。語彙は利用側が所有し、ここでは形と長さだけを検査する。 @trace ARCH-000008 */
+export function isWorkFailureReason(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 96 &&
+    workFailureReason.test(value)
+  );
+}
+
+/** 公開する失敗理由。終端の失敗だけに付ける。 */
+export function projectTerminalWorkFailure(
+  attempt: Pick<WorkAttempt, "outcome" | "failureReason">,
+): { failureReason?: string } {
+  return attempt.outcome === "failed" && attempt.failureReason !== undefined
+    ? { failureReason: attempt.failureReason }
+    : {};
+}
+
 /** 保存側の継続情報を含めない終端結果。 */
 export type TerminalWorkReview = {
   review?: WorkAttemptReview;
@@ -255,8 +281,62 @@ export function projectTerminalWorkReview(
   };
 }
 
+export function isWorkDockerStageReference(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("docker-task.") &&
+    isWorkUuid(value.slice("docker-task.".length))
+  );
+}
+
+function isWorkTechnicalLock(input: unknown, kind: "host" | "home") {
+  return (
+    isRecord(input) &&
+    Object.keys(input).length === (kind === "host" ? 3 : 4) &&
+    isWorkUuid(input.generation) &&
+    typeof input.file === "string" &&
+    /^-?[0-9]+:-?[0-9]+$/u.test(input.file) &&
+    typeof input.directory === "string" &&
+    /^-?[0-9]+:-?[0-9]+$/u.test(input.directory) &&
+    (kind === "host" || isWorkDockerStageReference(input.recoveryId))
+  );
+}
+
+const localRequesterFields = new Set(["kind", "principalId"]);
+const sharedRequesterFields = new Set([
+  "kind",
+  "principalId",
+  "accountBindingId",
+  "repositoryBindingId",
+]);
+
+/** 開始者の形を項目まで固定して読む。資格情報や表示名は受け付けない。 */
+export function captureWorkRequester(value: unknown): WorkRequester | null {
+  const local = snapshotStateRecord(value, localRequesterFields);
+  if (local)
+    return local.kind === "local" && isPrincipalId(local.principalId)
+      ? Object.freeze({ kind: "local", principalId: local.principalId })
+      : null;
+  const shared = snapshotStateRecord(value, sharedRequesterFields);
+  if (
+    shared?.kind !== "shared" ||
+    !isPrincipalId(shared.principalId) ||
+    !isResourceId(shared.accountBindingId) ||
+    !isResourceId(shared.repositoryBindingId)
+  )
+    return null;
+  return Object.freeze({
+    kind: "shared",
+    principalId: shared.principalId,
+    accountBindingId: shared.accountBindingId,
+    repositoryBindingId: shared.repositoryBindingId,
+  });
+}
+
 export function isAttempt(value: unknown): value is WorkAttempt {
   if (!isRecord(value)) return false;
+  if (value.requester !== undefined && !captureWorkRequester(value.requester))
+    return false;
   const review =
     value.review === undefined
       ? undefined
@@ -309,12 +389,85 @@ export function isAttempt(value: unknown): value is WorkAttempt {
     (value.launchProcess === undefined ||
       (isResourceId(value.launchGeneration) &&
         isWorkProcessIdentity(value.launchProcess))) &&
+    (value.launchOwner === undefined ||
+      (isResourceId(value.launchGeneration) &&
+        isWorkServerOwner(value.launchOwner))) &&
+    (value.launchDispatch === undefined ||
+      (value.launchOwner !== undefined &&
+        isRecord(value.launchDispatch) &&
+        Object.keys(value.launchDispatch).length === 2 &&
+        typeof value.launchDispatch.file === "string" &&
+        /^-?[0-9]+:-?[0-9]+$/u.test(value.launchDispatch.file) &&
+        typeof value.launchDispatch.directory === "string" &&
+        /^-?[0-9]+:-?[0-9]+$/u.test(value.launchDispatch.directory))) &&
+    (value.launchHostOperation === undefined ||
+      (value.launchOwner !== undefined &&
+        typeof value.launchHostOperation === "string" &&
+        /^OP-[0-9]{6,39}$/u.test(value.launchHostOperation))) &&
+    (value.launchDockerStages === undefined ||
+      (value.launchOwner !== undefined &&
+        Array.isArray(value.launchDockerStages) &&
+        (value.launchDockerStages.length === 0 ||
+          value.launchHostOperation !== undefined) &&
+        value.launchDockerStages.every(isWorkDockerStageReference) &&
+        new Set(value.launchDockerStages).size ===
+          value.launchDockerStages.length)) &&
+    (value.technicalLocks === undefined ||
+      (value.launchHostOperation !== undefined &&
+        isRecord(value.technicalLocks) &&
+        Object.keys(value.technicalLocks).every(
+          (key) => key === "host" || key === "home",
+        ) &&
+        (value.technicalLocks.host === undefined ||
+          isWorkTechnicalLock(value.technicalLocks.host, "host")) &&
+        (value.technicalLocks.home === undefined ||
+          (isWorkTechnicalLock(value.technicalLocks.home, "home") &&
+            isRecord(value.technicalLocks.home) &&
+            isWorkDockerStageReference(value.technicalLocks.home.recoveryId) &&
+            Array.isArray(value.launchDockerStages) &&
+            value.launchDockerStages.includes(
+              value.technicalLocks.home.recoveryId,
+            ))))) &&
+    (value.dockerStartupPending === undefined ||
+      (value.launchOwner !== undefined &&
+        value.state === "dispatching" &&
+        value.dockerStartupPending === true &&
+        value.launchHostOperation === undefined)) &&
+    (value.interruption === undefined ||
+      (value.launchOwner !== undefined &&
+        isRecord(value.interruption) &&
+        Object.keys(value.interruption).every(
+          (key) =>
+            key === "generation" || key === "phase" || key === "resourceOwner",
+        ) &&
+        isResourceId(value.interruption.generation) &&
+        value.interruption.generation !== value.launchGeneration &&
+        (value.interruption.resourceOwner === undefined ||
+          (isWorkServerOwner(value.interruption.resourceOwner) &&
+            isWorkServerOwner(value.launchOwner) &&
+            value.interruption.resourceOwner.hostId ===
+              value.launchOwner.hostId &&
+            value.interruption.resourceOwner.instanceId !==
+              value.launchOwner.instanceId)) &&
+        (value.state === "dispatching"
+          ? value.interruption.phase === "recovering" ||
+            value.interruption.phase === "unconfirmed"
+          : value.state === "terminal" &&
+            value.outcome === "interrupted" &&
+            (value.interruption.phase === "settled" ||
+              value.interruption.phase === "release_ready")))) &&
     ((value.origin === "task" &&
       value.coordination === undefined &&
       value.predecessor === undefined) ||
       (value.origin === "objective" &&
         isQueueItem(value.coordination) &&
         (value.predecessor === undefined || isQueueItem(value.predecessor)))) &&
+    (value.failureReason === undefined ||
+      (value.state === "terminal" &&
+        value.outcome === "failed" &&
+        isWorkFailureReason(value.failureReason) &&
+        value.reviewStop === undefined &&
+        value.reviewRejected === undefined)) &&
     ((value.state === "accepted" &&
       (value.launchGeneration === undefined ||
         isResourceId(value.launchGeneration))) ||
@@ -322,12 +475,18 @@ export function isAttempt(value: unknown): value is WorkAttempt {
         isResourceId(value.launchGeneration)) ||
       (value.state === "terminal" &&
         (isResourceId(value.launchGeneration) ||
-          (value.outcome === "cancelled" &&
-            value.launchGeneration === undefined)) &&
+          (value.launchGeneration === undefined &&
+            (value.outcome === "cancelled" ||
+              (value.outcome === "failed" &&
+                value.failureReason !== undefined)))) &&
         (value.outcome === "completed" ||
           value.outcome === "failed" ||
           value.outcome === "cancelled" ||
           (value.outcome === "interrupted" &&
-            value.launchProcess !== undefined))))
+            (value.launchProcess !== undefined ||
+              (value.launchOwner !== undefined &&
+                isRecord(value.interruption) &&
+                (value.interruption.phase === "settled" ||
+                  value.interruption.phase === "release_ready")))))))
   );
 }

@@ -41,6 +41,7 @@ import {
   type RepairSaveRequest,
   type RestartCheckpoint,
   readExecutionStorageBinding,
+  readInterruptedWorkDockerReference,
   readWorkDockerRepair,
   readWorkHostRecovery,
   resumeWorkDockerRepair,
@@ -49,6 +50,8 @@ import {
   saveWorkDockerRestartCheckpoint,
   settleInterruptedWorkAttemptRecovery,
   settleWorkDockerRecovery,
+  type WorkInterruptionCleanup,
+  type WorkInterruptionTarget,
 } from "@qual-lab/crdd-execution-model";
 import {
   type CompletionResult,
@@ -93,7 +96,9 @@ import {
   observeHostRecoveryRoot,
   poisonExecutionProcessAfterCleanupUnknown,
   prepareExecutionStorageIgnore,
+  readHostOperationLockRequest,
   RepositoryDataBlockedError,
+  readProviderHomeLockRequest,
   readIsolationProbeRecoveryOperation,
   recordHostRecoveryResources,
   recoverOwnedHostDirectories,
@@ -113,6 +118,182 @@ import {
   snapshotPlainArray,
 } from "./validation.ts";
 
+/** 見回りが確定した回収世代について、既存の正確な技術回収だけを使う。 @trace ARCH-000008 */
+export async function recoverInterruptedWorkResources(
+  target: WorkInterruptionTarget,
+  signal: AbortSignal,
+): Promise<WorkInterruptionCleanup | null> {
+  if (signal.aborted || !target.isCurrent()) return null;
+  const located = getRepository(target.directory);
+  if (located.status !== "completed") return null;
+  const observed = borrowCoordinatorRecoveryRepository(located.capability);
+  if (
+    !observed ||
+    observed.repositoryBinding !== target.storageBinding ||
+    observed.repositoryRoot !== target.directory
+  )
+    return null;
+  const current = () =>
+    !signal.aborted && target.isCurrent() && observed.revalidate();
+  const repository = {
+    ...observed,
+    root: observed.root,
+    purpose: observed.purpose,
+    revalidate: current,
+  };
+  if (target.pendingTechnicalLock) {
+    finishInterruptedTechnicalPublication(
+      target,
+      target.pendingTechnicalLock,
+      current,
+      located.capability,
+    );
+    // 途中版の確定は資源回収ではない。通常の回収は次の巡回で改めて担当を確認する。
+    return null;
+  }
+  const hostId = `host-operation.${target.operationId}`;
+  const host = readWorkHostRecovery(
+    recoveryStorageInput(repository),
+    hostId,
+    false,
+    true,
+  );
+  if (
+    (host.status !== "recorded" && host.status !== "terminal_pending") ||
+    (host.status === "recorded" && host.record.purpose !== "task") ||
+    !current()
+  )
+    return null;
+  const docker = readInterruptedWorkDockerReference(
+    target.directory,
+    target.storageBinding,
+    target.taskId,
+    target.operationId,
+    target,
+  );
+  const observeHostAbsence = (operationId: string) =>
+    current()
+      ? observeHostOperationAbsence(target.directory, operationId)
+      : null;
+  if (docker.status === "missing" || docker.status === "released") {
+    const evidence = docker.status === "released" ? docker.evidence : undefined;
+    const verifyDockerClosure =
+      evidence === undefined
+        ? undefined
+        : () => {
+            if (!current()) return false;
+            const fresh = readInterruptedWorkDockerReference(
+              target.directory,
+              target.storageBinding,
+              target.taskId,
+              target.operationId,
+              target,
+            );
+            return (
+              fresh.status === "released" &&
+              fresh.evidence === evidence &&
+              current()
+            );
+          };
+    const recovered = recoverWorkTaskHost(
+      repository,
+      hostId,
+      signal,
+      host.status === "terminal_pending",
+      verifyDockerClosure,
+      target.acquireTechnicalLock,
+    );
+    return recovered.outcome.status === "recovered" &&
+      recovered.confirmation &&
+      current()
+      ? {
+          target,
+          recoveryId: hostId,
+          hostRecovery: {
+            ...recovered.confirmation,
+            ...(evidence !== undefined && { releasedDockerStages: evidence }),
+          },
+          observeHostAbsence,
+        }
+      : null;
+  }
+  if (docker.status !== "recorded") return null;
+  const verifyStageSequence = () => {
+    if (!current()) return false;
+    const fresh = readInterruptedWorkDockerReference(
+      target.directory,
+      target.storageBinding,
+      target.taskId,
+      target.operationId,
+      target,
+    );
+    return (
+      fresh.status === "recorded" &&
+      fresh.recoveryId === docker.recoveryId &&
+      current()
+    );
+  };
+  const recovered = await recoverWorkDocker(
+    repository,
+    docker.recoveryId,
+    providerHomesDirectoryCandidate(),
+    signal,
+    current,
+    workDockerResourceRecoveryDriver,
+    target.acquireTechnicalLock,
+    verifyStageSequence,
+  );
+  return recovered?.status === "recovered" && current()
+    ? { target, recoveryId: docker.recoveryId, observeHostAbsence }
+    : null;
+}
+
+function finishInterruptedTechnicalPublication(
+  target: WorkInterruptionTarget,
+  pending: NonNullable<WorkInterruptionTarget["pendingTechnicalLock"]>,
+  current: () => boolean,
+  repository: Repository,
+) {
+  const observe = (capture?: (home: string) => void) =>
+    readInterruptedWorkDockerReference(
+      target.directory,
+      target.storageBinding,
+      target.taskId,
+      target.operationId,
+      target,
+      capture,
+    );
+  if (pending.recoveryId === null) {
+    const check = () =>
+      current() && observe().status !== "unconfirmed" && current();
+    const request = readHostOperationLockRequest(
+      repository,
+      target.operationId,
+    );
+    if (request && check()) pending.finish(request, check);
+    return;
+  }
+  const readHome = () => {
+    let home: string | undefined;
+    const observed = observe((candidate) => {
+      home = candidate;
+    });
+    return observed.status === "recorded" &&
+      observed.recoveryId === pending.recoveryId
+      ? home
+      : undefined;
+  };
+  const home = readHome();
+  const directory = providerHomesDirectoryCandidate();
+  if (!home || !directory || !current()) return;
+  const check = () =>
+    current() &&
+    providerHomesDirectoryCandidate() === directory &&
+    readHome() === home &&
+    current();
+  const request = readProviderHomeLockRequest(home, directory);
+  if (request && check()) pending.finish(request, check);
+}
 const LIFECYCLE_NOTICE_TIMEOUT_MS = 5_000;
 const lifecycleNoticeMonitors = new Map<
   Writable,
@@ -198,6 +379,15 @@ export async function resumeWorkRecovery(
     );
     const access = recoveryStorageInput(repository);
     const mayWrite = workRecoveryWriteAuthority(repository, signal);
+    if (repository && access) {
+      const publication = await resumeInterruptedWorkPublication(
+        repository,
+        recoveryId,
+        mayWrite,
+        "crdd-coordinator/work-docker-technical-recovery/v1",
+      );
+      if (publication) return publication;
+    }
     const result = settleWorkDockerRecovery(access, recoveryId, mayWrite);
     if (
       result.status === "blocked" &&
@@ -274,7 +464,13 @@ export async function resumeWorkRecovery(
             workRecoveryId: interrupted.workRecoveryId,
           };
         if (interrupted.status === "blocked")
-          return { ...technical, taskRecoveryReason: interrupted.reason };
+          return {
+            ...technical,
+            taskRecoveryReason:
+              interrupted.reason === "work_interruption_publication_unconfirmed"
+                ? "work_docker_terminal_unconfirmed"
+                : interrupted.reason,
+          };
       }
       if (technical) return technical;
     }
@@ -321,6 +517,13 @@ export async function resumeWorkRecovery(
       recoveryId,
       hostCleanupCompleted: false,
     });
+  const publication = await resumeInterruptedWorkPublication(
+    repository,
+    recoveryId,
+    workRecoveryWriteAuthority(repository, signal),
+    "crdd-coordinator/work-host-technical-recovery/v1",
+  );
+  if (publication) return publication;
   const workHost = readWorkHostRecovery(
     recoveryStorageInput(repository),
     recoveryId,
@@ -403,6 +606,77 @@ export async function resumeWorkRecovery(
     recoveryId,
     hostCleanupCompleted: false,
   } as const;
+}
+
+/** 終了証跡のある同じ途中版だけを、技術処置を再発行せずに確定する。 @trace ARCH-000008 */
+async function resumeInterruptedWorkPublication(
+  repository: NonNullable<
+    ReturnType<typeof borrowCoordinatorRecoveryRepository>
+  >,
+  recoveryId: string,
+  mayWrite: () => boolean,
+  contract:
+    | "crdd-coordinator/work-docker-technical-recovery/v1"
+    | "crdd-coordinator/work-host-technical-recovery/v1",
+) {
+  const current = () => mayWrite() && repository.revalidate();
+  const publication = await settleInterruptedWorkAttemptRecovery(
+    recoveryStorageInput(repository),
+    recoveryId,
+    {
+      mayWrite: current,
+      observeProcess: observeExecutionProcess,
+      observeHostAbsence: (operationId) =>
+        observeHostOperationAbsence(repository.repositoryRoot, operationId),
+      publicationOnly: true,
+    },
+  );
+  const host = contract === "crdd-coordinator/work-host-technical-recovery/v1";
+  const workRecoveryId =
+    "workRecoveryId" in publication ? publication.workRecoveryId : undefined;
+  if (
+    publication.status !== "recovered" &&
+    !workRecoveryId &&
+    !(
+      publication.status === "blocked" &&
+      publication.reason === "work_interruption_publication_unconfirmed"
+    )
+  )
+    return;
+  if (!current())
+    return {
+      contract,
+      status: "blocked" as const,
+      reason: "coordinator_recovery_current_operation_unconfirmed",
+      recoveryId: null,
+      hostCleanupCompleted: false,
+      technicalRecoveryCompleted: false,
+      taskRecoveryCompleted: false,
+    };
+  if (publication.status === "recovered")
+    return {
+      contract,
+      status: "recovered" as const,
+      reason: host
+        ? "work_host_attempt_recovered"
+        : "work_docker_interrupted_attempt_recovered",
+      recoveryId,
+      hostCleanupCompleted: host,
+      technicalRecoveryCompleted: true,
+      taskRecoveryCompleted: true,
+    };
+  return {
+    contract,
+    status: "blocked" as const,
+    reason: host
+      ? "work_host_attempt_unconfirmed"
+      : "work_docker_interruption_storage_unconfirmed",
+    recoveryId,
+    workRecoveryId,
+    hostCleanupCompleted: false,
+    technicalRecoveryCompleted: false,
+    taskRecoveryCompleted: false,
+  };
 }
 
 const isolationSettings = (() => {
@@ -4071,6 +4345,7 @@ export function inspectDockerRecoveryAuthentication(
   operation: ExecutionOperationRecord,
   directory: string | null,
   signal?: AbortSignal,
+  isCurrent?: () => boolean,
 ) {
   const full = projectResourceTarget(operation, directory);
   const inspection = inspectResources(
@@ -4085,7 +4360,11 @@ export function inspectDockerRecoveryAuthentication(
       previouslyAbsent: [],
     },
     getIsolationSettings(),
-    { stopOnUnknownAbsence: true, ...(signal ? { signal } : {}) },
+    {
+      stopOnUnknownAbsence: true,
+      ...(signal && { signal }),
+      ...(isCurrent && { isCurrent }),
+    },
   );
   const authentication = inspection.resources.find(
     (resource) => resource.key === "create_subscription_auth_probe",
@@ -4167,14 +4446,20 @@ export const workDockerResourceRecoveryDriver: WorkDockerResourceRecoveryDriver 
         signal.removeEventListener("abort", abort);
       }
     },
-    inspectAuthentication(operation, directory, signal) {
-      return inspectDockerRecoveryAuthentication(operation, directory, signal);
+    inspectAuthentication(operation, directory, signal, isCurrent) {
+      return inspectDockerRecoveryAuthentication(
+        operation,
+        directory,
+        signal,
+        isCurrent,
+      );
     },
-    inspectClosed(operation, directory, signal) {
+    inspectClosed(operation, directory, signal, isCurrent) {
       const target = projectResourceTarget(operation, directory);
       const released = inspectResources(target, getIsolationSettings(), {
         signal,
         stopOnUnknownAbsence: true,
+        ...(isCurrent && { isCurrent }),
       });
       const expected = target.resources.resources;
       const confirmed =

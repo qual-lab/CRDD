@@ -77,6 +77,7 @@ test("正式回復照会は先頭未決で書かれたObjective受付の対象�
       return admitAuthorizedWorkAttempt(
         access,
         {
+          requester: { kind: "local", principalId: access.principalId },
           kind: "objective",
           objectiveId,
           workspaceId,

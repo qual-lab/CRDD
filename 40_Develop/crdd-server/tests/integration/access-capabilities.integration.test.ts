@@ -68,7 +68,8 @@ import {
   ConfiguredGitHosts,
   configureGitHosts,
 } from "../../src/git-host/configuration.ts";
-import { runAuthorizedSharedWorkAttempt } from "../../src/service/attempt.ts";
+import { createSharedExecutionScope } from "../../src/service/attempt.ts";
+import { createWorkDispatcher } from "../../src/service/dispatch.ts";
 import { executeWorkAttemptOperation } from "../../src/service/attempt-operation.ts";
 import { executeWorkDefinitionOperation } from "../../src/service/definition.ts";
 import {
@@ -99,6 +100,7 @@ import {
 import {
   createApiServer,
   createExecutionDefinitionHandler,
+  createSharedBodyAdmission,
   handleAiSelection,
 } from "../../src/transport/http.ts";
 import {
@@ -120,6 +122,7 @@ import { prepareAccessStore } from "../support/access-store.ts";
 import { startManagementHttpFixture } from "../support/management-http.ts";
 import { observeRegistrationDirectory } from "../support/repository-registration.ts";
 import { startSharedFixture } from "../support/shared-sign-in.ts";
+import { holdWorkspaceDispatch } from "../support/dispatch-lock.ts";
 import { prepareFixtureWorkStorage } from "../support/work-storage.ts";
 import { requestTransport } from "../support/workbench-http.ts";
 
@@ -160,7 +163,11 @@ function readResponseBeforeRequestBody(
   headers: Record<string, string>,
   advertisedBytes: number,
 ) {
-  return new Promise<number | undefined>((resolve, reject) => {
+  return new Promise<{
+    status: number | undefined;
+    body: string;
+    headers: http.IncomingHttpHeaders;
+  }>((resolve, reject) => {
     const outgoing = http.request(
       url,
       {
@@ -174,12 +181,19 @@ function readResponseBeforeRequestBody(
       },
       (incoming) => {
         incoming.on("error", reject);
-        incoming.resume();
+        let body = "";
+        incoming.setEncoding("utf8").on("data", (chunk: string) => {
+          body += chunk;
+        });
         incoming.once("end", () => {
           outgoing.destroy();
           if (incoming.headers.connection !== "close")
             return reject(new Error("unread_body_connection_reused"));
-          resolve(incoming.statusCode);
+          resolve({
+            status: incoming.statusCode,
+            body,
+            headers: incoming.headers,
+          });
         });
       },
     );
@@ -384,15 +398,17 @@ test("Projectは旧Bearerを拒否し、単体HTTPと共有MCPで対象を限定
     });
     assert.equal(unread, 401);
     assert.equal(
-      await readResponseBeforeRequestBody(
-        new URL(`/api/repositories/${first.id}/tasks`, shared.baseUrl),
-        {
-          origin: shared.baseUrl,
-          authorization: "Bearer synthetic-rejected-authorization",
-          "content-type": "application/json",
-        },
-        65_536,
-      ),
+      (
+        await readResponseBeforeRequestBody(
+          new URL(`/api/repositories/${first.id}/tasks`, shared.baseUrl),
+          {
+            origin: shared.baseUrl,
+            authorization: "Bearer synthetic-rejected-authorization",
+            "content-type": "application/json",
+          },
+          65_536,
+        )
+      ).status,
       403,
     );
     const before = fs.readFileSync(f.current);
@@ -714,11 +730,13 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
   let origin: URL | null = null;
   const readSharedSession = (request: http.IncomingMessage) =>
     request.headers.cookie === "fixture=current" ? session : null;
+  const reserveSharedBody = createSharedBodyAdmission();
   const definitions = createExecutionDefinitionHandler({
     getOrigin: () => origin,
     capability: capability.capability,
     accessRoot: f.root,
     readSharedSession,
+    reserveSharedBody,
   });
   server.on(
     "request",
@@ -761,6 +779,98 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
   await anonymous.text();
   const headers = { Cookie: "fixture=current" };
   await t.test(
+    "共有RESTは本文受信枠が満杯なら本文・認可観測を待たず接続を閉じる",
+    async (context) => {
+      const { origin: requestOrigin } = new URL(collection);
+      const rootUrl = `${requestOrigin}/api/repositories/${target.id}`;
+      const requestHeaders = {
+        ...headers,
+        Origin: requestOrigin,
+        "content-type": "application/json",
+      };
+      f.permissions.set(target.id, "write");
+      context.after(() => f.permissions.set(target.id, "read"));
+      const created = await fetch(`${rootUrl}/objectives`, {
+        method: "POST",
+        headers: requestHeaders,
+        body: JSON.stringify({
+          title: "受信枠の試験用Objective",
+          definition: {
+            purpose: "受付を確認する",
+            acceptanceCriteria: ["合格"],
+          },
+        }),
+      });
+      assert.equal(created.status, 201);
+      const { id: objectiveId } = await created.json();
+      assert.equal(typeof objectiveId, "string");
+      const objectiveUrl = `${rootUrl}/objectives/${objectiveId}`;
+      try {
+        const directories = [
+          path.join(work, "tasks"),
+          path.join(work, "objectives"),
+        ];
+        const listRecords = () =>
+          directories.map((directory) => fs.readdirSync(directory).sort());
+        const namesBefore = listRecords();
+        const records = [
+          path.join(work, "tasks", `${task.id}.json`),
+          path.join(work, "objectives", `${objectiveId}.json`),
+          path.join(
+            repository.repositoryRoot,
+            ".crdd",
+            "workspaces",
+            "direct",
+            "queue.json",
+          ),
+        ];
+        const before = records.map((file) => fs.readFileSync(file));
+        const accessCalls = f.observeAccessCalls();
+        const held = [
+          reserveSharedBody(session.principal.userId),
+          reserveSharedBody(session.principal.userId),
+        ];
+        try {
+          assert.ok(held.every(Boolean));
+          for (const url of [
+            collection,
+            `${detail}/attempts`,
+            `${attemptUrl}/cancel`,
+            ...["pause", "end", "resume"].map(
+              (action) => `${objectiveUrl}/${action}`,
+            ),
+          ]) {
+            const result = await readResponseBeforeRequestBody(
+              new URL(url),
+              requestHeaders,
+              20,
+            );
+            assert.equal(result.status, 503, url);
+            assert.equal(result.headers["retry-after"], undefined, url);
+            assert.deepEqual(JSON.parse(result.body), {
+              error: "request_body_capacity_unavailable",
+            });
+          }
+          assert.equal(f.observeAccessCalls(), accessCalls);
+          assert.deepEqual(
+            records.map((file) => fs.readFileSync(file)),
+            before,
+          );
+          assert.deepEqual(listRecords(), namesBefore);
+        } finally {
+          for (const release of held) release?.();
+        }
+      } finally {
+        const deleted = await fetch(objectiveUrl, {
+          method: "DELETE",
+          headers: requestHeaders,
+        });
+        assert.equal(deleted.status, 200);
+        await deleted.text();
+      }
+    },
+  );
+  await t.test(
     "共有のTask試行は本文受信より先に書込み権限を確認する",
     async () => {
       const queueFile = path.join(
@@ -786,9 +896,13 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
         );
       try {
         f.permissions.set(target.id, "read");
-        assert.equal(await oversized(), 403);
+        const denied = await oversized();
+        assert.equal(denied.status, 403);
+        assert.deepEqual(JSON.parse(denied.body), {
+          error: "execution_definition_unavailable",
+        });
         f.permissions.set(target.id, "write");
-        assert.equal(await oversized(), 413);
+        assert.equal((await oversized()).status, 413);
         const invalid = await fetch(endpoint, {
           method: "POST",
           headers: requestHeaders,
@@ -811,7 +925,11 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
         );
         assert.equal(f.observeAccessCalls(), observedBefore);
         f.permissions.set(target.id, "unavailable");
-        assert.equal(await oversized(), 503);
+        const unavailable = await oversized();
+        assert.equal(unavailable.status, 503);
+        assert.deepEqual(JSON.parse(unavailable.body), {
+          error: "execution_definition_unavailable",
+        });
         const inaccessibleTool = await call(
           mcp,
           f.mcpToken,
@@ -903,6 +1021,20 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
   await t.test(
     "共有の削除中Objectiveは書込み可能な本人の一覧だけに出す",
     async (recovery) => {
+      // 認可は一要求分なので、先行の試験や別の操作の観測期限を引き継がない。
+      const writeDefinition = async (
+        operation: Parameters<typeof executeWorkDefinitionOperation>[1],
+      ) => {
+        const writer = await resolveSharedWorkAccess(
+          f.root,
+          session,
+          target.id,
+          true,
+          signal,
+        );
+        assert.ok(writer);
+        return executeWorkDefinitionOperation(writer, operation);
+      };
       const objective = {
         kind: "objective",
         title: "共有で削除するObjective",
@@ -912,13 +1044,16 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
         },
       };
       f.permissions.set(target.id, "write");
-      const savedObjective = await executeWorkDefinitionOperation(write, {
+      recovery.after(() => {
+        f.permissions.set(target.id, "read");
+      });
+      const savedObjective = await writeDefinition({
         kind: "create",
         definition: objective,
       });
       assert.equal(savedObjective.status, "created");
       const objectiveId = savedObjective.id;
-      const savedMember = await executeWorkDefinitionOperation(write, {
+      const savedMember = await writeDefinition({
         kind: "create",
         definition: { kind: "task", ...taskInput, objectiveId },
       });
@@ -940,12 +1075,12 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
         },
       );
       try {
-        const result = await executeWorkDefinitionOperation(write, {
+        const result = await writeDefinition({
           kind: "delete",
           resource: "objective",
           id: objectiveId,
         });
-        assert.equal(result.status, "unconfirmed");
+        assert.equal(result.status, "unconfirmed", JSON.stringify(result));
       } finally {
         interrupted.mock.restore();
       }
@@ -1352,11 +1487,11 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
         assert.equal(withoutDispatcher.status, 200);
         assert.deepEqual(await withoutDispatcher.json(), {
           ...fresh,
-          availableActions: [],
+          availableActions: ["rename", "update", "delete"],
         });
         assert.deepEqual(await readMcp(id), {
           ...fresh,
-          availableActions: ["start"],
+          availableActions: ["start", "rename", "update", "delete"],
         });
         f.permissions.set(target.id, "read");
         assert.deepEqual(await readMcp(id), {
@@ -1797,9 +1932,9 @@ test("共有の分割定義は読取り資格・セッション失効を拒み�
           registrationHeaders,
           16 * 1024 + 1,
         );
-      assert.equal(await oversizedRegistration(), 413);
+      assert.equal((await oversizedRegistration()).status, 413);
       f.permissions.set(target.id, "read");
-      assert.equal(await oversizedRegistration(), 403);
+      assert.equal((await oversizedRegistration()).status, 403);
       const mcpRegister = (input: object) =>
         call(mcpBase, f.mcpToken, "crdd.create_workspace", {
           repositoryId: target.id,
@@ -2094,6 +2229,34 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
     null,
   );
   assert.equal(openedMonitors, 1);
+  // 取り出し役は、確認したうえでの拒否と観測できない場合を区別する。
+  let refusals = 0;
+  const refusalOptions = {
+    captureOriginConfiguration: true,
+    onRefused: () => {
+      refusals++;
+    },
+  } as const;
+  const openForDispatch = () =>
+    openSharedExecutionAccess(
+      f.root,
+      session,
+      target.id,
+      { projectId: null, permission: "write" },
+      signal,
+      undefined,
+      refusalOptions,
+    );
+  assert.equal(await openForDispatch(), null);
+  assert.equal(refusals, 1);
+  browserSessionCurrent = false;
+  assert.equal(await openForDispatch(), null);
+  assert.equal(refusals, 2);
+  browserSessionCurrent = true;
+  f.permissions.set(target.id, "unavailable");
+  await assert.rejects(openForDispatch());
+  assert.equal(refusals, 2);
+  f.permissions.set(target.id, "read");
   const readable = await openSharedExecutionAccess(
     f.root,
     session,
@@ -2187,6 +2350,73 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
     },
   );
   await t.test(
+    "取り出し役はGitホストの確定した拒否を失効、観測できない権限を判定不能として区別する",
+    async () => {
+      for (const [permission, expected] of [
+        ["read", "denied"],
+        ["unavailable", "unknown"],
+      ] as const) {
+        f.permissions.set(target.id, "write");
+        const authorized = await openSharedExecutionAccess(
+          f.root,
+          session,
+          target.id,
+          { projectId: null, permission: "write" },
+          new AbortController().signal,
+        );
+        assert.ok(authorized);
+        authorized.close?.();
+        f.permissions.set(target.id, permission);
+        let observed: string | undefined;
+        let judged!: () => void;
+        const done = new Promise<void>((resolve) => {
+          judged = resolve;
+        });
+        const unit = { kind: "task", taskId: "fixture-task" } as const;
+        const dispatcher = createWorkDispatcher({
+          createExecutionScope: createSharedExecutionScope,
+          evaluate:
+            async () => async (_reader, _workspaceId, signal, judge) => {
+              try {
+                const result = await judge(
+                  {
+                    kind: "shared",
+                    principalId: f.userId,
+                    accountBindingId: f.accountBindingId,
+                    repositoryBindingId: authorized.repositoryBindingId,
+                  },
+                  signal,
+                  unit,
+                );
+                observed = result.status;
+                if (result.status === "allowed") await result.release?.();
+              } finally {
+                judged();
+              }
+              return { status: "empty" };
+            },
+        });
+        try {
+          dispatcher.rememberRequester(session, unit);
+          assert.equal(
+            dispatcher.wake({
+              repositoryId: target.id,
+              directory: target.target,
+              workspaceId: "direct",
+              source: { kind: "shared", root: f.root },
+            }),
+            true,
+          );
+          await done;
+        } finally {
+          await dispatcher.close();
+          f.permissions.set(target.id, "write");
+        }
+        assert.equal(observed, expected, permission);
+      }
+    },
+  );
+  await t.test(
     "共有のTask試行は明示取消・失効・観測不能を区別して元の実行を処置する",
     async (attemptTest) => {
       const stateBefore = fs.readFileSync(f.current);
@@ -2243,38 +2473,83 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
             return schedule(...args);
           },
         );
-        let stopped = false;
-        const running: Promise<void> = runAuthorizedSharedWorkAttempt(
-          f.root,
-          authorized,
-          attempt,
-          cancellation.signal,
-          (authority, observed, signal) => {
-            assert.deepEqual(observed, attempt);
-            assert.equal(authority.principalId, f.userId);
-            assert.equal(authority.root.directory, target.target);
-            notifyStarted({ signal, current: authority.revalidate });
+        // 取り出し役は保存済みの開始者本人の資格から権限を組み立て、起動した試行の取消先を持つ。
+        let evaluations = 0;
+        const dispatcher = createWorkDispatcher({
+          createExecutionScope: createSharedExecutionScope,
+          evaluate: async () => async (_reader, workspaceId, signal, judge) => {
+            evaluations++;
+            if (evaluations > 1) return { status: "empty" };
+            assert.equal(workspaceId, attempt.workspaceId);
+            const judged = await judge(
+              {
+                kind: "shared",
+                principalId: f.userId,
+                accountBindingId: f.accountBindingId,
+                repositoryBindingId: authorized.repositoryBindingId,
+              },
+              signal,
+              { kind: "task", taskId: attempt.taskId },
+            );
+            assert.equal(judged.status, "allowed");
+            if (judged.status !== "allowed") throw Error("not_allowed");
+            assert.equal(judged.access.principalId, f.userId);
+            assert.equal(judged.access.root.directory, target.target);
+            notifyStarted({
+              signal: judged.signal
+                ? AbortSignal.any([signal, judged.signal])
+                : signal,
+              current: judged.access.revalidate,
+            });
             return {
               status: "started",
               isCancellable: () => true,
-              completion,
+              completion: completion.finally(() => judged.release?.()),
+              target: attempt,
+              principalId: judged.access.principalId,
             };
           },
-        ).then(() => {
-          stopped = true;
         });
+        dispatcher.rememberRequester(browser, {
+          kind: "task",
+          taskId: attempt.taskId,
+        });
+        assert.equal(
+          dispatcher.wake({
+            repositoryId: target.id,
+            directory: target.target,
+            workspaceId: attempt.workspaceId,
+            source: { kind: "shared", root: f.root },
+          }),
+          true,
+        );
+        const stopped = () => evaluations > 1;
+        const running = dispatcher.close.bind(dispatcher);
         try {
-          const worker: ObservedWorker = await Promise.race([
-            pending,
-            running.then(() =>
-              assert.fail("authorized attempt did not reach its executor"),
-            ),
-          ]);
+          const worker: ObservedWorker = await pending;
+          // 評価が起動済みを返した後に、取り出し役が取消先を登録する。
+          while (!dispatcher.capture(target.id, attempt))
+            await new Promise((resolve) => setImmediate(resolve));
           assert.equal(worker.current(), true);
           browserSessionCurrent = false;
           assert.equal(worker.signal.aborted, false);
           browserSessionCurrent = true;
-          if (stop === "cancel") cancellation.abort();
+          if (stop === "cancel")
+            assert.equal(
+              dispatcher
+                .matchCancellation(
+                  {
+                    repositoryId: target.id,
+                    directory: target.target,
+                    principalId: f.userId,
+                    taskId: attempt.taskId,
+                    attemptId: attempt.attemptId,
+                  },
+                  () => true,
+                )
+                ?.cancel(),
+              true,
+            );
           else if (stop === "disconnect") hostRevocation.abort();
           else if (stop === "unregister") {
             const managementState = JSON.parse(
@@ -2329,7 +2604,7 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
           );
           assert.equal(worker.current(), stop === "cancel", stop);
           assert.equal(
-            stopped,
+            stopped(),
             false,
             "終了通知だけでは元の後始末が確定しない",
           );
@@ -2337,35 +2612,36 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
           browserSessionCurrent = true;
           cancellation.abort();
           settle({ status: "settled" });
-          await running;
+          while (!stopped())
+            await new Promise((resolve) => setImmediate(resolve));
+          await running();
           authorized.close?.();
           timer.mock.restore();
           f.permissions.set(target.id, "write");
           if (stop === "unregister") fs.writeFileSync(f.current, stateBefore);
         }
-        assert.equal(stopped, true);
+        assert.equal(stopped(), true);
       }
     },
   );
   await t.test(
-    "共有の引渡しでTask保存直後の取消を連携失効・受付期限切れと区別する",
+    "共有の引渡しでTask保存直後のServer終了を連携失効と区別する",
     async (handoffTest) => {
-      for (const stop of ["cancel", "revoke", "deadline"] as const) {
-        const repository = stop === "deadline" ? other : target;
-        if (stop === "deadline") f.permissions.set(repository.id, "write");
+      // 取り出し役は受付の待機を持たないため、受付期限切れの区別は対象外。
+      for (const stop of ["shutdown", "revoke"] as const) {
+        const repository: typeof target = target;
         const host = new AbortController();
         const cancellation = new AbortController();
+        const requesterSession: typeof session = {
+          ...session,
+          openExecution: (name) => {
+            const client = session.openExecution?.(name);
+            return client ? { ...client, revocationSignal: host.signal } : null;
+          },
+        };
         const access = await openSharedExecutionAccess(
           f.root,
-          {
-            ...session,
-            openExecution: (name) => {
-              const client = session.openExecution?.(name);
-              return client
-                ? { ...client, revocationSignal: host.signal }
-                : null;
-            },
-          },
+          requesterSession,
           repository.id,
           { projectId: null, permission: "write" },
           cancellation.signal,
@@ -2405,9 +2681,15 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
           assert.equal(created.status, "created");
           const taskId = created.id;
           const taskFile = path.join(area, "works", "tasks", `${taskId}.json`);
+          const requester = {
+            kind: "shared",
+            principalId: access.principalId,
+            accountBindingId: f.accountBindingId,
+            repositoryBindingId: access.repositoryBindingId,
+          } as const;
           const admitted = admitAuthorizedWorkAttempt(
             authority,
-            { kind: "task", taskId, workspaceId },
+            { requester, kind: "task", taskId, workspaceId },
             () => true,
           );
           assert.equal(admitted.status, "queued");
@@ -2416,16 +2698,6 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
             JSON.parse(fs.readFileSync(taskFile, "utf8")).attempts[0];
           const rename = fs.renameSync;
           let dispatched = false;
-          let elapsed = 0;
-          const now = performance.now.bind(performance);
-          const clock =
-            stop === "deadline"
-              ? handoffTest.mock.method(
-                  performance,
-                  "now",
-                  () => now() + elapsed,
-                )
-              : undefined;
           const observeDispatch = handoffTest.mock.method(
             fs,
             "renameSync",
@@ -2433,18 +2705,58 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
               rename(...args);
               if (args[1] !== taskFile || dispatched) return;
               dispatched = true;
-              if (stop === "cancel") cancellation.abort();
-              else if (stop === "revoke") host.abort();
-              else elapsed = 10_000;
+              if (stop === "shutdown") void dispatcher.close();
+              else host.abort();
             },
           );
-          await runAuthorizedSharedWorkAttempt(
-            f.root,
-            access,
-            { ...item, workspaceId },
-            cancellation.signal,
-            async (current, received, signal) => {
-              assert.deepEqual(received, { ...item, workspaceId });
+          // 取り出し役は保存済みの開始者本人の資格で引き渡す。引渡しは実行モデルの実処理を使う。
+          let evaluated!: () => void;
+          const evaluation = new Promise<void>((resolve) => {
+            evaluated = resolve;
+          });
+          let evaluations = 0;
+          let failure: unknown;
+          const dispatcher = createWorkDispatcher({
+            createExecutionScope: createSharedExecutionScope,
+            evaluate:
+              async () => async (_reader, received, evalSignal, judge) => {
+                if (++evaluations > 1) return { status: "empty" };
+                // 代役内の不一致は取り出し役に握りつぶされるため、試験本体へ持ち帰る。
+                try {
+                  assert.equal(received, workspaceId);
+                  const judged = await judge(requester, evalSignal, {
+                    kind: "task",
+                    taskId: item.taskId,
+                  });
+                  assert.equal(judged.status, "allowed");
+                  if (judged.status !== "allowed") throw Error("not_allowed");
+                  const signal = judged.signal
+                    ? AbortSignal.any([evalSignal, judged.signal])
+                    : evalSignal;
+                  try {
+                    return await launch(judged.access, signal);
+                  } finally {
+                    await judged.release?.();
+                  }
+                } catch (error) {
+                  failure = error;
+                  throw error;
+                } finally {
+                  evaluated();
+                }
+              },
+          });
+          const launch = async (
+            current: Omit<
+              Parameters<typeof prepareAuthorizedWorkHandoff>[0],
+              "confirmWorkspace"
+            >,
+            signal: AbortSignal,
+          ): Promise<
+            | { status: "unconfirmed" }
+            | { status: "blocked"; reason: "execution_unavailable" }
+          > => {
+            {
               const handoff = await prepareAuthorizedWorkHandoff(
                 { ...current, confirmWorkspace: () => true },
                 workspaceId,
@@ -2453,10 +2765,10 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
                 signal,
               );
               assert.equal(dispatched, true);
-              assert.equal(signal.aborted, stop !== "deadline");
-              if (stop !== "cancel") {
+              assert.equal(signal.aborted, true);
+              if (stop !== "shutdown") {
                 assert.deepEqual(handoff, { status: "unconfirmed" });
-                return { status: "unconfirmed" };
+                return { status: "unconfirmed" } as const;
               }
               assert.equal(handoff.status, "prepared");
               assert.deepEqual(handoff.item, item);
@@ -2471,15 +2783,33 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
                 cleanup.settleBeforeHost("cancelled").result.status,
                 "settled",
               );
-              return { status: "blocked", reason: "execution_unavailable" };
-            },
-          ).finally(() => {
-            observeDispatch.mock.restore();
-            clock?.mock.restore();
+              return {
+                status: "blocked",
+                reason: "execution_unavailable",
+              } as const;
+            }
+          };
+          dispatcher.rememberRequester(requesterSession, {
+            kind: "task",
+            taskId: item.taskId,
           });
+          assert.equal(
+            dispatcher.wake({
+              repositoryId: repository.id,
+              directory: repository.target,
+              workspaceId,
+              source: { kind: "shared", root: f.root },
+            }),
+            true,
+          );
+          await evaluation.finally(() => {
+            observeDispatch.mock.restore();
+          });
+          await dispatcher.close();
+          if (failure) throw failure;
           assert.equal(dispatched, true);
           assert.equal(readAttempt().id, item.attemptId);
-          if (stop === "cancel") {
+          if (stop === "shutdown") {
             assert.equal(readAttempt().state, "terminal");
             assert.equal(readAttempt().outcome, "cancelled");
             assert.deepEqual(readQueue(), []);
@@ -2514,7 +2844,6 @@ test("Gitホストでの実行監視は無関係な管理改訂・対象差・�
           }
         } finally {
           access.close?.();
-          if (stop === "deadline") f.permissions.delete(repository.id);
         }
       }
     },
@@ -7024,6 +7353,9 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
     path.join(selected.target, logo),
   );
   const mcpBase = await openFixtureMcp(f, f.listeners);
+  // 起動時の見回りで取り出し役が試行を起動しないよう、照会の区間は実行枠を保持する。
+  const heldDispatch = holdWorkspaceDispatch(selected.target);
+  let dispatchHeld = true;
   const local = await startWorkbench({ workingDirectory: selected.target });
   try {
     const attemptPath = (repositoryId: string, id = attemptId) =>
@@ -7050,7 +7382,8 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
       attemptId,
       workspaceId: "direct",
       state: "accepted",
-      availableActions: ["cancel", "start"],
+      waitingReason: "workspace_busy",
+      availableActions: ["cancel"],
     });
     assert.deepEqual(shared.result.structuredContent, {
       ...localAttempt,
@@ -7125,6 +7458,9 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
       fs.writeFileSync(taskFile, savedTask);
     }
     const basis = { taskId, attemptId };
+    // 試験自身が引き渡すため、ここで実行枠を返す。
+    assert.equal(heldDispatch.release(), true);
+    dispatchHeld = false;
     const handoff = await prepareAuthorizedWorkHandoff(
       {
         root: access.root,
@@ -7199,6 +7535,7 @@ test("ローカルHTTPと共有MCPは試行を対象Repositoryと現在認可へ
     assert.deepEqual(fs.readFileSync(decisionFile), final);
   } finally {
     await local.close();
+    if (dispatchHeld) assert.equal(heldDispatch.release(), true);
   }
 });
 

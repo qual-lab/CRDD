@@ -439,7 +439,15 @@ export function verifyProviderOperationMount(
         : binding.mounts.workspace,
       tmp: binding.mounts.tmp,
     },
-    ...(borrowed ? { workspaceProtection: borrowed.protection } : {}),
+    ...(borrowed
+      ? {
+          workspaceProtection: borrowed.protection,
+          // 子がない場合は項目自体を渡さず、Executor向けの投影を最小に保つ。
+          ...(borrowed.submodules?.length
+            ? { workspaceSubmodules: borrowed.submodules }
+            : {}),
+        }
+      : {}),
   });
 }
 
@@ -1519,7 +1527,13 @@ export function prepareProviderAttempt<P extends "codex" | "claude">(
           reviewerWorkspace?.directory ?? binding.mounts.workspace,
         temporarySourcePath: binding.mounts.tmp,
         ...(taskPacket.taskRole !== "reviewer" && binding.workspaceProtection
-          ? { workspaceProtection: binding.workspaceProtection }
+          ? {
+              workspaceProtection: binding.workspaceProtection,
+              // 子は読取り専用で重ね、子の`.git`は空のMountで覆う。
+              ...(binding.workspaceSubmodules?.length
+                ? { workspaceSubmodules: binding.workspaceSubmodules }
+                : {}),
+            }
           : {}),
         ...(reviewerWorkspace
           ? {

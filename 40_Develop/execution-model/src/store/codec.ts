@@ -99,9 +99,19 @@ export function sameWorkFile(
   bytes: Buffer,
   afterRead?: () => boolean,
 ) {
+  const check = captureWorkFileCheck(file, identity, bytes);
+  return !!check && (!afterRead || (afterRead() && check()));
+}
+
+/** 本文の照合を済ませ、後続の公開判断を同じ版の属性で囲めるようにする。 */
+export function captureWorkFileCheck(
+  file: string,
+  identity: string,
+  bytes: Buffer,
+) {
   const before = workFileStat(file);
   if (workIdentity(before) !== identity || !readBytes(file).equals(bytes))
-    return false;
+    return;
   // 読取りを閉じた時点で、同じ実体への同じ長さの書換えも確認する。
   const after = workFileStat(file);
   const matches = (observed: fs.BigIntStats) =>
@@ -109,10 +119,7 @@ export function sameWorkFile(
     before.size === observed.size &&
     before.mtimeNs === observed.mtimeNs &&
     before.ctimeNs === observed.ctimeNs;
-  if (!matches(after)) return false;
-  if (!afterRead) return true;
-  // 公開判断を本文と実体の照合後に行い、その間の変更は同じファイルの属性で判別する。
-  return afterRead() && matches(workFileStat(file));
+  if (matches(after)) return () => matches(workFileStat(file));
 }
 
 export function encodeRecord(value: unknown) {

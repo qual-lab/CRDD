@@ -55,18 +55,29 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
   });
   t.mock.module("@qual-lab/crdd-coordinator", {
     namedExports: {
-      startWorkspaceWorkAttempt(
-        owner: { root: unknown; principalId: string },
-        attempt: typeof target,
+      evaluateWorkspaceHead(
+        reader: { root: unknown; principalId: string },
+        workspaceId: string,
         signal: AbortSignal,
-        checks: { confirmPrincipal: () => boolean },
+        authorize: (
+          requester: undefined,
+          signal: AbortSignal,
+        ) => {
+          status: string;
+          access: { root: unknown; principalId: string };
+          confirmPrincipal: () => boolean;
+        },
       ) {
         calls.push("start");
-        assert.equal(owner.root, access.root);
-        assert.equal(owner.principalId, access.principalId);
-        assert.deepEqual(attempt, target);
+        assert.equal(reader.root, access.root);
+        assert.equal(reader.principalId, access.principalId);
+        assert.equal(workspaceId, target.workspaceId);
         assert.equal(signal.aborted, false);
-        assert.equal(checks.confirmPrincipal, confirmPrincipal);
+        const judged = authorize(undefined, signal);
+        assert.equal(judged.status, "allowed");
+        assert.equal(judged.access.root, access.root);
+        assert.equal(judged.access.principalId, access.principalId);
+        assert.equal(judged.confirmPrincipal, confirmPrincipal);
         if (scenario === "start-throws") throw Error("synthetic_start_failure");
         if (scenario === "launch-unknown")
           return { status: "unconfirmed", recoveryId: "launch-recovery" };
@@ -89,6 +100,11 @@ test("手動検証の分割試行は同じ完了を待ち、不明を再起動�
           signal.addEventListener("abort", () => terminalCancellationCount++);
         return {
           status: "started",
+          target: {
+            taskId: target.taskId,
+            attemptId: target.attemptId,
+            workspaceId,
+          },
           completion:
             scenario === "completion-unknown"
               ? Promise.resolve({

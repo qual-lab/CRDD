@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { resumeWorkDockerRepair } from "../../src/recovery/docker-repair.ts";
 import {
   REPAIR_ACTIONS,
   REPAIR_DIRECTORIES,
 } from "../../src/recovery/validation.ts";
-import { resumeWorkDockerRepair } from "../../src/recovery/docker-repair.ts";
 import {
   confirmRepairFixtureOwner,
   createRepairCompletionFixture,
