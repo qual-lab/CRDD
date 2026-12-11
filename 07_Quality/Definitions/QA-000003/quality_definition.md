@@ -49,7 +49,7 @@ PRL-IT-005のLease回復では、実短期保存Lockを別Ownerとして保持�
 
 独立作業領域の登録と試行受付では、初回準備のロック解放、Git発行後の最終認可、試行受付のロック解放での実体差替えを分ける。新しい場所への登録・書込みを発行しないこと、発行済みの元の作業領域・Queue・回復記録は保全すること、元の参照や成功を開示しないことを、実ファイルと発行回数で確認する。作業領域の登録読取りは、表示名・次ページを作る照合中の失効と、認可を維持したまま最終認可中に同じ実体の表示名が変わる場合を分け、どちらも古い値を開示しない。CLIでは、試行の保存直後に取消しても同じ試行がQueueに保存され、同じ試行だけが取消で終端し、実行を発行しないことを確認する。
 
-未準備の作業領域一覧は保存先を作らない。最終認可中に先行の初回準備が確定する対照では、空一覧ではなく、確定済みのDirectを返す。
+未準備の作業領域一覧は保存先を作らず、Directだけを返す。最終認可中に先行の初回準備が確定する対照では、確定済みのDirectを返す。
 
 取消・再搬送では受付の排他解放時、Objectiveの終了では実行枠の解放時に、保存先を差し替える。元の試行や調停の確定状態と回復記録を読み、結果や参照が応答に出ないことを確認する。回復先だけを失った場合は代替ディレクトリに記録しない。Objectiveの下見から終端の発行までにWorkspaceだけを差し替えた場合は、終端を発行しない。認可確認中に取消の入力を変えた場合も元の試行だけを対象とし、初回確認後に失効した場合は書込みを始めず認可拒否を返す。
 
@@ -91,7 +91,7 @@ PRL-ST-004のマージ競合の確認では、同じ実行経路をRESTとMCP st
 
 | 観点 | 確認すること | 項目 |
 |---|---|---|
-| 取り出しの分岐 | 同じ作業領域の評価を重ねず、きっかけを一回の再評価にまとめる。別の作業領域を待たせない。閉じた先頭の後は続けて評価し、待機・判定不能・未確定・例外では次のきっかけを待つ。続けて評価する前にイベントループへ制御を返す。終了後はきっかけを受けず、前進の結果が返っても次を評価しない | PRL-IT-011（実行枠の一件取得をCoordinator・実行モデルの結合試験で確認する。評価の重なり・まとめ・制御の返却はServerの単体試験 `crdd-server:unit:work-dispatch` で補助的に確認し、IT項目の合否の根拠にしない） |
+| 取り出しの分岐 | 同じ作業領域の評価を重ねず、きっかけを一回の再評価にまとめる。別の作業領域を待たせない。閉じた先頭の後は続けて評価し、待機・判定不能・未確定・例外では次のきっかけを待つ。続けて評価する前にイベントループへ制御を返す。終了後はきっかけを受けず、前進の結果が返っても次を評価しない | PRL-UT-016（Serverの取り出し役の分岐を単体試験 `crdd-server:unit:work-dispatch` で確認する）、PRL-IT-011（実行枠の一件取得をCoordinator・実行モデルの結合試験で確認する）。PRL-UT-016の単体の結果はPRL-IT-011の合否の根拠にしない |
 | 再起動と別Server | 受付だけを行ったServerを閉じた後、新しいServerの起動時の見回りが、保存済みの単発試行とObjectiveの先頭・後続を再受付なしで起動する。別のServerが実行枠を手放すと、もう一方が見回りの間隔内に次の先頭を一度だけ起動する | PRL-ST-004、PRL-ST-009 |
 | 開始者の判定 | 単体は同じGitメールだけを許可し、別のメール・形式不正のメール・未設定のメール・開始者なし・共有の開始者は失効、Git設定を読めない場合と、本人は一致しても対象を確認できない場合は判定不能とする。共有は受付の単位と本人ごとに保持した資格で判定し、別の単位や別の本人の資格では代用しない。その単位の資格がない場合（再起動後を含む）・ログアウト・期限切れ、Gitホストの権限・登録・連携の確定した拒否を失効とし、照会できない場合だけ判定不能とする。MCPのトークンの取消とブラウザーの期限切れはその経路で受け付けた単位だけに、明示ログアウトは両方の経路の単位に効く。再連携で連携の資格だけが更新された場合、受付時の判定は資格の期限まで判定不能が続き、引渡しの後なら判定不能（`start_authorization_unobservable`）で閉じる（限界）。共有のGitホストの確定した拒否と照会不能の区別は `mcp:integration:access-capabilities` の `dispatcher_lapses_on_confirmed_host_refusal_and_defers_unavailable_permission` で確認する | PRL-IT-005 |
 | 確認の回数の削減 | 保存I/Oの各段の確認はリポジトリ直下と `.git` の実体の識別・Manifestだけを見て、`.git` の差替えを検出する。`.git/config` の破損は各段では検出せず、引渡しの直前の全体確認で拒否する。起動中の確認は記録ファイルの識別が同じ間だけ判定を再利用し、同じ実体の書換えでは読み直す | PRL-IT-005、PRL-IT-013 |
@@ -501,7 +501,7 @@ Snapshot検査の既存ヘルパーへ接続する際は、Descriptor自身の`v
 | 条件区分 | 適用 | 対応Local Item | 判断理由 |
 |---|---|---|---|
 | 正常 | Required | PRL-ST-001、PRL-ST-009、PRL-UT-014 | 通常の成立経路を独立して確認する。 |
-| 境界 | Required | PRL-UT-006、PRL-UT-007、PRL-UT-015、PRL-UAT-010、PRL-IT-011、PRL-IT-012 | 値、Authority、情報、責務または利用者判断の境界を確認する。 |
+| 境界 | Required | PRL-UT-006、PRL-UT-007、PRL-UT-015、PRL-UT-016、PRL-UAT-010、PRL-IT-011、PRL-IT-012 | 値、Authority、情報、責務または利用者判断の境界を確認する。 |
 | 準正常 | Required | PRL-UAT-002、PRL-ST-003 | 継続可能な分岐、保留、観測不能または診断状態を成功へ畳まない。 |
 | 異常 | Required | PRL-IT-005、PRL-IT-008 | 不正入力、故障または拒否経路を通常成功へ畳まない。 |
 | 回復 | Required | PRL-ST-004、PRL-IT-013、PRL-IT-014 | 失敗・取消後に同じIdentityと義務で安全に再入場できることを確認する。 |
@@ -526,6 +526,7 @@ Snapshot検査の既存ヘルパーへ接続する際は、Descriptor自身の`v
 | `PRL-IT-012` | 境界 | IT | Application Contract／Transport | UI・CLI・MCP Adapter→Coordinator公開操作→Core | Related 2 Blocks | 同一のProject Authority、workType／choice、Core結果と、Authority追加・成功意味変更・field欠落・Reviewerへの明示choice誤伝播を含むTransport反例 | 各入口から同じ公開操作を要求し、受付で固定したExecutor／Reviewer選定をCoreへ搬送する | Adapter入力、Core入力、固定選定、Authority差分、Core結果、公開結果、Effect件数および拒否理由をTransport間で比較する | Transportは選定を再解決せず、ReviewerへExecutorの明示choiceを継承せず、Authority、成功条件または回復意味を新設しない。搬送確認と固定選定Grantの下位安全検査は別Oracleとし、搬送成功だけでGrant成立を主張しない | PRL-IT-012、Transport別入力・結果、固定選定、Authority差分、Effect件数、拒否理由およびOracle判定を保存する | 正常時は同じCore Effect一件。選定不一致・不正入力ではProvider Effect 0 | Automated |
 | `PRL-IT-013` | 回復 | IT | Recovery State／Re-entry | Task／Recovery Store→再入場Application | Related 2 Blocks | 同じTask Identityの取消済み、Effect不明、cleanup未確認、回復可能状態、同じRuntime Stateに複数Recoveryが残る状態 | Recovery recordを読み同じTaskへ再入場し、複数件では選択したexact Recoveryだけを順次処置する | Task／Recovery Identity、全Inventory、対象Scope、状態、再発行Effect、終了後義務を記録する | 別Taskや新Authorityを作らず同じRecovery義務を継続し、未選択Recoveryを削除または完了化しない | Identity、Inventory差、状態遷移、Effect件数、判定 | 重複Effect 0、別Task 0、未選択Recovery変更0 | Automated |
 | `PRL-UT-014` | 正常 | UT | 公開操作の意味と選定搬送 | Coordinator Objective入力・固定選定組の搬送／下位の選定境界 | N/A | 分類・明示選択の有無、十項目の選定組、未知field、動的入力と内部Path。下位の旧入力拒否・現在Operation相関反例は各既存Suiteで別評価する | Objective入力を固定し、同じ設定由来の選定組をTaskへ搬送する。下位の選定・開始・取消は各OwnerのOracleで検査する | 正規化入力、選定組、拒否理由と操作別の下位判定を、責務を混ぜず確認する | 搬送は完全な値を保持し、再選定・Authority発行を行わない。既存下位の選択・Authority・成功／回復条件は別Oracleを維持し、純粋搬送の成功から実開始・回収成立を推定しない | Transport別入力、選定の全項目・出所、旧入力拒否、下位ごとの独立結果 | 外部Effect 0 | Automated |
+| `PRL-UT-016` | 境界 | UT | 取り出しの分岐の単体契約 | Serverの作業領域ごとの取り出し役（`crdd-server/src/service/dispatch.ts`） | N/A | 先頭の評価を代役に置き換えた取り出し役と試験用ディレクトリ | 同じ・別の作業領域へのきっかけ、評価の結果（前進・待機・判定不能・未確定・例外）、評価器の読込み失敗、評価前の保存先の実体の入替え、保存先の実体を観測できない対象、終了、起動した試行の取消を与える | 評価の回数・重なり、読込みの回数、制御の返却、取消先の保持と解放 | 同じ作業領域の評価を重ねず一回の再評価にまとめ、別の作業領域を待たせない。続けて評価する前に制御を返す。待機・判定不能・未確定・例外・読込み失敗・対象の入替えでは即時に繰り返さず、例外・読込み失敗の後は次のきっかけで評価し直す。保存先の実体を観測できない対象は起こさない。終了後はきっかけを受けず、実行中の評価の終わりを待ち、前進が返っても次を評価しない。起動した試行だけを取消先として保持し、本人・認可・参照が一致する取消だけを評価の合図へ届け、取消後と終了後に外す | 試験ファイル `crdd-server/tests/unit/work-dispatch.contract.test.ts` の固定候補版と各Caseの観測値、Oracle結果 | 試験用ディレクトリの清掃。Git・Provider・Docker Effect 0 | Automated |
 
 PRL-UT-006の状態遷移・現在Operation・Home実体・完全選定・Packet・回復相関等の現役義務は維持する。Local Source／Provider Authority／Selection Grant／Home Mount Grantと専用Store・期限の試験は退役し、撤去をPassに数えない。起動前の元管理参照と現在Operation・Provider・用途・役割・試行・Packet本文の照合は既存の開始受付で確認し、偽参照・別Operation・現在性不明を処置前に拒否する。完全選定と試行番号は計画・実行記録で保持し、人工選定ID／借戻しHashを要求しない。実Provider／全体E2Eは別の未確認範囲として保持する。
 

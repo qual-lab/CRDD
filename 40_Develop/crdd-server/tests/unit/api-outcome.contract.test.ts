@@ -96,11 +96,10 @@ test("試行の結果を同じ分類からHTTPとMCPへ返し、HTTPの回復詳
     assert.deepEqual(projectWorkDecisionOutcome(input, true).http, retryHttp);
   }
   assert.deepEqual(projectWorkDefinitionOutcome(retryable).http, retryHttp);
-  // 子の版・取得の待ちは、単発TaskとObjectiveの開始・継続で同じ理由を返す。
+  // 未展開・取得待ちの子は、単発TaskとObjectiveの開始・継続で同じ理由を返す。
   for (const reason of [
     "workspace_submodule_fetch_required",
-    "workspace_submodule_version_mismatch",
-    "workspace_submodule_head_missing",
+    "workspace_submodule_unexpanded",
   ] as const) {
     const input = { status: "blocked", reason } as const;
     for (const kind of ["task", "objective"] as const)

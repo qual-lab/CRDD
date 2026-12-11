@@ -70,7 +70,7 @@ Coordinatorの正常な回復ID／義務の集合は、公開結果の捕捉で�
 
 Objective配下の失敗・取消・中断で終端確定した末尾のやり直しは `crdd.resume_objective` で受け付ける。HTTPと同じ調停処理で末尾を特定し、同じ作業領域に新しい試行を登録する。回収未確認の中断観測だけでは継続しない。結果は進捗で確認する。単発Taskのやり直しは `crdd.start_work_attempt` で新しい試行を開始する。
 
-読取り専用の `crdd.list_workspaces` は、同じリポジトリ認可で、実行先として指定するWorkspace IDと表示名の一覧を取得する。任意の `limit`・`cursor` と結果はRESTの `GET …/workspaces` にそろえ、保存方式がまだ作られていないと確認できる場合だけ、準備せず空の一覧を返す。`crdd.create_workspace` はRESTと同じ条件で、最初の独立作業領域の登録時に必要な保存先を準備する。旧Queue一覧や実行可否は返さない。
+読取り専用の `crdd.list_workspaces` は、同じリポジトリ認可で、実行先として指定するWorkspace IDと表示名の一覧を取得する。任意の `limit`・`cursor` と結果はRESTの `GET …/workspaces` にそろえ、保存方式がまだ作られていないと確認できる場合だけ、準備せずDirectだけの一覧を返す。`crdd.create_workspace` はRESTと同じ条件で、最初の独立作業領域の登録時に必要な保存先を準備する。旧Queue一覧や実行可否は返さない。
 
 `crdd.get_workspace` はDirect・IsolationのIDと表示名、`crdd.update_workspace` は同じ対象の表示名だけを扱う。作業ツリーや待機行列は更新しない。改名時に作業領域の実行枠が使用中か、破棄中なら同じ理由で拒否する。
 
@@ -92,7 +92,7 @@ ObjectiveとTaskの一覧はRESTと同じ `milestoneId` を受け取る。省略
 
 ロードマップの版は `crdd.list_milestones` と `crdd.get_milestone` で照会する。リポジトリを明示し、個別取得では `milestoneId` に版ラベルまたは `current` を指定する。`current` はロードマップの現在指定を読む。リリース計画は指定と対象IDが一致するときだけ応答に含める。RESTと同じ権限・データで照会し、読めない場合を空の一覧に置き換えない。
 
-`crdd.get_workspace_diff` はRESTと同じ作業領域の差分を返す。`staging` はステージ済み差分と未ステージ差分、`working` は現在HEAD基準の正味、`committed` はIsolationのコミット済み差分を表す。未追跡ファイルの本文は返さない。Manifestなしで起動した単体Workbenchの閲覧はブラウザー専用の起動対象照合であり、MCPにはこの例外を適用しない。
+`crdd.get_workspace_diff` はRESTと同じ作業領域の差分を返す。`staging` はステージ済み差分と未ステージ差分、`working` は現在HEAD基準の正味、`committed` はIsolationのコミット済み差分を表す。未追跡ファイルの本文は返さない。単体では、Workbench・REST・MCPのいずれも、Objective・Task・試行・判断・作業領域の操作（読取り・書込みとも）にManifestとローカルGitのメールを求める。ない場合、MCPは `{status:"blocked", reason}` で `repository_manifest_missing` または `git_principal_unavailable` を返す。
 
 定義の受信量は通信の制約として別に扱う。MCPはJSON-RPCメッセージ全体128KiBを上限とし、RESTの分割定義のJSON本文4MiBとは異なる。
 
@@ -164,7 +164,7 @@ MCPの内部組立て、Tool登録・配送、共通の要求受付とSDK接続�
 
 HTTPとstdioでは、SDKが対応版を判定してから、`transport/mcp.ts` の共通受付で受付条件を確認する。`tools/call` のCRDD独自検査は非対応の `params` キーを拒否するところまでとし、`_meta` の型や必須項目はSDKだけが検査する。通常要求の外枠とメタデータの未知キーは使わず、重複キーは `transport/parse-json.ts` が先に拒否する。識別子の入力書式は同じ純粋部品から取得し、RESTと共用する。`tools/list` は現在の認可で得た全件を一度に返し、カーソルを使わず `nextCursor` を発行しない。この取扱いはページ分割するTool自体の引数に適用しない。`createMcpServerFactory` は検査済み要求・現在の取消・開始済み処理の観測先を要求別SDK Serverへ結び付け、外枠を再検査しない。一要求のServerや認可結果は後続要求へ再利用しない。許可済みToolと実行先を公式の `McpServer` へ登録し、公開スキーマの検査はSDK、業務上の整合と実行時の認可は既存の処理が担う。本番Toolの契約試験も同じ受付とFactoryを使う。
 
-RESTのすべての経路をMCPのToolにはしない。AI選定と作業領域のGit状態はWorkbenchのHTTPで提供する。`crdd.commit_workspace` とRESTは、単体・共有ともに作業領域のコミットを同じ処理へ渡す。共有の `crdd.push_workspace` は、RESTと同じく、登録済みのHTTPS `origin` へ本人のGitホスト資格で送信する。単体では確認対象を案内し、送信はWorkbenchのHTTP操作が行う。`crdd.get_current_access` は共有モードだけで提供する。公開名の総数は61種で、単体モードの一覧は60種、共有モードの一覧は61種となる。相談の会話はMCPクライアントが所有し、Serverは相談用の履歴や専用セッションを持たない。横断Project詳細・変更記録・公開対象文書は画面用であり、MCPには認可済み一覧と指定RepositoryのProject Contextを公開する。
+RESTのすべての経路をMCPのToolにはしない。AI選定と作業領域のGit状態はWorkbenchのHTTPで提供する。`crdd.commit_workspace` とRESTは、単体・共有ともに作業領域のコミットを同じ処理へ渡す。共有の `crdd.push_workspace` は、RESTと同じく、登録済みのHTTPS `origin` へ本人のGitホスト資格で送信する。単体では確認対象を案内し、送信はWorkbenchのHTTP操作が行う。`crdd.get_current_access` は共有モードだけで提供する。公開名の総数は63種で、単体モードの一覧は62種、共有モードの一覧は63種となる。相談の会話はMCPクライアントが所有し、Serverは相談用の履歴や専用セッションを持たない。横断Project詳細・変更記録・公開対象文書は画面用であり、MCPには認可済み一覧と指定RepositoryのProject Contextを公開する。
 
 共有のコミットで書込みは許可されても本人の名義を確認できない場合は、`git_commit_identity_unavailable` をTool失敗の理由に返し、コミットしない。
 

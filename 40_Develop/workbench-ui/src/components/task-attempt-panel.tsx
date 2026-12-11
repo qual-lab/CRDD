@@ -54,9 +54,7 @@ export function workAttemptStatusLabel(
 const failureReasonLabels: Readonly<Record<string, string>> = {
   workspace_submodule_fetch_required:
     "子リポジトリに必要なコミットがありません",
-  workspace_submodule_version_mismatch:
-    "子リポジトリの版が親の指定と異なります",
-  workspace_submodule_head_missing: "子リポジトリのHEADを確認できません",
+  workspace_submodule_unexpanded: "未展開の子リポジトリがあります",
   workspace_unavailable: "作業領域を使えません",
   workspace_changed: "起動直前に作業領域が変わりました",
   start_authorization_lapsed: "開始した利用者の権限が失効しました",
@@ -277,11 +275,9 @@ export const actionMessages = {
     "要求は受け付けられませんでした。権限と最新の進捗を確認してください。",
   busy: "混雑のため操作は始まりませんでした。少し待ってから再試行できます。",
   workspace_submodule_fetch_required:
-    "サブモジュールの子に必要なコミットが手元にありません。子で取得（git fetch）してから開始し直してください。",
-  workspace_submodule_version_mismatch:
-    "作業領域のサブモジュールの子が固定の版と異なり、変更があるため戻せません。子の変更を片付けてから開始し直してください。",
-  workspace_submodule_head_missing:
-    "サブモジュールの子にHEADがありません。git submodule update --checkout で子を戻してから開始し直してください。",
+    "サブモジュールの子に必要なコミットが手元にありません。子で取得（git fetch）し、作業領域の「子（サブモジュール）」で展開してから開始し直してください。",
+  workspace_submodule_unexpanded:
+    "未展開のサブモジュールの子があります。作業領域の「子（サブモジュール）」で展開してから開始し直してください。",
   unknown:
     "操作結果を確認できません。同じ要求を再送せず、最新の進捗を確認してください。",
 };

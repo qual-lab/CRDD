@@ -340,7 +340,15 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     identity: string;
     again: boolean;
   }) {
-    const evaluate = await evaluateWorkspace();
+    let evaluate: Evaluate;
+    try {
+      evaluate = await evaluateWorkspace();
+    } catch {
+      // 評価器を読み込めない場合はこのきっかけを消費する。直ちに再試行すると
+      // 失敗が同期に近い連鎖になり照会へ応答できないため、次のきっかけと見回りに任せる。
+      entry.again = false;
+      return;
+    }
     // 本人の権限はListenerと保存先の実体に結び付ける。Serverの終了は取消の合図で伝え、
     // 起動済みの試行の終端保存や引渡し中の保全に要る権限は失効させない。
     const ownerIsCurrent = () =>
@@ -349,6 +357,12 @@ export function createWorkDispatcher(dependencies: WorkDispatchDependencies) {
     const current = () =>
       !closing && !shutdown.signal.aborted && ownerIsCurrent();
     let evaluations = 0;
+    // 対象が現在のものでなければこのきっかけを消費する。立てたまま戻ると直ちに再実行され、
+    // 照会へ応答できなくなる。再開は次のきっかけと見回りに任せる。
+    if (!current()) {
+      entry.again = false;
+      return;
+    }
     while (entry.again && current()) {
       entry.again = false;
       for (;;) {

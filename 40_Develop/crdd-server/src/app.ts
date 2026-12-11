@@ -56,7 +56,6 @@ import {
   observeWorkServerOwner,
 } from "./service/attempt-owner.ts";
 import { readLocalProjectContextDocument } from "./service/project-context.ts";
-import { captureLocalRepositoryFilesTarget } from "./service/repository.ts";
 import {
   createLocalWorkDispatchRepositories,
   createLocalWorkObservationScope,
@@ -406,10 +405,6 @@ async function startHttpServer(
     request.sharedAccessRoot === undefined
       ? await readLocalProjectContextDocument(repositoryRoot)
       : undefined;
-  const localFilesTarget = captureLocalRepositoryFilesTarget(
-    repositoryRoot,
-    initialProjectContext,
-  );
   const portfolio = request.portfolio;
   const actionToken = randomBytes(32).toString("base64url");
   const transport = createApiServer();
@@ -618,7 +613,6 @@ async function startHttpServer(
           reserveSharedBody,
           workAttemptRuns,
           actionToken,
-          localFilesTarget,
         }),
       ),
       view: bindRequest(handleFallback),

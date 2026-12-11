@@ -287,8 +287,8 @@ export type WorkspaceSubmodule = Readonly<{
   relativePath: string;
   name: string;
   gitlink: string;
-  /** head_missingは、Directで子の`.git`があるのにHEADがない状態。人が直すまで渡さない。 */
-  state: "matching" | "different" | "unexpanded" | "head_missing";
+  /** unexpandedは、子がない・空・`.git`があってもHEADがない状態。作業領域の種類によらず同じに扱う。 */
+  state: "matching" | "different" | "unexpanded";
   gitKind: "file" | "directory" | null;
   head: string | null;
 }>;
@@ -432,13 +432,10 @@ function readWorkspaceChildren(
           relativePath: module.path,
           name: module.name,
           gitlink: module.objectId,
-          // IsolationでHEADがない子はcheckout前に止まった展開であり、未展開として扱う。
-          // DirectでHEADがない子はCRDDが作る途中状態ではないため、人が直すまで渡さない。
+          // HEADがない子はcheckoutの前に止まった展開であり、未展開として扱う。
           state:
             childHead === null
-              ? linked
-                ? ("unexpanded" as const)
-                : ("head_missing" as const)
+              ? ("unexpanded" as const)
               : childHead === module.objectId
                 ? ("matching" as const)
                 : ("different" as const),
@@ -683,11 +680,17 @@ export function expandLocalSubmodules(
   root: string,
   prepared: NonNullable<ReturnType<typeof prepareLocalSubmodules>>,
   authorize = () => true,
+  only?: string,
 ) {
   const owner = worktreeControl(root, authorize);
-  prepareDestinations(root, prepared.modules, owner.current);
+  // 指定した子だけを展開する。管理用の宣言とgitlinkは全ての子から作る。
+  const targets = prepared.modules.filter(
+    ({ path }) => only === undefined || path === only,
+  );
+  if (only !== undefined && targets.length !== 1) return reject();
+  prepareDestinations(root, targets, owner.current);
   const { controlGit, current } = ensureControl(owner, prepared);
-  for (const module of prepared.modules) {
+  for (const module of targets) {
     const destination = childPath(root, module.path);
     const child = identity(destination);
     const childCurrent = () =>
@@ -961,41 +964,104 @@ export function deinitializeLocalSubmodules(
 }
 
 /**
- * 起動前に、子を手元のコピーから展開する。
- * @responsibility Isolationはgitlinkと違う子・未展開の子を固定版へ合わせ、Directは未展開の子だけを初期化する。
- * @trace ARCH-000009
- * @input root: Directの所在。directory: 対象の作業ツリー。head: その親HEAD。linked: Isolationか。
- * @returns 展開した場合は"expanded"、手元に無い子があれば"missing"。
- * @precondition 上位が同じ作業領域のGit書込みと排他している。
- * @effect 子の作業ツリーと所有する管理領域、Directでは子の登録設定へ書き込む。通信しない。
- * @failure 取得元の不正、子の変更、DirectのIndexとHEADのgitlinkの不一致、途中の失敗は例外。途中で止まっても同じ呼出しで続きから行う。
- * @invariant Directの版違いの子を動かさない。gitlinkを変えない。
+ * Directで`.git`はあるがHEADがない子の管理領域を返す。`.git`がなければfalse、所有を確かめられなければnull。
+ * `.git`ファイルが所有する管理領域を指す場合だけ受ける。ディレクトリ形式はnull。
  */
-export function expandMissingWorkspaceSubmodules(
+function headlessChildAdmin(root: string, row: WorkspaceSubmodule) {
+  if (row.state !== "unexpanded" || row.head !== null) return false;
+  try {
+    const child = childPath(root, row.relativePath);
+    const marker = path.join(child, ".git");
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(marker);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? false : null;
+    }
+    // 従来形式（`.git`がディレクトリ）の子は版の有無を所有する管理領域で確かめられないため、
+    // 変更ありと誤って案内せず、確認できないとして止める。人が子を直す。
+    if (stat.isSymbolicLink() || !stat.isFile()) return null;
+    const match = /^gitdir: ([^\r\n\0]+)\r?\n?$/u.exec(
+      fs.readFileSync(marker, "utf8"),
+    );
+    const admin = match?.[1] ? path.resolve(child, match[1]) : null;
+    return admin === path.join(root, ".git", "modules", row.name)
+      ? { child, admin }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 子の作業ツリーの変更を、所有を確かめた管理領域で三値に分けて観測する。
+ * "unknown"は確かめられなかったことを示し、変更ありとも変更なしとも扱わない。
+ */
+function childChanges(child: string, admin: string) {
+  try {
+    const changes = executeGit(
+      child,
+      ["status", "--porcelain", "--untracked-files=all", "--ignored=no"],
+      { gitDirectory: admin },
+    );
+    if (
+      changes.error !== undefined ||
+      changes.signal !== null ||
+      changes.status !== 0
+    )
+      return "unknown" as const;
+    return changes.stdout.length === 0
+      ? ("clean" as const)
+      : ("changed" as const);
+  } catch {
+    return "unknown" as const;
+  }
+}
+
+/**
+ * 指定した子を、手元のコピーから親HEADのgitlinkの版へ展開する（版違いの子はそろえる）。
+ * @responsibility 未展開と版違いを作業領域の種類によらず同じ操作で扱い、変更のある子は動かさない。
+ * @trace ARCH-000009
+ * @input root: Directの所在。directory・gitDirectory: 対象の作業ツリーとその専用Git管理場所。head: その親HEAD。rows: 観測した子。linked: Isolationか。relativePath: 展開する子。
+ * @returns "expanded"（gitlinkどおりになった）、"missing"（版が手元にない）、"changed"（子に未コミットの変更・未追跡のファイルがあると確かめた）、"not_found"（親HEADにない子）。
+ *   変更の有無を確かめられない子（Directの従来形式の子を含む）は例外で止め、上位は確認できないとして扱う。
+ * @precondition 上位が同じ作業領域のGit書込みと排他している。
+ * @effect 子の作業ツリーと所有する管理領域、Directでは子の登録設定へ書き込む。通信しない。ステージ・コミットしない。
+ * @failure 子の変更の有無を確かめられない（Directの従来形式の子を含む）、取得元の不正、DirectのIndexとHEADのgitlinkの不一致、途中の失敗は例外。途中で止まっても同じ呼出しで続きから行う。
+ * @invariant gitlinkを変えない。指定していない子を動かさない。
+ */
+export function expandWorkspaceSubmodule(
   repository: Repository,
   root: string,
   directory: string,
+  gitDirectory: string,
   head: string,
   rows: readonly WorkspaceSubmodule[],
   linked: boolean,
+  relativePath: string,
   authorize = () => true,
 ) {
-  const pending = rows.filter(({ state }) =>
-    linked ? state !== "matching" : state === "unexpanded",
-  );
-  if (pending.length === 0) return "expanded" as const;
-  if (
-    pending.some(
-      ({ name, gitlink }) =>
-        localSubmoduleCommit(root, name, gitlink) === "missing",
-    )
-  )
+  const row = rows.find((entry) => entry.relativePath === relativePath);
+  if (!row) return "not_found" as const;
+  if (row.state === "matching") return "expanded" as const;
+  if (localSubmoduleCommit(root, row.name, row.gitlink) === "missing")
     return "missing" as const;
+  if (row.state === "different") {
+    // 変更を確かめた子だけを"changed"にし、確かめられない子（従来形式を含む）は止める。
+    const changes = workspaceSubmoduleChanges(
+      directory,
+      gitDirectory,
+      row,
+      linked,
+    );
+    if (changes === "changed") return "changed" as const;
+    if (changes === "unknown") return reject();
+  }
   if (!authorize()) return reject();
   if (linked) {
     const prepared = prepareLocalSubmodules(repository, root, head, authorize);
     if (!prepared) return reject();
-    expandLocalSubmodules(directory, prepared, authorize);
+    expandLocalSubmodules(directory, prepared, authorize, row.relativePath);
     return "expanded" as const;
   }
   const direct = resolveRepositoryGitLayout(root);
@@ -1006,31 +1072,48 @@ export function expandMissingWorkspaceSubmodules(
   )
     return reject();
   if (!workingDeclarationMatches(repository, root, head)) return reject();
-  // `submodule update` はIndexのgitlinkを使うため、HEADと同じ版の子だけを初期化する。
+  // `submodule update` はIndexのgitlinkを使うため、HEADと同じ版の子だけを扱う。
   const staged = executeGit(root, [
     "ls-files",
     "--stage",
     "-z",
     "--",
-    ...pending.map(({ relativePath }) => relativePath),
+    row.relativePath,
   ]);
   if (staged.error || staged.signal || staged.status !== 0) return reject();
-  const index = new Map(
-    staged.stdout
-      .toString("utf8")
-      .split("\0")
-      .filter(Boolean)
-      .map((row) => {
-        const match = /^160000 ([a-f0-9]{40}) 0\t(.+)$/u.exec(row);
-        return match ? ([match[2], match[1]] as const) : (["", ""] as const);
-      }),
+  const match = /^160000 ([a-f0-9]{40}) 0\t(.+)\0$/u.exec(
+    staged.stdout.toString("utf8"),
   );
-  if (
-    pending.some(
-      ({ relativePath, gitlink }) => index.get(relativePath) !== gitlink,
-    )
-  )
+  if (match?.[1] !== row.gitlink || match[2] !== row.relativePath)
     return reject();
+  const headless = headlessChildAdmin(root, row);
+  if (headless === null) return reject();
+  if (headless) {
+    // 管理領域はあるがHEADがない子（孤立ブランチ等）は `submodule update` が現在の版を読めない。
+    // 観測で所有を確かめた管理領域だけを使い、子の中でgitlinkの版へ切り替える。
+    // 子の変更を上書きする場合はGitが拒否するため、変更が残る子は戻さずに止める。
+    const { child, admin } = headless;
+    const switched = executeGit(
+      child,
+      [
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "submodule.recurse=false",
+        "checkout",
+        "--detach",
+        "--quiet",
+        row.gitlink,
+      ],
+      { gitDirectory: admin },
+    );
+    if (!authorize()) return reject();
+    if (switched.error || switched.signal || switched.status !== 0)
+      return childChanges(child, admin) === "changed"
+        ? ("changed" as const)
+        : reject();
+    return "expanded" as const;
+  }
   const result = executeGit(root, [
     "-c",
     "protocol.allow=never",
@@ -1045,7 +1128,7 @@ export function expandMissingWorkspaceSubmodules(
     // 子ごとの更新方式の設定（任意コマンドを含む）を使わず、checkoutだけを行う。
     "--checkout",
     "--",
-    ...pending.map(({ relativePath }) => relativePath),
+    row.relativePath,
   ]);
   if (result.error || result.signal || result.status !== 0 || !authorize())
     return reject();
@@ -1079,7 +1162,7 @@ export function workingDeclarationMatches(
   }
 }
 
-/** 起動前の展開で解決できる状態かを、手元のコピーだけで判定する。 @trace ARCH-000009 */
+/** gitlinkの版が手元のコピーにない子があるかを判定する。通信しない。 @trace ARCH-000009 */
 export function missingWorkspaceSubmoduleCommits(
   root: string,
   rows: readonly WorkspaceSubmodule[],
@@ -1098,24 +1181,27 @@ export function workspaceSubmoduleHasChanges(
   row: WorkspaceSubmodule,
   linked: boolean,
 ) {
+  // 確かめられない場合も変更ありとして扱う（安全側）。手動の展開は三値を使い分ける。
+  return (
+    workspaceSubmoduleChanges(directory, gitDirectory, row, linked) !== "clean"
+  );
+}
+
+/** 子の変更を三値で返す。従来形式（`.git`がディレクトリ）の子は所有する管理領域で確かめられないため"unknown"。 */
+function workspaceSubmoduleChanges(
+  directory: string,
+  gitDirectory: string,
+  row: WorkspaceSubmodule,
+  linked: boolean,
+) {
   try {
-    if (row.gitKind !== "file") return true;
+    if (row.gitKind !== "file") return "unknown" as const;
     const child = childPath(directory, row.relativePath);
     const admin = linked
       ? path.join(gitDirectory, controlName, ".git", "modules", row.name)
       : path.join(gitDirectory, "modules", row.name);
-    const changes = executeGit(
-      child,
-      ["status", "--porcelain", "--untracked-files=all", "--ignored=no"],
-      { gitDirectory: admin },
-    );
-    return (
-      changes.error !== undefined ||
-      changes.signal !== null ||
-      changes.status !== 0 ||
-      changes.stdout.length !== 0
-    );
+    return childChanges(child, admin);
   } catch {
-    return true;
+    return "unknown" as const;
   }
 }

@@ -103,7 +103,7 @@ Quality ID: `QA-000007`
 
 現在の実行結果と未観測範囲は[Access Management再編の集約検証結果](../../../99_Roadmap/Changes/CHG-000082/Evidence/261014_access-management-verification.md)とQuality Centerが所有する。以下の局所接続時点のCase数・未接続・Not Run表示は当時の範囲に限り、現行全体の評価として再利用しない。本定義の検証義務と後続実Host ST／人間UATは維持する。
 
-共有GitのBrowser候補は`RFD-ST-015`へ接続する。既存フォームからの一件のStage／Unstage／Commitと、公開先・Branch・Revisionを表示して確認した通常Pushを自己生成Git／local bare Remoteで観測する。二重送信、確認欠落、未選択Root、処置後GET故障、不正応答、blockedと対象切替後の遅延結果を反証し、再取得はGETだけに限定する。既知完了を後続故障で消さず、旧Git状態とフォームを隠す。局所Browser成功は共有配置・公開Launcher・実行中Git取消や任意hookのProcess tree不存在を代替しない。
+共有GitのBrowser候補は`RFD-ST-015`へ接続する。作業領域パネル（Directを含む）のフォームからの一件のStage／Unstage／Commitと、公開先・Branch・Revisionを表示して確認した通常Pushを自己生成Git／local bare Remoteで観測する。二重送信、確認欠落、未選択Root、処置後GET故障、不正応答、blockedと対象切替後の遅延結果を反証し、再取得はGETだけに限定する。既知完了を後続故障で消さず、旧Git状態とフォームを隠す。局所Browser成功は共有配置・公開Launcher・実行中Git取消や任意hookのProcess tree不存在を代替しない。
 
 共有Workbenchの主体分離は既存`RFD-IT-013`／`RFD-ST-003`／`RFD-ST-022`で確認する。ある利用者の外部ログインが別のブラウザーに本人性を付与せず、各要求は現在の紐付けと当人のロールへ結び付く。共有MCPはOAuthの現在の認可を用いる。失効を別の主体へ波及させず、操作確認値だけで認証しない。合成HTTPの成功を実Browser・実アカウントのST／UATに流用しない。
 
@@ -297,7 +297,30 @@ TTY／HTTP／Browserの提示観測、保存・資源終了、ユーザー理解
 
 `RFD-IT-029`では、利用者が指定したIsolationを明示的に破棄し、専用作業ツリー・Git登録・専用ブランチを確認する。未コミット・未追跡・無視対象の変更も破棄範囲に含む。実行中、Gitのロック、対象不一致・観測不能では処置を発行しない。作業ツリーだけを削除したところでブランチ削除が失敗した場合は、同じ破棄で確認できた残りだけを処置する。既に取り込んだコミット、別作業領域、他の用途のファイルは保全する。採否記録・期限付き保留、利用者が送る期待HEADは条件としない。Commit Objectの即時消去は求めない。下位の実Git試験だけで公開操作を含む項目全体をPassとしない。
 
-`RFD-IT-029`のサブモジュール観測では、実Gitの合成リポジトリで次を確認する。gitlinkどおり・版違い・未展開の分類、別の管理領域を指す `.git`、Isolationのディレクトリ形式の `.git`、`.git` のない非空ディレクトリの拒否、起動前の展開（Isolationの初回展開と版違いの戻し、Directの未展開の初期化）、変更のあるIsolationの子の版違いでの停止、DirectでIndexとHEADのgitlinkが違う未展開の子の停止、手元に固定子コミットがない場合の取得待ちの理由と、取得後の展開を確かめる。Isolationの展開を、認可確認を順に打ち切って途中で止め、管理領域の印で段階（管理用リポジトリ、子の管理領域、子の `.git`、取得）を判定する。初回展開の全中断点の状態から破棄できること、各段階の状態から次の展開で続きから合わせられることを確かめる。版違いを戻す再展開も全中断点で止め、その状態から破棄できることを確かめる。作業ツリーの `.gitmodules` がCRLFでもDirectの子を初期化できること、マージ後の追従が宣言の不一致と認可の失効で行われないことも確かめる。IsolationでHEADのない子を未展開として観測すること、DirectでHEADのない子を `workspace_submodule_head_missing` で止めること、版違いの子があるIsolationを破棄できること、作業ツリーの `.gitmodules` がHEADと違うDirectの子を初期化しないこと、マージ前に未展開だった子を `staleSubmodules` に含めないことも確かめる。マージでは、マージ前にgitlinkどおりだった子だけが新しい版へ追従し、人が別の版へ動かした子、手元に新しい版がない子、取得元にフィルタ設定がある子は動かさず `staleSubmodules` に返すことを確認する。他の作業領域を指定すると `workspace_unavailable` となることも確かめる。孫の展開、リモート取得、子の権限確認、実Docker上の書込み拒否はこの確認に含めない。
+`RFD-IT-029`のサブモジュール観測では、実Gitの合成リポジトリで次を確認する。子の規則はDirectとIsolationで同じであり、Task開始の直前に子を展開・変更しない。
+
+- 分類: gitlinkどおり・版違い・未展開。`.git` があってもHEADのない子は、DirectでもIsolationでも未展開とする。別の管理領域を指す `.git`、Isolationのディレクトリ形式の `.git`、`.git` のない非空ディレクトリは拒否する。
+- 開始の判定: 版違いの子は戻さずに開始する。未展開の子は `workspace_submodule_unexpanded`、手元に固定子コミットがない子は `workspace_submodule_fetch_required` で止める。
+- 手動の展開: 指定した子1件だけを手元のコピーから記録された版へそろえる（Isolationの初回展開、版違いのそろえ、Directの未展開の初期化）。`changed` は、子に未コミットの変更・未追跡のファイルがあると確かめた場合だけ返し、子を触らない（版違いの子も、HEADのない子の切替えに失敗した場合も同じ）。Directで子の `.git` がファイルで、所有を確かめた管理領域（`.git/modules/<name>`）を指し、HEADがない子は、その管理領域で記録された版へ切り替える。子の変更の有無を確かめられない場合と、Directで子の `.git` がディレクトリ形式の従来形式の子（版違い・HEADなしとも）は、確認できないとして止め（`unconfirmed`）、変更がなくても `changed` にせず子を変えない。DirectとIsolationで同じ扱いとし、人が子を直す。HEADのない従来形式の子は一覧では未展開のままとする。DirectでIndexとHEADのgitlinkが違う子、作業ツリーの `.gitmodules` がHEADと違う子は展開せず、確認できないとして止める。作業ツリーの `.gitmodules` がCRLFでもDirectの子を展開できる。展開後に子がgitlinkどおりと観測できた場合だけ成功とする。取得後の展開も確かめる。
+- 中断と破棄: Isolationの展開を、認可確認を順に打ち切って途中で止め、管理領域の印で段階（管理用リポジトリ、子の管理領域、子の `.git`、取得）を判定する。初回展開の全中断点の状態から破棄できること、各段階の状態から次の展開で続きから合わせられることを確かめる。版違いをそろえる再展開も全中断点で止め、その状態から破棄できることを確かめる。版違いの子があるIsolationも破棄できる。
+- マージ: マージ前にgitlinkどおりだった子だけが新しい版へ追従し、人が別の版へ動かした子、手元に新しい版がない子、取得元にフィルタ設定がある子は動かさず `staleSubmodules` に返す。マージ前に未展開だった子は `staleSubmodules` に含めない。宣言の不一致と認可の失効では追従しない。
+- 他の作業領域を指定すると `workspace_unavailable` となる。
+
+孫の展開、リモート取得、子の権限確認、実Docker上の書込み拒否はこの確認に含めない。子を記録された版へ展開するとき、子のどのブランチからもたどれないコミットがあっても止めないこと（人間判断J1、[CHG-000082 段階7](../../../99_Roadmap/Changes/CHG-000082/change.md#段階7directとisolationの共通化)）も確認に含めない。この挙動は判断で受容した残存リスクであり、Passへ数えない。
+
+子の一覧と手動の展開の公開入口は、`40_Develop/crdd-server` の結合試験に接続する。振る舞い（状態・展開結果の同一性）は `RFD-IT-029`、認可（作業領域の現在の認可と単体の前提）は `RFD-IT-013` に併記する。`workspace-operation.contract.test.ts` の「子の一覧と手動の展開はDirectとIsolationで同じ状態と結果を返す」と、`http-execution-definition.contract.test.ts` の「子（サブモジュール）の一覧と展開はDirectとIsolationでRESTとMCPが同じ結果になる」が対象である。これらの試験の結果はこの定義では評価しておらず、Passを記録しない。
+
+段階7のDirectとIsolationの共通化（[CHG-000082 段階7](../../../99_Roadmap/Changes/CHG-000082/change.md#段階7directとisolationの共通化)）は、次の項目へ接続する。
+
+| 変更 | 接続する項目 | 対象試験 |
+| --- | --- | --- |
+| U1：Directのpushも上流名とローカル名が同じ場合だけ送信する | `RFD-IT-014` | `40_Develop/version-control/tests/integration/change-publication.integration.test.ts` |
+| U2：Directの書込み認可を登録済みの作業領域の確認に統一する | `RFD-IT-014` | `40_Develop/version-control/tests/integration/change-publication.integration.test.ts`、`40_Develop/crdd-server/tests/integration/repository-action.integration.test.ts` |
+| U3と単体の前提：単体モードのObjective・Task・試行・判断・作業領域の操作（読取り・書込みとも）にManifestとGitのメールを求め、欠ければ403 `repository_manifest_missing`・`git_principal_unavailable`（Git設定を読めない場合を含む）、保存先またはManifestを判断できなければ503 `execution_definition_unavailable` で拒否する。単体書込みでのManifestなし403・壊れたManifest 503・メールなし403（いずれもEffect 0）を含む。書込み中の再認可の試験はなく、未評価とする | `RFD-IT-013` | `40_Develop/crdd-server/tests/integration/repository-action.integration.test.ts` |
+| 子の手動展開の結果：変更を確かめた場合だけ `changed`、確かめられない場合と従来形式の子は `unconfirmed`（HEADなしの従来形式は一覧で未展開のまま・展開は止まり子不変、版違いの従来形式は変更がなくても `changed` にせず止まる） | `RFD-IT-029` | `40_Develop/version-control/tests/integration/submodule-observation.integration.test.ts` |
+| U6：Direct専用のRepositoryパネルを撤去し、作業領域パネルへ統合する | `RFD-ST-015` | `40_Develop/workbench-ui/tests/system/shared-access-browser.contract.test.ts` |
+
+これらの試験の結果はこの定義では評価しておらず、Passを記録しない。
 
 最新の[Access Management詳細](../../../06_Architecture/Details/access-management/01_Architecture.md)、[Workbench詳細](../../../06_Architecture/Details/workbench-server/01_Architecture.md)、[MCP詳細](../../../06_Architecture/Details/mcp-server/01_Architecture.md)、[文書モデルの詳細](../../../06_Architecture/Details/document-model/01_Architecture.md)から導出する。旧共有方式の詳細は比較用であり、最新契約の正本にしない。
 

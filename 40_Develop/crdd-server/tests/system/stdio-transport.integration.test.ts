@@ -744,7 +744,7 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
     inputSchema: unknown;
     outputSchema?: { type: string; oneOf: unknown[] };
   }[];
-  assert.equal(tools.length, 60);
+  assert.equal(tools.length, 62);
   assert.equal(new Set(tools.map(({ name }) => name)).size, tools.length);
   assert.equal(
     tools.some(({ name }) => name === "crdd.manage_workspace"),
@@ -797,6 +797,16 @@ test("通常MCP LauncherはWorkspaceの読取りと明示操作を公開する",
     ["crdd.add_workspace_ignore", "利用者の除外パターンを追加", false],
     ["crdd.remove_workspace_ignore", "利用者の除外パターンを削除", false],
     ["crdd.check_workspace_ignore", "パスの除外理由を取得", true],
+    [
+      "crdd.list_workspace_submodules",
+      "作業領域の子（サブモジュール）を一覧",
+      true,
+    ],
+    [
+      "crdd.expand_workspace_submodule",
+      "作業領域の子（サブモジュール）を展開",
+      false,
+    ],
     ["crdd.stage_workspace_files", "作業領域のファイルをステージ", false],
     [
       "crdd.unstage_workspace_files",

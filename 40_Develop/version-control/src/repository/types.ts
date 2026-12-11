@@ -72,7 +72,7 @@ export type ChangesResult = Readonly<{
 
 /** 送信Revisionと確認済み公開先を照合するPush要求。 */
 export type RepositoryPushRequest = Readonly<{
-  workspaceId?: string;
+  workspaceId: string;
   destination: string;
   destinationIdentity?: string;
   branch: string;

@@ -30,9 +30,19 @@ Serverの準備には `lock`、`ai-adapter`、`version-control`、`configuration
 
 単体は信頼できる個人PC向けで、同じPC上の別ユーザーを分離する保証はない。単体では `--mcp-stdio`、共有ではOAuthで認証するHTTPをMCPの入口とする。どちらもObjective実行・判断送信・実行状態照会は通常のToolとして利用できる。単体は起動Repository、共有は指定した `repositoryId` と開発権限に結び付ける。起動や一覧取得だけで実行Ownerを開始しない。旧MCP単独コマンド・旧フラグの互換入口は設けない。
 
+単体でObjective・Task・試行・判断・作業領域を操作するには、読取り・書込み（ステージ・解除・コミット・pushを含む）とも、起動Repositoryに次の二つが必要である。DirectとIsolationで同じであり、読取りだけの場合も省けない。CRDDを使う前に利用者が整える。
+
+| 前提 | ない場合の理由 | HTTP | MCP |
+|---|---|---|---|
+| Manifest（`.crdd/config/repository-manifest.json`） | `repository_manifest_missing` | 403 | `{status:"blocked", reason}` |
+| ローカルGitのメール（`user.email`）。Git設定を読めない場合を含む | `git_principal_unavailable` | 403 | `{status:"blocked", reason}` |
+| 保存先またはManifestを判断できない（壊れたManifest等） | `execution_definition_unavailable` | 503 | 作業領域・Git・子の操作は `{status:"unconfirmed", reason:"workspace_unavailable"}`、それ以外は `{status:"unconfirmed"}` |
+
+Workbenchは403の二つの理由を作業領域パネルに表示する。503は前提の欠落ではなく判断できない状態であり、403の理由とは区別する。
+
 単体stdio・共有HTTPのどちらも、公式SDKが対応する `server/discover` 方式を使う。v0.22で採用しているSDKのこの方式での対応版は `2026-07-28`。版の判定はSDKに委ね、旧方式の `initialize` は受け付けない。クライアントにサーバー名が表示されるだけでは接続成立ではないため、ツール一覧まで取得できることを確認する。固定版SDKと実クライアントの確認範囲は[接続確認の記録](../99_Roadmap/Changes/CHG-000082/Evidence/261127_mcp-client-connection.md)を参照する。
 
-接続応答の `instructions` には、作業を選び、試行を開始して結果を照会する流れと、レビューで停止した場合の継続判断、Git操作の順序を含める。この案内が接続先の画面や会話に表示されるかはクライアントによる。案内だけでは権限や実行が発生しないため、実際に使える操作はツール一覧と各操作の結果を確認する。
+接続応答の `instructions` には、作業を選び、試行を開始して結果を照会する流れと、レビューで停止した場合の継続判断、Git操作の順序、子（サブモジュール）の確認と展開を含める。この案内が接続先の画面や会話に表示されるかはクライアントによる。案内だけでは権限や実行が発生しないため、実際に使える操作はツール一覧と各操作の結果を確認する。
 
 Codexでこの版が試験機能になっている場合、利用者の `~/.codex/config.toml` の `[features]` に `mcp_2026_07_28 = true` を指定してCodexを再起動する。単体stdioでは、さらに対象サーバーの `[mcp_servers.<名前>.env]` に `CODEX_MCP_PROTOCOL_VERSION = "2026-07-28"` を指定する。この環境変数はCodexがstdioのプロトコルを選ぶ目印であり、共有HTTPの資格やCRDD Serverの起動設定ではない。
 
@@ -145,6 +155,8 @@ Topic・Meetingの一覧と詳細には、同じRepository配下の `GET …/top
 
 作業領域直下の `.gitignore` の利用者区画は `GET・POST・DELETE …/ignore`（追加・削除の本文は `{"pattern":"…"}`）または `crdd.list_workspace_ignores`、`crdd.add_workspace_ignore`、`crdd.remove_workspace_ignore` で扱う。`GET …/ignore/check?path=…` または `crdd.check_workspace_ignore` はGitが選んだ規則と親フォルダーによる除外の有無を返す。設定ファイルに独自の容量上限は設けない。区画の印がないファイルには自動で変更を加えない。
 
+子（サブモジュール）は、`GET …/workspaces/{workspaceId}/submodules` または `crdd.list_workspace_submodules` で一覧する。子ごとに相対パス、gitlink、子のHEAD（ない場合はnull）、状態（`expanded`・`different`・`unexpanded`・`fetch_required`）を返す。`POST …/submodules/expand`（本文は `{"path":"<子の相対パス>"}` だけ）または `crdd.expand_workspace_submodule` は、指定した子1件を手元のコピーから記録された版へ展開する。通信・ステージ・コミットはしない。DirectとIsolationで同じ状態と結果を返す。未展開・取得待ちの子があるとTaskは始まらない。子の規則と対処は[Coordinatorの実行手順](01_Coordinator_Runtime.md)を参照する。
+
 ステージでは、選択範囲の本文に既知の機密情報があれば、固定の理由と対象ファイルを返して全件を未ステージのままにする。これは標準除外への補助であり、未知の形式の検出や、CRDD外でステージされた内容の再検査は行わない。
 
 共有では両方の通信入口で、登録されたリポジトリに対する本人の現在の実効権限（読み取り／書き込み）をGitホストで確認する。GitHub Appの権限確認はGitHub固有の条件である。ローカルのHTTPS接続先も認可済みの外部リポジトリと一致させ、CRDDの管理ロールを内容の権限として扱わない。
@@ -177,9 +189,9 @@ Workbenchは `GET /api/session` と選択リポジトリの `/context`・各専�
 
 MCPでは同意時のGitホスト連携を使う。未連携のまま同意した場合や、連携解除・期限切れの後に連携し直した場合は、MCPクライアントでも接続と同意をやり直す。
 
-共有では、`POST /workspaces/{workspaceId}/push` または `crdd.push_workspace` にコミットID（`revisionIdentity`）を指定すると、その呼出しで登録済みのHTTPS `origin` へ通常のpushを一度行う。本人が連携したGitHub資格と、本人およびGitHub Appの書込み権限が必要。Isolationでは専用ブランチと同名の上流を設定する。送信結果が不明な場合は自動で送り直さない。
+共有では、`POST /workspaces/{workspaceId}/push` または `crdd.push_workspace` にコミットID（`revisionIdentity`）を指定すると、その呼出しで登録済みのHTTPS `origin` へ通常のpushを一度行う。本人が連携したGitHub資格と、本人およびGitHub Appの書込み権限が必要。DirectでもIsolationでも、上流ブランチ名がローカルブランチ名と同じ場合だけ送信する。Isolationでは専用ブランチと同名の上流を設定する。送信結果が不明な場合は自動で送り直さない。
 
-単体では、Workbenchの `POST /workspaces/{workspaceId}/push` で送信する。送信先が変わった場合は、`destinationIdentity` と対象を取得し直し、人がもう一度確認する。単体の `crdd.push_workspace` は確認対象を案内するだけで、Gitへの送信は行わない。
+単体では、Workbenchの `POST /workspaces/{workspaceId}/push` で送信する。Directも同じ作業領域パネルから送信でき、上流ブランチ名がローカルブランチ名と同じ場合に限る。送信先が変わった場合は、`destinationIdentity` と対象を取得し直し、人がもう一度確認する。単体の `crdd.push_workspace` は確認対象を案内するだけで、Gitへの送信は行わない。
 
 Objectiveの進行状況は `crdd.get_objective_progress`、個別の試行は `crdd.get_work_attempt` または `crdd.get_latest_work_attempt` で取得する。HTTPでは、リポジトリ配下の `/objectives/{objectiveId}/progress`、`/tasks/{taskId}/attempts/{attemptId}`、`/tasks/{taskId}/attempts/latest` を使う。照会では実行を開始しない。
 

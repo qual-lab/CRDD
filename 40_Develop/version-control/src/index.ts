@@ -95,7 +95,10 @@ export {
 export { createWorktree, removeWorktree } from "./worktree/crud.ts";
 export {
   assessWorkspacePlacement,
+  expandWorkspaceSubmoduleAt,
+  listWorkspaceSubmodules,
   observeWorkspacePlacement,
+  type WorkspaceSubmoduleState,
   type WorkspacePlacement,
   type WorkspacePlacementRefusal,
   type WorkspaceSubmoduleBlock,

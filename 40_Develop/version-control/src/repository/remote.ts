@@ -319,10 +319,7 @@ export function pushRepositoryRevision(
   repository: Repository,
   request: RepositoryPushRequest,
 ): ChangesResult {
-  const { check, run } = selectRemoteWorktree(
-    repository,
-    request.workspaceId ?? "direct",
-  );
+  const { check, run } = selectRemoteWorktree(repository, request.workspaceId);
   if (
     request.humanConfirmed !== true ||
     [request.destination, request.branch, request.revisionIdentity].some(
@@ -334,30 +331,26 @@ export function pushRepositoryRevision(
     )
   )
     throw Error("change_publication_target_invalid");
-  const observed =
-    request.workspaceId === undefined
-      ? null
-      : readCurrentRemoteTarget(run, false);
-  const current =
-    observed?.revisionIdentity ?? revisionFrom(run(["rev-parse", "HEAD"]));
+  const observed = readCurrentRemoteTarget(run, false);
+  const current = observed.revisionIdentity;
   let status: ChangesResult["status"] = "blocked",
     reason = "publication_revision_changed";
+  // 送信先の上流ブランチ名はローカルブランチ名と同じであることを、作業領域の種類によらず求める。
   const exactDestination =
-    observed?.status === "available" &&
+    observed.status === "available" &&
     observed.destination === request.destination &&
     observed.branch === request.branch &&
-    (request.workspaceId === "direct" ||
-      observed.branch === observed.localBranch) &&
+    observed.branch === observed.localBranch &&
     observed.destination !== "." &&
     resolveConfirmedDestination(
       run,
       request.destination,
       request.destinationIdentity,
     );
-  if (observed?.status === "unknown") {
+  if (observed.status === "unknown") {
     status = "unknown";
     reason = "publication_observation_unknown";
-  } else if (observed !== null && !exactDestination) {
+  } else if (!exactDestination) {
     reason = "repository_action_not_authorized";
   } else if (current !== null && current === request.revisionIdentity) {
     check();
@@ -397,7 +390,7 @@ export function pushAuthorizedWorkspaceRevision(
     target.status !== "available" ||
     target.destination !== "origin" ||
     target.branch === null ||
-    (request.workspaceId !== "direct" && target.branch !== target.localBranch)
+    target.branch !== target.localBranch
   )
     return publicationResult("blocked", "publication_target_unavailable", null);
   if (target.revisionIdentity !== request.revisionIdentity)

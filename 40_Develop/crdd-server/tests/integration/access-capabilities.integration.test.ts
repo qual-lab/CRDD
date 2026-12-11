@@ -6250,7 +6250,8 @@ test("共有OAuthの同じListenerで管理者が利用者を招待し、本人�
     });
     assert.equal(beforeWorkspaceCreation.status, 200);
     assert.deepEqual(await beforeWorkspaceCreation.json(), {
-      workspaces: [],
+      // 保存先を準備する前も、Directだけは作業領域として存在する。
+      workspaces: [{ workspaceId: "direct", name: "Direct" }],
       continuation: null,
     });
     const works = path.join(candidate.target, ".crdd", "works");
@@ -7749,6 +7750,8 @@ const expectedRepositoryAndAccountTools = [
   "crdd.add_workspace_ignore",
   "crdd.remove_workspace_ignore",
   "crdd.check_workspace_ignore",
+  "crdd.list_workspace_submodules",
+  "crdd.expand_workspace_submodule",
   "crdd.get_workspace_diff",
   "crdd.list_milestones",
   "crdd.get_milestone",

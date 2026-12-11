@@ -68,6 +68,7 @@ import {
 import {
   type ResolvedWorkAccess,
   evaluateWorkRequestPermission,
+  observeLocalWorkAccess,
 } from "../service/work-access.ts";
 import {
   type ArtifactViewResponse,
@@ -88,10 +89,8 @@ import {
 import {
   executePublicRepositoryAction,
   isWorkspaceFilePath,
-  type LocalRepositoryFilesTarget,
   projectRepositoryActionResult,
   type RepositoryActionRequest,
-  readLocalDirectWorkspaceFiles,
   readSharedWorkspacePushAction,
   readWorkspaceCommitAction,
   readWorkspaceIndexAction,
@@ -100,7 +99,6 @@ import {
   bindLocalMilestoneRepository,
   readRepositoryMilestones,
 } from "../service/roadmap.ts";
-import { readLocalGitPrincipal } from "../service/scope.ts";
 import type { WorkspaceFileResult } from "../service/workspace.ts";
 import {
   isWorkspaceDiffComparison,
@@ -187,6 +185,8 @@ type ApiErrorCode =
   | "request_body_capacity_unavailable"
   | "repository_action_rejected"
   | "execution_definition_unavailable"
+  | "repository_manifest_missing"
+  | "git_principal_unavailable"
   | "lock_contended"
   | "work_definition_not_found"
   | "work_attempt_not_found"
@@ -221,6 +221,12 @@ type ApiErrorCode =
   | "workspace_ignore_secret_detected"
   | "workspace_ignore_unconfirmed"
   | "workspace_ignore_unmanaged"
+  | "workspace_submodule_changed"
+  | "workspace_submodule_fetch_required"
+  | "workspace_submodule_invalid_input"
+  | "workspace_submodule_not_authorized"
+  | "workspace_submodule_secret_detected"
+  | "workspace_submodule_unconfirmed"
   | "request_failed"
   | "request_rejected"
   | "session_unavailable"
@@ -1018,7 +1024,6 @@ export function createExecutionDefinitionHandler({
   reserveSharedBody = createSharedBodyAdmission(),
   workAttemptRuns,
   actionToken,
-  localFilesTarget,
 }: Readonly<{
   getOrigin: () => URL | null;
   capability: Repository;
@@ -1026,7 +1031,6 @@ export function createExecutionDefinitionHandler({
   reserveSharedBody?: ReturnType<typeof createSharedBodyAdmission>;
   workAttemptRuns?: WorkAttemptRuns;
   actionToken?: string;
-  localFilesTarget?: LocalRepositoryFilesTarget | undefined;
   readSharedSession:
     | ((request: IncomingMessage) => SharedAccessSession | null)
     | undefined;
@@ -1125,7 +1129,10 @@ export function createExecutionDefinitionHandler({
           if (!access?.authorizeWorkWrite())
             return reply(
               403,
-              createApiError("execution_definition_unavailable"),
+              createApiError(
+                (observed.status === "denied" && observed.reason) ||
+                  "execution_definition_unavailable",
+              ),
             );
         } catch (error) {
           if (!alive()) return;
@@ -1147,7 +1154,8 @@ export function createExecutionDefinitionHandler({
             route.operation === "createWorkspace" ||
               route.operation === "updateWorkspace" ||
               route.operation === "addWorkspaceIgnore" ||
-              route.operation === "removeWorkspaceIgnore"
+              route.operation === "removeWorkspaceIgnore" ||
+              route.operation === "expandWorkspaceSubmodule"
               ? maximumWorkspaceRegistrationBytes
               : maximumSharedExecutionBytes,
           );
@@ -1220,43 +1228,6 @@ export function createExecutionDefinitionHandler({
         input.ignored !== "false"
       )
         return reply(400, createApiError("invalid_request"));
-      const localDirectRead =
-        route.operation === "workspaceGitStatus"
-          ? ({ kind: "status" } as const)
-          : route.operation === "registeredWorkspaceTree"
-            ? ({
-                kind: "tree",
-                ignored: input.ignored === "true",
-                directory:
-                  typeof input.directory === "string" ? input.directory : "",
-                cursor:
-                  typeof input.cursor === "string" ? input.cursor : undefined,
-              } as const)
-            : (requestedFile ??
-              (requestedDiff?.comparison === "staging"
-                ? ({ kind: "staging", path: requestedDiff.path } as const)
-                : null));
-      if (
-        scope.kind === "local" &&
-        localDirectRead &&
-        ids.workspaceId === "direct" &&
-        localFilesTarget
-      ) {
-        dispatched = true;
-        const result = await readLocalDirectWorkspaceFiles(
-          capability,
-          localFilesTarget,
-          repositoryId,
-          localDirectRead,
-          signal,
-        );
-        if (!alive()) return;
-        if (result && "status" in result)
-          return replyWorkspaceFile(reply, result);
-        return result
-          ? reply(200, result)
-          : reply(404, createApiError("resource_not_found"));
-      }
       if (!write) {
         dispatched = scope.kind === "shared";
         const observed = await evaluateWorkRequestPermission(
@@ -1270,6 +1241,8 @@ export function createExecutionDefinitionHandler({
         if (observed.status === "unavailable")
           return reply(503, createApiError("execution_definition_unavailable"));
         if (observed.status === "ready") access = observed.access;
+        else if (observed.reason)
+          return reply(403, createApiError(observed.reason));
       }
       if (!alive()) return;
       if (!access)
@@ -1344,6 +1317,48 @@ export function createExecutionDefinitionHandler({
                   result.reason === "workspace_ignore_not_authorized"
                 ? 403
                 : result.reason === "workspace_ignore_unmanaged"
+                  ? 409
+                  : 503;
+          return reply(status, createApiError(result.reason, result));
+        }
+        if (
+          route.operation === "listWorkspaceSubmodules" ||
+          route.operation === "expandWorkspaceSubmodule"
+        ) {
+          const request =
+            route.operation === "listWorkspaceSubmodules"
+              ? ({ kind: "list" } as const)
+              : Object.keys(input).length === 1 &&
+                  typeof input.path === "string"
+                ? ({ kind: "expand", path: input.path } as const)
+                : null;
+          if (!ids.workspaceId || !request)
+            return reply(400, createApiError("invalid_request"));
+          dispatched = true;
+          const { executeWorkspaceSubmodules } = await import(
+            "../service/workspace.ts"
+          );
+          if (!alive()) return;
+          const result = executeWorkspaceSubmodules(
+            access,
+            ids.workspaceId,
+            request,
+          );
+          if (!alive()) return;
+          if (result.status === "available" || result.status === "completed")
+            return reply(200, result);
+          if (result.status === "missing")
+            return reply(404, createApiError("resource_not_found"));
+          if (result.reason === "workspace_busy")
+            return reply(409, createApiError("workspace_conflict", result));
+          const status =
+            result.reason === "workspace_submodule_invalid_input"
+              ? 400
+              : result.reason === "workspace_submodule_not_authorized" ||
+                  result.reason === "workspace_submodule_secret_detected"
+                ? 403
+                : result.reason === "workspace_submodule_fetch_required" ||
+                    result.reason === "workspace_submodule_changed"
                   ? 409
                   : 503;
           return reply(status, createApiError(result.reason, result));
@@ -2060,14 +2075,28 @@ export async function handleRepositoryAction({
       throw new Error("workbench_repository_access_unavailable");
     const { request } = input;
     if (requestSignal.aborted || response.destroyed) return;
+    // 単体の書込みも読取り・MCPと同じ前提（ManifestとGitのメール）で認可する。
+    const observed = observeLocalWorkAccess(
+      capability,
+      localRepositoryId,
+      requestSignal,
+    );
+    if (observed.status === "unavailable")
+      return reply(503, createApiError("execution_definition_unavailable"));
+    if (observed.status !== "ready")
+      return reply(
+        403,
+        createApiError(observed.reason ?? "repository_action_rejected"),
+      );
+    const { access } = observed;
+    if (!access.authorizeWorkWrite())
+      return reply(403, createApiError("repository_action_rejected"));
     dispatched = true;
     const rawResult = await executePublicRepositoryAction(
       capability,
       request,
-      () => !requestSignal.aborted,
-      request.workspaceId !== "direct"
-        ? (readLocalGitPrincipal(capability) ?? undefined)
-        : undefined,
+      () => !requestSignal.aborted && access.authorizeWorkWrite(),
+      access.principalId,
     );
     if (
       rawResult.status === "blocked" &&

@@ -95,7 +95,26 @@ TaskとObjectiveはサーバーのREST・MCP、またはWorkbenchから操作し
 
 通常の試行は、Docker Desktopが休止していれば、資源を作らない一覧問い合わせへの応答を待つ。起動が必要なときだけ起動し、利用可能を確認してから試行用Hostを作る。試行の結果に起動失敗の理由と `manualRecoveryRequired: true` があり、回復IDがない場合は、Docker Desktopとその起動状態を人が確認する。存在しない試行用の技術回復を試みない。Doctorと明示回復ではDocker Desktopを自動起動しない。承認後の単段Provider検証も、個別の試験領域を作る前に同じ起動確認を行う。
 
-サブモジュールを含むリポジトリでは、展開済みの子を実行役へ読取り専用で渡す。子の固定コミットが手元にない場合、試行の開始は `workspace_submodule_fetch_required` で止まる。子のリポジトリの権限がある人がDirectで子を取得すると、次の試行の開始時に手元のコピーから展開される。Isolationの子が別の版になっている場合は、試行の開始時に手元のコピーからgitlinkの版へ戻される。子に未コミットの変更や未追跡のFileがあれば戻さずに `workspace_submodule_version_mismatch` で止まるため、変更を退避または破棄してから開始し直す。子の展開が途中で止まった場合も、次の試行の開始で同じ処理が続きから行われ、作業領域の破棄もそのまま行える。版違いの子があっても破棄できる。ただし、子のcheckoutの途中で止まり、子の中に `.git` 以外のFileが残った場合は、開始も破棄も止まる（残存リスク）。その子のディレクトリから `.git` 以外を削除してからやり直す。Directで子を未展開にしたまま、IndexのgitlinkをHEADと違う版にしている場合は、子を初期化せずに試行の準備で止まる。Indexを戻すかコミットしてから開始する。Directの子で `git checkout --orphan` を実行した、HEADの指すブランチを消した等で、子の `.git` があるのにHEADがない場合は `workspace_submodule_head_missing` で止まる。`git submodule update --checkout -- <子のパス>` で子をgitlinkの版へ戻してから開始し直す。理由は受付時に返る。
+サブモジュールを含むリポジトリでは、子を実行役へ読取り専用で渡す。子の扱いはDirectとIsolationで同じで、試行の開始の直前に子を展開・変更しない。
+
+| 子の状態 | 試行の開始 | 利用者の対処 |
+|---|---|---|
+| gitlinkどおり | 始める | なし |
+| 版違い | 始める。戻さずに渡す | なし |
+| 未展開（`.git` があってもHEADのない子を含む） | `workspace_submodule_unexpanded` で止まる | 作業領域の子を手動で展開してから開始し直す |
+| 未展開で、記録された版が手元にない | `workspace_submodule_fetch_required` で止まる | 子のリポジトリの権限がある人がDirectで子を取得し、手動で展開してから開始し直す |
+
+理由は受付時に返る。
+
+子の状態は `GET …/workspaces/{workspaceId}/submodules`、`crdd.list_workspace_submodules`、Workbenchの作業領域パネルの「子（サブモジュール）」で確認する。手動の展開は `POST …/submodules/expand`、`crdd.expand_workspace_submodule`、または同じ欄の「記録された版へ展開」で、子1件ずつ行う。
+
+- 展開は通信せず、手元のコピーだけを使う。親でステージ・コミットはしない。
+- 版違いの子とHEADのない子も記録された版へそろえる。ただし子に未コミットの変更や未追跡のファイルがあると確かめた場合は触らず、409 `workspace_submodule_changed` を返す。変更を退避または破棄してからやり直す。`workspace_submodule_changed` は変更を確かめた場合だけ返る。
+- 子の変更の有無を確かめられない場合と、Directで子の `.git` がディレクトリ形式（従来形式）の子（版違い・HEADなしとも）は、変更がなくても展開せず、503 `workspace_submodule_unconfirmed` を返す。DirectとIsolationで同じ扱いである。人が子を直してからやり直す。
+  - 従来形式の子を直す例：子のディレクトリで記録された版（gitlink）へ `git checkout --detach <gitlink>` する。または子を作り直す（子の中の変更・コミットは先に退避する）。
+- Directでは、作業ツリーの `.gitmodules` とIndexのgitlinkがHEADと同じ場合だけ展開する。違う場合は503 `workspace_submodule_unconfirmed` を返す。Indexを戻すかコミットしてからやり直す。
+- 版違いの子をそろえると、子のどのブランチにも属さないコミットはGitの操作履歴（reflog）からしか戻せない（人間判断J1で受容）。
+- 展開が途中で止まった場合は、同じ操作で続きから行える。版違いの子があっても作業領域を破棄できる。ただし、Isolationの子のcheckoutの途中で止まり、子の中に `.git` 以外のファイルが残った場合は、開始も破棄も止まる（残存リスク）。その子のディレクトリから `.git` 以外を削除してからやり直す。
 
 受付の後に引渡しや起動の直前で止まった場合も、受付時と同じ理由を使う。止まり方は理由の種類で分かれる。
 

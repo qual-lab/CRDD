@@ -192,7 +192,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 |---|---:|
 | Canonical入力 | 167 |
 | Quality検証目標 | 13 |
-| Local Item数 | 202 |
+| Local Item数 | 203 |
 
 ## 集計の履歴と現在への適用
 
@@ -203,7 +203,7 @@ Workbenchの参照文書一覧・表示試験の既知2失敗は是正し、固�
 | Canonical入力 | REQ 41、UX 35、IA 23、UI 20、SPEC 30、ARCH 18を全件Mapping済み | [Quality Integration](04_Quality_Integration.md) |
 | UI／SPEC Detail | Covered: 20 SCR、20 PRT、32 Interaction、30 BHVを全数処置し、Source Definition由来の既存検証目標へ具体的観測条件として統合した | [UI／SPEC DetailのQuality分析](Analysis/Detail/quality_analysis.md) |
 | Quality Analysis | 前判断の7分析の限定レビュー済み結果は履歴。今回の登録解除・鍵受け渡し判断は12文書へ伝播済み・契約／品質限定独立レビュー済み・残指摘0 | Reality Auditではこの設計集合を変更せず、現行実装との対応を照合する |
-| Quality Definitions | 現行13定義・202 Local Item。局所接続・試験成功と正式義務評価を区別し、現行対象の全体成立数は再照合中 | 旧移管母集団13／46・33／46は履歴。初回実入口と人間確認は後続E2Eへ保持し、設計件数・Relation件数・履歴結果を現在Passへ変換しない |
+| Quality Definitions | 現行13定義・203 Local Item。局所接続・試験成功と正式義務評価を区別し、現行対象の全体成立数は再照合中 | 旧移管母集団13／46・33／46は履歴。初回実入口と人間確認は後続E2Eへ保持し、設計件数・Relation件数・履歴結果を現在Passへ変換しない |
 | Architecture詳細設計 | 18領域を適用判定済み | 実装OwnerのないCapability、現実との不一致およびTest未接続をReality Auditで処置する |
 | Checker | 参照Evidenceの固定候補に対する履歴 | 参照Evidenceの採取当時の固定Treeでは、差分由来のFinding 0、Warning 0だった。Error 1件は、v0.22作業HEADが公開済みv0.21.0 tagと一致しないFeature Branch上の既知状態であり、v0.22のRelease候補固定時に再評価する。実行ごとに変わるファイル、Markdown、LinkおよびAnchorの件数はこの現在投影へ複製せず、[Phase 5 純粋CSR Runtime閉包検証](../99_Roadmap/Changes/CHG-000082/Evidence/260928-2354_phase5-pure-csr-runtime-closure.md)が示す固定Treeから再現する。Verification RunnerはWorkbenchを含むOwner、実行Profileおよび結合経路を全数照合し、当時40 Pass・失敗0・条件付きSkip 1だった。現在への全体適用は再照合中である |
 | Reality Audit | v0.21限定結果の履歴 — 現在全体への適用は再照合中 | skipのEvidence誤算入と実境界未観測を是正し、v0.21に残るHybrid 12件とManual 10件を未観測のまま固定した。最終署名E2Eは`AIT-ST-010`と`ERB-IT-014`の限定範囲へ接続し、残る義務を一括してPassへ変更していない。移管母集団46件の現在処置は算定Ownerへ接続する |

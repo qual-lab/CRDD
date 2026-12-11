@@ -318,6 +318,7 @@ const PUBLIC_INDEX_PROFILES = Object.freeze<readonly PublicIndexProfile[]>([
       "./workspace/identity.ts",
       "./attempt/settlement.ts",
       "./attempt/transition.ts",
+      "./attempt/types.ts",
       "./objective/coordination.ts",
       "./objective/query.ts",
       "./store/observation.ts",

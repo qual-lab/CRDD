@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import childProcess, { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { renameSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -587,12 +588,35 @@ test("選択差分だけをRevision化し確認済みRemoteへ通常公開する
     });
     assert.equal(revision.status, "completed");
     assert.ok(revision.revisionIdentity);
-    const publication = pushRepositoryRevision(verified.capability, {
+    const confirmed = readRemoteTarget(verified.capability);
+    assert.ok(confirmed.destinationIdentity);
+    const push = {
+      workspaceId: "direct",
       destination: "origin",
+      destinationIdentity: confirmed.destinationIdentity,
       branch: "main",
       revisionIdentity: revision.revisionIdentity,
       humanConfirmed: true,
+    } as const;
+    // 確認後にRevisionが変われば、送信前に拒否する。
+    const changed = pushRepositoryRevision(verified.capability, {
+      ...push,
+      revisionIdentity: "0".repeat(40),
     });
+    assert.equal(changed.status, "blocked");
+    assert.equal(changed.reason, "publication_revision_changed");
+    assert.equal(changed.effectIssued, false);
+    // Directでも、上流ブランチ名がローカルブランチ名と違えば送らない。
+    git(local, "config", "branch.main.merge", "refs/heads/release");
+    const renamed = pushRepositoryRevision(verified.capability, {
+      ...push,
+      branch: "release",
+    });
+    assert.equal(renamed.status, "blocked");
+    assert.equal(renamed.reason, "repository_action_not_authorized");
+    assert.equal(renamed.effectIssued, false);
+    git(local, "config", "branch.main.merge", "refs/heads/main");
+    const publication = pushRepositoryRevision(verified.capability, push);
     assert.equal(publication.status, "completed");
     assert.equal(publication.effectConfirmed, true);
     assert.equal(publication.automaticRetryIssued, false);
@@ -608,30 +632,31 @@ test("選択差分だけをRevision化し確認済みRemoteへ通常公開する
 });
 
 /**
- * 確認後にRevisionが変わった場合はRemote Effectを発行しないことを検証する。
+ * 確認済みの送信先と照合できない送信は、Remote Effectを発行しないことを検証する。
  *
- * @responsibility 確認対象Revisionと現在HEADの競合を公開前に拒否する。
+ * @responsibility 送信先の確認値がない要求を、作業領域の種類によらず公開前に拒否する。
  * @trace RFD-IT-014
- * @precondition 実Git Repositoryを持つが存在しないRevision Identityを確認値として使う。
- * @stimulus push_commitを一度要求する。
+ * @precondition 実Git Repositoryを持つが、送信先の確認値を渡さない。
+ * @stimulus Directへpush_commitを一度要求する。
  * @observation status、reason、Effect発行および再送／Force fieldを観測する。
- * @oracle blockedかつEffect 0、自動再送0、Force公開0となる。
+ * @oracle blockedかつEffect 0、自動再送0、Force公開0となる。Revisionの変化による拒否は実Gitの送信試験で確認する。
  * @cleanup N/A: Effect前拒否でRepositoryを変更しない。
  * @boundary RFD-IT-014=Direct Boundary: version-control Test Source→対象契約
  */
-test("確認後にRevisionが変われば公開Effect前に拒否する", () => {
+test("確認済みの送信先と照合できなければ公開Effect前に拒否する", () => {
   const verified = getRepository(repositoryRoot);
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
   const result = pushRepositoryRevision(verified.capability, {
+    workspaceId: "direct",
     destination: "origin",
     branch: "main",
     revisionIdentity: "0".repeat(40),
     humanConfirmed: true,
   });
   assert.equal(result.status, "blocked");
-  assert.equal(result.reason, "publication_revision_changed");
   assert.equal(result.effectIssued, false);
+  assert.equal(result.reason, "repository_action_not_authorized");
   assert.equal(result.automaticRetryIssued, false);
   assert.equal(result.forcePublicationIssued, false);
 });
@@ -653,12 +678,32 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
   assert.equal(verified.status, "completed");
   if (verified.status !== "completed") return;
   const revisionIdentity = "1".repeat(40);
+  const address = "https://example.invalid/repository.git";
   const request = {
     operation: "push_commit" as const,
+    workspaceId: "direct",
     destination: "origin",
+    destinationIdentity: createHash("sha256").update(address).digest("hex"),
     branch: "main",
     revisionIdentity,
     humanConfirmed: true as const,
+  };
+  // 送信先の観測（現在のブランチ・上流・登録済みのRemote）には固定の値を返す。
+  const observed = (args: readonly string[]) => {
+    const reply = (text: string, status = 0) => ({
+      error: undefined,
+      status,
+      stdout: Buffer.from(text),
+    });
+    if (args[0] === "symbolic-ref") return reply("refs/heads/main");
+    if (args[0] === "config" && args[2] === "branch.main.remote")
+      return reply("origin");
+    if (args[0] === "config" && args[2] === "branch.main.merge")
+      return reply("refs/heads/main");
+    if (args[0] === "check-ref-format") return reply("");
+    if (args[0] === "remote" && args.length === 1) return reply("origin");
+    if (args[0] === "remote" && args[1] === "get-url") return reply(address);
+    return null;
   };
 
   const communicationCalls: readonly string[][] = [];
@@ -666,6 +711,8 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     _repositoryRoot: string,
     args: readonly string[],
   ) => {
+    const fixed = observed(args);
+    if (fixed) return fixed;
     (communicationCalls as string[][]).push([...args]);
     return args[0] === "rev-parse"
       ? { error: undefined, status: 0, stdout: Buffer.from(revisionIdentity) }
@@ -689,7 +736,15 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
       assert.match(path.basename(file), /^git(?:\.exe)?$/iu);
       assert.equal(options.cwd, repositoryRoot);
       const index = argv.findIndex((arg) =>
-        ["rev-parse", "push", "ls-remote"].includes(arg),
+        [
+          "rev-parse",
+          "push",
+          "ls-remote",
+          "symbolic-ref",
+          "config",
+          "check-ref-format",
+          "remote",
+        ].includes(arg),
       );
       assert.ok(index >= 0);
       const result = runner(repositoryRoot, argv.slice(index));
@@ -718,6 +773,8 @@ test("通常公開の通信断と反映再観測不能を成功へ畳まず再�
     _repositoryRoot: string,
     args: readonly string[],
   ) => {
+    const fixed = observed(args);
+    if (fixed) return fixed;
     observationCalls.push([...args]);
     if (args[0] === "rev-parse")
       return {

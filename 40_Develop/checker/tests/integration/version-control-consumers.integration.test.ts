@@ -513,7 +513,6 @@ test("Fixed SnapshotとFixed Revisionの既知Consumer集合が宣言と一致�
       "40_Develop/checker/src/repository/document.ts",
       "40_Develop/coordinator/src/lifecycle/environment.ts",
       "40_Develop/coordinator/src/lifecycle/host.ts",
-      "40_Develop/crdd-server/src/service/repository.ts",
       "40_Develop/crdd-server/src/service/workspace.ts",
     ].sort(),
   );
@@ -738,7 +737,6 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
     "40_Develop/checker/src/repository/references.ts",
     "40_Develop/coordinator/src/lifecycle/external-send-policy.ts",
     "40_Develop/coordinator/src/lifecycle/host.ts",
-    "40_Develop/crdd-server/src/service/repository.ts",
     "40_Develop/crdd-server/src/service/workspace.ts",
   ]);
 
@@ -791,7 +789,7 @@ test("Local Change Setと用途別Named SymbolのConsumer集合が宣言と一�
       "40_Develop/crdd-server/src/service/scope.ts",
       "40_Develop/crdd-server/src/service/repository.ts",
       "40_Develop/crdd-server/src/transport/http.ts",
-      "40_Develop/crdd-server/src/service/attempt.ts",
+      "40_Develop/crdd-server/src/service/dispatch.ts",
       "40_Develop/crdd-server/src/transport/mcp.ts",
       "40_Develop/crdd-server/src/app.ts",
     ].sort(),

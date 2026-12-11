@@ -30,8 +30,6 @@ import { ProjectScene } from "../components/project-context.tsx";
 import { CurrentMilestonePanel } from "../components/current-milestone-panel.tsx";
 import { RecordOperationPanel } from "../components/record-operation-panel.tsx";
 import { OwnerArtifacts, RecordCollection } from "../components/records.tsx";
-import { RepositoryOperationPanel } from "../components/repository-operation-panel.tsx";
-import { Repository } from "../components/repository-panel.tsx";
 import { WorkbenchShell } from "../components/shell.ts";
 import { WorkspaceRegistrationPanel } from "../components/workspace-panel.tsx";
 
@@ -238,24 +236,6 @@ export function MainWorkbench({
                 setWorkspaceRefresh((value) => value + 1)
               }
             />
-          )}
-          {model.connection.state === "repository" ||
-          (model.repositoryActions.length !== 0 &&
-            model.selectedRepositoryId !== null) ? (
-            <RepositoryOperationPanel
-              key={`${model.selectedRepositoryId}:${model.actionToken}`}
-              repositoryId={
-                model.selectedRepositoryId ??
-                model.projectData.context.repositoryId
-              }
-              actionToken={model.actionToken}
-              browserSession={model.workspaceAccess !== undefined}
-              refresh={refreshReadModel}
-            >
-              <Repository model={model} refresh={overviewRefresh} />
-            </RepositoryOperationPanel>
-          ) : (
-            <Repository model={model} refresh={overviewRefresh} />
           )}
           {model.connection.state === "repository" ? (
             <Connection />

@@ -22,12 +22,8 @@ import {
 } from "../service/attempt.ts";
 import { readWorkbenchServerConfiguration } from "../service/configuration.ts";
 import { UUID_V4 } from "../transport/parse-json.ts";
-import {
-  readLocalProjectContextDocument,
-  readLocalProjectPortfolio,
-} from "../service/project-context.ts";
+import { readLocalProjectPortfolio } from "../service/project-context.ts";
 import { createLocalRecordOperations } from "../service/record-access.ts";
-import { captureLocalRepositoryFilesTarget } from "../service/repository.ts";
 import {
   configureLoginProviders,
   isLoginProviderId,
@@ -166,18 +162,10 @@ async function createLocalMcpDependencies(
   repositoryRoot: string,
   workAttemptRuns: WorkAttemptRuns,
 ): Promise<McpServerDependencies> {
-  const startupContext = await readLocalProjectContextDocument(repositoryRoot);
   return {
     workAttempts: {
       runs: workAttemptRuns,
-      repository: {
-        kind: "local",
-        directory: repositoryRoot,
-        filesTarget: captureLocalRepositoryFilesTarget(
-          repositoryRoot,
-          startupContext,
-        ),
-      },
+      repository: { kind: "local", directory: repositoryRoot },
     },
     executionActivity: { repository: { scope: "local", repositoryRoot } },
     projectContext: {

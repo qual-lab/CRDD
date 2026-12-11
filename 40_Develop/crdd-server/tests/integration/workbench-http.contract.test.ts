@@ -856,6 +856,8 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/push",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/staging",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/status",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/submodules",
+      "/api/repositories/{repositoryId}/workspaces/{workspaceId}/submodules/expand",
       "/api/repositories/{repositoryId}/workspaces/{workspaceId}/tree",
       "/health",
     ]);
@@ -934,6 +936,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       ["/workspaces/{workspaceId}/merge", "post"],
       ["/workspaces/{workspaceId}/ignore", "post"],
       ["/workspaces/{workspaceId}/ignore", "delete"],
+      ["/workspaces/{workspaceId}/submodules/expand", "post"],
     ] as const;
     for (const [resource, method] of workBodyRoutes) {
       const unavailable =
@@ -1066,7 +1069,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
           pathname.startsWith(`${repoRoute}/workspaces/`),
       )
       .map(({ operation }) => operation);
-    assert.equal(workspaceOperations.length, 19);
+    assert.equal(workspaceOperations.length, 21);
     for (const operation of workspaceOperations) {
       const tool = tools.find(
         ({ name }) => name === `crdd.${operation.operationId}`,
@@ -1635,7 +1638,7 @@ test("開発用API仕様は明示localhostモードで同一Originの固定資�
       );
     }
     const decisionCollection = `${repoRoute}/decisions`;
-    assert.equal(executionHttpOperations.length, 40);
+    assert.equal(executionHttpOperations.length, 42);
     for (const row of executionHttpOperations) {
       const pathname = row.path.replace(/:(\w+)/gu, "{$1}");
       const pathItem = doc.paths[pathname];

@@ -1,12 +1,13 @@
 /**
  * 作業領域ごとの取り出し役が、きっかけを一本にまとめ、評価結果に応じて続行・停止することを確認する。
  * @responsibility 同じ作業領域の評価を重ねず、別の作業領域を妨げず、起動した試行だけを取消先として保持する。
- * PRL-IT-011に対する補助の単体試験であり、IT項目の合否の根拠にはしない。
- * @trace PRL-IT-011
+ * PRL-UT-016の単体試験。PRL-IT-011の合否の根拠にはしない。
+ * @trace PRL-UT-016 PRL-IT-011
  * @level UT
  * @boundary 先頭の評価は代役に置き換える。保存先の実体確認だけに試験用ディレクトリを使い、Git・Provider・Dockerは使わない。
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { FilesystemStoreRoot } from "@qual-lab/crdd-access-management";
 import type { WorkspaceEvaluation } from "@qual-lab/crdd-coordinator";
@@ -41,8 +42,14 @@ function fixture(t: TestContext, evaluate: Evaluate) {
   const { path: directory, cleanup } =
     createRepositoryTestDirectory("work-dispatch-");
   t.after(cleanup);
+  const loads = { count: 0 };
   const dispatcher = createWorkDispatcher({
-    evaluate: async () => evaluate,
+    evaluate: async () => {
+      // 読込みごとに時間待ちへ制御を返し、即時の再実行が続けば回数で失敗を観測できるようにする。
+      loads.count++;
+      await new Promise((resolve) => setImmediate(resolve));
+      return evaluate;
+    },
     // 共有の判定は代役の評価が呼ばないため、監視の生成に到達しない。
     createExecutionScope: () => assert.fail("scope_created"),
   });
@@ -56,7 +63,7 @@ function fixture(t: TestContext, evaluate: Evaluate) {
       root: Object.freeze({}) as FilesystemStoreRoot,
     },
   });
-  return { dispatcher, target, directory };
+  return { dispatcher, target, directory, loads };
 }
 
 const waiting = {
@@ -169,6 +176,68 @@ test("評価の例外で止まっても、次のきっかけで評価し直す",
   assert.equal(calls, 1);
   assert.equal(dispatcher.wake(target("direct")), true);
   await until(() => calls === 2);
+});
+
+test("評価器を読み込めない場合は再試行を繰り返さず、次のきっかけで読み込み直す", async (t) => {
+  const { path: directory, cleanup } =
+    createRepositoryTestDirectory("work-dispatch-");
+  t.after(cleanup);
+  let loads = 0;
+  let calls = 0;
+  const dispatcher = createWorkDispatcher({
+    evaluate: async () => {
+      loads++;
+      // 時間待ちへ制御を返し、即時の再試行が続けば回数で失敗を観測できるようにする。
+      await new Promise((resolve) => setImmediate(resolve));
+      if (loads === 1) throw Error("fixture_evaluator_unavailable");
+      return (async () => {
+        calls++;
+        return waiting;
+      }) as unknown as Evaluate;
+    },
+    createExecutionScope: () => assert.fail("scope_created"),
+  });
+  t.after(() => dispatcher.close());
+  const target: WorkDispatchTarget = {
+    repositoryId: "repository-one",
+    directory,
+    workspaceId: "direct",
+    source: {
+      kind: "shared",
+      root: Object.freeze({}) as FilesystemStoreRoot,
+    },
+  };
+  dispatcher.wake(target);
+  // 読込みの失敗が直ちに再試行されると、読込みの回数が増える。
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(loads, 1);
+  assert.equal(calls, 0);
+  assert.equal(dispatcher.wake(target), true);
+  await until(() => calls === 1);
+  assert.equal(loads, 2);
+});
+
+test("起こした後で対象の実体が変わった場合は再実行を繰り返さず、評価しない", async (t) => {
+  let calls = 0;
+  const { dispatcher, target, directory, loads } = fixture(t, (async () => {
+    calls++;
+    return waiting;
+  }) as unknown as Evaluate);
+  const moved = `${directory}-moved`;
+  assert.equal(dispatcher.wake(target("direct")), true);
+  // 評価の前に実体を入れ替える。改名に失敗した場合は試験の失敗とする。
+  fs.renameSync(directory, moved);
+  fs.mkdirSync(directory);
+  try {
+    // 即時の再実行が続くと、読込みの回数が増える。
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(calls, 0);
+    assert.equal(loads.count, 1);
+  } finally {
+    // 試験用ディレクトリの片付けは元の実体を確かめるため、先に元へ戻す。
+    fs.rmdirSync(directory);
+    fs.renameSync(moved, directory);
+  }
 });
 
 test("起動した試行だけを取消先として保持し、本人の取消は評価の合図へ届き、終了後は外す", async (t) => {

@@ -338,6 +338,92 @@ P1〜P3の是正（未ステージ13ファイル、差分SHA-256 `37215563eb0435
 - 再連携で連携の資格だけが更新された場合、受付時の判定は資格の期限まで判定不能が続き、引渡しの後の再確認では判定不能（`start_authorization_unobservable`）で閉じる。
 - 評価を中断なく続けるきっかけは、受付・待機中の取消・継続・判断の適用・試行の終了・見回り（起動直後を含む）。一時停止・明示終了・明示の回復の終結・作業領域の操作による実行枠の解放は即時のきっかけにせず、見回り（前の巡回の終了から1分後）で拾う。
 
+## 段階7：DirectとIsolationの共通化
+
+DirectとIsolationの違いを、配置（リポジトリの作業ツリーそのものか、Gitのワークツリーによる別の配置か）だけにする。規則・使える操作・拒否の理由・認可・Workbenchの画面を同じにする。D8（段階8）とD7（段階9）は、この段階の後に行う。
+
+### 人間の判断（2026-12-10）
+
+| 項目 | 判断 |
+|---|---|
+| 順序 | 共通化をD8・D7より先に行う |
+| 範囲 | D8・D7でもDirectとIsolationを区別しない。プルはどの作業領域にも行える |
+| 送信の条件 | DirectにもIsolationと同じく「上流ブランチ名とローカルブランチ名が同じ」ことを求める。CRDDの操作では別名の上流を作らない前提とする |
+| 子の扱い | 作業領域の子は、一覧（状態付き）と手動の展開で扱う。未展開の子があればTaskを始めない。マージ・プルの直後は子を自動でそろえる。Taskを始める直前には子を展開・変更しない |
+| D8の操作 | 子の追加・削除・版の切替えはステージしない。ステージとコミットは利用者が通常の操作で行う |
+| 取得の資格 | 子をリモートから取得するとき、共有では公開リポジトリを含め操作した本人の資格を使う。単体ではローカルのGit設定を使う |
+| 読取りの認可（案A） | 読取りもIsolationと同じ前提を求め、Directだけの読取りの近道を撤去する。単体ではリポジトリのManifest（`.crdd/config/repository-manifest.json`）とローカルGitのメール（`user.email`）が読取りにも必要になる。ない場合は理由（`repository_manifest_missing`・`git_principal_unavailable`）を示して拒否する。理由：規則をDirectとIsolationで一つにし、Directだけの別経路を残さない。両方の前提はCRDDを使う前に利用者が整えるものである |
+| 書込みの前提（J2） | 単体の書込み（ステージ・解除・コミット・push など作業領域のRepository操作）にも、ManifestとGitのメール（`user.email`）を必須にする。理由：読取り（案A）と同じ前提にそろえ、操作者を確認したメールで記録し、書込みだけに別の経路を残さない |
+| 子の展開とたどれないコミット（J1） | 子を記録された版へ展開するとき、子にどのブランチからもたどれないコミットがあっても止めない（現状維持）。理由：子は親を成立させる参照であり、子にコミットがある状態自体がまれなため、過剰な確認を入れない。子の版を動かすのは手動の展開・マージ直後の追従（マージ前に記録どおりの版だった子だけ）・Isolation作成時だけで、Task開始・見回り・照会では動かさない |
+| 前提を整える手順書 | Manifestの作成手順とGitメールの設定手順は、文書の見直し（F）の段階で扱う。理由：今回は既存の設定例とWorkbenchの案内文で足りる |
+| 取り出し役の単体試験の登録（2026-12-11、案A） | 取り出し役の単体試験はQA-000003に新項目PRL-UT-016を作って登録する。Passは記録せず、PRL-IT-011の合否の根拠にしない扱いも変えない。理由：HEAD時点から試験一覧にあるのにQAとの結び付けがなく、checkerの照合試験が失敗していたため |
+
+段階5の判断H3・H4（Isolationは起動前にgitlinkへ展開し直す、Directの未展開は手元から初期化する）は、上の「子の扱い」で置き換えた。
+
+### 実装
+
+| 項目 | 内容 |
+|---|---|
+| U1：送信の条件 | Directも上流ブランチ名とローカルブランチ名が同じ場合だけ送信する（Version Controlの `pushRepositoryRevision`・`pushAuthorizedWorkspaceRevision`）。`RepositoryPushRequest.workspaceId` を必須にした |
+| U2：Git書込みの認可 | Directのステージ・解除・コミット・pushも、Isolationと同じく本人（`principalId`）と登録済みの作業領域の確認（`observeAuthorizedWorkspaceRegistration`）を使う（Serverの `executeRepositoryAction`） |
+| U3：読取りの認可 | Directだけの読取りの近道（Project Contextに結び付けた起動時の対象）を撤去した。単体でManifestまたはGitのメールがない場合、HTTPは403で `repository_manifest_missing`・`git_principal_unavailable`、MCPは `{status:"blocked", reason}` を返し、Workbenchは作業領域パネルに理由を表示する。分割保存の準備前は、作業領域一覧が何も書かずにDirectだけ（`[{workspaceId:"direct", name:"Direct"}]`）を返す（実行モデルの `observeUnpreparedDirect`・`listAuthorizedWorkspaces`） |
+| U4：子の規則 | DirectとIsolationで同じ規則にした。gitlinkどおり・版違いの子は始める（版違いは戻さない）。未展開の子（HEADのない子を含む）は `workspace_submodule_unexpanded`、記録された版が手元にない子は `workspace_submodule_fetch_required` で止める。Task開始の直前の展開（Coordinator）を撤去した。手動の展開は子1件ずつ手元のコピーだけを使い、変更のある子は触らず `workspace_submodule_changed` を返す。親でステージ・コミットはしない。`workspace_submodule_version_mismatch`・`workspace_submodule_head_missing` を撤去した。マージ後の追従（`followMergedSubmodules`）は変えず、現在はDirectがマージ先の場合だけ（一般化はD7） |
+| U5：RESTとMCP | 子の一覧 `GET …/workspaces/{workspaceId}/submodules`・`crdd.list_workspace_submodules` と、手動の展開 `POST …/submodules/expand`・`crdd.expand_workspace_submodule` を追加した。展開は作業領域の既存の書込み排他（`runAuthorizedWorkWorkspaceMutation`）の中で行い、新しいロック・回復記録・管理台帳は追加しない。MCPの接続案内に子の1行を加えた |
+| U6：Workbench | Direct専用の「作業ツリー」パネル（`#repository`）を撤去し、作業領域パネル（`#workspaces`）をDirectとIsolationの唯一の操作場所にした。Directのpushと「子（サブモジュール）」欄（状態の一覧と「記録された版へ展開」）を加えた。マージはIsolationから正本へのままとした（D7まで変更しない）。`workspace_submodule_unexpanded` の開始拒否の文言を更新した |
+| 追加是正：取り出し役の再試行 | 取り出し役（Serverの `service/dispatch.ts`）で、(a) 評価器（Coordinator）を読み込めない場合と、(b) 起こした後で対象（リポジトリのディレクトリ実体やListener）が現在のものでなくなった場合は、そのきっかけを消費し、直ちに再試行しない。以前は直ちに再実行を繰り返し、Serverが照会に応答できなくなっていた。試験 `work-dispatch.contract.test.ts` に2件追加。残存リスクは下表 |
+| 追加是正：HEADのない子の手動展開 | Directで子の `.git` がファイルで、観測で所有を確かめた管理領域（`.git/modules/<name>`）を指し、HEADがない場合は、その管理領域で子の中をgitlinkの版へ `checkout --detach` する。未コミットの変更・未追跡のファイルが残って切り替えられなければ `changed`（409 `workspace_submodule_changed`。変更を確かめた場合だけとする点は下の再レビュー是正）。子の `.git` がディレクトリ（Directで人が置いた従来形式）でHEADがない場合は確認できないとして止める（503 `workspace_submodule_unconfirmed`）。この子は手動展開の対象外で人が直す。一覧では `unexpanded` のままで、Taskは `workspace_submodule_unexpanded` で始まらない（Version Controlの `worktree/submodule.ts`） |
+| 追加是正：別リポジトリIDへの読取り | 単体でManifestの `repositoryId` と一致しないリポジトリIDへの読取りは、他の作業経路と同じく403 `execution_definition_unavailable` を返す |
+| 追加是正：単体書込みの前提（J2） | HTTPの `handleRepositoryAction` の単体分岐で `observeLocalWorkAccess` を確認し、欠ければ403 `repository_manifest_missing`・`git_principal_unavailable`、判断不能は503 `execution_definition_unavailable`。認可は書込みの直前に現在の権限で再確認し、操作者は確認したメールとする。試験 `repository-action.integration.test.ts`（Manifest削除で403 `repository_manifest_missing`、壊れたManifestで `unavailable`）。これにより単体ではObjective・Task・試行・判断・作業領域の操作に、読取り・書込みともManifestとGitのメールを求める |
+| 追加是正：OpenAPI | `transport/catalog.ts` で、子の展開の503はロック競合を含まず `workspace_submodule_unconfirmed` だけとした（Retry-Afterなし）。作業領域の読取り・子の一覧の403の説明に、単体ではManifestまたはGitのメールがない場合も403（`repository_manifest_missing`・`git_principal_unavailable`）であることを加えた |
+| 追加是正：Coordinatorの試験 | `coordinator-state-storage.contract.test.ts` を「分割Directの未展開の子は起動前に展開せず、準備は待機のまま子を展開しない」（配置確認は `workspace_submodule_unexpanded`）と「分割Isolationの作成時に展開済みの子は、そのまま読取り専用で渡す」（fixtureは製品の登録と同じく作成時に展開）に改めた（trace ERB-IT-014）。あわせてVCのpush試験の拒否理由 `repository_action_not_authorized` の確認を戻し、EMのhandoff試験の任意理由を `workspace_submodule_unexpanded` に置き換えた |
+| 再レビュー是正：子の手動展開の結果 | `changed`（409 `workspace_submodule_changed`）は、子に未コミットの変更・未追跡のファイルがあると確かめた場合だけ返す（版違いの子、HEADのない子の切替失敗とも）。子の変更の有無を確かめられない場合と、Directで子の `.git` がディレクトリの従来形式の子（版違い・HEADなしとも）は、確認できないとして止める（503 `workspace_submodule_unconfirmed`）。人が子を直す。DirectとIsolationで同じ規則とする（Version Controlの `expandWorkspaceSubmodule`、Serverの `service/workspace.ts`）。他の用途が使う内部の共有判定 `workspaceSubmoduleHasChanges` の意味、Task開始の判定、Isolationの従来形式の拒否、人間判断J1は変えない。Workbenchの「確認できません」案内に、従来形式の子は手で直す旨を加えた |
+| 再レビュー是正：試験 | `repository-action.integration.test.ts` に単体書込みのManifestなし403・壊れたManifest 503・メールなし403（いずれもEffect 0）を加えた。`submodule-observation.integration.test.ts` に従来形式の子（HEADなしは一覧 `unexpanded`・展開は止まり子不変、版違いは変更がなくても `changed` にせず止まる）を加えた。`work-dispatch.contract.test.ts` の追加2件を、是正を外すとハングせず失敗する形に補強した（変異で確認）。書込み中の再認可の試験は追加しておらず、未評価とする 回帰で見つけた `workspace-operation.contract.test.ts` の実行枠の排他の試験は、試験の準備にManifestと `user.email` を加えてJ2の前提へ追従した（製品は不変）。 |
+| 再レビュー是正：OpenAPI | `transport/catalog.ts` のGit書込み経路（stage・unstage・commit・push）の403の説明に `repository_manifest_missing`・`git_principal_unavailable`、503の説明に `execution_definition_unavailable` を加えた |
+| 追加是正：QAとの結び付け | 試験一覧の `crdd-server:unit:work-dispatch` を、`crdd-server/symbol.json` の test-suite に `localTestIds: ["PRL-UT-016"]`・`qaIds: ["QA-000003"]` で登録し、試験のヘッダーの @trace を `PRL-UT-016 PRL-IT-011` とした。[QA-000003](../../../07_Quality/Definitions/QA-000003/quality_definition.md)に単体項目PRL-UT-016（取り出しの分岐の単体契約）を追加し、中央の項目一覧と現行の項目数（202→203）を追従した。評価は未実施のまま 同じ照合で、HEAD時点から結び付けのなかった結合試験2件も、各試験の見出しの追跡IDどおりに登録した（`crdd-server:integration:work-dispatch-requester`→PRL-IT-005、`coordinator:integration:workspace-evaluation`→PRL-IT-005・PRL-IT-013）。新しいQA項目は作っていない。 |
+
+正本の追従：[Version Control設計](../../../06_Architecture/Details/version-control/01_Architecture.md#workspace-submodule-rules)、[Workbench Server設計](../../../06_Architecture/Details/workbench-server/01_Architecture.md)、[Coordinator設計](../../../06_Architecture/Details/coordinator/01_Architecture.md)、[実行手順](../../../19_Workflows/01_Coordinator_Runtime.md)、[MCP Server手順](../../../19_Workflows/04_MCP_Server.md)、[QA-000007](../../../07_Quality/Definitions/QA-000007/quality_definition.md)、[CHANGELOG](../../../CHANGELOG.md#未リリース)。
+
+### 残存リスク
+
+| リスク | 影響 | 扱い |
+|---|---|---|
+| 取り出し役がきっかけを消費した後の待ち | 評価器を読み込めない間や対象が現在のものでなくなった後は、次のきっかけか見回り（前の巡回の終了から1分後）まで評価しない。その間、受付済みの試行の起動が遅れる | 応答不能より遅延を選ぶ。見回りで再評価する |
+| 子のたどれないコミット（J1） | 手動展開で版違いの子をそろえると、子のどのブランチにも属さないコミットはGitの操作履歴（reflog）からしか戻せない | 人間判断J1で受容。展開・追従・Isolation作成以外では子の版を動かさない |
+
+### 検証と未確認の範囲
+
+是正前の固定版での限定確認、是正途中の版の確認、是正後の追加確認を分ける。いずれも限定範囲の試験結果であり、QAのPassや全体回帰の成功を意味しない。
+
+| 区分 | 対象 | 結果 |
+|---|---|---|
+| 是正前の固定版 | Version Control | 97/97成功 |
+| 是正前の固定版 | 実行モデル | 523/523成功 |
+| 是正前の固定版 | Workbench UI | 56/56成功 |
+| 是正途中の版（取り出し役の `current()` 是正とJ2の前） | CRDD Server | 456/456成功 |
+| 試験2件の書換え前の版 | Coordinator `coordinator-state-storage.contract.test.ts` | 84/84成功 |
+| 是正後の追加確認 | CRDD Server `work-dispatch` | 12/12成功 |
+| 是正後の追加確認 | CRDD Server `repository-action` | 3/3成功 |
+| 是正後の追加確認 | CRDD Server `workbench-http` | 10/10成功 |
+| 是正後の追加確認 | Version Controlの該当試験 | 1件成功 |
+| 是正後の追加確認 | 実行モデル `work-handoff` | 152/152成功 |
+| 是正後の追加確認 | Coordinatorの該当試験（書換え後） | 2件成功 |
+| 以前の版 | Workbench UIの実ブラウザー試験（`test:shared-access-browser`） | 13成功・1スキップ |
+| 未実施 | Workbench UIの実ブラウザー試験（U6、`RFD-ST-015`）の現版での実行 | 未実施（全体回帰で実行予定） |
+| 再レビュー是正後 | 静的検査（Version Control・実行モデル・Workbench UI・CRDD Server・Coordinator） | 5パッケージとも成功 |
+| 再レビュー是正後 | Version Control | 97/97成功 |
+| 再レビュー是正後 | 実行モデル | 523/523成功 |
+| 再レビュー是正後 | Workbench UI | 56/56成功 |
+| 再レビュー是正後 | CRDD Server | 456/457。失敗1件は試験の準備がJ2の前提（Manifest・Gitのメール）を欠いていたため。準備を是正して当該1件は単独で成功。457件の全件再実行は未実施 |
+| 再レビュー是正後 | Coordinator `coordinator-state-storage.contract.test.ts` | 84/84成功 |
+| 再レビュー是正後 | リポジトリCheckerの文書検査 | エラー0・警告0 |
+| 再レビュー是正後 | 独立再レビュー（技術・文書QA） | 必須残指摘は文書QAの検証表更新1件（本表で是正）。軽微・Nit（旧JSDoc、OpenAPIの語、Workbenchの案内範囲、試験のtrace）を是正 |
+| 最終是正後 | 静的検査（Version Control・CRDD Server・Workbench UI）、CRDD Server `workbench-http`、リポジトリChecker | 静的検査成功、10/10成功、エラー0・警告0。是正箇所の独立再確認（技術・文書QA）は必須残指摘0 |
+| 最終是正後の全体回帰 | 全15パッケージの静的検査と通常試験 | checker以外の14パッケージは失敗0（lock 23、構成モデル 34、文書モデル 249、実行モデル 523、Version Control 97、Access Management 76、AI Adapter 50、Docker Isolation 338成功・既定対象外5、Executor 169、Execution Intelligence 46、Visual Preview 15、Workbench UI 56、CRDD Server 457、Coordinator 883成功・既定対象外2）。checkerは470成功・4失敗 |
+| 最終是正後の全体回帰 | Coordinator Host試験（実Dockerの `codex-executor-sandbox.integration.test.ts` を除外）、Windows Process Gate | 115/115成功、3/3成功。除外した実Docker試験は未実施 |
+| checker失敗の是正後 | checkerパッケージ、リポジトリChecker | 4失敗（段階7で変わった利用元一覧2件、HEAD時点からの公開一覧と試験の登録漏れ）を是正し、474成功・既定対象外1・失敗0。Checkerはエラー0・警告0 |
+| 未実施 | 実ブラウザー試験（U6、`RFD-ST-015`）の現版での実行、実Docker・実AIの試験 | 未実施 |
+| 未評価 | 単体書込み中の再認可 | 試験を追加しておらず未評価 |
+
 ## 現在の回帰と独立確認
 
 2026-12-08は、定義のUUID・表示名、Docker回復参照、回復ファイル名の所有者、TaskのCLI撤去、U5の二件を一つの切替として是正した。製品ルートの `.crdd/works/{tasks,objectives,decisions}`、`.crdd/workspaces`、`.crdd/recovery` に既存の分割保存がないことを着手時に確認し、移行・改名・削除は行っていない。

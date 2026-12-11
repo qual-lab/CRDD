@@ -979,6 +979,9 @@ const localHttpPushFields = {
 const blockedWorkspaceGitWrite = repositoryActionResult("blocked");
 const workspaceGitWriteFailures = {
   ...writeErrors,
+  "403": errorResponse(
+    "現在のアクセス条件又は搬送条件が不成立。単体ではManifestがない、またはGitのメールがない・設定を読めない場合も403（repository_manifest_missing・git_principal_unavailable）。",
+  ),
   "401": loginRequiredResponse,
   "404": errorResponse("対象の作業領域が存在しない。"),
   "409": errorResponse(
@@ -989,9 +992,12 @@ const workspaceGitWriteFailures = {
     "認可は成立したが、Gitが要求された操作を拒否した。",
     blockedWorkspaceGitWrite,
   ),
-  "503": errorResponse("Git操作の結果を確認できない。", {
-    oneOf: [repositoryActionResult("unknown"), blockedWorkspaceGitWrite],
-  }),
+  "503": errorResponse(
+    "Git操作の結果を確認できない。単体でリポジトリまたはManifestを判断できない場合はexecution_definition_unavailable（detailsなし）。",
+    {
+      oneOf: [repositoryActionResult("unknown"), blockedWorkspaceGitWrite],
+    },
+  ),
 };
 
 const workRequestFailures = {
@@ -1050,7 +1056,9 @@ const workspaceChangePaths = arrayOf(workspaceChangePath);
 const workspaceReadFailures = {
   "400": errorResponse("照会の入力が不正。"),
   "401": loginRequiredResponse,
-  "403": errorResponse("現在の権限がない。"),
+  "403": errorResponse(
+    "現在の権限がない。単体ではManifestがない、またはGitのメールがない・設定を読めない場合も403（repository_manifest_missing・git_principal_unavailable）。",
+  ),
 };
 const workspaceIgnoreReadFailures = {
   "400": writeErrors["400"],
@@ -1077,6 +1085,38 @@ const workspaceIgnoreWriteFailures = {
     },
   ),
 };
+const workspaceSubmoduleReadFailures = {
+  "400": writeErrors["400"],
+  "401": loginRequiredResponse,
+  "403": errorResponse(
+    "現在の権限がない、または一覧に機密を含む。単体ではManifestがない、またはGitのメールがない・設定を読めない場合も403（repository_manifest_missing・git_principal_unavailable）。",
+  ),
+  "404": errorResponse("対象の作業領域、または指定した子がない。"),
+  "503": errorResponse("子の状態を確認できない。"),
+};
+const workspaceSubmoduleWriteFailures = {
+  ...workspaceSubmoduleReadFailures,
+  "409": errorResponse(
+    "子の版が手元にない（workspace_submodule_fetch_required）、子に変更がある（workspace_submodule_changed）、または作業領域を実行中。",
+  ),
+  "413": writeErrors["413"],
+  "415": writeErrors["415"],
+  // 展開は作業領域の排他と競合した場合も409で返すため、503はロック競合を含まない。
+  "503": errorResponse(
+    "展開の結果を確認できない（workspace_submodule_unconfirmed）。",
+    closedFields({
+      status: values("unknown"),
+      reason: values("workspace_submodule_unconfirmed"),
+    }),
+  ),
+};
+const workspaceSubmoduleRow = closedFields({
+  path: workspaceIndexPathSchema,
+  gitlink: workspaceOid,
+  head: nullable(workspaceOid),
+  state: values("expanded", "different", "unexpanded", "fetch_required"),
+});
+
 const workspaceIgnoreWritten = {
   "200": describeJsonResponse(
     "作業領域の除外操作の結果。",
@@ -1565,6 +1605,55 @@ export const workspaceOperations = {
       { ...workspaceTargetFields, ...workspacePathFields },
     ),
   },
+  submodules: {
+    method: "get",
+    path: `${workspaceItem}/submodules`,
+    operation: "listWorkspaceSubmodules",
+    resource: "workspace",
+    success: {
+      "200": describeJsonResponse(
+        "作業領域の子（サブモジュール）の一覧。stateは、expanded（gitlinkどおり）・different（gitlinkと違う版）・unexpanded（未展開）・fetch_required（未展開で版が手元にない）。",
+        closedFields({
+          status: values("available"),
+          head: workspaceOid,
+          submodules: arrayOf(workspaceSubmoduleRow),
+        }),
+      ),
+    },
+    failures: workspaceSubmoduleReadFailures,
+    ...workspaceTool(
+      "crdd.list_workspace_submodules",
+      18,
+      "作業領域の子（サブモジュール）を一覧",
+      "親のHEADが記録する子ごとに、展開済み・版違い・未展開・取得待ちの状態を返します。DirectとIsolationで同じ状態です。未展開・取得待ちの子があるとTaskは始まりません。",
+      workspaceTargetFields,
+    ),
+  },
+  submoduleExpand: {
+    method: "post",
+    path: `${workspaceItem}/submodules/expand`,
+    operation: "expandWorkspaceSubmodule",
+    resource: "workspace",
+    body: workspacePathFields,
+    success: {
+      "200": describeJsonResponse(
+        "指定した子がgitlinkの版になった。",
+        closedFields({
+          status: values("completed"),
+          path: workspaceIndexPathSchema,
+        }),
+      ),
+    },
+    failures: workspaceSubmoduleWriteFailures,
+    ...workspaceTool(
+      "crdd.expand_workspace_submodule",
+      19,
+      "作業領域の子（サブモジュール）を展開",
+      "指定した子を、手元のコピーから親のHEADが記録する版へ展開します。版違いの子もその版へそろえます。通信・ステージ・コミットはしません。子に変更があればそろえません。版が手元になければ、先にリポジトリで取得してください。",
+      { ...workspaceTargetFields, ...workspacePathFields },
+      workspaceIdempotentWrite,
+    ),
+  },
   merge: {
     method: "post",
     path: `${workspaceItem}/merge`,
@@ -1737,7 +1826,7 @@ export const workspaceOperations = {
     failures: {
       ...workspaceGitWriteFailures,
       "403": errorResponse(
-        "書込みは許可されないか、共有の連携資格からコミット名義を確認できない（git_commit_identity_unavailable）。",
+        "書込みは許可されないか、共有の連携資格からコミット名義を確認できない（git_commit_identity_unavailable）。単体ではManifestがない、またはGitのメールがない・設定を読めない場合も403（repository_manifest_missing・git_principal_unavailable）。",
       ),
     },
     ...workspaceTool(
@@ -2009,7 +2098,7 @@ const workAttemptFailureReason = {
   ...reason,
   maxLength: 96,
   description:
-    "起動できなかった、又は起動直前に止まった理由。outcome が failed のときだけ返す。例: workspace_submodule_fetch_required、workspace_submodule_version_mismatch、workspace_submodule_head_missing、workspace_unavailable（子以外の配置の理由）、workspace_changed（起動直前に作業領域が変わった）、start_authorization_lapsed（開始した利用者の権限が失効した）、start_authorization_unobservable（引渡しの後、起動を確定する前に開始した利用者または作業領域を再確認できなかった。権限の失効とは区別する。結果未確定ではなく失敗で確定している）、work_host_creation_failed、work_execution_mount_unavailable、docker_environment_start_*。未知の値は理由コードとして扱う。",
+    "起動できなかった、又は起動直前に止まった理由。outcome が failed のときだけ返す。例: workspace_submodule_fetch_required（未展開の子の版が手元にない）、workspace_submodule_unexpanded（未展開の子がある）、workspace_unavailable（子以外の配置の理由）、workspace_changed（起動直前に作業領域が変わった）、start_authorization_lapsed（開始した利用者の権限が失効した）、start_authorization_unobservable（引渡しの後、起動を確定する前に開始した利用者または作業領域を再確認できなかった。権限の失効とは区別する。結果未確定ではなく失敗で確定している）、work_host_creation_failed、work_execution_mount_unavailable、docker_environment_start_*。未知の値は理由コードとして扱う。",
 };
 const workAttemptWaitingReason = {
   ...values("workspace_busy", "attempt_not_next", "objective_paused"),

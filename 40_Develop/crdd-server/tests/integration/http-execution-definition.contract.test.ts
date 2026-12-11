@@ -2413,7 +2413,14 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       kind: "listWorkspaces",
       limit: 20,
     }),
-    { status: "available", value: { workspaces: [], continuation: null } },
+    {
+      status: "available",
+      value: {
+        // 保存先を準備する前も、Directだけは作業領域として存在する。
+        workspaces: [{ workspaceId: "direct", name: "Direct" }],
+        continuation: null,
+      },
+    },
   );
   assert.equal(fs.existsSync(works), false);
   assert.equal(fs.readFileSync(exclude, "utf8"), originalExclude);
@@ -2541,6 +2548,9 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
       );
       return (...args) => (evaluateOverride ?? evaluateWorkspaceHead)(...args);
     },
+    // 定期の見回りは待機中の試行を本物の評価で取り出す。各ケースは明示のwakeだけで進め、
+    // 実行時間による見回りの割込みで受付済みの試行が終端しないようにする。
+    sweepIntervalMs: 24 * 60 * 60 * 1000,
   });
   // 指定の試行を一度だけ起動済みとして返し、取り出し役に取消先を持たせる。
   const startOwnedAttempt = (
@@ -4668,6 +4678,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
               await checkAuthorized();
               try {
                 // 本文とリポジトリ識別は変えず、元のローカル主体だけを認証不能にする。
+                // 読取りも作業領域と同じ前提に揃え、Gitのメールが使えない理由だけを返す。
                 execFileSync(
                   "git",
                   [
@@ -4685,7 +4696,7 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
                   assert.equal(response.status, 403);
                   assert.equal(response.headers.get("Location"), null);
                   assert.deepEqual(await response.json(), {
-                    error: "execution_definition_unavailable",
+                    error: "git_principal_unavailable",
                   });
                 }
                 checkSaved();
@@ -4896,6 +4907,8 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
           name === "crdd.add_workspace_ignore" ||
           name === "crdd.remove_workspace_ignore" ||
           name === "crdd.check_workspace_ignore" ||
+          name === "crdd.list_workspace_submodules" ||
+          name === "crdd.expand_workspace_submodule" ||
           name === "crdd.get_workspace_diff" ||
           name === "crdd.stage_workspace_files" ||
           name === "crdd.unstage_workspace_files" ||
@@ -5321,6 +5334,57 @@ test("分割定義は単体の現在認可と機密検査を通った値だけ�
         } finally {
           if (previous) fs.writeFileSync(file, previous);
           else fs.unlinkSync(file);
+        }
+      },
+    );
+    await t.test(
+      "子（サブモジュール）の一覧と展開はDirectとIsolationでRESTとMCPが同じ結果になる",
+      async () => {
+        for (const id of ["direct", workspaceId]) {
+          const prefix = `${workspaceRegistrations}/${id}/submodules`;
+          const listed = await fetch(prefix);
+          const value = await listed.json();
+          assert.equal(listed.status, 200, JSON.stringify(value));
+          assert.equal(value.status, "available");
+          assert.deepEqual(value.submodules, []);
+          const tool = (
+            await workMcp("crdd.list_workspace_submodules", {
+              workspaceId: id,
+            })
+          ).result as CallToolResult;
+          assert.equal(tool.isError, false);
+          assert.deepEqual(tool.structuredContent, value);
+          const expand = (body: unknown) =>
+            fetch(`${prefix}/expand`, {
+              method: "POST",
+              headers: {
+                Origin: new URL(endpoint).origin,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            });
+          const invalid = await expand({ path: "../outside" });
+          assert.equal(invalid.status, 400);
+          assert.equal(
+            (await invalid.json()).error,
+            "workspace_submodule_invalid_input",
+          );
+          const extra = await expand({ path: "deps/lib", force: true });
+          assert.equal(extra.status, 400);
+          await extra.body?.cancel();
+          const missing = await expand({ path: "deps/none" });
+          assert.equal(missing.status, 404);
+          await missing.body?.cancel();
+          const missingTool = (
+            await workMcp("crdd.expand_workspace_submodule", {
+              workspaceId: id,
+              path: "deps/none",
+            })
+          ).result as CallToolResult;
+          assert.equal(missingTool.isError, true);
+          assert.deepEqual(missingTool.structuredContent, {
+            status: "missing",
+          });
         }
       },
     );
