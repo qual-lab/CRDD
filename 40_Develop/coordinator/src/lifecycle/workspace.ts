@@ -36,7 +36,6 @@ import {
 import {
   getRepository,
   assessWorkspacePlacement,
-  observeWorkspacePlacement,
   resolveVerifiedRepositoryRoot,
 } from "@qual-lab/crdd-version-control";
 import {
@@ -359,29 +358,13 @@ export async function prepareWorkspaceWorkAttempt(
           requiredOrigin === "standalone" ? "standalone_task" : "coordination";
         // 待機で解消しない配置の理由は、指定の試行を失敗で閉じる理由として返す。
         const refuse = (reason: string) => ({ refused: reason }) as const;
-        const reassess = () => {
-          try {
-            const again = assessWorkspacePlacement(
-              directory,
-              workspaceId,
-              purpose,
-            );
-            return refuse(
-              again.status === "blocked"
-                ? again.reason
-                : "workspace_unavailable",
-            );
-          } catch {
-            return refuse("workspace_unavailable");
-          }
-        };
         const assessed = assessWorkspacePlacement(
           directory,
           workspaceId,
           purpose,
         );
         if (assessed.status === "blocked") return refuse(assessed.reason);
-        let observed = assessed.placement;
+        const observed = assessed.placement;
         repositoryCurrent = captureExecutionDirectory(directory);
         if (!repositoryCurrent) return refuse("workspace_unavailable");
         // 実行枠が取れたときだけ、その後の保存より前に本人を確認する。
@@ -392,31 +375,10 @@ export async function prepareWorkspaceWorkAttempt(
         }
         principalCurrent = principalState === true;
         if (!principalCurrent) return false;
-        if (observed.submodulesPending) {
-          // 実行枠を持つ間に、子を手元のコピーから親HEADのgitlinkへ合わせて観測し直す。
-          // 次のTaskの確定より前に行うが、作業領域を自身のHEADへ合わせるだけで、途中で止まっても次の確認でやり直せる。
-          let expanded: string;
-          try {
-            expanded = observed.expandSubmodules(
-              () => principalCurrent && revalidate(),
-            );
-          } catch {
-            return principalCurrent && revalidate() ? reassess() : false;
-          }
-          if (expanded !== "expanded")
-            return principalCurrent && revalidate() ? reassess() : false;
-          const again = observeWorkspacePlacement(
-            directory,
-            workspaceId,
-            purpose,
-          );
-          if (!again || again.submodulesPending) return reassess();
-          observed = again;
-        }
         const { placement, directoryIsCurrent, canStillLaunch } = observed;
         workspaceCurrent = directoryIsCurrent;
         mergeConflictPaths = observed.mergeConflictPaths;
-        // 子は読取り専用で渡す。版の一致は起動直前の配置確認が再照合する。
+        // 子は読取り専用で渡す。版違いの子も人が選んだ版として戻さない。子の状態は起動直前の配置確認が再照合する。
         workspaceSubmodules = Object.freeze(
           observed.submodules.map(({ relativePath, gitKind }) =>
             Object.freeze({ relativePath, gitKind }),

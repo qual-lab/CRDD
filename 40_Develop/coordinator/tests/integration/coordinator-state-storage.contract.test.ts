@@ -35,6 +35,7 @@ import {
 } from "@qual-lab/crdd-execution-model";
 import { acquireLock } from "@qual-lab/crdd-lock";
 import {
+  assessWorkspacePlacement,
   createWorktree,
   getRepository,
   workspaceWorktreeTarget,
@@ -493,35 +494,27 @@ test("分割Directの展開済みの子は読取り専用の対象と空の覆�
   assert.equal(fs.existsSync(masks), false);
 });
 
-/** 未展開の子は、実行枠の中で手元のコピーから展開してから実行役へ渡す。 @trace ERB-IT-014 */
-test("分割Directの未展開の子は起動前に手元のコピーから展開して渡す", async (t) => {
-  const { root, attempt } = await preparedWorkHost(t, {
+/** 未展開の子は起動の直前に展開せず、準備は待機のまま子を展開しない。展開は利用者の手動の操作に限る。 @trace ERB-IT-014 */
+test("分割Directの未展開の子は起動前に展開せず、準備は待機のまま子を展開しない", async (t) => {
+  const { root, preparation } = await preparedWorkHost(t, {
     submodule: "unexpanded",
+    preparationMayFail: true,
   });
-  assert.equal(
-    fs.readFileSync(path.join(root, "deps/lib/child.txt"), "utf8"),
-    "child\n",
-  );
-  const opened = attempt.openHost(new AbortController().signal);
-  assert.equal(opened.status, "opened");
-  const mount = attempt.prepareExecutionMount();
-  assert.equal(mount.status, "prepared", JSON.stringify(mount));
-  assert.deepEqual(
-    verifyProviderOperationMount(
-      mount.managementCapability,
-      mount.mountCapability,
-    ).workspaceSubmodules,
-    [{ relativePath: "deps/lib", gitKind: "file" }],
-  );
-  assert.equal(
-    (await attempt.settle({ cleanup: "confirmed", outcome: "cancelled" }))
-      .status,
-    "settled",
-  );
+  // 指定の試行がない準備は待機を続け、子を展開しない。
+  assert.deepEqual(preparation, {
+    status: "blocked",
+    reason: "workspace_unavailable",
+  });
+  const assessed = assessWorkspacePlacement(root, "direct", "standalone_task");
+  assert.equal(assessed.status, "blocked");
+  if (assessed.status === "blocked")
+    assert.equal(assessed.reason, "workspace_submodule_unexpanded");
+  // 子は手元のコピーから展開されていない。
+  assert.equal(fs.existsSync(path.join(root, "deps/lib/child.txt")), false);
 });
 
-/** Isolationの未展開の子も、実行枠の中でDirectの手元のコピーから展開してから渡す。 @trace ERB-IT-014 */
-test("分割Isolationの未展開の子は起動前にDirectの手元のコピーから展開して渡す", async (t) => {
+/** Isolationの子は作成時に展開され、起動時はそのまま読取り専用で渡す。 @trace ERB-IT-014 */
+test("分割Isolationの作成時に展開済みの子は、そのまま読取り専用で渡す", async (t) => {
   const { executionRoot, attempt } = await preparedWorkHost(t, {
     submodule: true,
     isolationPolicy: false,
@@ -689,6 +682,8 @@ async function preparedWorkHost(
     canCleanup?: () => boolean;
     /** trueは展開済みの子、"unexpanded"は手元のコピーだけを持つ未展開の子を作る。 */
     submodule?: boolean | "unexpanded";
+    /** trueなら準備の結果を検査せずに返す。準備の拒否を確かめる試験だけが使う。 */
+    preparationMayFail?: boolean;
   } = {},
 ) {
   const fixture = workHostFixture(t, options.canCleanup);
@@ -756,8 +751,14 @@ async function preparedWorkHost(
     }).trim();
     const target = workspaceWorktreeTarget(workspaceId);
     assert.equal(
-      createWorktree(fixture.input.root, { ...target, baseCommit: head })
-        .status,
+      // 製品の登録と同じく、作成時に子を手元のコピーから展開する。
+      createWorktree(fixture.input.root, {
+        ...target,
+        baseCommit: head,
+        ...(options.submodule !== undefined && {
+          expandLocalSubmodules: true as const,
+        }),
+      }).status,
       "completed",
     );
     executionRoot = path.join(root, target.relativePath);
@@ -830,8 +831,13 @@ async function preparedWorkHost(
     ).status,
     "queued",
   );
-  const attempt = await prepareWorkspaceWorkAttempt(access, workspaceId);
-  assert.equal(attempt.status, "prepared");
+  const preparation = await prepareWorkspaceWorkAttempt(access, workspaceId);
+  if (!options.preparationMayFail) assert.equal(preparation.status, "prepared");
+  // 拒否を確かめる試験は preparation を使う。他の試験は準備済みとして扱う。
+  const attempt = preparation as Extract<
+    typeof preparation,
+    { status: "prepared" }
+  >;
   return {
     ...fixture,
     root,
@@ -839,6 +845,7 @@ async function preparedWorkHost(
     access,
     objectiveId,
     attempt,
+    preparation,
     signal: new AbortController().signal,
   };
 }

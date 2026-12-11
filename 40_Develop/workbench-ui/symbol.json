@@ -58,7 +58,6 @@
         "workbench.presentation.browser-application",
         "workbench.presentation.profile-management-panel",
         "workbench.presentation.record-operation-panel",
-        "workbench.presentation.repository-operation-panel",
         "workbench.project.repository-action",
         "workbench.presentation.topic-meeting",
         "workbench.presentation.client-model",
@@ -69,7 +68,6 @@
         "workbench.presentation.components.records",
         "workbench.presentation.components.connection",
         "workbench.presentation.components.portfolio-panel",
-        "workbench.presentation.components.repository-panel",
         "workbench.presentation.components.activity-panel",
         "workbench.presentation.components.ai-profiles",
         "workbench.presentation.pages.overview",
@@ -150,15 +148,6 @@
       "archIds": [
         "ARCH-000012",
         "ARCH-000015"
-      ]
-    },
-    {
-      "symbolId": "workbench.presentation.repository-operation-panel",
-      "kind": "file",
-      "path": "src/components/repository-operation-panel.tsx",
-      "archIds": [
-        "ARCH-000009",
-        "ARCH-000012"
       ]
     },
     {
@@ -356,14 +345,6 @@
       "symbolId": "workbench.presentation.components.portfolio-panel",
       "kind": "file",
       "path": "src/components/portfolio-panel.tsx",
-      "archIds": [
-        "ARCH-000012"
-      ]
-    },
-    {
-      "symbolId": "workbench.presentation.components.repository-panel",
-      "kind": "file",
-      "path": "src/components/repository-panel.tsx",
       "archIds": [
         "ARCH-000012"
       ]

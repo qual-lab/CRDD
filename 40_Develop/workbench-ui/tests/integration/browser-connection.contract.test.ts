@@ -582,7 +582,8 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
   // 子の状態による409は理由ごとの案内へ、それ以外の409は従来の拒否へ分ける。
   const notReady = [
     "workspace_submodule_fetch_required",
-    "workspace_submodule_version_mismatch",
+    "workspace_submodule_unexpanded",
+    // 廃止した理由は既知の案内にせず、従来の拒否として扱う。
     "workspace_submodule_head_missing",
     "workspace_unavailable",
   ];
@@ -613,7 +614,10 @@ test("中断したObjectiveの削除は明示操作で同じ本文なしDELETE�
         signal,
         false,
       ),
-      reason === "workspace_unavailable" ? "rejected" : reason,
+      reason === "workspace_unavailable" ||
+        reason === "workspace_submodule_head_missing"
+        ? "rejected"
+        : reason,
     );
   assert.equal(fetchBusy.mock.callCount(), 3);
 });

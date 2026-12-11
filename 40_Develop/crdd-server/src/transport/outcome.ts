@@ -394,8 +394,7 @@ const blocked = {
   workspace_unavailable: unavailable,
   // 子の状態は利用者の取得・展開で解消できるため、受付条件の不一致として返す。
   workspace_submodule_fetch_required: notReady,
-  workspace_submodule_version_mismatch: notReady,
-  workspace_submodule_head_missing: notReady,
+  workspace_submodule_unexpanded: notReady,
   storage_unavailable: unavailable,
   attempt_in_progress: notReady,
   attempt_dispatch_unavailable: unavailable,

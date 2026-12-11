@@ -11,71 +11,23 @@ import type {
   WorkspaceStagingDiffResponse,
 } from "@qual-lab/crdd-server";
 import { requestWorkbench } from "./connection.ts";
-import {
-  GIT_OBJECT_ID,
-  RESOURCE_ID,
-  workbenchPath,
-  workbenchRequest,
-} from "./path.ts";
+import { GIT_OBJECT_ID, workbenchPath, workbenchRequest } from "./path.ts";
 import { readOperationResponse } from "./response.ts";
 
-export function readRepositoryFileSelection(search: string) {
-  const parameters = new URLSearchParams(search);
-  return {
-    directory: parameters.get("treeDirectory") ?? "",
-    cursor: parameters.get("treeCursor") ?? "",
-    diff: parameters.get("diffPath") ?? "",
-  };
-}
-
-export function repositoryFilesLocation(
-  currentSearch: string,
-  directory: string,
-  cursor = "",
-  diff = "",
-) {
-  const parameters = new URLSearchParams(currentSearch);
-  for (const [name, value] of [
-    ["treeDirectory", directory],
-    ["treeCursor", cursor],
-    ["diffPath", diff],
-  ] as const) {
-    if (value) parameters.set(name, value);
-    else parameters.delete(name);
-  }
-  const search = parameters.toString();
-  return `${search ? `?${search}` : "?"}#repository`;
-}
-
-/** ツリー／差分を別々に一度読取り、要求した対象と一致する結果だけを採用する。 */
-export type RepositoryPanelFiles =
-  | RegisteredWorkspaceTree
-  | WorkspaceStagingDiffResponse;
-
-export async function readRepositoryFiles<
-  K extends RepositoryPanelFiles["kind"],
->(
-  kind: K,
+/** 選択した作業領域のフォルダ一つ分のファイルツリーを読む。 @trace ARCH-000012 */
+export async function readWorkspaceTree(
   repositoryId: string,
-  target: string,
+  workspaceId: string,
+  directory: string,
   cursor: string,
   signal: AbortSignal,
   browserSession: boolean,
-): Promise<Extract<RepositoryPanelFiles, { kind: K }>> {
-  if (kind === "diff") {
-    return (await readWorkspaceStagingDiff(
-      repositoryId,
-      "direct",
-      target,
-      signal,
-      browserSession,
-    )) as Extract<RepositoryPanelFiles, { kind: K }>;
-  }
+): Promise<RegisteredWorkspaceTree> {
   const path = workbenchPath(
     ["GET", "/api/repositories/:repositoryId/workspaces/:workspaceId/tree"],
-    { repositoryId, workspaceId: "direct" },
+    { repositoryId, workspaceId },
   );
-  const parameters = new URLSearchParams({ directory: target });
+  const parameters = new URLSearchParams({ directory });
   if (cursor) parameters.set("cursor", cursor);
   const reply = await requestWorkbench(
     `${path}?${parameters}`,
@@ -88,13 +40,13 @@ export async function readRepositoryFiles<
   if (
     signal.aborted ||
     !isRepositoryFilesRecord(value) ||
-    value.workspaceId !== "direct" ||
+    value.workspaceId !== workspaceId ||
     value.kind !== "tree" ||
     Object.keys(value).sort().join(",") !== "kind,tree,workspaceId" ||
-    !validRepositoryTree(value.tree, target)
+    !validRepositoryTree(value.tree, directory)
   )
     throw new Error("repository_files_response_invalid");
-  return value as Extract<RepositoryPanelFiles, { kind: K }>;
+  return value as RegisteredWorkspaceTree;
 }
 
 /** 選択したリポジトリ・作業領域・ファイルのステージ境界を読取る。 */
@@ -293,75 +245,6 @@ export function createWorkspaceIndexSubmission(
       token,
     },
   };
-}
-
-/**
- * 現在の画面で生成できる一件の入力だけを送信対象にする。
- * @trace ARCH-000009
- * @security 他の画面の選択値や不用意に混入した欄を送信しない。Gitの入力検査・認可はServerで行う。
- */
-export function readRepositorySubmission(
-  form: URLSearchParams,
-  repositoryId: string,
-  actionToken: string,
-  shared = false,
-): RepositorySubmission {
-  const operation = form.get("operation");
-  const fields =
-    operation === "prepare" || operation === "unprepare"
-      ? ["path"]
-      : operation === "create_commit"
-        ? ["message"]
-        : operation === "push_commit"
-          ? [
-              "destination",
-              "destinationIdentity",
-              "branch",
-              "revisionIdentity",
-              ...(shared ? [] : ["humanConfirmed"]),
-            ]
-          : null;
-  if (fields === null) throw new Error("repository_form_selection_invalid");
-  const keys = ["operation", "repositoryId", "actionToken", ...fields];
-  if (
-    [...form.keys()].some((key) => !keys.includes(key)) ||
-    keys.some((key) => form.getAll(key).length !== 1) ||
-    !RESOURCE_ID.test(repositoryId) ||
-    form.get("repositoryId") !== repositoryId ||
-    form.get("actionToken") !== actionToken ||
-    (operation === "push_commit" &&
-      !shared &&
-      form.get("humanConfirmed") !== "true")
-  )
-    throw new Error("repository_form_selection_invalid");
-  if (operation === "prepare" || operation === "unprepare")
-    return createWorkspaceIndexSubmission(
-      operation,
-      repositoryId,
-      "direct",
-      form.get("path") ?? "",
-      actionToken,
-    );
-  if (operation === "create_commit")
-    return createWorkspaceCommitSubmission(
-      repositoryId,
-      "direct",
-      form.get("message") ?? "",
-      actionToken,
-    );
-  const revision = form.get("revisionIdentity") ?? "";
-  return createWorkspacePushSubmission(
-    repositoryId,
-    "direct",
-    {
-      destination: form.get("destination") ?? "",
-      destinationIdentity: form.get("destinationIdentity") ?? "",
-      branch: form.get("branch") ?? "",
-      revisionIdentity: revision,
-    },
-    actionToken,
-    shared,
-  );
 }
 
 /** 人が確認した同じ作業領域と送信先を送る。送信の再試行は行わない。 */

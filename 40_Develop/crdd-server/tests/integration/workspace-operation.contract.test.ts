@@ -75,6 +75,7 @@ import {
   createWorkspace,
   deleteWorkspace,
   executeWorkspaceRegistrationMutation,
+  executeWorkspaceSubmodules,
 } from "../../src/service/workspace.ts";
 import { handleRepositoryAction } from "../../src/transport/http.ts";
 import { classifyRepositoryActionFailure } from "../../src/transport/outcome.ts";
@@ -151,6 +152,162 @@ function splitWorkspaceFixture(
   };
   return { root, git, authority, input };
 }
+
+/**
+ * 子（サブモジュール）の一覧と手動の展開が、DirectとIsolationで同じ規則になることを確認する。
+ * @trace RFD-IT-029 RFD-IT-013
+ * @boundary 実Gitの親子リポジトリ。通信しない。
+ */
+test("子の一覧と手動の展開はDirectとIsolationで同じ状態と結果を返す", (t) => {
+  const { root, git, authority, input } = splitWorkspaceFixture(
+    t,
+    "work-submodule-",
+  );
+  const childGit = (directory: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        directory,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.autocrlf=false",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  const upstream = path.join(root, "fixture-child");
+  fs.mkdirSync(upstream);
+  childGit(upstream, "init", "--quiet");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "pinned\n");
+  childGit(upstream, "add", "--", "pinned.txt");
+  childGit(upstream, "commit", "--quiet", "-m", "Pinned child");
+  const pinned = childGit(upstream, "rev-parse", "HEAD");
+  fs.writeFileSync(path.join(upstream, "pinned.txt"), "newer\n");
+  childGit(upstream, "commit", "--quiet", "-am", "Newer child");
+  const newer = childGit(upstream, "rev-parse", "HEAD");
+  fs.appendFileSync(
+    path.join(root, ".git", "info", "exclude"),
+    "fixture-child/\n",
+  );
+  git(
+    "-c",
+    "protocol.file.allow=always",
+    "submodule",
+    "add",
+    "--quiet",
+    "--",
+    upstream,
+    "deps/lib",
+  );
+  const directChild = path.join(root, "deps", "lib");
+  childGit(directChild, "checkout", "--detach", "--quiet", pinned);
+  git("add", "--", ".gitmodules", "deps/lib");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "-qm",
+    "add child",
+  );
+  let readable = true;
+  const access = {
+    root: authority.root,
+    principalId: authority.principalId,
+    authorizeWorkRead: () => readable,
+    authorizeWorkWrite: authority.revalidate,
+  } as unknown as Parameters<typeof executeWorkspaceSubmodules>[0];
+  const states = (workspaceId: string) => {
+    const listed = executeWorkspaceSubmodules(access, workspaceId, {
+      kind: "list",
+    });
+    assert.equal(listed.status, "available", JSON.stringify(listed));
+    return (
+      listed as Extract<typeof listed, { status: "available" }>
+    ).submodules.map(({ path, gitlink, head, state }) => ({
+      path,
+      gitlink,
+      head,
+      state,
+    }));
+  };
+  const expand = (workspaceId: string, childPath = "deps/lib") =>
+    executeWorkspaceSubmodules(access, workspaceId, {
+      kind: "expand",
+      path: childPath,
+    });
+  const row = (head: string | null, state: string) => [
+    { path: "deps/lib", gitlink: pinned, head, state },
+  ];
+
+  // Direct: 記録どおり → 版違い → 手動の展開で記録の版へそろう。
+  assert.deepEqual(states("direct"), row(pinned, "expanded"));
+  childGit(directChild, "checkout", "--detach", "--quiet", newer);
+  assert.deepEqual(states("direct"), row(newer, "different"));
+  fs.writeFileSync(path.join(directChild, "pinned.txt"), "dirty\n");
+  assert.deepEqual(expand("direct"), {
+    status: "blocked",
+    reason: "workspace_submodule_changed",
+  });
+  assert.equal(childGit(directChild, "rev-parse", "HEAD"), newer);
+  childGit(directChild, "checkout", "--quiet", "--", "pinned.txt");
+  assert.deepEqual(expand("direct"), { status: "completed", path: "deps/lib" });
+  assert.deepEqual(states("direct"), row(pinned, "expanded"));
+  // 未展開の子は手元のコピーから展開する。親のインデックスは変えない。
+  git("submodule", "deinit", "--force", "--quiet", "--", "deps/lib");
+  assert.deepEqual(states("direct"), row(null, "unexpanded"));
+  const index = fs.readFileSync(path.join(root, ".git", "index"));
+  assert.deepEqual(expand("direct"), { status: "completed", path: "deps/lib" });
+  assert.deepEqual(states("direct"), row(pinned, "expanded"));
+  assert.deepEqual(fs.readFileSync(path.join(root, ".git", "index")), index);
+
+  // Isolation: 作成時に手元から展開し、版違いを同じ操作でそろえる。
+  const workspaceId = randomUUID();
+  const created = executeWorkspaceRegistrationMutation(access, workspaceId, {
+    kind: "create",
+    fields: { ...input, baseCommit: git("rev-parse", "HEAD") },
+  });
+  assert.equal(created.status, "created", JSON.stringify(created));
+  const isolationChild = path.join(
+    root,
+    workspaceWorktreeTarget(workspaceId).relativePath,
+    "deps",
+    "lib",
+  );
+  assert.deepEqual(states(workspaceId), row(pinned, "expanded"));
+  // Isolationの子は記録された版だけを持つ。子の中でコミットして版違いを作る。
+  fs.writeFileSync(path.join(isolationChild, "pinned.txt"), "isolation\n");
+  childGit(isolationChild, "commit", "--quiet", "-am", "Isolation child");
+  const isolated = childGit(isolationChild, "rev-parse", "HEAD");
+  assert.deepEqual(states(workspaceId), row(isolated, "different"));
+  assert.deepEqual(expand(workspaceId), {
+    status: "completed",
+    path: "deps/lib",
+  });
+  assert.deepEqual(states(workspaceId), row(pinned, "expanded"));
+
+  // 入力不正・存在しない子・読取り権限の喪失は、両方で同じ理由を返す。
+  for (const id of ["direct", workspaceId]) {
+    assert.deepEqual(expand(id, "../outside"), {
+      status: "blocked",
+      reason: "workspace_submodule_invalid_input",
+    });
+    assert.deepEqual(expand(id, "deps/none"), { status: "missing" });
+    readable = false;
+    assert.deepEqual(executeWorkspaceSubmodules(access, id, { kind: "list" }), {
+      status: "blocked",
+      reason: "workspace_submodule_not_authorized",
+    });
+    readable = true;
+  }
+});
 
 /** 作業領域の排他と共有Git登録の排他を、実Gitの書込み直前で確認する。 @trace PRL-IT-013 */
 test("作成・破棄は対象だけを占有し、別の作業領域は共有Git登録だけで競合する", (t) => {
@@ -2584,6 +2741,22 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     "-qm",
     "base",
   );
+  // 単体の書込みの前提（ManifestとGitのメール）をそろえ、実行枠の排他だけを確かめる。
+  git("config", "user.email", "fixture@example.test");
+  fs.mkdirSync(path.join(root, ".crdd", "config"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, ".crdd", "config", "repository-manifest.json"),
+    JSON.stringify({
+      schema: "crdd/repository-manifest/v2",
+      projectId: "project.fixture",
+      repositoryId: "repo-a",
+      displayName: "自己生成",
+      repositoryRole: "development",
+      capabilities: [],
+      contextSurfaces: [],
+      externalSendPolicy: null,
+    }),
+  );
   const repo = getRepository(root);
   assert.equal(repo.status, "completed");
   const authority = {
@@ -2638,6 +2811,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     repo.capability,
     request,
     authority.revalidate,
+    authority.principalId,
   );
   assert.equal(denied.effectIssued, false);
   assert.equal(classifyRepositoryActionFailure(denied).status, 409);
@@ -2645,6 +2819,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     repo.capability,
     request,
     () => false,
+    authority.principalId,
   );
   assert.equal(authorizationDenied.effectIssued, false);
   assert.equal(
@@ -2656,6 +2831,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
     repo.capability,
     request,
     () => ++workAuthorizationChecks === 1,
+    authority.principalId,
   );
   assert.equal(expired.effectIssued, false);
   assert.equal(classifyRepositoryActionFailure(expired).status, 403);
@@ -2678,6 +2854,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
       repo.capability,
       request,
       () => active,
+      authority.principalId,
     );
     assert.equal(active, false);
     assert.equal(blocked.effectIssued, false);
@@ -2773,6 +2950,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
           repo.capability,
           request,
           authority.revalidate,
+          authority.principalId,
         ).status;
       },
     ).status,
@@ -2803,6 +2981,7 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
       repo.capability,
       { ...request, operation: "unprepare" },
       authority.revalidate,
+      authority.principalId,
     );
   } catch (error) {
     failure = error;
@@ -2821,8 +3000,12 @@ test("分割保存のDirect実行とGit書込みは同じ実行枠で相互に�
   assert.equal(git("diff", "--cached", "--name-only"), "");
   originalRemove(failedPath);
   assert.equal(
-    executeRepositoryAction(repo.capability, request, authority.revalidate)
-      .status,
+    executeRepositoryAction(
+      repo.capability,
+      request,
+      authority.revalidate,
+      authority.principalId,
+    ).status,
     "completed",
   );
   const area = path.join(root, ".crdd");

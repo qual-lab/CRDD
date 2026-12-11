@@ -31,12 +31,11 @@ import {
 import {
   createWorkspaceCommitSubmission,
   createWorkspaceIndexSubmission,
-  readRepositoryFileSelection,
-  readRepositoryFiles,
+  createWorkspacePushSubmission,
   readRepositoryOperationDisplay,
-  readRepositorySubmission,
   readWorkspaceGitResult,
-  repositoryFilesLocation,
+  readWorkspaceStagingDiff,
+  readWorkspaceTree,
   workspaceGitRejectionMessage,
 } from "../../src/api/repository.ts";
 import {
@@ -127,27 +126,42 @@ test("共有コミットの名義欠測は処置前の拒否として案内す�
  * @trace ERB-IT-021
  * @boundary ブラウザーの要求・応答。処置の意味検査はServerの試験で確認する。
  */
-test("Repository画面は別対象を送信せず別Revisionを成功表示しない", () => {
+test("作業領域のGit操作は選択した作業領域へ送り、別Revisionを成功表示しない", () => {
   const revisionIdentity = "a".repeat(40);
-  const form = new URLSearchParams({
-    operation: "push_commit",
-    actionToken: "fixture",
-    repositoryId: "repo.a",
+  const target = {
     destination: "origin",
     destinationIdentity: "a".repeat(64),
     branch: "main",
     revisionIdentity,
-    humanConfirmed: "true",
+  };
+  assert.throws(() =>
+    createWorkspacePushSubmission(
+      "repo.a",
+      "direct",
+      { ...target, revisionIdentity: "unexpected" },
+      "fixture",
+    ),
+  );
+  const isolation = createWorkspacePushSubmission(
+    "repo.a",
+    "11111111-1111-4111-8111-111111111111",
+    target,
+    "fixture",
+    true,
+  );
+  assert.equal(
+    isolation.request.path,
+    "/api/repositories/repo.a/workspaces/11111111-1111-4111-8111-111111111111/push",
+  );
+  assert.deepEqual(JSON.parse(isolation.request.body ?? ""), {
+    revisionIdentity,
   });
-  assert.throws(() => readRepositorySubmission(form, "repo.b", "fixture"));
-  assert.throws(() => readRepositorySubmission(form, "repo.a", "other"));
-  const duplicate = new URLSearchParams(form);
-  duplicate.append("repositoryId", "repo.a");
-  assert.throws(() => readRepositorySubmission(duplicate, "repo.a", "fixture"));
-  const unrelated = new URLSearchParams(form);
-  unrelated.append("credential", "unexpected");
-  assert.throws(() => readRepositorySubmission(unrelated, "repo.a", "fixture"));
-  const submission = readRepositorySubmission(form, "repo.a", "fixture");
+  const submission = createWorkspacePushSubmission(
+    "repo.a",
+    "direct",
+    target,
+    "fixture",
+  );
   assert.equal(
     submission.request.path,
     "/api/repositories/repo.a/workspaces/direct/push",
@@ -161,14 +175,10 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     revisionIdentity,
     humanConfirmed: true,
   });
-  const commit = readRepositorySubmission(
-    new URLSearchParams({
-      repositoryId: "repo.a",
-      actionToken: "fixture",
-      operation: "create_commit",
-      message: "fixture",
-    }),
+  const commit = createWorkspaceCommitSubmission(
     "repo.a",
+    "direct",
+    "fixture",
     "fixture",
   ).request;
   assert.equal(
@@ -178,14 +188,11 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
   assert.equal(commit.method, "POST");
   assert.ok(commit.body);
   assert.deepEqual(JSON.parse(commit.body), { message: "fixture" });
-  const unstage = readRepositorySubmission(
-    new URLSearchParams({
-      repositoryId: "repo.a",
-      actionToken: "fixture",
-      operation: "unprepare",
-      path: "a.txt",
-    }),
+  const unstage = createWorkspaceIndexSubmission(
+    "unprepare",
     "repo.a",
+    "direct",
+    "a.txt",
     "fixture",
   ).request;
   assert.equal(
@@ -238,14 +245,11 @@ test("Repository画面は別対象を送信せず別Revisionを成功表示し�
     );
     assert.throws(() => readRepositoryOperationDisplay(submission, value, 200));
   }
-  const prepare = readRepositorySubmission(
-    new URLSearchParams({
-      repositoryId: "repo.a",
-      actionToken: "fixture",
-      operation: "prepare",
-      path: "a.txt",
-    }),
+  const prepare = createWorkspaceIndexSubmission(
+    "prepare",
     "repo.a",
+    "direct",
+    "a.txt",
     "fixture",
   );
   const unavailableFilter = {
@@ -343,16 +347,6 @@ test("ビューのURLは文書とProjectの検索条件をリポジトリ文脈A
   assert.equal(request.searchParams.has("activityCursor"), false);
   for (const name of ["treeDirectory", "treeCursor", "diffPath"])
     assert.equal(request.searchParams.has(name), false);
-  assert.deepEqual(readRepositoryFileSelection(url.search), {
-    directory: "src",
-    cursor: "more",
-    diff: "src/test.ts",
-  });
-  const parent = new URL(repositoryFilesLocation(url.search, ""), url);
-  assert.equal(parent.searchParams.get("repositoryId"), "repo.a");
-  assert.equal(parent.searchParams.get("portfolioQuery"), "CRDD");
-  assert.equal(parent.searchParams.has("diffPath"), false);
-  assert.equal(parent.hash, "#repository");
 });
 
 /** @trace ERB-IT-021 */
@@ -418,9 +412,9 @@ test("ファイル一覧と差分は専用APIのリポジトリとパスに一�
   );
   const signal = new AbortController().signal;
   const readTree = () =>
-    readRepositoryFiles("tree", "repo.a", "src", "next", signal, true);
+    readWorkspaceTree("repo.a", "direct", "src", "next", signal, true);
   const readDiff = () =>
-    readRepositoryFiles("diff", "repo.a", "src/a.ts", "", signal, true);
+    readWorkspaceStagingDiff("repo.a", "direct", "src/a.ts", signal, true);
   assert.deepEqual(await readTree(), tree);
   assert.deepEqual(await readDiff(), diff);
   treeWire = {

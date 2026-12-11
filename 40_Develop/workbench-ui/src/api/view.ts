@@ -16,7 +16,7 @@ import type {
 } from "@qual-lab/crdd-server";
 import { requestAiSelection } from "./ai-selection.ts";
 import { requestWorkbench } from "./connection.ts";
-import { workbenchPath } from "./path.ts";
+import { GIT_OBJECT_ID, workbenchPath } from "./path.ts";
 import { readWorkbenchQuery } from "./queries.ts";
 import {
   type MainViewResponse,
@@ -108,9 +108,89 @@ export async function readWorkWorkspacePage(
   );
   const url = cursor ? `${path}?${new URLSearchParams({ cursor })}` : path;
   const response = await requestWorkbench(url, { signal }, browserSession);
-  if (!response.ok || signal.aborted)
+  if (!response.ok || signal.aborted) {
+    const reason = await readWorkspaceAccessDenial(response);
+    if (reason && !signal.aborted) throw new WorkspaceAccessDenied(reason);
     throw new Error("workbench_workspace_page_unavailable");
+  }
   return validateWorkWorkspacePage(await response.json(), cursor);
+}
+
+/** 作業領域を扱う前提（Manifest・Gitのメール）が欠けて読めないことを表す。 */
+export class WorkspaceAccessDenied extends Error {
+  readonly reason: "repository_manifest_missing" | "git_principal_unavailable";
+  constructor(
+    reason: "repository_manifest_missing" | "git_principal_unavailable",
+  ) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+async function readWorkspaceAccessDenial(response: Response) {
+  if (response.status !== 403) return null;
+  const value: unknown = await response.json().catch(() => null);
+  const error =
+    typeof value === "object" && value !== null && "error" in value
+      ? value.error
+      : null;
+  return error === "repository_manifest_missing" ||
+    error === "git_principal_unavailable"
+    ? error
+    : null;
+}
+
+/** 子（サブモジュール）の状態。 @trace ARCH-000012 */
+export type WorkspaceSubmoduleRow = Readonly<{
+  path: string;
+  gitlink: string;
+  head: string | null;
+  state: "expanded" | "different" | "unexpanded" | "fetch_required";
+}>;
+
+/** 選択した作業領域の子の一覧を読む。 @trace ARCH-000012 */
+export async function readWorkspaceSubmodules(
+  repositoryId: string,
+  workspaceId: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+): Promise<readonly WorkspaceSubmoduleRow[]> {
+  const path = workbenchPath(
+    [
+      "GET",
+      "/api/repositories/:repositoryId/workspaces/:workspaceId/submodules",
+    ],
+    { repositoryId, workspaceId },
+  );
+  const response = await requestWorkbench(path, { signal }, browserSession);
+  if (!response.ok || signal.aborted)
+    throw new Error("workbench_workspace_submodules_unavailable");
+  const value: unknown = await response.json();
+  const record = (item: unknown): item is Record<string, unknown> =>
+    typeof item === "object" && item !== null && !Array.isArray(item);
+  if (
+    signal.aborted ||
+    !record(value) ||
+    value.status !== "available" ||
+    !Array.isArray(value.submodules) ||
+    !value.submodules.every(
+      (row: unknown) =>
+        record(row) &&
+        Object.keys(row).sort().join(",") === "gitlink,head,path,state" &&
+        typeof row.path === "string" &&
+        row.path.length > 0 &&
+        typeof row.gitlink === "string" &&
+        GIT_OBJECT_ID.test(row.gitlink) &&
+        (row.head === null ||
+          (typeof row.head === "string" && GIT_OBJECT_ID.test(row.head))) &&
+        (row.state === "expanded" ||
+          row.state === "different" ||
+          row.state === "unexpanded" ||
+          row.state === "fetch_required"),
+    )
+  )
+    throw new Error("workbench_workspace_submodules_unavailable");
+  return value.submodules as WorkspaceSubmoduleRow[];
 }
 
 export async function readWorkspaceChanges(

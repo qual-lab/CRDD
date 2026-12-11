@@ -136,7 +136,7 @@ export function createWorktree(
           throw Error("worktree_commit_invalid");
       }
       const submodules = request.expandLocalSubmodules
-        ? // 手元に無い子があっても作成は止めず、未展開のまま起動前の展開に委ねる。
+        ? // 手元に無い子があっても作成は止めず、未展開のまま利用者の手動の展開に委ねる。
           prepareLocalSubmodules(
             capability,
             ctx.owner,

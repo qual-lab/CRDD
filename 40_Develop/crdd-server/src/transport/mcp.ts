@@ -65,9 +65,7 @@ import {
 } from "../service/record-access.ts";
 import {
   executePublicRepositoryAction,
-  type LocalRepositoryFilesTarget,
   projectRepositoryActionResult,
-  readLocalDirectWorkspaceFiles,
   readSharedWorkspacePushAction,
   readWorkspaceCommitAction,
   readWorkspaceIndexAction,
@@ -260,7 +258,6 @@ export type McpWorkAttempts = Readonly<{
     | Readonly<{
         kind: "local";
         directory: string;
-        filesTarget?: LocalRepositoryFilesTarget | undefined;
       }>
     | Readonly<{
         kind: "shared";
@@ -1010,6 +1007,12 @@ export async function dispatchWorkAttemptTool(
           : workspaceTool === "ignoreRemove"
             ? "remove"
             : null;
+  const submoduleOperation =
+    workspaceTool === "submodules"
+      ? "list"
+      : workspaceTool === "submoduleExpand"
+        ? "expand"
+        : null;
   const commitOperation = workspaceTool === "commit";
   const sharedPush =
     workspaceTool === "push" && dependencies.repository.kind === "shared";
@@ -1021,6 +1024,7 @@ export async function dispatchWorkAttemptTool(
     !workspaceMutation &&
     !registrationRead &&
     !ignoreOperation &&
+    !submoduleOperation &&
     !gitOperation &&
     !pushConfirmation &&
     !definitionTool &&
@@ -1091,7 +1095,8 @@ export async function dispatchWorkAttemptTool(
     decisionWrite ||
     pushConfirmation ||
     ignoreOperation === "add" ||
-    ignoreOperation === "remove"
+    ignoreOperation === "remove" ||
+    submoduleOperation === "expand"
       ? false
       : definitionTool
         ? workDefinitionOperations[definitionTool].method === "get"
@@ -1108,47 +1113,6 @@ export async function dispatchWorkAttemptTool(
       repository.kind === "local"
         ? getRepository(repository.directory, "placement")
         : null;
-    if (
-      (registrationRead === "file" || registrationRead === "tree") &&
-      workspaceId === "direct" &&
-      repository.kind === "local" &&
-      repository.filesTarget &&
-      local?.status === "completed"
-    ) {
-      try {
-        const result =
-          registrationRead === "file"
-            ? await readLocalDirectWorkspaceFiles(
-                local.capability,
-                repository.filesTarget,
-                repositoryId,
-                { kind: "file", path },
-                signal,
-              )
-            : await readLocalDirectWorkspaceFiles(
-                local.capability,
-                repository.filesTarget,
-                repositoryId,
-                { kind: "tree", directory: directory ?? "", cursor, ignored },
-                signal,
-              );
-        if (signal.aborted)
-          return protocolError(call.id, -32800, "Request cancelled");
-        if (!result) return completeWorkTool(call, { status: "missing" }, true);
-        if (!("status" in result)) return completeWorkTool(call, result, false);
-        return result.status === "available"
-          ? completeWorkTool(call, result.value, false)
-          : completeWorkTool(call, result, true);
-      } catch {
-        if (signal.aborted)
-          return protocolError(call.id, -32800, "Request cancelled");
-        return completeWorkTool(
-          call,
-          { status: "blocked", reason: "workspace_unavailable" },
-          true,
-        );
-      }
-    }
     const scope =
       repository.kind === "shared"
         ? repository
@@ -1178,9 +1142,21 @@ export async function dispatchWorkAttemptTool(
           workspaceMutation ||
             registrationRead ||
             gitOperation ||
-            ignoreOperation
+            ignoreOperation ||
+            submoduleOperation
             ? workspaceUnconfirmed
             : { status: "unconfirmed" },
+          true,
+        );
+      // ManifestとGitのメールがない単体は、操作の種類によらず同じ理由で止める。
+      if (
+        observed.status === "denied" &&
+        "reason" in observed &&
+        observed.reason
+      )
+        return completeWorkTool(
+          call,
+          { status: "blocked", reason: observed.reason },
           true,
         );
       access = observed.status === "ready" ? observed.access : null;
@@ -1190,7 +1166,8 @@ export async function dispatchWorkAttemptTool(
         (!workspaceMutation &&
           !registrationRead &&
           !gitOperation &&
-          !ignoreOperation) ||
+          !ignoreOperation &&
+          !submoduleOperation) ||
         signal.aborted
       )
         throw error;
@@ -1229,6 +1206,30 @@ export async function dispatchWorkAttemptTool(
         result.status !== "available" && result.status !== "completed",
       );
     }
+    if (submoduleOperation) {
+      if (
+        !access ||
+        !(read ? access.authorizeWorkRead() : access.authorizeWorkWrite())
+      )
+        return completeWorkTool(call, unavailable, true);
+      const { executeWorkspaceSubmodules } = await import(
+        "../service/workspace.ts"
+      );
+      if (signal.aborted)
+        return protocolError(call.id, -32800, "Request cancelled");
+      const result = executeWorkspaceSubmodules(
+        access,
+        workspaceId,
+        submoduleOperation === "list"
+          ? { kind: "list" }
+          : { kind: "expand", path },
+      );
+      return completeWorkTool(
+        call,
+        result,
+        result.status !== "available" && result.status !== "completed",
+      );
+    }
     if (pushConfirmation) {
       if (!access?.authorizeWorkWrite())
         return completeWorkTool(call, unavailable, true);
@@ -1256,8 +1257,7 @@ export async function dispatchWorkAttemptTool(
         publicationTarget.status !== "available" ||
         publicationTarget.destinationIdentity === null ||
         publicationTarget.destination === "." ||
-        (workspaceId !== "direct" &&
-          publicationTarget.localBranch !== publicationTarget.branch)
+        publicationTarget.localBranch !== publicationTarget.branch
       )
         return completeWorkTool(
           call,
@@ -1593,6 +1593,7 @@ function mcpConnectionInstructions(
     `試行: 単発Taskは ${attempt.start.tool}、Objectiveの調停は ${attempt.startObjective.tool} で受け付けます。受付は完了ではありません。単発は試行IDを使う ${attempt.read.tool}、Objectiveは ${attempt.progress.tool} で確認します。応答が不明で試行IDがなければ同じTaskを ${attempt.latest.tool} で照会できますが、最新結果だけで今回の受付を断定したり自動で再送したりしないでください。`,
     `独立レビュー: 是正できる指摘は試行内で是正・再レビューします。継続判断で止まったら ${decision.readDecision.tool} で既存の判断を読みます。判断IDが不明なら ${decision.listDecisions.tool} をTaskで絞り、試行と判断の状態を照合します。本人の回答は ${decision.answerDecision.tool} に渡してから ${decision.applyDecision.tool} で適用します。回答だけでは再開しません。`,
     `Git: ${workspace.changes.tool}／${workspace.diff.tool} で変更を確認します。依頼に含まれるパスだけを ${workspace.stage.tool} でステージし、${workspace.commit.tool} はステージ済みの内容だけをコミットします。${workspace.merge.tool} は指定コミットを取り込み、競合時は作業ツリーに残して止まります。競合の解消には通常の単発Taskを使い、解消後にステージとコミットでマージを完了します。`,
+    `子（サブモジュール）: ${workspace.submodules.tool} で状態を確認します。未展開・取得待ちの子があるとTaskは始まりません。${workspace.submoduleExpand.tool} は手元のコピーから記録された版へ展開するだけで、ステージ・コミットはしません。`,
     mode === "shared"
       ? `送信: ${workspace.push.tool} は、現在の本人の資格で登録済みの送信先へ送ります。試行の完了やマージだけを根拠に送信しないでください。`
       : `送信: ${workspace.push.tool} は送信対象の確認を案内するだけです。送信はWorkbenchで本人が行います。`,

@@ -124,6 +124,14 @@ function observeGitEntryIdentity(root: string): string | null {
   }
 }
 
+/**
+ * 単体で作業領域を使えない理由。ManifestとGitのメールは、CRDDを使う前に利用者が整える。
+ * @trace ARCH-000012
+ */
+export type LocalWorkAccessDenial =
+  | "repository_manifest_missing"
+  | "git_principal_unavailable";
+
 /** 観測不能と、別の対象または認証できない本人をHTTPで区別する。 */
 export function observeLocalWorkAccess(
   repository: Repository,
@@ -131,15 +139,19 @@ export function observeLocalWorkAccess(
   signal?: AbortSignal,
 ):
   | { status: "ready"; access: ResolvedWorkAccess }
-  | { status: "denied" | "unavailable" } {
+  | { status: "denied"; reason?: LocalWorkAccessDenial }
+  | { status: "unavailable" } {
   if (signal?.aborted) return { status: "denied" };
   const root = resolveVerifiedRepositoryRoot(repository);
   if (!root) return { status: "unavailable" };
   const initial = readLocalManifestBinding(root, repositoryId);
+  if (initial.status === "missing")
+    return { status: "denied", reason: "repository_manifest_missing" };
   if (initial.status !== "ready")
     return { status: initial.status === "blocked" ? "unavailable" : "denied" };
   const principalId = readLocalGitPrincipal(repository);
-  if (!principalId) return { status: "denied" };
+  if (!principalId)
+    return { status: "denied", reason: "git_principal_unavailable" };
   const { projectId } = initial.manifest;
   const localTargetIsCurrent = () =>
     resolveVerifiedRepositoryRoot(repository) === root && initial.isCurrent();
@@ -255,7 +267,7 @@ export async function evaluateWorkRequestPermission(
         }
       : access;
   if (listenerIsCurrent && !listenerIsCurrent())
-    return { status: "denied" } as const;
+    return { status: "denied", reason: undefined } as const;
   if (scope.kind === "local") {
     const observed = observeLocalWorkAccess(
       scope.repository,
@@ -277,7 +289,7 @@ export async function evaluateWorkRequestPermission(
     );
     return access
       ? ({ status: "ready", access: bindListener(access) } as const)
-      : ({ status: "denied" } as const);
+      : ({ status: "denied", reason: undefined } as const);
   } catch (error) {
     if (error instanceof GitHostLinkRequired) throw error;
     return { status: "unavailable" } as const;

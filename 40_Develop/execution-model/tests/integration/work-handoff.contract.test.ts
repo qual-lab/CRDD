@@ -6956,11 +6956,11 @@ test("待機で解消しない拒否は指定の単発試行を起動せず失�
     reason: "workspace_unavailable",
   });
   assert.deepEqual(
-    await refuseWorkHandoff(root, pair, "workspace_submodule_head_missing"),
+    await refuseWorkHandoff(root, pair, "workspace_submodule_unexpanded"),
     {
       status: "blocked",
       reason: "workspace_unavailable",
-      failureReason: "workspace_submodule_head_missing",
+      failureReason: "workspace_submodule_unexpanded",
     },
   );
   const saved = read("works", "tasks", `${single.taskId}.json`) as {
@@ -6975,7 +6975,7 @@ test("待機で解消しない拒否は指定の単発試行を起動せず失�
   assert.equal(saved.attempts[0]?.outcome, "failed");
   assert.equal(
     saved.attempts[0]?.failureReason,
-    "workspace_submodule_head_missing",
+    "workspace_submodule_unexpanded",
   );
   assert.equal(saved.attempts[0]?.launchGeneration, undefined);
   assert.deepEqual(read("workspaces", "direct", "queue.json"), []);
@@ -6993,7 +6993,7 @@ test("待機で解消しない拒否は指定の単発試行を起動せず失�
     observed.status === "available" &&
       observed.value.state === "terminal" &&
       observed.value.failureReason,
-    "workspace_submodule_head_missing",
+    "workspace_submodule_unexpanded",
   );
   // 同じ試行は再び取り出されず、二度目の拒否でも書き換えない。
   assert.deepEqual(await refuseWorkHandoff(root, pair, "workspace_changed"), {
@@ -7508,8 +7508,7 @@ test("Host発行前の失敗理由は終端の試行へ保存され、照会で�
   const cleanup = prepared.bindCleanup(() => true);
   assert.ok(cleanup);
   assert.deepEqual(
-    cleanup.settleBeforeHost("failed", "workspace_submodule_head_missing")
-      .result,
+    cleanup.settleBeforeHost("failed", "workspace_submodule_unexpanded").result,
     { status: "settled", state: "terminal", item: prepared.item },
   );
   const saved = read(
@@ -7520,7 +7519,7 @@ test("Host発行前の失敗理由は終端の試行へ保存され、照会で�
   assert.equal(saved.attempts[0]?.outcome, "failed");
   assert.equal(
     saved.attempts[0]?.failureReason,
-    "workspace_submodule_head_missing",
+    "workspace_submodule_unexpanded",
   );
 });
 

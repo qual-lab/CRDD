@@ -24,12 +24,17 @@ import {
 import { createRepositoryTestDirectory } from "../../../execution-model/tests/support/repository-test-directory.ts";
 import { startWorkbench } from "../../src/app.ts";
 import {
-  bindLocalRepositoryFilesTarget,
-  readLocalDirectWorkspaceFiles,
-} from "../../src/service/repository.ts";
+  observeLocalWorkAccess,
+  resolveLocalWorkAccess,
+} from "../../src/service/work-access.ts";
+import { readRegisteredWorkspace } from "../../src/service/workspace.ts";
 
-/** 読取り中の実体置換では、同じManifestやContextの本文を公開しない。 @trace RFD-IT-014 */
-test("作業ツリー一覧・差分は読取り後に元と同じRepository実体だけを公開する", async (t) => {
+/**
+ * Directの一覧・差分も登録済みの作業領域と同じ読取り経路を使う。
+ * 保存先の準備前でも読め、Manifestがない場合とRepositoryの置換後は公開しない。
+ * @trace RFD-IT-014
+ */
+test("Directの一覧・差分は保存先の準備前も共通の読取り経路で同じRepository実体だけを公開する", async (t) => {
   const fixture = createRepositoryTestDirectory("workbench-files-root-");
   t.after(fixture.cleanup);
   for (const manifest of [true, false]) {
@@ -44,6 +49,7 @@ test("作業ツリー一覧・差分は読取り後に元と同じRepository実�
           windowsHide: true,
         });
       git("init", "--quiet", "--template=");
+      git("config", "user.email", "fixture@example.invalid");
       fs.writeFileSync(path.join(root, "change.txt"), "previous\n");
       git("add", "change.txt");
       git(
@@ -99,63 +105,63 @@ test("作業ツリー一覧・差分は読取り後に元と同じRepository実�
     assert.equal(repository.status, "completed");
     if (repository.status !== "completed")
       throw new Error("fixture_repository_invalid");
-    const startupTarget = bindLocalRepositoryFilesTarget(root, {
-      repositoryId: "repository.fixture",
-      projectId: "project.fixture",
-      allowMissingManifest: !manifest,
-    });
-    const read = (
-      request: Exclude<
-        Parameters<typeof readLocalDirectWorkspaceFiles>[3],
-        { kind: "file" }
-      >,
-    ) =>
-      readLocalDirectWorkspaceFiles(
-        repository.capability,
-        startupTarget,
-        "repository.fixture",
-        request,
-        new AbortController().signal,
+    const access = resolveLocalWorkAccess(
+      repository.capability,
+      "repository.fixture",
+    );
+    if (!manifest) {
+      // Manifestがなければ、Directも含めて作業領域を読まない。
+      assert.equal(access, null);
+      continue;
+    }
+    assert.ok(access);
+    {
+      // 壊れたManifestは未作成と区別し、判断できない（HTTPでは503）として読まない。
+      const file = path.join(
+        root,
+        ".crdd",
+        "config",
+        "repository-manifest.json",
       );
-    const tree = { kind: "tree", directory: "", cursor: undefined } as const;
-    for (const [request, kind] of [
-      [tree, "tree"],
-      [{ kind: "staging", path: "change.txt" }, "diff"],
-    ] as const) {
-      assert.equal(
-        (await read(request))?.kind,
-        kind,
-        manifest ? "Manifest" : "Project Context",
-      );
-      // 同期読取り完了から公開のための非同期再確認までの間に置換する。
-      const pending = read(request);
-      fs.renameSync(root, parked);
-      fs.renameSync(alternate, root);
+      const saved = fs.readFileSync(file);
+      fs.writeFileSync(file, "{");
       try {
-        await assert.rejects(pending, {
-          message: "repository_files_unavailable",
-        });
+        assert.equal(
+          resolveLocalWorkAccess(repository.capability, "repository.fixture"),
+          null,
+        );
+        assert.equal(
+          observeLocalWorkAccess(repository.capability, "repository.fixture")
+            .status,
+          "unavailable",
+        );
       } finally {
-        fs.renameSync(root, alternate);
-        fs.renameSync(parked, root);
-      }
-      fs.renameSync(root, parked);
-      fs.renameSync(alternate, root);
-      try {
-        assert.equal(await read(request), null);
-      } finally {
-        fs.renameSync(root, alternate);
-        fs.renameSync(parked, root);
+        fs.writeFileSync(file, saved);
       }
     }
-    if (manifest) {
-      fs.writeFileSync(
-        path.join(root, ".crdd", "config", "repository-manifest.json"),
-        "{",
+    const read = (request: Parameters<typeof readRegisteredWorkspace>[3]) =>
+      readRegisteredWorkspace(access, "repository.fixture", "direct", request);
+    for (const [request, kind] of [
+      [{ kind: "tree", directory: "" }, "tree"],
+      [{ kind: "diff", comparison: "staging", path: "change.txt" }, "diff"],
+    ] as const) {
+      const result = read(request);
+      assert.equal(result.status, "available", kind);
+      if (result.status === "available")
+        assert.equal((result.value as { kind?: string }).kind, kind);
+      // 保存先を作らずに読む。
+      assert.equal(
+        fs.existsSync(path.join(root, ".crdd", "workspaces")),
+        false,
       );
-      await assert.rejects(read(tree), {
-        message: "repository_files_unavailable",
-      });
+      fs.renameSync(root, parked);
+      fs.renameSync(alternate, root);
+      try {
+        assert.notEqual(read(request).status, "available");
+      } finally {
+        fs.renameSync(root, alternate);
+        fs.renameSync(parked, root);
+      }
     }
   }
 });
@@ -531,6 +537,63 @@ test("単体Repository操作は起動Rootと現在Targetへ一度だけ配送す
       ).status,
       403,
     );
+    {
+      // 単体の書込みも読取りと同じ前提で、Manifestがなければ理由付きで拒否する。
+      const manifestFile = path.join(
+        b,
+        ".crdd",
+        "config",
+        "repository-manifest.json",
+      );
+      const saved = fs.readFileSync(manifestFile);
+      fs.rmSync(manifestFile);
+      try {
+        const denied = await send(form("prepare", { path: "work.txt" }));
+        assert.equal(denied.status, 403);
+        assert.deepEqual(await denied.json(), {
+          error: "repository_manifest_missing",
+        });
+      } finally {
+        fs.writeFileSync(manifestFile, saved);
+      }
+      // 壊れたManifestは判断できないとして503で返し、書き込まない。
+      fs.writeFileSync(manifestFile, "{");
+      try {
+        const unknown = await send(form("prepare", { path: "work.txt" }));
+        assert.equal(unknown.status, 503);
+        assert.deepEqual(await unknown.json(), {
+          error: "execution_definition_unavailable",
+        });
+      } finally {
+        fs.writeFileSync(manifestFile, saved);
+      }
+      // リポジトリのGitメールがなければ理由付きで拒否する。
+      // 実行環境のglobal設定のメールを読まないよう、この確認の間だけHOMEを空のディレクトリへ向ける。
+      const email = run(b, ["config", "--local", "user.email"]);
+      const home = path.join(fixture, "empty-home");
+      fs.mkdirSync(home);
+      const savedHome = {
+        HOME: process.env.HOME,
+        USERPROFILE: process.env.USERPROFILE,
+        XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+      };
+      run(b, ["config", "--local", "--unset", "user.email"]);
+      process.env.HOME = home;
+      process.env.USERPROFILE = home;
+      process.env.XDG_CONFIG_HOME = home;
+      try {
+        const noEmail = await send(form("prepare", { path: "work.txt" }));
+        assert.equal(noEmail.status, 403);
+        assert.deepEqual(await noEmail.json(), {
+          error: "git_principal_unavailable",
+        });
+      } finally {
+        for (const [key, value] of Object.entries(savedHome))
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        run(b, ["config", "--local", "user.email", email]);
+      }
+    }
     assert.equal(mutationCalls, 0);
     const indexBeforeFilter = fs.readFileSync(path.join(b, ".git", "index"));
     run(b, ["config", "filter.synthetic.clean", "git --version"]);

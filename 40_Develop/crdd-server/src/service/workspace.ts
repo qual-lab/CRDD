@@ -22,6 +22,8 @@ import {
 import {
   accessWorkspaceIgnore,
   createWorktree,
+  expandWorkspaceSubmoduleAt,
+  listWorkspaceSubmodules,
   getRepository,
   getWorktree,
   mergeRegisteredWorkspaceCommit,
@@ -415,18 +417,16 @@ export function executeRegisteredWorkspaceIgnore(
   const root = access.root.directory;
   try {
     if (!authorized()) return denied;
-    const registration =
-      workspaceId === "direct"
-        ? null
-        : observeAuthorizedWorkspaceRegistration(
-            {
-              root: access.root,
-              principalId: access.principalId,
-              revalidate: authorized,
-            },
-            workspaceId,
-          );
-    if (registration && registration.status !== "available") {
+    // DirectもIsolationも、登録済みの作業領域として同じ規則で確かめる。
+    const registration = observeAuthorizedWorkspaceRegistration(
+      {
+        root: access.root,
+        principalId: access.principalId,
+        revalidate: authorized,
+      },
+      workspaceId,
+    );
+    if (registration.status !== "available") {
       if (registration.status === "missing")
         return authorized() ? { status: "missing" } : denied;
       return registration.reason === "not_authorized" ? denied : unknown;
@@ -452,7 +452,7 @@ export function executeRegisteredWorkspaceIgnore(
         repo.capability,
         workspaceId,
         request,
-        () => current() && (!registration || registration.current()),
+        () => current() && registration.current(),
       );
       return result.status === "available" &&
         containsWorkspaceOutputSecret(result)
@@ -477,6 +477,111 @@ export function executeRegisteredWorkspaceIgnore(
   }
 }
 
+/** 子（サブモジュール）の一覧と手動の展開の要求。 */
+export type WorkspaceSubmoduleRequest =
+  | Readonly<{ kind: "list" }>
+  | Readonly<{ kind: "expand"; path: string }>;
+
+/**
+ * 作業領域の子を一覧し、指定した子を手元のコピーから展開する。DirectとIsolationで同じ規則を使う。
+ * @trace ARCH-000009, ARCH-000012
+ * @effect 一覧は読取りだけ。展開は同じ作業領域のGit書込みと排他して、子の作業ツリーだけへ書く。ステージ・コミット・通信はしない。
+ */
+export function executeWorkspaceSubmodules(
+  access: ResolvedWorkAccess,
+  workspaceId: string,
+  request: WorkspaceSubmoduleRequest,
+) {
+  const unknown = {
+    status: "unknown",
+    reason: "workspace_submodule_unconfirmed",
+  } as const;
+  const denied = {
+    status: "blocked",
+    reason: "workspace_submodule_not_authorized",
+  } as const;
+  const invalid = {
+    status: "blocked",
+    reason: "workspace_submodule_invalid_input",
+  } as const;
+  if (workspaceId !== "direct" && !UUID.test(workspaceId)) return invalid;
+  if (
+    request.kind === "expand" &&
+    !isWorkspaceDiffPath(request.path, "working")
+  )
+    return invalid;
+  const write = request.kind === "expand";
+  const authorized = write
+    ? access.authorizeWorkWrite
+    : access.authorizeWorkRead;
+  const root = access.root.directory;
+  try {
+    if (!authorized()) return denied;
+    const registration = observeAuthorizedWorkspaceRegistration(
+      {
+        root: access.root,
+        principalId: access.principalId,
+        revalidate: authorized,
+      },
+      workspaceId,
+    );
+    if (registration.status !== "available") {
+      if (registration.status === "missing")
+        return authorized() ? ({ status: "missing" } as const) : denied;
+      return registration.reason === "not_authorized" ? denied : unknown;
+    }
+    const current = () => authorized() && registration.current();
+    if (request.kind === "list") {
+      const listed = listWorkspaceSubmodules(root, workspaceId);
+      if (!listed || !current()) return unknown;
+      const value = { status: "available", ...listed } as const;
+      return containsWorkspaceOutputSecret(value)
+        ? ({
+            status: "blocked",
+            reason: "workspace_submodule_secret_detected",
+          } as const)
+        : value;
+    }
+    const mutation = runAuthorizedWorkWorkspaceMutation(
+      root,
+      workspaceId,
+      authorized,
+      (lease) =>
+        expandWorkspaceSubmoduleAt(
+          root,
+          workspaceId,
+          request.path,
+          () => lease() && registration.current(),
+        ),
+    );
+    if (mutation.status === "blocked")
+      return mutation.reason === "workspace_busy"
+        ? ({ status: "blocked", reason: "workspace_busy" } as const)
+        : denied;
+    if (mutation.status !== "completed") return unknown;
+    switch (mutation.value) {
+      case "expanded":
+        return { status: "completed", path: request.path } as const;
+      case "not_found":
+        return { status: "missing" } as const;
+      case "missing":
+        return {
+          status: "blocked",
+          reason: "workspace_submodule_fetch_required",
+        } as const;
+      case "changed":
+        return {
+          status: "blocked",
+          reason: "workspace_submodule_changed",
+        } as const;
+      default:
+        return unknown;
+    }
+  } catch {
+    return unknown;
+  }
+}
+
 /** 登録済みのDirect・Isolationの変更をGitから読む。Gitにも保存にも書かない。 @trace ARCH-000005, ARCH-000012 */
 export function readRegisteredWorkspace(
   access: ResolvedWorkAccess,
@@ -496,27 +601,14 @@ export function readRegisteredWorkspace(
         containsWorkspaceOutputSecret(request.path)))
   )
     return { status: "blocked", reason: "invalid_input" } as const;
-  const registration =
-    (request.kind === "tree" ||
-      request.kind === "file" ||
-      request.kind === "status" ||
-      (request.kind === "diff" && request.comparison === "staging")) &&
-    workspaceId === "direct"
-      ? access.authorizeWorkRead()
-        ? ({
-            status: "available",
-            name: "Direct",
-            current: access.authorizeWorkRead,
-          } as const)
-        : ({ status: "blocked", reason: "not_authorized" } as const)
-      : observeAuthorizedWorkspaceRegistration(
-          {
-            root: access.root,
-            principalId: access.principalId,
-            revalidate: access.authorizeWorkRead,
-          },
-          workspaceId,
-        );
+  const registration = observeAuthorizedWorkspaceRegistration(
+    {
+      root: access.root,
+      principalId: access.principalId,
+      revalidate: access.authorizeWorkRead,
+    },
+    workspaceId,
+  );
   if (registration.status === "missing") return missing;
   if (registration.status !== "available")
     return registration.reason === "not_authorized"

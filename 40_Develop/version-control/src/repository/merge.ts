@@ -414,7 +414,7 @@ function readCommitMergeHead(directory: string): string | null {
  * @trace ARCH-000009
  * @returns 追従を観測で確認できなかった子の相対Path。マージ結果は変えない。
  * @effect Directの子の作業ツリーとその管理領域へ書き込む。通信しない。
- * @invariant マージ前の版に無かった子（新しく追加された子）は、起動前の展開に委ねて対象にしない。
+ * @invariant マージ前の版に無かった子（新しく追加された子）は、利用者の手動の展開に委ねて対象にしない。
  */
 function followMergedSubmodules(
   repository: Repository,
@@ -497,7 +497,7 @@ function followMergedSubmodules(
     afterHead,
     false,
   )?.submodules;
-  // マージ前に未展開だった子は、次の起動前の展開に委ねて未更新に含めない。
+  // マージ前に未展開だった子は、利用者の手動の展開に委ねて未更新に含めない。
   return changed.filter(
     (relativePath) =>
       before.find((row) => row.relativePath === relativePath)?.state !==

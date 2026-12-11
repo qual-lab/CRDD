@@ -20,7 +20,7 @@ import {
   type WorkspaceAction,
 } from "../api/mutations.ts";
 import { GIT_OBJECT_ID } from "../api/path.ts";
-import { readWorkWorkspacePage } from "../api/view.ts";
+import { readWorkWorkspacePage, WorkspaceAccessDenied } from "../api/view.ts";
 import { GitHostConnectionLink } from "./connection.tsx";
 import { WorkbenchPanel } from "./elements.ts";
 import { WorkspaceDiffView } from "./workspace-diff.tsx";
@@ -79,6 +79,7 @@ function WorkspaceRegistrationControls({
     request: typeof request;
     connection: number;
     value: RegistrationPage | null;
+    denial?: WorkspaceAccessDenied["reason"];
   }>();
   const [selected, setSelected] = useState("");
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
@@ -99,19 +100,32 @@ function WorkspaceRegistrationControls({
   );
   useEffect(() => {
     const abort = new AbortController();
-    const publish = (value: RegistrationPage | null) => {
+    const publish = (
+      value: RegistrationPage | null,
+      denial?: WorkspaceAccessDenied["reason"],
+    ) => {
       if (
         !abort.signal.aborted &&
         connection === readWorkbenchConnectionGeneration()
       )
-        setPage({ request, connection, value });
+        setPage({
+          request,
+          connection,
+          value,
+          ...(denial && { denial }),
+        });
     };
     void readWorkWorkspacePage(
       repositoryId,
       request.cursor,
       abort.signal,
       browserSession,
-    ).then(publish, () => publish(null));
+    ).then(publish, (error: unknown) =>
+      publish(
+        null,
+        error instanceof WorkspaceAccessDenied ? error.reason : undefined,
+      ),
+    );
     return () => abort.abort();
   }, [repositoryId, browserSession, request, connection]);
   const current =
@@ -253,11 +267,19 @@ function WorkspaceRegistrationControls({
           )}
         </p>
       )}
-      <p>作業領域の差分を確認し、確認したコミットを正本へマージできます。</p>
+      <p>
+        作業領域ごとにファイル・差分・子（サブモジュール）を確認し、ステージ・コミット・送信できます。独立作業領域のコミットは正本へマージできます。
+      </p>
       {!current ? (
         <p>作業領域の一覧を確認しています。</p>
       ) : !current.value ? (
-        <p>作業領域一覧を確認できません。</p>
+        <p>
+          {current.denial === "repository_manifest_missing"
+            ? "リポジトリにCRDDのManifest（.crdd/config/repository-manifest.json）がないため、作業領域を表示できません。"
+            : current.denial === "git_principal_unavailable"
+              ? "Gitのメール（user.email）が未設定のため、作業領域を表示できません。git config user.email を設定してから再読込してください。"
+              : "作業領域一覧を確認できません。"}
+        </p>
       ) : workspaces.length === 0 ? (
         <p>このページに作業領域はありません。</p>
       ) : (
@@ -368,7 +390,7 @@ function WorkspaceRegistrationControls({
             connection={connection}
             {...(!readOnly && { actionToken })}
             {...(canCommit && { canCommit })}
-            {...(canPush && selected !== "direct" && { canPush })}
+            {...(canPush && { canPush })}
             {...(refreshRepository && { refreshRepository })}
             {...(isolationSelected &&
               !readOnly && {

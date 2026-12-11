@@ -862,6 +862,39 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
         `${handle?.baseUrl}${repositoryPath}/workspaces/direct/diff${query}`,
         { method },
       );
+    // Manifestがなければ、Directも理由付きで読まない。
+    const withoutManifest = await readDirectTree();
+    assert.equal(withoutManifest.status, 403);
+    assert.deepEqual(await withoutManifest.json(), {
+      error: "repository_manifest_missing",
+    });
+    const manifestPath = path.join(
+      fixture,
+      ".crdd",
+      "config",
+      "repository-manifest.json",
+    );
+    await mkdir(path.dirname(manifestPath), { recursive: true });
+    const startupContext = await requestRepositoryContext(
+      handle.baseUrl,
+      initial.repositoryId,
+    );
+    const manifest = {
+      schema: "crdd/repository-manifest/v2",
+      repositoryId: initial.repositoryId,
+      projectId: startupContext.projectId,
+      displayName: "試験リポジトリ",
+      repositoryRole: startupContext.repositoryRole,
+      capabilities: [],
+      contextSurfaces: [],
+      externalSendPolicy: null,
+    };
+    const replaceManifest = (repositoryId: string) =>
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify({ ...manifest, repositoryId }),
+      );
+    replaceManifest(manifest.repositoryId);
     const dedicatedTree = await readDirectTree();
     assert.equal(dedicatedTree.status, 200);
     const tree = await dedicatedTree.json();
@@ -912,42 +945,21 @@ test("Token付きRepository操作で選択PathだけをStage・Commit・通常�
       400,
     );
     assert.equal((await readDirectTree("?directory=..%2Foutside")).status, 503);
-    assert.equal(
-      (
-        await fetch(
-          `${handle.baseUrl}/api/repositories/repository.other/workspaces/direct/tree`,
-        )
-      ).status,
-      404,
-    );
-    const manifestPath = path.join(
-      fixture,
-      ".crdd",
-      "config",
-      "repository-manifest.json",
-    );
-    await mkdir(path.dirname(manifestPath), { recursive: true });
-    const startupContext = await requestRepositoryContext(
-      handle.baseUrl,
-      initial.repositoryId,
-    );
-    const manifest = {
-      schema: "crdd/repository-manifest/v2",
-      repositoryId: initial.repositoryId,
-      projectId: startupContext.projectId,
-      displayName: "試験リポジトリ",
-      repositoryRole: startupContext.repositoryRole,
-      capabilities: [],
-      contextSurfaces: [],
-      externalSendPolicy: null,
-    };
-    const replaceManifest = (repositoryId: string) =>
-      fs.writeFileSync(
-        manifestPath,
-        JSON.stringify({ ...manifest, repositoryId }),
-      );
-    replaceManifest("repository.changed");
-    assert.equal((await readDirectDiff()).status, 404);
+    // DirectもIsolationと同じ認可を通るため、別のRepositoryは他の作業経路と同じ403になる。
+    for (const mismatch of [
+      await fetch(
+        `${handle.baseUrl}/api/repositories/repository.other/workspaces/direct/tree`,
+      ),
+      await (async () => {
+        replaceManifest("repository.changed");
+        return readDirectDiff();
+      })(),
+    ]) {
+      assert.equal(mismatch.status, 403);
+      assert.deepEqual(await mismatch.json(), {
+        error: "execution_definition_unavailable",
+      });
+    }
     replaceManifest(manifest.repositoryId);
     const originalSpawn = childProcess.spawnSync;
     let changedDuringDiff = false;

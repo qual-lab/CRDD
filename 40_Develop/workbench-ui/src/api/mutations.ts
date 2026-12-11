@@ -30,8 +30,7 @@ export type WorkspaceChildRefusal = Exclude<
 >;
 const workspaceChildRefusals: Readonly<Record<WorkspaceChildRefusal, true>> = {
   workspace_submodule_fetch_required: true,
-  workspace_submodule_version_mismatch: true,
-  workspace_submodule_head_missing: true,
+  workspace_submodule_unexpanded: true,
 };
 
 /** 409の受付不可のうち、子の状態による理由だけを読む。それ以外はnull。 */
@@ -554,6 +553,75 @@ export function requestRecordMutation(
     },
     true,
   );
+}
+
+/** 子（サブモジュール）を記録された版へ展開した結果。 */
+export type WorkspaceSubmoduleExpansion =
+  | "expanded"
+  | "fetch_required"
+  | "changed"
+  | "missing"
+  | "busy"
+  | "git_host_link_required"
+  | "rejected"
+  | "unknown";
+
+/** 選択した作業領域の子を一件だけ、手元のコピーから展開する。 @trace ARCH-000012 */
+export async function requestWorkspaceSubmoduleExpand(
+  repositoryId: string,
+  workspaceId: string,
+  path: string,
+  signal: AbortSignal,
+  browserSession: boolean,
+): Promise<WorkspaceSubmoduleExpansion> {
+  if (!RESOURCE_ID.test(repositoryId) || !isWorkWorkspaceId(workspaceId))
+    return "rejected";
+  const route = workbenchRequest(
+    [
+      "POST",
+      "/api/repositories/:repositoryId/workspaces/:workspaceId/submodules/expand",
+    ],
+    { repositoryId, workspaceId },
+  );
+  try {
+    const response = await runMutation(
+      route.path,
+      {
+        method: route.method,
+        signal,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path }),
+      },
+      browserSession,
+    );
+    const value = await response.json().catch(() => null);
+    if (signal.aborted) return "unknown";
+    if (isGitHostLinkRequiredBody(response.status, value))
+      return "git_host_link_required";
+    if (isTemporaryWorkContention(response, value)) return "busy";
+    if (
+      response.status === 200 &&
+      value?.status === "completed" &&
+      value.path === path &&
+      Object.keys(value).sort().join(",") === "path,status"
+    )
+      return "expanded";
+    if (response.status === 404) return "missing";
+    if (response.status === 409) {
+      const reason = value?.details?.reason;
+      return reason === "workspace_submodule_fetch_required"
+        ? "fetch_required"
+        : reason === "workspace_submodule_changed"
+          ? "changed"
+          : reason === "workspace_busy"
+            ? "busy"
+            : "rejected";
+    }
+    if (response.status >= 400 && response.status < 500) return "rejected";
+  } catch {
+    // 結果は不明として返し、自動で再送しない。
+  }
+  return "unknown";
 }
 
 async function runMutation(

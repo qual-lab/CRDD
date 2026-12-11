@@ -193,6 +193,12 @@ export function observeAuthorizedWorkspaceRegistration(
     status: "blocked",
     reason: "storage_unavailable",
   } as const;
+  // Directはリポジトリの作業ツリーそのものなので、保存先を準備する前から存在する。
+  if (id === "direct") {
+    const direct = observeUnpreparedDirect(authority);
+    if (direct === "denied") return unauthorized;
+    if (direct) return direct;
+  }
   let projectionIsCurrent: (() => boolean) | undefined;
   return withWorkRecordRead(
     authority,
@@ -229,6 +235,35 @@ export function observeAuthorizedWorkspaceRegistration(
   );
 }
 
+/**
+ * 保存先が未準備で空と確認できる場合に限り、既定のDirectを返す。
+ * 確認の間に権限を失えば `denied`、準備済みまたは確認できなければnull。
+ */
+function observeUnpreparedDirect(
+  authority: NonNullable<ReturnType<typeof observeWorkDefinitionRepository>>,
+) {
+  const area = executionStorageRoot(authority.repositoryRoot);
+  try {
+    for (let check = 0; check < 3; check += 1) {
+      if (!isEmptyUnpreparedWorkStorage(area)) return null;
+      if (!authority.revalidate()) return "denied" as const;
+    }
+  } catch {
+    return null;
+  }
+  return {
+    status: "available",
+    name: "Direct",
+    current: () => {
+      try {
+        return authority.revalidate() && isEmptyUnpreparedWorkStorage(area);
+      } catch {
+        return false;
+      }
+    },
+  } as const;
+}
+
 /** 登録済みWorkspaceのIDと表示名を返す。実行可否やQueueの中身は投影しない。 @trace ARCH-000008 */
 export function listAuthorizedWorkspaces(
   access: unknown,
@@ -250,19 +285,20 @@ export function listAuthorizedWorkspaces(
     reason: "storage_unavailable",
   } as const;
   try {
-    const root = authority.repositoryRoot;
-    const area = executionStorageRoot(root);
-    if (isEmptyUnpreparedWorkStorage(area)) {
-      if (!authority.revalidate()) return unauthorized;
-      if (isEmptyUnpreparedWorkStorage(area)) {
-        if (!authority.revalidate()) return unauthorized;
-        if (isEmptyUnpreparedWorkStorage(area))
-          return {
-            status: "available",
-            value: { workspaces: [], continuation: null },
-          } as const;
-      }
-    }
+    const direct = observeUnpreparedDirect(authority);
+    if (direct === "denied") return unauthorized;
+    if (direct)
+      return {
+        status: "available",
+        value: {
+          // 保存先を準備する前も、Directだけは作業領域として存在する。
+          workspaces:
+            cursor === undefined
+              ? [{ workspaceId: "direct", name: direct.name }]
+              : [],
+          continuation: null,
+        },
+      } as const;
     let projectionIsCurrent: (() => boolean) | undefined;
     return withWorkRecordRead(
       authority,

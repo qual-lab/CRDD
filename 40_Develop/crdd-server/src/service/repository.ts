@@ -7,14 +7,9 @@
  * @boundary ServerのRepository操作とVersion Control。
  */
 
-import { lstatSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { readRepositoryManifest } from "@qual-lab/crdd-configuration-model";
-import { parseRepositoryProjectContextMarkdown } from "@qual-lab/crdd-document-model";
 import {
   observeAuthorizedWorkspaceRegistration,
   runAuthorizedWorkWorkspaceMutation,
-  waitForWorkTimer,
 } from "@qual-lab/crdd-execution-model";
 import {
   type ChangesResult,
@@ -24,11 +19,7 @@ import {
   type RemoteTarget,
   type Repository,
   readRemoteTarget,
-  readRepositoryLocation,
-  readRepositoryRevision,
-  readTree,
   readWorkingChanges,
-  readWorkspaceStagingDiff,
   resolveVerifiedRepositoryRoot,
   stagePaths,
   unstagePaths,
@@ -37,12 +28,6 @@ import {
 import type { GitHostCommitIdentity } from "../git-host/host.ts";
 import type { SharedPublicationCredential } from "../session/access.ts";
 import { GIT_OBJECT_ID, UUID } from "../transport/parse-json.ts";
-import { readLocalManifestBinding } from "./scope.ts";
-import type {
-  RegisteredWorkspaceTree,
-  WorkspaceFileResult,
-  WorkspaceStagingDiffResponse,
-} from "./workspace.ts";
 import {
   workspaceCommitMessageSchema,
   workspaceIndexPathSchema,
@@ -81,24 +66,22 @@ export function executeRepositoryAction(
     workspaceId,
     authorized,
     (current) => {
-      const isolated = workspaceId !== "direct";
-      if (isolated) {
-        if (!principalId)
-          return repositoryActionBlocked("repository_action_not_authorized");
-        const registration = observeAuthorizedWorkspaceRegistration(
-          { root: { directory }, principalId, revalidate: current },
-          workspaceId,
+      // DirectもIsolationも、本人と登録済みの作業領域を同じ規則で確かめる。
+      if (!principalId)
+        return repositoryActionBlocked("repository_action_not_authorized");
+      const registration = observeAuthorizedWorkspaceRegistration(
+        { root: { directory }, principalId, revalidate: current },
+        workspaceId,
+      );
+      if (registration.status === "missing")
+        return repositoryActionBlocked("workspace_missing");
+      if (registration.status !== "available")
+        return repositoryActionBlocked(
+          registration.reason === "not_authorized" && !authorized()
+            ? "repository_action_not_authorized"
+            : "workspace_unavailable",
         );
-        if (registration.status === "missing")
-          return repositoryActionBlocked("workspace_missing");
-        if (registration.status !== "available")
-          return repositoryActionBlocked(
-            registration.reason === "not_authorized" && !authorized()
-              ? "repository_action_not_authorized"
-              : "workspace_unavailable",
-          );
-      }
-      const target = isolated ? { workspaceId } : {};
+      const target = workspaceId === "direct" ? {} : { workspaceId };
       if (request.operation === "push_commit") {
         if ("destination" in request)
           return pushRepositoryRevision(repository, request);
@@ -231,195 +214,6 @@ type WorkspaceGitStatusResponse = Readonly<{
   kind: "status";
   worktree: WorkspaceGitStatus;
 }>;
-
-export type LocalRepositoryFilesTarget = Readonly<{
-  repositoryId: string;
-  projectId: string;
-  allowMissingManifest: boolean;
-  isStartupRepository: () => boolean;
-}>;
-
-/** 起動時の作業ツリーとGit管理領域を固定し、同じパスの置換を区別する。 */
-export function bindLocalRepositoryFilesTarget(
-  root: string,
-  target: Omit<LocalRepositoryFilesTarget, "isStartupRepository">,
-): LocalRepositoryFilesTarget {
-  const initial = readRepositoryLocation(root, "placement");
-  if (!initial || initial.directory !== root)
-    throw Error("repository_files_unavailable");
-  return {
-    ...target,
-    isStartupRepository: () => {
-      const current = readRepositoryLocation(root, "placement");
-      return (
-        current?.directory === root &&
-        current.instanceIdentity === initial.instanceIdentity &&
-        current.commonIdentity === initial.commonIdentity &&
-        current.gitDirectoryIdentity === initial.gitDirectoryIdentity
-      );
-    },
-  };
-}
-
-function bindLocalRepositoryFiles(
-  root: string,
-  target: LocalRepositoryFilesTarget,
-): (() => boolean) | null {
-  if (!target.isStartupRepository()) return null;
-  const manifest = readLocalManifestBinding(
-    root,
-    target.repositoryId,
-    target.projectId,
-  );
-  if (manifest.status === "ready")
-    return () => target.isStartupRepository() && manifest.isCurrent();
-  if (manifest.status === "blocked")
-    throw new Error("repository_files_unavailable");
-  if (manifest.status !== "missing" || !target.allowMissingManifest)
-    return null;
-  // Manifestなしで起動した単体だけ、現在のProject Contextから同じ対象を解決する。
-  const isCurrent = () =>
-    target.isStartupRepository() &&
-    manifest.isCurrent() &&
-    matchesLocalProjectContext(root, target) &&
-    manifest.isCurrent();
-  return isCurrent() ? isCurrent : null;
-}
-
-function matchesLocalProjectContext(
-  root: string,
-  target: LocalRepositoryFilesTarget,
-): boolean {
-  const file = path.join(root, "PROJECT_CONTEXT.md");
-  const before = lstatSync(file, { bigint: true });
-  if (!before.isFile() || before.ino === 0n) return false;
-  const source = readFileSync(file, "utf8");
-  const after = lstatSync(file, { bigint: true });
-  if (
-    before.dev !== after.dev ||
-    before.ino !== after.ino ||
-    before.mtimeNs !== after.mtimeNs ||
-    before.size !== after.size
-  )
-    return false;
-  const { result } = parseRepositoryProjectContextMarkdown(source);
-  return (
-    result?.repositoryId === target.repositoryId &&
-    result.projectId === target.projectId
-  );
-}
-
-type LocalDirectWorkspaceRead =
-  | {
-      kind: "tree";
-      directory: string;
-      cursor: string | undefined;
-      ignored?: boolean;
-    }
-  | { kind: "staging"; path: string }
-  | { kind: "file"; path: string }
-  | { kind: "status" };
-
-type LocalDirectWorkspaceProjection =
-  | RegisteredWorkspaceTree
-  | WorkspaceStagingDiffResponse
-  | WorkspaceGitStatusResponse;
-
-/** 単体起動で確認したDirectだけを読み、Workの保存領域を作らない。 */
-export function readLocalDirectWorkspaceFiles<
-  R extends LocalDirectWorkspaceRead,
->(
-  repository: Repository,
-  startupTarget: LocalRepositoryFilesTarget | undefined,
-  repositoryId: string,
-  request: R,
-  signal: AbortSignal,
-): Promise<
-  | (R extends { kind: "file" }
-      ? WorkspaceFileResult
-      : LocalDirectWorkspaceProjection)
-  | null
->;
-export async function readLocalDirectWorkspaceFiles(
-  repository: Repository,
-  startupTarget: LocalRepositoryFilesTarget | undefined,
-  repositoryId: string,
-  request: LocalDirectWorkspaceRead,
-  signal: AbortSignal,
-): Promise<LocalDirectWorkspaceProjection | WorkspaceFileResult | null> {
-  if (signal.aborted || startupTarget?.repositoryId !== repositoryId)
-    return null;
-  const root = resolveVerifiedRepositoryRoot(repository);
-  if (!root) throw new Error("repository_files_unavailable");
-  const current = bindLocalRepositoryFiles(root, startupTarget);
-  if (!current) return null;
-  const head =
-    request.kind === "staging"
-      ? readRepositoryRevision(repository)?.revisionIdentity
-      : undefined;
-  let result: LocalDirectWorkspaceProjection | WorkspaceFileResult | null;
-  try {
-    if (request.kind === "file") {
-      const { readWorkspaceFileContents } = await import("./workspace.ts");
-      result = readWorkspaceFileContents(repository, "direct", request.path);
-    } else if (request.kind === "tree") {
-      const changes = request.ignored
-        ? null
-        : readWorkingChanges(repository, "HEAD");
-      result = {
-        kind: "tree",
-        workspaceId: "direct",
-        tree: readTree(
-          repository,
-          changes,
-          request.directory,
-          request.cursor,
-          50,
-        ),
-      };
-    } else if (request.kind === "status") {
-      result = readWorkspaceGitStatus(repository, repositoryId, "direct");
-    } else if (head) {
-      const diff = readWorkspaceStagingDiff(repository, request.path);
-      const { projectWorkspaceStagingDiff } = await import("./workspace.ts");
-      result = projectWorkspaceStagingDiff(repositoryId, "direct", head, diff);
-    } else throw Error("repository_files_unavailable");
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      (error.message !== "repository_worktree_directory_not_found" &&
-        error.message !== "repository_file_not_found")
-    )
-      throw error;
-    result = null;
-  }
-  await waitForWorkTimer(0);
-  if (
-    signal.aborted ||
-    (head !== undefined &&
-      readRepositoryRevision(repository)?.revisionIdentity !== head) ||
-    !current()
-  )
-    throw new Error("repository_files_unavailable");
-  return result;
-}
-
-/** 起動時の同じリポジトリの文脈から、Direct読取りの許可対象を捕捉する。 */
-export function captureLocalRepositoryFilesTarget(
-  root: string,
-  context:
-    | Pick<LocalRepositoryFilesTarget, "repositoryId" | "projectId">
-    | null
-    | undefined,
-) {
-  return context
-    ? bindLocalRepositoryFilesTarget(root, {
-        repositoryId: context.repositoryId,
-        projectId: context.projectId,
-        allowMissingManifest: readRepositoryManifest(root).status === "missing",
-      })
-    : undefined;
-}
 
 /**
  * WorkbenchのRepository操作要求を定義する。

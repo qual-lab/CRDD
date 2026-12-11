@@ -1268,8 +1268,12 @@ test("初回作成は未初期化と現行の準備状態を区別する", async
           ),
           situation === "uninitialized"
             ? {
+                // 保存先を準備する前も、Directだけは作業領域として存在する。
                 status: "available",
-                value: { workspaces: [], continuation: null },
+                value: {
+                  workspaces: [{ workspaceId: "direct", name: "Direct" }],
+                  continuation: null,
+                },
               }
             : { status: "blocked", reason: "storage_unavailable" },
         );
@@ -1726,7 +1730,7 @@ test("最後の認可確認で初回準備が済むと空の作業領域一覧�
   });
 });
 
-test("空のWorkspace一覧は書かず、最初の独立登録だけで定義なしに保存を準備する", (t) => {
+test("準備前の一覧はDirectだけを返して書かず、最初の独立登録だけで定義なしに保存を準備する", (t) => {
   const fixture = createRepositoryTestDirectory("work-first-workspace-");
   t.after(fixture.cleanup);
   const root = { directory: fixture.path };
@@ -1734,7 +1738,10 @@ test("空のWorkspace一覧は書かず、最初の独立登録だけで定義�
   const access = { root, principalId: "owner", revalidate: () => true };
   assert.deepEqual(listAuthorizedWorkspaces(access, { limit: 20 }), {
     status: "available",
-    value: { workspaces: [], continuation: null },
+    value: {
+      workspaces: [{ workspaceId: "direct", name: "Direct" }],
+      continuation: null,
+    },
   });
   assert.equal(fs.existsSync(area), false);
   const binding = readExecutionStorageBinding(root.directory);
@@ -1752,7 +1759,10 @@ test("空のWorkspace一覧は書かず、最初の独立登録だけで定義�
   }
   assert.deepEqual(listAuthorizedWorkspaces(access, { limit: 20 }), {
     status: "available",
-    value: { workspaces: [], continuation: null },
+    value: {
+      workspaces: [{ workspaceId: "direct", name: "Direct" }],
+      continuation: null,
+    },
   });
   const workspace = path.join(area, "workspaces", isolated);
   let prepared = false;

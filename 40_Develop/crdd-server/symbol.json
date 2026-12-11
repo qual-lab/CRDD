@@ -1184,6 +1184,22 @@
       "verifies": ["workbench.http.write-outcome", "crdd-server.work-attempt.outcome"]
     },
     {
+      "symbolId": "crdd-server.test.unit.work-dispatch",
+      "kind": "test-suite",
+      "path": "tests/unit/work-dispatch.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-UT-016"],
+      "verifies": ["crdd-server.execution.work-dispatch"]
+    },
+    {
+      "symbolId": "crdd-server.test.integration.work-dispatch-requester",
+      "kind": "test-suite",
+      "path": "tests/integration/work-dispatch-requester.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-005"],
+      "verifies": ["crdd-server.execution.work-dispatch"]
+    },
+    {
       "symbolId": "workbench.http.lifecycle",
       "kind": "file",
       "path": "src/transport/http.ts",

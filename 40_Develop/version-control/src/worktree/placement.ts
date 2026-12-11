@@ -15,11 +15,10 @@ import {
   workspaceWorktreeTarget,
 } from "../repository/worktree-target.ts";
 import {
-  expandMissingWorkspaceSubmodules,
+  expandWorkspaceSubmodule,
   missingWorkspaceSubmoduleCommits,
   observeWorkspaceSubmodules,
   type WorkspaceSubmodule,
-  workspaceSubmoduleHasChanges,
 } from "./submodule.ts";
 
 function captureWorkspaceDirectory(directory: string) {
@@ -47,41 +46,21 @@ function captureWorkspaceDirectory(directory: string) {
 /** 子の状態から起動を止める理由。利用者への案内に使う。 */
 export type WorkspaceSubmoduleBlock =
   | "workspace_submodule_fetch_required"
-  | "workspace_submodule_version_mismatch"
-  | "workspace_submodule_head_missing";
+  | "workspace_submodule_unexpanded";
 
 /**
- * 子を読取り専用で渡せるか、起動前の展開で渡せるか、止めるかを判定する。
- * Isolationはgitlinkと違う子・未展開の子を固定版へ合わせる。変更のある子は戻さず止める。
- * Directは人が動かした版を尊重し、未展開だけを展開する。HEADのない子は人が直すまで止める。
+ * 子の状態からTaskを始められるかを判定する。DirectとIsolationで同じ規則を使う。
+ * 版違いの子は人が選んだ版として戻さずに渡す。未展開の子があれば止め、版が手元になければ取得待ちとする。
  */
 function assessSubmodules(
   rows: readonly WorkspaceSubmodule[],
-  linked: boolean,
   root: string,
-  directory: string,
-  gitDirectory: string,
-):
-  | Readonly<{ kind: "ready" | "expand" }>
-  | Readonly<{ kind: "blocked"; reason: WorkspaceSubmoduleBlock }> {
-  if (rows.some(({ state }) => state === "head_missing"))
-    return { kind: "blocked", reason: "workspace_submodule_head_missing" };
-  const pending = rows.filter(({ state }) =>
-    linked ? state !== "matching" : state === "unexpanded",
-  );
-  if (pending.length === 0) return { kind: "ready" };
-  if (
-    linked &&
-    pending.some(
-      (row) =>
-        row.state === "different" &&
-        workspaceSubmoduleHasChanges(directory, gitDirectory, row, true),
-    )
-  )
-    return { kind: "blocked", reason: "workspace_submodule_version_mismatch" };
+): WorkspaceSubmoduleBlock | null {
+  const pending = rows.filter(({ state }) => state === "unexpanded");
+  if (pending.length === 0) return null;
   return missingWorkspaceSubmoduleCommits(root, pending)
-    ? { kind: "blocked", reason: "workspace_submodule_fetch_required" }
-    : { kind: "expand" };
+    ? "workspace_submodule_fetch_required"
+    : "workspace_submodule_unexpanded";
 }
 
 /** 配置を使えない理由。子の状態による理由のほかは、まとめて作業領域を使えないとする。 */
@@ -89,13 +68,8 @@ export type WorkspacePlacementRefusal =
   | WorkspaceSubmoduleBlock
   | "workspace_unavailable";
 
-/** 配置を観測する。子の状態で止まる場合だけ、その理由をrefuseへ渡す。 */
-function readWorkspacePlacement(
-  root: string,
-  workspaceId: string,
-  purpose: "coordination" | "standalone_task",
-  refuse: (reason: WorkspaceSubmoduleBlock) => void,
-) {
+/** 作業領域の作業ツリー・Git管理場所・HEADを照合する。DirectとIsolationの違いは配置だけ。 */
+function resolveWorkspaceTree(root: string, workspaceId: string) {
   try {
     const repository = getRepository(root, "placement");
     if (
@@ -148,6 +122,40 @@ function readWorkspacePlacement(
     const worktree = linked ? linked.capability : capability;
     const gitDirectory =
       resolveRepositoryGitLayout(directory).gitDirectory.realPath;
+    return {
+      capability,
+      target,
+      directory,
+      directoryIsCurrent,
+      readEligibleHead,
+      placement: { ...placement, head: placement.head },
+      worktree,
+      gitDirectory,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 配置を観測する。子の状態で止まる場合だけ、その理由をrefuseへ渡す。 */
+function readWorkspacePlacement(
+  root: string,
+  workspaceId: string,
+  purpose: "coordination" | "standalone_task",
+  refuse: (reason: WorkspaceSubmoduleBlock) => void,
+) {
+  try {
+    const tree = resolveWorkspaceTree(root, workspaceId);
+    if (!tree) return null;
+    const {
+      target,
+      directory,
+      directoryIsCurrent,
+      readEligibleHead,
+      placement,
+      worktree,
+      gitDirectory,
+    } = tree;
     const parentHead = placement.head;
     const children = observeWorkspaceSubmodules(
       worktree,
@@ -158,15 +166,9 @@ function readWorkspacePlacement(
     );
     if (!children) return null;
     const { submodules } = children;
-    const assessment = assessSubmodules(
-      submodules,
-      target !== null,
-      root,
-      directory,
-      gitDirectory,
-    );
-    if (assessment.kind === "blocked") {
-      refuse(assessment.reason);
+    const blocked = assessSubmodules(submodules, root);
+    if (blocked) {
+      refuse(blocked);
       return null;
     }
     const merge = observeWorkspaceMerge(
@@ -196,24 +198,6 @@ function readWorkspacePlacement(
               }),
             ],
       ),
-      /** 未展開の子があり、起動前に手元のコピーから展開する必要がある。 */
-      submodulesPending: assessment.kind === "expand",
-      /**
-       * 未展開の子を手元のコピーから展開する。呼出し元は同じ作業領域のGit書込みと排他する。
-       * 展開後は配置を観測し直して使う。
-       */
-      expandSubmodules: (authorize: () => boolean) =>
-        assessment.kind === "expand"
-          ? expandMissingWorkspaceSubmodules(
-              capability,
-              root,
-              directory,
-              parentHead,
-              submodules,
-              target !== null,
-              authorize,
-            )
-          : ("expanded" as const),
       canStillAdmit: () => directoryIsCurrent() && mergeIsCurrent(),
       canStillLaunch: () =>
         directoryIsCurrent() &&
@@ -267,3 +251,93 @@ export function observeWorkspacePlacement(
 export type WorkspacePlacement = NonNullable<
   ReturnType<typeof readWorkspacePlacement>
 >;
+
+/** 子の一覧で示す状態。expandedはgitlinkどおり。fetch_requiredは未展開で版が手元にない。 */
+export type WorkspaceSubmoduleState =
+  | "expanded"
+  | "different"
+  | "unexpanded"
+  | "fetch_required";
+
+/**
+ * 作業領域の子を状態付きで一覧する。DirectとIsolationで同じ状態を返す。
+ * @trace ARCH-000009
+ * @returns 観測できない場合はnull。
+ * @effect 読取りとGitの参照解決だけ。展開・取得・書換えをしない。
+ */
+export function listWorkspaceSubmodules(root: string, workspaceId: string) {
+  try {
+    const tree = resolveWorkspaceTree(root, workspaceId);
+    if (!tree) return null;
+    const children = observeWorkspaceSubmodules(
+      tree.worktree,
+      tree.directory,
+      tree.gitDirectory,
+      tree.placement.head,
+      tree.target !== null,
+    );
+    if (!children) return null;
+    const submodules = children.submodules.map((row) =>
+      Object.freeze({
+        path: row.relativePath,
+        gitlink: row.gitlink,
+        head: row.head,
+        state: (row.state === "matching"
+          ? "expanded"
+          : row.state === "different"
+            ? "different"
+            : missingWorkspaceSubmoduleCommits(root, [row])
+              ? "fetch_required"
+              : "unexpanded") satisfies WorkspaceSubmoduleState,
+      }),
+    );
+    return tree.directoryIsCurrent() && children.current()
+      ? Object.freeze({ head: tree.placement.head, submodules })
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 指定した子を手元のコピーからgitlinkの版へ展開する。版違いの子もそろえる。ステージ・コミットはしない。
+ * @trace ARCH-000009
+ * @precondition 上位が同じ作業領域のGit書込みと排他している。
+ * @returns "expanded"・"missing"（版が手元にない）・"changed"（子に変更がある）・"not_found"・"unavailable"（観測できない）。
+ * @effect 指定した子の作業ツリーと管理領域へ書き込む。通信しない。
+ */
+export function expandWorkspaceSubmoduleAt(
+  root: string,
+  workspaceId: string,
+  relativePath: string,
+  authorize: () => boolean,
+) {
+  const tree = resolveWorkspaceTree(root, workspaceId);
+  if (!tree) return "unavailable" as const;
+  const children = observeWorkspaceSubmodules(
+    tree.worktree,
+    tree.directory,
+    tree.gitDirectory,
+    tree.placement.head,
+    tree.target !== null,
+  );
+  if (!children || !tree.directoryIsCurrent()) return "unavailable" as const;
+  const result = expandWorkspaceSubmodule(
+    tree.capability,
+    root,
+    tree.directory,
+    tree.gitDirectory,
+    tree.placement.head,
+    children.submodules,
+    tree.target !== null,
+    relativePath,
+    () => authorize() && tree.directoryIsCurrent(),
+  );
+  if (result !== "expanded") return result;
+  // 終了値ではなく、子の版がgitlinkと一致したことを観測して展開済みとする。
+  const after = listWorkspaceSubmodules(root, workspaceId);
+  return after?.submodules.find(({ path }) => path === relativePath)?.state ===
+    "expanded"
+    ? ("expanded" as const)
+    : ("unavailable" as const);
+}

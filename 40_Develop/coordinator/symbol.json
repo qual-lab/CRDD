@@ -66,6 +66,14 @@
       "archIds": ["ARCH-000008", "ARCH-000011"]
     },
     {
+      "symbolId": "coordinator.test.integration.workspace-evaluation",
+      "kind": "test-suite",
+      "path": "tests/integration/workspace-evaluation.contract.test.ts",
+      "qaIds": ["QA-000003"],
+      "localTestIds": ["PRL-IT-005", "PRL-IT-013"],
+      "verifies": ["coordinator.workspace.execution-target"]
+    },
+    {
       "symbolId": "coordinator.test.unit.executor-resource-record",
       "kind": "test-suite",
       "path": "tests/unit/execution/resource-record.contract.test.ts",

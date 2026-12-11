@@ -1669,31 +1669,47 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           await requestBrowser(pageUrl, "Page.navigate", {
             url: new URL("/?repositoryId=repository.next", handle.baseUrl).href,
           });
-          const form = (operation: string) =>
-            `document.querySelector(${JSON.stringify(`#repository form:has([name=operation][value=${operation}])`)})`;
+          // Directも独立作業領域と同じ作業領域パネルからGit操作する。
+          const directOption = `document.querySelector('#workspaces select option[value=direct]')`;
+          const indexButton = (label: string) =>
+            `[...([...document.querySelectorAll('#workspaces li')].find(row=>row.firstElementChild?.textContent==='work.txt')?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===${JSON.stringify(label)})`;
+          const commitMessage = `document.querySelector('#workspaces textarea')`;
+          const pushButton = `[...document.querySelectorAll('#workspaces button')].find(button=>button.textContent.trim()==='コミットを送信')`;
+          await waitForBrowserCondition(pageUrl, `Boolean(${directOption})`);
+          await requestBrowser(pageUrl, "Runtime.evaluate", {
+            expression: `(()=>{const select=${directOption}.closest('select');select.value='direct';select.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`,
+            returnByValue: true,
+          });
           await waitForBrowserCondition(
             pageUrl,
-            `Boolean(${form("prepare")}) && Boolean(${form("create_commit")})`,
+            `(${indexButton("ステージ")})?.disabled===false && performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname==='/api/repositories/repository.next/workspaces/direct/status')`,
           );
+          // 送信先の照会の反映を待ってから、未設定の表示を確認する。
+          await requestBrowser(pageUrl, "Runtime.evaluate", {
+            expression: `new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`,
+            awaitPromise: true,
+            returnByValue: true,
+          });
           assert.equal(
             await requestBrowser(pageUrl, "Runtime.evaluate", {
               // この合成リポジトリは上流を設定していない。送信は呼び出さない。
-              expression: `!${form("push_commit")} && Boolean(document.querySelector('.publication-unavailable'))`,
+              // ステージ済みがない間はコミットの入力欄も出さない。
+              expression: `!${pushButton} && document.querySelector('#workspaces')?.innerText.includes('この作業領域のブランチに対応する送信先を確認できません。') && !${commitMessage}`,
               returnByValue: true,
             }),
             true,
           );
           for (const [operation, next, staged] of [
-            ["prepare", "unprepare", "work.txt"],
-            ["unprepare", "prepare", ""],
+            ["ステージ", "ステージを解除", "work.txt"],
+            ["ステージを解除", "ステージ", ""],
           ] as const) {
             await requestBrowser(pageUrl, "Runtime.evaluate", {
-              expression: `${form(operation)}.requestSubmit()`,
+              expression: `(${indexButton(operation)}).click()`,
               returnByValue: true,
             });
             await waitForBrowserCondition(
               pageUrl,
-              `Boolean(${form(next)})&&!document.querySelector('.repository-operation-surface fieldset')?.disabled`,
+              `(${indexButton(next)})?.disabled===false && document.querySelector('#workspaces [role=status]')?.textContent==='ステージの変更を反映しました。' && ${staged ? `Boolean(${commitMessage})` : `!${commitMessage}`}`,
             );
             assert.equal(git("diff", "--cached", "--name-only"), staged);
           }
@@ -2145,7 +2161,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
       if (mode === "git-operations") {
         await waitForBrowserCondition(
           pageUrl,
-          `document.readyState==='complete'&&Boolean(document.querySelector('#repository form:has([name=operation][value=prepare])'))`,
+          `document.readyState==='complete'&&Boolean(document.querySelector('#workspaces select option[value=direct]'))`,
         );
         const identifyGitWrite = String.raw`(input,options)=>{
           const route=new URL(String(input),location.href).pathname;
@@ -2153,6 +2169,29 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           if(/^\/api\/repositories\/[^/]+\/workspaces\/direct\/staging$/.test(route))return method==='POST'||method==='DELETE';
           return method==='POST'&&/^\/api\/repositories\/[^/]+\/workspaces\/direct\/(?:commits|push)$/.test(route);
         }`;
+        /**
+         * 作業領域パネルのDirectのGit操作に使う、本番DOMの選択子を組み立てる。
+         * @responsibility Directの変更一覧・ステージ・コミット・送信の対象を選ぶ。
+         * @trace ERB-ST-022
+         * @precondition 作業領域パネルでDirectを選択した本番DOM。
+         * @stimulus 固定の見出し・ボタン名・パスで要素を選ぶ。
+         * @observation 変更一覧の行・操作ボタン・送信Form・表示中のコミット。
+         * @oracle ファイルツリーの行や別の作業領域の要素を同じ操作に使わない。
+         * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
+         * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
+         */
+        const directSelectors = `
+            const panel=()=>document.querySelector('#workspaces');
+            const selectDirect=()=>{const select=panel().querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'direct');select.dispatchEvent(new Event('change',{bubbles:true}));};
+            const section=(label)=>[...panel().querySelectorAll('section')].find(entry=>entry.querySelector(':scope > h4')?.textContent===label);
+            const row=(label,path)=>[...(section(label)?.querySelectorAll(':scope > ul > li')??[])].find(entry=>entry.firstElementChild?.textContent===path);
+            const indexButton=(label,path)=>[...(row(label,path)?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===(label==='ステージ済み'?'ステージを解除':'ステージ'));
+            const action=(label)=>[...panel().querySelectorAll('button')].find(button=>button.textContent.trim()===label);
+            const notice=()=>[...panel().querySelectorAll('section [role=status]')].find(node=>node.closest('section')?.querySelector(':scope > h3')?.textContent==='作業領域の変更')?.textContent;
+            const listUnavailable=()=>panel().innerText.includes('変更一覧を確認できません。');
+            const head=()=>[...panel().querySelectorAll('p')].find(entry=>entry.textContent.startsWith('作業領域のコミット: '))?.querySelector('code')?.textContent;
+            const publication=()=>action('コミットを送信')?.closest('form');
+        `;
         const otherHead = spawnSync("git", ["rev-parse", "HEAD"], {
           cwd: path.join(directory, "latest"),
           encoding: "utf8",
@@ -2165,6 +2204,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
             expression: `(async()=>{
             const originalFetch=window.fetch;let posts=0,noCredential=true,stage='ready',diffReads=0,contextFileQueries=0,lastStatus=null,lastReason=null;
             const isGitWrite=${identifyGitWrite};
+            ${directSelectors}
             window.fetch=(input,options)=>{
               const url=new URL(String(input),location.href);
               if(url.pathname==='/api/repositories/repository.next/workspaces/direct/diff'&&url.searchParams.get('path')==='work.txt'&&url.searchParams.get('comparison')==='staging')diffReads++;
@@ -2178,79 +2218,78 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
              * @responsibility Git操作の描画と結果確定を期限内で待つ。
              * @trace ERB-ST-022
              * @trace RFD-ST-015
-             * @precondition Repository操作の本番DOM。
+             * @precondition 作業領域パネルでDirectを選択した本番DOM。
              * @stimulus 画面の反映は10秒、各Git操作のHTTP応答は30秒を上限として個別に待つ。
-             * @observation 操作Formと固定結果reason。
+             * @observation 変更一覧の行と操作結果の通知。
              * @oracle 期限でgit_ui_unconfirmedとなり次操作へ進まない。
              * @cleanup Timerは各待機で完了し、親CaseがBrowser・Server・Profileを終了確認する。
              * @boundary 専用Browser内DOMの有限観測。返却は非秘密の判定だけ。
              */
             const wait=async(predicate,timeout=10000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,40));}throw new Error('git_ui_unconfirmed');};
             /**
-             * 指定Git操作の現在Formを選ぶ。
-             * @responsibility 指定Git操作の現在Formを選ぶ。
-             * @trace ERB-ST-022
-             * @precondition 本番Repository panelの固定操作名。
-             * @stimulus operation fieldが一致するFormを取得する。
-             * @observation prepare・unprepare・Commit・PushのForm。
-             * @oracle 別操作の完了を同じ操作の成功に使わない。
-             * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
-             * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
-             */
-            const form=(operation)=>document.querySelector('#repository form:has([name=operation][value='+operation+'])');
-            /**
-             * Git結果reasonと操作再開可能を共同確認する。
-             * @responsibility Git結果reasonと操作再開可能を共同確認する。
+             * Git操作の通知と変更一覧の再取得、操作の再開可能を共同確認する。
+             * @responsibility Git操作の通知と、再取得後の対象行の操作可能を共同確認する。
              * @trace ERB-ST-022
              * @precondition 同じGit操作の結果表示。
-             * @stimulus 結果本文のreasonとfieldsetのdisabledを読む。
-             * @observation 同じreasonの表示と有効化の真偽。
-             * @oracle 結果表示だけで待機中の処理を完了としない。
+             * @stimulus 通知本文と、再取得した変更一覧の対象行のボタンを読む。
+             * @observation 同じ通知の表示と、対象行のボタンの有効化。
+             * @oracle 通知だけで待機中の処理や一覧の再取得を完了としない。
              * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
              * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
              */
-            const settled=(reason)=>document.querySelector('.repository-operation-surface .operation-result')?.innerText.includes(reason)&&!document.querySelector('.repository-operation-surface fieldset')?.disabled;
+            const settled=(message,label,path)=>notice()===message&&indexButton(label,path)?.disabled===false;
             /**
              * 同じ操作のHTTP応答と画面反映を分けて確認する。
-             * @responsibility 同一操作の応答・表示・次フォームを確認する。
+             * @responsibility 同一操作の応答・表示・次の操作対象を確認する。
              * @trace ERB-ST-022
              * @trace RFD-ST-015
-             * @precondition 試験が対象Formだけを選んでいる。
+             * @precondition 試験が対象の行・Formだけを選んでいる。
              * @stimulus 同一操作を明示送信し、それぞれの期限で観測する。
-             * @observation HTTP状態、固定理由、画面の操作可否。
+             * @observation HTTP状態、通知、画面の操作可否。
              * @oracle 送信・HTTP成功・画面への反映を相互代用しない。
              * @cleanup 親Caseが所有Browser・Serverを終了する。
              * @boundary 試験DOMと同じ操作のfetch。自動再送なし。
              */
-            const submitAndObserve=async(label,submit,status,reason,nextForm)=>{
+            const submitAndObserve=async(label,submit,status,rendered)=>{
               const before=posts;
               stage=label+'-response';submit();await wait(()=>posts>before&&lastStatus!==null,30000);
               if(lastStatus!==status)throw new Error('git_response_not_confirmed');
-              stage=label+'-render';await wait(()=>settled(reason)&&(!nextForm||!!form(nextForm)));
+              stage=label+'-render';await wait(rendered);
             };
             try{
-              await wait(()=>!!form('prepare')&&!document.querySelector('#connection form'));
+              await wait(()=>!!panel()?.querySelector('select option[value=direct]')&&!document.querySelector('#connection form'));
+              selectDirect();
               stage='file-diff';
-              const fileLink=()=>[...document.querySelectorAll('#repository .repository-tree a')].find(link=>link.querySelector('code')?.textContent==='work.txt');
-              await wait(()=>!!fileLink());
+              const fileButton=()=>[...panel().querySelectorAll('.repository-browser .repository-tree button')].find(button=>button.querySelector('code')?.textContent==='work.txt');
+              await wait(()=>!!fileButton()&&indexButton('未ステージ','work.txt')?.disabled===false);
               const fileReads=performance.getEntriesByType('resource').map(entry=>new URL(entry.name).pathname);
               const workspaceTree=fileReads.includes('/api/repositories/repository.next/workspaces/direct/tree')&&!fileReads.includes('/api/repositories/repository.next/worktree/tree');
-              fileLink().click();
-              await wait(()=>[...document.querySelectorAll('#repository .repository-diff pre')].some(patch=>patch.textContent.includes('+working-next')));
-              const dedicatedDiff=diffReads===1&&contextFileQueries===0&&new URL(location.href).searchParams.get('diffPath')==='work.txt';
-              let operation=form('prepare');await submitAndObserve('stage',()=>{operation.requestSubmit();operation.requestSubmit();},200,'prepare_completed','unprepare');
-              const singleStage=posts===1&&!!form('unprepare');
-              await submitAndObserve('unstage',()=>form('unprepare').requestSubmit(),200,'unprepare_completed','prepare');
-              await submitAndObserve('restage',()=>form('prepare').requestSubmit(),200,'prepare_completed','unprepare');
-              const oldPublication=form('push_commit'), oldRevision=oldPublication.querySelector('[name=revisionIdentity]').value;
-              oldPublication.querySelector('[name=humanConfirmed]').checked=true;
-              operation=form('create_commit');operation.querySelector('[name=message]').value='Browser Git確認';
-              await submitAndObserve('commit',()=>operation.requestSubmit(),201,'revision_created','push_commit');
-              const publication=form('push_commit'), revision=publication.querySelector('[name=revisionIdentity]').value;
-              const confirmationReset=revision!==oldRevision&&!publication.querySelector('[name=humanConfirmed]').checked;
-              const beforeConfirmation=posts;publication.requestSubmit();await new Promise(resolve=>setTimeout(resolve,100));const confirmationRequired=posts===beforeConfirmation;
-              publication.querySelector('[name=humanConfirmed]').checked=true;
-              await submitAndObserve('push',()=>{publication.requestSubmit();publication.requestSubmit();},200,'publication_confirmed');
+              const searchBefore=location.search;
+              fileButton().click();
+              await wait(()=>[...panel().querySelectorAll('.repository-diff pre')].some(patch=>patch.textContent.includes('+working-next')));
+              const dedicatedDiff=diffReads===1&&contextFileQueries===0&&panel().querySelector('.repository-diff h5 code')?.textContent==='work.txt'&&location.search===searchBefore;
+              stage='stage';const stageButton=indexButton('未ステージ','work.txt');
+              await submitAndObserve('stage',()=>{stageButton.click();stageButton.click();},200,()=>settled('ステージの変更を反映しました。','ステージ済み','work.txt'));
+              const singleStage=posts===1&&!indexButton('未ステージ','work.txt');
+              await submitAndObserve('unstage',()=>indexButton('ステージ済み','work.txt').click(),200,()=>settled('ステージの変更を反映しました。','未ステージ','work.txt'));
+              await submitAndObserve('restage',()=>indexButton('未ステージ','work.txt').click(),200,()=>settled('ステージの変更を反映しました。','ステージ済み','work.txt'));
+              stage='publication-before-commit';
+              await wait(()=>action('コミットを送信')?.disabled===false&&!!head());
+              const oldRevision=head();
+              publication().querySelector('[name=humanConfirmed]').click();
+              const oldConfirmed=publication().querySelector('[name=humanConfirmed]').checked;
+              stage='commit-message';
+              const message=panel().querySelector('textarea');
+              Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(message,'Browser Git確認');
+              message.dispatchEvent(new Event('input',{bubbles:true}));
+              await wait(()=>action('ステージ済みの変更をコミット')?.disabled===false);
+              await submitAndObserve('commit',()=>action('ステージ済みの変更をコミット').click(),201,()=>notice()==='コミットしました。'&&!!head()&&head()!==oldRevision&&action('コミットを送信')?.disabled===false);
+              const revision=head();
+              const form=publication();
+              const confirmationReset=oldConfirmed&&revision!==oldRevision&&!form.querySelector('[name=humanConfirmed]').checked&&form.innerText.includes('送信先: ');
+              const beforeConfirmation=posts;form.requestSubmit();await new Promise(resolve=>setTimeout(resolve,100));const confirmationRequired=posts===beforeConfirmation;
+              form.querySelector('[name=humanConfirmed]').click();
+              await submitAndObserve('push',()=>{form.requestSubmit();form.requestSubmit();},200,()=>notice()==='送信先への反映を確認しました。'&&!!head());
               return{workspaceTree,dedicatedDiff,singleStage,confirmationReset,confirmationRequired,posts,noCredential,revision,selected:document.querySelector('[data-repository-id]')?.dataset.repositoryId,storageEmpty:localStorage.length===0&&sessionStorage.length===0};
             }catch(error){return{failedStage:stage,posts,lastStatus,lastReason,errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{window.fetch=originalFetch;}
           })()`,
@@ -2303,7 +2342,8 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         assert.equal(firstPage.status, 200, "初回登録前の作業領域一覧");
         assert.deepEqual(await firstPage.json(), {
-          workspaces: [],
+          // 保存先を準備する前も、Directだけは作業領域として存在する。
+          workspaces: [{ workspaceId: "direct", name: "Direct" }],
           continuation: null,
         });
         const registrationRefresh = `[...document.querySelectorAll('#workspaces button')].find(button=>button.textContent.trim()==='作業領域一覧を更新')`;
@@ -2423,25 +2463,22 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
           "Runtime.evaluate",
           {
             expression: `(async()=>{
-              const panel=()=>document.querySelector('#workspaces');
-              const pushRevision=()=>document.querySelector('#repository form:has([name=operation][value=push_commit]) [name=revisionIdentity]')?.value;
-              const button=(label)=>[...panel().querySelectorAll('button')].find(entry=>entry.textContent.trim()===label);
-              const stageButton=()=>[...panel().querySelectorAll('li')].find(row=>row.textContent.includes(${JSON.stringify(directFile)}))?.querySelector('button:last-child');
+              ${directSelectors}
               const wait=async(predicate)=>{const end=Date.now()+20000;while(Date.now()<end){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,40));}throw Error('direct_workspace_commit_unconfirmed');};
-              await wait(()=>pushRevision()&&panel()?.querySelector('select option[value=direct]'));
-              const previous=pushRevision();
-              const select=panel().querySelector('select');
-              select.value='direct';select.dispatchEvent(new Event('change',{bubbles:true}));
-              await wait(()=>stageButton()?.disabled===false&&stageButton()?.textContent.trim()==='ステージ');
-              stageButton().click();
-              await wait(()=>panel().querySelector('textarea')?.disabled===false);
+              await wait(()=>panel()?.querySelector('select option[value=direct]'));
+              selectDirect();
+              await wait(()=>indexButton('未追跡',${JSON.stringify(directFile)})?.disabled===false&&!!head());
+              const previous=head();
+              indexButton('未追跡',${JSON.stringify(directFile)}).click();
+              await wait(()=>indexButton('ステージ済み',${JSON.stringify(directFile)})?.disabled===false&&panel().querySelector('textarea')?.disabled===false);
               const message=panel().querySelector('textarea');
               Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(message,'Direct Workspace commit');
               message.dispatchEvent(new Event('input',{bubbles:true}));
-              await wait(()=>button('ステージ済みの変更をコミット')?.disabled===false);
-              button('ステージ済みの変更をコミット').click();
-              await wait(()=>pushRevision()&&pushRevision()!==previous);
-              return pushRevision();
+              await wait(()=>action('ステージ済みの変更をコミット')?.disabled===false);
+              action('ステージ済みの変更をコミット').click();
+              // 送信先の現在の版も、表示中のコミットへ更新されるまで待つ。
+              await wait(()=>notice()==='コミットしました。'&&head()&&head()!==previous&&action('コミットを送信')?.disabled===false);
+              return head();
             })()`,
             awaitPromise: true,
             returnByValue: true,
@@ -2466,7 +2503,7 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         await waitForBrowserCondition(
           pageUrl,
-          `Boolean(document.querySelector('#repository form:has([name=operation][value=prepare]):has([name=path][value="zz-follow-up.txt"])'))`,
+          `(()=>{${directSelectors} return indexButton('未追跡','zz-follow-up.txt')?.disabled===false;})()`,
         );
         const changePreview = await fetch(
           new URL(
@@ -2476,90 +2513,115 @@ test("実Browserは管理・Repository操作と現在投影の整合を維持す
         );
         assert.equal(changePreview.status, 200);
         assert.equal((await changePreview.json()).identity, "CHG-000901");
-        const faults = await requestBrowser(
-          pageUrl,
-          "Runtime.evaluate",
-          {
-            expression: `(async()=>{
-            const originalFetch=window.fetch;let posts=0,failRead=false,corrupt=false,hold=false,release=null,signal=null,stage='saved-read-failure',detailStatus=null,lastWriteStatus=null,lastWriteReason=null;
-            const isGitWrite=${identifyGitWrite};
-            window.fetch=async(input,options)=>{const url=new URL(String(input),location.href);const write=isGitWrite(input,options);if(url.pathname.endsWith('/context')&&failRead)throw new Error('fixture_read_failure');if(write)posts++;const response=await originalFetch(input,options);if(url.pathname.endsWith('/changes/CHG-000901'))detailStatus=response.status;if(write){lastWriteStatus=response.status;const payload=await response.clone().json().catch(()=>null);const reason=payload?.details?.reason??payload?.reason??payload?.error;lastWriteReason=['revision_created','revision_creation_rejected','revision_creation_unknown','repository_action_outcome_unconfirmed','repository_action_rejected','prepare_completed','unprepare_completed'].includes(reason)?reason:'other';}if(write&&corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}if(write&&hold){signal=options.signal;return new Promise(resolve=>{release=()=>resolve(response);});}return response;};
-            /**
-             * Git応答故障後の拒否・不明表示を待つ。
-             * @responsibility Git応答故障後の拒否・不明表示を待つ。
-             * @trace ERB-ST-022
-             * @precondition 実Git操作に用途限定fetch故障を加えた画面。
-             * @stimulus 10秒内の結果または再取得条件を待つ。
-             * @observation 既知保存・不明・再取得後Form。
-             * @oracle 表示未成立ならgit_fault_unconfirmedとして停止する。
-             * @cleanup Timerは各待機で完了し、親CaseがBrowser・Server・Profileを終了確認する。
-             * @boundary 専用Browser内DOMの有限観測。返却は非秘密の判定だけ。
-             */
+        /**
+         * Git応答・再取得の故障を注入する用途限定のfetchを、同じ画面の複数段階で共有する。
+         * @responsibility 故障の切替と書込み回数・結果を、段階をまたいで一つの代役に保持する。
+         * @trace ERB-ST-022
+         * @precondition 作業領域パネルでDirectを選択した本番DOM。
+         * @stimulus 変更一覧の読取り失敗、書込み応答の破損、書込み応答の保留を切り替える。
+         * @observation 書込み回数、HTTP状態、固定理由、詳細の取得状態、取消signal。
+         * @oracle 故障の切替だけで書込みを発行・再送しない。
+         * @cleanup restoreで元のfetchへ戻し、保留中の応答を解放する。親CaseがBrowserを終了する。
+         * @boundary 専用Browser内のfetch代役。実Gitの処置はServerが行う。
+         */
+        const installFaults = `
+            const originalFetch=window.fetch;const isGitWrite=${identifyGitWrite};
+            const fixture={posts:0,changesReads:0,failRead:false,corrupt:false,hold:false,release:null,signal:null,detailStatus:null,lastWriteStatus:null,lastWriteReason:null,
+              restore:()=>{if(fixture.release)fixture.release();window.fetch=originalFetch;delete window.crddGitFaults;}};
+            window.crddGitFaults=fixture;
+            window.fetch=async(input,options)=>{
+              const url=new URL(String(input),location.href);const write=isGitWrite(input,options);
+              if(url.pathname==='/api/repositories/repository.next/workspaces/direct/changes'){fixture.changesReads++;if(fixture.failRead)throw new Error('fixture_read_failure');}
+              if(write)fixture.posts++;
+              const response=await originalFetch(input,options);
+              if(url.pathname.endsWith('/changes/CHG-000901'))fixture.detailStatus=response.status;
+              if(write){fixture.lastWriteStatus=response.status;const payload=await response.clone().json().catch(()=>null);const reason=payload?.details?.reason??payload?.reason??payload?.error;fixture.lastWriteReason=['revision_created','revision_creation_rejected','revision_creation_unknown','repository_action_outcome_unconfirmed','repository_action_rejected','prepare_completed','prepare_rejected','prepare_inspection_unavailable','unprepare_completed'].includes(reason)?reason:'other';}
+              if(write&&fixture.corrupt){await response.arrayBuffer();return new Response('{',{headers:{'content-type':'application/json'}});}
+              if(write&&fixture.hold){fixture.signal=options.signal;return new Promise(resolve=>{fixture.release=()=>resolve(response);});}
+              return response;
+            };
+        `;
+        /**
+         * Git故障試験の段階を、共有した代役と本番DOMで実行する。
+         * @responsibility 各段階を期限内で実行し、失敗時は段階名と観測だけを返す。
+         * @trace ERB-ST-022
+         * @precondition installFaultsを導入済みの画面。
+         * @stimulus 段階ごとの操作を実行し、10秒内の表示を待つ。
+         * @observation 既知保存・不明・拒否・再取得後の変更一覧。
+         * @oracle 表示未成立ならgit_fault_unconfirmedとして停止し、代役を元へ戻す。
+         * @cleanup 失敗時はrestoreで元のfetchへ戻す。親CaseがBrowser・Server・Profileを終了確認する。
+         * @boundary 専用Browser内DOMの有限観測。返却は非秘密の判定だけ。
+         */
+        const runFaultStage = async (body: string, setup = "") =>
+          await requestBrowser(
+            pageUrl,
+            "Runtime.evaluate",
+            {
+              expression: `(async()=>{
+            {${setup}}
+            ${directSelectors}
+            const fixture=window.crddGitFaults;let stage='start';
             const wait=async(predicate)=>{const end=Date.now()+10000;while(Date.now()<end){if(predicate())return true;await new Promise(resolve=>setTimeout(resolve,40));}throw new Error('git_fault_unconfirmed');};
-            /**
-             * Git故障試験の現在操作Formを取得する。
-             * @responsibility Git故障試験の現在操作Formを取得する。
-             * @trace ERB-ST-022
-             * @precondition 固定Git操作名と現在Repository画面。
-             * @stimulus operation selectorでFormを選ぶ。
-             * @observation 再取得後の対象Form。
-             * @oracle 不明応答中の古いFormを次操作へ再使用しない。
-             * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
-             * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
-             */
-            const form=(operation)=>document.querySelector('#repository form:has([name=operation][value='+operation+'])');
-            /**
-             * Git故障時の結果案内を現在表示から読む。
-             * @responsibility Git故障時の結果案内を現在表示から読む。
-             * @trace ERB-ST-022
-             * @precondition repository-operation-surfaceがある。
-             * @stimulus 同surfaceのstatus本文を読む。
-             * @observation 拒否・既知保存・結果未確認の案内。
-             * @oracle 異なる分類を同じ完了通知へ畳まない。
-             * @cleanup N/A: DOM読取りのみ。親Caseが所有Browserを終了する。
-             * @boundary 本番DOM内の対象選択。Nodeへ秘密値を返さない。
-             */
-            /**
-             * AI設定操作の現在通知を観測する。
-             * @responsibility 保存済み・不明・再取得を表示から分ける。
-             * @trace RCM-ST-012
-             * @precondition 現在Panel。
-             * @stimulus 固定status要素を読む。
-             * @observation 通知又は欠測。
-             * @oracle 旧通知をGET完了へ換算しない。
-             * @cleanup 局所読取りのみ。
-             * @boundary 自己生成試験内の局所代役／専用Browser。実AIなし。
-             */
-            const notice=()=>document.querySelector('.repository-operation-surface [role=status]')?.innerText;
-            try{
-              failRead=true;form('prepare').requestSubmit();await wait(()=>notice()?.includes('操作の完了は確認済み')&&!document.querySelector('#repository'));
-              const knownSaved=posts===1&&document.querySelector('.repository-operation-surface .operation-result')?.innerText.includes('prepare_completed');
-              stage='read-retry';failRead=false;document.querySelector('.repository-operation-surface button').click();await wait(()=>!!form('unprepare'));const retryNoPost=posts===1;
-              stage='invalid-response';corrupt=true;form('unprepare').requestSubmit();await wait(()=>notice()?.includes('未処置と判断せず')&&!document.querySelector('#repository'));
-              const unknownNotUnsaved=!document.querySelector('.repository-operation-surface .operation-result')&&posts===2;
-              stage='unknown-retry';corrupt=false;document.querySelector('.repository-operation-surface button').click();await wait(()=>!!form('prepare')&&notice()?.includes('操作結果は引き続き未確認'));const unknownRetryNoPost=posts===2;
-              stage='blocked-read-failure';failRead=true;const commit=form('create_commit');commit.querySelector('[name=message]').value='拒否の確認';commit.requestSubmit();await wait(()=>notice()?.includes('操作は拒否されました')&&!document.querySelector('#repository'));
-              const blockedSeparate=posts===3&&document.querySelector('.repository-operation-surface .operation-result')?.innerText.includes('revision_creation_rejected');
-              stage='blocked-retry';failRead=false;document.querySelector('.repository-operation-surface button').click();await wait(()=>!!form('prepare'));const blockedRetryNoPost=posts===3;
-              stage='pending';hold=true;form('prepare').requestSubmit();await wait(()=>typeof release==='function');
-              stage='switch';const link=document.createElement('a');link.href='/change?id=CHG-000901&repositoryId=repository.next';document.querySelector('[data-workbench-react-root]').append(link);link.click();link.remove();await wait(()=>location.pathname==='/change'&&document.querySelector('#artifact-detail .canonical-markdown')?.textContent.includes('単体の試験用成果物'));
-              const aborted=signal?.aborted===true;release();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-              const lateRejected=posts===4&&detailStatus===200&&!document.querySelector('.repository-operation-surface .operation-result')&&location.pathname==='/change'&&document.querySelector('#artifact-detail .canonical-markdown')?.textContent.includes('単体の試験用成果物');
-              return{knownSaved,retryNoPost,unknownNotUnsaved,unknownRetryNoPost,blockedSeparate,blockedRetryNoPost,aborted,lateRejected,posts};
-            }catch(error){return{failedStage:stage,posts,detailStatus,lastWriteStatus,lastWriteReason,repositoryVisible:!!document.querySelector('#repository'),atDetail:location.pathname==='/change',blocked:document.querySelector('[data-workbench-react-root]')?.dataset.workbenchClient==='blocked',errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};}finally{if(release)release();window.fetch=originalFetch;}
+            const unknownNotice='結果を確認できませんでした。再送せず、変更一覧を更新します。';
+            const refresh=()=>action('変更一覧を更新').click();
+            try{${body}}catch(error){const failure={failedStage:stage,posts:fixture?.posts,detailStatus:fixture?.detailStatus,lastWriteStatus:fixture?.lastWriteStatus,lastWriteReason:fixture?.lastWriteReason,notice:notice()??null,workspacesVisible:!!panel(),atDetail:location.pathname==='/change',blocked:document.querySelector('[data-workbench-react-root]')?.dataset.workbenchClient==='blocked',errorClass:['Error','TypeError','SyntaxError','ReferenceError'].includes(error?.name)?error.name:'other'};fixture?.restore();return failure;}
           })()`,
-            awaitPromise: true,
-            returnByValue: true,
+              awaitPromise: true,
+              returnByValue: true,
+            },
+            undefined,
+            "composite",
+          );
+        const savedAndUnknown = await runFaultStage(
+          `stage='saved-read-failure';fixture.failRead=true;indexButton('未追跡','zz-follow-up.txt').click();
+              await wait(()=>notice()==='ステージの変更を反映しました。'&&listUnavailable()&&!row('ステージ済み','zz-follow-up.txt')&&action('変更一覧を更新')?.disabled===false);
+              const knownSaved=fixture.posts===1&&fixture.lastWriteStatus===200&&fixture.lastWriteReason==='prepare_completed';
+              stage='read-retry';fixture.failRead=false;refresh();await wait(()=>indexButton('ステージ済み','zz-follow-up.txt')?.disabled===false);const retryNoPost=fixture.posts===1;
+              stage='invalid-response';fixture.corrupt=true;indexButton('ステージ済み','zz-follow-up.txt').click();
+              await wait(()=>notice()===unknownNotice&&indexButton('未追跡','zz-follow-up.txt')?.disabled===false);
+              const unknownNotUnsaved=fixture.posts===2&&!panel().innerText.includes('ステージの変更を反映しました。')&&!panel().innerText.includes('拒否されました');
+              stage='unknown-retry';fixture.corrupt=false;const readsBefore=fixture.changesReads;refresh();
+              await wait(()=>fixture.changesReads>readsBefore&&indexButton('未追跡','zz-follow-up.txt')?.disabled===false&&notice()===unknownNotice);
+              const unknownRetryNoPost=fixture.posts===2;
+              return{knownSaved,retryNoPost,unknownNotUnsaved,unknownRetryNoPost};`,
+          installFaults,
+        );
+        assert.deepEqual(
+          savedAndUnknown,
+          {
+            knownSaved: true,
+            retryNoPost: true,
+            unknownNotUnsaved: true,
+            unknownRetryNoPost: true,
           },
-          undefined,
-          "composite",
+          JSON.stringify(savedAndUnknown),
+        );
+        // 一覧の取得後に消えたファイルのステージで、Serverの確定した拒否を作る。
+        const vanished = path.join(directRoot, "zz-vanish.txt");
+        await writeFile(vanished, "removed before staging\n");
+        assert.equal(
+          await runFaultStage(
+            `stage='vanish-listed';refresh();await wait(()=>indexButton('未追跡','zz-vanish.txt')?.disabled===false);return true;`,
+          ),
+          true,
+        );
+        await rm(vanished);
+        const faults = await runFaultStage(
+          `stage='blocked-read-failure';fixture.failRead=true;indexButton('未追跡','zz-vanish.txt').click();
+              await wait(()=>notice()==='ステージの変更は拒否されました。'&&listUnavailable()&&action('変更一覧を更新')?.disabled===false);
+              const blockedSeparate=fixture.posts===3&&fixture.lastWriteStatus===422&&!panel().innerText.includes('ステージの変更を反映しました。')&&!panel().innerText.includes(unknownNotice);
+              const blockedReason=fixture.lastWriteReason;
+              stage='blocked-retry';fixture.failRead=false;refresh();await wait(()=>indexButton('未追跡','zz-follow-up.txt')?.disabled===false&&!row('未追跡','zz-vanish.txt'));const blockedRetryNoPost=fixture.posts===3;
+              stage='pending';fixture.hold=true;indexButton('未追跡','zz-follow-up.txt').click();await wait(()=>typeof fixture.release==='function');
+              stage='switch';const link=document.createElement('a');link.href='/change?id=CHG-000901&repositoryId=repository.next';document.querySelector('[data-workbench-react-root]').append(link);link.click();link.remove();await wait(()=>location.pathname==='/change'&&document.querySelector('#artifact-detail .canonical-markdown')?.textContent.includes('単体の試験用成果物'));
+              const aborted=fixture.signal?.aborted===true;fixture.release();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const lateRejected=fixture.posts===4&&fixture.detailStatus===200&&!document.querySelector('#workspaces')&&!document.body.innerText.includes('ステージの変更を反映しました。')&&location.pathname==='/change'&&document.querySelector('#artifact-detail .canonical-markdown')?.textContent.includes('単体の試験用成果物');
+              const posts=fixture.posts;fixture.restore();
+              return{blockedSeparate,blockedReason,blockedRetryNoPost,aborted,lateRejected,posts};`,
         );
         assert.deepEqual(faults, {
-          knownSaved: true,
-          retryNoPost: true,
-          unknownNotUnsaved: true,
-          unknownRetryNoPost: true,
           blockedSeparate: true,
+          blockedReason: "prepare_rejected",
           blockedRetryNoPost: true,
           aborted: true,
           lateRejected: true,
